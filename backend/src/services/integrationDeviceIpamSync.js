@@ -26,7 +26,7 @@ function deviceTypeFor(osType) {
 
 async function syncSource(source, tag) {
   const { rows: devices } = await query(
-    `SELECT * FROM integration_devices WHERE source = $1 AND array_length(ip_addresses, 1) > 0`,
+    `SELECT * FROM integration_devices WHERE source = $1 AND NOT snipe_archived AND array_length(ip_addresses, 1) > 0`,
     [source]
   );
 

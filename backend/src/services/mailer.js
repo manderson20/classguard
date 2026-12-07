@@ -63,37 +63,46 @@ async function sendFilterBypassAlert({ studentName, deviceName, ipAddress }) {
   return sendMail({ to: recipients.join(','), subject, text });
 }
 
-// Fleet gap alert — IT infrastructure, superadmins only, never the safety list.
-// gaps: array from fleetSync.getGaps() filtered to missingFrom=['snipeit'].
-async function sendFleetGapAlert(gaps) {
-  const { rows: admins } = await query(`SELECT email FROM users WHERE role = 'superadmin'`);
-  const recipients = admins.map(a => a.email).filter(Boolean);
-  if (!recipients.length) return { sent: false, reason: 'no superadmin recipients' };
-
-  const cfg = await getSmtpSettings();
-  if (!cfg.smtp_host) return { sent: false, reason: 'SMTP not configured' };
-
-  const bySource = {};
-  for (const g of gaps) {
-    const src = (g.presentIn || []).filter(s => s !== 'snipeit').join(', ') || 'unknown';
-    if (!bySource[src]) bySource[src] = [];
-    bySource[src].push(g);
-  }
-
-  const lines = [`${gaps.length} device(s) are in your MDM(s) but have no matching Snipe-IT asset:\n`];
-  for (const [src, devs] of Object.entries(bySource)) {
-    lines.push(`${src.toUpperCase()} (${devs.length}):`);
-    const shown = devs.slice(0, 50);
-    for (const d of shown) {
-      lines.push(`  • ${d.serial}  ${d.deviceName || ''}  ${d.deviceModel || ''}  ${d.osType || ''}`);
-    }
-    if (devs.length > 50) lines.push(`  …and ${devs.length - 50} more`);
-    lines.push('');
-  }
-  lines.push('See Fleet → Cross-Sync in ClassGuard for the full list and to run a sync.');
-
-  const subject = `[ClassGuard] ${gaps.length} device(s) missing from Snipe-IT inventory`;
-  return sendMail({ to: recipients.join(','), subject, text: lines.join('\n') });
+// Fleet cross-sync report / monthly digest -- IT infrastructure, superadmins
+// only, never the safety list.
+async function superadminRecipients() {
+  const { rows } = await query(`SELECT email FROM users WHERE role = 'superadmin'`);
+  return rows.map(a => a.email).filter(Boolean);
 }
 
-module.exports = { sendMail, sendSafetyAlert, sendFilterBypassAlert, sendFleetGapAlert, getSmtpSettings };
+async function sendFleetSyncReport(report) {
+  const { formatReportText } = require('./fleetSyncLogic');
+  const recipients = await superadminRecipients();
+  if (!recipients.length) return { sent: false, reason: 'no superadmin recipients' };
+  const c = report.counts || {};
+  const problems = (report.health || []).some(h => h.level === 'error') || (c.errors || 0) > 0;
+  const bits = [];
+  if (c.created) bits.push(`${c.created} created`);
+  if (c.aupFilled + c.aupCorrected) bits.push(`${c.aupFilled + c.aupCorrected} AUP dates`);
+  if (c.googleTagsWritten + c.mosyleTagsWritten) bits.push(`${c.googleTagsWritten + c.mosyleTagsWritten} asset tags`);
+  if (c.needsReview) bits.push(`${c.needsReview} need review`);
+  const subject = `[ClassGuard] Fleet sync${problems ? ' PROBLEM' : ''}: ${bits.join(', ') || 'no changes'}`;
+  return sendMail({ to: recipients.join(','), subject, text: formatReportText(report) });
+}
+
+async function sendFleetMonthlyDigest(totals, latestReport) {
+  const { formatReportText } = require('./fleetSyncLogic');
+  const recipients = await superadminRecipients();
+  if (!recipients.length) return { sent: false, reason: 'no superadmin recipients' };
+  const t = totals || {};
+  const lines = [
+    'Fleet cross-sync, last month (nightly runs):',
+    '',
+    `Runs:                    ${t.runs || 0}${t.runs_with_errors ? ` (${t.runs_with_errors} with errors)` : ''}`,
+    `Created in Snipe-IT:     ${t.created || 0}`,
+    `AUP dates filled:        ${t.aup_filled || 0}`,
+    `AUP dates corrected:     ${t.aup_corrected || 0}`,
+    `Google asset IDs written:${String(t.google || 0).padStart(4)}`,
+    `Mosyle asset tags written:${String(t.mosyle || 0).padStart(3)}`,
+  ];
+  if (!t.runs) lines.push('', 'No nightly run was recorded. Check RUN_CRON_JOBS and the API log for "[fleet-nightly]".');
+  if (latestReport) lines.push('', '--- Latest run ---', formatReportText(latestReport));
+  return sendMail({ to: recipients.join(','), subject: '[ClassGuard] Fleet sync monthly digest', text: lines.join('\n') });
+}
+
+module.exports = { sendMail, sendSafetyAlert, sendFilterBypassAlert, sendFleetSyncReport, sendFleetMonthlyDigest, getSmtpSettings };
