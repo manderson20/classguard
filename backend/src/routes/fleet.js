@@ -56,7 +56,10 @@ router.get('/summary', async (req, res) => {
     { rows: osRef },
     { rows: settings },
   ] = await Promise.all([
-    pool.query(`SELECT source, serial_number, os_type, os_version, asset_tag, last_seen, external_id, device_model, aup_date FROM integration_devices`),
+    // Archived Snipe-IT assets only count when an MDM also has the serial
+    // (they make it "in Snipe-IT" for the gap count); on their own they are
+    // retired inventory, not fleet.
+    pool.query(`SELECT source, serial_number, os_type, os_version, asset_tag, last_seen, external_id, device_model, aup_date, snipe_archived FROM integration_devices`),
     pool.query(`SELECT model, aup_date, requires_license FROM chromebook_aup_reference`),
     pool.query(`SELECT os_family, latest_version FROM apple_os_reference`),
     pool.query(`SELECT key, value FROM settings WHERE key IN ('last_mosyle_sync','last_snipeit_sync','last_google_devices_sync')`),
@@ -74,6 +77,9 @@ router.get('/summary', async (req, res) => {
     const key = d.serial_number ? d.serial_number.trim().toUpperCase() : `__id__${d.source}`;
     if (!bySerial.has(key)) bySerial.set(key, []);
     bySerial.get(key).push(d);
+  }
+  for (const [key, rows] of bySerial) {
+    if (rows.every(r => r.source === 'snipeit' && r.snipe_archived)) bySerial.delete(key);
   }
 
   const byOs = {};
@@ -835,50 +841,80 @@ router.delete('/chromebooks/aup-reference/:id', async (req, res) => {
 // Cross-sync
 // ---------------------------------------------------------------------------
 router.get('/cross-sync/gaps', async (req, res) => {
-  const gaps = await fleetSync.getGaps();
-  res.json(gaps);
+  try {
+    res.json(await fleetSync.getGaps());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/cross-sync/health', async (req, res) => {
+  try {
+    res.json(await fleetSync.getHealth());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 router.get('/cross-sync/settings', async (req, res) => {
   const cfg = await fleetSync.getFleetSettings();
-  let modelName = null, statusName = null;
-  if (cfg.defaultModelId || cfg.defaultStatusId) {
+  let statusName = null;
+  if (cfg.defaultStatusId) {
     try {
-      if (cfg.defaultModelId) {
-        const models = await snipeit.listModels();
-        modelName = models.find(m => m.id === cfg.defaultModelId)?.name || null;
-      }
-      if (cfg.defaultStatusId) {
-        const statuses = await snipeit.listStatusLabels();
-        statusName = statuses.find(s => s.id === cfg.defaultStatusId)?.name || null;
-      }
+      const statuses = await snipeit.listStatusLabels();
+      statusName = statuses.find(s => s.id === cfg.defaultStatusId)?.name || null;
     } catch { /* Snipe-IT might not be reachable */ }
   }
-  res.json({ ...cfg, defaultModelName: modelName, defaultStatusName: statusName });
+  res.json({ ...cfg, defaultStatusName: statusName });
 });
 
 router.post('/cross-sync/settings', async (req, res) => {
-  await fleetSync.setFleetSettings(req.body);
+  const b = req.body || {};
+  const errors = [];
+  if ('activeWindowDays' in b && !(parseInt(b.activeWindowDays, 10) >= 1)) errors.push('activeWindowDays must be at least 1');
+  if ('maxCreatesPerRun' in b && !(parseInt(b.maxCreatesPerRun, 10) >= 0)) errors.push('maxCreatesPerRun must be 0 or more');
+  if ('aupFieldName' in b && typeof b.aupFieldName !== 'string') errors.push('aupFieldName must be text');
+  if (errors.length) return res.status(400).json({ error: errors.join('; ') });
+  await fleetSync.setFleetSettings(b);
   res.json({ ok: true });
 });
 
+// Refreshes Google devices, Mosyle and Snipe-IT, then cross-syncs. Body
+// { dryRun: true } previews without writing anything. Returns immediately;
+// the client polls GET /cross-sync/history for the new run.
 router.post('/cross-sync/run', async (req, res) => {
-  // Return immediately — sync runs in background and logs to fleet_sync_log.
-  // Client polls GET /cross-sync/history for the result.
-  res.json({ status: 'started' });
-  fleetSync.runCrossSync(req.user.userId).catch(err => {
+  const dryRun = req.body?.dryRun === true;
+  res.json({ status: 'started', dryRun });
+  fleetSync.runFullSync({ actorId: req.user.userId, trigger: 'manual', dryRun }).catch(err => {
     console.error('[fleet] cross-sync background error:', err.message);
   });
 });
 
 router.get('/cross-sync/history', async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT fsl.*, u.full_name AS triggered_by_name
+    `SELECT fsl.id, fsl.run_at, fsl.created_in_snipeit, fsl.wrote_back_to_mosyle, fsl.wrote_back_to_google,
+            fsl.skipped, fsl.errors, fsl.run_trigger, fsl.dry_run, fsl.aup_filled, fsl.aup_corrected,
+            fsl.needs_review,
+            (SELECT COUNT(*) FROM jsonb_array_elements(COALESCE(fsl.report->'health', '[]'::jsonb)) h
+              WHERE h->>'level' = 'error')::int AS health_errors,
+            u.full_name AS triggered_by_name
      FROM fleet_sync_log fsl
      LEFT JOIN users u ON u.id = fsl.triggered_by
-     ORDER BY run_at DESC LIMIT 20`
+     ORDER BY run_at DESC LIMIT 30`
   );
   res.json(rows);
+});
+
+router.get('/cross-sync/runs/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!id) return res.status(400).json({ error: 'bad id' });
+  const { rows: [row] } = await pool.query(
+    `SELECT fsl.*, u.full_name AS triggered_by_name
+     FROM fleet_sync_log fsl LEFT JOIN users u ON u.id = fsl.triggered_by
+     WHERE fsl.id = $1`, [id]
+  );
+  if (!row) return res.status(404).json({ error: 'not found' });
+  res.json(row);
 });
 
 router.get('/cross-sync/snipeit-models', async (req, res) => {

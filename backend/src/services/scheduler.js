@@ -27,10 +27,7 @@ const events = require('../events');
 const { syncController } = require('../routes/network');
 const { pool } = require('../db');
 const { syncAppleOsVersions } = require('./appleOsSync');
-const mosyle    = require('./mosyle');
-const snipeit   = require('./snipeit');
 const fleetSync = require('./fleetSync');
-const mailer    = require('./mailer');
 
 // ---------------------------------------------------------------------------
 // DNS log drain  — every 30 seconds
@@ -449,71 +446,32 @@ async function endScheduledLessons() {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Nightly fleet cross-sync: refresh source data then write asset tags back.
-// Runs Mosyle + Snipe-IT source syncs first so the cross-sync has fresh data.
-// Only runs if both integrations are configured.
+// Nightly fleet cross-sync (services/fleetSync.js): refreshes Google Admin
+// devices, Mosyle and Snipe-IT (live + archived), then creates in-use devices
+// missing from Snipe-IT, writes asset tags back to Google/Mosyle and AUP dates
+// into Snipe-IT. Each source is optional; a failed refresh only stops changes
+// based on that source. The run's report is on Fleet -> Cross-Sync and is
+// emailed to superadmins when it changed something, failed, or found
+// something new needing review. Monthly digest on the 1st.
 // ---------------------------------------------------------------------------
 async function runFleetNightlySync() {
-  const cfg = await mosyle.getConfig();
-  const { token: mosyleToken } = cfg;
-  if (!mosyleToken) {
-    console.log('[fleet-nightly] skipping — Mosyle not configured');
-    return;
-  }
-
   console.log('[fleet-nightly] starting nightly fleet cross-sync');
+  const result = await fleetSync.runFullSync({ trigger: 'nightly' });
 
   try {
-    const n = await mosyle.syncDevices();
-    console.log(`[fleet-nightly] Mosyle source sync done: ${n} devices`);
+    const sent = await fleetSync.alertAfterRun(result);
+    console.log(`[fleet-nightly] report email: ${sent.sent ? 'sent' : `not sent (${sent.reason || 'unknown'})`}`);
   } catch (err) {
-    console.error('[fleet-nightly] Mosyle source sync error:', err.message);
+    console.error('[fleet-nightly] report email error:', err.message);
   }
 
-  try {
-    const n = await snipeit.syncAssets();
-    console.log(`[fleet-nightly] Snipe-IT source sync done: ${n} assets`);
-  } catch (err) {
-    console.error('[fleet-nightly] Snipe-IT source sync error:', err.message);
-  }
-
-  try {
-    const results = await fleetSync.runCrossSync(null);
-    console.log('[fleet-nightly] cross-sync done:', JSON.stringify({
-      mosyle: results.wroteBackToMosyle,
-      google: results.wroteBackToGoogle,
-      created: results.createdInSnipeit,
-      skipped: results.skipped,
-      errors: results.errors.length,
-    }));
-  } catch (err) {
-    console.error('[fleet-nightly] cross-sync error:', err.message);
-  }
-
-  // Alert superadmins if any devices are missing from Snipe-IT —
-  // but only when the count changes vs the last run, so it's signal not noise.
-  try {
-    const gaps = await fleetSync.getGaps();
-    const missingSnipe = gaps.filter(g => (g.missingFrom || []).includes('snipeit'));
-    const currentCount = missingSnipe.length;
-
-    const { rows } = await pool.query(`SELECT value FROM settings WHERE key='fleet_last_gap_count'`);
-    const lastCount = rows[0]?.value !== undefined ? parseInt(rows[0].value, 10) : null;
-
-    await pool.query(
-      `INSERT INTO settings (key, value, updated_at) VALUES ('fleet_last_gap_count',$1,NOW())
-       ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()`,
-      [String(currentCount)]
-    );
-
-    if (currentCount > 0 && currentCount !== lastCount) {
-      const result = await mailer.sendFleetGapAlert(missingSnipe);
-      console.log(`[fleet-nightly] gap alert: ${currentCount} missing (prev ${lastCount ?? 'unknown'}) — sent:${result.sent}`);
-    } else {
-      console.log(`[fleet-nightly] gap alert: ${currentCount} missing (no change, no email)`);
+  if (new Date().getDate() === 1) {
+    try {
+      const sent = await fleetSync.sendMonthlyDigest();
+      console.log(`[fleet-nightly] monthly digest: ${sent.sent ? 'sent' : `not sent (${sent.reason || 'unknown'})`}`);
+    } catch (err) {
+      console.error('[fleet-nightly] monthly digest error:', err.message);
     }
-  } catch (err) {
-    console.error('[fleet-nightly] gap alert error:', err.message);
   }
 }
 
@@ -622,8 +580,8 @@ function startScheduler() {
     integrationDeviceIpamSync.run().catch(err => console.error('[scheduler] integration-device-ipam-sync error:', err.message));
   });
 
-  // Fleet nightly sync — 2:30am: refresh Mosyle + Snipe-IT source data, then
-  // cross-sync asset tags (writes Snipe-IT tags back to Mosyle for blank devices).
+  // Fleet nightly sync — 2:30am: refresh Google devices, Mosyle and Snipe-IT,
+  // then cross-sync (see runFleetNightlySync above).
   cron.schedule('30 2 * * *', () => {
     runFleetNightlySync().catch(err => console.error('[scheduler] fleet-nightly error:', err.message));
   });

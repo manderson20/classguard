@@ -1,13 +1,14 @@
 {
   "name": "classguard-backend",
-  "version": "0.17.12",
+  "version": "0.18.0",
   "description": "ClassGuard API server, WebSocket hub, and background services",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "migrate": "node src/scripts/migrate.js",
-    "lint": "eslint src/"
+    "lint": "eslint src/",
+    "test": "node --test"
   },
   "dependencies": {
     "@aws-sdk/client-route-53": "^3.1106.0",

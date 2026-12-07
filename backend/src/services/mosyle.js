@@ -154,12 +154,19 @@ async function syncDevices() {
     // false = enrolled before (needs re-enrollment), null = no cert date configured yet.
     const apnsCertOk = certDate && enrolledAt ? enrolledAt >= certDate : null;
 
+    // Last check-in (Unix seconds). Fleet cross-sync only auto-creates
+    // Snipe-IT assets for devices seen within its active window.
+    const lastSeen = [d.date_last_beat, d.date_checkin, d.last_beat, d.date_info]
+      .map(v => parseInt(v, 10)).filter(n => n > 0)
+      .reduce((max, n) => Math.max(max, n), 0);
+    const lastSeenAt = lastSeen ? new Date(lastSeen * 1000) : null;
+
     await pool.query(
       `INSERT INTO integration_devices
          (source, external_id, serial_number, mac_addresses, device_name, device_model,
           os_type, os_version, assigned_email, ip_addresses, status, raw_data,
-          enrolled_at, apns_cert_ok, synced_at)
-       VALUES ('mosyle',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,NOW())
+          enrolled_at, apns_cert_ok, last_seen, synced_at)
+       VALUES ('mosyle',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW())
        ON CONFLICT (source, external_id) DO UPDATE SET
          serial_number = EXCLUDED.serial_number, mac_addresses = EXCLUDED.mac_addresses,
          device_name = EXCLUDED.device_name, device_model = EXCLUDED.device_model,
@@ -168,9 +175,10 @@ async function syncDevices() {
          ip_addresses = EXCLUDED.ip_addresses, status = EXCLUDED.status,
          enrolled_at = EXCLUDED.enrolled_at,
          apns_cert_ok = EXCLUDED.apns_cert_ok,
+         last_seen = COALESCE(EXCLUDED.last_seen, integration_devices.last_seen),
          raw_data = EXCLUDED.raw_data, synced_at = NOW()`,
       [serial || d.deviceudid || d.udid, serial, `{${macs.join(',')}}`, name, model,
-       osType, os, user, `{${ips.join(',')}}`, status, JSON.stringify(d), enrolledAt, apnsCertOk]
+       osType, os, user, `{${ips.join(',')}}`, status, JSON.stringify(d), enrolledAt, apnsCertOk, lastSeenAt]
     );
     count++;
   }

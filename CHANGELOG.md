@@ -12,6 +12,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.18.0] - 2026-12-07
+
+### Changed
+
+- **Fleet cross-sync can now be trusted to keep Snipe-IT complete.** The nightly job (2:30am) refreshes Google Admin devices, Mosyle and Snipe-IT, then:
+  - **creates only in-use devices**: ACTIVE in Google Admin (or enrolled in Mosyle) and checked in within the last 60 days (configurable). Disabled, deprovisioned and stale devices are listed in the report, not created. A per-run cap (default 25) stops a run that would create more and flags it instead.
+  - **matches the Snipe-IT model from existing assets**: the model most Snipe-IT assets with the same Google/Mosyle model string already use (majority vote), then an exact model-name match. A device whose model can't be matched is reported, never filed under a default model (the "Default model" setting is gone).
+  - **fills and corrects Snipe-IT's AUP field** ("Google AUP End Date", configurable) from each Chromebook's own Google Admin date, as "Month YYYY", compared by month and year. Archived Chromebooks are included; assets whose model has no AUP field are left alone. New Chromebooks get the AUP set when they're created.
+  - **writes the Snipe-IT asset tag to Google Admin's asset ID when they differ**, replacing old cart labels (Snipe-IT is authoritative; the old value is logged and can be switched to "fill blanks only"). Mosyle tags are still only filled when blank; a different Mosyle tag is listed for review.
+- **Cross-Sync page**: health warnings at the top, **Preview** (dry run) and **Run now** (both refresh all sources first), a per-run report (created, AUP filled/corrected, asset IDs written, not created with reasons, needs review, errors), current gaps by category, and settings for the status of new assets, active window, cap, AUP field and the on/off switches.
+- **Superadmin email after a nightly run** when it changed something, hit an error, or found something new needing review (replaces the "devices missing from Snipe-IT" email). A monthly digest goes out on the 1st.
+
+### Fixed
+
+- **Archived Snipe-IT assets were invisible** to the sync (Snipe-IT leaves them out of its asset list by default), so their Chromebooks would have been created again as duplicates. They're now synced and count as present; one archived in Snipe-IT but recently active in Google is listed for review. RADIUS and IPAM ignore archived assets (see upgrade notes).
+- **Serials on more than one Snipe-IT asset** are skipped and listed instead of being updated at random.
+- **Snipe-IT rate limit**: requests are spaced to stay under Snipe-IT's 120/minute and are retried after a 429.
+- **The nightly job could silently do nothing**: it skipped everything when Mosyle wasn't configured, never refreshed Google devices itself, and with no default model set it skipped every new device. Each source is now optional, a failed refresh only stops changes from that source, it refuses to run on missing or old Snipe-IT data, and a Google service account without the read/write `admin.directory.device.chromeos` scope is reported once on the page and in the email instead of failing per device. The page also warns when no nightly run has happened in 36 hours (RUN_CRON_JOBS).
+
+### Upgrade notes
+
+- Migration 103 adds `integration_devices.snipe_archived` and report columns on `fleet_sync_log`.
+- Snipe-IT assets that were synced before being archived are now marked archived and drop out of RADIUS device auto-provisioning and IPAM linking. Chromebooks among them stay in RADIUS through Google Admin.
+- Before the first nightly run, open Fleet -> Cross-Sync, check the settings and health warnings, and run **Preview**.
+
 ## [0.17.12] - 2026-09-29
 
 ### Security

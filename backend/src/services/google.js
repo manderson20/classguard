@@ -439,7 +439,8 @@ async function syncDevices(actorId) {
        VALUES ('google_admin',$1,$2,$3,$4,$5,'ChromeOS',$6,$7,$8,$9,$10,$11,$12,$13,NOW())
        ON CONFLICT (source, external_id) DO UPDATE SET
          serial_number = EXCLUDED.serial_number, mac_addresses = EXCLUDED.mac_addresses,
-         device_name = EXCLUDED.device_name, os_version = EXCLUDED.os_version,
+         device_name = EXCLUDED.device_name, device_model = EXCLUDED.device_model,
+         os_version = EXCLUDED.os_version,
          assigned_email = EXCLUDED.assigned_email, ip_addresses = EXCLUDED.ip_addresses,
          status = EXCLUDED.status,
          last_seen = EXCLUDED.last_seen,
@@ -556,15 +557,32 @@ async function updateChromebookAssetId(deviceId, assetTag) {
   const auth  = await getServiceAccountAuth(['https://www.googleapis.com/auth/admin.directory.device.chromeos']);
   const admin = google.admin({ version: 'directory_v1', auth });
   const { rows: [cs] } = await pool.query(`SELECT value FROM settings WHERE key = 'google_customer_id'`);
-  await admin.chromeosdevices.patch({
+  await withBackoff(() => admin.chromeosdevices.patch({
     customerId:  cs?.value || process.env.GOOGLE_CUSTOMER_ID || 'my_customer',
     deviceId,
     requestBody: { annotatedAssetId: assetTag },
-  });
+  }));
+}
+
+// Fleet cross-sync preflight: can the service account get a token for the
+// read/write ChromeOS scope? With domain-wide delegation a scope that isn't
+// listed in Admin Console fails right here ("unauthorized_client"), so this
+// catches a readonly-only setup once, loudly, instead of as one error per
+// Chromebook. Returns { ok, error }.
+async function checkChromeosWriteScope() {
+  try {
+    const auth = await getServiceAccountAuth(['https://www.googleapis.com/auth/admin.directory.device.chromeos']);
+    const token = await auth.getAccessToken();
+    if (!token) return { ok: false, error: 'no access token returned' };
+    return { ok: true, error: null };
+  } catch (err) {
+    const detail = err.response?.data?.error_description || err.response?.data?.error || err.message;
+    return { ok: false, error: detail };
+  }
 }
 
 module.exports = {
   initGoogleAdmin, syncAll, syncUsers, syncGroups, syncOrgUnits, getServiceAccountAuth, getImpersonatedAuth,
   getOuRoleRules, resolveRoleFromOu, backfillRolesFromOu, syncDevices, setChromeDeviceAction,
-  deprovisionChromeDevice, updateChromebookAssetId,
+  deprovisionChromeDevice, updateChromebookAssetId, checkChromeosWriteScope,
 };

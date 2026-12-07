@@ -1,5 +1,23 @@
 const axios  = require('axios');
 const { pool } = require('../db');
+const { retryDelayMs } = require('./fleetSyncLogic');
+
+// Snipe-IT's API allows 120 requests/minute per token by default and answers
+// 429 beyond that. Every request from this process is spaced at least
+// MIN_INTERVAL_MS apart (shared across clients, since getClient() builds a new
+// axios instance per call), and a 429 is retried after Retry-After.
+const MIN_INTERVAL_MS = parseInt(process.env.SNIPEIT_MIN_REQUEST_INTERVAL_MS, 10) || 550;
+const MAX_429_RETRIES = 6;
+let nextSlotAt = 0;
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function waitForSlot() {
+  const now  = Date.now();
+  const at   = Math.max(now, nextSlotAt);
+  nextSlotAt = at + MIN_INTERVAL_MS;
+  if (at > now) await sleep(at - now);
+}
 
 async function getConfig() {
   const { rows } = await pool.query(
@@ -19,15 +37,27 @@ async function getConfig() {
 }
 
 function buildClient(url, token) {
-  return axios.create({
+  const http = axios.create({
     baseURL: url.replace(/\/$/, '') + '/api/v1',
     headers: {
       Authorization:  `Bearer ${token}`,
       Accept:         'application/json',
       'Content-Type': 'application/json',
     },
-    timeout: 15_000,
+    timeout: 30_000,
   });
+  http.interceptors.request.use(async (config) => { await waitForSlot(); return config; });
+  http.interceptors.response.use(undefined, async (err) => {
+    const config = err.config;
+    if (err.response?.status !== 429 || !config) throw err;
+    config.__retry429 = (config.__retry429 || 0) + 1;
+    if (config.__retry429 > MAX_429_RETRIES) throw err;
+    const delay = retryDelayMs(config.__retry429, err.response.headers?.['retry-after']);
+    console.warn(`[snipeit] 429 rate limited on ${config.method?.toUpperCase()} ${config.url}; retry ${config.__retry429} in ${Math.round(delay / 1000)}s`);
+    await sleep(delay);
+    return http(config);
+  });
+  return http;
 }
 
 // ---------------------------------------------------------------------------
@@ -103,9 +133,10 @@ async function getClient() {
 }
 
 // ---------------------------------------------------------------------------
-// Paginate through all hardware assets
+// Paginate through hardware assets. Snipe-IT leaves Archived assets out of
+// GET /hardware unless status=Archived is asked for -- see listAllAssets().
 // ---------------------------------------------------------------------------
-async function listAssets({ search } = {}) {
+async function listAssets({ search, status } = {}) {
   const http   = await getClient();
   const assets = [];
   let offset   = 0;
@@ -114,6 +145,7 @@ async function listAssets({ search } = {}) {
   while (true) {
     const params = { limit, offset, sort: 'id', order: 'asc' };
     if (search) params.search = search;
+    if (status) params.status = status;
     const res = await http.get('/hardware', { params });
     const rows = res.data?.rows || [];
     assets.push(...rows);
@@ -122,6 +154,22 @@ async function listAssets({ search } = {}) {
   }
 
   return assets;
+}
+
+// Every asset, live and archived. Archived ones are tagged _archived so
+// syncAssets() can keep them apart (cross-sync treats them as present; RADIUS
+// and IPAM ignore them).
+async function listAllAssets() {
+  const live     = await listAssets();
+  const archived = await listAssets({ status: 'Archived' });
+  const byId = new Map();
+  for (const a of live) byId.set(a.id, { ...a, _archived: false });
+  for (const a of archived) byId.set(a.id, { ...a, _archived: true });
+  return [...byId.values()];
+}
+
+function isArchivedAsset(a) {
+  return !!a._archived || String(a.status_label?.status_meta || '').toLowerCase() === 'archived';
 }
 
 async function getAsset(id) {
@@ -164,7 +212,7 @@ async function listCustomFields() {
 // ---------------------------------------------------------------------------
 async function syncAssets() {
   const cfg    = await getConfig();
-  const assets = await listAssets();
+  const assets = await listAllAssets();
   let count = 0;
 
   for (const a of assets) {
@@ -175,6 +223,8 @@ async function syncAssets() {
     const status   = a.status_label?.name || null;
     const osType   = a.category?.name || null;
     const assetTag = a.asset_tag || null;
+    const archived = isArchivedAsset(a);
+    const { _archived, ...raw } = a;
 
     // Build MAC list from admin-configured custom field keys.
     // Each field value may contain multiple MACs (comma/semicolon/newline-separated).
@@ -195,15 +245,16 @@ async function syncAssets() {
     await pool.query(
       `INSERT INTO integration_devices
          (source, external_id, serial_number, mac_addresses, device_name, device_model,
-          os_type, assigned_user, assigned_email, status, asset_tag, raw_data, synced_at)
-       VALUES ('snipeit',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW())
+          os_type, assigned_user, assigned_email, status, asset_tag, raw_data, snipe_archived, synced_at)
+       VALUES ('snipeit',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW())
        ON CONFLICT (source, external_id) DO UPDATE SET
          serial_number = EXCLUDED.serial_number, mac_addresses = EXCLUDED.mac_addresses,
          device_name = EXCLUDED.device_name, device_model = EXCLUDED.device_model,
          os_type = EXCLUDED.os_type, assigned_user = EXCLUDED.assigned_user,
          assigned_email = EXCLUDED.assigned_email, status = EXCLUDED.status,
-         asset_tag = EXCLUDED.asset_tag, raw_data = EXCLUDED.raw_data, synced_at = NOW()`,
-      [String(a.id), serial, `{${macs.join(',')}}`, name, model, osType, user, user, status, assetTag, JSON.stringify(a)]
+         asset_tag = EXCLUDED.asset_tag, raw_data = EXCLUDED.raw_data,
+         snipe_archived = EXCLUDED.snipe_archived, synced_at = NOW()`,
+      [String(a.id), serial, `{${macs.join(',')}}`, name, model, osType, user, user, status, assetTag, JSON.stringify(raw), archived]
     );
     count++;
   }
@@ -220,18 +271,34 @@ async function syncAssets() {
 // ---------------------------------------------------------------------------
 // Create a new hardware asset in Snipe-IT
 // ---------------------------------------------------------------------------
-async function createAsset({ name, serial, modelId, statusId = 1 }) {
+// asset_tag is left out on purpose: Snipe-IT then assigns the next
+// auto-increment tag (needs "Generate auto-incrementing asset tags" on in
+// Snipe-IT's settings, otherwise the create fails with a validation error).
+// customFields: { <db column, e.g. _snipeit_google_aup_end_date_29>: value }.
+function snipeError(res, fallback) {
+  const m = res.data?.messages;
+  const msg = typeof m === 'string' ? m : Object.values(m || {}).flat().join('; ');
+  return new Error(msg || fallback);
+}
+
+async function createAsset({ name, serial, modelId, statusId = 1, customFields = {} }) {
   const http = await getClient();
   const res  = await http.post('/hardware', {
     name:      name || serial || 'Unnamed Device',
     serial:    serial || undefined,
     model_id:  modelId,
     status_id: statusId,
+    ...customFields,
   });
-  if (res.data?.status === 'error') {
-    const msg = Object.values(res.data?.messages || {}).flat().join('; ') || 'Snipe-IT create failed';
-    throw new Error(msg);
-  }
+  if (res.data?.status === 'error') throw snipeError(res, 'Snipe-IT create failed');
+  return res.data?.payload || res.data;
+}
+
+// PATCH only the given fields (custom fields by DB column name).
+async function updateAsset(id, fields) {
+  const http = await getClient();
+  const res  = await http.patch(`/hardware/${encodeURIComponent(id)}`, fields);
+  if (res.data?.status === 'error') throw snipeError(res, 'Snipe-IT update failed');
   return res.data?.payload || res.data;
 }
 
@@ -255,4 +322,7 @@ async function listStatusLabels() {
   return (res.data?.rows || []).map(s => ({ id: s.id, name: s.name }));
 }
 
-module.exports = { getConfig, getClient, listAssets, getAsset, syncAssets, listCustomFields, createAsset, listModels, listStatusLabels };
+module.exports = {
+  getConfig, getClient, listAssets, listAllAssets, getAsset, syncAssets, listCustomFields,
+  createAsset, updateAsset, listModels, listStatusLabels,
+};
