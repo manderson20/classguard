@@ -12,13 +12,14 @@ ClassGuard runs as a set of Docker containers on each node, orchestrated by Comp
 - **Redis** — cache and the real-time event/log stream backbone.
 - **DNS engine** — the network-level filtering resolver (bulk blocklists, category filtering, per-policy resolution).
 - **FreeRADIUS** *(optional)* — network access control front-end; see [[RADIUS / NAC|RADIUS NAC]]. Runs on the host, driven by the API.
+- **ClassGuard for Mac** *(first version, test Macs only)* — a native Mac app that the server hosts and manages. It currently handles the Screen Recording permission and reports each Mac's status; it doesn't filter, or send screens or app use, yet. See [[Mac App]].
 
 ## Two filtering layers
 
 ClassGuard filters at two complementary layers, split by what each does best:
 
 1. **Network (DNS)** — bulk domain blocklists and category filtering for **every** device on the network, including ones that can't run an extension (tablets, TVs, personal phones).
-2. **Browser (Chrome extension)** — in-browser enforcement for things DNS can't express: URL-path rules, per-video/category YouTube filtering, lesson whitelists, lockdown testing, and direct-IP bypass protection.
+2. **Browser (Chrome extension)** — in-browser enforcement for things DNS can't express: URL-path rules, per-video/category YouTube filtering, safe search, blocking the AI features inside Google Search, lesson whitelists, lockdown testing, and direct-IP bypass protection.
 
 Neither is redundant; each closes the other's blind spots.
 
@@ -36,7 +37,7 @@ Each node self-updates from the repository on a schedule; a host-level watcher a
 
 ## Data & privacy
 
-Student browsing data (URLs, titles, optional screenshots) is reported by the extension to **your** ClassGuard server only — never to a third party. Screenshots are captured on trigger (policy flag, keyword match, or explicit staff request), not continuously. See [[PRIVACY|https://github.com/manderson20/classguard/blob/main/PRIVACY.md]] in the repository and the [[Screenshots]] and [[Browser History]] pages.
+Student browsing data (URLs, titles, optional screenshots) is reported by the extension to **your** ClassGuard server only — never to a third party. The Mac app checks in with that same server about once a minute with the Mac's serial number, name, signed-in user, versions and permission status; the server also records the address it connects from. Screenshots are captured on trigger (policy flag, keyword match, or explicit staff request), not continuously. See [[PRIVACY|https://github.com/manderson20/classguard/blob/main/PRIVACY.md]] in the repository and the [[Screenshots]] and [[Browser History]] pages.
 
 ---
 _[[Home]] · ClassGuard Help Center_

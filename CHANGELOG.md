@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [Unreleased]
+## [0.19.0] - 2026-12-23
 
 ### Added
 
@@ -29,6 +29,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
   - It covers the screen until the student turns on Screen Recording, and staff can pause that with an unlock code. Off by default.
   - The page lists each Mac with its signed-in user, permission, versions, and when and from which address it was last online.
   - Screens and app use are not sent to the server yet. Not yet tested on a real Mac. See `mac-app/README.md`.
+- **Help articles** for the Mac App and Cross-System Sync, and updated ones for Policies, Roster Sync, Users and Integrations. Articles your school has edited are left as they are.
 
 ### Fixed
 
@@ -50,6 +51,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Upgrade notes
 
 - The lesson fix needs extension 0.0.26, which rolls out through the normal extension auto-update. A device that's already stuck recovers within about two minutes of getting it.
+- Migration 107 adds and updates the help articles.
 - Migration 106 adds the Mac app's tables. Macs need the server's domain to have a trusted certificate. Custom roles need the new **Mac App** permission to see the page.
 - Migration 105 adds `schools` and `user_schools`, and a school on each class. After updating, open Roster Sync -> Schools and add the suggested schools.
 - Migration 104 adds three columns to `policies`. Needs extension 0.0.25, which rolls out through the normal extension auto-update.

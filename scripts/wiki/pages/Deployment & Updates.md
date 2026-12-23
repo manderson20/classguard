@@ -25,6 +25,8 @@ The version lives in `VERSION`, the backend and frontend `package.json`, the UI 
 
 The **Chrome extension** has its own version (`chrome-extension/package.json`), bumped only when extension code changes. On update, an extension-builder container packs and signs the new `.crx` and publishes it with an `update.xml` manifest under `/downloads/`; managed Chrome devices pick it up through Chrome's normal extension auto-update, usually within a few hours.
 
+**ClassGuard for Mac** has its own version too (`mac-app/packaging/Info.plist`). The signed installer is built once per Mac app release and ships inside the server, so there's nothing for a school to build or upload. After an update, the [[Mac App]] page marks Macs that still run an older version.
+
 ## Order of a release
 
 1. Merge the change to `main` (branch protection requires green CI).
