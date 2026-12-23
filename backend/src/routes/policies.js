@@ -391,15 +391,20 @@ router.post('/', async (req, res) => {
     safe_search       = true,
     youtube_restricted = 'moderate',
     block_page_message = null,
+    block_ai_overviews = false,
+    block_ai_mode      = false,
+    block_google_lens  = false,
     is_default        = false,
   } = req.body;
   if (!name) return res.status(400).json({ error: 'name is required' });
 
   const { rows: [policy] } = await query(
     `INSERT INTO policies
-       (name, description, mode, safe_search, youtube_restricted, block_page_message, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [name, description, mode, safe_search, youtube_restricted, block_page_message, req.user?.id || null]
+       (name, description, mode, safe_search, youtube_restricted, block_page_message,
+        block_ai_overviews, block_ai_mode, block_google_lens, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+    [name, description, mode, safe_search, youtube_restricted, block_page_message,
+     block_ai_overviews, block_ai_mode, block_google_lens, req.user?.id || null]
   );
 
   if (is_default) await setDefaultPolicy(policy.id);
@@ -411,7 +416,8 @@ router.post('/', async (req, res) => {
 // PATCH /api/v1/policies/:id  — update settings
 // ---------------------------------------------------------------------------
 router.patch('/:id', async (req, res) => {
-  const allowed = ['name','description','mode','safe_search','youtube_restricted','block_page_message','youtube_categories','block_direct_ip','default_action'];
+  const allowed = ['name','description','mode','safe_search','youtube_restricted','block_page_message','youtube_categories','block_direct_ip','default_action',
+    'block_ai_overviews','block_ai_mode','block_google_lens'];
   const fields  = Object.keys(req.body).filter(k => allowed.includes(k));
 
   let policy;
@@ -481,11 +487,13 @@ router.post('/:id/clone', async (req, res) => {
 
     const { rows: [copy] } = await client.query(
       `INSERT INTO policies
-         (name, description, mode, safe_search, youtube_restricted, block_page_message, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+         (name, description, mode, safe_search, youtube_restricted, block_page_message,
+          block_ai_overviews, block_ai_mode, block_google_lens, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
       [
         `${src.name} (copy)`, src.description, src.mode,
         src.safe_search, src.youtube_restricted, src.block_page_message,
+        src.block_ai_overviews, src.block_ai_mode, src.block_google_lens,
         req.user?.id || null,
       ]
     );

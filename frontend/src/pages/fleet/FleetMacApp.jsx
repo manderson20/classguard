@@ -1,0 +1,277 @@
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import api from '../../lib/api';
+
+const BASE = import.meta.env.VITE_API_URL || '';
+
+// The profile and script need the admin's token, so a plain link would 401.
+async function download(path, filename) {
+  const res = await fetch(`${BASE}/api/v1/mac-app/${path}`, {
+    headers: { Authorization: `Bearer ${localStorage.getItem('cg_token')}` },
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Download failed');
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function timeAgo(iso) {
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  return hrs < 48 ? `${hrs}h ago` : `${Math.round(hrs / 24)}d ago`;
+}
+
+function SettingsCard({ info }) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState({
+    server_url:        info.overrides.server_url || '',
+    organization_name: info.overrides.organization_name || '',
+    gate_enabled:      info.gate_enabled,
+    unlock_code:       '',
+  });
+  const set = (key, value) => { save.reset(); setForm(f => ({ ...f, [key]: value })); };
+
+  const save = useMutation({
+    mutationFn: () => api.put('/mac-app', form),
+    onSuccess: () => {
+      setForm(f => ({ ...f, unlock_code: '' }));
+      qc.invalidateQueries({ queryKey: ['mac-app'] });
+    },
+  });
+
+  return (
+    <form className="card p-5 space-y-4" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
+      <div>
+        <h2 className="font-semibold text-slate-900">Settings</h2>
+        <p className="text-sm text-slate-500">Macs pick up changes within about a minute.</p>
+      </div>
+
+      <label className="flex items-start gap-3">
+        <input
+          type="checkbox" className="mt-1" checked={form.gate_enabled}
+          onChange={e => set('gate_enabled', e.target.checked)}
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-800">Cover the screen until Screen Recording is on</span>
+          <span className="block text-sm text-slate-500">
+            Students see setup steps and can't use the Mac until they turn the permission on. Then it goes away by itself.
+          </span>
+        </span>
+      </label>
+
+      <div>
+        <label className="label" htmlFor="mac-unlock-code">Staff unlock code</label>
+        <input
+          id="mac-unlock-code" className="input w-full" autoComplete="off" value={form.unlock_code}
+          placeholder={info.has_unlock_code ? 'Set. Type a new code to change it.' : 'At least 10 characters'}
+          onChange={e => set('unlock_code', e.target.value)}
+        />
+        <p className="text-xs text-slate-500 mt-1">Pauses the setup screen on one Mac for an hour, even without Wi-Fi. It isn't shown again, so write it down.</p>
+      </div>
+
+      <div className="grid sm:grid-cols-2 gap-4">
+        <div>
+          <label className="label" htmlFor="mac-org">School name</label>
+          <input
+            id="mac-org" className="input w-full" value={form.organization_name} placeholder={info.organization_name}
+            onChange={e => set('organization_name', e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor="mac-server">Server address</label>
+          <input
+            id="mac-server" className="input w-full" value={form.server_url}
+            placeholder={info.server_url || 'https://classguard.example.org'}
+            onChange={e => set('server_url', e.target.value)}
+          />
+        </div>
+      </div>
+      <p className="text-xs text-slate-500">
+        Leave these blank to use the school name from Settings and the domain from your TLS certificate. With two
+        servers, use the name that points to the shared (VRRP) address. An IP address won't work, because Macs only
+        connect to a trusted certificate.
+      </p>
+
+      {save.isError && <p className="text-sm text-red-600" role="alert">{save.error.message}</p>}
+      <div className="flex items-center gap-3">
+        <button className="btn-primary" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>
+        {save.isSuccess && <span className="text-sm text-green-700" role="status">Saved</span>}
+      </div>
+    </form>
+  );
+}
+
+function InstallCard({ info }) {
+  const [error, setError] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const get = (path, name) => { setError(null); download(path, name).catch(err => setError(err.message)); };
+
+  if (!info.version || !info.server_url) {
+    return (
+      <div className="card p-5">
+        <h2 className="font-semibold text-slate-900 mb-1">Install on Macs</h2>
+        <p className="text-sm text-slate-600">
+          {info.version
+            ? 'Set the server address first. The downloads carry it, so each Mac knows where to connect.'
+            : "This version of ClassGuard doesn't include the Mac app yet. It will appear here after an update."}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card p-5 space-y-5">
+      <div>
+        <h2 className="font-semibold text-slate-900">Install on Macs</h2>
+        <p className="text-sm text-slate-500">
+          Version {info.version}. Macs will connect to <span className="font-mono">{info.server_url}</span>.
+        </p>
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold text-slate-800 mb-2">With Mosyle or another MDM</h3>
+        <ol className="list-decimal pl-5 space-y-3 text-sm text-slate-600">
+          <li>
+            <p className="mb-2">Add this as a custom profile. It connects the Mac to your server and lets students turn on the permission themselves.</p>
+            <button className="btn-secondary btn-sm" onClick={() => get('profile', 'classguard-mac.mobileconfig')}>Download profile</button>
+          </li>
+          <li>
+            <p className="mb-2">Then add the app package. If your MDM installs from a link, use the link instead.</p>
+            <div className="flex flex-wrap gap-2">
+              <a className="btn-secondary btn-sm" href={`${BASE}/api/v1/mac-app/ClassGuard.pkg`}>Download app</a>
+              <button
+                className="btn-secondary btn-sm"
+                onClick={() => navigator.clipboard.writeText(info.package_url)
+                  .then(() => setCopied(true), () => setError(`Copy this link: ${info.package_url}`))}
+              >
+                {copied ? 'Copied' : 'Copy app link'}
+              </button>
+            </div>
+          </li>
+        </ol>
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold text-slate-800 mb-2">By hand</h3>
+        <p className="text-sm text-slate-600 mb-2">
+          Download the installer on the Mac, then run this in Terminal from an administrator account. Without the
+          profile, macOS also asks for an administrator to turn on the permission.
+        </p>
+        <pre className="bg-slate-100 rounded px-3 py-2 text-xs overflow-x-auto mb-2">sudo bash ~/Downloads/install-classguard.sh</pre>
+        <button className="btn-secondary btn-sm" onClick={() => get('install-script', 'install-classguard.sh')}>Download installer</button>
+      </div>
+
+      <p className="text-xs text-slate-500">Keep the profile and installer private. They contain the key your Macs use to connect.</p>
+      {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function PermissionBadge({ value }) {
+  if (value === true)  return <span className="badge-green">On</span>;
+  if (value === false) return <span className="badge-red">Off</span>;
+  return <span className="badge-slate">Unknown</span>;
+}
+
+function DevicesCard({ version }) {
+  const qc = useQueryClient();
+  const { data: devices = [], isLoading, error } = useQuery({
+    queryKey: ['mac-app-devices'],
+    queryFn: () => api.get('/mac-app/devices'),
+    refetchInterval: 30_000,
+  });
+  const remove = useMutation({
+    mutationFn: serial => api.delete(`/mac-app/devices/${encodeURIComponent(serial)}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['mac-app-devices'] }),
+  });
+  const missing = devices.filter(d => d.screen_recording === false).length;
+
+  return (
+    <div className="card">
+      <div className="p-5">
+        <h2 className="font-semibold text-slate-900">Macs with ClassGuard</h2>
+        <p className="text-sm text-slate-500">
+          {isLoading ? 'Loading…'
+            : error ? error.message
+            : devices.length === 0 ? 'None yet. A Mac appears here about a minute after ClassGuard is installed on it.'
+            : `${devices.length} total, ${missing} with Screen Recording off.`}
+        </p>
+      </div>
+      {devices.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
+                {['Mac', 'Signed in', 'Screen Recording', 'Profile', 'macOS', 'App', 'Last seen', ''].map(h => (
+                  <th key={h} className="px-4 py-2 font-medium whitespace-nowrap">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {devices.map(d => (
+                <tr key={d.serial_number}>
+                  <td className="px-4 py-2">
+                    <div className="font-medium text-slate-800">{d.computer_name || d.serial_number}</div>
+                    <div className="text-xs text-slate-500">{d.serial_number}{d.assigned_user && ` · ${d.assigned_user}`}</div>
+                  </td>
+                  <td className="px-4 py-2">{d.console_user || '—'}</td>
+                  <td className="px-4 py-2"><PermissionBadge value={d.screen_recording} /></td>
+                  <td className="px-4 py-2">{d.has_profile ? 'Yes' : 'No'}</td>
+                  <td className="px-4 py-2">{d.os_version || '—'}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">
+                    {d.app_version || '—'}
+                    {version && d.app_version && d.app_version !== version && <span className="badge-yellow ml-2">Update</span>}
+                  </td>
+                  <td className="px-4 py-2 whitespace-nowrap">
+                    {d.online ? <span className="badge-green">Online</span> : timeAgo(d.last_seen_at)}
+                    <div className="text-xs text-slate-500">{d.last_ip?.replace('::ffff:', '')}</div>
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    {!d.online && (
+                      <button
+                        className="text-xs text-slate-500 hover:text-red-600" disabled={remove.isPending}
+                        aria-label={`Remove ${d.computer_name || d.serial_number} from the list`}
+                        onClick={() => remove.mutate(d.serial_number)}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function FleetMacApp() {
+  const { data: info, error } = useQuery({ queryKey: ['mac-app'], queryFn: () => api.get('/mac-app') });
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900 mb-1">Mac App</h1>
+        <p className="text-slate-500 text-sm">
+          ClassGuard for Mac runs on student Macs and is managed from here. For now it handles the Screen Recording
+          permission. It doesn't send screens or app use to this server yet.
+        </p>
+      </div>
+      {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}
+      {info && (
+        <>
+          <SettingsCard info={info} />
+          <InstallCard info={info} />
+          <DevicesCard version={info.version} />
+        </>
+      )}
+    </div>
+  );
+}

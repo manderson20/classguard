@@ -66,6 +66,7 @@ const TABLES = [
   'vlans', 'nat_rules', 'bgp_prefixes', 'vrfs', 'multicast_groups', 'network_controllers',
   'ntp_server_config', 'ntp_servers',
   'tls_config',
+  'mac_app_config',
   'vpn_config', 'vpn_clients',
   'radius_nas', 'radius_devices', 'radius_device_sources', 'radius_user_policies', 'radius_ha_config',
   'phones', 'phone_caller_id_profiles', 'phone_change_periods',

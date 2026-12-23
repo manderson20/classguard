@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  ClassGuard for Mac. Each server fills in its own address and settings.
+  Download a fresh copy from Fleet > Mac App instead of editing this one.
+-->
+<plist version="1.0">
+<dict>
+  <key>PayloadDisplayName</key><string>ClassGuard for Mac</string>
+  <key>PayloadIdentifier</key><string>org.classguard.mac.profile</string>
+  <key>PayloadUUID</key><string>1B6396AB-112A-46FE-B348-629CDDB06DC9</string>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadVersion</key><integer>1</integer>
+  <key>PayloadScope</key><string>System</string>
+  <key>PayloadRemovalDisallowed</key><true/>
+  <key>PayloadContent</key>
+  <array>
+    <!-- Lets a standard user turn on Screen Recording for ClassGuard. No
+         profile can turn it on for them. -->
+    <dict>
+      <key>PayloadType</key><string>com.apple.TCC.configuration-profile-policy</string>
+      <key>PayloadIdentifier</key><string>org.classguard.mac.profile.privacy</string>
+      <key>PayloadUUID</key><string>BCDC806F-A1F2-437D-81A7-1B83972C6311</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>Services</key>
+      <dict>
+        <key>ScreenCapture</key>
+        <array>
+          <dict>
+            <key>Identifier</key><string>org.classguard.mac</string>
+            <key>IdentifierType</key><string>bundleID</string>
+            <key>CodeRequirement</key><string>identifier "org.classguard.mac" and anchor apple generic and certificate leaf[subject.OU] = "CLASSGUARD_TEAM_ID"</string>
+            <key>Authorization</key><string>AllowStandardUserToSetSystemService</string>
+          </dict>
+        </array>
+      </dict>
+    </dict>
+    <!-- Stops the recurring "is recording your screen" alert. Needs macOS
+         15.1 or later and a supervised Mac. Applies to every app. -->
+    <dict>
+      <key>PayloadType</key><string>com.apple.applicationaccess</string>
+      <key>PayloadIdentifier</key><string>org.classguard.mac.profile.restrictions</string>
+      <key>PayloadUUID</key><string>707E44AC-9258-4356-BC71-D27526989F8B</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>forceBypassScreenCaptureAlert</key><true/>
+    </dict>
+    <!-- Keeps students from switching ClassGuard off under Login Items. -->
+    <dict>
+      <key>PayloadType</key><string>com.apple.servicemanagement</string>
+      <key>PayloadIdentifier</key><string>org.classguard.mac.profile.loginitems</string>
+      <key>PayloadUUID</key><string>98D08489-8DFE-4D1A-ACB7-02656D5F96BE</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>Rules</key>
+      <array>
+        <dict>
+          <key>RuleType</key><string>Label</string>
+          <key>RuleValue</key><string>org.classguard.mac.agent</string>
+          <key>TeamIdentifier</key><string>CLASSGUARD_TEAM_ID</string>
+        </dict>
+      </array>
+    </dict>
+    <!-- Where to find the server. The last three are only used until the Mac
+         first reaches it; after that the server's own settings win. -->
+    <dict>
+      <key>PayloadType</key><string>org.classguard.mac</string>
+      <key>PayloadIdentifier</key><string>org.classguard.mac.profile.settings</string>
+      <key>PayloadUUID</key><string>5114D7EA-E003-4F84-85B9-35E87389BA39</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>ServerURL</key><string>CLASSGUARD_SERVER_URL</string>
+      <key>EnrollmentKey</key><string>CLASSGUARD_ENROLLMENT_KEY</string>
+      <key>GateEnabled</key><CLASSGUARD_GATE_ENABLED/>
+      <key>OrganizationName</key><string>CLASSGUARD_ORGANIZATION</string>
+      <key>UnlockCodeHash</key><string>CLASSGUARD_UNLOCK_HASH</string>
+    </dict>
+  </array>
+</dict>
+</plist>
