@@ -76,3 +76,32 @@ final class BlockListTests: XCTestCase {
         }
     }
 }
+
+final class GateSettingsTests: XCTestCase {
+    private let profile = GateSettings(gateEnabled: true, organizationName: "Profile School", unlockCodeHash: "aa")
+
+    func testServerSettingsWinOverTheProfile() {
+        let server = ServerSettings(gateEnabled: false, organizationName: "Server School", unlockCodeHash: "bb")
+        XCTAssertEqual(GateSettings.resolve(server: server, profile: profile, waiting: false),
+                       GateSettings(gateEnabled: false, organizationName: "Server School", unlockCodeHash: "bb"))
+    }
+
+    func testProfileIsUsedWhenTheServerCannotBeReached() {
+        XCTAssertEqual(GateSettings.resolve(server: nil, profile: profile, waiting: false), profile)
+    }
+
+    func testPopUpIsHeldBackWhileWaitingForTheServer() {
+        XCTAssertFalse(GateSettings.resolve(server: nil, profile: profile, waiting: true).gateEnabled)
+    }
+
+    func testReadsTheServersAnswer() throws {
+        let json = #"{"gate_enabled":true,"organization_name":"Example School","unlock_code_hash":null}"#
+        XCTAssertEqual(try JSONDecoder().decode(ServerSettings.self, from: Data(json.utf8)),
+                       ServerSettings(gateEnabled: true, organizationName: "Example School", unlockCodeHash: nil))
+    }
+
+    // backend/test/macApp.test.js checks the same value.
+    func testHashMatchesTheServer() {
+        XCTAssertEqual(UnlockCode.hash("example-code-123"), "a38a15f3f1dc95c671744b8643bbb0bdfea2f6455486b964b7890ac5abbd0c47")
+    }
+}
