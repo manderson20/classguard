@@ -31,7 +31,10 @@
   },
   "overrides": {
     "crx": {
-      "archiver": "^8.0.0"
+      "archiver": {
+        ".": "^8.0.0",
+        "readdir-glob": "^4.0.1"
+      }
     },
     "pretty-error": {
       "renderkid": {

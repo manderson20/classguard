@@ -37,6 +37,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - **Node 26.15.1 (from 26.10.0) and nginx 1.31.11 (from 1.31.6)** in the container images. Both include security fixes; Node 26 is now a long-term support release.
 - **Updated packages with known high and critical security holes** in all four projects (axios, body-parser, cross-spawn, follow-redirects, multer, node-forge, nodemailer, proxy-addr, react-router, vite, ws and others). `crx` is now pinned to 5.0.1, because the extension builder's patch only works on that version.
+- **Updated `minimatch`** in the backend and the extension builder, clearing the last four Dependabot alerts (two moderate advisories, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4). It arrives through `archiver`, which hasn't moved to the fixed version itself, so `package.json` overrides `readdir-glob` to 4.x.
 
 ### Changed
 
