@@ -16,6 +16,12 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Added
 
+- **Schools** (groundwork for In-School Suspension roles and SCORM sharing): ClassGuard now knows the district's schools and which school(s) each user and class belongs to.
+  - **Roster Sync → Schools** lists the schools with their student, staff and class counts, and suggests schools from the Google OU tree: the second level under the OU role-rule prefixes, e.g. `/Students/High School` and `/Employees/High School`. It groups near-identical names ("Early Childhood" / "Early Childhood Center") and flags which ones look like schools. A school can list several OU prefixes; users in those OUs (or below them) belong to it. Schools can be archived and restored.
+  - **OneRoster** syncs now import schools (orgs of type school), each user's schools and each class's school. A school already created from the OU suggestions with the same name is adopted rather than duplicated. A school you archive stays archived, and if the OneRoster key can't read schools the rest of the roster still syncs.
+  - **Users** have a School column and filter. A user's page shows their schools and where each comes from (Google OU, OneRoster, added by an admin); admins can add schools by hand, e.g. for staff who serve several buildings.
+  - **Classes** get a school from OneRoster, from an admin, or worked out automatically: the teacher's school if they have exactly one, otherwise the school most of the class's students belong to. It's shown on the class page.
+  - Memberships are recomputed when schools change, after Google and OneRoster syncs, and nightly.
 - **Switches for the AI features inside Google Search**, per policy (Policy editor -> Safety Options): Block AI Overviews, Block AI Mode, Block Google Lens. Google Search itself stays on. They're off by default and also apply during lessons.
   - Blocking AI Overviews opens searches in Google's "Web" results view, the only one Google keeps free of them. It shows links only, so quick answers (weather, calculator, definitions) go away as well.
   - Blocking AI Mode turns links to it into normal results; blocking Lens shows a "Google Lens is turned off" page.
@@ -31,7 +37,9 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Security
 
+- **Node 26.15.1 (from 26.10.0) and nginx 1.31.11 (from 1.31.6)** in the container images. Both include security fixes; Node 26 is now a long-term support release.
 - **Updated packages with known high and critical security holes** in all four projects (axios, body-parser, cross-spawn, follow-redirects, multer, node-forge, nodemailer, proxy-addr, react-router, vite, ws and others). `crx` is now pinned to 5.0.1, because the extension builder's patch only works on that version.
+- **Updated `minimatch`** in the backend and the extension builder, clearing the last four Dependabot alerts (two moderate advisories, GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4). It arrives through `archiver`, which hasn't moved to the fixed version itself, so `package.json` overrides `readdir-glob` to 4.x.
 
 ### Changed
 
@@ -39,7 +47,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Upgrade notes
 
-- Migration 105 adds the Mac app's tables. Macs need the server's domain to have a trusted certificate. Custom roles need the new **Mac App** permission to see the page.
+- Migration 106 adds the Mac app's tables. Macs need the server's domain to have a trusted certificate. Custom roles need the new **Mac App** permission to see the page.
+- Migration 105 adds `schools` and `user_schools`, and a school on each class. After updating, open Roster Sync -> Schools and add the suggested schools.
 - Migration 104 adds three columns to `policies`. Needs extension 0.0.25, which rolls out through the normal extension auto-update.
 - "Force safe search" is checked by default, so **safe search starts being enforced on every policy where it's still checked** as soon as devices get the new extension.
 - The extension can't reach Chrome's own Lens and AI Mode buttons (address bar, New Tab page, side panel). Turn those off with the Chrome policies `AIModeSettings` = 1 and `SearchContentSharingSettings` = 1, in Google Admin for Chromebooks or Mosyle for Macs.
