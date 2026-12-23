@@ -25,6 +25,10 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **"Force safe search" was saved but never enforced.** The extension now locks Google (`safe=active`) and Bing (`adlt=strict`) searches to safe search, in every mode. The checkbox no longer mentions YouTube, which is controlled by the YouTube Restricted Mode setting next to it.
 - **YouTube Restricted Mode was silently skipped when youtube.com was on an allow list**, including a lesson's allowed sites.
 
+### Security
+
+- **Updated packages with known high and critical security holes** in all four projects (axios, body-parser, cross-spawn, follow-redirects, multer, node-forge, nodemailer, proxy-addr, react-router, vite, ws and others). `crx` is now pinned to 5.0.1, because the extension builder's patch only works on that version.
+
 ### Upgrade notes
 
 - Migration 104 adds three columns to `policies`. Needs extension 0.0.25, which rolls out through the normal extension auto-update.
