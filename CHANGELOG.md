@@ -44,6 +44,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Changed
 
+- **Major package updates**: googleapis 191 (Google sync, Classroom and Slides) and dotenv 18 in the backend and extension build. Removed the unused nanoid package from the backend. No settings change.
 - **Routine package updates** in all four projects, combining 22 Dependabot pull requests (React 19.3, socket.io 4.8.4, express 5.3 in the DNS engine, pdfkit 0.20 and others). No behavior changes intended.
 
 ### Upgrade notes
