@@ -216,17 +216,23 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
   onProgress(`Upserted ${usersUpserted} users`);
 
   // Each user's schools from their orgs — replaces this sync's previous
-  // 'oneroster' memberships for these users; 'ou' and 'manual' ones stay.
+  // 'oneroster' memberships for these users; 'ou' and 'manual' ones, and those
+  // from other OneRoster sources, stay.
   for (const u of orOrgs ? orUsers : []) {
     const uid = userMap.get(u.sourcedId);
     if (!uid) continue;
     const schoolIds = [...new Set((u.orgs || []).map(o => schoolMap.get(o.sourcedId)).filter(Boolean))];
-    await pool.query(`DELETE FROM user_schools WHERE user_id = $1 AND source = 'oneroster'`, [uid]);
+    await pool.query(
+      `DELETE FROM user_schools
+       WHERE user_id = $1 AND source = 'oneroster'
+         AND (oneroster_source_id = $2 OR oneroster_source_id IS NULL)`,
+      [uid, sourceId]
+    );
     if (schoolIds.length) {
       await pool.query(
-        `INSERT INTO user_schools (user_id, school_id, source)
-         SELECT $1, unnest($2::uuid[]), 'oneroster' ON CONFLICT DO NOTHING`,
-        [uid, schoolIds]
+        `INSERT INTO user_schools (user_id, school_id, source, oneroster_source_id)
+         SELECT $1, unnest($2::uuid[]), 'oneroster', $3::uuid ON CONFLICT DO NOTHING`,
+        [uid, schoolIds, sourceId]
       );
     }
   }
@@ -268,6 +274,13 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
         `UPDATE classes SET school_id = $1, school_source = 'oneroster'
          WHERE id = $2 AND school_source IS DISTINCT FROM 'manual'`,
         [classSchoolId, classId]
+      );
+    } else if (orOrgs) {
+      // No longer placed by OneRoster: recompute() below derives it instead.
+      await pool.query(
+        `UPDATE classes SET school_id = NULL, school_source = NULL
+         WHERE id = $1 AND school_source = 'oneroster'`,
+        [classId]
       );
     }
     classMap.set(oc.sourcedId, classId);

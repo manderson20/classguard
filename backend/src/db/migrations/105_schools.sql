@@ -33,6 +33,11 @@ CREATE TABLE IF NOT EXISTS user_schools (
   PRIMARY KEY (user_id, school_id, source)
 );
 
+-- Which OneRoster source an 'oneroster' row came from, so syncing one source
+-- leaves the memberships from the others alone.
+ALTER TABLE user_schools
+  ADD COLUMN IF NOT EXISTS oneroster_source_id UUID REFERENCES oneroster_sources(id) ON DELETE CASCADE;
+
 CREATE INDEX IF NOT EXISTS user_schools_school_idx ON user_schools (school_id);
 
 ALTER TABLE classes

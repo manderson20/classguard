@@ -7,7 +7,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { resolvePolicy } = require('../services/policyResolver');
 const { getEffectivePermissions, invalidatePermissions, UNRESTRICTED } = require('../services/permissions');
 const { hashPassword } = require('../services/passwordHash');
-const { schoolsForUsers, setManualSchools } = require('../services/schools');
+const { schoolsForUsers, setManualSchools, recompute } = require('../services/schools');
 
 const router = Router();
 
@@ -212,6 +212,7 @@ router.put('/:id/schools', authenticate, requirePermission('users'), async (req,
   const { rows } = await query('SELECT id FROM users WHERE id = $1', [req.params.id]);
   if (!rows[0]) return res.status(404).json({ error: 'User not found' });
   await setManualSchools(req.params.id, ids);
+  await recompute(); // class schools derive from their teacher's and students' schools
   const schoolMap = await schoolsForUsers([req.params.id]);
   res.json({ schools: schoolMap[req.params.id] || [] });
 });

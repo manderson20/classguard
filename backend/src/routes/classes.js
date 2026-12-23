@@ -5,6 +5,7 @@ const { requireMinRole } = require('../middleware/roles');
 const { requirePermissionIfAdmin } = require('../middleware/permissions');
 const { invalidatePolicy, invalidatePoliciesForClass } = require('../services/policyResolver');
 const { screenLockKey } = require('../services/screenLock');
+const { recompute: recomputeSchools } = require('../services/schools');
 const redis = require('../redis');
 const events = require('../events');
 
@@ -121,6 +122,12 @@ router.patch('/:id', requireMinRole('admin'), requirePermissionIfAdmin('classes'
     [req.params.id, ...values]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Class not found' });
+  // Derive the school now if it was just cleared or the teacher changed.
+  if (rows[0].school_source !== 'manual' && (fields.includes('school_id') || fields.includes('teacher_id'))) {
+    await recomputeSchools();
+    const { rows: [updated] } = await query('SELECT * FROM classes WHERE id = $1', [req.params.id]);
+    return res.json(updated);
+  }
   res.json(rows[0]);
 });
 
