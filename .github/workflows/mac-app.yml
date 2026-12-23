@@ -1,0 +1,42 @@
+name: Mac app
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths: ['mac-app/**', '.github/workflows/mac-app.yml']
+  push:
+    branches: [main]
+    paths: ['mac-app/**', '.github/workflows/mac-app.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Mac app — test & build
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mac-app
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test
+        run: swift test
+      - name: Build package
+        run: packaging/build.sh
+      - name: Check profile and draw the pop-up
+        run: |
+          plutil -lint packaging/*.plist packaging/*.mobileconfig
+          dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup.png"
+          dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --check-permission
+      - uses: actions/upload-artifact@v7
+        with:
+          name: classguard-mac-test
+          path: |
+            mac-app/dist/ClassGuard-test.pkg
+            mac-app/dist/popup.png

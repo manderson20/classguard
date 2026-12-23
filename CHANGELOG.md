@@ -12,6 +12,14 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Mac app test build** (`mac-app/`): a standalone proof of concept for one test Mac. It shows a full-screen pop-up until the student turns on Screen Recording, captures the whole screen, and quits a chosen app. It does not connect to a ClassGuard server and is not part of a ClassGuard install or update. See `mac-app/README.md`.
+
+---
+
 ## [0.18.0] - 2026-12-07
 
 ### Changed
