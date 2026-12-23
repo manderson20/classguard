@@ -184,7 +184,11 @@ async function syncFromIntegrationDevices(source) {
   const { rows } = await pool.query(
     `SELECT external_id, serial_number, mac_addresses, device_name, device_model,
             os_type, assigned_email
-     FROM integration_devices WHERE source = $1`,
+     FROM integration_devices
+     WHERE source = $1
+       -- Archived Snipe-IT assets are synced for fleet cross-sync only;
+       -- they are not devices to let onto the network.
+       AND NOT snipe_archived`,
     [source]
   );
 

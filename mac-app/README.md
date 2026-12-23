@@ -1,0 +1,82 @@
+# ClassGuard for Mac
+
+The Mac part of ClassGuard. It ships inside the server: admins download it from **Fleet > Mac App**, and every Mac gets its settings from there. It is not a separate product to host or configure.
+
+What it does today:
+
+1. covers the screen until the student turns on Screen Recording, then gets out of the way by itself;
+2. checks in with the server once a minute, reporting the Mac's serial number, name, signed-in user, macOS and app version, and whether the permission is on;
+3. from its **CG Test** menu, captures the whole screen and blocks an app for 5 minutes. Both are local tests. Captures stay on the Mac.
+
+**It has not been tested on a real Mac yet. Use it on test Macs only.**
+
+## How it finds the server
+
+Every school runs the same signed app. The school's own details are in the profile or install script that its server generates: the server address and an enrollment key. The address comes from the server's TLS domain, so it works on and off campus as long as that name does. With two servers, use the name that points to the shared (VRRP) address. Macs need HTTPS with a trusted certificate, so a bare IP address won't work.
+
+The enrollment key is the same on every Mac, and its user can read it. It only lets a Mac report its status and read the settings below, so don't treat what a Mac reports as proof.
+
+| Setting | Where it comes from |
+| --- | --- |
+| Pop-up on or off, staff unlock code | Fleet > Mac App |
+| School name | The block page's school name, or Fleet > Mac App |
+
+A Mac that starts up without reaching the server uses the values that were in the profile when it was downloaded. Download the profile again after changing the unlock code, so offline Macs have the new one.
+
+## How the pop-up behaves
+
+- It appears when the server says so. The profile lets a standard user approve Screen Recording. On a Mac without the profile, macOS asks for an administrator, and the pop-up says to get help from tech staff.
+- For up to 20 seconds after it starts, it waits to hear from the server before covering the screen.
+- **Open System Settings** lowers the pop-up behind System Settings. Switching to any other app covers the screen again.
+- It checks the permission every 2 seconds, and comes back if the switch is turned off later.
+- It stays away while Safe Exam Browser is running.
+- If the permission check fails, it does nothing instead of locking the Mac.
+- **Ways out for IT:** the staff unlock code (one hour, works offline), switching the pop-up off in Fleet > Mac App, or `packaging/uninstall.sh`. Force Quit, Log Out, Restart and Shut Down also stay available, but the app starts again.
+
+## Build a release
+
+Apple only lets a Mac that holds the signing certificates do this, so a server can't build its own copy. Whoever makes a ClassGuard release does it once, on a Mac with Xcode 16 or later. Raise the version in `packaging/Info.plist`, then:
+
+```bash
+cd mac-app
+swift test
+SIGN_APP="Developer ID Application: Your Organization (TEAMID)" \
+SIGN_INSTALLER="Developer ID Installer: Your Organization (TEAMID)" \
+packaging/build.sh
+```
+
+This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. Commit both. Without them, Fleet > Mac App says the app isn't included.
+
+## Install
+
+Everything is on **Fleet > Mac App**.
+
+- **MDM:** add the profile, then the package. Assign the profile first.
+- **By hand:** (don't double-click `ClassGuard.pkg`: it has no server address in it, and macOS blocks it because Apple hasn't notarized it) download the installer script on the Mac and run it with `sudo bash`. It also updates an older copy, so an MDM can run it as a command.
+
+For the first test, use one supervised Mac with a **standard** (not administrator) student account.
+
+## Test checklist
+
+| # | Do this | Expected |
+| --- | --- | --- |
+| 1 | Log in as the student | The pop-up covers every display |
+| 2 | Try Command-Tab, Mission Control, Spotlight and a second Space | No other app is usable |
+| 3 | Click **Open System Settings** | The Screen Recording page opens above the pop-up, with ClassGuard listed |
+| 4 | Click a different app | The pop-up covers the screen again |
+| 5 | Turn the switch on | No administrator password is needed; the pop-up goes away within a few seconds |
+| 6 | **CG Test** menu > **Take test capture** with Notes in front | The picture shows Notes |
+| 7 | **CG Test** > **Block an app for 5 minutes** > choose an app, then reopen it | It quits, and quits again when reopened |
+| 8 | Restart and log in | No pop-up, and the menu says Screen Recording is on |
+| 9 | Turn the switch off | The pop-up returns |
+| 10 | Force-quit ClassGuard | It comes back by itself |
+| 11 | Use the staff unlock code with Wi-Fi off | The pop-up goes away for an hour |
+| 12 | Start Safe Exam Browser while the pop-up is up | The pop-up gets out of the way |
+| 13 | Use the pop-up with VoiceOver on | Every step and button is read aloud |
+| 14 | Open **Fleet > Mac App** in ClassGuard | The Mac is listed, with the right user and permission |
+| 15 | Turn the permission off, then switch the pop-up off in ClassGuard | The pop-up goes away within about a minute |
+| 16 | Repeat on a network outside the school | The Mac still shows as online |
+
+Write down the macOS version with the results, because Apple changes this area often.
+
+To remove everything, run `sudo packaging/uninstall.sh` and remove the profile in your MDM.

@@ -7,6 +7,7 @@ import { apiFetch, getServerUrl }  from '../lib/api.js';
 import { enforcePolicy }           from '../lib/rules.js';
 import { applyLockdownState, dropExpiredLockdown, registerLockdownListeners } from '../lib/lockdownGuard.js';
 import { classifyPublicIpLiteral } from '../lib/directIp.js';
+import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
@@ -18,6 +19,7 @@ const ALARM_POLICY_SYNC  = 'cg-policy-sync';
 const ALARM_HEARTBEAT    = 'cg-heartbeat';
 const ALARM_KEYWORD_SYNC = 'cg-keyword-sync';
 const IDLE_THRESHOLD_SECONDS = 60;
+const SEARCH_HOSTS = { url: [{ hostContains: '.google.' }, { hostPrefix: 'google.' }, { hostSuffix: 'bing.com' }] };
 
 // ---------------------------------------------------------------------------
 // Lifecycle
@@ -42,6 +44,8 @@ chrome.alarms.onAlarm.addListener(onAlarm);
 chrome.tabs.onUpdated.addListener(onTabUpdated);
 chrome.tabs.onRemoved.addListener(onTabRemoved);
 chrome.webNavigation.onBeforeNavigate.addListener(onBeforeNavigate);
+chrome.webNavigation.onCommitted.addListener(checkSearchUrl, SEARCH_HOSTS);
+chrome.webNavigation.onHistoryStateUpdated.addListener(checkSearchUrl, SEARCH_HOSTS);
 registerLockdownListeners();
 
 // Message bridge for popup and content scripts
@@ -423,6 +427,17 @@ async function onBeforeNavigate(details) {
     jwt,
     body: { url: details.url, title: '', is_direct_ip: true, blocked },
   }).catch(() => {});
+}
+
+// SafeSearch / AI Overviews / AI Mode / Lens: moves the tab to the allowed
+// version of a search page when the request rules didn't already.
+async function checkSearchUrl({ tabId, frameId, url }) {
+  if (frameId !== 0) return;
+  const fixed = fixSearchUrl(url, await getCachedPolicy());
+  if (!fixed) return;
+  await chrome.tabs.update(tabId, {
+    url: fixed.startsWith('/') ? chrome.runtime.getURL(fixed) : fixed,
+  }).catch(() => {}); // tab already closed
 }
 
 async function onTabUpdated(tabId, changeInfo, tab) {

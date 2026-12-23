@@ -7,15 +7,19 @@
 // Rule ID ranges:
 //   1     — catch-all block/redirect (lesson / penalty_box / lockdown modes)
 //   2     — catch-all block for non-main-frame resources
+//   3     — allow the extension's own requests (every mode)
 //   10–9  — reserved
 //   100+  — per-domain block rules (standard mode deny list, batched 100/rule)
 //   2000+ — per-domain allow rules (overrides, lesson whitelist)
 //   2010–2012 — lockdown mode: exact test-URL allow (main_frame + sub-resources)
 //           plus a fixed Google support-domain allow for sub-resources only
 //   3000  — YouTube-Restrict header injection
+//   3001–3009 — SafeSearch and Google AI/Lens controls (see googleSearch.js)
 //   4000+ — per-pattern URL-path rules (e.g. GoGuardian import) — one rule
 //           per pattern since urlFilter has no multi-pattern batching
 //   20000 — override codes (kept clear of the 4000+ range)
+
+import { buildSearchRules, SEARCH_RULE_PRIORITY } from './googleSearch.js';
 
 const ALL_RESOURCE_TYPES = [
   'main_frame', 'sub_frame', 'script', 'stylesheet',
@@ -26,6 +30,7 @@ const SUB_TYPES     = ALL_RESOURCE_TYPES.filter(t => t !== 'main_frame');
 
 const BLOCK_ALL_MAIN   = 1;
 const BLOCK_ALL_SUB    = 2;
+const ALLOW_SELF       = 3;
 const YT_RESTRICT_RULE = 3000;   // YouTube-Restrict header injection
 
 // A Chrome extension can only filter network requests — it has no concept
@@ -133,8 +138,20 @@ export async function enforcePolicy(policy) {
   }
 }
 
-function buildRules(policy, overrideDomains = []) {
+export function buildRules(policy, overrideDomains = []) {
   const rules = [];
+
+  // Chrome applies these rules to the extension's own requests too, so the
+  // block-everything modes below also cut it off from the ClassGuard server:
+  // the device then never heard that the lesson had ended. Matches only
+  // requests the extension itself makes, never a page the student opens.
+  rules.push({
+    id:        ALLOW_SELF,
+    priority:  100,
+    action:    { type: 'allow' },
+    condition: { initiatorDomains: [chrome.runtime.id], resourceTypes: SUB_TYPES },
+  });
+
   const { mode = 'standard', resolvedAllowDomains = [], resolvedDenyDomains = [] } = policy;
 
   if (mode === 'lockdown') {
@@ -313,7 +330,10 @@ function buildRules(policy, overrideDomains = []) {
     const value = ytRestricted === 'strict' ? 'Strict' : 'Moderate';
     rules.push({
       id:       YT_RESTRICT_RULE,
-      priority: 1,
+      // Chrome drops a header change when a higher-priority allow rule matches
+      // the same request, so at priority 1 this silently stopped working
+      // whenever youtube.com was on the allow list.
+      priority: SEARCH_RULE_PRIORITY,
       action: {
         type: 'modifyHeaders',
         requestHeaders: [{
@@ -328,6 +348,9 @@ function buildRules(policy, overrideDomains = []) {
       },
     });
   }
+
+  // Applies in every mode, lessons included.
+  rules.push(...buildSearchRules(policy));
 
   return rules;
 }

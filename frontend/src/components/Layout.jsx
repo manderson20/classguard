@@ -62,7 +62,7 @@ import { useSocket } from '../contexts/SocketContext';
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
 
-const VERSION = '0.17.12';
+const VERSION = '0.18.0';
 const ROLES   = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
 
 function Icon({ path }) {
@@ -360,6 +360,7 @@ const FLEET_SECTIONS = [
   {
     label: 'Management',
     items: [
+      { to: '/fleet/mac-app',    icon: mdiLaptop,         label: 'Mac App', permissionKey: 'mac_app' },
       { to: '/fleet/cross-sync', icon: mdiSync,          label: 'Cross-System Sync' },
       { to: '/fleet/offline',    icon: mdiWifiOff,        label: 'Offline Devices'  },
       { to: '/fleet/lifecycle',  icon: mdiCalendarClock,  label: 'Lifecycle & Warranty' },
@@ -713,7 +714,7 @@ export default function Layout() {
                 {section.label}
               </p>
               <div className="space-y-0.5">
-                {section.items.map(item => <NavItem key={item.to} {...item} />)}
+                {section.items.filter(canSee).map(item => <NavItem key={item.to} {...item} />)}
               </div>
             </section>
           ))}
