@@ -1,4 +1,4 @@
-// Schools: which school(s) each user and class belongs to (migration 103).
+// Schools: which school(s) each user and class belongs to (migration 105).
 //
 // Memberships come from three sources (user_schools.source):
 //   'ou'        — a school's ou_prefixes matched the user's Google OU.

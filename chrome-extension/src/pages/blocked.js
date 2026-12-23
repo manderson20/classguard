@@ -31,6 +31,13 @@ const CONFIGS = {
     heading: 'Browser Locked for a Test',
     message: 'Your teacher has locked your browser to a test page. Other sites are unavailable until the test ends.',
   },
+  'google-lens': {
+    emoji:   '🛡️',
+    cls:     'policy',
+    badge:   'Blocked by Policy',
+    heading: 'Google Lens Is Turned Off',
+    message: 'Your school has turned off searching with images. You can still search Google with words.',
+  },
   policy: {
     emoji:   '🛡️',
     cls:     'policy',

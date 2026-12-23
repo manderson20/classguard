@@ -1,4 +1,4 @@
-// Schools (migration 103, services/schools.js). Managed on the Roster Sync
+// Schools (migration 105, services/schools.js). Managed on the Roster Sync
 // page ('roster' permission); the plain list is readable by any staff
 // account, since later features (ISS, SCORM sharing) let staff pick schools.
 const { Router } = require('express');

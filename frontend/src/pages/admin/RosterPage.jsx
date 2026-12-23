@@ -356,7 +356,7 @@ function OneRosterTab() {
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 // Schools tab — the district's schools and which users/classes belong to
-// each (migration 103, services/schools.js). Memberships come from each
+// each (migration 105, services/schools.js). Memberships come from each
 // school's Google OU prefixes, from OneRoster, or are added per user on the
 // user's page.
 // ---------------------------------------------------------------------------
