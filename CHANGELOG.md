@@ -32,6 +32,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Fixed
 
+- **Devices could stay locked after a lesson ended.** While a lesson, penalty box or test lockdown was active, the extension's block-everything rule also blocked its own requests to the ClassGuard server, so it couldn't learn that the restriction was over or changed, and activity reports and screenshots didn't arrive. The extension's own requests are now always allowed; pages the student opens are blocked as before.
 - **"Force safe search" was saved but never enforced.** The extension now locks Google (`safe=active`) and Bing (`adlt=strict`) searches to safe search, in every mode. The checkbox no longer mentions YouTube, which is controlled by the YouTube Restricted Mode setting next to it.
 - **YouTube Restricted Mode was silently skipped when youtube.com was on an allow list**, including a lesson's allowed sites.
 
@@ -47,6 +48,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Upgrade notes
 
+- The lesson fix needs extension 0.0.26, which rolls out through the normal extension auto-update. A device that's already stuck recovers within about two minutes of getting it.
 - Migration 106 adds the Mac app's tables. Macs need the server's domain to have a trusted certificate. Custom roles need the new **Mac App** permission to see the page.
 - Migration 105 adds `schools` and `user_schools`, and a school on each class. After updating, open Roster Sync -> Schools and add the suggested schools.
 - Migration 104 adds three columns to `policies`. Needs extension 0.0.25, which rolls out through the normal extension auto-update.
