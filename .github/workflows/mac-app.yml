@@ -18,7 +18,9 @@ concurrency:
 jobs:
   build:
     name: Mac app — test & build
-    runs-on: macos-26
+    # Intel: GitHub's arm64 Mac pool is short of capacity and cancels jobs
+    # that never got a machine. The package is universal either way.
+    runs-on: macos-26-intel
     timeout-minutes: 20
     defaults:
       run:
