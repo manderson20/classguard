@@ -3,10 +3,10 @@ name: Mac app
 on:
   pull_request:
     branches: [main, develop]
-    paths: ['mac-app/**', 'backend/src/data/mac-app/profile.mobileconfig', '.github/workflows/mac-app.yml']
+    paths: ['mac-app/**', 'backend/src/data/mac-app/**', 'backend/src/services/macApp.js', '.github/workflows/mac-app.yml']
   push:
     branches: [main]
-    paths: ['mac-app/**', 'backend/src/data/mac-app/profile.mobileconfig', '.github/workflows/mac-app.yml']
+    paths: ['mac-app/**', 'backend/src/data/mac-app/**', 'backend/src/services/macApp.js', '.github/workflows/mac-app.yml']
 
 permissions:
   contents: read
@@ -33,7 +33,15 @@ jobs:
         run: packaging/build.sh
       - name: Check profile and draw the pop-up
         run: |
-          plutil -lint packaging/*.plist ../backend/src/data/mac-app/profile.mobileconfig
+          # The template only becomes a valid profile once a server fills it in.
+          node -e '
+            const { buildProfile } = require("../backend/src/services/macApp");
+            process.stdout.write(buildProfile({ teamId: "TEAM123456", config: {
+              server_url: "https://classguard.example.org", enrollment_key: "example",
+              organization_name: "Example School", gate_enabled: true, unlock_code_hash: "",
+            } }));
+          ' > dist/profile.mobileconfig
+          plutil -lint packaging/*.plist dist/profile.mobileconfig
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup.png"
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --check-permission
       - uses: actions/upload-artifact@v7
