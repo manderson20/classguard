@@ -41,6 +41,15 @@ function Field({ label, children, hint, col2 }) {
   );
 }
 
+const GOOGLE_AI_SWITCHES = [
+  { key: 'block_ai_overviews', label: 'Block AI Overviews',
+    hint: 'Searches open Google\'s "Web" results: links only, so quick answers like weather and the calculator go away too.' },
+  { key: 'block_ai_mode', label: 'Block AI Mode',
+    hint: 'Hides the AI Mode tab. Links to it open normal search results instead.' },
+  { key: 'block_google_lens', label: 'Block Google Lens',
+    hint: 'Turns off searching with a picture. Lens can give AI answers of its own.' },
+];
+
 // ---------------------------------------------------------------------------
 // Settings tab
 // ---------------------------------------------------------------------------
@@ -55,6 +64,9 @@ function SettingsTab({ policy, policyId }) {
     youtube_restricted: policy.youtube_restricted || 'moderate',
     block_page_message: policy.block_page_message || '',
     block_direct_ip:    policy.block_direct_ip    || false,
+    block_ai_overviews: policy.block_ai_overviews || false,
+    block_ai_mode:      policy.block_ai_mode      || false,
+    block_google_lens:  policy.block_google_lens  || false,
     is_default:         policy.is_default         || false,
     is_network_policy:  policy.is_network_policy  || false,
   });
@@ -140,9 +152,11 @@ function SettingsTab({ policy, policyId }) {
               <input type="checkbox" checked={form.safe_search}
                 onChange={e => f({ safe_search: e.target.checked })}
                 className="w-4 h-4 rounded text-primary-600 accent-primary-600" />
-              <span className="text-sm text-slate-700">Force safe search on Google, Bing, YouTube</span>
+              <span className="text-sm text-slate-700">Force safe search on Google and Bing</span>
             </label>
-            <p className="text-xs text-slate-400 mt-1 ml-6">Enforced by the browser extension on Chromebooks</p>
+            <p className="text-xs text-slate-400 mt-1 ml-6">
+              Enforced by the browser extension, including during lessons. YouTube has its own setting.
+            </p>
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-2 uppercase tracking-wide">YouTube Restricted Mode</label>
@@ -165,6 +179,26 @@ function SettingsTab({ policy, policyId }) {
             <p className="text-xs text-slate-400 mt-1 ml-6">
               DNS filtering can't see a navigation that never resolves a hostname — this closes that gap
               via the extension. School/local network IPs are always allowed.
+            </p>
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-600 mb-2 uppercase tracking-wide">AI in Google Search</label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {GOOGLE_AI_SWITCHES.map(({ key, label, hint }) => (
+                <div key={key}>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={form[key]}
+                      onChange={e => f({ [key]: e.target.checked })}
+                      className="w-4 h-4 rounded text-primary-600 accent-primary-600" />
+                    <span className="text-sm text-slate-700">{label}</span>
+                  </label>
+                  <p className="text-xs text-slate-400 mt-1 ml-6">{hint}</p>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-slate-400 mt-2">
+              Google Search itself stays on. Enforced by the browser extension, including during lessons.
+              Chrome's own Lens and AI buttons (address bar, side panel) have to be turned off separately, in Google Admin or Mosyle.
             </p>
           </div>
         </div>

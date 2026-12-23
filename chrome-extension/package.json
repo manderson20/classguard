@@ -1,12 +1,13 @@
 {
   "name": "classguard-extension",
-  "version": "0.0.24",
+  "version": "0.0.25",
   "private": true,
   "description": "ClassGuard Chrome Extension — student device monitoring and policy enforcement",
   "scripts": {
     "build": "webpack --mode production",
     "dev": "webpack --mode development --watch",
     "lint": "eslint src/",
+    "test": "node --test",
     "postinstall": "patch-package"
   },
   "devDependencies": {

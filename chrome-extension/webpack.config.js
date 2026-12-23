@@ -80,6 +80,7 @@ const webConfig = {
     blocked:          './src/pages/blocked.js',
     'content-script': './src/content/content-script.js',
     'youtube-filter': './src/content/youtube-filter.js',
+    'google-search':  './src/content/google-search.js',
   },
   output: {
     path:     path.resolve(__dirname, 'dist'),
