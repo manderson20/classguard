@@ -13,9 +13,12 @@
 //   2010–2012 — lockdown mode: exact test-URL allow (main_frame + sub-resources)
 //           plus a fixed Google support-domain allow for sub-resources only
 //   3000  — YouTube-Restrict header injection
+//   3001–3009 — SafeSearch and Google AI/Lens controls (see googleSearch.js)
 //   4000+ — per-pattern URL-path rules (e.g. GoGuardian import) — one rule
 //           per pattern since urlFilter has no multi-pattern batching
 //   20000 — override codes (kept clear of the 4000+ range)
+
+import { buildSearchRules, SEARCH_RULE_PRIORITY } from './googleSearch.js';
 
 const ALL_RESOURCE_TYPES = [
   'main_frame', 'sub_frame', 'script', 'stylesheet',
@@ -313,7 +316,10 @@ function buildRules(policy, overrideDomains = []) {
     const value = ytRestricted === 'strict' ? 'Strict' : 'Moderate';
     rules.push({
       id:       YT_RESTRICT_RULE,
-      priority: 1,
+      // Chrome drops a header change when a higher-priority allow rule matches
+      // the same request, so at priority 1 this silently stopped working
+      // whenever youtube.com was on the allow list.
+      priority: SEARCH_RULE_PRIORITY,
       action: {
         type: 'modifyHeaders',
         requestHeaders: [{
@@ -328,6 +334,9 @@ function buildRules(policy, overrideDomains = []) {
       },
     });
   }
+
+  // Applies in every mode, lessons included.
+  rules.push(...buildSearchRules(policy));
 
   return rules;
 }
