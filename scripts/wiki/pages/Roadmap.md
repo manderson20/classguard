@@ -26,6 +26,19 @@ See [[Monitoring & Wallboard]].
 - Lockdown Tests beyond Chromebooks: Safe Exam Browser for Mac and Windows laptops, with Chromebooks keeping the extension soft lock (research and device testing phase)
 - Ongoing tuning of keyword and category filtering
 
+## 💻 ClassGuard for Mac
+
+A first version ships with the server for test Macs: it handles the Screen Recording permission and reports each Mac's status. See [[Mac App]].
+
+- Testing on a real Mac, then notarization by Apple
+- Finding lost Macs (planned)
+- App-use reports, full-screen monitoring and teacher app blocking (planned)
+
+## 🏫 Schools
+
+- ~~Schools from Google OUs and OneRoster~~ — shipped in v0.19.0 ([[Roster Sync]])
+- In-School Suspension roles and SCORM sharing, scoped by school (planned)
+
 ## ⚙️ Platform & HA
 
 - New production node pair; current pair becomes the staging/dev environment
