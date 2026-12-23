@@ -52,7 +52,7 @@ This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. C
 Everything is on **Fleet > Mac App**.
 
 - **MDM:** add the profile, then the package. Assign the profile first.
-- **By hand:** download the installer script on the Mac and run it with `sudo bash`. It also updates an older copy, so an MDM can run it as a command.
+- **By hand:** (don't double-click `ClassGuard.pkg`: it has no server address in it, and macOS blocks it because Apple hasn't notarized it) download the installer script on the Mac and run it with `sudo bash`. It also updates an older copy, so an MDM can run it as a command.
 
 For the first test, use one supervised Mac with a **standard** (not administrator) student account.
 
