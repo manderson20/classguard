@@ -1,16 +1,20 @@
 #!/bin/bash
-# Builds dist/ClassGuard.app and dist/ClassGuard-test.pkg.
+# Builds dist/ClassGuard.app and dist/ClassGuard.pkg. When both are signed, it
+# also saves the package in the server's files, which is how it ships with
+# ClassGuard. Commit those files with the release.
 #
 #   SIGN_APP        "Developer ID Application: ..."  (default: ad hoc)
 #   SIGN_INSTALLER  "Developer ID Installer: ..."    (default: unsigned)
 #
-# Ad hoc builds are fine for trying the app by hand. The Mosyle profile
-# matches on the Developer ID team, so the real test needs both identities.
+# Ad hoc builds are fine for trying the app by hand. The profile only
+# matches a signed build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 swift build -c release --arch arm64 --arch x86_64
 bin=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
+
+version=$(plutil -extract CFBundleShortVersionString raw packaging/Info.plist)
 
 rm -rf dist
 app=dist/root/Applications/ClassGuard.app
@@ -33,7 +37,21 @@ cp -R "$app" dist/ClassGuard.app
 pkgbuild --analyze --root dist/root dist/components.plist >/dev/null
 plutil -replace 0.BundleIsRelocatable -bool NO dist/components.plist
 args=(--root dist/root --scripts dist/scripts --component-plist dist/components.plist
-      --identifier org.classguard.mac.pkg --version 0.1.0 --ownership recommended)
-[ -n "${SIGN_INSTALLER:-}" ] && args+=(--sign "$SIGN_INSTALLER")
-pkgbuild "${args[@]}" dist/ClassGuard-test.pkg
-echo "Built dist/ClassGuard-test.pkg"
+      --identifier org.classguard.mac.pkg --version "$version" --ownership recommended)
+pkgbuild "${args[@]}" dist/component.pkg
+
+# MDM installs need a distribution package, which productbuild makes.
+args=(--package dist/component.pkg)
+[ -n "${SIGN_INSTALLER:-}" ] && args+=(--sign "$SIGN_INSTALLER" --timestamp)
+productbuild "${args[@]}" dist/ClassGuard.pkg
+rm dist/component.pkg
+echo "Built dist/ClassGuard.pkg, version $version"
+
+if [ -n "${SIGN_APP:-}" ] && [ -n "${SIGN_INSTALLER:-}" ]; then
+  team=$(codesign -dv dist/ClassGuard.app 2>&1 | sed -n 's/^TeamIdentifier=//p')
+  server=../backend/src/data/mac-app
+  cp dist/ClassGuard.pkg "$server/ClassGuard.pkg"
+  printf '{ "version": "%s", "team_id": "%s", "sha256": "%s" }\n' \
+    "$version" "$team" "$(shasum -a 256 dist/ClassGuard.pkg | cut -d ' ' -f 1)" > "$server/release.json"
+  echo "Saved it in $server"
+fi

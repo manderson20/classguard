@@ -1,8 +1,8 @@
 import AppKit
 import ScreenCaptureKit
 
-/// Test capture of every display. Files stay on this Mac: the test build has
-/// no network code.
+/// Test capture of every display. Files stay on this Mac. They
+/// are never sent to the server.
 enum ScreenCapture {
     static var folder: URL {
         FileManager.default.homeDirectoryForCurrentUser

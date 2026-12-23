@@ -1,21 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  ClassGuard Mac test profile. Upload as a Custom Profile in Mosyle and assign
-  it to ONE test Mac.
-
-  Before uploading:
-    1. Replace both CLASSGUARD_TEAM_ID values with your Apple Developer
-       team ID.
-    2. Replace CLASSGUARD_UNLOCK_HASH with the output of
-       the command in mac-app/README.md, step 3
-    3. Replace OrganizationName.
-
-  To switch the pop-up off everywhere, set GateEnabled to false.
+  Template. services/macApp.js fills in the CLASSGUARD_ values, and admins
+  download the result from Fleet > Mac App.
 -->
 <plist version="1.0">
 <dict>
-  <key>PayloadDisplayName</key><string>ClassGuard Mac (test)</string>
+  <key>PayloadDisplayName</key><string>ClassGuard for Mac</string>
   <key>PayloadIdentifier</key><string>org.classguard.mac.profile</string>
   <key>PayloadUUID</key><string>1B6396AB-112A-46FE-B348-629CDDB06DC9</string>
   <key>PayloadType</key><string>Configuration</string>
@@ -68,14 +59,17 @@
         </dict>
       </array>
     </dict>
-    <!-- ClassGuard's own settings. -->
+    <!-- Where to find the server. The last three are only used until the Mac
+         first reaches it; after that the server's own settings win. -->
     <dict>
       <key>PayloadType</key><string>org.classguard.mac</string>
       <key>PayloadIdentifier</key><string>org.classguard.mac.profile.settings</string>
       <key>PayloadUUID</key><string>5114D7EA-E003-4F84-85B9-35E87389BA39</string>
       <key>PayloadVersion</key><integer>1</integer>
-      <key>GateEnabled</key><true/>
-      <key>OrganizationName</key><string>Your school</string>
+      <key>ServerURL</key><string>CLASSGUARD_SERVER_URL</string>
+      <key>EnrollmentKey</key><string>CLASSGUARD_ENROLLMENT_KEY</string>
+      <key>GateEnabled</key><CLASSGUARD_GATE_ENABLED/>
+      <key>OrganizationName</key><string>CLASSGUARD_ORGANIZATION</string>
       <key>UnlockCodeHash</key><string>CLASSGUARD_UNLOCK_HASH</string>
     </dict>
   </array>

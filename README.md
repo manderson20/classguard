@@ -90,7 +90,7 @@ classguard/
 ├── dns-engine/       DNS filtering engine (dns2)
 ├── frontend/         React 18 admin and teacher UI (Vite + TailwindCSS)
 ├── chrome-extension/ Chrome Extension (Manifest V3)
-├── mac-app/          Mac app test build (Swift), not yet for deployment
+├── mac-app/          ClassGuard for Mac (Swift), shipped inside the server; test Macs only for now
 ├── infrastructure/   Kea config, MDM profiles, Google Admin policy templates
 ├── imageref/         Design reference documents
 ├── .github/          GitHub Actions workflows and PR/issue templates

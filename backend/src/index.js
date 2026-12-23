@@ -63,7 +63,9 @@ app.use('/api/', rateLimit({
   max: 3000,
   standardHeaders: true,
   legacyHeaders: false,
-  skip: hasValidToken,
+  // Every student Mac checks in once a minute, often from behind one shared
+  // address. That route has its own limit (see routes/macApp.js).
+  skip: (req) => req.path === '/v1/mac-app/check-in' || hasValidToken(req),
 }));
 
 // ---------------------------------------------------------------------------
@@ -154,6 +156,7 @@ app.use('/api/v1/kb',            require('./routes/knowledgeBase'));
 app.use('/api/v1/network-tools', require('./routes/networkTools'));
 app.use('/api/v1/lookup',        require('./routes/lookup'));
 app.use('/api/v1/api-tokens',    require('./routes/apiTokens'));
+app.use('/api/v1/mac-app',       require('./routes/macApp'));
 app.use('/metrics',              require('./routes/metrics'));
 
 // Health check — used by Docker, load balancers, and the HA node registry
