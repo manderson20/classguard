@@ -158,11 +158,18 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
   onProgress(`Starting OneRoster sync from ${source.name}…`);
 
   // 0. Schools: OneRoster orgs of type 'school'. Name updates flow through;
-  // OU prefixes an admin added on the Roster Sync page are left alone.
+  // OU prefixes an admin added on the Roster Sync page are left alone, and a
+  // school an admin archived stays archived.
   onProgress('Fetching schools (orgs)…');
-  const orOrgs = await orGet(source, '/orgs');
+  // An API key without access to orgs must not stop the roster sync, which
+  // never needed them before; schools keep what the last good sync set.
+  const orOrgs = await orGet(source, '/orgs').catch((err) => {
+    console.error('[oneroster] could not fetch schools (orgs):', err.message);
+    onProgress(`Could not fetch schools (${err.message}); continuing without them`);
+    return null;
+  });
   const schoolMap = new Map(); // org sourcedId → schools.id
-  for (const org of orOrgs) {
+  for (const org of orOrgs || []) {
     if ((org.type || '').toLowerCase() !== 'school' || !org.sourcedId) continue;
     if (org.status && org.status !== 'active') continue;
     const orgName = org.name || org.sourcedId;
@@ -171,7 +178,8 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
     let { rows: [sr] } = await pool.query(
       `UPDATE schools SET oneroster_sourced_id = $2, updated_at = NOW()
        WHERE lower(name) = lower($1) AND is_active AND oneroster_sourced_id IS NULL
-       RETURNING id`,
+         AND NOT EXISTS (SELECT 1 FROM schools WHERE oneroster_sourced_id = $2)
+       RETURNING id, is_active`,
       [orgName, org.sourcedId]
     );
     if (!sr) {
@@ -179,8 +187,8 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
         `INSERT INTO schools (name, oneroster_sourced_id)
          VALUES ($1, $2)
          ON CONFLICT (oneroster_sourced_id) DO UPDATE SET
-           name = EXCLUDED.name, is_active = true, updated_at = NOW()
-         RETURNING id`,
+           name = EXCLUDED.name, updated_at = NOW()
+         RETURNING id, is_active`,
         [orgName, org.sourcedId]
       ).catch((err) => {
         // Another active school has this name but a different OneRoster id.
@@ -188,7 +196,7 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
         return { rows: [] };
       }));
     }
-    if (sr) schoolMap.set(org.sourcedId, sr.id);
+    if (sr?.is_active) schoolMap.set(org.sourcedId, sr.id);
   }
   onProgress(`Found ${schoolMap.size} schools`);
 
@@ -209,7 +217,7 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
 
   // Each user's schools from their orgs — replaces this sync's previous
   // 'oneroster' memberships for these users; 'ou' and 'manual' ones stay.
-  for (const u of orUsers) {
+  for (const u of orOrgs ? orUsers : []) {
     const uid = userMap.get(u.sourcedId);
     if (!uid) continue;
     const schoolIds = [...new Set((u.orgs || []).map(o => schoolMap.get(o.sourcedId)).filter(Boolean))];
