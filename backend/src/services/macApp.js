@@ -61,7 +61,6 @@ function buildProfile({ config, teamId }) {
     CLASSGUARD_UNLOCK_HASH:    config.unlock_code_hash || '',
   };
   return fs.readFileSync(path.join(DATA_DIR, 'profile.mobileconfig'), 'utf8')
-    .replace(/<!--[\s\S]*?-->\s*/g, '')
     .replace(/CLASSGUARD_[A-Z_]+/g, (name) => escapeXml(values[name]));
 }
 

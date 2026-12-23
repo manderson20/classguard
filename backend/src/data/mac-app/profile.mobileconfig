@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Template. services/macApp.js fills in the CLASSGUARD_ values, and admins
-  download the result from Fleet > Mac App.
+  ClassGuard for Mac. Each server fills in its own address and settings.
+  Download a fresh copy from Fleet > Mac App instead of editing this one.
 -->
 <plist version="1.0">
 <dict>

@@ -30,7 +30,7 @@ test('enrollment key comparison', () => {
 
 test('the profile is filled in and escaped', () => {
   const profile = macApp.buildProfile({ config, teamId: 'TEAM123456' });
-  assert.doesNotMatch(profile, /CLASSGUARD_|undefined|<!--/);
+  assert.doesNotMatch(profile, /CLASSGUARD_|undefined/);
   assert.match(profile, /<string>https:\/\/classguard\.example\.org<\/string>/);
   assert.match(profile, /Smith &amp; Sons &lt;High&gt;/);
   assert.match(profile, /<key>GateEnabled<\/key><true\/>/);
