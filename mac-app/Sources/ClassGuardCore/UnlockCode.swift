@@ -2,7 +2,8 @@ import CryptoKit
 import Foundation
 
 /// The offline code IT can type to pause the pop-up. Only its hash is stored
-/// in the Mosyle profile, because students can read managed preferences. A
+/// on the Mac, because students can read managed preferences. The server makes
+/// the same hash (backend/src/services/macApp.js). A
 /// short code can still be guessed from its hash, so use 10+ characters.
 public enum UnlockCode {
     public static let minimumLength = 10

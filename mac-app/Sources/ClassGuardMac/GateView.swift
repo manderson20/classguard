@@ -10,12 +10,12 @@ final class GateView: NSView {
     private let codeRow = NSStackView()
     private let codeMessage = NSTextField(labelWithString: "")
 
-    init(frame: NSRect, organization: String) {
+    init(frame: NSRect, organization: String, needsAdministrator: Bool) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor(srgbRed: 0.06, green: 0.10, blue: 0.18, alpha: 1).cgColor
         appearance = NSAppearance(named: .darkAqua)
-        build(organization: organization)
+        build(organization: organization, needsAdministrator: needsAdministrator)
     }
 
     @available(*, unavailable)
@@ -31,17 +31,27 @@ final class GateView: NSView {
         return field
     }
 
-    private func build(organization: String) {
+    private func build(organization: String, needsAdministrator: Bool) {
         let title = label("Finish setting up this Mac", size: 34, weight: .bold)
         let why = label("\(organization) needs Screen Recording turned on for ClassGuard, so teachers can see "
                         + "this screen during class. You can use this Mac as soon as it is on.",
                         size: 17, color: NSColor(white: 0.85, alpha: 1))
 
+        // Without the profile, macOS wants an administrator to approve this.
+        let last = needsAdministrator
+            ? "If the Mac asks for an administrator, get help from your school's tech staff."
+            : "If the Mac asks, choose Quit & Reopen."
+        let example = label("When you're done, it should look like this:", size: 14, color: NSColor(white: 0.7, alpha: 1))
+        let picture = NSStackView(views: [example, SwitchPicture()])
+        picture.orientation = .vertical
+        picture.alignment = .leading
+        picture.spacing = 8
+
         let steps = NSStackView(views: [
             step(1, "Click Open System Settings below."),
             step(2, "Find ClassGuard in the list."),
             step(3, "Turn on the switch next to it."),
-            step(4, "If the Mac asks, choose Quit & Reopen."),
+            step(4, last),
         ])
         steps.orientation = .vertical
         steps.alignment = .leading
@@ -71,7 +81,7 @@ final class GateView: NSView {
         codeMessage.textColor = .systemOrange
         codeMessage.isHidden = true
 
-        let stack = NSStackView(views: [title, why, SwitchPicture(), steps, open, done, staff, codeRow, codeMessage])
+        let stack = NSStackView(views: [title, why, steps, picture, open, done, staff, codeRow, codeMessage])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 22
@@ -85,10 +95,11 @@ final class GateView: NSView {
     }
 
     private func step(_ number: Int, _ text: String) -> NSView {
-        let row = NSStackView(views: [
-            label("\(number).", size: 18, weight: .bold, color: .systemTeal),
-            label(text, size: 18),
-        ])
+        let marker = label("\(number).", size: 18, weight: .bold, color: .systemTeal)
+        marker.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        let body = label(text, size: 18)
+        body.preferredMaxLayoutWidth = 580
+        let row = NSStackView(views: [marker, body])
         row.spacing = 10
         row.alignment = .firstBaseline
         return row

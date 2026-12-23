@@ -1,0 +1,50 @@
+const test   = require('node:test');
+const assert = require('node:assert');
+const crypto = require('node:crypto');
+const fs     = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const macApp = require('../src/services/macApp');
+
+const config = {
+  server_url: 'https://classguard.example.org', enrollment_key: 'abc123',
+  gate_enabled: true, organization_name: 'Smith & Sons <High>', unlock_code_hash: 'ff00',
+};
+
+test('the unlock code hash matches the Mac app', () => {
+  // mac-app/Tests checks the same value.
+  assert.equal(macApp.hashUnlockCode('example-code-123'), 'a38a15f3f1dc95c671744b8643bbb0bdfea2f6455486b964b7890ac5abbd0c47');
+});
+
+test('server address: https only, trimmed to the origin', () => {
+  assert.equal(macApp.normalizeServerUrl(' https://cg.example.org/admin?x=1 '), 'https://cg.example.org');
+  assert.equal(macApp.normalizeServerUrl('https://cg.example.org:8443'), 'https://cg.example.org:8443');
+  for (const bad of ['http://cg.example.org', 'cg.example.org', "https://a'b.org", 'https://u:p@cg.example.org', '', null]) {
+    assert.equal(macApp.normalizeServerUrl(bad), null, String(bad));
+  }
+});
+
+test('enrollment key comparison', () => {
+  assert.equal(macApp.keyMatches('abc123', 'abc123'), true);
+  for (const bad of ['abc124', '', undefined, ['abc123']]) assert.equal(macApp.keyMatches(bad, 'abc123'), false);
+});
+
+test('the profile is filled in and escaped', () => {
+  const profile = macApp.buildProfile({ config, teamId: 'TEAM123456' });
+  assert.doesNotMatch(profile, /CLASSGUARD_|undefined/);
+  assert.match(profile, /<string>https:\/\/classguard\.example\.org<\/string>/);
+  assert.match(profile, /Smith &amp; Sons &lt;High&gt;/);
+  assert.match(profile, /<key>GateEnabled<\/key><true\/>/);
+  assert.equal(profile.match(/TEAM123456/g).length, 2);
+});
+
+test('the install script is valid bash', () => {
+  const script = macApp.buildInstallScript({ config, teamId: 'TEAM123456' });
+  assert.doesNotMatch(script, /undefined/);
+  assert.equal(spawnSync('bash', ['-n'], { input: script }).status, 0);
+});
+
+test('the built-in installer matches its release file', { skip: !macApp.release && 'no installer in this build' }, () => {
+  const sha256 = crypto.createHash('sha256').update(fs.readFileSync(macApp.PACKAGE_PATH)).digest('hex');
+  assert.equal(sha256, macApp.release.sha256);
+  assert.match(macApp.release.team_id, /^[A-Z0-9]{10}$/);
+});

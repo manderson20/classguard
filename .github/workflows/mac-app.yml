@@ -3,10 +3,10 @@ name: Mac app
 on:
   pull_request:
     branches: [main, develop]
-    paths: ['mac-app/**', '.github/workflows/mac-app.yml']
+    paths: ['mac-app/**', 'backend/src/data/mac-app/profile.mobileconfig', '.github/workflows/mac-app.yml']
   push:
     branches: [main]
-    paths: ['mac-app/**', '.github/workflows/mac-app.yml']
+    paths: ['mac-app/**', 'backend/src/data/mac-app/profile.mobileconfig', '.github/workflows/mac-app.yml']
 
 permissions:
   contents: read
@@ -33,12 +33,12 @@ jobs:
         run: packaging/build.sh
       - name: Check profile and draw the pop-up
         run: |
-          plutil -lint packaging/*.plist packaging/*.mobileconfig
+          plutil -lint packaging/*.plist ../backend/src/data/mac-app/profile.mobileconfig
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup.png"
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --check-permission
       - uses: actions/upload-artifact@v7
         with:
           name: classguard-mac-test
           path: |
-            mac-app/dist/ClassGuard-test.pkg
+            mac-app/dist/ClassGuard.pkg
             mac-app/dist/popup.png

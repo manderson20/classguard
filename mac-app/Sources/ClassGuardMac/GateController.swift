@@ -18,8 +18,11 @@ final class GateController {
     private var pausedUntil: Date?
     private var timer: Timer?
     private var checking = false
+    private let server: ServerClient
 
     var onChange: (() -> Void)?
+
+    init(server: ServerClient) { self.server = server }
 
     func start() {
         let center = NSWorkspace.shared.notificationCenter
@@ -58,7 +61,7 @@ final class GateController {
     private func currentState() -> GateState {
         let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
         return GatePolicy.state(for: GateInputs(
-            enabled: Config.gateEnabled,
+            enabled: server.effectiveSettings.gateEnabled,
             // Unknown counts as granted: never lock a Mac on a failed check.
             permissionGranted: permissionGranted ?? true,
             pausedUntil: pausedUntil,
@@ -67,7 +70,7 @@ final class GateController {
             frontmostBundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier))
     }
 
-    private func apply() {
+    func apply() {
         let next = currentState()
         let changed = next != state
         state = next
@@ -108,7 +111,8 @@ final class GateController {
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             window.title = "ClassGuard setup"
-            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), organization: Config.organizationName)
+            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), organization: server.effectiveSettings.organizationName,
+                                needsAdministrator: !Config.hasProfile)
             view.onOpenSettings = { [weak self] in self?.openSettings() }
             view.onUnlock = { [weak self] in self?.unlock($0) ?? false }
             window.contentView = view
@@ -144,7 +148,7 @@ final class GateController {
     }
 
     private func unlock(_ code: String) -> Bool {
-        guard UnlockCode.matches(code, storedHash: Config.unlockCodeHash) else { return false }
+        guard UnlockCode.matches(code, storedHash: server.effectiveSettings.unlockCodeHash) else { return false }
         pausedUntil = Date().addingTimeInterval(3600)
         apply()
         return true

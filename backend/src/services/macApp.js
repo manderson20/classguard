@@ -1,0 +1,136 @@
+// ClassGuard for Mac: the built-in installer, and the profile and script that
+// point a Mac at this server. The app's source is in mac-app/.
+//
+// Apple only lets a Mac with the signing certificate build the installer, so
+// packaging/build.sh makes it once per release and saves it in DATA_DIR. It is
+// the same for every school. What differs per school is in the profile.
+const crypto = require('crypto');
+const fs     = require('fs');
+const path   = require('path');
+
+const DATA_DIR     = path.join(__dirname, '../data/mac-app');
+const PACKAGE_PATH = path.join(DATA_DIR, 'ClassGuard.pkg');
+const PACKAGE_ID   = 'org.classguard.mac.pkg';
+const MIN_UNLOCK_CODE_LENGTH = 10;
+
+// { version, team_id, sha256 }, or null in a build without the installer.
+function readRelease() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'release.json'), 'utf8'));
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+const release = readRelease();
+
+// Must match UnlockCode.swift. The Mac checks the code itself so that it
+// works offline.
+const hashUnlockCode = (code) =>
+  crypto.createHash('sha256').update(`classguard-unlock:${code}`).digest('hex');
+
+// Macs refuse plain HTTP and untrusted certificates, so only https is useful.
+function normalizeServerUrl(value) {
+  let url;
+  try { url = new URL(String(value).trim()); } catch { return null; }
+  if (url.protocol !== 'https:' || url.username || url.password) return null;
+  // This goes into a shell script, and a URL's host may contain a quote.
+  if (!/^[a-z0-9.-]+$/i.test(url.hostname)) return null;
+  return url.origin;
+}
+
+function keyMatches(given, expected) {
+  if (typeof given !== 'string' || !expected) return false;
+  const digest = (v) => crypto.createHash('sha256').update(v).digest();
+  return crypto.timingSafeEqual(digest(given), digest(expected));
+}
+
+const escapeXml = (v) => String(v)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const packageUrl  = (serverUrl) => `${serverUrl}/api/v1/mac-app/ClassGuard.pkg`;
+const manifestUrl = (serverUrl) => `${serverUrl}/api/v1/mac-app/manifest.plist`;
+
+function buildProfile({ config, teamId }) {
+  const values = {
+    CLASSGUARD_TEAM_ID:        teamId,
+    CLASSGUARD_SERVER_URL:     config.server_url,
+    CLASSGUARD_ENROLLMENT_KEY: config.enrollment_key,
+    CLASSGUARD_GATE_ENABLED:   config.gate_enabled ? 'true' : 'false',
+    CLASSGUARD_ORGANIZATION:   config.organization_name,
+    CLASSGUARD_UNLOCK_HASH:    config.unlock_code_hash || '',
+  };
+  return fs.readFileSync(path.join(DATA_DIR, 'profile.mobileconfig'), 'utf8')
+    .replace(/CLASSGUARD_[A-Z_]+/g, (name) => escapeXml(values[name]));
+}
+
+function buildManifest({ serverUrl, version, sha256 }) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>items</key>
+  <array>
+    <dict>
+      <key>assets</key>
+      <array>
+        <dict>
+          <key>kind</key><string>software-package</string>
+          <key>url</key><string>${escapeXml(packageUrl(serverUrl))}</string>
+          <key>sha256</key><string>${escapeXml(sha256)}</string>
+        </dict>
+      </array>
+      <key>metadata</key>
+      <dict>
+        <key>bundle-identifier</key><string>${PACKAGE_ID}</string>
+        <key>bundle-version</key><string>${escapeXml(version)}</string>
+        <key>kind</key><string>software</string>
+        <key>title</key><string>ClassGuard</string>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>
+`;
+}
+
+// Every value put into the script is a URL origin, hex, or a team ID, so none
+// of them can contain a quote.
+function buildInstallScript({ config, teamId }) {
+  return `#!/bin/bash
+# Installs or updates ClassGuard for Mac from your ClassGuard server.
+# By hand: sudo bash install-classguard.sh. From an MDM: run it as a command.
+# Keep this file private. It contains your enrollment key.
+set -euo pipefail
+[ "$(id -u)" -eq 0 ] || { echo "Run this with sudo."; exit 1; }
+
+prefs=/Library/Preferences/org.classguard.mac
+defaults write "$prefs" ServerURL '${config.server_url}'
+defaults write "$prefs" EnrollmentKey '${config.enrollment_key}'
+chmod 644 "$prefs.plist"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+curl -fsS '${manifestUrl(config.server_url)}' -o "$work/manifest.plist"
+latest=$(plutil -extract items.0.metadata.bundle-version raw "$work/manifest.plist")
+installed=$(pkgutil --pkg-info ${PACKAGE_ID} 2>/dev/null | sed -n 's/^version: //p' || true)
+if [ "$installed" = "$latest" ] && [ -d /Applications/ClassGuard.app ]; then
+  echo "ClassGuard $latest is already installed."
+  exit 0
+fi
+
+curl -fsS '${packageUrl(config.server_url)}' -o "$work/ClassGuard.pkg"
+signature=$(pkgutil --check-signature "$work/ClassGuard.pkg") || { echo "The package signature is not valid."; exit 1; }
+case "$signature" in
+  *"Developer ID Installer: "*"(${teamId})"*) ;;
+  *) echo "The package was not signed by the expected developer."; exit 1 ;;
+esac
+installer -pkg "$work/ClassGuard.pkg" -target /
+echo "ClassGuard $latest is installed."
+`;
+}
+
+module.exports = {
+  release, PACKAGE_PATH, MIN_UNLOCK_CODE_LENGTH, hashUnlockCode, normalizeServerUrl, keyMatches,
+  packageUrl, manifestUrl, buildProfile, buildManifest, buildInstallScript,
+};
