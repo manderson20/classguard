@@ -7,6 +7,7 @@
 // Rule ID ranges:
 //   1     — catch-all block/redirect (lesson / penalty_box / lockdown modes)
 //   2     — catch-all block for non-main-frame resources
+//   3     — allow the extension's own requests (every mode)
 //   10–9  — reserved
 //   100+  — per-domain block rules (standard mode deny list, batched 100/rule)
 //   2000+ — per-domain allow rules (overrides, lesson whitelist)
@@ -29,6 +30,7 @@ const SUB_TYPES     = ALL_RESOURCE_TYPES.filter(t => t !== 'main_frame');
 
 const BLOCK_ALL_MAIN   = 1;
 const BLOCK_ALL_SUB    = 2;
+const ALLOW_SELF       = 3;
 const YT_RESTRICT_RULE = 3000;   // YouTube-Restrict header injection
 
 // A Chrome extension can only filter network requests — it has no concept
@@ -136,8 +138,20 @@ export async function enforcePolicy(policy) {
   }
 }
 
-function buildRules(policy, overrideDomains = []) {
+export function buildRules(policy, overrideDomains = []) {
   const rules = [];
+
+  // Chrome applies these rules to the extension's own requests too, so the
+  // block-everything modes below also cut it off from the ClassGuard server:
+  // the device then never heard that the lesson had ended. Matches only
+  // requests the extension itself makes, never a page the student opens.
+  rules.push({
+    id:        ALLOW_SELF,
+    priority:  100,
+    action:    { type: 'allow' },
+    condition: { initiatorDomains: [chrome.runtime.id], resourceTypes: SUB_TYPES },
+  });
+
   const { mode = 'standard', resolvedAllowDomains = [], resolvedDenyDomains = [] } = policy;
 
   if (mode === 'lockdown') {
