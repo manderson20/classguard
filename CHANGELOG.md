@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.19.0] - 2026-12-23
+## [Unreleased]
 
 ### Added
 
@@ -20,6 +20,21 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
   - UniFi Wi-Fi goes through the UniFi controller. Everything else, and UniFi if the controller can't do it, gets a standard RADIUS Disconnect-Request, signed with the NAS client's shared secret.
   - If the equipment refuses or doesn't answer, the page says why, and offers to remove a leftover session from the list without disconnecting anything.
   - NAS clients have a **Disconnect port** (3799 by default).
+
+### Fixed
+
+- **Editing a NAS client always failed** with a database error, so changes to its name, VLAN or secret were never saved.
+
+### Upgrade notes
+
+- Migration 108 adds the disconnect port to `radius_nas`. Disconnecting UniFi devices needs the controller account in Integrations to have Full Management of the Network app. Other vendors need RADIUS disconnect (CoA / dynamic authorization) turned on and this server allowed to send it.
+
+---
+
+## [0.19.0] - 2026-12-23
+
+### Added
+
 - **Schools** (groundwork for In-School Suspension roles and SCORM sharing): ClassGuard now knows the district's schools and which school(s) each user and class belongs to.
   - **Roster Sync → Schools** lists the schools with their student, staff and class counts, and suggests schools from the Google OU tree: the second level under the OU role-rule prefixes, e.g. `/Students/High School` and `/Employees/High School`. It groups near-identical names ("Early Childhood" / "Early Childhood Center") and flags which ones look like schools. A school can list several OU prefixes; users in those OUs (or below them) belong to it. Schools can be archived and restored.
   - **OneRoster** syncs now import schools (orgs of type school), each user's schools and each class's school. A school already created from the OU suggestions with the same name is adopted rather than duplicated. A school you archive stays archived, and if the OneRoster key can't read schools the rest of the roster still syncs.
@@ -37,7 +52,6 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Fixed
 
-- **Editing a NAS client always failed** with a database error, so changes to its name, VLAN or secret were never saved.
 - **Devices could stay locked after a lesson ended.** While a lesson, penalty box or test lockdown was active, the extension's block-everything rule also blocked its own requests to the ClassGuard server, so it couldn't learn that the restriction was over or changed, and activity reports and screenshots didn't arrive. The extension's own requests are now always allowed; pages the student opens are blocked as before.
 - **"Force safe search" was saved but never enforced.** The extension now locks Google (`safe=active`) and Bing (`adlt=strict`) searches to safe search, in every mode. The checkbox no longer mentions YouTube, which is controlled by the YouTube Restricted Mode setting next to it.
 - **YouTube Restricted Mode was silently skipped when youtube.com was on an allow list**, including a lesson's allowed sites.
@@ -55,7 +69,6 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Upgrade notes
 
-- Migration 108 adds the disconnect port to `radius_nas`. Disconnecting UniFi devices needs the controller account in Integrations to have Full Management of the Network app. Other vendors need RADIUS disconnect (CoA / dynamic authorization) turned on and this server allowed to send it.
 - The lesson fix needs extension 0.0.26, which rolls out through the normal extension auto-update. A device that's already stuck recovers within about two minutes of getting it.
 - Migration 107 adds and updates the help articles.
 - Migration 106 adds the Mac app's tables. Macs need the server's domain to have a trusted certificate. Custom roles need the new **Mac App** permission to see the page.
