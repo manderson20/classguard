@@ -11,8 +11,8 @@
     "postinstall": "patch-package"
   },
   "devDependencies": {
-    "@babel/core": "^8.0.6",
-    "@babel/preset-env": "^8.0.6",
+    "@babel/core": "^8.1.9",
+    "@babel/preset-env": "^8.1.5",
     "babel-loader": "^10.1.1",
     "copy-webpack-plugin": "^14.0.0",
     "crx": "5.0.1",
@@ -23,11 +23,11 @@
     "mini-css-extract-plugin": "^2.9.0",
     "patch-package": "^8.0.1",
     "style-loader": "^4.0.0",
-    "webpack": "^5.111.1",
-    "webpack-cli": "^7.2.3"
+    "webpack": "^5.114.2",
+    "webpack-cli": "^7.3.3"
   },
   "dependencies": {
-    "socket.io-client": "^4.8.1"
+    "socket.io-client": "^4.8.4"
   },
   "overrides": {
     "crx": {

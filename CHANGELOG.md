@@ -29,6 +29,10 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - **Updated packages with known high and critical security holes** in all four projects (axios, body-parser, cross-spawn, follow-redirects, multer, node-forge, nodemailer, proxy-addr, react-router, vite, ws and others). `crx` is now pinned to 5.0.1, because the extension builder's patch only works on that version.
 
+### Changed
+
+- **Routine package updates** in all four projects, combining 22 Dependabot pull requests (React 19.3, socket.io 4.8.4, express 5.3 in the DNS engine, pdfkit 0.20 and others). No behavior changes intended.
+
 ### Upgrade notes
 
 - Migration 104 adds three columns to `policies`. Needs extension 0.0.25, which rolls out through the normal extension auto-update.
