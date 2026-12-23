@@ -48,6 +48,12 @@
       "js": ["youtube-filter.bundle.js"],
       "run_at": "document_idle",
       "all_frames": false
+    },
+    {
+      "matches": ["https://www.google.com/*"],
+      "js": ["google-search.bundle.js"],
+      "run_at": "document_start",
+      "all_frames": false
     }
   ],
 

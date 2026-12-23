@@ -1,0 +1,13 @@
+#!/bin/bash
+# Starts the app for whoever is logged in, so no restart is needed.
+label=org.classguard.mac.agent
+uid=$(stat -f %u /dev/console)
+if [ "$uid" -ge 500 ]; then
+  launchctl bootout "gui/$uid/$label" 2>/dev/null
+  # bootout finishes in the background; bootstrap fails until it has.
+  for _ in 1 2 3 4 5; do
+    launchctl bootstrap "gui/$uid" "/Library/LaunchAgents/$label.plist" 2>/dev/null && break
+    sleep 1
+  done
+fi
+exit 0
