@@ -19,6 +19,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **Switches for the AI features inside Google Search**, per policy (Policy editor -> Safety Options): Block AI Overviews, Block AI Mode, Block Google Lens. Google Search itself stays on. They're off by default and also apply during lessons.
   - Blocking AI Overviews opens searches in Google's "Web" results view, the only one Google keeps free of them. It shows links only, so quick answers (weather, calculator, definitions) go away as well.
   - Blocking AI Mode turns links to it into normal results; blocking Lens shows a "Google Lens is turned off" page.
+- **Mac app test build** (`mac-app/`): a standalone proof of concept for one test Mac. It shows a full-screen pop-up until the student turns on Screen Recording, captures the whole screen, and quits a chosen app. It does not connect to a ClassGuard server and is not part of a ClassGuard install or update. See `mac-app/README.md`.
 
 ### Fixed
 
@@ -38,6 +39,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - Migration 104 adds three columns to `policies`. Needs extension 0.0.25, which rolls out through the normal extension auto-update.
 - "Force safe search" is checked by default, so **safe search starts being enforced on every policy where it's still checked** as soon as devices get the new extension.
 - The extension can't reach Chrome's own Lens and AI Mode buttons (address bar, New Tab page, side panel). Turn those off with the Chrome policies `AIModeSettings` = 1 and `SearchContentSharingSettings` = 1, in Google Admin for Chromebooks or Mosyle for Macs.
+
+---
 
 ## [0.18.0] - 2026-12-07
 
