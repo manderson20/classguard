@@ -12,6 +12,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Disconnect a device from the network** (RADIUS / NAC -> Sessions, a new tab listing the devices connected now). Ending a session used to only mark it ended in ClassGuard while the device stayed connected. It now tells the network equipment to drop the device, and the session is only marked ended once that's confirmed. (#164)
+  - UniFi Wi-Fi goes through the UniFi controller. Everything else, and UniFi if the controller can't do it, gets a standard RADIUS Disconnect-Request, signed with the NAS client's shared secret.
+  - If the equipment refuses or doesn't answer, the page says why, and offers to remove a leftover session from the list without disconnecting anything.
+  - NAS clients have a **Disconnect port** (3799 by default).
+
+### Fixed
+
+- **Editing a NAS client always failed** with a database error, so changes to its name, VLAN or secret were never saved.
+
+### Upgrade notes
+
+- Migration 108 adds the disconnect port to `radius_nas`. Disconnecting UniFi devices needs the controller account in Integrations to have Full Management of the Network app. Other vendors need RADIUS disconnect (CoA / dynamic authorization) turned on and this server allowed to send it.
+
+---
+
 ## [0.19.0] - 2026-12-23
 
 ### Added
