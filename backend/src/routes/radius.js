@@ -9,6 +9,7 @@ const { requireMinRole } = require('../middleware/roles');
 const { requirePermission } = require('../middleware/permissions');
 const radiusLdap = require('../services/radiusLdap');
 const radiusSync = require('../services/radiusSync');
+const radiusDisconnect = require('../services/radiusDisconnect');
 const keepalived = require('../services/keepalived');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 } });
@@ -367,46 +368,47 @@ router.post('/accounting', radiusSecret, async (req, res) => {
 
 router.get('/nas', ...auth, async (req, res) => {
   const { rows } = await pool.query(
-    'SELECT id,name,shortname,ip_address,vendor,description,default_vlan,is_active,created_at FROM radius_nas ORDER BY name'
+    'SELECT id,name,shortname,ip_address,vendor,description,default_vlan,coa_port,is_active,created_at FROM radius_nas ORDER BY name'
   );
   // Never return shared_secret in list
   res.json(rows);
 });
 
 router.post('/nas', ...auth, async (req, res) => {
-  const { name, shortname, ip_address, shared_secret, vendor, description, default_vlan } = req.body;
+  const { name, shortname, ip_address, shared_secret, vendor, description, default_vlan, coa_port } = req.body;
   if (!name || !ip_address || !shared_secret) {
     return res.status(400).json({ error: 'name, ip_address, shared_secret required' });
   }
   try {
     const { rows } = await pool.query(
-      `INSERT INTO radius_nas (name, shortname, ip_address, shared_secret, vendor, description, default_vlan)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, name, shortname, ip_address, vendor, is_active`,
+      `INSERT INTO radius_nas (name, shortname, ip_address, shared_secret, vendor, description, default_vlan, coa_port)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::int, 3799)) RETURNING id, name, shortname, ip_address, vendor, is_active`,
       [name, shortname || name, ip_address, shared_secret,
-       vendor || 'other', description || null, default_vlan || null]
+       vendor || 'other', description || null, default_vlan || null, coa_port || null]
     );
     res.status(201).json(rows[0]);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 router.put('/nas/:id', ...auth, async (req, res) => {
-  const { name, shortname, ip_address, shared_secret, vendor, description, default_vlan, is_active } = req.body;
+  const { name, shortname, ip_address, shared_secret, vendor, description, default_vlan, coa_port, is_active } = req.body;
   try {
     const { rows } = await pool.query(
       `UPDATE radius_nas SET
          name          = COALESCE($1, name),
          shortname     = COALESCE($2, shortname),
          ip_address    = COALESCE($3::inet, ip_address),
-         shared_secret = CASE WHEN $4 IS NOT NULL AND $4 <> '' THEN $4 ELSE shared_secret END,
+         shared_secret = CASE WHEN $4::text IS NOT NULL AND $4::text <> '' THEN $4::text ELSE shared_secret END,
          vendor        = COALESCE($5, vendor),
          description   = COALESCE($6, description),
          default_vlan  = COALESCE($7, default_vlan),
          is_active     = COALESCE($8, is_active),
+         coa_port      = COALESCE($9::int, coa_port),
          updated_at    = NOW()
-       WHERE id = $9
+       WHERE id = $10
        RETURNING id, name, shortname, ip_address, vendor, is_active`,
       [name, shortname, ip_address, shared_secret || null, vendor, description,
-       default_vlan || null, is_active ?? null, req.params.id]
+       default_vlan || null, is_active ?? null, coa_port || null, req.params.id]
     );
     if (!rows.length) return res.status(404).json({ error: 'not found' });
     res.json(rows[0]);
@@ -858,11 +860,33 @@ router.get('/sessions', ...auth, async (req, res) => {
   res.json(rows);
 });
 
+// Disconnect the device for real, and only mark the session ended once the
+// equipment confirms it. ?force=1 skips the equipment and just clears the
+// row, for sessions left behind by an AP that went away without a Stop.
 router.delete('/sessions/:id', ...auth, async (req, res) => {
-  await pool.query(
-    'UPDATE radius_sessions SET is_active = false WHERE id = $1', [req.params.id]
-  );
-  res.json({ disconnected: true });
+  try {
+    const { rows: [session] } = await pool.query(
+      `SELECT id, acct_session_id, mac_address, ssid, host(nas_ip) AS nas_ip
+       FROM radius_sessions WHERE id = $1 AND is_active = true`,
+      [req.params.id]
+    );
+    if (!session) return res.status(404).json({ error: 'That session has already ended.' });
+
+    const result = req.query.force === '1'
+      ? { ended: true, method: 'manual', message: 'Session removed from the list. The device was not disconnected.' }
+      : await radiusDisconnect.disconnectSession(session);
+
+    if (!result.ended) {
+      return res.status(502).json({ error: result.message, can_force: true });
+    }
+    await pool.query(
+      'UPDATE radius_sessions SET is_active = false, last_update = NOW() WHERE id = $1', [session.id]
+    );
+    res.json({ disconnected: result.method !== 'manual', method: result.method, message: result.message });
+  } catch (err) {
+    console.error('[radius/disconnect]', err.message);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ---------------------------------------------------------------------------
