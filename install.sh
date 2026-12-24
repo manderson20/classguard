@@ -483,7 +483,7 @@ bash "$REPO_DIR/infrastructure/zabbix/sync-zabbix-agent.sh" || warn "Zabbix agen
 # ---------------------------------------------------------------------------
 # 9. Scheduled-update watcher — installed once, idempotent on re-run.
 # Polls this node's own API every minute for an admin-scheduled update
-# (HA page → Software Updates) and runs this exact install.sh again once
+# (System Updates page) and runs this exact install.sh again once
 # the scheduled time arrives, so a maintenance window can be picked in the
 # UI instead of someone having to be on a terminal at a specific time.
 # ---------------------------------------------------------------------------

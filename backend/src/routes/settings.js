@@ -61,7 +61,7 @@ const ALLOWED_KEYS = new Set([
   'ldap_google_enabled', 'ldap_client_cert_path', 'ldap_client_key_path',
   'ldap_base_dn', 'ldap_google_domain',
   'radius_default_nas_secret',
-  // HA Cluster > Software Updates — OPTIONAL. The check-for-update flow reads
+  // System Updates page — OPTIONAL. The check-for-update flow reads
   // VERSION/CHANGELOG from GitHub's Contents API, which works unauthenticated
   // while the repo is public (the current state). A token is only needed if
   // the repo is made private (a private repo's Contents API 404s unauthenticated,
