@@ -41,7 +41,7 @@ const PERMISSION_CATALOG = [
   { key: 'roster',           label: 'Roster Sync',         section: 'System' },
   { key: 'bell_schedule',    label: 'Bell Schedule',       section: 'System' },
   { key: 'integrations',     label: 'Integrations',        section: 'System' },
-  { key: 'ha_monitoring',    label: 'HA Cluster (view)',   section: 'System' },
+  { key: 'ha_monitoring',    label: 'HA Cluster & System Updates (view)', section: 'System' },
   { key: 'vpn_config',       label: 'VPN (view)',          section: 'System' },
   { key: 'ipv6_config',      label: 'IPv6 (view)',         section: 'System' },
   { key: 'ntp_monitoring',   label: 'NTP (view)',          section: 'System' },
