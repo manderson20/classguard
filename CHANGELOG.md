@@ -12,6 +12,17 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.22.0] - 2026-12-28
+
+### Added
+
+- **Flyout menu.** The left side now shows only the categories (Overview, Policies & Safety, DNS & Network, System). Click one and its pages open in a panel beside it, so there's no long list to scroll.
+  - **Switch to full list**, at the bottom of the menu, brings back the previous layout, and **Switch to flyout menu** returns to the new one. The choice is remembered in each browser.
+  - Admins start with the flyout menu. Teachers start with the full list, which is short enough not to scroll, and can switch too.
+  - A category shows the number of waiting unblock requests, so it stays visible while the panel is closed.
+
+---
+
 ## [0.21.0] - 2026-12-28
 
 ### Added

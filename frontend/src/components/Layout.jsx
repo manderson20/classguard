@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router';
 import { Icon as MdiIcon } from '@mdi/react';
 import {
@@ -56,6 +56,9 @@ import {
   mdiFlaskOutline,
   mdiPresentationPlay,
   mdiBookOpenOutline,
+  mdiChevronRight,
+  mdiDockLeft,
+  mdiFormatListBulleted,
 } from '@mdi/js';
 import logo from '../assets/logo.png';
 import { useAuth } from '../contexts/AuthContext';
@@ -63,7 +66,7 @@ import { useSocket } from '../contexts/SocketContext';
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
 
-const VERSION = '0.21.0';
+const VERSION = '0.22.0';
 const ROLES   = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
 
 function Icon({ path }) {
@@ -334,18 +337,34 @@ const NAV_VIEWS = [
   { value: 'fleet',   label: 'Device Fleet' },
 ];
 
-const TEACHER_NAV = [
-  { to: '/classes',          icon: mdiHomeOutline,      label: 'My Classes'      },
-  { to: '/filters',          icon: mdiFilterOutline,    label: 'My Filters'      },
-  { to: '/penalty-box',      icon: mdiFlagOutline,      label: 'Penalty Box'     },
-  { to: '/phone-directory',  icon: mdiPhoneOutline,     label: 'Phone Directory' },
-  { to: '/lockdown',         icon: mdiLock,             label: 'Lockdown Tests'  },
-  { to: '/help',             icon: mdiHelpCircleOutline, label: 'Help Center'   },
+// Every section needs an icon: the flyout menu shows it beside the category.
+const TEACHER_SECTIONS = [
+  {
+    label: 'Classroom',
+    icon: mdiHomeOutline,
+    items: [
+      { to: '/classes',          icon: mdiHomeOutline,      label: 'My Classes'      },
+      { to: '/filters',          icon: mdiFilterOutline,    label: 'My Filters'      },
+      { to: '/penalty-box',      icon: mdiFlagOutline,      label: 'Penalty Box'     },
+      { to: '/phone-directory',  icon: mdiPhoneOutline,     label: 'Phone Directory' },
+      { to: '/lockdown',         icon: mdiLock,             label: 'Lockdown Tests'  },
+      { to: '/help',             icon: mdiHelpCircleOutline, label: 'Help Center'   },
+    ],
+  },
+  {
+    label: 'ClassPulse',
+    icon: mdiPresentationPlay,
+    items: [
+      { to: '/classpulse',         icon: mdiPresentationPlay, label: 'Hub', end: true },
+      { to: '/classpulse/lessons', icon: mdiBookOpenOutline,  label: 'Lesson Library' },
+    ],
+  },
 ];
 
 const FLEET_SECTIONS = [
   {
     label: 'Fleet',
+    icon: mdiLaptop,
     items: [
       { to: '/fleet',          icon: mdiViewDashboardOutline, label: 'Overview', end: true },
       { to: '/fleet/devices',  icon: mdiLaptop,               label: 'All Devices' },
@@ -353,6 +372,7 @@ const FLEET_SECTIONS = [
   },
   {
     label: 'By Platform',
+    icon: mdiMonitor,
     items: [
       { to: '/fleet/chromebooks', icon: mdiMonitor,  label: 'Chromebooks' },
       { to: '/fleet/apple',       icon: mdiTablet,   label: 'Apple Devices' },
@@ -360,6 +380,7 @@ const FLEET_SECTIONS = [
   },
   {
     label: 'Management',
+    icon: mdiCogOutline,
     items: [
       { to: '/fleet/mac-app',    icon: mdiLaptop,         label: 'Mac App', permissionKey: 'mac_app' },
       { to: '/fleet/cross-sync', icon: mdiSync,          label: 'Cross-System Sync' },
@@ -372,6 +393,7 @@ const FLEET_SECTIONS = [
 const ADMIN_SECTIONS = [
   {
     label: 'Overview',
+    icon: mdiViewDashboardOutline,
     items: [
       { to: '/admin',                 icon: mdiViewDashboardOutline,   label: 'Dashboard',      end: true },
       { to: '/admin/staff-analytics', icon: mdiChartLine,              label: 'Staff Analytics', permissionKey: 'staff_analytics' },
@@ -382,6 +404,7 @@ const ADMIN_SECTIONS = [
   },
   {
     label: 'Policies & Safety',
+    icon: mdiShieldOutline,
     items: [
       { to: '/admin/policies',          icon: mdiFileDocumentOutline,  label: 'Policies',         permissionKey: 'policies' },
       { to: '/admin/filter-groups',     icon: mdiAccountGroupOutline,  label: 'Filter Groups',    permissionKey: 'policies' },
@@ -409,6 +432,7 @@ const ADMIN_SECTIONS = [
   },
   {
     label: 'DNS & Network',
+    icon: mdiIpNetworkOutline,
     items: [
       { to: '/admin/dns/logs',     icon: mdiFormatListBulletedSquare, label: 'DNS Logs',     permissionKey: 'dns_logs' },
       { to: '/admin/dns/stats',    icon: mdiChartBar,                 label: 'DNS Stats',    permissionKey: 'dns_logs' },
@@ -424,6 +448,7 @@ const ADMIN_SECTIONS = [
   },
   {
     label: 'System',
+    icon: mdiCogOutline,
     items: [
       { to: '/admin/roster',       icon: mdiAccountSyncOutline, label: 'Roster Sync',  permissionKey: 'roster' },
       { to: '/admin/bell-schedule', icon: mdiClockOutline,      label: 'Bell Schedule', permissionKey: 'bell_schedule' },
@@ -447,7 +472,16 @@ const ADMIN_SECTIONS = [
 // ---------------------------------------------------------------------------
 // NavItem
 // ---------------------------------------------------------------------------
-function NavItem({ to, icon, label, end = false, badgeCount, children }) {
+function NavBadge({ count }) {
+  if (!(count > 0)) return null;
+  return (
+    <span className="ml-auto bg-amber-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1 leading-none">
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
+function NavItem({ to, icon, label, end = false, badgeCount, children, expanded = false, onNavigate }) {
   const location = useLocation();
   const isParentActive = children && location.pathname.startsWith(to);
 
@@ -457,6 +491,7 @@ function NavItem({ to, icon, label, end = false, badgeCount, children }) {
         <NavLink
           to={to}
           end
+          onClick={onNavigate}
           className={({ isActive }) =>
             `flex items-center gap-2.5 px-3 py-[7px] rounded-md text-[13px] font-medium transition-all duration-100 ${
               isActive || isParentActive
@@ -468,13 +503,14 @@ function NavItem({ to, icon, label, end = false, badgeCount, children }) {
           <Icon path={icon} />
           <span className="flex-1">{label}</span>
         </NavLink>
-        {isParentActive && (
+        {(expanded || isParentActive) && (
           <div className="ml-4 mt-0.5 flex flex-col gap-0.5 border-l border-slate-700 pl-2">
             {children.map(child => (
               <NavLink
                 key={child.to}
                 to={child.to}
                 end={child.to === to}
+                onClick={onNavigate}
                 className={({ isActive }) =>
                   `px-2 py-[5px] rounded text-[12px] font-medium transition-all duration-100 ${
                     isActive
@@ -496,6 +532,7 @@ function NavItem({ to, icon, label, end = false, badgeCount, children }) {
     <NavLink
       to={to}
       end={end}
+      onClick={onNavigate}
       className={({ isActive }) =>
         `flex items-center gap-2.5 px-3 py-[7px] rounded-md text-[13px] font-medium transition-all duration-100 ${
           isActive
@@ -506,12 +543,77 @@ function NavItem({ to, icon, label, end = false, badgeCount, children }) {
     >
       <Icon path={icon} />
       <span className="flex-1">{label}</span>
-      {badgeCount > 0 && (
-        <span className="ml-auto bg-amber-500 text-white text-[10px] font-bold rounded-full min-w-[18px] h-[18px] flex items-center justify-center px-1 leading-none">
-          {badgeCount > 99 ? '99+' : badgeCount}
-        </span>
-      )}
+      <NavBadge count={badgeCount} />
     </NavLink>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Flyout menu — the sidebar lists only the categories, and clicking one opens
+// a panel beside it with that category's pages.
+// ---------------------------------------------------------------------------
+
+// Same matching rules as NavLink, so the highlighted category always holds
+// the page that the panel highlights.
+function isItemActive({ to, end }, pathname) {
+  return pathname === to || (!end && pathname.startsWith(`${to}/`));
+}
+
+function CategoryButton({ section, isOpen, onToggle }) {
+  const { pathname } = useLocation();
+  const isCurrent = section.items.some(item => isItemActive(item, pathname));
+  const badgeCount = section.items.reduce((sum, item) => sum + (item.badgeCount || 0), 0);
+
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={isOpen}
+      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-[13px] font-medium text-left transition-all duration-100 ${
+        isCurrent
+          ? 'bg-primary-600 text-white shadow-sm'
+          : isOpen
+            ? 'bg-slate-700 text-white'
+            : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800'
+      }`}
+    >
+      <Icon path={section.icon} />
+      <span className="flex-1">{section.label}</span>
+      <NavBadge count={badgeCount} />
+      <Icon path={mdiChevronRight} />
+    </button>
+  );
+}
+
+function FlyoutPanel({ section, onClose }) {
+  const panelRef = useRef(null);
+  // Long categories use two columns so they fit without scrolling.
+  const rows = section.items.reduce((sum, item) => sum + 1 + (item.children?.length || 0), 0);
+  const twoColumns = rows > 10;
+
+  // Moves keyboard users straight into the panel, which otherwise comes after
+  // everything else in the sidebar.
+  useEffect(() => { panelRef.current?.focus(); }, []);
+
+  return (
+    <nav
+      ref={panelRef}
+      tabIndex={-1}
+      aria-label={section.label}
+      className={`absolute inset-y-0 left-56 z-50 max-w-[calc(100vw-14rem)] overflow-y-auto px-3 py-4 shadow-2xl border-l border-slate-700 focus:outline-none ${
+        twoColumns ? 'w-[27rem]' : 'w-60'
+      }`}
+      style={{ backgroundColor: '#0f172a' }}
+    >
+      <p className="px-3 mb-3 text-sm font-semibold text-white">{section.label}</p>
+      <div className={twoColumns ? 'columns-2 gap-2' : ''}>
+        {section.items.map(item => (
+          <div key={item.to} className="break-inside-avoid pb-0.5">
+            <NavItem {...item} expanded onNavigate={onClose} />
+          </div>
+        ))}
+      </div>
+    </nav>
   );
 }
 
@@ -625,6 +727,49 @@ export default function Layout() {
   });
   const pendingCount = pendingData?.count || 0;
 
+  const allSections = showTeacherNav ? TEACHER_SECTIONS : showFleetNav ? FLEET_SECTIONS : ADMIN_SECTIONS;
+  const navSections = allSections
+    .map(section => ({
+      ...section,
+      items: section.items.filter(canSee).map(item => ({ ...item, badgeCount: item.badge ? pendingCount : 0 })),
+    }))
+    .filter(section => section.items.length > 0);
+
+  // Menu style: 'flyout' (categories, pages in a panel) or 'list' (everything
+  // in the sidebar). Per-browser like navView. Until someone chooses, admins
+  // get the flyout; teachers keep the list, since theirs is short enough to
+  // never scroll and a flyout would only add a click.
+  const [savedNavStyle, setSavedNavStyle] = useState(() => localStorage.getItem('cg_nav_style'));
+  const isFlyout = (savedNavStyle || (isAdmin ? 'flyout' : 'list')) === 'flyout';
+  const [openCategory, setOpenCategory] = useState(null);
+  const openSection = isFlyout ? navSections.find(section => section.label === openCategory) : null;
+  const menuRef = useRef(null);
+
+  const toggleNavStyle = () => {
+    const next = isFlyout ? 'list' : 'flyout';
+    localStorage.setItem('cg_nav_style', next);
+    setSavedNavStyle(next);
+    setOpenCategory(null);
+  };
+
+  useEffect(() => {
+    if (!openCategory) return;
+    const onPointerDown = (e) => {
+      if (!menuRef.current?.contains(e.target)) setOpenCategory(null);
+    };
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      menuRef.current?.querySelector('[aria-expanded="true"]')?.focus();
+      setOpenCategory(null);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openCategory]);
+
   const handleLogout = async () => {
     await logout();
     navigate('/login');
@@ -636,6 +781,7 @@ export default function Layout() {
       {/* ---------------------------------------------------------------- */}
       {/* Sidebar                                                           */}
       {/* ---------------------------------------------------------------- */}
+      <div ref={menuRef} className="relative flex flex-shrink-0">
       <aside
         className="w-56 flex-shrink-0 flex flex-col overflow-hidden"
         style={{ backgroundColor: '#0f172a' }}
@@ -671,7 +817,7 @@ export default function Layout() {
           <div className="px-3 pt-3 flex-shrink-0">
             <select
               value={currentNavView}
-              onChange={e => setNavView(e.target.value)}
+              onChange={e => { setNavView(e.target.value); setOpenCategory(null); }}
               className="w-full bg-slate-800 text-white text-[12px] font-medium rounded-md py-1.5 px-2 border border-slate-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               {navViewOptions.map(v => (
@@ -684,63 +830,37 @@ export default function Layout() {
         )}
 
         {/* Nav */}
-        <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-5">
-
-          {/* Teachers — classroom only (also shown to admins in Teacher view) */}
-          {showTeacherNav && (
-            <>
-              <section>
-                <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-widest" style={{ color: '#475569' }}>
-                  Classroom
-                </p>
-                <div className="space-y-0.5">
-                  {TEACHER_NAV.map(item => <NavItem key={item.to} {...item} />)}
-                </div>
-              </section>
-              <section>
-                <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-widest" style={{ color: '#475569' }}>
-                  ClassPulse
-                </p>
-                <div className="space-y-0.5">
-                  <NavItem to="/classpulse"          icon={mdiPresentationPlay} label="Hub"             end />
-                  <NavItem to="/classpulse/lessons"  icon={mdiBookOpenOutline}  label="Lesson Library"      />
-                </div>
-              </section>
-            </>
-          )}
-
-          {/* Device Fleet — grouped sections */}
-          {showFleetNav && FLEET_SECTIONS.map(section => (
+        <nav aria-label="Main" className={`flex-1 overflow-y-auto px-2 py-3 ${isFlyout ? 'space-y-1' : 'space-y-5'}`}>
+          {isFlyout ? navSections.map(section => (
+            <CategoryButton
+              key={section.label}
+              section={section}
+              isOpen={section.label === openSection?.label}
+              onToggle={() => setOpenCategory(open => (open === section.label ? null : section.label))}
+            />
+          )) : navSections.map(section => (
             <section key={section.label}>
               <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-widest" style={{ color: '#475569' }}>
                 {section.label}
               </p>
               <div className="space-y-0.5">
-                {section.items.filter(canSee).map(item => <NavItem key={item.to} {...item} />)}
+                {section.items.map(item => <NavItem key={item.to} {...item} />)}
               </div>
             </section>
           ))}
-
-          {/* Admins — grouped sections */}
-          {!showTeacherNav && !showFleetNav && ADMIN_SECTIONS.map(section => {
-            const visibleItems = section.items.filter(canSee);
-            if (visibleItems.length === 0) return null;
-            return (
-              <section key={section.label}>
-                <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-widest" style={{ color: '#475569' }}>
-                  {section.label}
-                </p>
-                <div className="space-y-0.5">
-                  {visibleItems.map(item => (
-                    <NavItem key={item.to} {...item}
-                      badgeCount={item.badge ? pendingCount : 0}
-                    />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
         </nav>
+
+        {/* Menu style switch */}
+        <div className="px-2 pb-2 flex-shrink-0">
+          <button
+            type="button"
+            onClick={toggleNavStyle}
+            className="w-full flex items-center gap-2.5 px-3 py-[7px] rounded-md text-[12px] text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
+          >
+            <Icon path={isFlyout ? mdiFormatListBulleted : mdiDockLeft} />
+            {isFlyout ? 'Switch to full list' : 'Switch to flyout menu'}
+          </button>
+        </div>
 
         {/* Footer */}
         <div className="px-4 py-3 flex-shrink-0" style={{ borderTop: '1px solid #1e293b' }}>
@@ -766,6 +886,10 @@ export default function Layout() {
           </p>
         </div>
       </aside>
+      {openSection && (
+        <FlyoutPanel key={openSection.label} section={openSection} onClose={() => setOpenCategory(null)} />
+      )}
+      </div>
 
       {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden">
