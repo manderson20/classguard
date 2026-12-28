@@ -25,6 +25,10 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - **Editing a NAS client always failed** with a database error, so changes to its name, VLAN or secret were never saved.
 
+### Security
+
+- **Updated `node-forge` to 1.5.0**, which fixes several security advisories in certificate handling. ClassGuard uses it to create its VPN certificate authority; existing certificates keep working.
+
 ### Upgrade notes
 
 - Migration 108 adds the disconnect port to `radius_nas`. Disconnecting UniFi devices needs the controller account in Integrations to have Full Management of the Network app. Other vendors need RADIUS disconnect (CoA / dynamic authorization) turned on and this server allowed to send it.
