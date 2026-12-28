@@ -1297,11 +1297,16 @@ async function doCancelSchedule(nodeId) {
 // to. Without this, scheduling from a standby's UI hit that standby's own
 // read-only replica and failed with "cannot execute INSERT in a read-only
 // transaction".
+//
+// `now: true` ("Update now" in the UI) is a schedule for this moment, so each
+// node picks it up on its next update-watcher tick (within about a minute).
+// The time comes from the server because an admin's computer clock can be off.
 // ---------------------------------------------------------------------------
 router.post('/schedule-update', ...superauth, async (req, res) => {
-  const { scheduled_at, target_version } = req.body;
+  const { now, target_version } = req.body;
+  const scheduled_at = now === true ? new Date().toISOString() : req.body.scheduled_at;
   if (!scheduled_at || !target_version) {
-    return res.status(400).json({ error: 'scheduled_at and target_version are required' });
+    return res.status(400).json({ error: 'target_version and either scheduled_at or now are required' });
   }
   try {
     if (config.node.role === 'primary') {

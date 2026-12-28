@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 
@@ -23,6 +23,7 @@ function Field({ label, hint, children }) {
 export default function SystemUpdatesPage() {
   const qc = useQueryClient();
   const [scheduledAt, setScheduledAt] = useState('');
+  const [confirmingNow, setConfirmingNow] = useState(false);
   const [result, setResult] = useState(null);
   const [githubToken, setGithubToken] = useState('');
 
@@ -44,12 +45,18 @@ export default function SystemUpdatesPage() {
   });
 
   const scheduleUpdate = useMutation({
-    mutationFn: () => api.post('/ha/schedule-update', {
-      scheduled_at: new Date(scheduledAt).toISOString(),
+    mutationFn: ({ now }) => api.post('/ha/schedule-update', {
+      ...(now ? { now: true } : { scheduled_at: new Date(scheduledAt).toISOString() }),
       target_version: check.latest_version,
     }),
-    onSuccess: data => {
-      setResult({ ok: true, message: `Scheduled on ${data.scheduled.length} node(s).` });
+    onSuccess: (data, { now }) => {
+      setConfirmingNow(false);
+      setResult({
+        ok: true,
+        message: now
+          ? 'Starting within about a minute. The site may stop responding for a bit while it restarts. When the status below says completed, reload this page.'
+          : `Scheduled on ${data.scheduled.length} node(s).`,
+      });
       qc.invalidateQueries({ queryKey: ['ha-update-schedule'] });
     },
     onError: err => setResult({ ok: false, message: err.message || 'Failed to schedule update' }),
@@ -57,10 +64,23 @@ export default function SystemUpdatesPage() {
 
   const cancelUpdate = useMutation({
     mutationFn: nodeId => api.delete(`/ha/schedule-update/${nodeId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['ha-update-schedule'] }),
+    onSuccess: () => {
+      setResult(null);
+      qc.invalidateQueries({ queryKey: ['ha-update-schedule'] });
+    },
   });
 
   const activeSchedule = schedule.filter(s => s.status === 'pending' || s.status === 'in_progress');
+  const hasActive = activeSchedule.length > 0;
+  const allPending = activeSchedule.every(s => s.status === 'pending');
+
+  // Once an update finishes or is cancelled, check the version again so the
+  // page doesn't keep offering the update that was just installed.
+  const hadActive = useRef(false);
+  useEffect(() => {
+    if (hadActive.current && !hasActive) refetch();
+    hadActive.current = hasActive;
+  }, [hasActive, refetch]);
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
@@ -117,10 +137,11 @@ export default function SystemUpdatesPage() {
                 {check.changelog}
               </pre>
             )}
-            {activeSchedule.length > 0 ? (
+            {hasActive ? (
               <p className="text-sm text-blue-900 bg-white border border-blue-100 rounded p-2">
-                Already scheduled for {new Date(activeSchedule[0].scheduled_at).toLocaleString()} —
-                see status per node below. Cancel it there first if you want to pick a different time.
+                {allPending
+                  ? `Scheduled for ${new Date(activeSchedule[0].scheduled_at).toLocaleString()} — see status per node below. Cancel it there first if you want to pick a different time.`
+                  : 'Update in progress — see status per node below.'}
               </p>
             ) : (
               <>
@@ -130,7 +151,7 @@ export default function SystemUpdatesPage() {
                       onChange={e => setScheduledAt(e.target.value)} />
                   </Field>
                   <button
-                    onClick={() => { setResult(null); scheduleUpdate.mutate(); }}
+                    onClick={() => { setResult(null); scheduleUpdate.mutate({ now: false }); }}
                     disabled={!scheduledAt || scheduleUpdate.isPending}
                     className="btn-primary text-sm"
                   >
@@ -142,6 +163,31 @@ export default function SystemUpdatesPage() {
                   containers (DNS resolution is interrupted for a few seconds per node).
                 </p>
               </>
+            )}
+            {allPending && (
+              <div className="mt-4 pt-4 border-t border-blue-200">
+                {!confirmingNow ? (
+                  <button onClick={() => { setResult(null); setConfirmingNow(true); }} className="btn-secondary text-sm">
+                    Update now
+                  </button>
+                ) : (
+                  <>
+                    <p className="text-sm text-blue-900 mb-3">
+                      Install {check.latest_version} now? Every active node restarts, so DNS and this site stop
+                      responding for a short time.
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <button onClick={() => scheduleUpdate.mutate({ now: true })} disabled={scheduleUpdate.isPending}
+                        className="btn-primary text-sm">
+                        {scheduleUpdate.isPending ? 'Starting…' : 'Yes, update now'}
+                      </button>
+                      <button onClick={() => setConfirmingNow(false)} className="text-sm text-slate-500 hover:underline">
+                        Not now
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             )}
           </div>
         )}
