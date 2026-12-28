@@ -745,6 +745,7 @@ export default function Layout() {
   const openSection = isFlyout ? navSections.find(section => section.label === openCategory) : null;
   const menuRef = useRef(null);
 
+  const navStyleLabel = isFlyout ? 'Switch to full list' : 'Switch to flyout menu';
   const toggleNavStyle = () => {
     const next = isFlyout ? 'list' : 'flyout';
     localStorage.setItem('cg_nav_style', next);
@@ -809,6 +810,15 @@ export default function Layout() {
             <span className="text-[11px]" style={{ color: '#475569' }}>
               {connected ? 'Live' : 'Reconnecting…'}
             </span>
+            <button
+              type="button"
+              onClick={toggleNavStyle}
+              title={navStyleLabel}
+              aria-label={navStyleLabel}
+              className="ml-auto -my-1 p-1 rounded text-base text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
+            >
+              <Icon path={isFlyout ? mdiFormatListBulleted : mdiDockLeft} />
+            </button>
           </div>
         </div>
 
@@ -849,18 +859,6 @@ export default function Layout() {
             </section>
           ))}
         </nav>
-
-        {/* Menu style switch */}
-        <div className="px-2 pb-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={toggleNavStyle}
-            className="w-full flex items-center gap-2.5 px-3 py-[7px] rounded-md text-[12px] text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
-          >
-            <Icon path={isFlyout ? mdiFormatListBulleted : mdiDockLeft} />
-            {isFlyout ? 'Switch to full list' : 'Switch to flyout menu'}
-          </button>
-        </div>
 
         {/* Footer */}
         <div className="px-4 py-3 flex-shrink-0" style={{ borderTop: '1px solid #1e293b' }}>
