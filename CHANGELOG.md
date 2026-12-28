@@ -12,6 +12,18 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.23.0] - 2026-12-28
+
+### Added
+
+- **Update now** (System -> System Updates), next to scheduling. It asks you to confirm, then every active server starts within about a minute. An update that's already scheduled but hasn't started can be started early the same way.
+
+### Fixed
+
+- After an update finishes, the System Updates page checks the version again instead of still offering the update that was just installed.
+
+---
+
 ## [0.22.0] - 2026-12-28
 
 ### Added
