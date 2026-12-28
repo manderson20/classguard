@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [Unreleased]
+## [0.21.0] - 2026-12-28
 
 ### Added
 
@@ -28,6 +28,15 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Upgrade notes
 
 - Migration 108 adds the disconnect port to `radius_nas`. Disconnecting UniFi devices needs the controller account in Integrations to have Full Management of the Network app. Other vendors need RADIUS disconnect (CoA / dynamic authorization) turned on and this server allowed to send it.
+
+---
+
+## [0.20.0] - 2026-12-24
+
+### Changed
+
+- **System Updates has its own page** (System -> System Updates). Checking for a new version, scheduling it and the update history used to sit in the middle of the HA Cluster page, which now covers only the cluster itself. Updates work the same way as before. Admins with a custom role that includes HA Cluster see both pages.
+- **Help articles**: a new one for System Updates, and the HA Cluster one points to it. Articles your school has edited are left as they are.
 
 ---
 
