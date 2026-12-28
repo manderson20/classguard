@@ -169,7 +169,7 @@ function OverviewTab() {
 // NAS Clients Tab
 // ---------------------------------------------------------------------------
 const VENDORS = ['unifi','meraki','aruba','ruckus','cisco','other'];
-const EMPTY_NAS = { name:'', shortname:'', ip_address:'', shared_secret:'', vendor:'other', description:'', default_vlan:'' };
+const EMPTY_NAS = { name:'', shortname:'', ip_address:'', shared_secret:'', vendor:'other', description:'', default_vlan:'', coa_port:3799 };
 
 function NasTab() {
   const qc = useQueryClient();
@@ -220,10 +220,13 @@ function NasTab() {
         <Field label="Default VLAN" hint="optional">
           <input type="number" className={INPUT} value={form.default_vlan} onChange={e=>f('default_vlan',e.target.value)} placeholder="10"/>
         </Field>
-        <Field label="Description" hint="optional">
-          <input className={INPUT} value={form.description} onChange={e=>f('description',e.target.value)}/>
+        <Field label="Disconnect port" hint="UDP, usually 3799">
+          <input type="number" min="1" max="65535" className={INPUT} value={form.coa_port} onChange={e=>f('coa_port',e.target.value)} placeholder="3799"/>
         </Field>
       </div>
+      <Field label="Description" hint="optional">
+        <input className={INPUT} value={form.description} onChange={e=>f('description',e.target.value)}/>
+      </Field>
 
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-800 mt-1">
         <strong>Switch/AP config tip:</strong> Set primary RADIUS = VIP address · Set secondary RADIUS = Secondary node real IP · Timeout = 5s · 3 retries. This gives sub-5s failover without relying solely on Keepalived.
@@ -873,6 +876,94 @@ function LogTab() {
 }
 
 // ---------------------------------------------------------------------------
+// Sessions Tab — devices connected right now, from RADIUS accounting, with a
+// disconnect that goes to the access point or switch itself.
+// ---------------------------------------------------------------------------
+function SessionsTab() {
+  const qc = useQueryClient();
+  const [notice, setNotice] = useState(null); // { ok, text, session }
+
+  const { data: sessions = [], isLoading, error } = useQuery({
+    queryKey: ['radius-sessions'],
+    queryFn:  () => api.get('/radius/sessions'),
+    refetchInterval: 15_000,
+  });
+
+  const labelFor = s => s.device_name || s.username || s.mac_address || 'device';
+
+  const end = useMutation({
+    mutationFn: ({ session, force }) => api.delete(`/radius/sessions/${session.id}${force ? '?force=1' : ''}`),
+    onMutate:   () => setNotice(null),
+    onSuccess:  (r, { session }) => setNotice({ ok: true, text: `${labelFor(session)}: ${r.message}` }),
+    onError:    (e, { session }) => setNotice({
+      ok: false, text: `${labelFor(session)}: ${e.message}`, session: e.can_force ? session : null,
+    }),
+    onSettled:  () => {
+      qc.invalidateQueries({ queryKey: ['radius-sessions'] });
+      qc.invalidateQueries({ queryKey: ['radius-stats'] });
+    },
+  });
+  const busyId = end.isPending ? end.variables.session.id : null;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-slate-500">
+        Devices connected now. Disconnecting makes a device sign in again; to keep it off, block it
+        under Devices / NAC or change its Wi-Fi policy first.
+      </p>
+
+      {notice && (
+        <div role="status" className={`border rounded-lg p-3 text-sm flex items-start gap-3 ${notice.ok
+          ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
+          <span className="flex-1">{notice.text}</span>
+          {notice.session && (
+            <button onClick={() => end.mutate({ session: notice.session, force: true })}
+              className="text-xs font-semibold underline whitespace-nowrap">
+              Remove from list anyway
+            </button>
+          )}
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-lg border border-slate-200">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+            <tr>{['Device','User','IP','SSID','NAS IP','Connected since',''].map(h=>
+              <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {sessions.map(s=>(
+              <tr key={s.id} className="hover:bg-slate-50">
+                <td className="px-3 py-2">
+                  <div className="text-xs text-slate-700">{s.device_name || '—'}</div>
+                  <div className="font-mono text-xs text-slate-400">{s.mac_address || '—'}</div>
+                </td>
+                <td className="px-3 py-2 text-xs text-slate-700">{s.username || '—'}</td>
+                <td className="px-3 py-2 font-mono text-xs text-slate-600">{s.ip_address || '—'}</td>
+                <td className="px-3 py-2 text-xs text-slate-500">{s.ssid || '—'}</td>
+                <td className="px-3 py-2 font-mono text-xs text-slate-500">{s.nas_ip || '—'}</td>
+                <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">{new Date(s.started_at).toLocaleString()}</td>
+                <td className="px-3 py-2 text-right">
+                  <button onClick={() => end.mutate({ session: s })} disabled={end.isPending}
+                    className="text-xs text-red-500 hover:underline disabled:opacity-50 disabled:no-underline whitespace-nowrap">
+                    {busyId === s.id ? 'Disconnecting…' : 'Disconnect'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {!sessions.length && (
+              <tr><td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-400">
+                {isLoading ? 'Loading…' : error ? `Couldn't load sessions: ${error.message}` : 'No active sessions'}
+              </td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // User Devices Tab — every (user, device) pair seen by Wi-Fi user auth:
 // which devices has this person connected with, when, and where. Grouped
 // from the auth log, so it needs no extra bookkeeping and covers history
@@ -1236,7 +1327,7 @@ function UnifiTab() {
   );
 }
 
-const TABS = ['Overview','NAS Clients','Devices / NAC','Wi-Fi Policies','Auth Log','User Devices','UniFi Setup','HA & Config'];
+const TABS = ['Overview','NAS Clients','Devices / NAC','Wi-Fi Policies','Sessions','Auth Log','User Devices','UniFi Setup','HA & Config'];
 
 export default function RadiusPage() {
   const [tab, setTab] = useState('Overview');
@@ -1264,6 +1355,7 @@ export default function RadiusPage() {
       {tab==='NAS Clients'  && <NasTab/>}
       {tab==='Devices / NAC' && <DevicesTab/>}
       {tab==='Wi-Fi Policies' && <PoliciesTab/>}
+      {tab==='Sessions'     && <SessionsTab/>}
       {tab==='Auth Log'     && <LogTab/>}
       {tab==='User Devices' && <UserDevicesTab/>}
       {tab==='UniFi Setup'  && <UnifiTab/>}

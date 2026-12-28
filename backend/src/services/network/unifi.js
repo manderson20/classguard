@@ -247,6 +247,14 @@ async function updateWlan(config, id, patch) {
 }
 
 /**
+ * Drop a wireless client off its access point. It isn't blocked: it can
+ * reconnect straight away, going through RADIUS again when it does.
+ */
+async function reconnectClient(config, mac) {
+  await restCall(config, 'POST', '/cmd/stamgr', { cmd: 'kick-sta', mac: mac.toLowerCase() });
+}
+
+/**
  * Fetch the site's configured networks (VLANs) — name, VLAN id, subnet,
  * DHCP settings. Informational: backs the VLAN-details popover in the UI.
  */
@@ -305,6 +313,6 @@ async function testConnection(config) {
 module.exports = {
   fetchClients, fetchDevices, fetchNetworks, testConnection,
   fetchRadiusProfiles, createRadiusProfile, updateRadiusProfile,
-  fetchWlans, updateWlan,
+  fetchWlans, updateWlan, reconnectClient,
   vendor: 'unifi',
 };
