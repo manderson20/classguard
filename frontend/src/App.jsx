@@ -47,6 +47,7 @@ import SettingsPage    from './pages/admin/SettingsPage';
 import IntegrationsPage from './pages/admin/IntegrationsPage';
 import PhoneSystemPage  from './pages/admin/PhoneSystemPage';
 import HaPage          from './pages/admin/HaPage';
+import SystemUpdatesPage from './pages/admin/SystemUpdatesPage';
 import NtpPage         from './pages/admin/NtpPage';
 import AiPage          from './pages/admin/AiPage';
 import NetworkPage     from './pages/admin/NetworkPage';
@@ -197,6 +198,7 @@ export default function App() {
           <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
           <Route path="/admin/integrations"           element={<IntegrationsPage />} />
           <Route path="/admin/ha"                     element={<HaPage />} />
+          <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />
           <Route path="/admin/ntp"                    element={<NtpPage />} />
           <Route path="/admin/ai"                     element={<AiPage />} />
           <Route path="/admin/network"                element={<NetworkPage />} />

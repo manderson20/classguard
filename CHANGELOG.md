@@ -12,6 +12,15 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.20.0] - 2026-12-24
+
+### Changed
+
+- **System Updates has its own page** (System -> System Updates). Checking for a new version, scheduling it and the update history used to sit in the middle of the HA Cluster page, which now covers only the cluster itself. Updates work the same way as before. Admins with a custom role that includes HA Cluster see both pages.
+- **Help articles**: a new one for System Updates, and the HA Cluster one points to it. Articles your school has edited are left as they are.
+
+---
+
 ## [0.19.0] - 2026-12-23
 
 ### Added
