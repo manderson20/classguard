@@ -394,9 +394,9 @@ export default function FleetMacApp() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900 mb-1">Mac App</h1>
         <p className="text-slate-500 text-sm">
-          ClassGuard for Mac runs on student Macs and is managed from here. For now it handles the Screen Recording and
-          Location permissions, helps find lost Macs and reports which apps are used. It doesn't send screens to this
-          server yet.
+          ClassGuard for Mac runs on student Macs and is managed from here. It handles the Screen Recording and
+          Location permissions, helps find lost Macs, reports which apps are used, and lets teachers lock a Mac, block
+          apps and see the whole screen.
         </p>
       </div>
       {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}

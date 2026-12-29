@@ -8,9 +8,9 @@ What it does today:
 2. checks in with the server once a minute, reporting the Mac's serial number, name, signed-in user, macOS and app version, and whether the permission is on;
 3. reports where the Mac is, only while the server asks for it: when the Mac is marked lost, or all the time if the school chose that;
 4. counts how long each app is in front, when the server asks for it, and reports how long ago the Mac was started;
-5. from its **CG Test** menu, captures the whole screen and blocks an app for 5 minutes. Both are local tests. Captures stay on the Mac.
+5. lets teachers lock the whole Mac, block apps and see the whole screen, and closes browsers other than Chrome if the school wants that.
 
-**It has not been tested on a real Mac yet. Use it on test Macs only.**
+**It has not been tested on a real student Mac yet. Use it on test Macs only.** GitHub's Mac installs and tries every change (`packaging/test-app.sh`).
 
 ## How it finds the server
 
@@ -25,6 +25,8 @@ Each Mac also has a key of its own. The installer makes it once, in `/Library/Cl
 | Pop-up on or off, staff unlock code | Device Fleet > Mac App |
 | Pop-up for Location, and when Macs report where they are | Device Fleet > Mac App |
 | Which Macs are lost | System > Lost Mode > Macs |
+| Locks, app blocks | The live class page |
+| Closing browsers other than Chrome | Device Fleet > Mac App |
 | When app use is recorded | Device Fleet > Mac App |
 | School name | The block page's school name, or Device Fleet > Mac App |
 
@@ -58,6 +60,15 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - For "School hours only", the server sends the hours and the Mac compares them with its own clock.
 - When the server says not to record, unsent totals are thrown away.
 - The ClassGuard menu says when the school can see which apps are used.
+
+## How teachers control a Mac
+
+- The app keeps one request open on the server (`POST /mac-app/live`). The server answers when something changes for the student the Mac is assigned to, or after 25 seconds, and the app asks again. It needs no open port on the Mac.
+- Every answer holds everything that should be on, with how long it lasts. A Mac that loses its connection keeps a lock or block until that time is up. One that restarts without a connection starts without them.
+- **Locks** use the pop-up's windows. A blocked app is asked to quit, and forced to after 15 seconds. An app that is opened while blocked is closed at once. Apps are matched by bundle ID and by the ID they were signed with.
+- **The screen** is captured only when someone is looking, sent once and never saved. The server ignores pictures it didn't ask for. The menu bar icon turns into an eye.
+- **Chrome only** closes every app that says it opens web pages, except Chrome, and does nothing on a Mac without Chrome.
+- None of this applies to administrators of the Mac (unless the server sends `gate_administrators`), or during the hour after the staff unlock code. Locks also stay away during Safe Exam Browser.
 
 ## How the pop-up behaves
 
@@ -106,8 +117,8 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 3 | Click **Open System Settings** | The Screen Recording page opens above the pop-up, with ClassGuard listed |
 | 4 | Click a different app | The pop-up covers the screen again |
 | 5 | Turn the switch on | No administrator password is needed; the pop-up goes away within a few seconds |
-| 6 | **CG Test** menu > **Take test capture** with Notes in front | The picture shows Notes |
-| 7 | **CG Test** > **Block an app for 5 minutes** > choose an app, then reopen it | It quits, and quits again when reopened |
+| 6 | Open the student's **Live View** in ClassGuard, with Notes in front on the Mac | The picture shows Notes, and the shield in the menu bar turns into an eye |
+| 7 | **Block Apps** on the live class page, choose an app, then reopen it on the Mac | It quits, and quits again when reopened |
 | 8 | Restart and log in | No pop-up, and the menu says Screen Recording is on |
 | 9 | Turn the switch off | The pop-up returns |
 | 10 | Force-quit ClassGuard | It comes back by itself |
@@ -125,6 +136,10 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 22 | Use Notes for a few minutes, then open **Device Fleet > Mac App Use** | Notes is listed for the assigned student, with about the right time |
 | 23 | Leave the Mac untouched for 10 minutes with an app open, then lock it | At most 5 of those minutes are added |
 | 24 | Restart the Mac | **Uptime** starts again from zero |
+| 25 | Click **Lock Mac**, then try Command-Tab, Spotlight, a full-screen app and Force Quit on the Mac | The lock covers every display within a few seconds and nothing gets past it |
+| 26 | Turn off the Mac's Wi-Fi while it is locked, turn it on again and click **Unlock** | It stays locked, then unlocks |
+| 27 | Turn on **Close browsers other than Google Chrome** and open Safari | Safari closes, and a message says to use Chrome |
+| 28 | Sign in to the Mac as an administrator and click **Lock Mac** | The Mac isn't covered |
 
 Write down the macOS version with the results, because Apple changes this area often.
 

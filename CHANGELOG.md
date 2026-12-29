@@ -16,6 +16,11 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Added
 
+- **Lock the whole Mac.** On Macs with the ClassGuard app, **Lock** now covers the whole Mac instead of only Chrome. It unlocks when the teacher says so or ends the class, and by itself after 2 hours.
+- **Lock All** and **Unlock All** on the live class page, for the whole class or the students you ticked.
+- **Block Apps** on the live class page. Closes an app on students' Macs and keeps it closed for up to 4 hours or until the class ends.
+- **See the whole Mac screen** in **Show Screens** and **Live View**, not only the Chrome tab. Pictures are never saved, and the ClassGuard icon on the Mac turns into an eye while someone is looking.
+- **Close browsers other than Google Chrome** on students' Macs, under **Device Fleet > Mac App**. Off by default.
 - **Mac App Use.** Shows which apps students use on their Macs and for how long, by school, class or student. Teachers see their own students under **Classroom**; everyone's is under **Device Fleet**. Only app names and times are saved, and they're deleted after a year. Macs assigned to staff aren't recorded.
 - **Choose when app use is recorded** under **Device Fleet > Mac App**: all the time (the default), school hours only, or off.
 - **Uptime** in the list of Macs: the time since each one last restarted.
@@ -29,9 +34,10 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Upgrade notes
 
 - If you use the Location setup screen, download the Mac profile again and push it with your MDM.
-- App use, uptime and keys need version 0.5.0 of the Mac app, which comes with a later ClassGuard release. Until then the pages are there but stay empty. App use is then recorded all the time unless you choose otherwise first.
-- Migration 154 adds the tables and settings; 155 updates the Mac App help article and adds one for Mac App Use.
-- App use isn't in configuration backups.
+- These need version 0.5.0 of the Mac app, which is included. Macs that keep the app up to date install it by themselves. App use is then recorded all the time, unless you choose something else first.
+- Staff are never locked, and none of the teacher controls apply to their Macs.
+- Migrations 154 and 156 add the tables and settings; 155 updates the help articles and adds one for Mac App Use.
+- App use, locks and app blocks aren't in configuration backups.
 
 ---
 
