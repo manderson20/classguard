@@ -23,7 +23,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - How a type is treated can't change after it's added, so an edit can never turn students into staff by accident. Deleting a type leaves its people with the built-in type it was based on.
 - New permission: **Account types** (View, Edit, Delete). The built-in Admin role gets it automatically; add it to extra roles yourself. Giving someone a type still takes a super admin.
-- Migration 128 adds the `account_types` table; 129 updates the Users and Roles & Permissions help articles.
+- Migration 129 adds the `account_types` table; 130 updates the Users and Roles & Permissions help articles.
 
 ---
 
