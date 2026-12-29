@@ -11,6 +11,7 @@ import {
   mdiChartBar,
   mdiShieldOutline,
   mdiTagOutline,
+  mdiFileImportOutline,
   mdiCameraOutline,
   mdiLockOutline,
   mdiLock,
@@ -69,7 +70,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.31.0';
+const VERSION = '0.32.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -384,6 +385,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/groups',            icon: mdiAccountGroupOutline,  label: 'Groups' },
       { to: '/admin/blocklists',        icon: mdiShieldOutline,        label: 'Blocklists' },
       { to: '/admin/categories',  icon: mdiTagOutline,          label: 'Categories' },
+      { to: '/admin/import-websites', icon: mdiFileImportOutline, label: 'Import Website List' },
       { to: '/admin/screenshots',       icon: mdiCameraOutline,  label: 'Screenshots' },
       { to: '/admin/browser-history',   icon: mdiHistory,        label: 'Browser History' },
       { to: '/admin/chat',              icon: mdiChatOutline,    label: 'Chat Audit' },

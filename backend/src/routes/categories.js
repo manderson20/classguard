@@ -4,7 +4,7 @@ const redis    = require('../redis');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { classify }       = require('../services/domainClassifier');
-const { syncAll, importSource, rebuildRedisCache, classifyRecentDomains, getStatus } = require('../services/categoryImport');
+const { syncAll, importSource, rebuildRedisCache, classifyRecentDomains, getStatus, refreshCachedDomains } = require('../services/categoryImport');
 
 const router    = express.Router();
 const adminOnly = [authenticate, requirePermission('categories')];
@@ -139,7 +139,7 @@ router.post('/override', ...adminOnly, async (req, res) => {
 
   if (remove) {
     await query('DELETE FROM domain_categories WHERE domain = $1 AND is_override = true', [clean]);
-    await redis.hdel(CATEGORY_KEY, clean);
+    await refreshCachedDomains([clean]);
     return res.json({ ok: true, removed: true });
   }
 

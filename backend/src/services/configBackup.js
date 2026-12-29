@@ -30,8 +30,9 @@ const MAGIC         = 'CGBK';
 // install's identity to already-deployed clients: JWT_SECRET keeps existing
 // sessions valid, EXTENSION_SIGNING_KEY keeps the deployed Chrome-extension
 // fleet trusting us — the same two the HA join flow copies to a standby for
-// the same reason). v1 files still restore; v2 files need v2+ to restore.
-const FORMAT_VERSION = 2;
+// the same reason). v3 adds `manualCategories`, the site categories set by hand.
+// Older files still restore; a file needs a server that knows its version.
+const FORMAT_VERSION = 3;
 const SALT_LEN = 16;
 const IV_LEN   = 12;
 const TAG_LEN  = 16;
@@ -54,7 +55,8 @@ const TABLES = [
   // from category_sources' feeds), not admin-authored config, and caused
   // an OOM crash during testing. category_sources (which feeds are
   // enabled) stays; the data re-syncs via the existing categoryImport
-  // scheduled job after restore.
+  // scheduled job after restore. Categories a person set by hand don't come
+  // back that way, so they travel separately (see manualCategories below).
   'blocklist_sources', 'category_sources', 'website_categories',
   'content_keywords', 'override_codes', 'allowlist_overrides',
   'bell_schedules', 'bell_schedule_periods', 'bell_schedule_assignments',
@@ -91,6 +93,7 @@ const NOT_BACKED_UP = [
   'audit_log', 'browser_history', 'chat_messages', 'chat_thread_members', 'chat_threads',
   'classpulse_flags', 'classpulse_responses', 'classpulse_session_students', 'classpulse_sessions',
   'device_view_audit', 'dns_logs', 'filter_bypass_alerts', 'fleet_sync_log', 'generated_reports',
+  'category_imports', 'category_import_items',
   'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events',
   'node_metrics_history', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
   'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots',
@@ -239,6 +242,12 @@ async function createBackup(passphrase, { includeEnvIdentity = false } = {}) {
     data[table] = rows;
   }
 
+  const { rows: manualCategories } = await query(
+    `SELECT dc.domain, wc.slug, dc.created_at
+     FROM domain_categories dc JOIN website_categories wc ON wc.id = dc.category_id
+     WHERE dc.is_override`
+  );
+
   const files = await collectFiles();
 
   // Only a superadmin-triggered export carries these: the export permission
@@ -265,7 +274,7 @@ async function createBackup(passphrase, { includeEnvIdentity = false } = {}) {
     envKeys: Object.keys(envIdentity),
   };
 
-  const payload  = zlib.gzipSync(Buffer.from(JSON.stringify({ insertOrder: order, data, files, envIdentity })));
+  const payload  = zlib.gzipSync(Buffer.from(JSON.stringify({ insertOrder: order, data, manualCategories, files, envIdentity })));
   const { salt, iv, tag, ciphertext } = encrypt(passphrase, payload);
 
   const headerBuf = Buffer.from(JSON.stringify(header));
@@ -313,7 +322,7 @@ async function restoreBackup(buffer, passphrase) {
     throw new Error('Wrong passphrase, or this backup file is corrupted');
   }
 
-  const { insertOrder, data, files = [], envIdentity = {} } = JSON.parse(zlib.gunzipSync(payload).toString());
+  const { insertOrder, data, manualCategories = [], files = [], envIdentity = {} } = JSON.parse(zlib.gunzipSync(payload).toString());
 
   // Only restore tables that exist in THIS server's current schema --
   // an older/newer backup may list a table that's since been renamed or
@@ -380,6 +389,17 @@ async function restoreBackup(buffer, passphrase) {
         }));
         await client.query(`INSERT INTO ${table} (${colList}) VALUES ${valuesSql}`, params);
       }
+    }
+
+    if (manualCategories.length) {
+      await client.query(
+        `INSERT INTO domain_categories (domain, category_id, source, confidence, is_override, created_at)
+         SELECT m.domain, wc.id, 'manual', 100, true, m.created_at
+         FROM jsonb_to_recordset($1::jsonb) AS m(domain text, slug text, created_at timestamptz)
+         JOIN website_categories wc ON wc.slug = m.slug
+         ON CONFLICT (domain, category_id) DO UPDATE SET source = 'manual', confidence = 100, is_override = true`,
+        [JSON.stringify(manualCategories)]
+      );
     }
 
     // A backup from before v0.25 has roles in the old one-per-user format.

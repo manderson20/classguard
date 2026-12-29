@@ -12,6 +12,33 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.32.0] - 2026-12-29
+
+### Added
+
+- **Import Website List**, under **Policies & Safety**. Upload any CSV with a column of websites, such as a blocked sites report from another filter, and a four-step wizard turns it into categories your policies can use. It suggests a category for each site from ClassGuard's lists, the address, and, if you ask it to, the site's own home page.
+- Sites that are probably only partly blocked (such as google.com), your own domain, allowed sites and shared hosts are left out unless you pick a category for them.
+- The last step shows which policies will block what you're importing, and every import can be undone.
+- **New permission, "Import website lists".** View shows past imports, Edit imports, and Delete undoes one.
+
+### Changed
+
+- Configuration backups now include the site categories you set by hand or imported.
+
+### Fixed
+
+- Removing a manual category now puts the site's category from the downloaded lists back right away, if it still has one.
+- A weekly list sync no longer relabels a manual category as coming from the list.
+
+### Upgrade notes
+
+- Imported categories stay on your own server. No sites are categorized until someone imports a list.
+- Super admins and the built-in Admin role get the new permission. Extra roles need it ticked under **Roles & Permissions**.
+- Backups made with this version can't be restored on an older one. Older backups still restore.
+- Migration 123 adds the import history; 124 adds a help article and updates Categories.
+
+---
+
 ## [0.31.0] - 2026-12-29
 
 ### Added
