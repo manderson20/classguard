@@ -23,6 +23,17 @@ The enrollment key is the same on every Mac, and its user can read it. It only l
 
 A Mac that starts up without reaching the server uses the values that were in the profile when it was downloaded. Download the profile again after changing the unlock code, so offline Macs have the new one.
 
+## How it updates
+
+`ClassGuardUpdater` runs as root at startup and once an hour, so students don't need to be administrators. It asks the server which version it ships and installs a newer one. Admins can switch this off in Device Fleet > Mac App.
+
+- **It only trusts its own developer.** macOS has to confirm the package's signature, and the signer has to be the team that signed the updater. The server can't change that. An expired certificate is refused too, so sign a new release before yours runs out.
+- **It never goes back.** The version is read from inside the signed package and has to be newer than the installed one.
+- **It keeps a way back.** The installed copy is backed up first. If the new one isn't intact or doesn't start, the old one is restored, the reason is shown in ClassGuard, and that version is left alone for a day. A backup left by a Mac that was switched off mid-update is dealt with on the next run.
+- It lives in `/Library/ClassGuard`, not in the app, because administrators can change `/Applications` without a password.
+
+Changing to a different developer team needs a new install by MDM or by hand.
+
 ## How the pop-up behaves
 
 - It appears when the server says so. The profile lets a standard user approve Screen Recording. On a Mac without the profile, macOS asks for an administrator, and the pop-up says to get help from tech staff.
@@ -42,17 +53,20 @@ cd mac-app
 swift test
 SIGN_APP="Developer ID Application: Your Organization (TEAMID)" \
 SIGN_INSTALLER="Developer ID Installer: Your Organization (TEAMID)" \
+NOTARY_PROFILE="your-saved-login" \
 packaging/build.sh
 ```
 
-This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. Commit both. Without them, Device Fleet > Mac App says the app isn't included.
+Save the notary login once with `xcrun notarytool store-credentials`. If an old and a new certificate have the same name, use their SHA-1 hashes from `security find-identity -v` instead.
+
+This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. Commit both. A test fails if the version there isn't the one in `Info.plist`. The **Mac app** check then installs the signed package and tries an update for real (`packaging/test-update.sh`). Without the two files, Device Fleet > Mac App says the app isn't included.
 
 ## Install
 
 Everything is on **Device Fleet > Mac App**.
 
 - **MDM:** add the profile, then the package. Assign the profile first.
-- **By hand:** (don't double-click `ClassGuard.pkg`: it has no server address in it, and macOS blocks it because Apple hasn't notarized it) download the installer script on the Mac and run it with `sudo bash`. It also updates an older copy, so an MDM can run it as a command.
+- **By hand:** (don't double-click `ClassGuard.pkg`: it has no server address in it) download the installer script on the Mac and run it with `sudo bash`. It also updates an older copy, so an MDM can run it as a command.
 
 For the first test, use one supervised Mac with a **standard** (not administrator) student account.
 
@@ -76,6 +90,7 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 14 | Open **Device Fleet > Mac App** in ClassGuard | The Mac is listed, with the right user and permission |
 | 15 | Turn the permission off, then switch the pop-up off in ClassGuard | The pop-up goes away within about a minute |
 | 16 | Repeat on a network outside the school | The Mac still shows as online |
+| 17 | After a later ClassGuard update with a new Mac app, leave the Mac on for an hour | The page shows the new version, and the pop-up doesn't come back |
 
 Write down the macOS version with the results, because Apple changes this area often.
 

@@ -44,7 +44,8 @@
       <key>PayloadVersion</key><integer>1</integer>
       <key>forceBypassScreenCaptureAlert</key><true/>
     </dict>
-    <!-- Keeps students from switching ClassGuard off under Login Items. -->
+    <!-- Keeps students from switching ClassGuard or its updater off under
+         Login Items. -->
     <dict>
       <key>PayloadType</key><string>com.apple.servicemanagement</string>
       <key>PayloadIdentifier</key><string>org.classguard.mac.profile.loginitems</string>
@@ -55,6 +56,11 @@
         <dict>
           <key>RuleType</key><string>Label</string>
           <key>RuleValue</key><string>org.classguard.mac.agent</string>
+          <key>TeamIdentifier</key><string>CLASSGUARD_TEAM_ID</string>
+        </dict>
+        <dict>
+          <key>RuleType</key><string>Label</string>
+          <key>RuleValue</key><string>org.classguard.mac.updater</string>
           <key>TeamIdentifier</key><string>CLASSGUARD_TEAM_ID</string>
         </dict>
       </array>

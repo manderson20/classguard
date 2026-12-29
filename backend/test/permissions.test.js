@@ -46,6 +46,7 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /extension/screenshot',
   'POST /extension/liveview-frame',
   'GET /youtube/video-info',
+  'GET /mac-app/update',
   'GET /mac-app/ClassGuard.pkg',
   'GET /mac-app/manifest.plist',
   'POST /mac-app/check-in',

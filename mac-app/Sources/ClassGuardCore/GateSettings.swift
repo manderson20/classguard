@@ -29,6 +29,8 @@ public struct CheckIn: Codable {
     /// nil when the Mac could not tell.
     public var screenRecording: Bool?
     public var hasProfile: Bool
+    /// Why the last update did not go in, if it didn't.
+    public var updateError: String?
 
     enum CodingKeys: String, CodingKey {
         case serialNumber = "serial_number"
@@ -38,10 +40,11 @@ public struct CheckIn: Codable {
         case appVersion = "app_version"
         case screenRecording = "screen_recording"
         case hasProfile = "has_profile"
+        case updateError = "update_error"
     }
 
     public init(serialNumber: String, computerName: String?, consoleUser: String, osVersion: String,
-                appVersion: String?, screenRecording: Bool?, hasProfile: Bool) {
+                appVersion: String?, screenRecording: Bool?, hasProfile: Bool, updateError: String?) {
         self.serialNumber = serialNumber
         self.computerName = computerName
         self.consoleUser = consoleUser
@@ -49,6 +52,7 @@ public struct CheckIn: Codable {
         self.appVersion = appVersion
         self.screenRecording = screenRecording
         self.hasProfile = hasProfile
+        self.updateError = updateError
     }
 }
 
