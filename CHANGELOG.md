@@ -12,6 +12,14 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.32.1] - 2026-12-29
+
+### Fixed
+
+- **Import Website List** now asks which column has the websites when it can't tell, instead of refusing the file. You can also choose which row holds the column names, and rows above the first website are no longer skipped without notice. The help article explains the column step (migration 126).
+
+---
+
 ## [0.32.0] - 2026-12-29
 
 ### Added

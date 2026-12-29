@@ -30,7 +30,13 @@ test('finds the site and count columns in different exports', () => {
 
   const bare = columns('example.com\nhttps://example.org/page?q=1\n');
   assert.deepEqual([bare.site, bare.count, bare.rows.length], [0, -1, 2]);
-  assert.equal(columns('name,grade\nA,9\n').site, -1);
+
+  // Nothing recognized: the person picks, so every column and row must still be there.
+  const unclear = columns('name,where\nA,intranet\n');
+  assert.deepEqual([unclear.site, unclear.headers, unclear.rows.length], [-1, ['name', 'where'], 1]);
+  const late = columns('a|b\n1|intranet\n2|wiki\n3|fun.example\n4|x\n5|y\n6|z\n');
+  assert.deepEqual([late.headers, late.rows.length], [['a', 'b'], 6], 'no row is dropped before the first site');
+  assert.equal(list.detectColumns(list.parseTable('a,b\nc,d.example\n'), -1).rows.length, 2);
 });
 
 test('reads UTF-16 files and quoted line breaks', () => {
