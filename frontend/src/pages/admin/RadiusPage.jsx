@@ -173,8 +173,155 @@ function OverviewTab() {
 const VENDORS = ['unifi','meraki','aruba','ruckus','cisco','other'];
 const EMPTY_NAS = { name:'', shortname:'', ip_address:'', shared_secret:'', vendor:'other', description:'', default_vlan:'', coa_port:3799 };
 
+const VENDOR_LABELS = { unifi: 'UniFi', meraki: 'Meraki', aruba: 'Aruba', ruckus: 'Ruckus', cisco: 'Cisco', other: 'Other' };
+
+function newSecret() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  // 224 is the largest multiple of 56 in a byte, so every character is equally likely.
+  let out = '';
+  while (out.length < 32) {
+    for (const b of crypto.getRandomValues(new Uint8Array(64))) {
+      if (b < 224 && out.length < 32) out += chars[b % 56];
+    }
+  }
+  return out;
+}
+
+function BulkSecretModal({ onClose }) {
+  const qc = useQueryClient();
+  const [secret, setSecret]   = useState(newSecret);
+  const [picked, setPicked]   = useState(null); // null = every vendor
+  const [onUnifi, setOnUnifi] = useState(true);
+  const [copied, setCopied]   = useState(false);
+
+  const { data: plan, error, isLoading, refetch } = useQuery({
+    queryKey: ['radius-secret-change'],
+    queryFn:  () => api.get('/radius/nas/secret-change'),
+    retry: false, gcTime: 0, refetchOnWindowFocus: false,
+  });
+  const vendors  = plan?.vendors || [];
+  const chosen   = vendors.filter(v => !picked || picked.includes(v.vendor));
+  const total    = chosen.reduce((n, v) => n + v.count, 0);
+  const hasUnifi = chosen.some(v => v.vendor === 'unifi');
+  const push     = hasUnifi && onUnifi;
+  const manual   = chosen.filter(v => v.vendor !== 'unifi' || !push).reduce((n, v) => n + v.count, 0);
+  const controllers = plan?.controllers || [];
+  const blocked  = push && (controllers.some(c => c.error) || !controllers.some(c => c.profiles.length));
+
+  const change = useMutation({
+    mutationFn: () => api.post('/radius/nas/secret-change', { vendors: chosen.map(v => v.vendor), secret, update_unifi: push }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['radius-nas'] });
+      qc.invalidateQueries({ queryKey: ['radius-unifi-setup'] });
+    },
+  });
+
+  const toggle = (vendor) => {
+    const now = chosen.map(v => v.vendor);
+    setPicked(now.includes(vendor) ? now.filter(v => v !== vendor) : [...now, vendor]);
+  };
+  const copy = () => navigator.clipboard?.writeText(secret).then(() => setCopied(true), () => {});
+
+  const secretBox = (readOnly) => (
+    <div className="flex gap-2">
+      <input aria-label="New shared secret" className={INPUT + ' font-mono'} value={secret} readOnly={readOnly} autoComplete="off" spellCheck={false}
+        onFocus={e=>readOnly && e.target.select()} onChange={e=>{setSecret(e.target.value.trim());setCopied(false)}}/>
+      {!readOnly && <button type="button" onClick={()=>{setSecret(newSecret());setCopied(false)}} className="btn-secondary text-sm">Generate</button>}
+      {navigator.clipboard && <button type="button" onClick={copy} className="btn-secondary text-sm">{copied ? 'Copied' : 'Copy'}</button>}
+    </div>
+  );
+
+  if (change.data) {
+    const { updated, manual: left, profiles } = change.data;
+    return (
+      <Modal title="Change shared secret" onClose={onClose}>
+        <div className="flex flex-col gap-3 text-sm text-slate-700">
+          <p><strong>{updated} NAS clients have the new secret in ClassGuard.</strong> Its RADIUS servers start using it within about a minute.</p>
+          {profiles.length > 0 && (
+            <p>Also changed on the UniFi controller, which sends it to the equipment: {profiles.map(p=>`${p.profile} (${p.controller})`).join(', ')}.</p>
+          )}
+          {left.length > 0 && (
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-amber-900 flex flex-col gap-2">
+              <span>{left.length} still need this secret entered on the equipment. New sign-ins through them fail until then.</span>
+              {secretBox(true)}
+              <ul className="max-h-48 overflow-y-auto text-xs">
+                {left.map(n => <li key={n.ip}>{n.name} <span className="font-mono">{n.ip}</span></li>)}
+              </ul>
+            </div>
+          )}
+          <p>Check <strong>Auth Log</strong> for new accepted sign-ins in a few minutes.</p>
+          <div className="flex justify-end"><button onClick={onClose} className="btn-primary text-sm">Done</button></div>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title="Change shared secret" onClose={onClose}>
+      {isLoading && <p className="text-sm text-slate-400">Checking NAS clients and the UniFi controller…</p>}
+      {error && <p className="text-sm text-red-700">{error.message} <button onClick={()=>refetch()} className="underline">Retry</button></p>}
+      {plan && !vendors.length && <p className="text-sm text-slate-500">There are no NAS clients yet.</p>}
+      {plan && vendors.length > 0 && (
+        <div className="flex flex-col gap-4 text-sm text-slate-700">
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="text-xs font-medium text-slate-600 mb-1">NAS clients to change</legend>
+            {vendors.map(v => (
+              <label key={v.vendor} className="flex items-center gap-2">
+                <input type="checkbox" checked={chosen.includes(v)} onChange={()=>toggle(v.vendor)}/>
+                {VENDOR_LABELS[v.vendor] || v.vendor} <span className="text-slate-400">({v.count})</span>
+              </label>
+            ))}
+          </fieldset>
+
+          <div>
+            <div className="text-xs font-medium text-slate-600 mb-1">New shared secret</div>
+            {secretBox(false)}
+            <p className="text-xs text-slate-400 mt-1">{plan.secret_rule}</p>
+          </div>
+
+          {hasUnifi && (
+            <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
+              <label className="flex items-center gap-2 font-medium">
+                <input type="checkbox" checked={onUnifi} onChange={e=>setOnUnifi(e.target.checked)}/>
+                Change it on the UniFi controller too
+              </label>
+              {onUnifi && !controllers.length && <p className="text-xs text-red-700">There is no active UniFi controller under Integrations.</p>}
+              {onUnifi && controllers.map(c => (
+                <div key={c.name} className="text-xs text-slate-500">
+                  <span className="font-medium text-slate-700">{c.name}: </span>
+                  {c.error
+                    ? <span className="text-red-700">{c.error} <button onClick={()=>refetch()} className="underline">Retry</button></span>
+                    : c.profiles.length
+                      ? <>changes the RADIUS profile {c.profiles.join(', ')}</>
+                      : <span className="text-red-700">no RADIUS profile points at ClassGuard</span>}
+                  {c.other_profiles.length > 0 && <div>Not changed, because they use another RADIUS server: {c.other_profiles.join(', ')}</div>}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+            New Wi-Fi sign-ins can fail for a minute or two while both sides switch over.
+            {manual > 0 && <> <strong>{manual} of these need the secret entered on the equipment by hand</strong>, and sign-ins through them fail until that's done. You can do one vendor at a time, and you'll get a list.</>}
+          </div>
+
+          {change.error && <p className="text-red-700" role="alert">{change.error.message}</p>}
+          <div className="flex justify-end gap-2">
+            <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
+            <button onClick={()=>change.mutate()} disabled={!total || !secret || blocked || change.isPending} className="btn-primary text-sm disabled:opacity-50">
+              {change.isPending ? 'Changing…' : `Change ${total} NAS clients`}
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 function NasTab() {
   const qc = useQueryClient();
+  const { can } = useAuth();
+  const [bulk, setBulk]   = useState(false);
   const [modal, setModal] = useState(null);
   const [form, setForm]   = useState(EMPTY_NAS);
 
@@ -195,6 +342,8 @@ function NasTab() {
 
   const f = (k, v) => setForm(p => ({...p, [k]: v}));
 
+  // Called as a function: as a component it would be a new type on every
+  // render, and the field being typed in would lose focus.
   const NasForm = () => (
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
@@ -245,7 +394,10 @@ function NasTab() {
 
   return (
     <>
-      <div className="flex justify-end mb-4">
+      <div className="flex justify-end gap-2 mb-4">
+        {can('radius_secrets.edit') && nas.length > 0 && (
+          <button onClick={()=>setBulk(true)} className="btn-secondary text-sm">Change shared secret</button>
+        )}
         <button onClick={()=>{setForm(EMPTY_NAS);setModal('add')}} className="btn-primary text-sm">+ Add NAS Client</button>
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -278,7 +430,8 @@ function NasTab() {
           </tbody>
         </table>
       </div>
-      {modal && <Modal title={modal==='add'?'Add NAS Client':'Edit NAS Client'} onClose={()=>setModal(null)}><NasForm/></Modal>}
+      {modal && <Modal title={modal==='add'?'Add NAS Client':'Edit NAS Client'} onClose={()=>setModal(null)}>{NasForm()}</Modal>}
+      {bulk && <BulkSecretModal onClose={()=>setBulk(false)}/>}
     </>
   );
 }

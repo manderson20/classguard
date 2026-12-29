@@ -71,6 +71,7 @@ const PERMISSION_CATALOG = [
   { key: 'dns_logs',          label: 'DNS Logs & Stats',     section: 'DNS & Network', actions: VIEW },
   { key: 'dns_records',       label: 'DNS Records',          section: 'DNS & Network', actions: ALL },
   { key: 'radius',            label: 'RADIUS / NAC',         section: 'DNS & Network', actions: ALL },
+  { key: 'radius_secrets',    label: 'Change NAS secrets in bulk', section: 'DNS & Network', actions: ['edit'], sensitive: true, hint: 'Replaces the RADIUS secret of many access points and switches, on the UniFi controller too. Also needs RADIUS / NAC View.' },
   { key: 'ipam',              label: 'IPAM',                 section: 'DNS & Network', actions: ALL },
   { key: 'dhcp',              label: 'DHCP & DHCPv6',        section: 'DNS & Network', actions: ALL },
   { key: 'network',           label: 'Network Infra',        section: 'DNS & Network', actions: ALL },
