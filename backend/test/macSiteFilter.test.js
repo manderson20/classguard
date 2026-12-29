@@ -20,7 +20,7 @@ const SAFARI = 'com.apple.Safari', CHROME = 'com.google.Chrome.helper', WORD = '
 const lists = { hasOverride: async () => false, isBlocklisted: async h => h === 'malware.test', category: async h => (h.endsWith('games.test') ? 'games' : null) };
 const policy = { mode: 'standard', defaultAction: 'allow', resolvedAllowDomains: ['ok.games.test'], resolvedDenyDomains: ['bad.test'], blockedCategories: ['games'] };
 const check = (host, app = SAFARI, change = {}, more = {}, lookup = {}) =>
-  blockReason(host, app, { policy: { ...policy, ...change }, allowed: ['always.test'], dryRun: false, ...more }, { ...lists, ...lookup });
+  blockReason(host, app, { policy: { ...policy, ...change }, allowed: ['always.test'], ...more }, { ...lists, ...lookup });
 
 test('normal rules apply to every app', async () => {
   for (const app of [SAFARI, CHROME, WORD, null]) {
@@ -33,7 +33,6 @@ test('normal rules apply to every app', async () => {
     assert.equal(await check('news.test', app), null);
     assert.equal(await check('mask.icloud.com', app), 'private_relay');
   }
-  assert.equal(await check('bad.test', SAFARI, {}, { dryRun: true }), null);
   assert.equal(await check('bad.test', SAFARI, {}, { allowed: ['bad.test'] }), null);
   assert.equal(await check('games.test', SAFARI, {}, {}, { hasOverride: async () => true }), null);
   assert.equal(await check('bad.test', SAFARI, { mode: 'open' }), null);
@@ -99,13 +98,13 @@ before(async () => {
   ({ rows: [previous] } = await pool.query('SELECT site_filter, enrollment_key FROM mac_app_config'));
   enrollment = previous.enrollment_key;
   await pool.query('UPDATE mac_app_config SET site_filter = true');
-  for (const [name, role] of [['kid', 'student'], ['staff', 'teacher']]) {
+  for (const [name, role] of [['kid', 'student'], ['watched', 'student'], ['staff', 'teacher']]) {
     ({ rows: [people[name]] } = await pool.query(
       'INSERT INTO users (email, full_name, role) VALUES ($1, $2, $3) RETURNING id, email', [`${name}.${tag}@example.test`.toLowerCase(), name, role]));
     await pool.query(`INSERT INTO integration_devices (source, external_id, serial_number, assigned_email) VALUES ('mosyle', $1, $1, $2)`,
       [`${tag}-${name.toUpperCase()}`, people[name].email]);
   }
-  for (const name of ['KID', 'STAFF', 'NOBODY']) await mac('check-in', name, { site_filter_error: name === 'KID' ? 'Waiting for approval' : undefined });
+  for (const name of ['KID', 'WATCHED', 'STAFF', 'NOBODY']) await mac('check-in', name, { site_filter_error: name === 'KID' ? 'Waiting for approval' : undefined });
   await redis.sadd('classguard:blocklist', `${tag.toLowerCase()}.test`);
 });
 
@@ -139,6 +138,21 @@ test('a student\'s Mac is filtered, and the block is logged once', options, asyn
   const { rows: [row] } = await pool.query('SELECT site_filter_seen_at, site_filter_error FROM mac_app_devices WHERE serial_number = $1', [`${tag}-KID`]);
   assert.ok(row.site_filter_seen_at);
   assert.equal(row.site_filter_error, 'Waiting for approval');
+});
+
+test('in passive mode nothing is blocked, and what would have been is logged', options, async () => {
+  const site = `${tag.toLowerCase()}.test`;
+  const start = await redis.xinfo('STREAM', 'classguard:dns-log').then(i => i[i.indexOf('last-generated-id') + 1], () => '0');
+  const get = redis.get;
+  redis.get = async (key) => (key === 'classguard:dry-run' ? '{"active":true,"passive":true}' : get.call(redis, key));
+  const answer = await ask('WATCHED', site);
+  redis.get = get;
+  await require('../src/services/dryRun').currentState();
+  assert.equal(answer.blocked, false);
+  assert.equal((await ask('KID', site)).blocked, true);
+  await new Promise(done => { setTimeout(done, 100); });
+  const [entry] = (await redis.xrange('classguard:dns-log', `(${start}`, '+')).map(([, f]) => f).filter(f => f.includes(site) && f.includes(String(people.watched.id)));
+  assert.ok(entry.includes('dry_run_blocked') && entry.includes('mac'));
 });
 
 test('never for staff, an unassigned Mac, or a Mac without its own key', options, async () => {

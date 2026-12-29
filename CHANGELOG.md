@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.42.0] - 2026-12-29
+## [0.45.0] - 2026-12-29
 
 ### Added
 
@@ -41,10 +41,37 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - To filter websites in every app, turn it on first, then download the Mac profile again and push it with your MDM.
 - If you use the Location setup screen, download the Mac profile again and push it with your MDM.
 - These need version 0.5.0 of the Mac app, which is included. Macs that keep the app up to date install it by themselves. App use is then recorded all the time, unless you choose something else first.
-- Dry Run Mode also turns off the site filter and the Chrome-only switch while it's on. Locks and app blocks that a teacher started stay.
+- Dry Run Mode and Passive Mode turn off the site filter and the Chrome-only switch while they're on, except for students in Passive Mode's test classes. Locks and app blocks that a teacher started stay. What the site filter would have blocked is listed under **Passive Mode**, as **Mac apps**.
 - Staff are never locked, and none of the teacher controls apply to their Macs.
-- Migrations 154 and 156 add the tables and settings; 155 updates the help articles and adds one for Mac App Use.
+- Migrations 154 and 156 add the tables and settings; 155 and 159 update the help articles, and 155 adds one for Mac App Use.
 - App use, locks and app blocks aren't in configuration backups.
+
+---
+
+## [0.42.0] - 2026-12-29
+
+### Added
+
+- **Passive Mode**, under **Policies & Safety**. ClassGuard runs beside another filter, such as GoGuardian, and records what it would have blocked without blocking it. It has no end date: it stays on through restarts and updates, on every server, until a super admin turns it off.
+- **Test classes:** students in the classes you choose get real blocking while everyone else stays passive, for testing or for moving over a few classes at a time. It follows the student in Chrome, all day. On the network it works while they're signed in to Chrome with the extension.
+- **What would be blocked:** a list of sites with the reason, how often students tried them, how often they opened, and whether they'd be blocked everywhere or only on the school network. No student names are kept. You can download it as a CSV file.
+- **Compare with another filter:** choose its export of blocked websites, and see which sites only it blocks, which only ClassGuard would block, and which both do. The file isn't saved.
+- **New permissions:** "Passive Mode results" (View and Delete), and "Passive Mode test classes" (Edit), which only super admins have until you add it to a role. Turning Passive Mode on or off stays with super admins.
+- DNS Logs can be filtered to what would have been blocked.
+
+### Changed
+
+- During Dry Run Mode and Passive Mode, a site name that doesn't exist now gets the normal "not found" answer instead of the block page.
+- If Redis stops answering during Dry Run Mode or Passive Mode, ClassGuard keeps letting websites through instead of blocking everything.
+- Restoring a configuration backup no longer turns Dry Run Mode or Passive Mode on or off.
+
+### Upgrade notes
+
+- Passive Mode is off after this update. While it's on, safe search, YouTube limits, the Google account limit and picture blurring from ClassGuard are off too, so your other filter has to cover them.
+- Lessons, Penalty Box and lockdown tests still work, because a person starts them.
+- It needs Chrome extension 0.0.33 to count sites that another filter stops before they open. Until a device has it, only pages that opened are counted.
+- YouTube videos, blurred pictures and searches aren't counted in the results.
+- Migration 157 adds the results, kept for 400 days and not included in configuration backups, and the test classes. 158 adds the help article.
 
 ---
 

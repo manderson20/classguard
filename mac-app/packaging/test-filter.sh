@@ -14,7 +14,7 @@ if [ -e "$bundle" ] || [ -e "$prefs.plist" ] || [ -e "/Library/Managed Preferenc
 fi
 uid=$(stat -f %u /dev/console)
 [ "$uid" -ge 500 ] || { echo "Sign in to this Mac first."; exit 1; }
-codesign -d --entitlements - dist/ClassGuard.app 2>/dev/null | grep -q system-extension.install ||
+[[ "$(codesign -d --entitlements - dist/ClassGuard.app 2>/dev/null)" == *system-extension.install* ]] ||
   { echo "dist/ClassGuard.app is not a signed build with the filter in it."; exit 1; }
 
 work=$(mktemp -d)
@@ -106,7 +106,8 @@ installer -pkg dist/ClassGuard.pkg -target / || exit 1
 
 echo
 echo ">> macOS asks to allow the filter. Click Open System Settings and turn on ClassGuard,"
-echo ">> or go to General > Login Items & Extensions > Network Extensions. Then click Allow."
+echo ">> or go to General > Login Items & Extensions > Network Extensions. Then click Allow"
+echo ">> when it asks if ClassGuard may filter network content."
 within 420 test -s "$work/log" || { echo "FAILED: the filter did not start within 7 minutes."; systemextensionsctl list; exit 1; }
 sleep 2
 

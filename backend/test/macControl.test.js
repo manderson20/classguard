@@ -137,12 +137,16 @@ test('Chrome only is for students\' Macs', options, async () => {
   const changed = await live('KID', saved.chrome_only ? undefined : rev);
   assert.equal(changed.chrome_only, true);
   assert.equal((await live('STAFF')).chrome_only, false);
-  // Dry run turns it off, without touching what a teacher started.
+  // Dry run and passive mode turn it off, except for students in a test class.
   const redis = require('../src/redis');
   const get = redis.get;
-  redis.get = async (key) => (key === 'classguard:dry-run' ? '{"active":true}' : get.call(redis, key));
+  redis.get = async (key) => (key === 'classguard:dry-run' ? '{"active":true,"passive":true}' : get.call(redis, key));
   assert.equal((await live('KID', changed.rev)).chrome_only, false);
-  redis.get = get;
+  const { sismember } = redis;
+  redis.sismember = async (key, id) => Number(id === people.kid.id);
+  assert.equal((await live('KID')).chrome_only, true);
+  Object.assign(redis, { get, sismember });
+  await require('../src/services/dryRun').currentState();
   await pool.query('UPDATE mac_app_config SET chrome_only = $1', [saved.chrome_only]);
   unlockMacAppConfig();
 });

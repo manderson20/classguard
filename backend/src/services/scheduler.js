@@ -2,6 +2,7 @@ const cron   = require('node-cron');
 const axios  = require('axios');
 const redis  = require('../redis');
 const { query } = require('../db');
+const { recordVisits, recordLookups } = require('./passiveMode');
 const config = require('../config');
 const { syncAll, reconcileRedis: reconcileBlocklistRedis } = require('./blocklistSync');
 const { syncNetworkClientsToIpam } = require('./ipamSync');
@@ -58,6 +59,11 @@ function parseStreamEntry(fields) {
 // local drain below and routes/dns.js's /internal/dns-logs/bulk, which a
 // standby node forwards into when its own Postgres is a read-only replica.
 async function insertDnsLogBatch(records) {
+  await insertDnsLogRows(records);
+  await recordLookups(records);
+}
+
+async function insertDnsLogRows(records) {
   if (records.length === 0) return;
 
   const userIds          = records.map(r => r.studentId        || null);
@@ -99,7 +105,7 @@ async function insertDnsLogBatch(records) {
     }
     console.error('[scheduler] bulk dns_logs insert failed, falling back to one-at-a-time');
     for (const r of records) {
-      await insertDnsLogBatch([r]);
+      await insertDnsLogRows([r]);
     }
   }
 }
@@ -193,6 +199,12 @@ const TAB_CURSOR_KEY     = 'classguard:tab-events:cursor';
 const TAB_DRAIN_BATCH    = 10_000;
 
 async function insertBrowserHistoryBatch(records) {
+  // An 'attempt' is only for passive mode's results: the page may never open.
+  await insertBrowserHistoryRows(records.filter(r => r.event !== 'attempt'));
+  await recordVisits(records);
+}
+
+async function insertBrowserHistoryRows(records) {
   if (records.length === 0) return;
 
   const userIds          = records.map(r => r.student_id        || null);
@@ -227,7 +239,7 @@ async function insertBrowserHistoryBatch(records) {
     }
     console.error('[scheduler] bulk browser_history insert failed, falling back to one-at-a-time');
     for (const r of records) {
-      await insertBrowserHistoryBatch([r]);
+      await insertBrowserHistoryRows([r]);
     }
   }
 }
@@ -505,10 +517,12 @@ function startScheduler() {
     drainTabEvents().catch(err => console.error('[scheduler] tab-events drain error:', err.message));
   });
 
-  // Dry Run Mode — every node, for the same reason: see services/dryRun.js.
-  cron.schedule('*/15 * * * * *', () => {
-    require('./dryRun').syncState().catch(err => console.error('[scheduler] dry run sync error:', err.message));
-  });
+  // Dry run and passive mode — every node, for the same reason: see
+  // services/dryRun.js. Also right away, so a restart with an empty Redis
+  // doesn't start blocking while passive mode is on.
+  const syncDryRun = () => require('./dryRun').syncState().catch(err => console.error('[scheduler] dry run sync error:', err.message));
+  syncDryRun();
+  cron.schedule('*/15 * * * * *', syncDryRun);
 
   // DNS filtering caches — every node, regardless of RUN_CRON_JOBS. Each
   // node's DNS engine reads its OWN local Redis, but the jobs that fill it
@@ -748,6 +762,11 @@ function startScheduler() {
   cron.schedule('45 3 * * *', () => {
     macAppUse.prune().catch(err => console.error('[scheduler] mac-app-use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
+  });
+
+  // Passive mode results older than 400 days — daily 5:35am.
+  cron.schedule('35 5 * * *', () => {
+    require('./passiveMode').prune().catch(err => console.error('[scheduler] passive-mode prune error:', err.message));
   });
 
   // Prune old internet-health rows — daily 5:30am.

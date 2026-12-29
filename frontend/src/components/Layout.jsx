@@ -73,7 +73,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.42.0';
+const VERSION = '0.45.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -429,6 +429,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/import-websites', icon: mdiFileImportOutline, label: 'Import Website List' },
       { to: '/admin/site-review', icon: mdiShieldSearch, label: 'Site Review', badge: 'sites' },
       { to: '/admin/unblurred-pictures', icon: mdiImageOutline, label: 'Unblurred Pictures' },
+      { to: '/admin/passive-mode', icon: mdiEyeOutline, label: 'Passive Mode' },
       { to: '/admin/screenshots',       icon: mdiCameraOutline,  label: 'Screenshots' },
       { to: '/admin/browser-history',   icon: mdiHistory,        label: 'Browser History' },
       { to: '/admin/chat',              icon: mdiChatOutline,    label: 'Chat Audit' },
@@ -720,10 +721,10 @@ function FlyoutPanel({ section, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// DryRunBanner — visible to all admins while a dry-run window is active.
+// DryRunBanner — visible to all admins while dry run or passive mode is on.
 // Polls the API every 30s so the countdown and expiry reflect live state.
 // ---------------------------------------------------------------------------
-function DryRunBanner({ isSuperAdmin, navigate }) {
+function DryRunBanner({ isSuperAdmin, navigate, can }) {
   const { data, refetch } = useQuery({
     queryKey: ['dry-run-state'],
     queryFn:  () => api.get('/dry-run'),
@@ -733,6 +734,20 @@ function DryRunBanner({ isSuperAdmin, navigate }) {
   const [disabling, setDisabling] = useState(false);
 
   if (!data?.active) return null;
+
+  // Passive mode can stay on for months, so it gets a calmer bar, without a
+  // button that would start blocking.
+  if (data.passive) {
+    return (
+      <div className="bg-sky-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+        <MdiIcon path={mdiEyeOutline} size="1.1em" />
+        <span className="font-semibold text-sm">Passive Mode is on: ClassGuard isn’t blocking websites{data.test_classes > 0 && `, except for ${data.test_classes} test class${data.test_classes === 1 ? '' : 'es'}`}</span>
+        {can('passive_results.view') && (
+          <button className="ml-auto text-white text-xs underline" onClick={() => navigate('/admin/passive-mode')}>Results</button>
+        )}
+      </div>
+    );
+  }
 
   const expiresAt  = data.expiresAt ? new Date(data.expiresAt) : null;
   const timeLeft   = expiresAt ? expiresAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null;
@@ -1000,7 +1015,7 @@ export default function Layout() {
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
-        {can('dry_run.view') && <DryRunBanner isSuperAdmin={isSuperAdmin} navigate={navigate} />}
+        {can('dry_run.view') && <DryRunBanner isSuperAdmin={isSuperAdmin} navigate={navigate} can={can} />}
         <main className="flex-1 overflow-auto bg-slate-100 pb-20">
           <PageAccess user={user} />
         </main>

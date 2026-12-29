@@ -16,6 +16,7 @@ const { includesNeverLocked } = require('./neverLocked');
 const { resolvePolicy } = require('./policyResolver');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { notify } = require('./macControl');
+const { isOn } = require('./dryRun');
 
 const KEEP_ALLOWED_S = 300;
 const KEEP_BLOCKED_S = 60;
@@ -50,8 +51,8 @@ function cleanHost(value) {
 }
 
 // Returns why the site is blocked, or null. `lookup` reads the shared lists.
-async function blockReason(host, app, { policy, allowed, dryRun }, lookup) {
-  if (dryRun || inList(host, allowed) || policy.mode === 'open') return null;
+async function blockReason(host, app, { policy, allowed }, lookup) {
+  if (inList(host, allowed) || policy.mode === 'open') return null;
   if (inList(host, PRIVATE_RELAY)) return 'private_relay';
   if (policy.mode === 'standard' && await lookup.hasOverride(host)) return null;
   const listedOnly = policy.mode === 'lesson' ? 'lesson_mode'
@@ -78,9 +79,9 @@ async function loadContext(serial) {
   const user = await assignedUser(serial);
   if (!user || user.role !== 'student' || mac?.never_cover || await includesNeverLocked([user.id])) return OFF;
   const [policy, { rows: overrides }, dryRun] = await Promise.all([
-    resolvePolicy(user.id), query('SELECT domain FROM allowlist_overrides ORDER BY domain'), redis.exists('classguard:dry-run'),
+    resolvePolicy(user.id), query('SELECT domain FROM allowlist_overrides ORDER BY domain'), isOn(user.id),
   ]);
-  const context = { on: true, studentId: user.id, policy, allowed: overrides.map(r => r.domain), dryRun: !!dryRun };
+  const context = { on: true, studentId: user.id, policy, allowed: overrides.map(r => r.domain), dryRun };
   const { mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains } = policy;
   context.rev = crypto.createHash('sha256').update(JSON.stringify([
     user.id, mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains, context.allowed, context.dryRun,
@@ -100,12 +101,13 @@ function contextOf(serial) {
   return value;
 }
 
-// Blocks show up with the DNS filter's, in the same reports.
-async function record({ serial, host, reason, ip, studentId, policy }) {
+// Blocks show up with the DNS filter's, in the same reports. During dry run and
+// passive mode, so does what would have been blocked.
+async function record({ serial, host, reason, ip, studentId, policy, dryRun }) {
   if (!(await redis.set(`classguard:mac-site-block:${serial}:${host}`, 1, 'EX', LOG_EVERY_S, 'NX'))) return;
   const entry = {
-    domain: host, action: 'blocked', sourceIp: ip.replace('::ffff:', ''), studentId, deviceId: '', policyId: policy.id || '',
-    lessonSessionId: policy.lessonSessionId || '', blockReason: reason, cacheHit: 'false', dryRun: 'false', timestamp: Date.now(),
+    domain: host, action: dryRun ? 'dry_run_blocked' : 'blocked', sourceIp: ip.replace('::ffff:', ''), studentId, deviceId: '', policyId: policy.id || '',
+    lessonSessionId: policy.lessonSessionId || '', blockReason: reason, cacheHit: 'false', dryRun: String(dryRun), via: 'mac', timestamp: Date.now(),
   };
   await redis.xadd('classguard:dns-log', 'MAXLEN', '~', 2_000_000, '*', ...Object.entries(entry).flat());
 }
@@ -140,10 +142,11 @@ async function answer({ serial, host: name, app, ip, config }) {
     isBlocklisted,
   });
   if (reason) {
-    explain(serial, host, app, reason);
+    if (!context.dryRun) explain(serial, host, app, reason);
     record({ serial, host, reason, ip, ...context }).catch(err => console.error('[mac-site-filter]', err.message));
   }
-  return { ...base, blocked: !!reason, seconds: reason ? KEEP_BLOCKED_S : KEEP_ALLOWED_S };
+  const blocked = !!reason && !context.dryRun;
+  return { ...base, blocked, seconds: blocked ? KEEP_BLOCKED_S : KEEP_ALLOWED_S };
 }
 
 module.exports = { answer, blockReason, cleanHost, isOtherBrowser };

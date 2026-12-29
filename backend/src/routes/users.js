@@ -63,7 +63,7 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
   // sync. Off during dry run, like the policy's block rules.
   const imageCheck = await imageCheckFor(policy, req.user.userId).catch(() => null);
 
-  const current = await forChrome(policy);
+  const current = await forChrome(policy, req.user.userId);
   res.json({ ...current, youtubeAllowVideos, youtubeBlockVideos: current?.dryRun ? [] : youtubeBlockVideos, imageCheck });
 });
 

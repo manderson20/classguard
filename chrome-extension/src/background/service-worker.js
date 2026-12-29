@@ -409,6 +409,15 @@ async function forgetTab(tabId) {
   await chrome.storage.session.remove(`cg_tab_${tabId}`);
 }
 
+// Passive mode and dry run: another filter may stop this page before it opens,
+// so the server hears about it now and works out what ClassGuard would do.
+async function reportAttempt({ url, documentLifecycle }) {
+  if (!url.startsWith('http') || documentLifecycle === 'prerender') return;
+  if (!(await getCachedPolicy())?.dryRun) return;
+  const jwt = await getStoredJWT();
+  if (jwt) await apiFetch('/extension/attempt', { method: 'POST', jwt, body: { url: url.slice(0, 2000) } });
+}
+
 // dns-engine can never see this — a navigation straight to a literal IP
 // never triggers a DNS query. onBeforeNavigate fires with the *original*
 // target URL before any DNR redirect/block takes effect, which onTabUpdated
@@ -419,6 +428,7 @@ async function forgetTab(tabId) {
 // same answer from the same input, deterministically.
 async function onBeforeNavigate(details) {
   if (details.frameId !== 0) return; // top-level navigations only
+  reportAttempt(details).catch(() => {});
 
   const ipFamily = classifyPublicIpLiteral(details.url);
   if (!ipFamily) return; // not a public IP literal — nothing to report

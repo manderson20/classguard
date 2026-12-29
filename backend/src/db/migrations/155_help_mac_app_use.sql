@@ -1,6 +1,6 @@
 -- As in migration 107, only updated while it still has the text ClassGuard
 -- shipped, so a school's edits are kept.
-UPDATE kb_articles SET content_version = '0.42.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.45.0', updated_at = NOW(), content =
   replace(replace(replace(replace(replace(replace(content,
     $kb$- Updates itself to match your server.
 
@@ -37,7 +37,7 @@ Keep the profile and installer private$kb$),
     $kb$Download the profile again after changing the unlock code or what the setup screen waits for, so Macs that start up offline have the new settings.$kb$)
 WHERE slug = 'mac-app' AND md5(content) = '5708267f167fd3242abb7949d56eb861';
 
-UPDATE kb_articles SET content_version = '0.42.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.45.0', updated_at = NOW(), content =
   replace(replace(content,
     $kb$The toolbar also has **Launch Lesson**$kb$,
     $kb$**Lock All** / **Unlock All** locks everyone in the class, or only the students you ticked. It leaves out staff.
@@ -74,5 +74,5 @@ The ClassGuard menu on the Mac says when the school can see which apps are used.
 **Who can see it.** Teachers find it under **Classroom** and see their own students only. The page under **Device Fleet** shows everyone and needs the **Mac App Use** permission. Only super admins have it until you tick it for a role (see **Roles & Permissions**).
 
 App use is deleted after a year.$kb$,
-  '{/fleet/mac-app-use,/mac-app-use}', '0.42.0')
+  '{/fleet/mac-app-use,/mac-app-use}', '0.45.0')
 ON CONFLICT (slug) DO NOTHING;
