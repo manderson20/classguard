@@ -78,6 +78,11 @@
         <key>CLASSGUARD_TEAM_ID</key>
         <array><string>org.classguard.mac.filter</string></array>
       </dict>
+      <key>RemovableSystemExtensions</key>
+      <dict>
+        <key>CLASSGUARD_TEAM_ID</key>
+        <array><string>org.classguard.mac.filter</string></array>
+      </dict>
     </dict>
     <dict>
       <key>PayloadType</key><string>com.apple.webcontent-filter</string>

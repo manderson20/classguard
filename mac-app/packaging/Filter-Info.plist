@@ -12,6 +12,8 @@
   <key>CFBundleVersion</key><string>0</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSSystemExtensionUsageDescription</key><string>Your school uses this to choose which websites can open on this Mac.</string>
+  <!-- Only for a test server on this Mac itself. Config.swift allows no other. -->
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>NetworkExtension</key>
   <dict>
     <key>NEMachServiceName</key><string>TEAMID.org.classguard.mac.filter</string>

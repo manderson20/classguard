@@ -81,7 +81,8 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - Encrypted Client Hello hides the name. Apple gives a filter no way around that.
 - The profile allows the extension and turns the filter on (`com.apple.system-extension-policy` and `com.apple.webcontent-filter`). The app still has to ask macOS to load it (`SiteFilterInstaller.swift`). Installed by hand, macOS asks an administrator.
 - To see what it does: `log stream --predicate 'subsystem == "org.classguard.mac.filter"'`, and `systemextensionsctl list`.
-- `uninstall.sh` can't remove a system extension. Remove the profile first, which turns the filter off. The extension can stay listed in `systemextensionsctl list`, but it no longer runs.
+- `uninstall.sh` unloads the filter too. Run it before removing the profile, because macOS asks an administrator otherwise.
+- GitHub's Mac can't load a system extension. `packaging/test-filter.sh` tries the signed app on a real Mac, against a stand-in server on that Mac.
 
 ## How the pop-up behaves
 

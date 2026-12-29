@@ -33,6 +33,12 @@ MainActor.assumeIsolated {
         exit(0)
     }
 
+    if arguments.contains(SiteFilterInstaller.removeArgument) {
+        let installer = SiteFilterInstaller()
+        installer.removeAndExit()
+        withExtendedLifetime(installer) { app.run() }
+    }
+
     let delegate = AppDelegate()
     app.delegate = delegate
     withExtendedLifetime(delegate) { app.run() }

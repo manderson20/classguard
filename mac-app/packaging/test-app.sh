@@ -69,6 +69,7 @@ SWIFT
 swiftc -o "$work/windows" "$work/windows.swift"
 
 echo "== Stand-in server"
+# Without encryption: this Mac's trust settings can't be changed without a person.
 settings "$setup_off"
 live "{\"rev\":\"0\",$quiet}"
 cat > "$work/server.py" <<'PY'
@@ -118,14 +119,8 @@ sudo defaults write "$prefs" EnrollmentKey test-key
 sudo chmod 644 "$prefs.plist"
 
 echo "== Install"
-# This Mac's trust settings can't be changed without a person, so the stand-in
-# server has no certificate, and this copy of the app is allowed to use it.
 sudo installer -allowUntrusted -pkg dist/ClassGuard.pkg -target /
 bundle=/Applications/ClassGuard.app
-sudo /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" \
-  -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$bundle/Contents/Info.plist"
-sudo codesign --force --options runtime --sign - --entitlements packaging/ClassGuard.entitlements "$bundle"
-launchctl kickstart -k "gui/$(id -u)/$label"
 [ -x "$bundle/Contents/Library/SystemExtensions/org.classguard.mac.filter.systemextension/Contents/MacOS/ClassGuardFilter" ] ||
   fail "the site filter is missing from the app"
 grep -Eqx '[0-9a-f]{64}' /Library/ClassGuard/device-key || fail "this Mac has no key of its own"

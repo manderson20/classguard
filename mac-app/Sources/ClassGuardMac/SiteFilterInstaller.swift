@@ -12,8 +12,11 @@ final class SiteFilterInstaller: NSObject {
     private static let bundled = Bundle.main.bundleURL
         .appendingPathComponent("Contents/Library/SystemExtensions/\(filterID).systemextension")
 
+    static let removeArgument = "--remove-filter"
+
     /// What keeps the filter from starting, for the list of Macs in ClassGuard.
     private(set) var problem: String?
+    private var isRemoving = false
     private var nextTry = Date.distantPast
     private let log = Logger(subsystem: "org.classguard.mac", category: "site-filter")
 
@@ -32,7 +35,20 @@ final class SiteFilterInstaller: NSObject {
         OSSystemExtensionManager.shared.submitRequest(request)
     }
 
+    /// For uninstall.sh: turns the filter off, unloads it, and quits.
+    func removeAndExit() {
+        isRemoving = true
+        Task { @MainActor in
+            let manager = NEFilterManager.shared()
+            if (try? await manager.loadFromPreferences()) != nil { try? await manager.removeFromPreferences() }
+            let request = OSSystemExtensionRequest.deactivationRequest(forExtensionWithIdentifier: Self.filterID, queue: .main)
+            request.delegate = self
+            OSSystemExtensionManager.shared.submitRequest(request)
+        }
+    }
+
     private func loaded(afterRestart: Bool) {
+        if isRemoving { print(afterRestart ? "removed after a restart" : "removed"); exit(0) }
         nextTry = .distantFuture
         problem = afterRestart ? "Restart this Mac to finish updating the filter." : nil
         // The profile turns the filter on by itself.
@@ -54,6 +70,7 @@ final class SiteFilterInstaller: NSObject {
     }
 
     private func failed(_ error: Error) {
+        if isRemoving { print(error.localizedDescription); exit(1) }
         nextTry = Date().addingTimeInterval(600)
         problem = error.localizedDescription
         log.error("\(error.localizedDescription, privacy: .public)")
