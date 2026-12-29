@@ -434,5 +434,5 @@ identity keys, but not activity history.
 4. Check that the domain name points to the new server. Issue a new certificate
    under **Settings > TLS** if there isn't one yet.
 5. Run the Google, OneRoster and device syncs, and the category update.
-6. For a pair, add the second server from **HA Cluster** as a new standby. A
+6. For a pair, add the second server from **High Availability** as a new standby. A
    backup doesn't include the old pairing.

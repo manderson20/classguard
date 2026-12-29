@@ -73,7 +73,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.42.0';
+const VERSION = '0.42.2';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -341,7 +341,7 @@ function HaAutoPromoteBanner({ socket, navigate }) {
   return (
     <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
       <span className="font-semibold text-sm">
-        {alert.ok ? '⚠ HA auto-promotion fired:' : '⚠ HA auto-promotion FAILED:'}
+        {alert.ok ? '⚠ High Availability promoted a server:' : '⚠ High Availability could not promote a server:'}
       </span>
       <span className="text-sm">
         {alert.ok
@@ -352,7 +352,7 @@ function HaAutoPromoteBanner({ socket, navigate }) {
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
         onClick={() => { setAlert(null); navigate('/admin/ha'); }}
       >
-        View HA page
+        View High Availability
       </button>
       <button
         className="text-white/80 hover:text-white text-xs"
@@ -453,13 +453,13 @@ const ADMIN_SECTIONS = [
     icon: mdiIpNetworkOutline,
     items: [
       { to: '/admin/dns/logs',     icon: mdiFormatListBulletedSquare, label: 'DNS Logs' },
-      { to: '/admin/dns/stats',    icon: mdiChartBar,                 label: 'DNS Stats' },
+      { to: '/admin/dns/stats',    icon: mdiChartBar,                 label: 'DNS Statistics' },
       { to: '/admin/dns/records',  icon: mdiDnsOutline,               label: 'DNS Records' },
       { to: '/admin/radius',    icon: mdiLockOutline,              label: 'RADIUS / NAC' },
       { to: '/admin/ipam',      icon: mdiIpNetworkOutline,         label: 'IPAM' },
       { to: '/admin/dhcp',      icon: mdiServerOutline,            label: 'DHCP' },
       { to: '/admin/dhcpv6',    icon: mdiServerOutline,            label: 'DHCPv6' },
-      { to: '/admin/network',   icon: mdiSitemap,                  label: 'Network Infra' },
+      { to: '/admin/network',   icon: mdiSitemap,                  label: 'Network Infrastructure' },
       { to: '/admin/network-tools', icon: mdiNetworkOutline,       label: 'Network Tools' },
       { to: '/admin/phones',    icon: mdiPhoneOutline,             label: 'Phone System' },
     ],
@@ -485,7 +485,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/roster',       icon: mdiAccountSyncOutline, label: 'Roster Sync' },
       { to: '/admin/bell-schedule', icon: mdiClockOutline,      label: 'Bell Schedule' },
       { to: '/admin/integrations', icon: mdiPuzzleOutline,      label: 'Integrations' },
-      { to: '/admin/ha',           icon: mdiSwapHorizontal,     label: 'HA Cluster' },
+      { to: '/admin/ha',           icon: mdiSwapHorizontal,     label: 'High Availability' },
       { to: '/admin/vpn',          icon: mdiVpn,                label: 'VPN' },
       { to: '/admin/ntp',          icon: mdiClockOutline,       label: 'NTP' },
       { to: '/admin/system-health', icon: mdiPulse,             label: 'System Health' },

@@ -254,11 +254,11 @@ export default function Wallboard() {
             <Tile label="Pending Devices" value={pm.radius_devices_pending}
               status={pm.radius_devices_pending > 0 ? 'warning' : null} icon="●" />
             <Tile label="NAS Online" value={pm.radius_nas_active} />
-            <Tile label="EAP Cert" value={certDays != null ? Math.floor(certDays) : null} unit="days"
+            <Tile label="EAP Certificate" value={certDays != null ? Math.floor(certDays) : null} unit="days"
               status={certStatus} icon="⚠" />
           </section>
           <section className="wb-grid-2">
-            <ChartCard title="RADIUS authentications (5-min window)" tall={view === 'network'}>
+            <ChartCard title="RADIUS authentications (5-minute window)" tall={view === 'network'}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={clusterSeries}>
                   <CartesianGrid stroke={C.grid} vertical={false} />

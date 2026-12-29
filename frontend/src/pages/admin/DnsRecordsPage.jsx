@@ -463,7 +463,7 @@ function RecordsPanel({ zone }) {
                   <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll}
                     className="w-4 h-4 rounded cursor-pointer" />
                 </th>
-                {['Name','Type','Value','TTL','Pri',''].map(h => (
+                {['Name','Type','Value','TTL','Priority',''].map(h => (
                   <th key={h} className="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
                 ))}
               </tr>
@@ -490,7 +490,7 @@ function RecordsPanel({ zone }) {
                     <button onClick={() => setEditRecord(r)}
                       className="text-xs text-primary-600 hover:underline mr-3">Edit</button>
                     <button onClick={() => { if (confirm(`Delete ${r.type} record "${r.name}"?`)) deleteRec.mutate(r.id); }}
-                      className="text-xs text-red-500 hover:underline">Del</button>
+                      className="text-xs text-red-500 hover:underline">Delete</button>
                   </td>
                 </tr>
               ))}

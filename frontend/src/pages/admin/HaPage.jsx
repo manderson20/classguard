@@ -347,7 +347,7 @@ function DbReplicationSection() {
             <ol className="list-decimal list-inside space-y-1">
               <li>Set up PostgreSQL streaming replication to a second server — <code className="bg-amber-200/50 px-1 rounded">pg_auto_failover</code> is the simplest option for automatic primary promotion (Patroni + etcd if you want more control).</li>
               <li>Point the replica's <code className="bg-amber-200/50 px-1 rounded">DATABASE_URL</code> at the same Postgres cluster as a hot standby.</li>
-              <li>This panel will automatically pick up the replica once it connects — no ClassGuard config needed.</li>
+              <li>This panel will automatically pick up the replica once it connects — no ClassGuard configuration needed.</li>
             </ol>
           </div>
         </div>
@@ -623,7 +623,7 @@ function VrrpSection() {
           <Field label="Virtual Router ID" hint="1–255, unique per VIP on this LAN">
             <input type="number" className={INPUT} value={cfg.vrrp_virtual_router_id || 51} onChange={e => set('vrrp_virtual_router_id', parseInt(e.target.value))} min={1} max={255} />
           </Field>
-          <Field label="VRRP auth password" hint={vrrp.vrrp_auth_password_set ? 'set — leave blank to keep' : undefined}>
+          <Field label="VRRP authentication password" hint={vrrp.vrrp_auth_password_set ? 'set — leave blank to keep' : undefined}>
             <input type="password" className={INPUT} value={cfg.vrrp_auth_password || ''} onChange={e => set('vrrp_auth_password', e.target.value)} placeholder={vrrp.vrrp_auth_password_set ? '••••••••' : ''} />
           </Field>
         </div>
@@ -646,7 +646,7 @@ function VrrpSection() {
         </div>
         <div className="flex justify-end mt-4">
           <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary text-sm">
-            {save.isPending ? 'Saving…' : 'Save VIP Config'}
+            {save.isPending ? 'Saving…' : 'Save VIP Configuration'}
           </button>
         </div>
       </div>
@@ -1041,7 +1041,7 @@ export default function HaPage() {
                   <div><span className="font-medium">Node ID:</span> {n.node_id || n.id.slice(0, 8)}</div>
                   <div><span className="font-medium">Failover priority:</span> {n.failover_priority ?? 100}</div>
                   <div><span className="font-medium">Last seen:</span> {n.seconds_since_seen == null ? 'Never' : n.seconds_since_seen < 60 ? 'Just now' : `${Math.round(n.seconds_since_seen / 60)}m ago`}</div>
-                  <div><span className="font-medium">DB lag:</span> {n.db_lag_bytes != null ? `${n.db_lag_bytes}B` : '—'}</div>
+                  <div><span className="font-medium">Database lag:</span> {n.db_lag_bytes != null ? `${n.db_lag_bytes}B` : '—'}</div>
                 </div>
                 {n.healthy && n.probe && (
                   <div className="mt-2 inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 rounded px-2 py-0.5">

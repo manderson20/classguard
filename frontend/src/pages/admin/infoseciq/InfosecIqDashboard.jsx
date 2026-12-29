@@ -144,12 +144,12 @@ export default function InfosecIqDashboard() {
               }
             />
             <StatCard
-              title="Avg Completion"
+              title="Average Completion"
               value={`${Math.round(learners.avg_completion_pct ?? 0)}%`}
               sub="across all learners"
             />
             <StatCard
-              title="Avg Risk Score"
+              title="Average Risk Score"
               value={`${Math.round(learners.avg_risk_score ?? 0)}`}
               valueClass={
                 (learners.avg_risk_score ?? 0) > 60 ? 'text-red-600' :
@@ -159,7 +159,7 @@ export default function InfosecIqDashboard() {
               sub="0 = low risk, 100 = high"
             />
             <StatCard
-              title="Avg Phish Click Rate"
+              title="Average Phish Click Rate"
               value={`${Math.round(learners.avg_susceptibility ?? 0)}%`}
               valueClass={
                 (learners.avg_susceptibility ?? 0) > 25 ? 'text-red-600' :

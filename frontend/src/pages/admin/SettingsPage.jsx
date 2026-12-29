@@ -130,7 +130,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
                     <div className="py-2">
                       <div className="text-2xl mb-1">🏫</div>
                       <div className="text-sm text-slate-500">Click or drag to upload your school logo</div>
-                      <div className="text-xs text-slate-400 mt-1">PNG, JPG, or SVG · max 300 KB</div>
+                      <div className="text-xs text-slate-400 mt-1">PNG, JPG, or SVG · maximum 300 KB</div>
                     </div>
                   )}
                 </div>
@@ -599,7 +599,7 @@ export default function SettingsPage() {
         </Field>
       </Section>
       <Section title="General">
-        <Field label="Setup Wizard" hint="Re-run the initial configuration wizard to update school info, Google SSO, HTTPS, or safety alert settings.">
+        <Field label="Setup Wizard" hint="Re-run the initial configuration wizard to update school information, Google SSO, HTTPS, or safety alert settings.">
           <button className="btn btn-secondary btn-sm" onClick={async () => {
             await api.post('/settings', { setup_wizard_complete: 'false' });
             navigate('/wizard');

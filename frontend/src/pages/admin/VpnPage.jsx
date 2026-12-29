@@ -80,7 +80,7 @@ function downloadText(filename, content) {
 // needs, in the order they're needed.
 function MosylePanel({ cfg }) {
   const { data: vrrp } = useQuery({ queryKey: ['ha-vrrp'], queryFn: () => api.get('/ha/vrrp') });
-  const server = vrrp?.vip_address || '(configure a VRRP VIP on the HA Cluster page first)';
+  const server = vrrp?.vip_address || '(configure a VRRP VIP on the High Availability page first)';
   const scepUrl = `${window.location.origin}/scep/`;
 
   return (
@@ -129,7 +129,7 @@ function MosylePanel({ cfg }) {
 // effort to the Mosyle path.
 function ChromeOsPanel({ cfg }) {
   const { data: vrrp } = useQuery({ queryKey: ['ha-vrrp'], queryFn: () => api.get('/ha/vrrp') });
-  const server = vrrp?.vip_address || '(configure a VRRP VIP on the HA Cluster page first)';
+  const server = vrrp?.vip_address || '(configure a VRRP VIP on the High Availability page first)';
   const scepUrl = `${window.location.origin}/scep/`;
 
   return (
@@ -161,7 +161,7 @@ function ChromeOsPanel({ cfg }) {
       </div>
 
       <h4 className="font-semibold text-slate-800 text-sm mb-2">3. Apply to an OU with one test device first</h4>
-      <p className="text-xs text-slate-500">Confirm enrollment and connection before applying org-wide.</p>
+      <p className="text-xs text-slate-500">Confirm enrollment and connection before applying it to everyone.</p>
     </div>
   );
 }
@@ -171,7 +171,7 @@ function ChromeOsPanel({ cfg }) {
 // district than it does for Mac/iPad.
 function WindowsPanel({ cfg }) {
   const { data: vrrp } = useQuery({ queryKey: ['ha-vrrp'], queryFn: () => api.get('/ha/vrrp') });
-  const server = vrrp?.vip_address || '(configure a VRRP VIP on the HA Cluster page first)';
+  const server = vrrp?.vip_address || '(configure a VRRP VIP on the High Availability page first)';
   const scepUrl = `${window.location.origin}/scep/`;
   const [mode, setMode] = useState('intune');
 
@@ -652,7 +652,7 @@ export default function VpnPage() {
 
         <div className="flex justify-end mt-4">
           <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary text-sm">
-            {save.isPending ? 'Saving…' : 'Save VPN Config'}
+            {save.isPending ? 'Saving…' : 'Save VPN Configuration'}
           </button>
         </div>
       </div>

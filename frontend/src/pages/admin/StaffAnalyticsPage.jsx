@@ -105,7 +105,7 @@ export default function StaffAnalyticsPage() {
         <StatCard label="Total teachers"        value={summary.total_teachers}    sub="with teacher role" />
         <StatCard label="Active this week"       value={summary.active_this_week}  sub="logged in ≤ 7 days" />
         <StatCard label="Lessons started (30d)"  value={summary.total_lessons_30d} sub="across all classes" />
-        <StatCard label="Avg class size"         value={summary.avg_class_size}    sub="enrolled students" />
+        <StatCard label="Average class size"         value={summary.avg_class_size}    sub="enrolled students" />
       </div>
 
       {/* Teacher table */}

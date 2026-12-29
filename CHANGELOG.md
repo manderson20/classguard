@@ -12,6 +12,28 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.42.2] - 2026-12-29
+
+### Added
+
+- **New Help Center articles** for Filter Groups, DHCPv6, ClassPulse, Infosec IQ, Device Fleet and Dry Run Mode.
+- **Device Fleet** is now a category in the Help Center and the wiki, like in the menu.
+
+### Changed
+
+- **Full names instead of abbreviations.** In the menu, "Network Infra" is now **Network Infrastructure**, "DNS Stats" is **DNS Statistics** and "HA Cluster" is **High Availability**. Shortened words such as "Auth", "Config", "Avg", "Max", "Cert", "Src" and "Del" are spelled out on the pages too, and on the Roles & Permissions page. What each role allows hasn't changed.
+- **Help Center articles brought up to date.** 40 articles were compared with how ClassGuard works today and rewritten or corrected in plainer words. Technical terms such as DNS and DHCP are explained where an article introduces them.
+
+### Removed
+
+- The IPv6 article, which described a page that no longer exists.
+
+### Upgrade notes
+
+- Articles your school edited keep your text.
+
+---
+
 ## [0.42.1] - 2026-12-29
 
 ### Changed

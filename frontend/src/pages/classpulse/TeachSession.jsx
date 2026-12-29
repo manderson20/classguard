@@ -68,8 +68,8 @@ function PulseGauge({ score, participation, comprehension, focus }) {
       {/* Sub-scores */}
       <div className="flex gap-4 text-center mt-1">
         {[
-          { label: 'Part.', value: participation },
-          { label: 'Comp.', value: comprehension },
+          { label: 'Participation', value: participation },
+          { label: 'Comprehension', value: comprehension },
           { label: 'Focus', value: focus },
         ].map(s => (
           <div key={s.label}>
