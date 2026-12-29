@@ -12,6 +12,19 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.31.0] - 2026-12-29
+
+### Added
+
+- **Make a class by hand.** **My Classes** has a **+ New class** button, and a class's page has **+ Add students**. Paste email addresses or rows from a spreadsheet, and ClassGuard tells you which students were added and which addresses it couldn't add. **Remove** takes a student out of the class without deleting the account.
+
+### Upgrade notes
+
+- The buttons need the existing **All classes** permission with Edit, which super admins have. People with it can now also look up staff and students by name when picking a teacher.
+- Migration 121 updates the My Classes and Roster Sync help articles.
+
+---
+
 ## [0.28.1] - 2026-12-29
 
 ### Changed

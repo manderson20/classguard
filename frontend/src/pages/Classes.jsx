@@ -1,6 +1,9 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import api from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
+import NewClassModal from '../components/NewClassModal';
 
 function ClassCard({ cls }) {
   return (
@@ -32,6 +35,8 @@ function ClassCard({ cls }) {
 }
 
 export default function Classes() {
+  const { can } = useAuth();
+  const [showNew, setShowNew] = useState(false);
   const { data: classes = [], isLoading, error } = useQuery({
     queryKey: ['classes'],
     queryFn:  () => api.get('/classes'),
@@ -44,6 +49,9 @@ export default function Classes() {
           <h1 className="text-2xl font-bold text-slate-900">My Classes</h1>
           <p className="text-slate-500 text-sm mt-0.5">Start class sessions and monitor student activity</p>
         </div>
+        {can('classes.edit') && (
+          <button className="btn-primary" onClick={() => setShowNew(true)}>+ New class</button>
+        )}
       </div>
 
       {isLoading && (
@@ -68,7 +76,11 @@ export default function Classes() {
         <div className="card p-10 text-center text-slate-500">
           <div className="text-4xl mb-3">🏫</div>
           <p className="font-medium">No classes assigned yet</p>
-          <p className="text-sm mt-1">Ask your administrator to assign classes to your account.</p>
+          <p className="text-sm mt-1">
+            {can('classes.edit')
+              ? 'Click New class to make one, or fill them automatically with Roster Sync.'
+              : 'Ask your administrator to assign classes to your account.'}
+          </p>
         </div>
       )}
 
@@ -77,6 +89,8 @@ export default function Classes() {
           {classes.map(cls => <ClassCard key={cls.id} cls={cls} />)}
         </div>
       )}
+
+      {showNew && <NewClassModal onClose={() => setShowNew(false)} />}
     </div>
   );
 }
