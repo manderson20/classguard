@@ -13,7 +13,7 @@
 // and the page may just show what that student typed. They can send a site to a
 // person, but never block it for everyone without the address or home page
 // agreeing. The one exception is a site that labels itself as adult.
-const { PAGE_TERMS } = require('../data/siteHints');
+const { PAGE_TERMS, PART_OF } = require('../data/siteHints');
 const { SERIOUS, REVIEW_ONLY, BODY_TERMS, CAUTION, CAUTION_HOST, LEARNING, ADULT_RATING, COPIED_SIGN_INS } = require('../data/siteSignals');
 
 // Points needed to block, and to ask a person.
@@ -23,6 +23,9 @@ const LEVELS = {
   strict:   { block: 60,  review: 30 },
 };
 
+// The category to count evidence under: see PART_OF.
+const under = (slug, categories) => (!categories.includes(slug) && categories.includes(PART_OF[slug]) ? PART_OF[slug] : slug);
+
 // Phrases for the device to look for: [{ term, slug }].
 function termsFor(categories, keywords = []) {
   const terms = new Map();
@@ -31,6 +34,10 @@ function termsFor(categories, keywords = []) {
     // The school's own flagged words come first, then the built-in ones.
     for (const k of keywords) if (k.category === slug) add(k.keyword.toLowerCase(), slug);
     for (const t of [...(BODY_TERMS[slug] || []), ...(PAGE_TERMS[slug] || [])]) add(t, slug);
+  }
+  for (const slug of Object.keys(PART_OF)) {
+    const as = under(slug, categories);
+    if (as !== slug) for (const t of PAGE_TERMS[slug] || []) add(t, as);
   }
   return [...terms].map(([term, slug]) => ({ term, slug }));
 }
@@ -43,6 +50,8 @@ const list = words => words.slice(0, 4).map(w => `“${w}”`).join(', ');
 // links:    { slug: count } of known sites the page links to
 // Returns { status: 'blocked' | 'review' | 'clear', slug, score, reasons: [text] }
 function decide({ host, address = null, home = null, page = {}, links = {}, terms = [], categories = [], level = 'balanced', reviewOnly = false }) {
+  if (address) address = { ...address, slug: under(address.slug, categories) };
+  if (home?.slug) home = { ...home, slug: under(home.slug, categories) };
   const limits = LEVELS[level] || LEVELS.balanced;
   const found = new Map(categories.map(slug => [slug, { score: 0, reasons: [], sources: new Set(), labelled: false }]));
   const add = (slug, source, points, reason) => {

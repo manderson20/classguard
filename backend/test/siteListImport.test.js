@@ -75,7 +75,9 @@ test('leaves out shared, school and allowed sites, but not a site hosted on them
 
 test('suggests a category from the address', () => {
   const slug = host => suggestFromName(host)?.slug;
-  assert.equal(slug('unblocked-fun.github.io'), 'gaming');
+  assert.equal(slug('unblocked-fun.github.io'), 'unblocked_games');
+  assert.equal(slug('open.spotify.com'), 'music_sound');
+  assert.equal(slug('best-wallpapers.example'), 'images_memes');
   assert.equal(slug('m.facebook.com'), 'social_media');
   assert.equal(slug('games.example.com'), 'gaming');
   assert.equal(slug('freeproxies.example'), 'proxy_vpn');
@@ -88,6 +90,7 @@ test('suggests a category from a home page', () => {
   const page = readHead('<html><head><title>Fun &amp; Free Online Games</title><meta name="description" content="Play arcade and puzzle games"></head>');
   assert.equal(page.title, 'Fun & Free Online Games');
   assert.deepEqual([suggestFromPage(page).slug, suggestFromPage(page).sure], ['gaming', true]);
+  assert.equal(suggestFromPage({ title: 'Unblocked Games 77', description: 'Play free online games and arcade games' }).slug, 'unblocked_games');
   assert.equal(suggestFromPage({ title: 'Welcome' }), null);
 });
 
@@ -148,7 +151,7 @@ test('imports, applies to the live filter, survives a list sync and undoes', opt
     { host: host('told'), count: 1, slug: 'sports' }, { host: 'settings', count: 4 },
   ]);
   const by = Object.fromEntries(found.rows.map(r => [r.host, r]));
-  assert.deepEqual([by[host('unblocked')].group, by[host('unblocked')].count, by[host('unblocked')].suggestion.slug], ['suggest', 5, 'gaming']);
+  assert.deepEqual([by[host('unblocked')].group, by[host('unblocked')].count, by[host('unblocked')].suggestion.slug], ['suggest', 5, 'unblocked_games']);
   assert.equal(by[host('sub.listed')].current.slug, 'news');
   assert.equal(by[host('sub.listed')].group, 'listed');
   assert.equal(by[host('allowed')].group, 'leave');
@@ -171,18 +174,69 @@ test('imports, applies to the live filter, survives a list sync and undoes', opt
 
   const second = await save({ name: tag, userId: null, sites: [{ host: host('new'), slug: 'news' }] });
   assert.equal(await live(host('new')), 'news');
-  assert.deepEqual(await undo(first.id), { undone: 2, kept: 1 });
+  assert.deepEqual(await undo(first.id), { undone: 2, kept: 1, rules_undone: 0, rules_kept: 0 });
   assert.deepEqual(await rows(host('listed')), [{ slug: 'news', source: 'ut1', confidence: 90, is_override: false }]);
   assert.deepEqual(await rows(host('same')), [{ slug: 'gaming', source: 'ut1', confidence: 90, is_override: false }]);
   assert.equal(await live(host('listed')), 'news');
   assert.equal(await live(host('new')), 'news');
-  assert.deepEqual(await undo(second.id), { undone: 1, kept: 0 });
+  assert.deepEqual(await undo(second.id), { undone: 1, kept: 0, rules_undone: 0, rules_kept: 0 });
   assert.deepEqual(await rows(host('new')), []);
   assert.equal(await live(host('new')), null);
   assert.equal(await undo(second.id), null);
 
   await assert.rejects(save({ name: tag, sites: [{ host: host('x'), slug: 'nope' }] }), /Choose a category/);
   await assert.rejects(analyze([]), /no sites/);
+});
+
+test('blocks per policy, opens single sites and undoes both', options, async () => {
+  const { query } = require('../src/db');
+  const { save, undo } = require('../src/services/siteListImport');
+  const { resolvePolicy, resolveNetworkPolicy, invalidatePolicy } = require('../src/services/policyResolver');
+  const id = async (sql, values) => (await query(sql, values)).rows[0].id;
+  const policy = name => id('INSERT INTO policies (name) VALUES ($1) RETURNING id', [`${name} ${tag}`]);
+  const [students, staff] = [await policy('Students'), await policy('Staff')];
+  const user = (name, p) => id(
+    `WITH u AS (INSERT INTO users (email, full_name, role) VALUES ($1, $1, 'student') RETURNING id),
+          a AS (INSERT INTO policy_assignments (policy_id, target_type, target_id) SELECT $2, 'student', id FROM u)
+     SELECT id FROM u`, [`${name}@${tag}.example`, p]);
+  const [student, teacher] = [await user('student', students), await user('teacher', staff)];
+  const rules = async p => Object.fromEntries((await query(
+    `SELECT domain AS k, rule_type AS v FROM policy_domain_rules WHERE policy_id = $1
+     UNION ALL SELECT wc.slug, r.action FROM policy_category_rules r JOIN website_categories wc ON wc.id = r.category_id WHERE r.policy_id = $1`, [p])).rows.map(r => [r.k, r.v]));
+  const denied = async (u) => { await invalidatePolicy(u); return (await resolvePolicy(u)).resolvedDenyDomains.filter(d => d.endsWith(tag + '.example')).sort(); };
+
+  await query(`INSERT INTO policy_domain_rules (policy_id, domain, rule_type) VALUES ($1, $2, 'deny'), ($1, $3, 'allow')`, [staff, host('art'), host('kept')]);
+  const sites = [
+    { host: host('mirror'), slug: 'unblocked_games' }, { host: host('good'), slug: 'unblocked_games' }, { host: host('kept'), slug: 'unblocked_games' },
+    { host: host('art'), slug: 'images_memes' }, { host: host('bets'), slug: 'gambling' }, { host: host('old'), slug: 'news', keep: true },
+  ];
+  const plain = await save({ name: tag, userId: null, sites });
+  assert.deepEqual([plain.saved, plain.rules], [5, 0], 'no choice, no policy change, and kept sites are not saved');
+  // Gambling is blocked by default, so it's now blocked in Chrome as well.
+  assert.deepEqual([await denied(student), await denied(teacher)], [[host('bets')], [host('art'), host('bets')].sort()]);
+
+  const first = await save({ name: tag, userId: null, sites, blocking: [
+    { policy_id: students, categories: { unblocked_games: 'block' }, sites: { [host('good')]: 'allow', [host('art')]: 'block' } },
+    { policy_id: staff, categories: { unblocked_games: 'allow', gambling: 'allow', images_memes: 'allow' }, sites: {} },
+  ] });
+  assert.deepEqual(await rules(students), { unblocked_games: 'block', [host('good')]: 'allow', [host('art')]: 'deny' });
+  assert.deepEqual(await rules(staff), { [host('art')]: 'allow', [host('kept')]: 'allow', [host('bets')]: 'allow' }, 'opens listed sites, never the category');
+  assert.equal(first.rules, 5);
+  assert.ok((await denied(student)).includes(host('mirror')));
+  assert.ok(!(await denied(teacher)).includes(host('mirror')), 'staff keep a site students lost');
+
+  const second = await save({ name: tag, userId: null, sites, blocking: [{ policy_id: staff, categories: { unblocked_games: 'block' }, sites: { [host('bets')]: 'block' } }] });
+  assert.deepEqual(second.still_open, [{ policy: `Staff ${tag}`, sites: [host('kept')] }]);
+  await assert.rejects(undo(first.id), e => e.status === 403);
+  assert.deepEqual([(await undo(first.id, { canEditPolicies: true })).rules_undone, await rules(students)], [4, {}]);
+  await undo(second.id, { canEditPolicies: true });
+  assert.deepEqual(await rules(staff), { [host('art')]: 'deny', [host('kept')]: 'allow' }, 'undoing out of order still ends where it began');
+  assert.equal((await resolveNetworkPolicy()).blockedCategories.includes('unblocked_games'), false);
+
+  const nope = blocking => assert.rejects(save({ name: tag, sites, blocking }), e => e.status === 400);
+  await nope([{ policy_id: students, sites: { 'other.example': 'block' } }]);
+  await nope([{ policy_id: students, categories: { news: 'monitor' } }]);
+  await nope([{ policy_id: '00000000-0000-0000-0000-000000000000', categories: { news: 'block' } }]);
 });
 
 after(async () => {
@@ -193,4 +247,6 @@ after(async () => {
   if (rows.length) await redis.hdel('classguard:domain:category', ...rows.map(r => r.domain));
   await query('DELETE FROM allowlist_overrides WHERE domain LIKE $1', [`%.${tag}.example`]);
   await query('DELETE FROM category_imports WHERE name = $1', [tag]);
+  await query('DELETE FROM users WHERE email LIKE $1', [`%@${tag}.example`]);
+  await query('DELETE FROM policies WHERE name LIKE $1', [`% ${tag}`]);
 });

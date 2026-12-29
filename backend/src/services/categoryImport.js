@@ -9,6 +9,7 @@ const util     = require('util');
 const axios    = require('axios');
 const { query, withTransaction } = require('../db');
 const redis    = require('../redis');
+const { forgetManualSites } = require('./manualSites');
 
 const execFileAsync = util.promisify(execFile);
 const CATEGORY_KEY  = 'classguard:domain:category';
@@ -349,6 +350,7 @@ async function effectiveCategories(domains) {
 
 // Bring the live filter up to date for just these domains.
 async function refreshCachedDomains(domains) {
+  forgetManualSites();
   for (let i = 0; i < domains.length; i += CHUNK) {
     const chunk = domains.slice(i, i + CHUNK);
     const current = await effectiveCategories(chunk);
