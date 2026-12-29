@@ -48,6 +48,23 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+---
+
+## [0.41.0] - 2026-12-29
+
+### Added
+
+- **Unblurred Pictures**, a page under Policies & Safety. Choose a class, a group or a student who should see pictures ClassGuard would blur, such as anatomy photos for a medical class, on one site or on every site. Everyone else keeps the blurring, and blocked sites stay blocked. An exception for a class stops when the class ends.
+- **Students can ask for a site's pictures.** A note appears in the corner of a page where a picture was blurred, unless requests are off or limited to staff.
+- **Teachers can ask for their class**, from **Blurred pictures** on the class page, and see there what is allowed and what is waiting.
+- These requests arrive in **Unblock Requests**. The person approving chooses whether the student, the whole class or someone else sees the pictures.
+- Permission "Unblurred Pictures". Admins get it with the update. Teachers don't have it, so they can ask but not approve.
+
+### Upgrade notes
+
+- It needs Chrome extension 0.0.32. With an older extension, pictures stay blurred for everyone.
+- In screenshots, ClassGuard still covers the pictures on sites it unblurred for someone.
+
 ## [0.40.0] - 2026-12-29
 
 ### Added

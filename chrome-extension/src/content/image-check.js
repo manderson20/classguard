@@ -3,7 +3,8 @@
 //
 // Pictures show while they are being checked. Once one on the page is blurred,
 // the rest of the page's pictures stay blurred until each one is cleared.
-import { hostOf, isSkipped, isVector } from '../lib/imageRules.js';
+import { hostOf, isSkipped, isUnblurred, isVector } from '../lib/imageRules.js';
+import { offerToAsk, removeOffer } from '../lib/askForPictures.js';
 
 const COVER    = 'data-classguard-cover';
 const MIN_SIDE = 80;  // smaller pictures are icons and buttons
@@ -15,6 +16,7 @@ const known = new WeakMap(); // element -> { src, state: 'waiting' | 'clear' | '
 const queue = [];
 let active = 0;
 let on = false;
+let unblurred = false; // this student sees every picture here, but screenshots don't
 let suspicious = false;
 
 function sourceOf(el) {
@@ -118,7 +120,7 @@ async function coverForScreenshot(start) {
     if (state !== 'blurred' && !(suspicious && state === 'waiting')) uncover(el);
   }
   forScreenshot = [];
-  if (!start || !on) return;
+  if (!start || !(on || unblurred)) return;
   for (const el of candidates()) {
     const r = el.getBoundingClientRect();
     const src = sourceOf(el);
@@ -137,13 +139,16 @@ async function coverForScreenshot(start) {
 function apply(policy) {
   const top = location.ancestorOrigins?.length ? location.ancestorOrigins[location.ancestorOrigins.length - 1] : location.href;
   const rules = policy?.imageCheck;
-  const wanted = !!rules && !isSkipped(hostOf(top), rules.skip);
+  const checked = !!rules && !isSkipped(hostOf(top), rules.skip);
+  unblurred = checked && isUnblurred(hostOf(top), rules);
+  const wanted = checked && !unblurred;
   if (wanted === on) return;
   on = wanted;
   if (on) return scan();
   for (const el of document.querySelectorAll(`[${COVER}]`)) uncover(el);
   for (const el of candidates()) known.delete(el);
   suspicious = false;
+  removeOffer();
 }
 
 chrome.storage.local.get('cg_policy').then(({ cg_policy }) => apply(cg_policy));
@@ -151,6 +156,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.cg_policy) apply(changes.cg_policy.newValue);
 });
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  if (msg.type === 'CG_IMAGE_BLURRED' && on) offerToAsk();
   if (msg.type !== 'CG_COVER_IMAGES') return;
   coverForScreenshot(msg.on).then(() => respond({ ok: true }));
   return true;

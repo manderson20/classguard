@@ -17,6 +17,7 @@ const { serverDomains, categoryOptions } = require('./siteListImport');
 const { lookupSite } = require('./siteLookup');
 const { decide, termsFor, LEVELS } = require('./siteCheck');
 const { blockedSites } = require('./blockedSites');
+const { unblurredFor } = require('./pictureExceptions');
 const { SCHOOL_SERVICES, SHARED_HOSTS } = require('../data/siteHints');
 
 // How sure the image check must be before it blurs a picture, from 0 to 1.
@@ -62,14 +63,20 @@ async function saveSettings(changes) {
 
 // What a student's extension needs to blur pornographic pictures, sent with
 // their policy. null turns it off: the policy doesn't block Adult Content, or
-// dry run mode is on. skip: sites where pictures are left alone.
-async function imageCheckFor(policy) {
+// dry run mode is on. skip: sites where pictures are left alone for everyone.
+// unblurred: true, or the sites where this student sees every picture (they are
+// still covered in screenshots). canAsk: whether students can ask for a site.
+async function imageCheckFor(policy, studentId) {
   const { imagesEnabled, imageLevel } = await getSettings();
   if (!imagesEnabled || !policy?.blockedCategories?.includes('adult') || await redis.get('classguard:dry-run')) return null;
-  const [{ own }, { rows }] = await Promise.all([
+  const [{ own }, { rows }, unblurred, { rows: [who] }] = await Promise.all([
     serverDomains(), query('SELECT host FROM site_reviews WHERE NOT blur_images ORDER BY decided_at DESC LIMIT 1000'),
+    unblurredFor(studentId), query(`SELECT value FROM settings WHERE key = 'unblock_requests_who'`),
   ]);
-  return { threshold: IMAGE_LEVELS[imageLevel], skip: [...own, ...rows.map(r => r.host)] };
+  return {
+    threshold: IMAGE_LEVELS[imageLevel], skip: [...own, ...rows.map(r => r.host)],
+    unblurred, canAsk: (who?.value || 'all') === 'all',
+  };
 }
 
 // A student's device blurred pictures on a site, so a person has to look at
@@ -80,10 +87,11 @@ async function recordImageHit({ studentId, url, images, score }) {
   const { host } = normalizeSite(url);
   const count = Math.min(Math.max(parseInt(images, 10) || 1, 1), 500);
   const percent = Math.round(Number(score) * 100);
-  const rules = await imageCheckFor(await resolvePolicy(studentId));
+  const rules = await imageCheckFor(await resolvePolicy(studentId), studentId);
   if (!host || !rules || !(Number(score) >= rules.threshold && percent <= 100)) return { recorded: false };
   // Blocking a search engine or a whole shared host isn't something to offer.
-  if ([...rules.skip, ...SCHOOL_SERVICES].some(d => under(host, d)) || SHARED_HOSTS.includes(host)) return { recorded: false };
+  if (rules.unblurred === true) return { recorded: false };
+  if ([...rules.skip, ...rules.unblurred, ...SCHOOL_SERVICES].some(d => under(host, d)) || SHARED_HOSTS.includes(host)) return { recorded: false };
 
   const key = `classguard:image-hits:${studentId}`;
   const n = await redis.incr(key);
