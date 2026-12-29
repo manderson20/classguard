@@ -34,8 +34,10 @@ echo "== Stand-in server"
 work=$(mktemp -d)
 openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
   -addext extendedKeyUsage=serverAuth -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
-sudo security authorizationdb write com.apple.trust-settings.admin allow
-sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$work/cert.pem"
+# Trusted for the whole Mac, or else for root, which is who runs the updater.
+trust() { sudo -H security add-trusted-cert "$@" -r trustRoot -p ssl -k /Library/Keychains/System.keychain "$work/cert.pem"; }
+trust -d </dev/null || trust </dev/null || fail "the test certificate could not be trusted"
+sudo -H security verify-cert -c "$work/cert.pem" -p ssl -s localhost || fail "the test certificate is not trusted"
 site="$work/site/api/v1/mac-app"
 mkdir -p "$site"
 python3 - "$work" <<'PY' &
