@@ -182,4 +182,4 @@ async function undo(id) {
   return { undone: result.domains.length, kept: result.kept };
 }
 
-module.exports = { analyze, categoryOptions, save, history, undo };
+module.exports = { serverDomains, analyze, categoryOptions, save, history, undo };

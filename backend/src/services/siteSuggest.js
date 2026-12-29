@@ -97,7 +97,8 @@ function suggestFromPage({ title = '', description = '' }) {
     slug: best.slug,
     why: `Home page mentions ${best.words.slice(0, 3).join(', ')}`,
     sure: best.score >= 4 && best.score >= next.score * 2,
+    score: best.score,
   };
 }
 
-module.exports = { normalizeSite, withParents, suggestFromName, suggestFromPage, leaveOutReason };
+module.exports = { under, normalizeSite, withParents, suggestFromName, suggestFromPage, leaveOutReason };

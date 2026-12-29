@@ -1,7 +1,7 @@
--- Help article for limiting Google accounts (v0.40.0). As in migration 107, only
+-- Help article for limiting Google accounts (v0.38.0). As in migration 107, only
 -- updated while it still has its shipped text, so a school's edits are kept.
 
-UPDATE kb_articles SET content_version = '0.40.0', updated_at = NOW(), content = content || $kb$
+UPDATE kb_articles SET content_version = '0.38.0', updated_at = NOW(), content = content || $kb$
 
 **Google Accounts**, also under **Safety Options**, controls which Google accounts students can use. It's off by default. Turn on **Only allow school Google accounts** and list your school's domains. If staff and students have different domains, students only need theirs. While it's on:
 
