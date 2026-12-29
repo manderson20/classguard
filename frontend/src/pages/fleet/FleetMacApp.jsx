@@ -26,6 +26,7 @@ function SettingsCard({ info }) {
     gate_administrators: info.gate_administrators,
     auto_update:       info.auto_update,
     chrome_only:       info.chrome_only,
+    site_filter:       info.site_filter,
     unlock_code:       '',
   });
   const set = (key, value) => { save.reset(); setForm(f => ({ ...f, [key]: value })); };
@@ -99,8 +100,23 @@ function SettingsCard({ info }) {
         <span>
           <span className="block text-sm font-medium text-slate-800">Close browsers other than Google Chrome</span>
           <span className="block text-sm text-slate-500">
-            On Macs assigned to students. ClassGuard filters pages in Chrome only, so Safari, Firefox and others get
-            around it. Nothing is closed on a Mac without Chrome. Needs version 0.5.0 of the app.
+            On Macs assigned to students. ClassGuard filters single pages in Chrome only, so Safari, Firefox and others
+            get around that. Nothing is closed on a Mac without Chrome. Needs version 0.5.0 of the app.
+          </span>
+        </span>
+      </label>
+
+      <label className="flex items-start gap-3">
+        <input
+          type="checkbox" className="mt-1" checked={form.site_filter}
+          onChange={e => set('site_filter', e.target.checked)}
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-800">Filter websites in every app</span>
+          <span className="block text-sm text-slate-500">
+            Blocks whole sites by name in Safari, Firefox and all other apps, on and off campus, on Macs assigned to
+            students. It can't see single pages, so keep the Chrome extension. After turning this on, download the
+            profile again and push it with your MDM. Needs version 0.5.0 of the app.
           </span>
         </span>
       </label>
@@ -308,7 +324,17 @@ function KeyConflict({ device }) {
   );
 }
 
-function DevicesCard({ version, autoUpdate }) {
+function SiteFilterCell({ device }) {
+  if (device.site_filter_on) return <span className="badge-green">On</span>;
+  return (
+    <>
+      <span className="badge-slate">Off</span>
+      {device.site_filter_error && <div className="text-xs text-slate-500 whitespace-normal max-w-56 mt-1">{device.site_filter_error}</div>}
+    </>
+  );
+}
+
+function DevicesCard({ version, autoUpdate, siteFilter }) {
   const qc = useQueryClient();
   const { data: devices = [], isLoading, error } = useQuery({
     queryKey: ['mac-app-devices'],
@@ -338,7 +364,7 @@ function DevicesCard({ version, autoUpdate }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
-                {['Mac', 'Signed in', 'Screen Recording', 'Location', 'Setup screen', 'Profile', 'macOS', 'App', 'Uptime', 'Last seen', ''].map(h => (
+                {['Mac', 'Signed in', 'Screen Recording', 'Location', ...(siteFilter ? ['Site filter'] : []), 'Setup screen', 'Profile', 'macOS', 'App', 'Uptime', 'Last seen', ''].map(h => (
                   <th key={h} className="px-4 py-2 font-medium whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -354,6 +380,7 @@ function DevicesCard({ version, autoUpdate }) {
                   <td className="px-4 py-2">{d.console_user || '—'}</td>
                   <td className="px-4 py-2"><PermissionBadge value={d.screen_recording} /></td>
                   <td className="px-4 py-2 whitespace-nowrap"><LocationBadge value={d.location_status} /></td>
+                  {siteFilter && <td className="px-4 py-2"><SiteFilterCell device={d} /></td>}
                   <td className="px-4 py-2 whitespace-nowrap"><SetupScreenCell device={d} /></td>
                   <td className="px-4 py-2">{d.has_profile ? 'Yes' : 'No'}</td>
                   <td className="px-4 py-2">{d.os_version || '—'}</td>
@@ -396,7 +423,7 @@ export default function FleetMacApp() {
         <p className="text-slate-500 text-sm">
           ClassGuard for Mac runs on student Macs and is managed from here. It handles the Screen Recording and
           Location permissions, helps find lost Macs, reports which apps are used, and lets teachers lock a Mac, block
-          apps and see the whole screen.
+          apps and see the whole screen. It can also filter websites in every app.
         </p>
       </div>
       {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}
@@ -406,7 +433,7 @@ export default function FleetMacApp() {
           <MacLocationMode key={info.location_mode} info={info} />
           <MacAppUseMode key={`use-${info.app_use_mode}`} info={info} />
           <InstallCard info={info} />
-          <DevicesCard version={info.version} autoUpdate={info.auto_update} />
+          <DevicesCard version={info.version} autoUpdate={info.auto_update} siteFilter={info.site_filter} />
         </>
       )}
     </div>

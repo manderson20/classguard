@@ -8,7 +8,8 @@ What it does today:
 2. checks in with the server once a minute, reporting the Mac's serial number, name, signed-in user, macOS and app version, and whether the permission is on;
 3. reports where the Mac is, only while the server asks for it: when the Mac is marked lost, or all the time if the school chose that;
 4. counts how long each app is in front, when the server asks for it, and reports how long ago the Mac was started;
-5. lets teachers lock the whole Mac, block apps and see the whole screen, and closes browsers other than Chrome if the school wants that.
+5. lets teachers lock the whole Mac, block apps and see the whole screen, and closes browsers other than Chrome if the school wants that;
+6. blocks sites by name in every app, if the school wants that.
 
 **It has not been tested on a real student Mac yet. Use it on test Macs only.** GitHub's Mac installs and tries every change (`packaging/test-app.sh`).
 
@@ -27,6 +28,7 @@ Each Mac also has a key of its own. The installer makes it once, in `/Library/Cl
 | Which Macs are lost | System > Lost Mode > Macs |
 | Locks, app blocks | The live class page |
 | Closing browsers other than Chrome | Device Fleet > Mac App |
+| Filtering sites in every app | Device Fleet > Mac App, plus the profile downloaded while it is on |
 | When app use is recorded | Device Fleet > Mac App |
 | School name | The block page's school name, or Device Fleet > Mac App |
 
@@ -70,6 +72,17 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - **Chrome only** closes every app that says it opens web pages, except Chrome, and does nothing on a Mac without Chrome.
 - None of this applies to administrators of the Mac (unless the server sends `gate_administrators`), or during the hour after the staff unlock code. Locks also stay away during Safe Exam Browser.
 
+## How it filters sites
+
+- `ClassGuardFilter` is a network content filter (`NEFilterDataProvider`) in a system extension inside the app. macOS runs it as root and hands it every new connection. It never sees pages, only the site's name: from macOS, or from the first bytes of the connection (the TLS server name or the HTTP host).
+- It asks the server about each name (`POST /mac-app/site-filter`), with the signing ID of the app, and remembers the answer for up to 5 minutes. The rules are in `backend/src/services/macSiteFilter.js`. Three times a minute it hears whether the rules changed, and then forgets its answers.
+- QUIC to a site macOS has no name for is dropped, because it hides the name. Apps then use an ordinary connection.
+- **It lets everything through when in doubt:** until the server has answered, for 20 seconds after a question went unanswered (each waits at most 3 seconds), for connections without a name, on the local network, for system processes and for administrators of the Mac.
+- Encrypted Client Hello hides the name. Apple gives a filter no way around that.
+- The profile allows the extension and turns the filter on (`com.apple.system-extension-policy` and `com.apple.webcontent-filter`). The app still has to ask macOS to load it (`SiteFilterInstaller.swift`). Installed by hand, macOS asks an administrator.
+- To see what it does: `log stream --predicate 'subsystem == "org.classguard.mac.filter"'`, and `systemextensionsctl list`.
+- `uninstall.sh` can't remove a system extension. Remove the profile first, which turns the filter off. The extension can stay listed in `systemextensionsctl list`, but it no longer runs.
+
 ## How the pop-up behaves
 
 - It appears when the server says so. The profile lets a standard user approve Screen Recording. On a Mac without the profile, macOS asks for an administrator, and the pop-up says to get help from tech staff.
@@ -92,10 +105,14 @@ swift test
 SIGN_APP="Developer ID Application: Your Organization (TEAMID)" \
 SIGN_INSTALLER="Developer ID Installer: Your Organization (TEAMID)" \
 NOTARY_PROFILE="your-saved-login" \
+APP_PROFILE="path/to/ClassGuard.provisionprofile" \
+FILTER_PROFILE="path/to/ClassGuard_Filter.provisionprofile" \
 packaging/build.sh
 ```
 
 Save the notary login once with `xcrun notarytool store-credentials`. If an old and a new certificate have the same name, use their SHA-1 hashes from `security find-identity -v` instead.
+
+The two provisioning profiles come from the same Apple developer account. Register the App IDs `org.classguard.mac` (Network Extensions, System Extension) and `org.classguard.mac.filter` (Network Extensions), then make a **Developer ID** profile for each. They expire too. `WITHOUT_FILTER=1` builds without them and without the site filter.
 
 This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. Commit both. A test fails if the version there isn't the one in `Info.plist`. The **Mac app** check then installs the signed package and tries an update for real (`packaging/test-update.sh`). Without the two files, Device Fleet > Mac App says the app isn't included.
 
@@ -140,6 +157,11 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 26 | Turn off the Mac's Wi-Fi while it is locked, turn it on again and click **Unlock** | It stays locked, then unlocks |
 | 27 | Turn on **Close browsers other than Google Chrome** and open Safari | Safari closes, and a message says to use Chrome |
 | 28 | Sign in to the Mac as an administrator and click **Lock Mac** | The Mac isn't covered |
+| 29 | Turn on **Filter websites in every app**, push the new profile, then open a blocked site in Safari and in Firefox | macOS asks nothing, the list says **Site filter: On**, and the site doesn't open. Write it down if macOS does ask |
+| 30 | Open an allowed site, make a video call, and use Mail, the App Store and a printer | Everything works as before |
+| 31 | Start Focus for the class, then open a site that isn't on its list in Safari | It doesn't open within about 20 seconds, and a message says why |
+| 32 | Stop the ClassGuard server, wait a minute and open a new site | It opens, with at most a few seconds' delay |
+| 33 | Restart the Mac with the filter on | The internet works right after signing in |
 
 Write down the macOS version with the results, because Apple changes this area often.
 

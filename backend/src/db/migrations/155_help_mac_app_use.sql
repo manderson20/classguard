@@ -11,11 +11,22 @@ It doesn't send screens or app use to the server yet.$kb$,
 
 The shield in the Mac's menu bar turns into an eye while someone is looking at the screen. Screens are shown live and never saved.$kb$),
     $kb$- **Keep the app up to date** — see$kb$,
-    $kb$- **Close browsers other than Google Chrome** — closes Safari, Firefox and other browsers on Macs assigned to students, because ClassGuard only filters pages in Chrome. Off by default. Nothing is closed on a Mac without Chrome.
+    $kb$- **Close browsers other than Google Chrome** — closes Safari, Firefox and other browsers on Macs assigned to students, because ClassGuard only filters single pages in Chrome. Off by default. Nothing is closed on a Mac without Chrome.
+- **Filter websites in every app** — see **Filtering websites in every app** below. Off by default.
 - **App use** — records which apps are used all the time (the default), during school hours only, or not at all.
 - **Keep the app up to date** — see$kb$),
     $kb$Keep the profile and installer private$kb$,
-    $kb$**Each Mac has its own key.** From version 0.5.0, a Mac makes a key when the app is installed, and the server keeps the first one it sees. After that, nothing else can report as that Mac. If you erase a Mac or reinstall the app, the list shows **Key doesn't match** and the Mac's reports are ignored, also where it is if it's lost. Click **Allow new key** to accept it. If you didn't erase it, find out who has the Mac first.
+    $kb$**Filtering websites in every app.** The Chrome extension only works in Chrome. With this on, the app also blocks whole sites in Safari, Firefox and every other app, on and off campus. It follows the student's own policy, blocked categories and blocklists.
+- **To turn it on,** tick it and save, then download the profile again and push it with your MDM. With that profile, macOS shouldn't ask anyone for permission. The list of Macs then shows **Site filter: On**.
+- **It sees site names, not pages.** It can block a site, but not one video or search on it. Keep the Chrome extension for that.
+- **Focus, the penalty box, locked tests and policies that only allow listed sites** limit browsers other than Chrome, where the extension already does it. Other apps keep the normal rules, because they connect to many sites nobody would list. A page that is allowed can look incomplete in Safari then, because its parts come from other sites.
+- **Some sites can hide their name** from any filter like this, and those aren't blocked. iCloud Private Relay would hide all of them, so it is blocked.
+- A connection that was already open isn't cut off. New rules count within about 20 seconds for everything opened after that.
+- Without a connection to your ClassGuard server, the filter lets everything through. The Chrome extension and your school's DNS filter still work as before.
+- Blocked sites are in the DNS logs and reports, under the student. Sites that were allowed aren't recorded.
+- It never filters Macs assigned to staff, Macs assigned to nobody, Macs marked **Never cover**, or administrators of the Mac (unless you cover those too).
+
+**Each Mac has its own key.** From version 0.5.0, a Mac makes a key when the app is installed, and the server keeps the first one it sees. After that, nothing else can report as that Mac. If you erase a Mac or reinstall the app, the list shows **Key doesn't match** and the Mac's reports are ignored, also where it is if it's lost. Click **Allow new key** to accept it. If you didn't erase it, find out who has the Mac first.
 
 Keep the profile and installer private$kb$),
     $kb$its macOS and app versions, whether$kb$,

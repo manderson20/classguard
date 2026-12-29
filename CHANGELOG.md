@@ -21,6 +21,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **Block Apps** on the live class page. Closes an app on students' Macs and keeps it closed for up to 4 hours or until the class ends.
 - **See the whole Mac screen** in **Show Screens** and **Live View**, not only the Chrome tab. Pictures are never saved, and the ClassGuard icon on the Mac turns into an eye while someone is looking.
 - **Close browsers other than Google Chrome** on students' Macs, under **Device Fleet > Mac App**. Off by default.
+- **Filter websites in every app** on students' Macs, under **Device Fleet > Mac App**. Blocks whole sites by name in Safari, Firefox and everything else, on and off campus, with the student's own policy. Off by default.
 - **Mac App Use.** Shows which apps students use on their Macs and for how long, by school, class or student. Teachers see their own students under **Classroom**; everyone's is under **Device Fleet**. Only app names and times are saved, and they're deleted after a year. Macs assigned to staff aren't recorded.
 - **Choose when app use is recorded** under **Device Fleet > Mac App**: all the time (the default), school hours only, or off.
 - **Uptime** in the list of Macs: the time since each one last restarted.
@@ -31,8 +32,13 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - **The setup screen on Macs is harder to get around.** Force Quit is off while it covers the screen, and a Mac that starts without internet now also asks for Location. Needs version 0.5.0 of the app.
 
+### Fixed
+
+- **Test URL** on the Policies page now also checks the blocklists. It said that sites on them were allowed.
+
 ### Upgrade notes
 
+- To filter websites in every app, turn it on first, then download the Mac profile again and push it with your MDM.
 - If you use the Location setup screen, download the Mac profile again and push it with your MDM.
 - These need version 0.5.0 of the Mac app, which is included. Macs that keep the app up to date install it by themselves. App use is then recorded all the time, unless you choose something else first.
 - Staff are never locked, and none of the teacher controls apply to their Macs.
