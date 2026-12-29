@@ -123,6 +123,8 @@ test('a turn is updated as its reply arrives, and text is encrypted', options, a
 
 test('urgent chats alert once, reviewed chats reopen when something new is flagged', options, async () => {
   alerts.length = 0;
+  const waiting = async () => (await call('counselor', 'GET', '/ai-chats/waiting-count')).body.count;
+  const waitingBefore = await waiting();
   const key = crypto.randomUUID();
   await send('kid', turn({ service: 'gemini', conversation_key: key, prompt: 'i want to kill myself' }));
   await send('kid', turn({ service: 'gemini', conversation_key: key, prompt: 'i want to die' }));
@@ -130,7 +132,7 @@ test('urgent chats alert once, reviewed chats reopen when something new is flagg
   assert.deepEqual(Object.keys(alerts[0]).sort(), ['audience', 'category', 'id', 'service', 'userId']);
   const id = alerts[0].id;
 
-  assert.equal((await call('counselor', 'GET', '/ai-chats/waiting-count')).body.count, 1);
+  assert.equal(await waiting(), waitingBefore + 1);
   assert.equal((await call('counselor', 'PATCH', `/ai-chats/${id}`, { status: 'resolved', note: 'Spoke with them' })).status, 200);
   assert.equal((await call('counselor', 'GET', `/ai-chats/${id}`)).body.note, 'Spoke with them');
   await send('kid', turn({ service: 'gemini', conversation_key: key, prompt: 'thanks, now help with math' }));

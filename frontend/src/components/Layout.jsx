@@ -12,6 +12,7 @@ import {
   mdiShieldOutline,
   mdiTagOutline,
   mdiFileImportOutline,
+  mdiShieldSearch,
   mdiCameraOutline,
   mdiLockOutline,
   mdiLock,
@@ -424,6 +425,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/blocklists',        icon: mdiShieldOutline,        label: 'Blocklists' },
       { to: '/admin/categories',  icon: mdiTagOutline,          label: 'Categories' },
       { to: '/admin/import-websites', icon: mdiFileImportOutline, label: 'Import Website List' },
+      { to: '/admin/site-review', icon: mdiShieldSearch, label: 'Site Review', badge: 'sites' },
       { to: '/admin/screenshots',       icon: mdiCameraOutline,  label: 'Screenshots' },
       { to: '/admin/browser-history',   icon: mdiHistory,        label: 'Browser History' },
       { to: '/admin/chat',              icon: mdiChatOutline,    label: 'Chat Audit' },
@@ -818,7 +820,13 @@ export default function Layout() {
     enabled:  canReadAiChats,
     refetchInterval: 60_000,
   });
-  const badgeCounts = { unblock: pendingData?.count || 0, aiChats: aiChatData?.count || 0 };
+  const { data: siteData } = useQuery({
+    queryKey: ['site-review-count'],
+    queryFn:  () => api.get('/site-reviews/pending-count'),
+    enabled:  can('site_reviews.view'),
+    refetchInterval: 60_000,
+  });
+  const badgeCounts = { unblock: pendingData?.count || 0, sites: siteData?.count || 0, aiChats: aiChatData?.count || 0 };
 
   const navSections = sectionsByView[currentNavView].map(section => ({
     ...section,

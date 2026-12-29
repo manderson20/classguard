@@ -8,6 +8,7 @@ import { enforcePolicy }           from '../lib/rules.js';
 import { applyLockdownState, dropExpiredLockdown, registerLockdownListeners } from '../lib/lockdownGuard.js';
 import { classifyPublicIpLiteral } from '../lib/directIp.js';
 import { fixSearchUrl }           from '../lib/googleSearch.js';
+import { handleSiteReply }        from '../lib/siteCheck.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
@@ -253,7 +254,7 @@ async function syncKeywords(jwtOverride) {
 // ---------------------------------------------------------------------------
 // Screenshot capture — called for teacher requests or content violations
 // ---------------------------------------------------------------------------
-async function captureAndUpload({ trigger = 'manual', triggerDetail = null, tabId } = {}) {
+async function captureAndUpload({ trigger = 'manual', triggerDetail = null, tabId, siteReview } = {}) {
   const jwt = await getStoredJWT();
   if (!jwt) return;
 
@@ -282,6 +283,7 @@ async function captureAndUpload({ trigger = 'manual', triggerDetail = null, tabI
         title:          targetTab.title || '',
         trigger,
         trigger_detail: triggerDetail,
+        site_review:    siteReview,
       },
     });
   } catch (err) {
@@ -463,6 +465,10 @@ async function onTabUpdated(tabId, changeInfo, tab) {
     if (typeof res?.inActiveLesson === 'boolean') {
       updateLessonState(res.inActiveLesson);
     }
+    return handleSiteReply(tabId, res, {
+      capture:   (host, slug) => captureAndUpload({ trigger: 'risky_category', triggerDetail: slug, tabId, siteReview: host }),
+      onBlocked: () => syncPolicy(),
+    });
   }).catch(() => {});
   rememberTab(tabId, tab.url, tab.title || '').catch(() => {});
 

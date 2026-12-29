@@ -10,6 +10,7 @@ const http  = require('http');
 const https = require('https');
 const zlib  = require('zlib');
 const { suggestFromPage, normalizeSite } = require('./siteSuggest');
+const { CAUTION, LEARNING, ADULT_RATING } = require('../data/siteSignals');
 
 const MAX_BYTES     = 200 * 1024;
 const MAX_REDIRECTS = 4;
@@ -76,11 +77,13 @@ const clean = s => (s || '').replace(/&(#39|[a-z]+);/gi, (m, e) => ENTITIES[e.to
 function readHead(html) {
   const title = clean(html.match(/<title[^>]{0,200}>([^<]{0,500})/i)?.[1]);
   const parts = [];
+  let labelled = false;
   for (const [tag] of html.matchAll(/<meta\s[^>]{0,3000}>/gi)) {
+    if (/name\s*=\s*["']?rating["'\s]/i.test(tag) && ADULT_RATING.test(tag.match(/content\s*=\s*["']?([^"'\s>]+)/i)?.[1] || '')) labelled = true;
     if (!/(name|property)\s*=\s*["']?(description|keywords|og:title|og:description|og:site_name)["'\s]/i.test(tag)) continue;
     parts.push(clean(tag.match(/content\s*=\s*"([^"]*)"/i)?.[1] ?? tag.match(/content\s*=\s*'([^']*)'/i)?.[1]));
   }
-  return { title, description: parts.join(' ').slice(0, 3000) };
+  return { title, description: parts.join(' ').slice(0, 3000), ...(labelled && { labelled }) };
 }
 
 async function fetchHead(host, { resolve = resolvePublic, get = request } = {}) {
@@ -110,7 +113,9 @@ async function fetchHead(host, { resolve = resolvePublic, get = request } = {}) 
   throw new Error('Too many redirects');
 }
 
-// Never throws: { host, title, slug, why, sure } or { host, note }.
+// Never throws: { host, title, slug, why, sure, score } or { host, note }.
+// labelled: the site calls itself adult. caution and learning: its wording is
+// typical of news, help or learning sites, which mention these subjects too.
 async function lookupSite(host, options) {
   try {
     const page = await fetchHead(host, options);
@@ -120,10 +125,14 @@ async function lookupSite(host, options) {
     if (/domain (name )?(is |may be )?(for sale|parked)|buy this domain|parked domain/i.test(`${page.title} ${page.description}`)) {
       return { host, note: 'Address is parked or for sale' };
     }
-    const found = suggestFromPage(page);
+    const found = page.labelled
+      ? { slug: 'adult', why: 'The site labels itself as adult', sure: true, labelled: true }
+      : suggestFromPage(page);
+    const text = `${page.title} ${page.description}`;
+    const about = { ...(CAUTION.test(text) && { caution: true }), ...(LEARNING.test(text) && { learning: true }) };
     // The title helps a person decide, but adult and shock sites' titles don't belong on screen.
     const hide = found && ['adult', 'violence'].includes(found.slug);
-    return { host, title: hide ? '' : page.title.slice(0, 120), ...(found || { note: 'Nothing on the home page fits a category' }) };
+    return { host, title: hide ? '' : page.title.slice(0, 120), ...about, ...(found || { note: 'Nothing on the home page fits a category' }) };
   } catch (err) {
     const known = ['Site not found', 'Not a public address', 'Not a web page', 'Unusual redirect', 'Too many redirects'];
     return { host, note: known.includes(err.message) ? err.message : 'Site didn’t answer' };

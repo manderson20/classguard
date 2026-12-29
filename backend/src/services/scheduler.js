@@ -608,6 +608,7 @@ function startScheduler() {
   // Keyword classifier — daily 4am, processes uncategorized domains from DNS logs
   cron.schedule('0 4 * * *', () => {
     classifyRecentDomains(1000).catch(err => console.error('[scheduler] keyword classifier error:', err.message));
+    require('./siteReview').removeOldClear().catch(err => console.error('[scheduler] site check cleanup error:', err.message));
   });
 
   // Teacher period-utilization reconciliation — daily 4:30am, rolling 7-day

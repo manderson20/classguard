@@ -93,7 +93,7 @@ const NOT_BACKED_UP = [
   'ai_chat_turns', 'ai_conversations', 'audit_log', 'browser_history', 'chat_messages', 'chat_thread_members', 'chat_threads',
   'classpulse_flags', 'classpulse_responses', 'classpulse_session_students', 'classpulse_sessions',
   'device_view_audit', 'dns_logs', 'filter_bypass_alerts', 'fleet_sync_log', 'generated_reports',
-  'category_imports', 'category_import_items',
+  'category_imports', 'category_import_items', 'site_reviews',
   'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events',
   'node_metrics_history', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
   'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots',

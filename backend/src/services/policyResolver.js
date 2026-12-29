@@ -1,5 +1,6 @@
 const redis      = require('../redis');
 const { query }  = require('../db');
+const { blockedSites } = require('./blockedSites');
 
 const POLICY_TTL = 60; // seconds
 
@@ -205,6 +206,11 @@ async function resolvePolicy(studentId, location = 'any') {
   }
 
   const result = await buildResolvedPolicy(policy, mode, resolvedAllowDomains, resolvedDenyDomains);
+  if (result.mode === 'standard') {
+    // Never let this list stop a policy from loading.
+    const sites = await blockedSites(result.blockedCategories).catch(() => []);
+    result.resolvedDenyDomains = [...new Set([...result.resolvedDenyDomains, ...sites])];
+  }
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;
   }

@@ -39,6 +39,7 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /extension/heartbeat',
   'POST /extension/lockdown/:sessionId/event',
   'POST /extension/tab-event',
+  'POST /extension/site-check',
   'POST /extension/raise-hand',
   'GET /extension/policy',
   'GET /extension/managed-config',
