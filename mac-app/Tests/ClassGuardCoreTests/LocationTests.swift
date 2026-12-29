@@ -5,9 +5,11 @@ final class LocationTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_000_000)
     private func after(_ seconds: TimeInterval) -> Date { now.addingTimeInterval(seconds) }
 
-    private func step(screen: Bool?, location: LocationStatus?, gateScreen: Bool = true, gateLocation: Bool = true) -> SetupStep? {
+    private func step(screen: Bool?, location: LocationStatus?, gateScreen: Bool = true, gateLocation: Bool = true,
+                      administrator: Bool? = false, gateAdministrators: Bool = false) -> SetupStep? {
         SetupStep.next(settings: GateSettings(gateEnabled: gateScreen, organizationName: "School", unlockCodeHash: nil,
-                                              gateLocation: gateLocation), screenRecording: screen, location: location)
+                                              gateLocation: gateLocation, gateAdministrators: gateAdministrators),
+                       administrator: administrator, screenRecording: screen, location: location)
     }
 
     func testSetupAsksForOneThingAtATime() {
@@ -22,6 +24,24 @@ final class LocationTests: XCTestCase {
     func testNeverLocksAMacOverSomethingUnknownOrOutOfReach() {
         XCTAssertNil(step(screen: nil, location: nil))
         XCTAssertNil(step(screen: true, location: .servicesOff))
+    }
+
+    func testNeverLocksAnAdministratorOutUnlessTheServerSaysSo() {
+        XCTAssertNil(step(screen: false, location: .denied, administrator: true))
+        XCTAssertNil(step(screen: true, location: .denied, administrator: true))
+        XCTAssertEqual(step(screen: false, location: .denied, administrator: true, gateAdministrators: true), .screenRecording)
+        XCTAssertEqual(step(screen: false, location: .denied, administrator: false), .screenRecording)
+        XCTAssertNil(step(screen: false, location: .denied, administrator: nil), "not checked yet")
+    }
+
+    func testAdministratorSettingComesFromTheServerOnly() throws {
+        func gates(_ extra: String) throws -> Bool {
+            let json = #"{"gate_enabled":true,"organization_name":"S""# + extra + "}"
+            let server = try JSONDecoder().decode(ServerSettings.self, from: Data(json.utf8))
+            return GateSettings.resolve(server: server, profile: server.asProfile, waiting: false).gateAdministrators
+        }
+        XCTAssertFalse(try gates(""))
+        XCTAssertTrue(try gates(#","gate_administrators":true"#))
     }
 
     func testMeasuresNothingUnlessAsked() {

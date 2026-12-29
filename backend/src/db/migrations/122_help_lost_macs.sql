@@ -35,7 +35,7 @@ For Macs with the ClassGuard app (see **Mac App**), version 0.4.0 or newer.
 WHERE slug = 'lost-mode' AND md5(content) = 'c4e1b1b89fc2a2438045fdde50f305c7';
 
 UPDATE kb_articles SET content_version = '0.31.0', updated_at = NOW(), content =
-  replace(replace(replace(content,
+  replace(replace(replace(replace(content,
     $kb$- Checks in with your server$kb$,
     $kb$- Can do the same for the Location permission, and reports where a Mac is once you mark it lost (see **Lost Mode**).
 - Checks in with your server$kb$),
@@ -44,5 +44,9 @@ UPDATE kb_articles SET content_version = '0.31.0', updated_at = NOW(), content =
 - **Finding lost Macs** — whether Macs report where they are only when marked lost (the default) or all the time. See **Lost Mode**.
 - **Keep the app up to date** — see$kb$),
     $kb$whether Screen Recording is on, whether it$kb$,
-    $kb$whether Screen Recording and Location are on, whether it$kb$)
+    $kb$whether Screen Recording and Location are on, whether it$kb$),
+    $kb$**Install with an MDM.**$kb$,
+    $kb$From version 0.4.0, the setup screen never covers a Mac while an administrator of that Mac is signed in, so nobody locks themselves out. Students need standard accounts to see it.
+
+**Install with an MDM.**$kb$)
 WHERE slug = 'mac-app' AND md5(content) = '9e5b225af1d080f38de187dc67864fd9';

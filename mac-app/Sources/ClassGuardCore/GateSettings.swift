@@ -7,6 +7,8 @@ public struct ServerSettings: Codable, Equatable {
     public var unlockCodeHash: String?
     // Missing from servers older than 0.31.0.
     public var gateLocation: Bool?
+    // Missing from servers older than 0.32.0.
+    public var gateAdministrators: Bool?
     /// Seconds between location reports. nil: this Mac isn't asked for any.
     public var locationEvery: Double?
     public var isLost: Bool?
@@ -16,16 +18,18 @@ public struct ServerSettings: Codable, Equatable {
         case organizationName = "organization_name"
         case unlockCodeHash = "unlock_code_hash"
         case gateLocation = "gate_location"
+        case gateAdministrators = "gate_administrators"
         case locationEvery = "location_every"
         case isLost = "is_lost"
     }
 
     public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?,
-                gateLocation: Bool? = nil, locationEvery: Double? = nil, isLost: Bool? = nil) {
+                gateLocation: Bool? = nil, gateAdministrators: Bool? = nil, locationEvery: Double? = nil, isLost: Bool? = nil) {
         self.gateEnabled = gateEnabled
         self.organizationName = organizationName
         self.unlockCodeHash = unlockCodeHash
         self.gateLocation = gateLocation
+        self.gateAdministrators = gateAdministrators
         self.locationEvery = locationEvery
         self.isLost = isLost
     }
@@ -84,6 +88,9 @@ public struct GateSettings: Equatable {
     public var gateEnabled: Bool
     /// Also wait for Location. Only the server can turn this on.
     public var gateLocation: Bool
+    /// Cover the screen for administrators of the Mac too. Only the server can
+    /// turn this on.
+    public var gateAdministrators: Bool
     public var organizationName: String
     public var unlockCodeHash: String?
 
@@ -93,14 +100,17 @@ public struct GateSettings: Equatable {
     public static func resolve(server: ServerSettings?, profile: GateSettings, waiting: Bool) -> GateSettings {
         if let server {
             return GateSettings(gateEnabled: server.gateEnabled, organizationName: server.organizationName,
-                                unlockCodeHash: server.unlockCodeHash, gateLocation: server.gateLocation ?? false)
+                                unlockCodeHash: server.unlockCodeHash, gateLocation: server.gateLocation ?? false,
+                                gateAdministrators: server.gateAdministrators ?? false)
         }
         var settings = profile
         if waiting { settings.gateEnabled = false }
         return settings
     }
 
-    public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?, gateLocation: Bool = false) {
+    public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?, gateLocation: Bool = false,
+                gateAdministrators: Bool = false) {
+        self.gateAdministrators = gateAdministrators
         self.gateEnabled = gateEnabled
         self.gateLocation = gateLocation
         self.organizationName = organizationName

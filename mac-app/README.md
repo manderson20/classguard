@@ -51,6 +51,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - It appears when the server says so. The profile lets a standard user approve Screen Recording. On a Mac without the profile, macOS asks for an administrator, and the pop-up says to get help from tech staff.
 - For up to 20 seconds after it starts, it waits to hear from the server before covering the screen.
 - **Open System Settings** lowers the pop-up behind System Settings. Switching to any other app covers the screen again.
+- It never covers the screen for a user who is an administrator of the Mac, so an admin can't lock themselves out. A server newer than 0.31.0 can turn that off with `gate_administrators`.
 - It checks the permission every 2 seconds, and comes back if the switch is turned off later.
 - It stays away while Safe Exam Browser is running.
 - If the permission check fails, it does nothing instead of locking the Mac.

@@ -13,6 +13,7 @@ private final class GateWindow: NSWindow {
 final class GateController {
     private(set) var state: GateState = .hidden
     private(set) var permissionGranted: Bool?
+    private var administrator: Bool?
     private var windows: [GateWindow] = []
     private var settingsOpened = false
     private var step: SetupStep?
@@ -53,6 +54,7 @@ final class GateController {
         guard !checking else { return }
         checking = true
         Task { @MainActor in
+            administrator = await Administrator.check()
             let answer = await Permission.check()
             checking = false
             let previous = permissionGranted
@@ -73,8 +75,8 @@ final class GateController {
     }
 
     func apply() {
-        let nextStep = SetupStep.next(settings: server.effectiveSettings, screenRecording: permissionGranted,
-                                      location: location.status)
+        let nextStep = SetupStep.next(settings: server.effectiveSettings, administrator: administrator,
+                                      screenRecording: permissionGranted, location: location.status)
         if nextStep != step {
             // The windows show one step's instructions, so start over.
             step = nextStep

@@ -22,7 +22,13 @@ public enum SetupStep: Equatable {
     /// An unknown answer counts as granted: never lock a Mac on a failed
     /// check. The same goes for a Mac with Location Services off altogether,
     /// because a student may not be able to turn that on.
-    public static func next(settings: GateSettings, screenRecording: Bool?, location: LocationStatus?) -> SetupStep? {
+    ///
+    /// - Parameter administrator: the signed-in user is an administrator of
+    ///   this Mac. They are never covered unless the server says to, so an
+    ///   admin can't be locked out of their own Mac. nil: not checked yet.
+    public static func next(settings: GateSettings, administrator: Bool?, screenRecording: Bool?,
+                            location: LocationStatus?) -> SetupStep? {
+        guard let administrator, !administrator || settings.gateAdministrators else { return nil }
         if settings.gateEnabled, screenRecording == false { return .screenRecording }
         guard settings.gateLocation else { return nil }
         switch location {
