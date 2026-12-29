@@ -24,6 +24,7 @@ final class GateController {
     private var pausedUntil: Date?
     private var timer: Timer?
     private var checking = false
+    private var triedToActivate = false
     private let server: ServerClient
     private let location: LocationReporter
 
@@ -106,7 +107,7 @@ final class GateController {
             settingsOpened = false
             if windows.isEmpty { openWindows() }
             setLevel(.screenSaver)
-            if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+            takeKeyboard()
             if NSApp.keyWindow == nil { windows.first?.makeKeyAndOrderFront(nil) }
             // Command-Tab, the Dock and Force Quit are off. Log Out, Restart
             // and Shut Down stay available on purpose.
@@ -118,6 +119,24 @@ final class GateController {
             setLevel(NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1))
         }
         if changed { onChange?() }
+    }
+
+    /// Makes ClassGuard the active app, so that typing doesn't reach the app
+    /// behind the pop-up. macOS can refuse that to an app nobody clicked, but
+    /// not when the app is opened, as from Finder.
+    private func takeKeyboard() {
+        guard !NSApp.isActive else { triedToActivate = false; return }
+        let me = NSRunningApplication.current
+        // Only when macOS knows this copy as running. Otherwise it would start another.
+        if triedToActivate, let bundle = me.bundleURL, let id = me.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id) == [me] {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            configuration.addsToRecentItems = false
+            NSWorkspace.shared.openApplication(at: bundle, configuration: configuration)
+        }
+        triedToActivate = true
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func setLevel(_ level: NSWindow.Level) {

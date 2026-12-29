@@ -18,7 +18,9 @@ own_copy=
 fail() {
   echo "FAILED: $1"
   screencapture -x "$shots/failed.png" || true
+  echo "-- in front: $("$work/windows" front)"
   echo "-- windows"; "$work/windows" all || true
+  echo "-- ClassGuard processes: $(pgrep -x ClassGuardMac | tr '\n' ' ')"
   echo "-- requests"; tail -20 "$work/log" || true
   echo "-- app"; launchctl print "gui/$(id -u)/$label" | grep -E "state|pid|last exit" || true
   # What it is busy with, if it doesn't answer.
@@ -43,6 +45,19 @@ running() { pgrep -x "$1" >/dev/null; }
 open() { perl -e 'alarm 20; exec @ARGV' /usr/bin/open "$@" || echo "open $* did not finish"; }
 covered() { [ "$("$work/windows" covering)" = yes ]; }
 in_front() { [ "$("$work/windows" front)" = "$1" ]; }
+# Other apps keep opening, and ClassGuard has to get the keyboard back each time.
+stays_in_front() {
+  local round
+  for round in 1 2 3 4 5; do
+    for name in TextEdit Safari; do
+      open -a "$name"
+      sleep 1
+      until_ok 5 "it stays in front of $name, round $round" in_front org.classguard.mac
+      covered || fail "$name got above ClassGuard"
+    done
+  done
+  [ "$(pgrep -x ClassGuardMac | wc -l)" -eq 1 ] || fail "more than one copy of ClassGuard is running"
+}
 received() { [ -s "$work/$1" ]; }
 # What the server says from now on: check-in settings, then the live answer.
 settings() { echo "$1" > "$work/settings.json"; }
@@ -146,10 +161,7 @@ live "{\"rev\":\"lock\",\"lock\":{\"message\":\"Eyes up, please\",\"seconds\":60
 until_ok 10 "the lock covers every display" covered
 until_ok 5 "ClassGuard gets the keyboard" in_front org.classguard.mac
 screencapture -x "$shots/locked.png"
-open -a TextEdit
-sleep 1
-until_ok 5 "it stays in front when another app is opened" in_front org.classguard.mac
-covered || fail "another app got above the lock"
+stays_in_front
 pkill -9 -x ClassGuardMac
 until_ok 30 "it comes back after a force quit" covered
 live "{\"rev\":\"open\",$quiet}"
@@ -207,10 +219,7 @@ if [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["screen_
 else
   until_ok 30 "it covers every display" covered
   screencapture -x "$shots/setup.png"
-  open -a Safari
-  sleep 2
-  until_ok 5 "it stays in front of a browser" in_front org.classguard.mac
-  covered || fail "a browser got above the setup screen"
+  stays_in_front
   settings "$setup_off"
   launchctl kickstart -k "gui/$(id -u)/$label"
   until_ok 30 "turning it off uncovers the screen" not covered
