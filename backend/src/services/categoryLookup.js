@@ -31,4 +31,14 @@ async function getCategoryForDomain(domain) {
   return null;
 }
 
-module.exports = { getCategoryForDomain };
+// The blocklists the DNS filter uses (dns-engine/src/blocklistLoader.js).
+async function isBlocklisted(domain) {
+  const pipeline = redis.pipeline();
+  for (const d of getDomainsToCheck(domain)) pipeline.sismember('classguard:blocklist', d);
+  const results = await pipeline.exec();
+  const failed = results.find(([err]) => err);
+  if (failed) throw failed[0];
+  return results.some(([, listed]) => listed);
+}
+
+module.exports = { getCategoryForDomain, isBlocklisted };

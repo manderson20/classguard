@@ -5,6 +5,8 @@ const { query }         = require('../db');
 const { authenticate }  = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
 const { requirePermission } = require('../middleware/permissions');
+const { isPassive } = require('../services/dryRun');
+const { testClasses } = require('../services/passiveMode');
 
 const DRY_RUN_KEY     = 'classguard:dry-run';
 const VALID_DURATIONS = [30, 60, 120, 240]; // minutes
@@ -25,6 +27,8 @@ router.get('/', authenticate, requirePermission('dry_run'), async (req, res) => 
     }
     return res.json({
       active:          true,
+      passive:         !!state.passive,
+      test_classes:    state.passive ? (await testClasses()).length : 0,
       expiresAt:       state.expiresAt,
       durationMinutes: state.durationMinutes,
       enabledBy:       state.enabledBy,
@@ -49,6 +53,9 @@ router.post('/', authenticate, requireSuperadmin, async (req, res) => {
   if (!VALID_DURATIONS.includes(dur)) {
     return res.status(400).json({ error: `Duration must be one of: ${VALID_DURATIONS.join(', ')} minutes` });
   }
+
+  // Dry run would replace it, and then blocking would start when dry run ends.
+  if (await isPassive()) return res.status(409).json({ error: 'Passive Mode is on, so nothing is blocked already' });
 
   const expiresAt = Date.now() + dur * 60 * 1000;
   const state = {
@@ -85,6 +92,7 @@ router.post('/', authenticate, requireSuperadmin, async (req, res) => {
 // DELETE /api/v1/dry-run  — disable early (superadmin only)
 // ---------------------------------------------------------------------------
 router.delete('/', authenticate, requireSuperadmin, async (req, res) => {
+  if (await isPassive()) return res.status(409).json({ error: 'Turn off Passive Mode on its own page' });
   try {
     await redis.del(DRY_RUN_KEY);
     await query(`DELETE FROM settings WHERE key = 'dry_run_state'`);

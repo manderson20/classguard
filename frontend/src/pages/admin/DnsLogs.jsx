@@ -115,6 +115,7 @@ const ACTION_COLORS = {
   allowed: 'badge-green',
   blocked: 'badge-red',
   unknown: 'badge-slate',
+  dry_run_blocked: 'badge-yellow',
 };
 
 function toLocalInput(date) {
@@ -234,6 +235,7 @@ export default function DnsLogs() {
               <option value="">All</option>
               <option value="allowed">Allowed</option>
               <option value="blocked">Blocked</option>
+              <option value="dry_run_blocked">Would have been blocked</option>
               <option value="unknown">Unknown</option>
             </select>
           </div>
@@ -361,7 +363,7 @@ export default function DnsLogs() {
                   <td className="px-4 py-2.5 text-xs text-slate-400">{row.query_type || 'A'}</td>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center gap-2">
-                      <span className={ACTION_COLORS[row.action] || 'badge-slate'}>{row.action}</span>
+                      <span className={ACTION_COLORS[row.action] || 'badge-slate'}>{row.action === 'dry_run_blocked' ? 'would block' : row.action}</span>
                       {row.action === 'blocked' && (
                         <>
                           <button
