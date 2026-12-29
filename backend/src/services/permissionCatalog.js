@@ -59,6 +59,7 @@ const PERMISSION_CATALOG = [
   { key: 'blocklists',        label: 'Blocklists',           section: 'Policies & Safety', actions: ALL },
   { key: 'categories',        label: 'Categories',           section: 'Policies & Safety', actions: ALL },
   { key: 'category_import',   label: 'Import website lists', section: 'Policies & Safety', actions: ALL, hint: 'Edit looks sites up and saves their categories on this server. Delete undoes an import.' },
+  { key: 'site_reviews',      label: 'Site Review',          section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Sites ClassGuard blocked or flagged by itself. Edit blocks or allows them and changes how strict it is. Seeing the student and picture also needs Screenshots.' },
   { key: 'screenshots',       label: 'Screenshots',          section: 'Policies & Safety', actions: VIEW_EDIT, sensitive: true, hint: 'Every student.' },
   { key: 'live_view',         label: 'Live view of any student', section: 'Policies & Safety', actions: VIEW, sensitive: true, hint: 'Every use is recorded in the Device View Audit.' },
   { key: 'browser_history',   label: 'Browser History',      section: 'Policies & Safety', actions: VIEW, sensitive: true, hint: 'Every student.' },

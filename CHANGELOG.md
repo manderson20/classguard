@@ -12,6 +12,34 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.36.0] - 2026-12-29
+
+### Added
+
+- **Bad websites nobody has categorized are now blocked automatically.** When a student opens an unknown site, ClassGuard looks at its address, its home page, the wording on the page and the sites it links to. Strong evidence for a category the student's policy blocks closes the page right away and blocks the site for everyone whose filtering blocks that category.
+- **Site Review**, under **Policies & Safety**. When the evidence isn't strong enough, ClassGuard takes a screenshot of the student's browser and lists the site there with the reasons, for you to block or allow. The menu shows how many are waiting. Every automatic block can be undone there too.
+- A setting for how strict the check is (Careful, Balanced or Strict), or to turn it off.
+- **New permission, "Site Review".** View shows the list, and Edit makes decisions and changes the settings. The student's name and screenshot also need "Screenshots".
+
+### Changed
+
+- An unknown site no longer gets a screenshot on every visit, only one when it needs review.
+
+### Fixed
+
+- Opening three unknown sites in a day no longer raises an urgent safety alert.
+
+### Upgrade notes
+
+- The check is on, set to Balanced, after this update. Change it under **Site Review**.
+- It needs Chrome extension 0.0.28, which rolls out through the normal extension auto-update.
+- The home page check uses your server's own internet connection. No outside lookup service or AI is used, and the page's text never leaves the student's device.
+- Super admins and the built-in Admin role get the new permission. Extra roles need it ticked under **Roles & Permissions**.
+- Decisions made in Site Review aren't in configuration backups, except that sites you block there keep their category.
+- Migration 140 adds the review list; 141 adds a help article.
+
+---
+
 ## [0.35.0] - 2026-12-29
 
 ### Added
