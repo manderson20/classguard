@@ -81,7 +81,7 @@ export function detectColumns(table, headerRow = findHeaderRow(table)) {
 const words = s => s.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2);
 const SYNONYMS = {
   pornography: 'adult', porn: 'adult', sexual: 'adult', games: 'gaming', game: 'gaming', proxies: 'proxy_vpn', anonymizers: 'proxy_vpn',
-  movies: 'streaming', music: 'streaming', video: 'streaming', entertainment: 'streaming', chat: 'messaging', email: 'messaging',
+  movies: 'streaming', music: 'music_sound', video: 'streaming', memes: 'images_memes', cheating: 'homework_answers', homework: 'homework_answers', chat: 'messaging', email: 'messaging',
   advertising: 'ads_tracking', advertisements: 'ads_tracking', ads: 'ads_tracking', alcohol: 'drugs_alcohol', tobacco: 'drugs_alcohol',
   ecommerce: 'shopping', artificial: 'ai_tools', chatbots: 'ai_tools', hacking: 'malware', sport: 'sports',
 };

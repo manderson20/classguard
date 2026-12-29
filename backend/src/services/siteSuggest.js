@@ -91,6 +91,8 @@ function suggestFromPage({ title = '', description = '' }) {
     }
     return { slug, score, words };
   }).sort((a, b) => b.score - a.score);
+  // A page of unblocked games also has every word an ordinary game site has.
+  if (scored.some(s => s.slug === 'unblocked_games' && s.score)) scored.splice(scored.findIndex(s => s.slug === 'gaming'), 1);
   const [best, next] = scored;
   if (best.score < 2 || best.score === next.score) return null;
   return {

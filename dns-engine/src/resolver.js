@@ -168,6 +168,18 @@ async function resolveQuery(name, typeNum, sourceIp) {
     }
   }
 
+  // --- 6.7. The policy's own blocked sites --------------------------------
+  // Same precedence as the policy simulator: after the allow lists, before
+  // the shared blocklists.
+  if (isInAllowList(domain, policy?.resolvedDenyDomains || [])) {
+    if (isDryRun) {
+      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'deny_list', dryRun: true });
+      return dryRunForward(domain, typeNum);
+    }
+    logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'deny_list' });
+    return { action: 'blocked', answers: [], blockReason: 'deny_list' };
+  }
+
   // --- 6.8. Default-deny check -------------------------------------------
   // Policies with defaultAction='block' (allowlist-only mode) block every
   // domain that didn't pass the allowlist checks above. Blocklists and

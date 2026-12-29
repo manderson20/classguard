@@ -5,6 +5,8 @@ const express = require('express');
 const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { analyze, categoryOptions, save, history, undo } = require('../services/siteListImport');
+const { can }               = require('../services/permissions');
+const { policiesFor }       = require('../services/siteListBlocking');
 const { normalizeSite }     = require('../services/siteSuggest');
 const { lookupSite }        = require('../services/siteLookup');
 
@@ -36,16 +38,26 @@ router.post('/lookup', ...auth, async (req, res) => {
   res.json(await Promise.all(clean.map(h => lookupSite(h))));
 });
 
+// The policies a person can apply blocking choices to, with their current
+// rules for these sites.
+router.post('/policies', ...auth, requirePermission('policies.edit'), async (req, res) => {
+  const hosts = (Array.isArray(req.body?.hosts) ? req.body.hosts : []).slice(0, 20_000).map(h => normalizeSite(h).host).filter(Boolean);
+  res.json(await policiesFor(hosts));
+});
+
 router.post('/', ...auth, handle(async (req, res) => {
-  const { name, sites } = req.body || {};
-  res.status(201).json(await save({ name, sites, userId: req.user.userId }));
+  const { name, sites, blocking } = req.body || {};
+  if (blocking?.length && !can(req.user, 'policies.edit')) {
+    return res.status(403).json({ error: 'Your role can categorize sites but not change policies' });
+  }
+  res.status(201).json(await save({ name, sites, blocking, userId: req.user.userId }));
 }));
 
-router.delete('/:id', ...auth, async (req, res) => {
+router.delete('/:id', ...auth, handle(async (req, res) => {
   if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(404).json({ error: 'Not found' });
-  const result = await undo(req.params.id);
+  const result = await undo(req.params.id, { canEditPolicies: can(req.user, 'policies.edit') });
   if (!result) return res.status(404).json({ error: 'That import was already undone' });
   res.json(result);
-});
+}));
 
 module.exports = router;
