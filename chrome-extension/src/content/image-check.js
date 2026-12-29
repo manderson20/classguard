@@ -3,7 +3,7 @@
 //
 // Pictures show while they are being checked. Once one on the page is blurred,
 // the rest of the page's pictures stay blurred until each one is cleared.
-import { hostOf, isSkipped } from '../lib/imageRules.js';
+import { hostOf, isSkipped, isVector } from '../lib/imageRules.js';
 
 const COVER    = 'data-classguard-cover';
 const MIN_SIDE = 80;  // smaller pictures are icons and buttons
@@ -24,7 +24,6 @@ function sourceOf(el) {
   return found ? found[1] : '';
 }
 
-const isVector = src => /^data:image\/svg|\.svg([?#]|$)/i.test(src);
 const isLarge  = (w, h) => w >= MIN_SIDE && h >= MIN_SIDE;
 
 function cover(el) {
