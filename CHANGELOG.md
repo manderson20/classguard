@@ -12,6 +12,17 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.41.1] - 2026-12-29
+
+### Changed
+
+- **The site loads the new version by itself after an update**, once every server is done, on any open page that shows the update progress bar. It reloads once per update.
+- A page someone has clicked or typed on isn't reloaded, so unsaved work isn't lost. The new version loads when they open another page, or right away with **Reload now**.
+
+### Upgrade notes
+
+- The update to this version still needs a manual reload. Automatic reloads start with the update after it.
+
 ## [0.41.0] - 2026-12-29
 
 ### Added
