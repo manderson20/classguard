@@ -9,8 +9,6 @@ const net = require('net');
 const { pool } = require('../db');
 const unifi = require('./network/unifi');
 
-const CG_PROFILE_NAME = 'ClassGuard';
-
 // The secret is written unquoted into FreeRADIUS's clients.conf, so only
 // characters that mean nothing there. UniFi allows 48 at most.
 const SECRET_RE = /^[A-Za-z0-9._-]{16,48}$/;
@@ -44,10 +42,11 @@ const VENDOR_SQL = (n) => `CASE WHEN host(ip_address) = ANY($${n}::text[]) THEN 
 
 const serversOf = (profile) => [...(profile.auth_servers || []), ...(profile.acct_servers || [])];
 
-const isOurs = (profile, server, addresses) =>
-  profile.name === CG_PROFILE_NAME || addresses.has(server.ip);
+// By address only, never by profile name: someone may have added another
+// RADIUS server to the profile called "ClassGuard".
+const isOurs = (server, addresses) => addresses.has(server.ip);
 
-const usesClassGuard = (profile, addresses) => serversOf(profile).some(s => isOurs(profile, s, addresses));
+const usesClassGuard = (profile, addresses) => serversOf(profile).some(s => isOurs(s, addresses));
 
 /** What a change would touch, for the admin to check first. Never includes a secret. */
 async function getPlan() {
@@ -79,7 +78,7 @@ function withSecret(profile, addresses, secret) {
   const patch = {};
   for (const key of ['auth_servers', 'acct_servers']) {
     if (!profile[key]?.length) continue;
-    patch[key] = profile[key].map(s => (isOurs(profile, s, addresses) ? { ...s, x_secret: secret } : s));
+    patch[key] = profile[key].map(s => (isOurs(s, addresses) ? { ...s, x_secret: secret } : s));
   }
   return patch;
 }

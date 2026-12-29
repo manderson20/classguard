@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useUpdateRun, connectionNote, duration } from '../lib/updateRun';
 
+// percent null: running, but how far isn't known.
 function Bar({ percent, color, track, label }) {
   return (
     <div
@@ -9,7 +10,7 @@ function Bar({ percent, color, track, label }) {
       className={`h-1.5 rounded-full overflow-hidden ${track}`}
     >
       <div
-        className={`h-full rounded-full transition-all duration-700 ${color} ${percent === null ? 'animate-pulse' : ''}`}
+        className={`h-full rounded-full transition-all duration-700 ${percent === null ? 'bg-slate-400/50 animate-pulse' : color}`}
         style={{ width: `${percent ?? 100}%` }}
       />
     </div>
