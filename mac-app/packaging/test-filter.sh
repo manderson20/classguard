@@ -4,7 +4,8 @@
 #   bash packaging/test-filter.sh
 # macOS asks for an administrator in its own window, so it also works from an
 # account that isn't one. Results are also saved in filter-test.txt.
-# macOS asks you to allow the filter once, unless an MDM already did.
+# macOS asks you to allow the filter once. If an MDM manages this Mac, it can
+# refuse instead: then push the test profile first (see the README).
 set -uo pipefail
 if [ "$(id -u)" -ne 0 ]; then
   # Another account can't open this one's folders, so it gets a copy.
@@ -26,7 +27,11 @@ fi
 cd "$(dirname "$0")/.."
 bundle=/Applications/ClassGuard.app
 prefs=/Library/Preferences/org.classguard.mac
-if [ -e "$bundle" ] || [ -e "$prefs.plist" ] || [ -e "/Library/Managed Preferences/org.classguard.mac.plist" ]; then
+managed="/Library/Managed Preferences/org.classguard.mac"
+# The test profile points at the stand-in server.
+with_profile=
+[ "$(defaults read "$managed" ServerURL 2>/dev/null)" != http://localhost:8444 ] || with_profile=yes
+if [ -e "$bundle" ] || [ -e "$prefs.plist" ] || { [ -z "$with_profile" ] && [ -e "$managed.plist" ]; }; then
   echo "ClassGuard is already on this Mac. This test would replace its settings, so nothing was changed."
   exit 1
 fi
@@ -65,7 +70,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         what = self.path.rsplit('/', 1)[-1]
         if what == 'check-in':
-            if body.get('site_filter_error'): print('  the app says:', body['site_filter_error'], flush=True)
+            error = body.get('site_filter_error')
+            if error: print('  the app says:', error, flush=True)
+            if error and ('error 10.' in error or 'MDM' in error and 'refuses' in error): open(work + '/refused', 'w').close()
             return self.answer({'gate_enabled': False, 'organization_name': 'Test', 'unlock_code_hash': None})
         if what == 'live':
             time.sleep(0 if not body.get('rev') else 25)
@@ -121,18 +128,26 @@ finish() {
 start_server
 trap finish EXIT
 trap 'exit 1' INT TERM HUP
-defaults write "$prefs" ServerURL http://localhost:8444
-defaults write "$prefs" EnrollmentKey test-key
-defaults write "$prefs" SiteFilter -bool true
-chmod 644 "$prefs.plist"
+if [ -z "$with_profile" ]; then
+  defaults write "$prefs" ServerURL http://localhost:8444
+  defaults write "$prefs" EnrollmentKey test-key
+  defaults write "$prefs" SiteFilter -bool true
+  chmod 644 "$prefs.plist"
+fi
 installer -pkg dist/ClassGuard.pkg -target / || exit 1
 
 echo
-echo ">> macOS asks to allow the filter. Click Open System Settings and turn on ClassGuard,"
-echo ">> or go to General > Login Items & Extensions > Network Extensions. Then click Allow"
-echo ">> when it asks if ClassGuard may filter network content. An account that is no administrator needs"
-echo ">> an administrator's name and password for this."
-within 420 test -s "$work/log" || { echo "FAILED: the filter did not start within 7 minutes."; systemextensionsctl list; exit 1; }
+if [ -n "$with_profile" ]; then
+  echo "The profile from the MDM allows the filter, so nobody has to."
+else
+  echo ">> macOS asks to allow the filter. Click Open System Settings and turn on ClassGuard,"
+  echo ">> or go to General > Login Items & Extensions > Network Extensions. Then click Allow"
+  echo ">> when it asks if ClassGuard may filter network content. An account that is no administrator needs"
+  echo ">> an administrator's name and password for this."
+fi
+settled() { [ -s "$work/log" ] || [ -e "$work/refused" ]; }
+within 420 settled || { echo "FAILED: the filter did not start within 7 minutes."; systemextensionsctl list; exit 1; }
+[ ! -e "$work/refused" ] || { echo "FAILED: this Mac's MDM doesn't allow the filter. Push the test profile first."; exit 1; }
 sleep 2
 
 echo "With the filter on"

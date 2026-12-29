@@ -72,7 +72,8 @@ final class SiteFilterInstaller: NSObject {
     private func failed(_ error: Error) {
         if isRemoving { print(error.localizedDescription); exit(1) }
         nextTry = Date().addingTimeInterval(600)
-        problem = error.localizedDescription
+        problem = (error as? OSSystemExtensionError)?.code == .forbiddenBySystemPolicy
+            ? "This Mac's MDM refuses it. Download the Mac profile again and push it." : error.localizedDescription
         log.error("\(error.localizedDescription, privacy: .public)")
     }
 }
