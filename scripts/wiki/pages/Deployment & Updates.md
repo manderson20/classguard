@@ -42,11 +42,13 @@ Nodes update one at a time in practice; the floating VIP stays on whichever node
 
 ## Rollback
 
-Because each node builds from a pinned version, rolling back is scheduling the previous version. Keep the prior release's images until the new one is confirmed healthy.
+Every update first saves a **restore point** on the primary: the installed version and a full copy of the database. If it can't be made, the update stops before changing anything. To roll back, a super admin picks it under [[Backup & Restore|Backup and Restore]]; when the site doesn't load, run `infrastructure/restore-points/restore-points.sh` on the primary.
+
+The older version is built and its database loaded next to the current one before anything is switched, and a failed or interrupted restore puts back what was there. A standby gets the database through replication and switches to the same version by itself. Data recorded after the restore point is left out, but it stays in the restore point made just before going back.
 
 ## Backups
 
-Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node. Restore targets a fresh node; restoring over a populated database is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).
+Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node. Restoring such a file targets a fresh node; over a populated database it is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).
 
 ---
 _[[Home]] · ClassGuard Help Center_

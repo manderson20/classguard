@@ -12,6 +12,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.44.0] - 2026-12-29
+
+### Added
+
+- **Go back after an update.** ClassGuard now saves a restore point before every update: the installed version and a full copy of the database, activity history included. Under **Backup & Restore**, a super admin can go back to one if an update causes trouble. The last three automatic ones are kept.
+- **Make one now** saves a restore point at any time, with an optional note. These stay until you delete them.
+- Going back saves the current state first, so it can be undone. If a step fails, or the server restarts halfway, ClassGuard puts back what was there before.
+- A standby server switches to the same version by itself, also if it was off at the time.
+- When the site doesn't load after an update, the same can be done on the server: `sudo bash infrastructure/restore-points/restore-points.sh`. See section 8 of `DEPLOYMENT.md`.
+- Permission "Restore points": view, make and delete. Admins get it with the update. Going back stays with super admins, because it also brings back the accounts, roles and passwords of that time.
+- **System Updates** now says why an update failed.
+
+### Changed
+
+- An update stops before it changes anything if the restore point can't be made, for example when the disk is full.
+- Only one update, backup or restore can run on a server at a time.
+
+### Upgrade notes
+
+- The first restore point is made during the update to this version. Keep free disk space of about half the size of the database plus 2 GB.
+- Restore points stay in `/var/backups/classguard/restore-points` on the primary server and hold student data unencrypted, readable by root only. They don't replace the encrypted backups, which are the ones to keep somewhere else.
+- Migrations 165 and 166 add the table for the page's requests and the help text.
+
+---
+
 ## [0.41.0] - 2026-12-29
 
 ### Added

@@ -17,10 +17,12 @@ cleanup() {
   for s in one two; do
     [[ ! -d "$W/$s/repo" ]] || ( cd "$W/$s/repo" && git reset -q --hard && docker compose down -v --rmi local >/dev/null 2>&1 ) || true
   done
+  docker volume rm -f rp-one_data rp-two_data >/dev/null 2>&1 || true
+  docker network rm rp-net >/dev/null 2>&1 || true
   rm -rf "${W:?}"
 }
 ok()    { echo "ok - $*"; }
-die()   { echo "NOT OK - $*" >&2; tail -40 "$W/log" >&2 || true; exit 1; }
+die()   { echo "NOT OK - $*" >&2; tail -40 "$W/log" >&2 || true; [[ ! -d /run/systemd/system ]] || journalctl -u classguard-restore --no-pager -n 40 >&2 || true; exit 1; }
 equal() { [[ "$2" == "$3" ]] && ok "$1" || die "$1: expected '$3', got '$2'"; }
 
 # on <server> <command>: with that server's folders and containers
@@ -48,7 +50,7 @@ up() { ( cd "$W/$1/repo"; docker compose build -q; docker compose up -d "${@:2}"
 mkdir -p "$W"/one/repo/{backend,infrastructure/{postgres,kea}}
 cd "$W/one/repo"
 git init -q; git config user.email test@example.org; git config user.name Test
-cp -r "$HERE" infrastructure/
+cp -R "$HERE" infrastructure/
 echo 'ARG KEA_VERSION=1' > infrastructure/kea/Dockerfile
 sed '/^hostssl replication/d' "$ROOT/infrastructure/postgres/pg_hba.conf" > infrastructure/postgres/pg_hba.conf
 echo '.env' > .gitignore
@@ -158,13 +160,17 @@ equal "a version that doesn't start is taken back" "$(tick one) $(version one) $
 equal "and reported" "$(task) $(db one "SELECT error FROM restore_point_tasks WHERE status = 'failed' ORDER BY created_at DESC LIMIT 1")" \
   "restore failed The earlier version started but didn't answer. ClassGuard was put back as it was."
 
-for at in load swap; do
+has_db() { [[ "$(docker exec rp-one-postgres psql -qtAU classguard postgres -c "SELECT count(*) FROM pg_database WHERE datname = '$1'")" == 1 ]]; }
+for db in restoring before_restore; do   # killed while loading, and halfway the switch
   on one bash "$W/one/repo/infrastructure/restore-points/restore-points.sh" restore "$V1" >"$W/kill" 2>&1 &
-  until grep -q "step: $at" "$W/kill"; do kill -0 $! || die "the restore ended early: $(tail -1 "$W/kill")"; sleep 0.1; done
-  [[ $at == load ]] || until [[ "$(docker exec rp-one-postgres psql -qtAU classguard postgres -c "SELECT count(*) FROM pg_database WHERE datname = 'classguard_before_restore'")" == 1 ]]; do :; done
+  until has_db "classguard_$db"; do kill -0 $! || die "the restore ended early: $(tail -1 "$W/kill")"; done
   pkill -9 -f "$W/one/" || true; wait $! 2>/dev/null || true
-  on one bash "$W/one/state/restore/run.sh" run >>"$W/log" 2>&1 || die "recovery after a crash"
-  equal "a crash during '$at' is taken back" "$(version one) $(db one "SELECT value FROM settings WHERE key = 'probe'") $(git log -1 --format=%s)" "2.0.0 today 2.0.0"
+  if [[ -d /run/systemd/system ]]; then
+    for _ in $(seq 90); do [[ -f "$W/one/state/restore/state" ]] || break; sleep 1; done
+  else
+    on one bash "$W/one/state/restore/run.sh" run >>"$W/log" 2>&1 || die "recovery after a crash"
+  fi
+  equal "a crash with classguard_$db is taken back" "$(version one) $(db one "SELECT value FROM settings WHERE key = 'probe'") $(git log -1 --format=%s)" "2.0.0 today 2.0.0"
 done
 
 echo '// changed' >> backend/server.js

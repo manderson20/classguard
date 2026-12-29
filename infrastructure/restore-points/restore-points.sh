@@ -260,8 +260,8 @@ cmd_restore() {
   # The checkout replaces this very file, so run from a copy outside it.
   cp "$SELF" "$STATE_DIR/restore/run.sh"
   echo new > "$STAGE_FILE"
-  printf 'POINT=%q\nTASK=%q\nTARGET=%q\nORIGINAL=%q\nSAFETY=%q\nREPO_DIR=%q\nPOINT_DIR=%q\n' \
-    "$id" "$TASK" "$commit" "$(git rev-parse HEAD)" "$CREATED_ID" "$REPO_DIR" "$POINT_DIR" > "$STATE_FILE"
+  printf 'POINT=%q\nTASK=%q\nTARGET=%q\nORIGINAL=%q\nSAFETY=%q\nREPO_DIR=%q\nPOINT_DIR=%q\nPG=%q\nAPI=%q\nAPI_TRIES=%q\n' \
+    "$id" "$TASK" "$commit" "$(git rev-parse HEAD)" "$CREATED_ID" "$REPO_DIR" "$POINT_DIR" "$PG" "$API" "$API_TRIES" > "$STATE_FILE"
   exec 9>&-   # `run` takes the lock itself
 
   # As a systemd unit it is picked up again after a crash or a reboot.
