@@ -1,5 +1,5 @@
 // Network diagnostics -- ping, traceroute, and "what public IP is our own
-// outbound traffic using." Same permission tier as Network Infra: this is
+// outbound traffic using." Same permission tier as Network Infrastructure: this is
 // the same conceptual "network operations" surface, not a separate concern.
 const { Router } = require('express');
 const axios = require('axios');

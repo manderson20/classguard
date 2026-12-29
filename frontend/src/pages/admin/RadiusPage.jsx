@@ -144,7 +144,7 @@ function OverviewTab() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-              <tr>{['Date & time','User / MAC','SSID','Auth type','Result','Reason'].map(h=>
+              <tr>{['Date & time','User / MAC','SSID','Authentication type','Result','Reason'].map(h=>
                 <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -158,7 +158,7 @@ function OverviewTab() {
                   <td className="px-3 py-2 text-xs text-slate-400 truncate max-w-xs">{r.reject_reason || '—'}</td>
                 </tr>
               ))}
-              {!logData.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-sm text-slate-400">No auth activity yet</td></tr>}
+              {!logData.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-sm text-slate-400">No authentication activity yet</td></tr>}
             </tbody>
           </table>
         </div>
@@ -249,7 +249,7 @@ function BulkSecretModal({ onClose }) {
               </ul>
             </div>
           )}
-          <p>Check <strong>Auth Log</strong> for new accepted sign-ins in a few minutes.</p>
+          <p>Check <strong>Sign-in Log</strong> for new accepted sign-ins in a few minutes.</p>
           <div className="flex justify-end"><button onClick={onClose} className="btn-primary text-sm">Done</button></div>
         </div>
       </Modal>
@@ -380,7 +380,7 @@ function NasTab() {
       </Field>
 
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-800 mt-1">
-        <strong>Switch/AP config tip:</strong> Set primary RADIUS = VIP address · Set secondary RADIUS = Secondary node real IP · Timeout = 5s · 3 retries. This gives sub-5s failover without relying solely on Keepalived.
+        <strong>Switch/access point configuration tip:</strong> Set primary RADIUS = VIP address · Set secondary RADIUS = Secondary node real IP · Timeout = 5s · 3 retries. This gives sub-5s failover without relying solely on Keepalived.
       </div>
 
       <div className="flex justify-end gap-2 mt-2">
@@ -699,7 +699,7 @@ function DevicesTab() {
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
             <tr>
               <th className="px-3 py-2"><input type="checkbox" onChange={e=>e.target.checked?selAll():selNone()} checked={selected.size===data.devices.length&&data.devices.length>0}/></th>
-              {['MAC Address','Device','Type','Data Sources','Status','Last seen','Auth',''].map(h=>
+              {['MAC Address','Device','Type','Data Sources','Status','Last seen','Authentication',''].map(h=>
                 <th key={h} className="px-3 py-2 text-left">{h}</th>)}
             </tr>
           </thead>
@@ -977,7 +977,7 @@ function PoliciesTab() {
 }
 
 // ---------------------------------------------------------------------------
-// Auth Log Tab
+// Sign-in Log Tab
 // ---------------------------------------------------------------------------
 function LogTab() {
   const [resultFilter, setResultFilter] = useState('');
@@ -1006,7 +1006,7 @@ function LogTab() {
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Time','User / MAC','NAS IP','SSID','Auth type','VLAN','Result','Reason'].map(h=>
+            <tr>{['Time','User / MAC','NAS IP','SSID','Authentication type','VLAN','Result','Reason'].map(h=>
               <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -1172,7 +1172,7 @@ function UserDevicesTab() {
 }
 
 // ---------------------------------------------------------------------------
-// HA & Config Tab
+// High Availability Tab
 // ---------------------------------------------------------------------------
 function HaConfigTab() {
   const qc = useQueryClient();
@@ -1199,7 +1199,7 @@ function HaConfigTab() {
         <h3 className="font-semibold text-slate-900 mb-1">VRRP / Keepalived — Virtual IP Configuration</h3>
         <p className="text-xs text-slate-500 mb-4">
           This VIP is shared with the ClassGuard web UI — it can also be configured from{' '}
-          <a href="/admin/ha" className="text-primary-600 underline">HA Cluster</a>, including failover health checks.
+          <a href="/admin/ha" className="text-primary-600 underline">High Availability</a>, including failover health checks.
         </p>
         <div className="grid md:grid-cols-3 gap-4">
           <Field label="Virtual IP Address (VIP)" hint="shared between nodes">
@@ -1217,7 +1217,7 @@ function HaConfigTab() {
           <Field label="Virtual Router ID" hint="51–254, unique per VIP">
             <input type="number" className={INPUT} value={cfg.vrrp_virtual_router_id||51} onChange={e=>set('vrrp_virtual_router_id',parseInt(e.target.value))} min={1} max={255}/>
           </Field>
-          <Field label="VRRP auth password" hint={ha.vrrp_auth_password_set ? 'set — leave blank to keep' : undefined}>
+          <Field label="VRRP authentication password" hint={ha.vrrp_auth_password_set ? 'set — leave blank to keep' : undefined}>
             <input type="password" className={INPUT} value={cfg.vrrp_auth_password||''} onChange={e=>set('vrrp_auth_password',e.target.value)} placeholder={ha.vrrp_auth_password_set ? '••••••••' : ''}/>
           </Field>
         </div>
@@ -1226,7 +1226,7 @@ function HaConfigTab() {
         </div>
         <div className="flex justify-end mt-4">
           <button onClick={()=>saveHa.mutate()} disabled={saveHa.isPending} className="btn-primary text-sm">
-            {saveHa.isPending?'Saving…':'Save VIP Config'}
+            {saveHa.isPending?'Saving…':'Save VIP Configuration'}
           </button>
         </div>
       </div>
@@ -1246,7 +1246,7 @@ function HaConfigTab() {
           <div className="bg-slate-50 rounded-lg p-4 text-xs space-y-2 font-mono">
             <div className="font-sans font-semibold text-slate-700 text-sm mb-2">Managed Android (Google Admin → Devices → Networks → WiFi)</div>
             <div><span className="text-slate-500">EAP method:</span> TTLS</div>
-            <div><span className="text-slate-500">Phase 2 auth:</span> PAP</div>
+            <div><span className="text-slate-500">Phase 2 authentication:</span> PAP</div>
             <div><span className="text-slate-500">CA certificate:</span> (upload your FreeRADIUS server.crt)</div>
             <div><span className="text-slate-500">Domain:</span> your school domain</div>
             <div><span className="text-slate-500">Identity:</span> {'${USER_EMAIL}'}</div>
@@ -1258,7 +1258,7 @@ function HaConfigTab() {
               <li>Settings → WiFi → (hold SSID) → Modify network</li>
               <li>Show advanced options → EAP method: TTLS</li>
               <li>Phase 2 authentication: PAP</li>
-              <li>CA certificate: Use system certificates (or install your cert)</li>
+              <li>CA certificate: Use system certificates (or install your certificate)</li>
               <li>Domain / Online certificate status: your server hostname</li>
               <li>Identity: full email (user@school.edu)</li>
               <li>Password: Google Workspace password</li>
@@ -1368,12 +1368,12 @@ function UnifiTab() {
             <h3 className="font-semibold text-slate-900 text-sm">ClassGuard RADIUS profile</h3>
             <p className="text-xs text-slate-500 mt-1">
               One profile serves both networks — BYOD WLANs use it for 802.1X, corporate WLANs for MAC auth.
-              Auth/accounting point at the RADIUS virtual IP <span className="font-mono">{data.radius_server.ip || 'not set'}</span> with
-              the shared NAS secret{data.radius_server.secret_set ? '' : ' (NOT SET — fix in HA & Config first)'}.
+              Authentication and accounting point at the RADIUS virtual IP <span className="font-mono">{data.radius_server.ip || 'not set'}</span> with
+              the shared NAS secret{data.radius_server.secret_set ? '' : ' (NOT SET — fix in High Availability first)'}.
             </p>
             {cg ? (
               <div className="mt-2 text-xs text-slate-600 flex flex-wrap gap-3">
-                <span>Auth: <span className="font-mono">{cg.auth_servers.map(s=>`${s.ip}:${s.port}`).join(', ') || '—'}</span></span>
+                <span>Authentication: <span className="font-mono">{cg.auth_servers.map(s=>`${s.ip}:${s.port}`).join(', ') || '—'}</span></span>
                 <span>Accounting: {cg.accounting_enabled ? 'on' : 'off'}</span>
                 <span>RADIUS-assigned VLAN: {cg.vlan_enabled ? cg.vlan_wlan_mode : 'disabled'}</span>
               </div>
@@ -1422,7 +1422,7 @@ function UnifiTab() {
             <tr>
               <th className="px-4 py-2">WLAN</th>
               <th className="px-4 py-2">Security</th>
-              <th className="px-4 py-2">MAC auth</th>
+              <th className="px-4 py-2">MAC authentication</th>
               <th className="px-4 py-2">RADIUS profile</th>
               <th className="px-4 py-2 text-right">Actions</th>
             </tr>
@@ -1451,10 +1451,10 @@ function UnifiTab() {
                 <td className="px-4 py-2 text-right whitespace-nowrap">
                   {w.security === 'wpapsk' && !w.macauth_enabled && (
                     <button disabled={!cg || wlanMut.isPending}
-                      onClick={()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpapsk' && !x.macauth_enabled), 'enable_macauth', 'Enable MAC auth'); } else if (confirm(`Enable MAC auth on "${w.name}"? Unapproved devices will be kicked off this WLAN.`)) wlanMut.mutate({ id: w._id, action: 'enable_macauth' }); }}
+                      onClick={()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpapsk' && !x.macauth_enabled), 'enable_macauth', 'Enable MAC authentication'); } else if (confirm(`Enable MAC auth on "${w.name}"? Unapproved devices will be kicked off this WLAN.`)) wlanMut.mutate({ id: w._id, action: 'enable_macauth' }); }}
                       className="text-xs font-medium text-primary-700 hover:underline disabled:opacity-40 disabled:no-underline mr-3"
                       title={!cg ? 'Create the ClassGuard profile first' : undefined}>
-                      {i === 0 && g.wlans.length > 1 ? 'Add MAC auth (all)' : 'Add MAC auth'}
+                      {i === 0 && g.wlans.length > 1 ? 'Add MAC authentication (all)' : 'Add MAC authentication'}
                     </button>
                   )}
                   {w.macauth_enabled && (
@@ -1678,7 +1678,7 @@ function CertificatesTab() {
   );
 }
 
-const TABS = ['Overview','NAS Clients','Devices / NAC','Wi-Fi Policies','Sessions','Auth Log','User Devices','UniFi Setup','Certificates','HA & Config'];
+const TABS = ['Overview','NAS Clients','Devices / NAC','Wi-Fi Policies','Sessions','Sign-in Log','User Devices','UniFi Setup','Certificates','High Availability'];
 
 export default function RadiusPage() {
   const [tab, setTab] = useState('Overview');
@@ -1688,11 +1688,11 @@ export default function RadiusPage() {
       <div className="mb-5">
         <h1 className="text-2xl font-bold text-slate-900">RADIUS / NAC</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          FreeRADIUS integration — WiFi authentication, device access control, and HA failover
+          FreeRADIUS integration — WiFi authentication, device access control, and automatic failover
         </p>
       </div>
 
-      <div className="flex gap-1 border-b border-slate-200 mb-5">
+      <div className="flex flex-wrap gap-1 border-b border-slate-200 mb-5">
         {TABS.map(t=>(
           <button key={t} onClick={()=>setTab(t)}
             className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors
@@ -1707,11 +1707,11 @@ export default function RadiusPage() {
       {tab==='Devices / NAC' && <DevicesTab/>}
       {tab==='Wi-Fi Policies' && <PoliciesTab/>}
       {tab==='Sessions'     && <SessionsTab/>}
-      {tab==='Auth Log'     && <LogTab/>}
+      {tab==='Sign-in Log'     && <LogTab/>}
       {tab==='User Devices' && <UserDevicesTab/>}
       {tab==='UniFi Setup'  && <UnifiTab/>}
       {tab==='Certificates' && <CertificatesTab/>}
-      {tab==='HA & Config'  && <HaConfigTab/>}
+      {tab==='High Availability'  && <HaConfigTab/>}
     </div>
   );
 }

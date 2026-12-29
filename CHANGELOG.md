@@ -12,6 +12,15 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.41.1] - 2026-12-29
+
+### Changed
+
+- **Full names instead of abbreviations.** In the menu, "Network Infra" is now **Network Infrastructure**, "DNS Stats" is **DNS Statistics** and "HA Cluster" is **High Availability**. Shortened words such as "Auth", "Config", "Avg", "Max", "Cert" and "Src" are spelled out on the pages too, and on the Roles & Permissions page. What each role allows hasn't changed.
+- Help Center articles use the new names. Articles your school edited keep your text.
+
+---
+
 ## [0.41.0] - 2026-12-29
 
 ### Added

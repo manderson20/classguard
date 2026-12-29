@@ -38,7 +38,7 @@ const CATEGORY_ICON = {
   'Overview': '📊', 'Classroom': '🎓', 'Policies & Safety': '🛡️',
   'DNS & Network': '🌐', 'System': '⚙️',
 };
-const ACRONYMS = { dns: 'DNS', radius: 'RADIUS', nac: 'NAC', ha: 'HA', ntp: 'NTP',
+const ACRONYMS = { dns: 'DNS', radius: 'RADIUS', nac: 'NAC', ha: 'High Availability', ntp: 'NTP',
   vpn: 'VPN', ipam: 'IPAM', ipv6: 'IPv6', ai: 'AI', nas: 'NAS' };
 
 const pageName = t => t.replace(/\//g, ' ').replace(/&/g, 'and').replace(/\s+/g, ' ').trim();

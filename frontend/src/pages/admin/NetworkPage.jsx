@@ -327,7 +327,7 @@ function ApsTab() {
     <div className="overflow-x-auto rounded-lg border border-slate-200">
       <table className="w-full text-sm">
         <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-          <tr>{['AP Name','Controller','Vendor','Online Clients','Total Clients','Avg Signal','Last Activity'].map(h=>(
+          <tr>{['AP Name','Controller','Vendor','Online Clients','Total Clients','Average Signal','Last Activity'].map(h=>(
             <th key={h} className="px-3 py-2 text-left">{h}</th>
           ))}</tr>
         </thead>

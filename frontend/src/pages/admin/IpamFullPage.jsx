@@ -1393,7 +1393,7 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Subnet','Ver','Name','VRF','VLAN','Gateway','Utilization',''].map(h =>
+            <tr>{['Subnet','Version','Name','VRF','VLAN','Gateway','Utilization',''].map(h =>
               <th key={h} className="px-3 py-2 text-left">{h}</th>)}
             </tr>
           </thead>
@@ -1802,7 +1802,7 @@ function BgpTab({ vrfs }) {
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Prefix', 'Ver', 'ASN', 'Peer ASN', 'Peer IP', 'Next Hop', 'Origin', 'Status', 'VRF', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+            <tr>{['Prefix', 'Version', 'ASN', 'Peer ASN', 'Peer IP', 'Next Hop', 'Origin', 'Status', 'VRF', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {filtered.map(p => (
@@ -1897,7 +1897,7 @@ function NatTab() {
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Name', 'Type', 'Source', 'Destination', 'Translated Src', 'Translated Dst', 'Proto', 'Active', 'IPAM', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+            <tr>{['Name', 'Type', 'Source', 'Destination', 'Translated Source', 'Translated Destination', 'Protocol', 'Active', 'IPAM', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rules.map(r => (
@@ -1941,8 +1941,8 @@ function NatTab() {
               </select>
             </Field>
             {[['Source Prefix', 'src_prefix'], ['Destination Prefix', 'dst_prefix'],
-              ['Translated Source', 'translated_src'], ['Translated Dest', 'translated_dst'],
-              ['Src Port', 'src_port'], ['Dst Port', 'dst_port'],
+              ['Translated Source', 'translated_src'], ['Translated Destination', 'translated_dst'],
+              ['Source Port', 'src_port'], ['Destination Port', 'dst_port'],
               ['Translated Port', 'translated_port'], ['Interface', 'interface'],
               ['Description', 'description']].map(([l, k]) => (
               <Field key={k} label={l}>

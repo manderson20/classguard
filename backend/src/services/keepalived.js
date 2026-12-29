@@ -555,7 +555,7 @@ apt-get update -qq
 apt-get install -y freeradius freeradius-rest keepalived
 
 echo "Deploying ClassGuard config files..."
-# (You downloaded these from ClassGuard → RADIUS → HA & Config)
+# (You downloaded these from ClassGuard → RADIUS → High Availability)
 cp clients.conf        $FR_DIR/clients.conf
 cp rest                $FR_DIR/mods-available/rest
 cp eap                 $FR_DIR/mods-available/eap

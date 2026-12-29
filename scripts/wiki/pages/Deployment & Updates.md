@@ -1,6 +1,6 @@
 # Deployment & Updates
 
-How ClassGuard nodes are updated and kept in sync. Check for and schedule updates in the app under [[System Updates]]. For node health, see [[HA Cluster|HA Cluster]] and [[System Health]].
+How ClassGuard nodes are updated and kept in sync. Check for and schedule updates in the app under [[System Updates]]. For node health, see [[High Availability]] and [[System Health]].
 
 ## Update model
 
@@ -38,7 +38,7 @@ The **Chrome extension** has its own version (`chrome-extension/package.json`), 
 
 ## High availability during updates
 
-Nodes update one at a time in practice; the floating VIP stays on whichever node is healthy. If a standby is mid-update, the primary keeps serving. See [[HA Cluster|HA Cluster]] for failover behavior and the difference between a VIP move and a database promotion.
+Nodes update one at a time in practice; the floating VIP stays on whichever node is healthy. If a standby is mid-update, the primary keeps serving. See [[High Availability]] for failover behavior and the difference between a VIP move and a database promotion.
 
 ## Rollback
 

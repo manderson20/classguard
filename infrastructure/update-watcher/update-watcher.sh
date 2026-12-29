@@ -58,7 +58,7 @@ bash "$REPO_DIR/infrastructure/chrony/sync-chrony.sh" || true
 
 # --- FreeRADIUS sync ------------------------------------------------------
 # Same idea again, for FreeRADIUS itself -- no-ops entirely unless
-# track_freeradius is turned on (RADIUS page → HA & Config). See
+# track_freeradius is turned on (RADIUS page → High Availability). See
 # infrastructure/freeradius/sync-freeradius.sh.
 bash "$REPO_DIR/infrastructure/freeradius/sync-freeradius.sh" || true
 

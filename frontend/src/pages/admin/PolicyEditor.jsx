@@ -1207,7 +1207,7 @@ function VideoRulesPanel({ policy, policyId }) {
 const ASSIGN_TYPE_LABEL = {
   student: 'Student',
   group:   'Group',
-  ou:      'OU / Org Unit',
+  ou:      'Organizational Unit (OU)',
   subnet:  'DNS Subnet',
 };
 const ASSIGN_TYPE_COLOR = {

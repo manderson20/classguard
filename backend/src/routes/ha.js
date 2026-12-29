@@ -271,8 +271,8 @@ async function notifyAutoPromotion({ ok, error }) {
       : `[ClassGuard] Auto-promotion attempt on ${config.node.id} FAILED`;
     const text = ok
       ? `This node held VRRP MASTER and could not reach the old primary for the configured grace period, so it auto-promoted itself to a writable primary.\n\n` +
-        `If the old primary comes back online, check the HA page for a split-brain warning before assuming the two copies still agree -- they may have diverged during the outage.`
-      : `This node attempted to auto-promote itself to primary but the attempt failed: ${error}\n\nIt remains a read-only standby. Manual intervention (HA page -> Promote) is likely needed.`;
+        `If the old primary comes back online, check the High Availability page for a split-brain warning before assuming the two copies still agree -- they may have diverged during the outage.`
+      : `This node attempted to auto-promote itself to primary but the attempt failed: ${error}\n\nIt remains a read-only standby. Manual intervention (High Availability page -> Promote) is likely needed.`;
     await mailer.sendMail({ to: recipients.join(','), subject, text });
   } catch (err) {
     console.error('[ha] auto-promote notification email failed:', err.message);
@@ -1598,7 +1598,7 @@ router.get('/db-replication', ...auth, async (req, res) => {
 // ---------------------------------------------------------------------------
 // VRRP / Virtual IP config — the single floating address the whole cluster
 // answers on (web UI, and FreeRADIUS too on nodes that run it). Shared with
-// the RADIUS page's HA & Config tab since it's the same underlying VIP.
+// the RADIUS page's High Availability tab since it's the same underlying VIP.
 // ---------------------------------------------------------------------------
 
 // GET /api/v1/ha/vrrp

@@ -88,7 +88,7 @@ fi
 
 # --- Report the shared address -------------------------------------------
 # Tells this node's API what is really on this host, for the shared address
-# status on the HA Cluster page: is the address on one of our interfaces, is
+# status on the High Availability page: is the address on one of our interfaces, is
 # keepalived running, and which config file is in use. Localhost only.
 VIP=$(sed 's/#.*$//' "$CONF_PATH" | awk '/virtual_ipaddress/ { getline; split($1, a, "/"); print a[1]; exit }')
 HOLDS=false

@@ -489,7 +489,7 @@ function RestoreSection() {
             If the domain/IP for this server is different from where the backup was taken, update DNS and re-issue
             a TLS certificate if needed (Settings → TLS). A restart of the API container is recommended so caches
             reflect the restored data immediately rather than waiting for their normal TTL. On a new server, also
-            re-pair any HA standby and let the device/category syncs run — synced datasets aren't in the backup by
+            re-pair any standby server and let the device/category syncs run — synced datasets aren't in the backup by
             design and rebuild themselves.
           </p>
           <button className="btn-secondary text-sm" onClick={reset}>Restore another file</button>

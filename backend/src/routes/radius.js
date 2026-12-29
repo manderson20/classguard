@@ -561,8 +561,8 @@ router.post('/unifi/profile', ...auth, async (req, res) => {
     if (!ctrl) return res.status(400).json({ error: 'No active UniFi controller configured (Integrations → Network)' });
 
     const { serverIp, secret } = await getRadiusServerConfig();
-    if (!serverIp) return res.status(400).json({ error: 'RADIUS virtual IP not configured (HA & Config tab)' });
-    if (!secret)   return res.status(400).json({ error: 'radius_default_nas_secret not set (HA & Config tab)' });
+    if (!serverIp) return res.status(400).json({ error: 'RADIUS virtual IP not configured (High Availability tab)' });
+    if (!secret)   return res.status(400).json({ error: 'radius_default_nas_secret not set (High Availability tab)' });
 
     const desired = {
       name: CG_PROFILE_NAME,

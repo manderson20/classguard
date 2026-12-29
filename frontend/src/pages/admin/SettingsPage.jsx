@@ -130,7 +130,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
                     <div className="py-2">
                       <div className="text-2xl mb-1">🏫</div>
                       <div className="text-sm text-slate-500">Click or drag to upload your school logo</div>
-                      <div className="text-xs text-slate-400 mt-1">PNG, JPG, or SVG · max 300 KB</div>
+                      <div className="text-xs text-slate-400 mt-1">PNG, JPG, or SVG · maximum 300 KB</div>
                     </div>
                   )}
                 </div>
