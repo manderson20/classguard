@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.31.0] - 2026-12-29
+## [0.30.0] - 2026-12-29
 
 ### Added
 
@@ -22,6 +22,22 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - The buttons need the existing **All classes** permission with Edit, which super admins have. People with it can now also look up staff and students by name when picking a teacher.
 - Migration 121 updates the My Classes and Roster Sync help articles.
+
+---
+
+## [0.29.0] - 2026-12-29
+
+### Added
+
+- **The Mac app updates itself** (app version 0.3.0). After you update your server, each Mac installs the matching app by itself, usually within an hour of being online, with no administrator needed. Turn it off with **Keep the app up to date** under **Device Fleet > Mac App**.
+  - A Mac only installs a package signed by the same Apple developer as its current copy, and never an older version.
+  - If a new version doesn't start, the Mac puts the earlier one back. The Mac App page shows which updates failed and why.
+- The Mac app is now notarized by Apple, and signed with certificates that last until January 2028.
+
+### Upgrade notes
+
+- Macs with app version 0.2.0 need 0.3.0 installed once, by MDM or by hand. Download the profile again too: it now also keeps students from turning the updater off.
+- Migration 118 adds the update setting and updates the Mac App help article. The existing **Mac App** permission covers it.
 
 ---
 

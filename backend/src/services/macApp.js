@@ -113,8 +113,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 curl -fsS '${manifestUrl(config.server_url)}' -o "$work/manifest.plist"
 latest=$(plutil -extract items.0.metadata.bundle-version raw "$work/manifest.plist")
-installed=$(pkgutil --pkg-info ${PACKAGE_ID} 2>/dev/null | sed -n 's/^version: //p' || true)
-if [ "$installed" = "$latest" ] && [ -d /Applications/ClassGuard.app ]; then
+installed=$(defaults read /Applications/ClassGuard.app/Contents/Info CFBundleShortVersionString 2>/dev/null || true)
+if [ "$installed" = "$latest" ]; then
   echo "ClassGuard $latest is already installed."
   exit 0
 fi

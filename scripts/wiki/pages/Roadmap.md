@@ -30,7 +30,7 @@ See [[Monitoring & Wallboard]].
 
 A first version ships with the server for test Macs: it handles the Screen Recording permission and reports each Mac's status. See [[Mac App]].
 
-- Testing on a real Mac, then notarization by Apple
+- Testing on a real Mac
 - Finding lost Macs (planned)
 - App-use reports, full-screen monitoring and teacher app blocking (planned)
 

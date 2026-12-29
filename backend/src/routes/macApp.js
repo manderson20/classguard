@@ -46,6 +46,14 @@ router.get('/manifest.plist', limiter(3000), async (req, res) => {
   res.type('application/xml').send(macApp.buildManifest({ serverUrl, ...macApp.release }));
 });
 
+// Each Mac's updater asks this at startup and once an hour. It only installs a
+// package signed by the developer who signed the updater itself.
+router.get('/update', limiter(3000), async (req, res) => {
+  const { auto_update: enabled } = await getConfig();
+  res.set('Cache-Control', 'no-cache');
+  res.json({ version: (enabled && macApp.release?.version) || null });
+});
+
 // ---------------------------------------------------------------------------
 // POST /check-in — each Mac, once a minute. Reports its status and gets the
 // current settings back. The key is shared by every Mac and readable by its
@@ -64,15 +72,16 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
 
   await query(
     `INSERT INTO mac_app_devices
-       (serial_number, computer_name, console_user, os_version, app_version, screen_recording, has_profile, last_ip)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       (serial_number, computer_name, console_user, os_version, app_version, screen_recording, has_profile, last_ip, update_error)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
      ON CONFLICT (serial_number) DO UPDATE SET
        computer_name = EXCLUDED.computer_name, console_user = EXCLUDED.console_user,
        os_version = EXCLUDED.os_version, app_version = EXCLUDED.app_version,
        screen_recording = EXCLUDED.screen_recording, has_profile = EXCLUDED.has_profile,
-       last_ip = EXCLUDED.last_ip, last_seen_at = NOW()`,
+       last_ip = EXCLUDED.last_ip, update_error = EXCLUDED.update_error, last_seen_at = NOW()`,
     [serial, text(body.computer_name), text(body.console_user), text(body.os_version, 20), text(body.app_version, 20),
-      typeof body.screen_recording === 'boolean' ? body.screen_recording : null, body.has_profile === true, req.ip]
+      typeof body.screen_recording === 'boolean' ? body.screen_recording : null, body.has_profile === true, req.ip,
+      text(body.update_error, 300)]
   );
 
   res.json({
@@ -92,6 +101,7 @@ router.get('/', ...admin, async (req, res) => {
     organization_name: config.organization_name,
     overrides:         config.overrides,
     gate_enabled:      config.gate_enabled,
+    auto_update:       config.auto_update,
     has_unlock_code:   !!config.unlock_code_hash,
     version:           macApp.release?.version || null,
     package_url:       config.server_url && macApp.packageUrl(config.server_url),
@@ -100,11 +110,14 @@ router.get('/', ...admin, async (req, res) => {
 });
 
 router.put('/', ...admin, async (req, res) => {
-  const { server_url, organization_name, gate_enabled, unlock_code } = req.body || {};
+  const { server_url, organization_name, gate_enabled, unlock_code, auto_update } = req.body || {};
   const serverUrl = server_url ? macApp.normalizeServerUrl(server_url) : null;
   if (server_url && !serverUrl) return res.status(400).json({ error: 'Enter the server address starting with https://' });
   if (unlock_code && (typeof unlock_code !== 'string' || unlock_code.length < macApp.MIN_UNLOCK_CODE_LENGTH)) {
     return res.status(400).json({ error: `The unlock code needs at least ${macApp.MIN_UNLOCK_CODE_LENGTH} characters` });
+  }
+  if (auto_update !== undefined && typeof auto_update !== 'boolean') {
+    return res.status(400).json({ error: 'auto_update must be true or false' });
   }
   const current = await getConfig();
   const hash = unlock_code ? macApp.hashUnlockCode(unlock_code) : current.unlock_code_hash;
@@ -114,8 +127,8 @@ router.put('/', ...admin, async (req, res) => {
   }
   await query(
     `UPDATE mac_app_config SET server_url = $1, organization_name = $2, gate_enabled = $3,
-       unlock_code_hash = $4, updated_at = NOW()`,
-    [serverUrl, text(organization_name), gate_enabled === true, hash]
+       unlock_code_hash = $4, auto_update = $5, updated_at = NOW()`,
+    [serverUrl, text(organization_name), gate_enabled === true, hash, auto_update ?? current.auto_update]
   );
   res.json({ ok: true });
 });
