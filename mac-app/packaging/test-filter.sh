@@ -113,21 +113,32 @@ echo "Before the filter"
 check "example.com opens" opens https://example.com
 check "example.org opens" opens https://example.org
 [ "$failures" -eq 0 ] || { echo "This Mac can't reach the test sites, so there is nothing to test."; exit 1; }
-start_server() { python3 "$work/server.py" "$work" & server=$!; }
+# Apple's python3 is a launcher, so stopping what was started isn't enough.
+servers="classguard-filter\.[A-Za-z0-9]+/server\.py"
+stop_server() {
+  pkill -f "$servers" 2>/dev/null
+  for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f "$servers" >/dev/null || return 0; sleep 0.5; done
+  pkill -9 -f "$servers"
+}
+start_server() { python3 "$work/server.py" "$work" & }
+answers() { curl -fsS --max-time 2 http://localhost:8444/ >/dev/null 2>&1; }
 finish() {
   echo "Removing the test"
   # The filter needs an answer to be removed cleanly, so the server goes last.
   bash packaging/uninstall.sh
-  kill "$server" 2>/dev/null
+  stop_server
   rm -rf "$work"
+  ! answers || echo "  STILL THERE: the stand-in server"
   for left in "$bundle" "$prefs.plist" /Library/ClassGuard /Library/LaunchAgents/org.classguard.mac.agent.plist; do
     [ ! -e "$left" ] || echo "  STILL THERE: $left"
   done
   systemextensionsctl list 2>/dev/null | grep org.classguard | sed 's/^/  macOS still lists the filter: /'
 }
+stop_server # one that an earlier try left behind
 start_server
 trap finish EXIT
 trap 'exit 1' INT TERM HUP
+within 15 answers || { echo "FAILED: the stand-in server did not start."; exit 1; }
 if [ -z "$with_profile" ]; then
   defaults write "$prefs" ServerURL http://localhost:8444
   defaults write "$prefs" EnrollmentKey test-key
@@ -171,7 +182,8 @@ check "a site that is allowed again opens within 30 seconds" within 30 opens htt
 check "a newly blocked site doesn't open" not opens https://example.com
 
 echo "Without the server"
-kill "$server"; wait "$server" 2>/dev/null
+stop_server
+check "the server is really gone" not answers
 check "a new site still opens" opens https://www.iana.org
 check "the next one too, without a wait" as_user curl -sS -o /dev/null --max-time 3 https://www.ietf.org
 start_server
