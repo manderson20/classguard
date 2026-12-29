@@ -33,4 +33,5 @@ UPDATE kb_articles SET content_version = '0.44.0', updated_at = NOW(), content =
   $kb$- Before anything changes, a restore point is saved, so you can go back to the version you had. See **Backup & Restore**. If it can't be saved, for example because the disk is full, the update stops and **Update history** says why.
 
 **Progress.** While$kb$)
-WHERE slug = 'system-updates' AND md5(content) = '40fab46429189599da34071ef9679100';
+WHERE slug = 'system-updates'
+  AND md5(content) IN ('40fab46429189599da34071ef9679100', '704ccee8ea3337911e2fb9fc9b26ad9f'); -- before and after migration 162
