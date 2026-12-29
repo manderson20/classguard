@@ -46,15 +46,23 @@ const SITE = /^(\*\.)?([a-z][a-z0-9+.-]*:\/\/)?([a-z0-9_-]+\.)+[a-z][a-z0-9-]+\.
 const NUMBER = /^\d[\d,. ]*$/;
 export const toCount = v => Number(String(v ?? '').replace(/\.\d{1,2}$/, '').replace(/[^\d]/g, '')) || 0;
 
-// Finds the header row and guesses which column is which. Some exports put a
-// title or date range above the header, so the first 20 rows are checked.
+// Which row holds the column names, or -1. Some exports put a title or date
+// range above it, so it's the first row as full as the first one with a site.
+export function findHeaderRow(table) {
+  const filled = r => r.filter(Boolean).length;
+  const firstSite = table.findIndex(r => r.some(c => SITE.test(c)));
+  if (firstSite < 1) return firstSite === 0 ? -1 : 0;
+  const row = table.slice(0, Math.min(firstSite, 20)).findIndex(r => filled(r) >= filled(table[firstSite]));
+  return row >= 0 ? row : firstSite <= 20 ? firstSite - 1 : -1;
+}
+
+// Guesses which column is which, below the given header row.
 // Returns { headers, rows, site, count, category }, with -1 for "none".
-export function detectColumns(table) {
+export function detectColumns(table, headerRow = findHeaderRow(table)) {
   const width = Math.max(0, ...table.slice(0, 200).map(r => r.length));
   const columns = [...Array(width).keys()];
-  const firstSite = table.findIndex(r => r.some(c => SITE.test(c)));
-  const above = firstSite > 0 && firstSite < 20 ? table[firstSite - 1] : null;
-  const rows = firstSite > 0 && firstSite < 20 ? table.slice(firstSite) : table;
+  const above = table[headerRow] || null;
+  const rows = table.slice(headerRow + 1);
   const headers = columns.map(i => above?.[i] || `Column ${i + 1}`);
 
   const sample = rows.slice(0, 200);
