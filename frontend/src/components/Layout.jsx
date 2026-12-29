@@ -72,7 +72,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.39.0';
+const VERSION = '0.39.1';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -748,7 +748,7 @@ function DryRunBanner({ isSuperAdmin, navigate }) {
   return (
     <div className="bg-orange-500 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
       <MdiIcon path={mdiFlaskOutline} size="1.1em" />
-      <span className="font-semibold text-sm">Dry Run Mode active — all filtering is bypassed</span>
+      <span className="font-semibold text-sm">Dry Run Mode is on: sites aren’t being blocked</span>
       {timeLeft && (
         <span className="text-sm text-white/80">Expires at {timeLeft}</span>
       )}

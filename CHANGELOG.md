@@ -12,6 +12,20 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.39.1] - 2026-12-29
+
+### Fixed
+
+- **Dry Run Mode now also stops blocking in students' Chrome.** Before, it only stopped blocking on the school network, although its page said all filtering was bypassed. Policy block rules for sites, web addresses, videos and direct-IP browsing are now off in Chrome too while it's on. Lessons, Penalty Box and lockdown tests still apply in Chrome, and the page now says so.
+- With more than one server, Dry Run Mode now applies on all of them within 15 seconds, not only the one where it was switched on.
+- **Import Website List said a staff policy works in Chrome. It doesn't:** only student accounts get a policy there, and staff are filtered only by the DNS Network Policy. The page now says so, and marks policies that reach no student accounts.
+
+### Upgrade notes
+
+- Migration 149 updates the Import Website List help article.
+
+---
+
 ## [0.39.0] - 2026-12-29
 
 ### Added
