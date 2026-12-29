@@ -23,6 +23,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Fixed
 
 - Screen locks, ClassPulse locks, **Penalty Box** and lockdown tests could be used on a staff account, including your own. They now only work on students.
+- Cleared a code scanning alert in the Wi-Fi certificate tests. Nothing on servers or devices changes.
 
 ### Upgrade notes
 
