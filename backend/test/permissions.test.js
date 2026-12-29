@@ -71,6 +71,7 @@ const NO_PERMISSION_NEEDED = new Set([
   // Other servers and services: a one-time join token, a shared secret or an API token, or a bare status flag
   'GET /ha/role-check',
   'GET /ha/can-reach-primary',
+  'GET /ha/vip-report',
   'POST /ha/join',
   'POST /radius/authorize',
   'POST /radius/authenticate',

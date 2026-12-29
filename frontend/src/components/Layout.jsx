@@ -68,7 +68,7 @@ import api from '../lib/api';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.27.0';
+const VERSION = '0.28.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;

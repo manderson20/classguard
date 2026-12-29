@@ -110,4 +110,4 @@ async function getHistory(minutes) {
   return nodes;
 }
 
-module.exports = { sampleClusterMetrics, clusterSnapshot, getHistory, HISTORY_KEYS };
+module.exports = { sampleClusterMetrics, clusterSnapshot, clusterInternalSecret, getHistory, HISTORY_KEYS };

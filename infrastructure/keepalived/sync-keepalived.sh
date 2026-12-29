@@ -85,3 +85,16 @@ elif ! systemctl is-active --quiet keepalived 2>/dev/null; then
   systemctl start keepalived
   logger "ClassGuard keepalived-sync: started keepalived (was not running)"
 fi
+
+# --- Report the shared address -------------------------------------------
+# Tells this node's API what is really on this host, for the shared address
+# status on the HA Cluster page: is the address on one of our interfaces, is
+# keepalived running, and which config file is in use. Localhost only.
+VIP=$(sed 's/#.*$//' "$CONF_PATH" | awk '/virtual_ipaddress/ { getline; split($1, a, "/"); print a[1]; exit }')
+HOLDS=false
+RUNNING=false
+if [ -n "$VIP" ] && ip -o addr show | awk '{ split($4, a, "/"); print a[1] }' | grep -xF -- "$VIP" >/dev/null; then HOLDS=true; fi
+if systemctl is-active --quiet keepalived 2>/dev/null; then RUNNING=true; fi
+jq -Rs --argjson holds "$HOLDS" --argjson running "$RUNNING" '{holds: $holds, running: $running, conf: .}' < "$CONF_PATH" \
+  | curl -sf -X POST http://localhost:3001/api/v1/ha/vip-local \
+      -H "Content-Type: application/json" -d @- >/dev/null || true
