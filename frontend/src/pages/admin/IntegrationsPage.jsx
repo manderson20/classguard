@@ -867,7 +867,14 @@ function OuRoleRulesSection() {
   const updateRule = (i, field, value) =>
     setRules(rs => rs.map((r, idx) => idx === i ? { ...r, [field]: value } : r));
   const updateType = (i, value) =>
-    setRules(rs => rs.map((r, idx) => idx === i ? { ...r, ...fromValue(value, accountTypes) } : r));
+    setRules(rs => rs.map((r, idx) => {
+      if (idx !== i) return r;
+      const next = { ...r, ...fromValue(value, accountTypes) };
+      // A staff rule is saved as never locked. That mustn't carry over when the
+      // OU becomes a student one.
+      if (r.role !== 'student' && next.role === 'student') next.canLock = true;
+      return next;
+    }));
   const removeRule = (i) => setRules(rs => rs.filter((_, idx) => idx !== i));
   const addRule = (prefill = {}) => setRules(rs => [...rs, { ouPrefix: '', role: 'teacher', ...prefill }]);
 
@@ -878,7 +885,10 @@ function OuRoleRulesSection() {
     setSaving(true);
     setSaveError(null);
     try {
-      const clean = rules.filter(r => r.ouPrefix?.trim()).map(r => ({ ouPrefix: r.ouPrefix.trim(), role: r.role, typeId: r.typeId || null }));
+      const clean = rules.filter(r => r.ouPrefix?.trim()).map(r => ({
+        ouPrefix: r.ouPrefix.trim(), role: r.role, typeId: r.typeId || null,
+        canLock: r.role === 'student' && r.canLock !== false,
+      }));
       await api.put('/settings', { google_ou_role_rules: JSON.stringify(clean) });
       qc.invalidateQueries({ queryKey: ['app-settings'] });
       setSaved(true);
@@ -907,11 +917,16 @@ function OuRoleRulesSection() {
   return (
     <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-3">
       <div>
-        <span className="text-sm font-medium text-slate-700">Role Mapping by OU</span>
+        <span className="text-sm font-medium text-slate-700">Rules by OU</span>
         <p className="text-xs text-slate-500 mt-0.5">
           New users from directory sync or first Google sign-in are given a role based on the longest
           matching OU prefix below (falls back to "student" if nothing matches). Roles changed manually
           on the Users page are never overwritten by this. Add your own account types on the Users page.
+        </p>
+        <p className="text-xs text-slate-500 mt-1">
+          <strong>Lock screens</strong> decides whether ClassGuard may lock or restrict people in that OU: screen locks,
+          Penalty Box, lockdown tests and the Mac setup screen. It takes effect as soon as you save, also for existing
+          users. Accounts that aren't students are never locked.
         </p>
       </div>
 
@@ -922,6 +937,12 @@ function OuRoleRulesSection() {
               value={r.ouPrefix} onChange={e => updateRule(i, 'ouPrefix', e.target.value)}/>
             <select className={INPUT} style={{ flex: '0 0 12rem' }} aria-label="Account type" value={toValue(r.role, typeIdOf(r))} onChange={e => updateType(i, e.target.value)}>
               <AccountTypeOptions builtin={OU_ROLES} types={accountTypes} />
+            </select>
+            <select className={INPUT + ' disabled:bg-slate-100 disabled:text-slate-500'} style={{ flex: '0 0 13rem' }} aria-label="Lock screens" disabled={r.role !== 'student'}
+              value={r.role === 'student' && r.canLock !== false ? 'yes' : 'no'}
+              onChange={e => updateRule(i, 'canLock', e.target.value === 'yes')}>
+              <option value="yes">Lock screens: Yes</option>
+              <option value="no">Lock screens: Never</option>
             </select>
             <button onClick={() => removeRule(i)} className="text-slate-400 hover:text-red-500 text-xs px-1">✕</button>
           </div>

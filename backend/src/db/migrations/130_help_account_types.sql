@@ -14,7 +14,7 @@ UPDATE kb_articles SET content_version = '0.35.0', updated_at = NOW(), content =
 
 That choice can't be changed later. To treat people differently, add another type and move them to it. If you delete a type, its people go back to the built-in type it was based on.
 
-A super admin gives someone a type with **Edit** in the **Roles** column. To do it for a whole Google OU, use **Role Mapping by OU** under **Integrations > Google Workspace**. Adding, renaming and deleting types needs the **Account types** permission.$kb$
+A super admin gives someone a type with **Edit** in the **Roles** column. To do it for a whole Google OU, use **Rules by OU** under **Integrations > Google Workspace**. Adding, renaming and deleting types needs the **Account types** permission.$kb$
 WHERE slug = 'users' AND md5(content) = 'aed0a9b11108d34b39627492576e3f6a';
 
 UPDATE kb_articles SET content_version = '0.35.0', updated_at = NOW(), content = replace(content,

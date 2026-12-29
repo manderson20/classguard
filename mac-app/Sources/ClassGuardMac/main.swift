@@ -15,10 +15,13 @@ MainActor.assumeIsolated {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
 
-    // Draws the pop-up to a PNG without showing it, for review and CI.
+    // Draws the pop-up to a PNG without showing it, for review and CI. Add
+    // "location" or "location-settings" after the file for those steps.
     if let index = arguments.firstIndex(of: "--render-preview"), arguments.count > index + 1 {
-        let view = GateView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900), organization: "Example School",
-                            needsAdministrator: false)
+        let steps: [String: SetupStep] = ["location": .askLocation, "location-settings": .turnOnLocation]
+        let view = GateView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900),
+                            step: arguments.last.flatMap { steps[$0] } ?? .screenRecording,
+                            organization: "Example School", needsAdministrator: false, alwaysReporting: false)
         let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = view
         view.layoutSubtreeIfNeeded()

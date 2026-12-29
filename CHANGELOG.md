@@ -27,6 +27,50 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.34.0] - 2026-12-29
+
+### Added
+
+- **Choose by Google OU whose screens can be locked.** Under **Integrations > Google Workspace > Rules by OU** (was **Role Mapping by OU**), each OU has a **Lock screens** choice. **Never** stops screen locks, Penalty Box, lockdown tests and the Mac setup screen for accounts in that OU. The most specific OU decides, and staff accounts are never locked whatever is chosen.
+- **Staff can't be locked out of their own Mac.** The Mac setup screen never covers a Mac that Mosyle or Snipe-IT assigns to a staff account. For any other Mac, use **Never cover** in the list under **Device Fleet > Mac App**.
+- **Also cover Macs while an administrator is signed in**, for schools whose students have administrator accounts on their Macs. Off by default.
+
+### Fixed
+
+- Screen locks, ClassPulse locks, **Penalty Box** and lockdown tests could be used on a staff account, including your own. They now only work on students.
+- Cleared a code scanning alert in the Wi-Fi certificate tests. Nothing on servers or devices changes.
+
+### Upgrade notes
+
+- Migration 128 adds the settings, ends any Penalty Box entry or lockdown test that is active on a staff account, and updates the Mac App help article. The existing **Mac App** permission covers the new Mac settings. **Rules by OU** stays with super admins.
+
+---
+
+## [0.33.0] - 2026-12-29
+
+### Added
+
+- **Find lost Macs.** **Lost Mode** has a new **Macs** tab. Mark a Mac lost and it reports where it is about every 5 minutes, until you mark it found. Needs version 0.4.0 of the Mac app.
+- **Choose when Macs report.** Under **Device Fleet > Mac App**, pick **Only when marked lost** (the default) or **All the time**. "All the time" warns about the law and needs someone to confirm that it follows policy and that families were told. ClassGuard records who and when.
+- **Cover the screen until Location is on**, a second switch for the Mac setup screen. Off by default.
+- **The setup screen skips administrators of a Mac**, from version 0.4.0 of the app, so nobody locks themselves out of their own Mac.
+- **Privacy limits.** Locations nobody asked for are thrown away, a Mac that isn't lost never has more than its latest place saved, and a lost Mac's places are erased 30 days after it's found. Each Mac's page lists who looked, and the Mac's own menu says when the school can see where it is.
+- **New permissions:** **Lost Macs** (View, Edit, Delete) and **Choose when Macs report location**. Super admins have them. Tick them under **Roles & Permissions** for anyone else who needs them.
+
+### Upgrade notes
+
+- Migrations 125 and 127 add the location tables and update the Lost Mode and Mac App help articles.
+
+---
+
+## [0.32.1] - 2026-12-29
+
+### Fixed
+
+- **Import Website List** now asks which column has the websites when it can't tell, instead of refusing the file. You can also choose which row holds the column names, and rows above the first website are no longer skipped without notice. The help article explains the column step (migration 126).
+
+---
+
 ## [0.32.0] - 2026-12-29
 
 ### Added

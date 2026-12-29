@@ -3,7 +3,8 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let server = ServerClient()
-    private lazy var gate = GateController(server: server)
+    private let location = LocationReporter()
+    private lazy var gate = GateController(server: server, location: location)
     private let blocker = AppBlocker()
     private var statusItem: NSStatusItem?
 
@@ -16,7 +17,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
         blocker.start()
         server.screenRecording = { [weak self] in self?.gate.permissionGranted }
-        server.onSettings = { [weak self] in self?.gate.apply() }
+        server.location = location
+        server.onSettings = { [weak self] in
+            guard let self else { return }
+            location.apply(every: server.settings?.locationEvery)
+            gate.apply()
+        }
+        location.onStatus = { [weak self] in
+            self?.gate.apply()
+            self?.server.checkIn()
+        }
+        location.onLocation = { [weak self] in self?.server.checkIn() }
         gate.onChange = { [weak self] in self?.server.checkIn() }
         gate.start()
         server.start()
@@ -27,7 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         let permission = gate.permissionGranted.map { $0 ? "On" : "Off" } ?? "Checking"
         menu.addItem(withTitle: "Screen Recording: \(permission)", action: nil, keyEquivalent: "")
-        menu.addItem(withTitle: "Pop-up: \(server.effectiveSettings.gateEnabled ? "On" : "Off")",
+        menu.addItem(withTitle: "Location: \(locationStatus)", action: nil, keyEquivalent: "")
+        // Never report where someone is without saying so.
+        if server.settings?.locationEvery != nil {
+            let school = server.effectiveSettings.organizationName
+            menu.addItem(withTitle: server.settings?.isLost == true
+                         ? "Marked lost: \(school) can see where this Mac is"
+                         : "\(school) can see where this Mac is", action: nil, keyEquivalent: "")
+        }
+        let settings = server.effectiveSettings
+        menu.addItem(withTitle: "Pop-up: \(settings.gateEnabled || settings.gateLocation ? "On" : "Off")",
                      action: nil, keyEquivalent: "")
         menu.addItem(withTitle: "Server: \(serverStatus)", action: nil, keyEquivalent: "")
         menu.addItem(.separator())
@@ -46,6 +66,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(blockItem)
         if blocker.hasActiveBlocks {
             menu.addItem(withTitle: "Unblock all apps", action: #selector(unblock), keyEquivalent: "").target = self
+        }
+    }
+
+    private var locationStatus: String {
+        switch location.status {
+        case .granted: return "On"
+        case .denied, .notAsked: return "Off"
+        case .servicesOff: return "Off for this Mac"
+        case nil: return "Checking"
         }
     }
 

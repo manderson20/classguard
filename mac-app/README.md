@@ -6,7 +6,8 @@ What it does today:
 
 1. covers the screen until the student turns on Screen Recording, then gets out of the way by itself;
 2. checks in with the server once a minute, reporting the Mac's serial number, name, signed-in user, macOS and app version, and whether the permission is on;
-3. from its **CG Test** menu, captures the whole screen and blocks an app for 5 minutes. Both are local tests. Captures stay on the Mac.
+3. reports where the Mac is, only while the server asks for it: when the Mac is marked lost, or all the time if the school chose that;
+4. from its **CG Test** menu, captures the whole screen and blocks an app for 5 minutes. Both are local tests. Captures stay on the Mac.
 
 **It has not been tested on a real Mac yet. Use it on test Macs only.**
 
@@ -19,6 +20,8 @@ The enrollment key is the same on every Mac, and its user can read it. It only l
 | Setting | Where it comes from |
 | --- | --- |
 | Pop-up on or off, staff unlock code | Device Fleet > Mac App |
+| Pop-up for Location, and when Macs report where they are | Device Fleet > Mac App |
+| Which Macs are lost | System > Lost Mode > Macs |
 | School name | The block page's school name, or Device Fleet > Mac App |
 
 A Mac that starts up without reaching the server uses the values that were in the profile when it was downloaded. Download the profile again after changing the unlock code, so offline Macs have the new one.
@@ -34,11 +37,21 @@ A Mac that starts up without reaching the server uses the values that were in th
 
 Changing to a different developer team needs a new install by MDM or by hand.
 
+## How it finds a lost Mac
+
+- The answer to each check-in says how often to report, or not to. The app measures nothing otherwise, and forgets what it had when the server stops asking. The server also discards a location it didn't ask for.
+- It runs as the signed-in user, so a Mac that is off, offline or at the login window doesn't report.
+- No profile can grant Location silently. The pop-up can wait for it, after Screen Recording. It shows macOS's own question first, and System Settings if that was refused. If Location Services is off for the whole Mac, the pop-up stays away, because a student may not be able to turn it on.
+- macOS 27 can suggest "Allow" through the `com.apple.configuration.app.settings` declaration. This app doesn't use that yet.
+- `packaging/ClassGuard.entitlements` holds the location entitlement, which macOS requires with the hardened runtime.
+- The ClassGuard menu says when the school can see where the Mac is.
+
 ## How the pop-up behaves
 
 - It appears when the server says so. The profile lets a standard user approve Screen Recording. On a Mac without the profile, macOS asks for an administrator, and the pop-up says to get help from tech staff.
 - For up to 20 seconds after it starts, it waits to hear from the server before covering the screen.
 - **Open System Settings** lowers the pop-up behind System Settings. Switching to any other app covers the screen again.
+- It never covers the screen for a user who is an administrator of the Mac, so an admin can't lock themselves out. A server newer than 0.33.0 can turn that off with `gate_administrators`.
 - It checks the permission every 2 seconds, and comes back if the switch is turned off later.
 - It stays away while Safe Exam Browser is running.
 - If the permission check fails, it does nothing instead of locking the Mac.
@@ -90,7 +103,11 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 14 | Open **Device Fleet > Mac App** in ClassGuard | The Mac is listed, with the right user and permission |
 | 15 | Turn the permission off, then switch the pop-up off in ClassGuard | The pop-up goes away within about a minute |
 | 16 | Repeat on a network outside the school | The Mac still shows as online |
-| 17 | After a later ClassGuard update with a new Mac app, leave the Mac on for an hour | The page shows the new version, and the pop-up doesn't come back |
+| 17 | Turn on **Cover the screen until Location is on**, then click **Turn On Location** and **Allow** as a **standard** user | macOS's question shows above the pop-up, and the pop-up goes away within a few seconds |
+| 18 | Repeat on another Mac, but click **Don't Allow**, then follow the new steps | The Location page opens. Write down whether it asks for an administrator |
+| 19 | Mark the Mac lost in **Lost Mode > Macs** | A place shows within a few minutes, and the Mac's menu says it is marked lost |
+| 20 | Mark it found | The menu line goes away within about a minute, and no new places arrive |
+| 21 | After a later ClassGuard update with a new Mac app, leave the Mac on for an hour | The page shows the new version, and the pop-up doesn't come back |
 
 Write down the macOS version with the results, because Apple changes this area often.
 

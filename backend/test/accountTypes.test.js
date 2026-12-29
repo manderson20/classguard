@@ -9,7 +9,7 @@ const options = { skip: !HAS_DB && 'needs DATABASE_URL' };
 process.env.JWT_SECRET ||= 'test-secret';
 process.env.DB_WATCHDOG = 'off';
 
-let base, server, pool, jwt, config, google, savedRules;
+let base, server, pool, jwt, config, google, savedRules, turn;
 const tag = `t${Date.now()}`;
 const people = {};
 const email = (name) => `${name}.types.${tag}@example.test`;
@@ -60,6 +60,9 @@ before(async () => {
   server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
   base = `http://127.0.0.1:${server.address().port}`;
+  // Test files run side by side, and neverLocked.test.js changes this setting too.
+  turn = await pool.connect();
+  await turn.query(`SELECT pg_advisory_lock(hashtext('test:google_ou_role_rules'))`);
   savedRules = (await pool.query(`SELECT value FROM settings WHERE key = 'google_ou_role_rules'`)).rows[0]?.value;
   await person('boss', 'superadmin');
   await person('admin', 'admin');
@@ -72,6 +75,8 @@ after(async () => {
   if (!HAS_DB) return;
   if (savedRules === undefined) await pool.query(`DELETE FROM settings WHERE key = 'google_ou_role_rules'`);
   else await pool.query(`UPDATE settings SET value = $1 WHERE key = 'google_ou_role_rules'`, [savedRules]);
+  await turn.query('SELECT pg_advisory_unlock_all()');
+  turn.release();
   await pool.query('DELETE FROM account_types WHERE name LIKE $1', [`%${tag}`]);
   await pool.query('UPDATE users SET is_active = false WHERE id = ANY($1)', [Object.values(people).map(p => p.id)]);
   server.close();
@@ -138,4 +143,20 @@ test('Google OU rules can give a type, and survive its deletion', options, async
   await call('boss', 'DELETE', `/account-types/${type.id}`);
   await sync();
   assert.deepEqual(await stored('new'), { role: 'staff', account_type_id: null, role_source: 'auto' });
+});
+
+test('whether screens can be locked follows how a type is treated', options, async () => {
+  const { includesNeverLocked } = require('../src/services/neverLocked');
+  const aide  = await newType('Aide', 'staff');
+  const guest = await newType('Exchange student', 'student');
+  const never = async (type) => {
+    await call('boss', 'PUT', `/users/${people.kid.id}/roles`, { account_type_id: type.id });
+    return includesNeverLocked([people.kid.id]);
+  };
+  await pool.query('UPDATE users SET google_ou = $1 WHERE id = $2', [`/${tag}/Guests`, people.kid.id]);
+  await setRules([{ ouPrefix: `/${tag}/Guests`, role: 'student', typeId: guest.id, canLock: true }]);
+  assert.equal(await never(aide), true, 'treated as staff');
+  assert.equal(await never(guest), false, 'treated as a student');
+  await setRules([{ ouPrefix: `/${tag}/Guests`, role: 'student', typeId: guest.id, canLock: false }]);
+  assert.equal(await never(guest), true, 'the OU says never');
 });
