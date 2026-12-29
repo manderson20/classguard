@@ -44,7 +44,7 @@ const SECTIONS = [
     metrics: {
       dns_queries_5m:         { name: 'DNS queries, last 5 minutes' },
       dns_blocked_5m:         { name: 'DNS queries blocked, last 5 minutes' },
-      dns_would_block_5m:     { name: 'DNS queries dry run would have blocked, last 5 minutes' },
+      dns_would_block_5m:     { name: 'DNS queries recorded but not blocked, last 5 minutes', description: 'What would have been blocked without Dry Run or Passive Mode.' },
       dns_block_rate_pct:     { name: 'DNS block rate, last 5 minutes', units: '%', float: true },
       dns_cache_hit_pct:      { name: 'DNS cache hit rate, last 5 minutes', units: '%', float: true },
       dns_engine_up: {
@@ -74,7 +74,7 @@ const SECTIONS = [
     metrics: {
       dns_queries_24h:       { name: 'DNS queries, last 24 hours' },
       dns_blocked_24h:       { name: 'DNS queries blocked, last 24 hours' },
-      dns_would_block_24h:   { name: 'DNS queries dry run would have blocked, last 24 hours' },
+      dns_would_block_24h:   { name: 'DNS queries recorded but not blocked, last 24 hours' },
       dns_blocked_sites_24h: { name: 'Different sites blocked, last 24 hours' },
     },
     async collect() {
@@ -100,12 +100,14 @@ const SECTIONS = [
       site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
       sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
       dry_run_on: {
-        name: 'Dry Run Mode', description: '1 while dry run is on, when policies block nothing.',
+        name: 'Dry Run Mode', description: 'Policies block nothing while it is on.',
         trigger: { expression: 'last({item})=1', name: 'Dry Run Mode is on, so policies block nothing', priority: PAGE.info },
       },
+      // No alert: a school can run it for months on purpose.
+      passive_mode_on: { name: 'Passive Mode', description: 'Policies block nothing while it is on.' },
     },
     async collect() {
-      const [r, dryRun] = await Promise.all([
+      const [r, saved] = await Promise.all([
         one(`SELECT (SELECT COUNT(*) FROM policies)::int AS policies_total,
                     (SELECT COUNT(*) FROM blocklist_sources WHERE is_active)::int AS blocklists_active,
                     (SELECT COALESCE(SUM(domain_count), 0) FROM blocklist_sources WHERE is_active)::int AS blocklist_sites,
@@ -115,7 +117,9 @@ const SECTIONS = [
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked`),
         redis.get('classguard:dry-run'),
       ]);
-      return { ...r, dry_run_on: flag(dryRun) };
+      let state = null;
+      try { state = JSON.parse(saved); } catch { /* unreadable means off, as in the DNS filter */ }
+      return { ...r, dry_run_on: flag(state && !state.passive), passive_mode_on: flag(state?.passive) };
     },
   },
   {
@@ -427,7 +431,7 @@ const NOT_MONITORED = {
   my_filters: "part of a teacher's own setup", lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   staff_analytics: 'about people', screen_time: 'about people', account_types: 'setup only', impersonate_users: 'access only',
-  filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
+  picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
   device_view_audit: 'an audit trail', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
   infoseciq: 'another service', dns_records: 'setup only', radius_secrets: 'access only', network_tools: 'run by hand',
   lost_mode: 'an action', mac_location_mode: 'a setting', bell_schedule: 'setup only', api_tokens: 'setup only',

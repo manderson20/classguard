@@ -31,7 +31,7 @@ The template **ClassGuard system by HTTP** watches everything from one Zabbix ho
 
 | Covers | Examples |
 |---|---|
-| Filtering | DNS queries and blocks, different sites blocked, sites on blocklists, sites waiting for review, Dry Run Mode |
+| Filtering | DNS queries and blocks, different sites blocked, sites on blocklists, sites waiting for review, Dry Run and Passive Mode |
 | Students and lessons | students browsing, lessons running, safety alerts not reviewed (counts only) |
 | DHCP | leases in use, free and declined addresses, for each subnet |
 | Network | RADIUS sign-ins and sessions, devices online, VPN clients, internet, upstream DNS, time servers |

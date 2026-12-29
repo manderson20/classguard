@@ -180,7 +180,7 @@ function dashboard() {
         tile(24, 8, 'internet_up', 'Internet', DOWN),
         tile(36, 8, 'internet_dns_up', 'Upstream DNS', DOWN),
         tile(48, 8, 'certificate_days_left', 'Certificate days left', [['0', RED], ['14', AMBER], ['30', GREEN]]),
-        tile(60, 8, 'dry_run_on', 'Dry Run Mode', ALERT),
+        tile(60, 8, 'passive_mode_on', 'Passive Mode', ALERT),
       ] },
       { name: 'Filtering', widgets: [
         tile(0, 0, 'blocklist_sites', 'Sites on blocklists'),

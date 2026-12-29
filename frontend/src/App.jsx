@@ -42,6 +42,7 @@ import BlocklistsPage     from './pages/admin/BlocklistsPage';
 import ContentCategories  from './pages/admin/ContentCategories';
 import ImportWebsitesPage from './pages/admin/ImportWebsitesPage';
 import SiteReviewPage from './pages/admin/SiteReviewPage';
+import UnblurredPicturesPage from './pages/admin/UnblurredPicturesPage';
 import IpamPage        from './pages/admin/IpamPage';
 import IpamFullPage    from './pages/admin/IpamFullPage';
 import SubnetDetail    from './pages/admin/SubnetDetail';
@@ -196,6 +197,7 @@ export default function App() {
         <Route path="/admin/blocklists"             element={<BlocklistsPage />} />
         <Route path="/admin/categories"            element={<ContentCategories />} />
         <Route path="/admin/site-review"           element={<SiteReviewPage />} />
+        <Route path="/admin/unblurred-pictures"    element={<UnblurredPicturesPage />} />
         <Route path="/admin/import-websites"       element={<ImportWebsitesPage />} />
         <Route path="/admin/ipam"                   element={<IpamFullPage />} />
         <Route path="/admin/ipam/subnets"           element={<IpamPage />} />

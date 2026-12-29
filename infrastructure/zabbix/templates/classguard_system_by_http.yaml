@@ -126,10 +126,11 @@ zabbix_export:
             - tag: "component"
               value: "DNS filtering"
         - uuid: "852c493c4ccf459088877131da80e890"
-          name: "ClassGuard: DNS queries dry run would have blocked, last 5 minutes"
+          name: "ClassGuard: DNS queries recorded but not blocked, last 5 minutes"
           type: "DEPENDENT"
           key: "classguard.system[dns_would_block_5m]"
           delay: "0"
+          description: "What would have been blocked without Dry Run or Passive Mode."
           preprocessing:
             - type: "JSONPATH"
               parameters:
@@ -228,7 +229,7 @@ zabbix_export:
             - tag: "component"
               value: "DNS filtering, last day"
         - uuid: "6a3c084b52cb46bd977fde9ac2cdf9a0"
-          name: "ClassGuard: DNS queries dry run would have blocked, last 24 hours"
+          name: "ClassGuard: DNS queries recorded but not blocked, last 24 hours"
           type: "DEPENDENT"
           key: "classguard.system[dns_would_block_24h]"
           delay: "0"
@@ -368,7 +369,7 @@ zabbix_export:
           type: "DEPENDENT"
           key: "classguard.system[dry_run_on]"
           delay: "0"
-          description: "1 while dry run is on, when policies block nothing."
+          description: "Policies block nothing while it is on."
           valuemap:
             name: "Yes or no"
           preprocessing:
@@ -386,6 +387,24 @@ zabbix_export:
               expression: "last(/ClassGuard system by HTTP/classguard.system[dry_run_on])=1"
               name: "ClassGuard: Dry Run Mode is on, so policies block nothing"
               priority: "INFO"
+        - uuid: "c66ef809ed4a412fb1d0c2b492d36b75"
+          name: "ClassGuard: Passive Mode"
+          type: "DEPENDENT"
+          key: "classguard.system[passive_mode_on]"
+          delay: "0"
+          description: "Policies block nothing while it is on."
+          valuemap:
+            name: "Yes or no"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.passive_mode_on"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Filter rules"
         - uuid: "27fee84927284cad9b9ec744b3894386"
           name: "ClassGuard: Students browsing, last 15 minutes"
           type: "DEPENDENT"
@@ -1999,7 +2018,7 @@ zabbix_export:
                       name: "thresholds.2.threshold"
                       value: "30"
                 - type: "item"
-                  name: "Dry Run Mode"
+                  name: "Passive Mode"
                   x: "60"
                   y: "8"
                   width: "12"
@@ -2009,7 +2028,7 @@ zabbix_export:
                       name: "itemid.0"
                       value:
                         host: "ClassGuard system by HTTP"
-                        key: "classguard.system[dry_run_on]"
+                        key: "classguard.system[passive_mode_on]"
                     - type: "INTEGER"
                       name: "show.0"
                       value: "2"

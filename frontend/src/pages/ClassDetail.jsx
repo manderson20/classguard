@@ -6,6 +6,7 @@ import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
 import StartLessonModal from '../components/StartLessonModal';
 import AddStudentsModal from '../components/AddStudentsModal';
+import ClassPicturesModal from '../components/ClassPicturesModal';
 import { TraceContent } from '../components/WhyBlockedTrace';
 
 function hostnameOf(url) {
@@ -242,6 +243,7 @@ export default function ClassDetail() {
   const [activity, setActivity]     = useState({}); // { studentId: { url, title, ts } }
   const [tab, setTab]               = useState('roster');
   const [showAdd, setShowAdd]       = useState(false);
+  const [showPictures, setShowPictures] = useState(false);
   const { can } = useAuth();
 
   const { data: cls, isLoading } = useQuery({
@@ -405,6 +407,9 @@ export default function ClassDetail() {
           <div className="flex items-center justify-between mb-4">
             <p className="text-sm text-slate-500">{members.length} student{members.length !== 1 ? 's' : ''}</p>
             <div className="flex gap-2">
+              {can('my_classes.edit') && (
+                <button onClick={() => setShowPictures(true)} className="btn-secondary">Blurred pictures</button>
+              )}
               {can('classes.edit') && (
                 <button onClick={() => setShowAdd(true)} className="btn-secondary">+ Add students</button>
               )}
@@ -457,6 +462,8 @@ export default function ClassDetail() {
       )}
 
       {showAdd && <AddStudentsModal classId={classId} onClose={() => setShowAdd(false)} />}
+
+      {showPictures && <ClassPicturesModal classId={classId} className={cls.name} onClose={() => setShowPictures(false)} />}
 
       {showModal && (
         <StartLessonModal
