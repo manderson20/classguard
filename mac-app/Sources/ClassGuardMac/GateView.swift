@@ -118,7 +118,9 @@ final class GateView: NSView {
         line.distribution = .fill
         line.spacing = 12
         line.alignment = .centerY
-        line.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        line.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        // Centered rows ignore the top and bottom insets.
+        line.heightAnchor.constraint(equalTo: words.heightAnchor, constant: 28).isActive = true
         line.wantsLayer = true
         line.layer?.backgroundColor = NSColor(white: 1, alpha: 0.07).cgColor
         line.layer?.cornerRadius = 12
@@ -187,7 +189,7 @@ struct CoverText: Equatable {
                 name = "Website filter"
                 reason = "Checks websites in every app."
             }
-            let useSwitch = "In System Settings, turn on the switch next to ClassGuard."
+            let useSwitch = "Turn on the switch next to ClassGuard."
             switch item.missing {
             case nil:
                 return Row(name: name, reason: reason, missing: nil)
@@ -204,7 +206,7 @@ struct CoverText: Equatable {
         let missing = items.compactMap(\.missing)
         if isFinished {
             title = "You're all set"
-            why = "Everything \(organization) needs is on. You can use this Mac now."
+            why = "Thank you. This Mac is ready to use."
             ending = ""
             self.isFinished = true
             return
