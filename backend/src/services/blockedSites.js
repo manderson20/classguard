@@ -2,7 +2,6 @@
 // the block list each student's extension downloads. Its own file because
 // policyResolver.js needs it and siteReview.js needs policyResolver.js.
 const { query } = require('../db');
-const redis = require('../redis');
 
 // Every student's extension downloads this list each minute, so it is limited
 // to the sites seen most recently. DNS and onVisit() still block the rest.
@@ -12,7 +11,7 @@ const MAX_SITES = 1000;
 // Follows the site's category as it is now, so changing it on the Categories
 // page or allow-listing the site also unblocks it here.
 async function blockedSites(categories, host = null) {
-  if (!categories?.length || await redis.get('classguard:dry-run')) return [];
+  if (!categories?.length) return [];
   const { rows } = await query(
     `SELECT sr.host FROM site_reviews sr
      JOIN LATERAL (

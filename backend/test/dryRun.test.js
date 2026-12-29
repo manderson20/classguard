@@ -13,9 +13,17 @@ const store = new Map();
 redis.get = async k => store.get(k) ?? null;
 redis.set = async (k, v, ex, ttl) => { store.set(k, v); store.ttl = ttl; };
 redis.del = async k => store.delete(k);
+let testing = [];
+redis.sismember = async (k, id) => (testing.includes(id) ? 1 : 0);
+redis.multi = () => { const m = { del: () => m, sadd: (k, ...ids) => { testing = ids; return m; }, exec: async () => {} }; testing = []; return m; };
 let setting = null;
-db.query = async () => ({ rows: setting ? [{ value: setting }] : [] });
-const { forChrome, syncState } = require('../src/services/dryRun');
+db.query = async (sql, params) => {
+  if (sql.startsWith('INSERT')) setting = params[1];
+  if (sql.startsWith('DELETE')) setting = null;
+  if (sql.includes('passive_test_classes')) return { rows: [{ student_id: 'pilot' }] };
+  return { rows: setting ? [{ value: setting }] : [] };
+};
+const { forChrome, syncState, setPassive, isPassive } = require('../src/services/dryRun');
 
 const KEY = 'classguard:dry-run';
 const policy = {
@@ -45,4 +53,42 @@ test('every server follows the shared setting', async () => {
   setting = null;
   await syncState();
   assert.ok(!store.has(KEY));
+});
+
+test('passive mode has no end, reaches every server, and leaves pages alone', async () => {
+  const strict = { ...policy, safe_search: true, block_ai_mode: true, youtube_restricted: 'strict', youtube_categories: { mode: 'allowlist' }, googleAccountDomains: ['school.example'] };
+  await setPassive(true, 'admin@school.example');
+  store.clear(); // another server, or a restart with an empty Redis
+  delete store.ttl;
+  await syncState();
+  assert.ok(store.has(KEY));
+  assert.equal(store.ttl, undefined, 'never expires');
+  assert.ok(await isPassive());
+
+  const open = await forChrome(strict);
+  assert.deepEqual([open.resolvedDenyDomains, open.safe_search, open.block_ai_mode, open.youtube_restricted, open.youtube_categories.mode, open.googleAccountDomains],
+    [[], false, false, 'off', 'off', []]);
+
+  assert.deepEqual(await forChrome(strict, 'someone'), open);
+  assert.deepEqual(await forChrome(strict, 'pilot'), strict, 'a test class gets real blocking');
+  assert.deepEqual([await isPassive('pilot'), await isPassive('someone')], [false, true]);
+
+  const get = redis.get;
+  redis.get = async () => { throw new Error('down'); };
+  assert.ok(await isPassive(), 'a Redis outage doesn’t start blocking');
+  redis.get = get;
+
+  await setPassive(false);
+  await syncState();
+  assert.ok(!store.has(KEY));
+  assert.deepEqual(await forChrome(strict), strict);
+});
+
+test('dry run doesn’t touch safe search', async () => {
+  store.set(KEY, JSON.stringify({ active: true, expiresAt: Date.now() + 60_000 }));
+  const open = await forChrome({ ...policy, safe_search: true });
+  assert.deepEqual([open.dryRun, open.passive, open.safe_search], [true, undefined, true]);
+  testing = ['pilot'];
+  assert.ok((await forChrome(policy, 'pilot')).dryRun, 'test classes only matter in passive mode');
+  store.clear();
 });

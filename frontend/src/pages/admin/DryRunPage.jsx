@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../lib/api';
@@ -45,7 +46,8 @@ export default function DryRunPage() {
   const [error,     setError]     = useState('');
   const [disabling, setDisabling] = useState(false);
 
-  const active = data?.active === true;
+  const passive = data?.active === true && data.passive;
+  const active = data?.active === true && !passive;
 
   const handleEnable = async () => {
     if (confirm !== 'CONFIRM') {
@@ -84,7 +86,7 @@ export default function DryRunPage() {
       <p className="text-sm text-slate-500 mb-6">
         Temporarily turn off blocking for troubleshooting, on the school network and in students’ Chrome. Queries still resolve through
         ClassGuard and are logged with action <code className="bg-slate-100 px-1 rounded">dry_run_blocked</code> to
-        show what would have been blocked. Auto-expires at the chosen time.
+        show what would have been blocked. Auto-expires at the chosen time. To run beside another filter for longer, use Passive Mode instead.
       </p>
 
       {/* What gets bypassed */}
@@ -110,6 +112,10 @@ export default function DryRunPage() {
       {/* Current status */}
       {isLoading ? (
         <p className="text-sm text-slate-400">Loading…</p>
+      ) : passive ? (
+        <p className="bg-sky-50 border border-sky-200 rounded-lg p-5 mb-6 text-sm text-slate-800">
+          <Link className="font-semibold text-primary-700 underline" to="/admin/passive-mode">Passive Mode</Link> is on, so nothing is blocked already and Dry Run Mode isn’t needed.
+        </p>
       ) : active ? (
         <div className="bg-orange-100 border border-orange-300 rounded-lg p-5 mb-6">
           <div className="flex items-start justify-between gap-4">
@@ -144,7 +150,7 @@ export default function DryRunPage() {
       )}
 
       {/* Enable button — superadmin only */}
-      {isSuperAdmin && !active && (
+      {isSuperAdmin && !active && !passive && (
         <button
           className="bg-orange-500 hover:bg-orange-600 text-white font-semibold px-5 py-2.5 rounded-lg text-sm"
           onClick={() => { setShowModal(true); setError(''); setConfirm(''); setDuration(30); }}

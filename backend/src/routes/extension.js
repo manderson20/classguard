@@ -21,7 +21,8 @@ const { sendSafetyAlert } = require('../services/mailer');
 const events              = require('../events');
 const zammad              = require('../services/zammad');
 const aiChats             = require('../services/aiChats');
-const { forChrome }       = require('../services/dryRun');
+const { forChrome, isOn } = require('../services/dryRun');
+const passiveMode         = require('../services/passiveMode');
 const siteReview          = require('../services/siteReview');
 
 // Categories worth a proactive look even with no flagged text on the page
@@ -171,7 +172,7 @@ router.post('/register', authenticate, async (req, res) => {
 
   const deviceId = await registerDevice(studentId, ip).catch(() => null);
   // Store in Redis so the DNS engine can find it; TTL = 8h (matches JWT)
-  await redis.set(`device:${ip}`, JSON.stringify({ studentId, deviceId }), 'EX', 8 * 60 * 60);
+  await redis.set(`device:${ip}`, JSON.stringify({ studentId, deviceId, at: Date.now() }), 'EX', 8 * 60 * 60);
 
   res.json({ ok: true, ip });
 });
@@ -189,7 +190,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
 
   const deviceId = await registerDevice(studentId, ip).catch(() => null);
   // Refresh IP → student mapping
-  await redis.set(`device:${ip}`, JSON.stringify({ studentId, deviceId }), 'EX', 8 * 60 * 60);
+  await redis.set(`device:${ip}`, JSON.stringify({ studentId, deviceId, at: Date.now() }), 'EX', 8 * 60 * 60);
 
   if (idleState) {
     recordScreenTimeHeartbeat(studentId, deviceId, idleState).catch(
@@ -403,6 +404,10 @@ router.post('/tab-event', authenticate, async (req, res) => {
     } catch { /* category lookup is best-effort — never block the tab-event on it */ }
   }
 
+  // Passive mode: this page opened, but would ClassGuard have blocked it?
+  const would = event === 'navigation' && !is_direct_ip && req.user.role === 'student' && await isOn(studentId)
+    ? await passiveMode.checkVisit(studentId, url).catch(() => null) : null;
+
   // Write to Redis stream — drained to browser_history by
   // scheduler.js's drainTabEvents() every 5s. MAXLEN is just a safety cap in
   // case the drain falls behind/is down; normal operation never gets close.
@@ -419,7 +424,9 @@ router.post('/tab-event', authenticate, async (req, res) => {
     'action',            action || '',
     'block_reason',      block_reason || '',
     'is_direct_ip',      is_direct_ip ? '1' : '0',
-    'ts',                ts.toString()
+    'ts',                ts.toString(),
+    'would_block',       would?.reason || '',
+    'would_scope',       would?.scope || ''
   ).catch(() => {});
 
   // Emit to teacher dashboards via the Socket.io bridge
@@ -440,6 +447,26 @@ router.post('/tab-event', authenticate, async (req, res) => {
   // already fires on every navigation.
   res.json({ ok: true, requestScreenshot, riskCategory, inActiveLesson: !!lessonSessionId,
     blockSite: site.block, checkSite: site.check, screenshotSite: site.screenshot });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/extension/attempt
+// Sent as a page starts to load while passive mode or dry run is on. Another
+// filter may stop the page, and then tab-event never hears of it. Only counted,
+// without the student, when ClassGuard would have blocked it.
+// Body: { url }
+// ---------------------------------------------------------------------------
+router.post('/attempt', authenticate, async (req, res) => {
+  const { url } = req.body;
+  if (typeof url !== 'string') return res.status(400).json({ error: 'url required' });
+  if (req.user.role !== 'student' || !(await isOn(req.user.userId))) return res.json({ ok: true });
+  const would = await passiveMode.checkVisit(req.user.userId, url.slice(0, 2000));
+  if (would) {
+    await redis.xadd('classguard:tab-events', 'MAXLEN', '~', 50000, '*',
+      'event', 'attempt', 'url', new URL(url.slice(0, 2000)).origin, 'ts', Date.now().toString(),
+      'would_block', would.reason, 'would_scope', would.scope);
+  }
+  res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------------------
@@ -598,7 +625,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
 // but also accepted by the extension without a double-auth round-trip).
 // ---------------------------------------------------------------------------
 router.get('/policy', authenticate, async (req, res) => {
-  res.json(await forChrome(await resolvePolicy(req.user.userId)));
+  res.json(await forChrome(await resolvePolicy(req.user.userId), req.user.userId));
 });
 
 // ---------------------------------------------------------------------------
