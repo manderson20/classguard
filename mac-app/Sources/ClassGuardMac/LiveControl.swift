@@ -55,7 +55,7 @@ final class LiveControl {
         if answer.rev != rev {
             rev = answer.rev
             gate.lock = answer.lock.map { ScreenLock($0) }
-            blocker.apply(answer.blockedApps)
+            blocker.apply(answer.blockedApps, chromeOnly: answer.chromeOnly)
         }
         if answer.sendApps {
             let apps = NSWorkspace.shared.runningApplications

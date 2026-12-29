@@ -38,12 +38,15 @@ public struct LiveAnswer: Codable, Equatable {
     public var rev: String
     public var lock: Lock?
     public var blockedApps: [BlockedApp]
+    /// Close every browser except Google Chrome.
+    public var chromeOnly: Bool
     public var sendScreen: ScreenSize?
     public var sendApps: Bool
 
     enum CodingKeys: String, CodingKey {
         case rev, lock
         case blockedApps = "blocked_apps"
+        case chromeOnly = "chrome_only"
         case sendScreen = "send_screen"
         case sendApps = "send_apps"
     }

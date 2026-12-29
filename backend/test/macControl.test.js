@@ -2,6 +2,7 @@
 // database. Skipped without DATABASE_URL.
 const { test, before, after } = require('node:test');
 const assert  = require('node:assert/strict');
+const { lockMacAppConfig, unlockMacAppConfig } = require('./helpers/macAppConfig');
 const HAS_DB  = !!process.env.DATABASE_URL;
 const options = { skip: !HAS_DB && 'needs DATABASE_URL' };
 
@@ -125,6 +126,19 @@ test('several students at once, without staff', options, async () => {
   await call('boss', 'POST', '/extension/unlock-request', { student_ids: ids });
   await settle();
   assert.equal((await live('KID')).lock, null);
+});
+
+test('Chrome only is for students\' Macs', options, async () => {
+  await lockMacAppConfig(pool);
+  const { rows: [saved] } = await pool.query('SELECT chrome_only FROM mac_app_config');
+  const { rev, chrome_only } = await live('KID');
+  assert.equal(chrome_only, saved.chrome_only);
+  await pool.query('UPDATE mac_app_config SET chrome_only = true');
+  const changed = await live('KID', saved.chrome_only ? undefined : rev);
+  assert.equal(changed.chrome_only, true);
+  assert.equal((await live('STAFF')).chrome_only, false);
+  await pool.query('UPDATE mac_app_config SET chrome_only = $1', [saved.chrome_only]);
+  unlockMacAppConfig();
 });
 
 test('a ClassPulse lock leaves the Mac open', options, async () => {

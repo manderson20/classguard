@@ -11,15 +11,16 @@ final class LiveTests: XCTestCase {
     func testReadsTheServersAnswer() throws {
         let json = #"""
         {"rev":"abc","lock":{"message":null,"seconds":7200},
-         "blocked_apps":[{"id":"com.example.game","name":"Game","seconds":60}],"send_screen":"thumb","send_apps":true}
+         "blocked_apps":[{"id":"com.example.game","name":"Game","seconds":60}],"chrome_only":true,"send_screen":"thumb","send_apps":true}
         """#
         let answer = try JSONDecoder().decode(LiveAnswer.self, from: Data(json.utf8))
         XCTAssertEqual(answer.lock, .init(message: nil, seconds: 7200))
         XCTAssertEqual(answer.blockedApps, [.init(id: "com.example.game", name: "Game", seconds: 60)])
         XCTAssertEqual(answer.sendScreen, .thumb)
         XCTAssertTrue(answer.sendApps)
+        XCTAssertTrue(answer.chromeOnly)
 
-        let quiet = #"{"rev":"abc","lock":null,"blocked_apps":[],"send_screen":null,"send_apps":false}"#
+        let quiet = #"{"rev":"abc","lock":null,"blocked_apps":[],"chrome_only":false,"send_screen":null,"send_apps":false}"#
         XCTAssertNil(try JSONDecoder().decode(LiveAnswer.self, from: Data(quiet.utf8)).lock)
     }
 

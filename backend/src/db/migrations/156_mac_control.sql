@@ -18,3 +18,7 @@ CREATE TABLE IF NOT EXISTS mac_app_blocks (
   PRIMARY KEY (student_id, class_id, app_id)
 );
 CREATE INDEX IF NOT EXISTS idx_mac_app_blocks_class ON mac_app_blocks (class_id);
+
+-- Off by default: closes browsers other than Chrome on students' Macs, where
+-- the ClassGuard extension can't filter.
+ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS chrome_only BOOLEAN NOT NULL DEFAULT false;

@@ -175,6 +175,7 @@ router.get('/', ...admin, async (req, res) => {
     location_mode:         config.location_mode,
     location_confirmed_by: config.location_confirmed_by,
     location_confirmed_at: config.location_confirmed_at,
+    chrome_only:       config.chrome_only,
     app_use_mode:      config.app_use_mode,
     // School hours come from the bell schedule. Without one, nothing is recorded.
     has_school_hours:  (await macAppUse.schoolHours(null)).length > 0,
@@ -187,13 +188,13 @@ router.get('/', ...admin, async (req, res) => {
 });
 
 router.put('/', ...admin, async (req, res) => {
-  const { server_url, organization_name, gate_enabled, gate_location, gate_administrators, unlock_code, auto_update } = req.body || {};
+  const { server_url, organization_name, gate_enabled, gate_location, gate_administrators, unlock_code, auto_update, chrome_only } = req.body || {};
   const serverUrl = server_url ? macApp.normalizeServerUrl(server_url) : null;
   if (server_url && !serverUrl) return res.status(400).json({ error: 'Enter the server address starting with https://' });
   if (unlock_code && (typeof unlock_code !== 'string' || unlock_code.length < macApp.MIN_UNLOCK_CODE_LENGTH)) {
     return res.status(400).json({ error: `The unlock code needs at least ${macApp.MIN_UNLOCK_CODE_LENGTH} characters` });
   }
-  for (const [name, value] of Object.entries({ auto_update, gate_location, gate_administrators })) {
+  for (const [name, value] of Object.entries({ auto_update, gate_location, gate_administrators, chrome_only })) {
     if (value !== undefined && typeof value !== 'boolean') return res.status(400).json({ error: `${name} must be true or false` });
   }
   const current = await getConfig();
@@ -205,9 +206,9 @@ router.put('/', ...admin, async (req, res) => {
   }
   await query(
     `UPDATE mac_app_config SET server_url = $1, organization_name = $2, gate_enabled = $3,
-       unlock_code_hash = $4, auto_update = $5, gate_location = $6, gate_administrators = $7, updated_at = NOW()`,
+       unlock_code_hash = $4, auto_update = $5, gate_location = $6, gate_administrators = $7, chrome_only = $8, updated_at = NOW()`,
     [serverUrl, text(organization_name), gate_enabled === true, hash, auto_update ?? current.auto_update, gateLocation,
-      gate_administrators ?? current.gate_administrators]
+      gate_administrators ?? current.gate_administrators, chrome_only ?? current.chrome_only]
   );
   res.json({ ok: true });
 });

@@ -2,10 +2,15 @@ import AppKit
 import ClassGuardCore
 import Security
 
-/// Quits the apps a teacher has blocked, now and whenever they are opened.
+/// Quits the apps a teacher has blocked, and browsers other than Chrome when the
+/// school wants that, now and whenever they are opened.
 @MainActor
 final class AppBlocker {
+    private static let chrome = "com.google.chrome"
+
     private var list = BlockList()
+    private var chromeOnly = false
+    private var otherBrowsers: Set<String> = []
     private var closing: Set<pid_t> = []
     private var timer: Timer?
     private let notice = Notice()
@@ -20,7 +25,10 @@ final class AppBlocker {
             forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             MainActor.assumeIsolated {
-                guard let self, self.isBlocked(app) else { return }
+                guard let self else { return }
+                // It may be a browser that was only just installed.
+                self.findBrowsers()
+                guard self.isBlocked(app) else { return }
                 app.forceTerminate()
                 self.explain(app)
             }
@@ -31,13 +39,29 @@ final class AppBlocker {
         }
     }
 
-    func apply(_ apps: [LiveAnswer.BlockedApp]) {
+    func apply(_ apps: [LiveAnswer.BlockedApp], chromeOnly: Bool) {
         list.replace(with: apps)
+        self.chromeOnly = chromeOnly
+        findBrowsers()
         quitBlockedApps()
     }
 
+    /// Every app that says it opens web pages, so there is no list to keep up to
+    /// date. Without Chrome, a student would have no browser left.
+    private func findBrowsers() {
+        otherBrowsers = []
+        guard chromeOnly, NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.chrome) != nil else { return }
+        let opens = { (address: String) -> Set<String> in
+            guard let url = URL(string: address) else { return [] }
+            return Set(NSWorkspace.shared.urlsForApplications(toOpen: url)
+                .compactMap { Bundle(url: $0)?.bundleIdentifier?.lowercased() })
+        }
+        otherBrowsers = opens("https://example.com").intersection(opens("http://example.com"))
+            .filter { $0 != Self.chrome && BlockList.canBlock($0) }
+    }
+
     private func quitBlockedApps() {
-        guard hasActiveBlocks, !isExempt() else { return }
+        guard hasActiveBlocks || !otherBrowsers.isEmpty, !isExempt() else { return }
         for app in NSWorkspace.shared.runningApplications where !closing.contains(app.processIdentifier) && isBlocked(app) {
             // Ask first so the student can save, then insist.
             closing.insert(app.processIdentifier)
@@ -55,14 +79,22 @@ final class AppBlocker {
 
     private func isBlocked(_ app: NSRunningApplication) -> Bool {
         // Reading a signature takes longer, so only when something is blocked.
-        guard hasActiveBlocks, !isExempt() else { return false }
+        guard !isExempt() else { return false }
+        if isOtherBrowser(app) { return true }
+        guard hasActiveBlocks else { return false }
         return list.isBlocked([app.bundleIdentifier, Self.signingID(of: app)])
+    }
+
+    private func isOtherBrowser(_ app: NSRunningApplication) -> Bool {
+        app.bundleIdentifier.map { otherBrowsers.contains($0.lowercased()) } ?? false
     }
 
     private func explain(_ app: NSRunningApplication) {
         // Background helpers have no name a student would know.
         guard app.activationPolicy == .regular else { return }
-        notice.show("\(app.localizedName ?? "This app") is blocked by your teacher right now.")
+        let name = app.localizedName ?? "This app"
+        notice.show(isOtherBrowser(app) ? "Your school allows only Google Chrome, so \(name) was closed."
+                    : "\(name) is blocked by your teacher right now.")
     }
 
     /// From the signature of the running process, which stays the same when a

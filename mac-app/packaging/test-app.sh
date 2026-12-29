@@ -20,6 +20,8 @@ fail() {
   screencapture -x "$shots/failed.png" || true
   echo "-- windows"; "$work/windows" all || true
   echo "-- requests"; tail -20 "$work/log" || true
+  echo "-- app"; launchctl print "gui/$(id -u)/$label" | grep -E "state|pid|last exit" || true
+  log show --last 1m --style compact --predicate 'process == "ClassGuardMac" AND messageType >= 16' | tail -15 || true
   exit 1
 }
 # until_ok SECONDS MESSAGE COMMAND...
@@ -40,7 +42,7 @@ received() { [ -s "$work/$1" ]; }
 # What the server says from now on: check-in settings, then the live answer.
 settings() { echo "$1" > "$work/settings.json"; }
 live() { echo "$1" > "$work/live.new" && mv "$work/live.new" "$work/live.json"; }
-quiet='"lock":null,"blocked_apps":[],"send_screen":null,"send_apps":false'
+quiet='"lock":null,"blocked_apps":[],"chrome_only":false,"send_screen":null,"send_apps":false'
 permission_off='{"gate_enabled":true,"gate_administrators":true,"organization_name":"Example School","unlock_code_hash":null}'
 setup_off='{"gate_enabled":false,"gate_administrators":true,"organization_name":"Example School","unlock_code_hash":null}'
 
@@ -69,8 +71,12 @@ swiftc -o "$work/windows" "$work/windows.swift"
 echo "== Stand-in server"
 openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
   -addext extendedKeyUsage=serverAuth -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
-trust() { sudo -H security add-trusted-cert "$@" -r trustRoot -p ssl -k /Library/Keychains/System.keychain "$work/cert.pem"; }
-trust -d </dev/null || trust </dev/null || fail "the test certificate could not be trusted"
+# The app runs as the user, so the certificate has to be trusted for everyone.
+# macOS normally wants a person to approve that.
+sudo security authorizationdb write com.apple.trust-settings.admin allow
+sudo -H security add-trusted-cert -d -r trustRoot -p ssl -k /Library/Keychains/System.keychain "$work/cert.pem" </dev/null ||
+  fail "the test certificate could not be trusted"
+security verify-cert -c "$work/cert.pem" -p ssl -s localhost || fail "the test certificate is not trusted"
 settings "$setup_off"
 live "{\"rev\":\"0\",$quiet}"
 cat > "$work/server.py" <<'PY'
@@ -116,6 +122,8 @@ finish() {
   sudo bash packaging/uninstall.sh || true
 }
 trap finish EXIT
+sleep 1
+curl -fsS --retry 10 --retry-connrefused --cacert "$work/cert.pem" https://localhost:8444/api/v1/mac-app/update
 sudo defaults write "$prefs" ServerURL https://localhost:8444
 sudo defaults write "$prefs" EnrollmentKey test-key
 sudo chmod 644 "$prefs.plist"
@@ -136,7 +144,7 @@ covered && fail "the screen is covered before anyone asked for it"
 
 echo "== A teacher locks this Mac"
 open -a TextEdit
-live "{\"rev\":\"lock\",\"lock\":{\"message\":\"Eyes up, please\",\"seconds\":600},\"blocked_apps\":[],\"send_screen\":null,\"send_apps\":false}"
+live "{\"rev\":\"lock\",\"lock\":{\"message\":\"Eyes up, please\",\"seconds\":600},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
 until_ok 10 "the lock covers every display" covered
 until_ok 5 "ClassGuard gets the keyboard" in_front org.classguard.mac
 screencapture -x "$shots/locked.png"
@@ -150,21 +158,21 @@ live "{\"rev\":\"open\",$quiet}"
 until_ok 10 "unlocking uncovers the screen" not covered
 
 echo "== A lock ends by itself"
-live "{\"rev\":\"short\",\"lock\":{\"message\":null,\"seconds\":6},\"blocked_apps\":[],\"send_screen\":null,\"send_apps\":false}"
+live "{\"rev\":\"short\",\"lock\":{\"message\":null,\"seconds\":6},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
 until_ok 6 "the lock starts" covered
 until_ok 12 "the lock runs out without the server" not covered
 
 echo "== A teacher blocks an app"
 open -b "$game"
 until_ok 20 "Calculator opens" running Calculator
-live "{\"rev\":\"block\",\"lock\":null,\"blocked_apps\":[{\"id\":\"$game\",\"name\":\"Calculator\",\"seconds\":600}],\"send_screen\":null,\"send_apps\":false}"
+live "{\"rev\":\"block\",\"lock\":null,\"blocked_apps\":[{\"id\":\"$game\",\"name\":\"Calculator\",\"seconds\":600}],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
 until_ok 25 "Calculator is closed" not running Calculator
 open -b "$game" || true
 sleep 1
 screencapture -x "$shots/blocked.png"
 until_ok 10 "it is closed again when it is opened" not running Calculator
 running TextEdit || fail "an app that was not blocked was closed"
-live "{\"rev\":\"allowed\",\"lock\":null,\"blocked_apps\":[],\"send_screen\":null,\"send_apps\":true}"
+live "{\"rev\":\"allowed\",\"lock\":null,\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":true}"
 until_ok 10 "the Mac lists its open apps" received apps.json
 grep -q com.apple.TextEdit "$work/apps.json" || fail "TextEdit is missing from the list"
 live "{\"rev\":\"quiet\",$quiet}"
@@ -172,6 +180,25 @@ sleep 1
 open -b "$game"
 sleep 6
 running Calculator || fail "Calculator is still blocked"
+
+echo "== Only Chrome"
+if [ -d "/Applications/Google Chrome.app" ]; then
+  open -a Safari
+  until_ok 20 "Safari opens" running Safari
+  live "{\"rev\":\"chrome\",\"lock\":null,\"blocked_apps\":[],\"chrome_only\":true,\"send_screen\":null,\"send_apps\":false}"
+  until_ok 25 "Safari is closed" not running Safari
+  open -a "Google Chrome"
+  open -a Safari || true
+  sleep 1
+  until_ok 10 "Safari is closed again when it is opened" not running Safari
+  running "Google Chrome" || fail "Chrome was closed too"
+  running TextEdit || fail "an app that is no browser was closed"
+  pkill -x "Google Chrome" || true
+  live "{\"rev\":\"any\",$quiet}"
+  sleep 1
+else
+  echo "::warning::Chrome is not installed here, so closing other browsers was not tried."
+fi
 
 echo "== The setup screen, while Screen Recording is off"
 settings "$permission_off"
@@ -199,7 +226,7 @@ settings "$setup_off"
 "$app" & own_copy=$!
 sleep 6
 if [ "$("$app" --check-permission)" = granted ]; then
-  live "{\"rev\":\"look\",\"lock\":null,\"blocked_apps\":[],\"send_screen\":\"full\",\"send_apps\":false}"
+  live "{\"rev\":\"look\",\"lock\":null,\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":\"full\",\"send_apps\":false}"
   until_ok 20 "a picture of the screen arrives" received screen.json
   live "{\"rev\":\"done\",$quiet}"
   python3 - "$work/screen.json" "$shots/live-screen.jpg" <<'PY'

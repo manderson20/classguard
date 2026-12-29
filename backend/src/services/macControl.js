@@ -53,7 +53,7 @@ function ask(studentId, what) {
   }
 }
 
-const NOTHING = { lock: null, blocked_apps: [] };
+const NOTHING = { lock: null, blocked_apps: [], chrome_only: false };
 
 async function desiredState(serial) {
   const { rows: [mac] } = await query('SELECT never_cover FROM mac_app_devices WHERE serial_number = $1', [serial]);
@@ -69,12 +69,13 @@ async function desiredState(serial) {
             CEIL(EXTRACT(EPOCH FROM MAX(expires_at) - NOW()))::int AS seconds
      FROM mac_app_blocks WHERE student_id = $1 AND expires_at > NOW() GROUP BY app_id ORDER BY app_id`, [user.id]
   );
-  return { studentId: user.id, lock: lock || null, blocked_apps: blocks };
+  const { rows: [config] } = await query('SELECT chrome_only FROM mac_app_config');
+  return { studentId: user.id, lock: lock || null, blocked_apps: blocks, chrome_only: config.chrome_only };
 }
 
-const revision = ({ lock, blocked_apps }) =>
+const revision = ({ lock, blocked_apps, chrome_only }) =>
   crypto.createHash('sha256').update(JSON.stringify([
-    lock && [lock.message, lock.expires_at], blocked_apps.map(b => [b.id, b.name, b.expires_at]),
+    lock && [lock.message, lock.expires_at], blocked_apps.map(b => [b.id, b.name, b.expires_at]), chrome_only,
   ])).digest('hex').slice(0, 16);
 
 // Resolves with what to tell the Mac, or null when the Mac hung up (`closed` is
@@ -104,7 +105,7 @@ async function waitForChange(serial, known, closed, waitMs = WAIT_MS) {
       mac.ask = {};
       const strip = ({ expires_at, ...rest }) => rest;
       return {
-        rev, lock: state.lock && strip(state.lock), blocked_apps: state.blocked_apps.map(strip),
+        rev, lock: state.lock && strip(state.lock), blocked_apps: state.blocked_apps.map(strip), chrome_only: state.chrome_only,
         send_screen: wanted.frame || null, send_apps: !!wanted.apps,
       };
     }

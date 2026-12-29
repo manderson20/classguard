@@ -25,6 +25,7 @@ function SettingsCard({ info }) {
     gate_location:     info.gate_location,
     gate_administrators: info.gate_administrators,
     auto_update:       info.auto_update,
+    chrome_only:       info.chrome_only,
     unlock_code:       '',
   });
   const set = (key, value) => { save.reset(); setForm(f => ({ ...f, [key]: value })); };
@@ -86,6 +87,20 @@ function SettingsCard({ info }) {
           <span className="block text-sm font-medium text-slate-800">Also cover Macs while an administrator is signed in</span>
           <span className="block text-sm text-slate-500">
             Leave this off unless your students have administrator accounts on their Macs. Otherwise you could cover your own screen.
+          </span>
+        </span>
+      </label>
+
+      <label className="flex items-start gap-3">
+        <input
+          type="checkbox" className="mt-1" checked={form.chrome_only}
+          onChange={e => set('chrome_only', e.target.checked)}
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-800">Close browsers other than Google Chrome</span>
+          <span className="block text-sm text-slate-500">
+            On Macs assigned to students. ClassGuard filters pages in Chrome only, so Safari, Firefox and others get
+            around it. Nothing is closed on a Mac without Chrome. Needs version 0.5.0 of the app.
           </span>
         </span>
       </label>
