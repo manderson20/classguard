@@ -1,6 +1,6 @@
 # ClassGuard for Mac
 
-The Mac part of ClassGuard. It ships inside the server: admins download it from **Fleet > Mac App**, and every Mac gets its settings from there. It is not a separate product to host or configure.
+The Mac part of ClassGuard. It ships inside the server: admins download it from **Device Fleet > Mac App**, and every Mac gets its settings from there. It is not a separate product to host or configure.
 
 What it does today:
 
@@ -18,8 +18,8 @@ The enrollment key is the same on every Mac, and its user can read it. It only l
 
 | Setting | Where it comes from |
 | --- | --- |
-| Pop-up on or off, staff unlock code | Fleet > Mac App |
-| School name | The block page's school name, or Fleet > Mac App |
+| Pop-up on or off, staff unlock code | Device Fleet > Mac App |
+| School name | The block page's school name, or Device Fleet > Mac App |
 
 A Mac that starts up without reaching the server uses the values that were in the profile when it was downloaded. Download the profile again after changing the unlock code, so offline Macs have the new one.
 
@@ -31,7 +31,7 @@ A Mac that starts up without reaching the server uses the values that were in th
 - It checks the permission every 2 seconds, and comes back if the switch is turned off later.
 - It stays away while Safe Exam Browser is running.
 - If the permission check fails, it does nothing instead of locking the Mac.
-- **Ways out for IT:** the staff unlock code (one hour, works offline), switching the pop-up off in Fleet > Mac App, or `packaging/uninstall.sh`. Force Quit, Log Out, Restart and Shut Down also stay available, but the app starts again.
+- **Ways out for IT:** the staff unlock code (one hour, works offline), switching the pop-up off in Device Fleet > Mac App, or `packaging/uninstall.sh`. Force Quit, Log Out, Restart and Shut Down also stay available, but the app starts again.
 
 ## Build a release
 
@@ -45,11 +45,11 @@ SIGN_INSTALLER="Developer ID Installer: Your Organization (TEAMID)" \
 packaging/build.sh
 ```
 
-This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. Commit both. Without them, Fleet > Mac App says the app isn't included.
+This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. Commit both. Without them, Device Fleet > Mac App says the app isn't included.
 
 ## Install
 
-Everything is on **Fleet > Mac App**.
+Everything is on **Device Fleet > Mac App**.
 
 - **MDM:** add the profile, then the package. Assign the profile first.
 - **By hand:** (don't double-click `ClassGuard.pkg`: it has no server address in it, and macOS blocks it because Apple hasn't notarized it) download the installer script on the Mac and run it with `sudo bash`. It also updates an older copy, so an MDM can run it as a command.
@@ -73,7 +73,7 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 11 | Use the staff unlock code with Wi-Fi off | The pop-up goes away for an hour |
 | 12 | Start Safe Exam Browser while the pop-up is up | The pop-up gets out of the way |
 | 13 | Use the pop-up with VoiceOver on | Every step and button is read aloud |
-| 14 | Open **Fleet > Mac App** in ClassGuard | The Mac is listed, with the right user and permission |
+| 14 | Open **Device Fleet > Mac App** in ClassGuard | The Mac is listed, with the right user and permission |
 | 15 | Turn the permission off, then switch the pop-up off in ClassGuard | The pop-up goes away within about a minute |
 | 16 | Repeat on a network outside the school | The Mac still shows as online |
 
