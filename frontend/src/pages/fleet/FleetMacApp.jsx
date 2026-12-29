@@ -71,7 +71,8 @@ function SettingsCard({ info }) {
       </label>
 
       <p className="text-sm text-slate-600">
-        The setup screen never covers a Mac that your MDM or inventory assigns to a staff account, or one you mark
+        The setup screen never covers a Mac that your MDM or inventory assigns to a staff account or to someone in a
+        Google OU set to never lock (Integrations &gt; Google Workspace &gt; Rules by OU), or one you mark
         "Never cover" in the list below.
       </p>
 
