@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import FailoverPriorityList from '../../components/FailoverPriorityList';
+import { downloadFile } from '../../lib/download';
+import { useAuth } from '../../contexts/AuthContext';
 
 // ---------------------------------------------------------------------------
 // Shared primitives
@@ -1327,7 +1329,203 @@ function UnifiTab() {
   );
 }
 
-const TABS = ['Overview','NAS Clients','Devices / NAC','Wi-Fi Policies','Sessions','Auth Log','User Devices','UniFi Setup','HA & Config'];
+// ---------------------------------------------------------------------------
+// Certificates Tab
+// Wi-Fi sign-in for school devices with their own certificate (EAP-TLS).
+// ---------------------------------------------------------------------------
+function CertificatesTab() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const canEdit = user?.role === 'superadmin';
+  const [ssid, setSsid] = useState(null);
+  const [confirmReplace, setConfirmReplace] = useState(false);
+
+  const { data: cfg, error: loadError } = useQuery({
+    queryKey: ['radius-certificates'],
+    queryFn:  () => api.get('/radius/certificates'),
+  });
+  const refresh = () => qc.invalidateQueries({ queryKey: ['radius-certificates'] });
+
+  const createCa = useMutation({
+    mutationFn: (replace) => api.post('/radius/certificates/generate-ca', { replace }),
+    onSuccess: () => { setConfirmReplace(false); refresh(); },
+  });
+  const save = useMutation({
+    mutationFn: (body) => api.put('/radius/certificates', body),
+    onSuccess: () => { setSsid(null); refresh(); },
+  });
+  const download = useMutation({
+    mutationFn: () => downloadFile('/radius/certificates/profile', 'classguard-wifi.mobileconfig'),
+  });
+
+  if (loadError) return <p className="text-sm text-red-600">{loadError.message}</p>;
+  if (!cfg) return <p className="text-sm text-slate-400">Loading…</p>;
+
+  const error = createCa.error || save.error || download.error;
+  const ssidValue = ssid ?? cfg.ssid ?? '';
+  const ready = cfg.ca_info && cfg.ssid && cfg.server_name;
+  const card = 'bg-white border border-slate-200 rounded-xl p-5 shadow-sm';
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className={card}>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h3 className="font-semibold text-slate-900">Certificate sign-in for school devices</h3>
+            <p className="text-sm text-slate-500 mt-1">
+              Each managed Mac or iPad joins Wi-Fi with its own certificate, so nobody types a password and
+              there is no shared one to leak. Only devices that are approved in Devices / NAC can connect,
+              and blocking a device there stops its certificate from working. Google sign-in and MAC
+              address sign-in keep working as before.
+            </p>
+          </div>
+          <span className={`shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full ${cfg.enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'}`}>
+            {cfg.enabled ? 'On' : 'Off'}
+          </span>
+        </div>
+        {!canEdit && <p className="text-xs text-slate-500 mt-3">Only super admins can change these settings.</p>}
+        {error && <p className="text-sm text-red-600 mt-3">{error.message}</p>}
+      </div>
+
+      <div className={card}>
+        <h3 className="font-semibold text-slate-900 mb-1">1. Certificate authority</h3>
+        {cfg.ca_info ? (
+          <>
+            <p className="text-sm text-slate-600">
+              {cfg.ca_info.subject}, valid until {new Date(cfg.ca_info.notAfter).toLocaleDateString()}.
+            </p>
+            <p className="text-xs text-slate-400 font-mono break-all mt-1">SHA-256 {cfg.ca_info.fingerprint}</p>
+            {canEdit && (confirmReplace ? (
+              <div className="mt-3 bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">
+                <p className="mb-2">
+                  Every device that signs in with a certificate loses Wi-Fi until it gets the new profile
+                  over another network. This can't be undone.
+                </p>
+                <div className="flex gap-2">
+                  <button className="btn-danger text-sm" disabled={createCa.isPending} onClick={() => createCa.mutate(true)}>
+                    {createCa.isPending ? 'Replacing…' : 'Replace it'}
+                  </button>
+                  <button className="btn-secondary text-sm" onClick={() => setConfirmReplace(false)}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <button className="text-xs text-red-600 hover:underline mt-3" onClick={() => setConfirmReplace(true)}>
+                Replace the certificate authority…
+              </button>
+            ))}
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-slate-500 mb-3">
+              ClassGuard uses this to issue the device certificates. It is separate from the VPN's.
+            </p>
+            {canEdit && (
+              <button className="btn-primary text-sm" disabled={createCa.isPending} onClick={() => createCa.mutate(false)}>
+                {createCa.isPending ? 'Creating…' : 'Create certificate authority'}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+
+      <div className={card}>
+        <h3 className="font-semibold text-slate-900 mb-3">2. Wi-Fi network</h3>
+        <div className="flex items-end gap-2 max-w-md">
+          <Field label="Network name (SSID)" hint="exactly as devices see it">
+            <input className={INPUT} value={ssidValue} maxLength={32} disabled={!canEdit}
+              onChange={e => setSsid(e.target.value)} />
+          </Field>
+          {canEdit && (
+            <button className="btn-secondary text-sm" disabled={save.isPending || ssid === null || ssid === (cfg.ssid ?? '')}
+              onClick={() => save.mutate({ ssid })}>Save</button>
+          )}
+        </div>
+        <p className="text-xs text-slate-500 mt-2">
+          It must use WPA2 or WPA3 Enterprise with ClassGuard as its RADIUS server. The Google sign-in
+          network from UniFi Setup works for this too.
+        </p>
+        <p className={`text-xs mt-2 ${cfg.server_name ? 'text-slate-500' : 'text-amber-700'}`}>
+          {cfg.server_name
+            ? <>Devices enroll at, and check for, <span className="font-mono">{cfg.server_name}</span>. They need to reach it over another network the first time.</>
+            : "Set up HTTPS with a Let's Encrypt certificate first. Devices use it to check that they are talking to your server."}
+        </p>
+      </div>
+
+      {canEdit && (
+        <div className={card}>
+          <h3 className="font-semibold text-slate-900 mb-1">3. Turn it on and install the profile</h3>
+          <ol className="list-decimal list-inside text-sm text-slate-600 space-y-1 mb-4">
+            <li>Turn it on. The RADIUS servers pick this up within about a minute.</li>
+            <li>Download the profile and add it to your MDM. In Mosyle, use Certificate / Custom Profiles, with System as the profile scope.</li>
+            <li>Assign it to one test device. Check that it appears below and connects before assigning it to more.</li>
+          </ol>
+          <div className="flex gap-2">
+            <button className={cfg.enabled ? 'btn-secondary text-sm' : 'btn-primary text-sm'}
+              disabled={save.isPending || (!cfg.enabled && !ready)}
+              onClick={() => save.mutate({ enabled: !cfg.enabled })}>
+              {cfg.enabled ? 'Turn off' : 'Turn on'}
+            </button>
+            <button className="btn-secondary text-sm" disabled={!ready || download.isPending} onClick={() => download.mutate()}>
+              Download Apple profile
+            </button>
+          </div>
+          <p className="text-xs text-slate-500 mt-3">
+            Keep the profile private. It contains the code that lets a device ask for a certificate.
+          </p>
+          {cfg.scep_challenge && cfg.scep_url && (
+            <details className="mt-3 text-xs text-slate-600">
+              <summary className="cursor-pointer text-primary-600">Setting it up by hand, or for other kinds of devices</summary>
+              <div className="bg-slate-50 rounded-lg p-3 mt-2 space-y-1 font-mono break-all">
+                <div>SCEP URL: {cfg.scep_url}</div>
+                <div>Challenge: {cfg.scep_challenge}</div>
+                <div>Subject: CN=%SerialNumber% (Mosyle fills in the serial number)</div>
+                <div>Key: RSA, 2048 bits</div>
+                <div>Wi-Fi: EAP-TLS, server name {cfg.server_name}</div>
+              </div>
+              <p className="mt-2">
+                Chromebooks can't use a SCEP address directly. They need Google's Cloud Certificate
+                Connector, which runs on a Windows computer on your network.
+              </p>
+            </details>
+          )}
+        </div>
+      )}
+
+      <div className={card}>
+        <h3 className="font-semibold text-slate-900 mb-1">Certificate requests</h3>
+        <p className="text-xs text-slate-500 mb-3">
+          {cfg.devices_issued} {cfg.devices_issued === 1 ? 'device has' : 'devices have'} been issued a
+          certificate. A new one is normal after a device is wiped. Several for one device that wasn't
+          can mean that something else is using its serial number.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+              <th className="py-2 pr-3">Time</th><th className="pr-3">Device</th><th className="pr-3">Serial number</th>
+              <th className="pr-3">Result</th><th>Issued so far</th>
+            </tr></thead>
+            <tbody>
+              {cfg.requests.map(r => (
+                <tr key={r.id} className="border-b border-slate-100">
+                  <td className="py-2 pr-3 whitespace-nowrap text-slate-500">{new Date(r.created_at).toLocaleString()}</td>
+                  <td className="pr-3">{r.device_name || '—'} {r.device_status && <StatusBadge status={r.device_status}/>}</td>
+                  <td className="pr-3 font-mono text-xs">{r.serial_number}</td>
+                  <td className="pr-3">{r.result === 'issued'
+                    ? <span className="text-green-700">Issued</span>
+                    : <span className="text-red-700">Refused: {r.reason}</span>}</td>
+                  <td>{r.issued_count}</td>
+                </tr>
+              ))}
+              {!cfg.requests.length && <tr><td colSpan={5} className="py-6 text-center text-slate-400">No requests yet</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const TABS = ['Overview','NAS Clients','Devices / NAC','Wi-Fi Policies','Sessions','Auth Log','User Devices','UniFi Setup','Certificates','HA & Config'];
 
 export default function RadiusPage() {
   const [tab, setTab] = useState('Overview');
@@ -1359,6 +1557,7 @@ export default function RadiusPage() {
       {tab==='Auth Log'     && <LogTab/>}
       {tab==='User Devices' && <UserDevicesTab/>}
       {tab==='UniFi Setup'  && <UnifiTab/>}
+      {tab==='Certificates' && <CertificatesTab/>}
       {tab==='HA & Config'  && <HaConfigTab/>}
     </div>
   );

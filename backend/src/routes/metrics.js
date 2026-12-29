@@ -31,7 +31,7 @@ const os        = require('os');
 const { rateLimit } = require('express-rate-limit');
 const { getHaConfig, getNodes } = require('../services/keepalived');
 const { authenticate } = require('../middleware/auth');
-const { requirePermission } = require('../middleware/permissions');
+const { requirePermission, localOnly } = require('../middleware/permissions');
 const metricsHistory = require('../services/metricsHistory');
 const zabbixDashboard = require('../services/zabbixDashboard');
 const kea = require('../services/kea');
@@ -493,7 +493,7 @@ router.get('/history', metricsLimiter, metricsOrUserAuth, async (req, res) => {
 // running an installer by hand. Hostname is this node's node_id, matching
 // what /metrics reports and what the agent2 template README says to name
 // the Zabbix host.
-router.get('/zabbix-sync', metricsLimiter, async (req, res) => {
+router.get('/zabbix-sync', localOnly, metricsLimiter, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT value FROM settings WHERE key = 'zabbix_server_address'`

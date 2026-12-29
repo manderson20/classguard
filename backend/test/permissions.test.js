@@ -74,12 +74,12 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /ha/join',
   'POST /radius/authorize',
   'POST /radius/authenticate',
+  'POST /radius/authorize-cert',
   'POST /radius/accounting',
   'GET /lookup',
   'GET /metrics',
   'GET /metrics/cluster',
   'GET /metrics/history',
-  'GET /metrics/zabbix-sync',
   'GET /metrics/zabbix-template',
   'GET /metrics/zabbix-dashboard',
 ]);

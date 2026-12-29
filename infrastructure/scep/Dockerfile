@@ -23,8 +23,8 @@ FROM alpine:3
 RUN apk add --no-cache curl jq
 
 COPY --from=build /scepserver /usr/bin/scepserver
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+COPY entrypoint.sh verify-wifi-request.sh /
+RUN chmod +x /entrypoint.sh /verify-wifi-request.sh
 
-EXPOSE 8080
+EXPOSE 8080 8081
 ENTRYPOINT ["/entrypoint.sh"]

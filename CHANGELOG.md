@@ -12,6 +12,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.26.0] - 2026-12-29
+
+### Added
+
+- **Certificate Wi-Fi sign-in for school devices.** Managed Macs and iPads can join Wi-Fi with their own certificate instead of a password. Set it up under **RADIUS / NAC > Certificates**, which also makes the profile to add to your MDM. Only devices approved in Devices / NAC can connect, and blocking a device there stops its certificate from working. It's off until you turn it on. Google sign-in and MAC address sign-in haven't changed.
+
+### Fixed
+
+- **Devices couldn't get VPN certificates.** The enrollment address shown on the VPN page always answered "not found".
+- A person's second device, or a device that had been wiped, was refused a VPN certificate until the first one was about to expire.
+- Creating or replacing the VPN certificate authority, or turning enrollment off, now takes effect within 30 seconds instead of after a restart.
+- A Wi-Fi sign-in name that looked like a MAC address was treated as a device's address.
+
+### Upgrade notes
+
+- Migration 114 adds the certificate settings and updates the RADIUS / NAC help article.
+
+---
+
 ## [0.25.0] - 2026-12-29
 
 ### Added
