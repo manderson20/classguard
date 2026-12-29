@@ -138,19 +138,19 @@ function OverviewTab() {
       {/* Recent auth log */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="font-semibold text-slate-800 text-sm">Recent auth activity</h3>
+          <h3 className="font-semibold text-slate-800 text-sm">Recent Authenticated Activity</h3>
           <span className="text-xs text-slate-400">auto-refreshes every 10s</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-              <tr>{['Time','User / MAC','SSID','Auth type','Result','Reason'].map(h=>
+              <tr>{['Date & time','User / MAC','SSID','Auth type','Result','Reason'].map(h=>
                 <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {logData.map(r => (
                 <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">{new Date(r.logged_at).toLocaleTimeString()}</td>
+                  <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">{new Date(r.logged_at).toLocaleString()}</td>
                   <td className="px-3 py-2 font-mono text-xs text-slate-700">{r.username || r.mac_address || '—'}</td>
                   <td className="px-3 py-2 text-xs">{r.ssid || '—'}</td>
                   <td className="px-3 py-2 text-xs text-slate-500">{r.auth_type || '—'}</td>
