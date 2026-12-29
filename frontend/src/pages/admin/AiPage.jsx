@@ -57,9 +57,13 @@ function AiSettings() {
     <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col gap-4">
       <h3 className="font-semibold text-slate-800">AI Provider Configuration</h3>
       <p className="text-xs text-slate-500">
-        The AI classifier sends <strong>only the bare domain name</strong> to the provider — no student
-        identifiers, IP addresses, or query timestamps leave the server.
-        Results are cached permanently so each domain is classified once.
+        To classify a website, only its domain name is sent to the provider. Results are saved, so each
+        domain is classified once.
+      </p>
+      <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
+        <strong>Claude and OpenAI also receive some student screenshots.</strong> When either one is set up here,
+        screenshots taken because of a flagged keyword or a blocked page are sent to it for a second opinion. They can
+        show a student&apos;s name and what was on their screen. Ollama never receives screenshots.
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Provider">
@@ -324,7 +328,7 @@ export default function AiPage() {
         <h1 className="text-2xl font-bold text-slate-900">AI Content Classification</h1>
         <p className="text-slate-500 text-sm mt-0.5">
           Classify websites as educational, time-wasting, or productive.
-          Only domain names are sent to the AI provider — no student data leaves the server.
+          With Claude or OpenAI, flagged student screenshots are sent to that provider too. See AI Settings.
         </p>
       </div>
 
