@@ -2451,6 +2451,7 @@ function ApiTokensSection() {
 // Zabbix monitoring
 // ---------------------------------------------------------------------------
 function ZabbixSection() {
+  const qc = useQueryClient();
   const { data: settings = {} } = useQuery({
     queryKey: ['app-settings'],
     queryFn:  () => api.get('/settings').catch(() => ({})),
@@ -2482,6 +2483,7 @@ function ZabbixSection() {
 
   async function save() {
     await api.put('/settings', { zabbix_metrics_token: token, zabbix_server_address: server.trim() });
+    qc.invalidateQueries({ queryKey: ['app-settings'] });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -2492,10 +2494,31 @@ function ZabbixSection() {
         <p className="text-sm text-slate-600 mb-4">
           ClassGuard exposes a <code className="bg-slate-100 px-1 rounded font-mono text-xs">/metrics</code> endpoint
           that Zabbix polls via HTTP agent items. Add a metrics token to secure the endpoint,
-          then download the host template — it creates one Zabbix host per cluster node
-          <em> plus</em> one for the VIP, since polling only the VIP can never show you a
-          failover (it always answers as whichever node currently holds it).
+          then download the system template.
         </p>
+        <div className="mb-4 rounded-lg border border-slate-200 p-3 text-sm text-slate-600">
+          <p className="font-medium text-slate-800">Whole system (start here)</p>
+          <p className="mt-1">
+            One template for filtering totals, DHCP leases, RADIUS, every server, syncs and backups, with
+            its own dashboard and alerts. It sends counts only, never student names or browsing history.
+          </p>
+          <ol className="mt-2 list-decimal pl-5 space-y-1">
+            <li>In Zabbix 7.0 or later, go to <b>Data collection ▸ Templates ▸ Import</b> and choose the downloaded file.</li>
+            <li>Create one host, add the template <b>ClassGuard system by HTTP</b>, and leave the interfaces empty.</li>
+            <li>On the host's <b>Macros</b> tab, set <code className="font-mono text-xs">{'{$CLASSGUARD.TOKEN}'}</code> to the token below, as secret text.
+              Under inherited macros, check that <code className="font-mono text-xs">{'{$CLASSGUARD.URL}'}</code> is an address your Zabbix server can reach.</li>
+          </ol>
+          {settings.zabbix_metrics_token ? (
+            <a
+              href={`/metrics/zabbix-system-template?token=${encodeURIComponent(settings.zabbix_metrics_token)}`}
+              className="btn-primary text-sm inline-block mt-3"
+            >
+              Download system template
+            </a>
+          ) : (
+            <p className="mt-3 text-xs text-slate-500">Set and save a metrics token below to download it.</p>
+          )}
+        </div>
         <div className="flex flex-col gap-3">
           <Field label="Metrics Token (X-Metrics-Token header)" hint="Leave blank to allow unauthenticated requests from localhost only">
             <input
@@ -2546,7 +2569,7 @@ function ZabbixSection() {
             className="btn-secondary text-sm"
             target="_blank" rel="noreferrer"
           >
-            Download Zabbix Template XML
+            Download per-server hosts (XML)
           </a>
           <a
             href={`/metrics/zabbix-dashboard?token=${encodeURIComponent(token ?? '')}`}
