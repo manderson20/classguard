@@ -66,6 +66,21 @@
       "js": ["google-search.bundle.js"],
       "run_at": "document_start",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*",
+        "https://www.google.com/*",
+        "https://copilot.microsoft.com/*",
+        "https://www.bing.com/*",
+        "https://grok.com/*"
+      ],
+      "js": ["ai-chat.bundle.js"],
+      "run_at": "document_start",
+      "all_frames": false
     }
   ],
 

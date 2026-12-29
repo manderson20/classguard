@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import api from '../../lib/api';
+import AddCategory from '../../components/AddCategory';
 import { useAuth } from '../../contexts/AuthContext';
 
 // ---------------------------------------------------------------------------
@@ -42,6 +43,12 @@ const TABS = ['Categories', 'Policy Rules', 'Domain Lookup', 'Sources'];
 // Categories tab — grid of all categories with domain counts
 // ---------------------------------------------------------------------------
 function CategoriesTab({ categories }) {
+  const { can } = useAuth();
+  const qc = useQueryClient();
+  const remove = useMutation({
+    mutationFn: slug => api.delete(`/categories/own/${slug}`),
+    onSuccess: () => { setSelected(null); qc.invalidateQueries({ queryKey: ['categories'] }); },
+  });
   const [selected, setSelected] = useState(null);
   const [search, setSearch]     = useState('');
   const [domainSearch, setDS]   = useState('');
@@ -76,6 +83,13 @@ function CategoriesTab({ categories }) {
             </div>
           </div>
         </div>
+        {selected.is_custom && can('categories.delete') && (
+          <div className="mb-3 text-sm">
+            <button className="btn-secondary btn-sm" disabled={remove.isPending} onClick={() => remove.mutate(selected.slug)}>Delete this category</button>
+            <span className="text-slate-500 ml-2">Your school added it. It can be deleted once no sites or policies use it.</span>
+            {remove.error && <p role="alert" className="text-red-700 mt-1">{remove.error.message}</p>}
+          </div>
+        )}
         <input className={`${INPUT} max-w-sm mb-3`} placeholder="Search domains…"
           value={domainSearch} onChange={e => { setDS(e.target.value); setPage(1); }} />
         <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -118,11 +132,14 @@ function CategoriesTab({ categories }) {
 
   return (
     <div>
-      <input className={`${INPUT} max-w-sm mb-4`} placeholder="Filter categories…"
-        value={search} onChange={e => setSearch(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <input className={`${INPUT} max-w-sm`} placeholder="Filter categories…"
+          value={search} onChange={e => setSearch(e.target.value)} />
+        {can('categories.edit') && <AddCategory />}
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {filteredCats.map(c => (
-          <button key={c.id} onClick={() => setSelected(c)}
+          <button key={c.id} onClick={() => { remove.reset(); setSelected(c); }}
             className="text-left border border-slate-200 rounded-xl p-4 hover:border-primary-300 hover:bg-primary-50/20 transition-colors bg-white shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <span className="font-semibold text-slate-800">{c.name}</span>

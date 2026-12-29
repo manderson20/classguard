@@ -3,19 +3,27 @@ import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import AddCategory from '../../components/AddCategory';
+import ImportBlocking from '../../components/ImportBlocking';
+import SiteLink from '../../components/SiteLink';
+import { siteBlocked, toRequest } from '../../lib/importBlocking';
+import { loadProgress, saveProgress, clearProgress } from '../../lib/importProgress';
 import { decodeFile, parseTable, findHeaderRow, detectColumns, matchCategory, toCount } from '../../lib/siteList';
 
 const SELECT = 'border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary-500';
-const STEPS = ['Choose a file', 'Check the columns', 'Review sites', 'Import'];
+const STEPS = ['Choose a file', 'Check the columns', 'Categorize', 'Choose what’s blocked', 'Confirm'];
+const VIEW = { tab: 'ready', search: '', only: '', page: 0 };
+const BLOCKING = { policyIds: null, choices: {} };
 const PAGE_SIZE = 100;
 const LOOKUP_BATCH = 20; // the server's limit per request
 const n = v => v.toLocaleString();
+const rules = v => `${n(v)} policy rule${v === 1 ? '' : 's'}`;
 const sites = v => `${n(v)} site${v === 1 ? '' : 's'}`;
 
 const TABS = [
-  { key: 'ready', label: 'Ready to import',     help: 'These get the category shown when you import. Change any that look wrong.' },
-  { key: 'check', label: 'Needs your check',    help: 'ClassGuard isn’t sure about these. Pick a category to move a site to Ready. Sites you leave here aren’t imported.' },
-  { key: 'leave', label: 'Left out',            help: 'Usually only part of these sites is blocked, or they’re yours. Pick a category only if you want the whole site categorized.' },
+  { key: 'ready', label: 'Ready to import',     help: 'These get the category shown. Change any that look wrong. You choose what’s blocked in the next step.' },
+  { key: 'check', label: 'Needs your check',    help: 'ClassGuard isn’t sure about these. Pick a category to move a site to Ready. Sites that stay here aren’t imported.' },
+  { key: 'leave', label: 'Skipped',             help: 'Nothing is saved for these. ClassGuard skips sites that are usually only partly blocked, and your own. Pick a category to include one.' },
   { key: 'done',  label: 'Already categorized', help: 'ClassGuard already has a category for these. Pick a different one to replace it on this server.' },
 ];
 
@@ -96,6 +104,8 @@ function PastImports({ canUndo }) {
       {undo.data && (
         <p role="status" className="text-sm text-green-700 mb-2">
           Undone. {sites(undo.data.undone)} went back to how {undo.data.undone === 1 ? 'it was' : 'they were'}.
+          {undo.data.rules_undone > 0 && ` ${rules(undo.data.rules_undone)} also went back.`}
+          {undo.data.rules_kept > 0 && ` ${rules(undo.data.rules_kept)} changed since then and stayed.`}
           {undo.data.kept > 0 && ` ${sites(undo.data.kept)} changed since the import and stayed as ${undo.data.kept === 1 ? 'it is' : 'they are'}.`}
         </p>
       )}
@@ -105,12 +115,12 @@ function PastImports({ canUndo }) {
             <div className="flex-1 min-w-0">
               <div className="font-medium text-slate-800 truncate">{i.name}</div>
               <div className="text-xs text-slate-500">
-                {sites(i.site_count)}, {new Date(i.created_at).toLocaleString()}{i.created_by_name && ` by ${i.created_by_name}`}
+                {sites(i.site_count)}{i.rule_count > 0 && ` and ${rules(i.rule_count)}`}, {new Date(i.created_at).toLocaleString()}{i.created_by_name && ` by ${i.created_by_name}`}
               </div>
             </div>
             {canUndo && (confirming === i.id ? (
               <div className="flex items-center gap-2">
-                <span className="text-slate-600">Put these sites back to how they were?</span>
+                <span className="text-slate-600">Put {i.rule_count > 0 ? 'these sites and policy rules' : 'these sites'} back to how they were?</span>
                 <button className="btn-danger btn-sm" disabled={undo.isPending} onClick={() => undo.mutate(i.id)}>{undo.isPending ? 'Undoing…' : 'Undo import'}</button>
                 <button className="btn-secondary btn-sm" onClick={() => setConfirming(null)}>Keep</button>
               </div>
@@ -222,13 +232,12 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
 }
 
 // ---------------------------------------------------------------------------
-// Step 3: review
+// Step 3: categorize
 // ---------------------------------------------------------------------------
-function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext }) {
-  const [tab, setTab] = useState('ready');
-  const [search, setSearch] = useState('');
-  const [only, setOnly] = useState('');
-  const [page, setPage] = useState(0);
+// view: the tab, search, filter and page, kept with the saved progress.
+function Review({ rows, setRows, view, setView, invalid, countLabel, categories, canAdd, onBack, onNext }) {
+  const { tab, search, only, page } = view;
+  const show = patch => setView(v => ({ ...v, page: 0, ...patch }));
   const [selected, setSelected] = useState(new Set());
   const [lookup, setLookup] = useState(null); // { done, total, found, running, error }
   const stop = useRef(false);
@@ -250,8 +259,8 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
     setSelected(s => new Set([...s].filter(h => !set.has(h))));
   };
   const setCategory = (hosts, slug) => change(hosts, slug ? { slug, state: 'ready' } : { slug: '', state: 'check' });
-  const leaveOut = hosts => change(hosts, { state: 'leave', reason: 'You left it out' });
-  const switchTab = key => { setTab(key); setPage(0); setOnly(''); setSelected(new Set()); };
+  const skip = hosts => change(hosts, { state: 'leave', reason: 'You skipped it' });
+  const switchTab = key => { show({ tab: key, only: '' }); setSelected(new Set()); };
 
   async function runLookup() {
     const queue = toLookUp.map(r => r.host);
@@ -302,9 +311,9 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">{TABS.find(t => t.key === tab).help}</p>
         <div className="flex gap-2 ml-auto">
-          <button className="btn-secondary text-sm" onClick={onBack}>Back</button>
-          <button className="btn-primary text-sm" disabled={!counts.ready || lookup?.running} onClick={onNext}>
-            Continue with {sites(counts.ready || 0)}
+          {onBack && <button className="btn-secondary text-sm" onClick={onBack}>Back</button>}
+          <button className="btn-primary text-sm" disabled={!(counts.ready || counts.done) || lookup?.running} onClick={onNext}>
+            {counts.ready ? `Continue with ${sites(counts.ready)}` : 'Continue'}
           </button>
         </div>
       </div>
@@ -329,14 +338,15 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <input className="input !w-56" placeholder="Search sites" aria-label="Search sites" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />
-        <select className={SELECT} aria-label="Show category" value={only} onChange={e => { setOnly(e.target.value); setPage(0); }}>
+      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 bg-slate-100 border-b border-slate-200 -mx-2 px-2 py-2">
+        <input className="input !w-56" placeholder="Search sites" aria-label="Search sites" value={search} onChange={e => show({ search: e.target.value })} />
+        <select className={SELECT} aria-label="Show category" value={only} onChange={e => show({ only: e.target.value })}>
           <option value="">All categories</option>
           <option value="none">No category yet</option>
           {categories.filter(c => inTab.some(r => r.slug === c.slug)).map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </select>
         <span className="text-sm text-slate-500">{sites(shown.length)}</span>
+        {canAdd && !picked.length && <AddCategory />}
         {picked.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 ml-auto">
             <span className="text-sm font-medium">{n(picked.length)} selected</span>
@@ -345,9 +355,10 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
               {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
             </select>
             {tab === 'check' && picked.some(r => r.slug) && (
-              <button className="btn-secondary btn-sm" onClick={() => change(picked.filter(r => r.slug).map(r => r.host), { state: 'ready' })}>Accept suggestions</button>
+              <button className="btn-secondary btn-sm" onClick={() => change(picked.filter(r => r.slug).map(r => r.host), { state: 'ready' })}>Use suggested categories</button>
             )}
-            {(tab === 'ready' || tab === 'check') && <button className="btn-secondary btn-sm" onClick={() => leaveOut(picked.map(r => r.host))}>Leave out</button>}
+            {(tab === 'ready' || tab === 'check') && <button className="btn-secondary btn-sm" onClick={() => skip(picked.map(r => r.host))}>Skip these sites</button>}
+            <button className="btn-secondary btn-sm" onClick={() => setSelected(new Set())}>Clear</button>
           </div>
         )}
       </div>
@@ -374,9 +385,9 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
                   <input type="checkbox" aria-label={`Select ${r.host}`} checked={selected.has(r.host)}
                     onChange={() => setSelected(s => { const next = new Set(s); if (!next.delete(r.host)) next.add(r.host); return next; })} />
                 </td>
-                <td className="px-3 py-1.5 font-mono text-slate-800 break-all">
-                  {r.host}
-                  {r.title && <div className="font-sans text-xs text-slate-500">{r.title}</div>}
+                <td className="px-3 py-1.5">
+                  <SiteLink host={r.host} />
+                  {r.title && <div className="text-xs text-slate-500">{r.title}</div>}
                 </td>
                 {countLabel && <td className="px-3 py-1.5 text-right tabular-nums">{n(r.count)}</td>}
                 <td className="px-3 py-1.5">
@@ -387,8 +398,8 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
                 </td>
                 <td className="px-3 py-1.5 text-xs text-slate-500">{why(r)}</td>
                 <td className="px-3 py-1.5 text-right whitespace-nowrap">
-                  {r.slug && (tab === 'check' || tab === 'leave') && <button className="text-xs text-primary-700 hover:underline mr-3" onClick={() => change([r.host], { state: 'ready' })}>Accept</button>}
-                  {(tab === 'ready' || tab === 'check') && <button className="text-xs text-slate-600 hover:underline" onClick={() => leaveOut([r.host])}>Leave out</button>}
+                  {r.slug && (tab === 'check' || tab === 'leave') && <button className="text-xs text-primary-700 hover:underline mr-3" onClick={() => change([r.host], { state: 'ready' })}>Use this category</button>}
+                  {(tab === 'ready' || tab === 'check') && <button className="text-xs text-slate-600 hover:underline" onClick={() => skip([r.host])}>Skip this site</button>}
                 </td>
               </tr>
             ))}
@@ -398,9 +409,9 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
       </div>
       {lastPage > 0 && (
         <div className="flex items-center gap-3 text-sm">
-          <button className="btn-secondary btn-sm" disabled={at === 0} onClick={() => setPage(at - 1)}>Previous</button>
+          <button className="btn-secondary btn-sm" disabled={at === 0} onClick={() => show({ page: at - 1 })}>Previous</button>
           <span>Page {at + 1} of {lastPage + 1}</span>
-          <button className="btn-secondary btn-sm" disabled={at === lastPage} onClick={() => setPage(at + 1)}>Next</button>
+          <button className="btn-secondary btn-sm" disabled={at === lastPage} onClick={() => show({ page: at + 1 })}>Next</button>
         </div>
       )}
       {invalid.length > 0 && (
@@ -414,40 +425,63 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
 }
 
 // ---------------------------------------------------------------------------
-// Step 4: what will happen, then import
+// Step 5: what will happen, then import
 // ---------------------------------------------------------------------------
 function effect(c) {
   const except = c.allowed_by.length ? `, except ${c.allowed_by.join(', ')}` : '';
-  if (c.blocked_default) return { blocks: true, text: `Blocked for everyone by default${except}` };
-  if (c.blocked_by.length) return { blocks: true, text: `Blocked by ${c.blocked_by.join(', ')}` };
-  return { blocks: false, text: 'Not blocked by any policy' };
+  if (c.blocked_default) return `Blocked for everyone by default${except}`;
+  return c.blocked_by.length ? `Blocked by ${c.blocked_by.join(', ')}` : 'Not blocked by any policy';
 }
 
-function Confirm({ rows, categories, name, setName, onBack, onImport, busy, error }) {
+function Outcome({ rows, policies, choices }) {
+  if (!policies.length) return 'You have no policies yet';
+  const by = policies.map(p => ({ name: p.name, blocked: rows.filter(r => siteBlocked(p, r, choices)).length }));
+  const all = by.filter(p => p.blocked === rows.length), none = by.filter(p => !p.blocked), some = by.filter(p => p.blocked && p.blocked < rows.length);
+  return (
+    <div className="space-y-0.5">
+      {all.length > 0 && <div className="text-red-700">Blocked in {all.map(p => p.name).join(', ')}</div>}
+      {some.map(p => <div key={p.name} className="text-red-700">{n(p.blocked)} of {n(rows.length)} blocked in {p.name}</div>)}
+      {none.length > 0 && <div className="text-slate-600">Not blocked in {none.map(p => p.name).join(', ')}</div>}
+    </div>
+  );
+}
+
+// policies: null when this person can't change policies.
+function Confirm({ rows, categories, policies, blocking, name, setName, onBack, onImport, busy, error }) {
   const ready = rows.filter(r => r.state === 'ready');
-  const groups = categories.map(c => ({ ...c, count: ready.filter(r => r.slug === c.slug).length, ...effect(c) }))
-    .filter(c => c.count).sort((a, b) => b.count - a.count);
-  const blocked = groups.filter(g => g.blocks).reduce((s, g) => s + g.count, 0);
+  const request = policies ? toRequest(rows, blocking.choices, blocking.policyIds || []) : [];
+  const choices = Object.fromEntries(request.map(b => [b.policy_id, b]));
+  const chosen = r => request.some(b => b.sites[r.host] || b.categories[r.slug]);
+  const known = rows.filter(r => r.state !== 'ready' && chosen(r));
+  const listed = [...ready, ...known];
+  const groups = categories.map(c => ({ ...c, rows: listed.filter(r => r.slug === c.slug) }))
+    .filter(c => c.rows.length).sort((a, b) => b.rows.length - a.rows.length);
+  const changed = (policies || []).filter(p => choices[p.id]);
   return (
     <div className="space-y-5">
       <p className="text-sm text-slate-700">
-        Importing saves these categories on this server as set by hand, ahead of the downloaded lists. Your policies decide what is blocked:
-        {' '}<strong>{sites(blocked)}</strong> will be blocked by at least one policy as soon as you import.
+        Importing saves these categories on this server as set by hand, ahead of the downloaded lists.{' '}
+        {!policies ? 'It doesn’t change any policy. Your role can’t edit policies, so ask someone who can if a category should be blocked.'
+          : changed.length ? <>It also changes <strong>{changed.map(p => p.name).join(', ')}</strong> as you chose.</>
+          : 'You made no blocking choices, so no policy changes.'}
+        {' '}Nothing happens until you click Import.
       </p>
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-left text-slate-600"><tr><th className="px-4 py-2">Category</th><th className="px-4 py-2 text-right">Sites</th><th className="px-4 py-2">What your policies do</th></tr></thead>
+          <thead className="bg-slate-50 text-xs text-left text-slate-600"><tr><th className="px-4 py-2">Category</th><th className="px-4 py-2 text-right">Sites</th><th className="px-4 py-2">After you import</th></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {groups.map(g => (
               <tr key={g.slug}>
-                <td className="px-4 py-2 font-medium text-slate-800">{g.name}</td>
-                <td className="px-4 py-2 text-right tabular-nums">{n(g.count)}</td>
-                <td className={`px-4 py-2 ${g.blocks ? 'text-red-700' : 'text-slate-600'}`}>{g.text}</td>
+                <td className="px-4 py-2 font-medium text-slate-800 align-top">{g.name}</td>
+                <td className="px-4 py-2 text-right tabular-nums align-top">{n(g.rows.length)}</td>
+                <td className="px-4 py-2">{policies ? <Outcome rows={g.rows} policies={policies} choices={choices} /> : effect(g)}</td>
               </tr>
             ))}
+            {!groups.length && <tr><td colSpan={3} className="px-4 py-8 text-center text-slate-500">Nothing to import. Go back and choose a category or what to block.</td></tr>}
           </tbody>
         </table>
       </div>
+      {known.length > 0 && <p className="text-sm text-slate-600">{sites(known.length)} already had a category from a downloaded list. Because you chose what to block for {known.length === 1 ? 'it' : 'them'}, that category is saved as your own too.</p>}
       <label className="block max-w-md">
         <span className="label">Name for this import</span>
         <input className="input" maxLength={200} value={name} onChange={e => setName(e.target.value)} />
@@ -455,8 +489,11 @@ function Confirm({ rows, categories, name, setName, onBack, onImport, busy, erro
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex gap-2">
         <button className="btn-secondary text-sm" onClick={onBack} disabled={busy}>Back</button>
-        <button className="btn-primary text-sm" disabled={busy} onClick={() => onImport(ready.map(r => ({ host: r.host, slug: r.slug })))}>
-          {busy ? 'Importing…' : `Import ${sites(ready.length)}`}
+        <button className="btn-primary text-sm" disabled={busy || !listed.length} onClick={() => onImport({
+          sites: [...ready.map(r => ({ host: r.host, slug: r.slug })), ...known.map(r => ({ host: r.host, slug: r.slug, keep: true }))],
+          blocking: request,
+        })}>
+          {busy ? 'Importing…' : `Import ${sites(listed.length)}`}
         </button>
       </div>
     </div>
@@ -466,7 +503,7 @@ function Confirm({ rows, categories, name, setName, onBack, onImport, busy, erro
 // ---------------------------------------------------------------------------
 export default function ImportWebsitesPage() {
   const qc = useQueryClient();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const canEdit = can('category_import.edit');
   const [step, setStep] = useState(0);
   const [file, setFile] = useState(null);
@@ -475,28 +512,58 @@ export default function ImportWebsitesPage() {
   const [rows, setRows] = useState([]);
   const [invalid, setInvalid] = useState([]);
   const [countLabel, setCountLabel] = useState(null);
+  const [view, setView] = useState(VIEW);
+  const [blocking, setBlocking] = useState(BLOCKING);
+  const [resumed, setResumed] = useState(null); // when the restored import was saved
+  const [loaded, setLoaded] = useState(false);
+  const canBlock = can('policies.edit');
+  // Step 4 and 5 also cover sites that already had a category, so what's
+  // blocked can be decided for the whole list.
+  const listed = useMemo(() => rows.filter(r => r.state === 'ready' || (r.state === 'done' && r.slug)), [rows]);
+  const policies = useQuery({
+    queryKey: ['import-policies', listed.map(r => r.host)],
+    queryFn: () => api.post('/category-imports/policies', { hosts: listed.map(r => r.host) }),
+    enabled: canBlock && step >= 3 && step < 5,
+  });
   const { data: categories = [] } = useQuery({ queryKey: ['category-import-options'], queryFn: () => api.get('/category-imports/options') });
 
   const analyze = useMutation({
     mutationFn: list => api.post('/category-imports/analyze', { sites: list }),
-    onSuccess: r => { setRows(r.rows.map(startRow)); setInvalid(r.invalid); setStep(2); },
+    onSuccess: r => { setRows(r.rows.map(startRow)); setInvalid(r.invalid); setView(VIEW); setBlocking(BLOCKING); setResumed(null); setStep(2); },
   });
   const save = useMutation({
-    mutationFn: list => api.post('/category-imports', { name, sites: list }),
+    mutationFn: body => api.post('/category-imports', { name, ...body }),
     onSuccess: () => {
-      for (const key of ['category-imports', 'categories', 'cat-domains', 'cat-lookup']) qc.invalidateQueries({ queryKey: [key] });
-      setStep(4);
+      for (const key of ['category-imports', 'category-import-options', 'categories', 'cat-domains', 'cat-lookup', 'cat-policy-rules', 'policies', 'policy', 'import-policies']) qc.invalidateQueries({ queryKey: [key] });
+      setStep(5);
     },
   });
 
-  // A review can take a while, so warn before a stray reload throws it away.
-  const reviewing = step === 2 || step === 3;
+  // A review can take a while, so it's saved in this browser and picked up
+  // again after a reload or a closed tab.
   useEffect(() => {
-    if (!reviewing) return undefined;
-    const warn = e => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [reviewing]);
+    let gone = false;
+    loadProgress(user.id).then((p) => {
+      if (gone) return;
+      if (p && canEdit) {
+        setName(p.name); setRows(p.rows); setInvalid(p.invalid); setCountLabel(p.countLabel);
+        setView(p.view); setBlocking(p.blocking); setStep(p.step); setResumed(p.savedAt);
+      }
+      setLoaded(true);
+    });
+    return () => { gone = true; };
+  }, [user.id, canEdit]);
+  useEffect(() => {
+    if (!loaded || step < 2 || step > 4) return undefined;
+    const t = setTimeout(() => saveProgress(user.id, { step, name, rows, invalid, countLabel, view, blocking }), 300);
+    return () => clearTimeout(t);
+  }, [loaded, user.id, step, name, rows, invalid, countLabel, view, blocking]);
+  useEffect(() => { if (step === 5) clearProgress(user.id); }, [step, user.id]);
+
+  const startOver = () => {
+    clearProgress(user.id);
+    setRows([]); setFile(null); setResumed(null); setStep(0);
+  };
 
   async function readFile(f) {
     setFileError('');
@@ -521,30 +588,50 @@ export default function ImportWebsitesPage() {
       <p className="text-slate-500 text-sm mt-0.5 mb-5">
         Turn a list of sites from another filter into categories your policies can use. These categories belong to this server only.
       </p>
-      {canEdit && step < 4 && <Steps step={step} />}
-      {step === 0 && <><ChooseFile onFile={readFile} error={fileError} canEdit={canEdit} /><PastImports canUndo={can('category_import.delete')} /></>}
+      {canEdit && step < 5 && <Steps step={step} />}
+      {step >= 2 && step < 5 && (
+        <p className="flex flex-wrap items-center gap-x-3 text-sm text-slate-600 mb-4">
+          {resumed ? `Picked up where you left off (saved ${new Date(resumed).toLocaleString()}).` : 'Your progress is saved in this browser.'}
+          <button className="text-primary-700 hover:underline" onClick={startOver}>Start over</button>
+        </p>
+      )}
+      {step === 0 && loaded && <><ChooseFile onFile={readFile} error={fileError} canEdit={canEdit} /><PastImports canUndo={can('category_import.delete')} /></>}
       {step === 1 && (
         <CheckColumns file={file} categories={categories} busy={analyze.isPending} error={analyze.error?.message}
           onBack={() => setStep(0)} onNext={(list, label) => { setCountLabel(label); analyze.mutate(list); }} />
       )}
       {step === 2 && (
-        <Review rows={rows} setRows={setRows} invalid={invalid} countLabel={countLabel} categories={categories}
-          onBack={() => setStep(1)} onNext={() => setStep(3)} />
+        <Review rows={rows} setRows={setRows} view={view} setView={setView} invalid={invalid} countLabel={countLabel} categories={categories}
+          canAdd={can('categories.edit')} onBack={file ? () => setStep(1) : null} onNext={() => setStep(canBlock ? 3 : 4)} />
       )}
-      {step === 3 && (
-        <Confirm rows={rows} categories={categories} name={name} setName={setName} busy={save.isPending} error={save.error?.message}
-          onBack={() => setStep(2)} onImport={save.mutate} />
+      {(step === 3 || step === 4) && canBlock && !policies.data && (policies.error
+        ? <div className="space-y-3"><ErrorNote>{policies.error.message}</ErrorNote><button className="btn-secondary text-sm" onClick={() => setStep(2)}>Back</button></div>
+        : <p className="text-sm text-slate-500">Loading your policies…</p>)}
+      {step === 3 && policies.data && (
+        <ImportBlocking rows={listed} categories={categories} policies={policies.data} choices={blocking.choices}
+          policyIds={blocking.policyIds || []} onChange={setBlocking} onBack={() => setStep(2)} onNext={() => setStep(4)} />
       )}
-      {step === 4 && (
+      {step === 4 && (!canBlock || policies.data) && (
+        <Confirm rows={listed} categories={categories} policies={canBlock ? policies.data : null} blocking={blocking} name={name} setName={setName}
+          busy={save.isPending} error={save.error?.message} onBack={() => setStep(canBlock ? 3 : 2)} onImport={save.mutate} />
+      )}
+      {step === 5 && (
         <div className="card p-6">
           <h2 className="text-lg font-semibold text-slate-900">{sites(save.data.saved)} imported</h2>
           <p className="text-sm text-slate-600 mt-1 mb-4">
             {save.data.unchanged > 0 && `${sites(save.data.unchanged)} already had that category. `}
-            You can undo this import from this page at any time. To change what a category does, open the policy and use its Categories tab.
+            {save.data.rules > 0 && `${rules(save.data.rules)} saved. Blocking changes reach devices within about two minutes. `}
+            You can undo {save.data.rules > 0 ? 'all of this' : 'this import'} from this page at any time.
           </p>
+          {save.data.still_open.map(o => (
+            <div key={o.policy} className="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-2.5 text-sm mb-4">
+              {sites(o.sites.length)} you chose to block {o.sites.length === 1 ? 'stays' : 'stay'} open in {o.policy}, because an allow rule covers {o.sites.length === 1 ? 'it' : 'them'}:{' '}
+              {o.sites.slice(0, 20).join(', ')}{o.sites.length > 20 && ` and ${n(o.sites.length - 20)} more`}
+            </div>
+          ))}
           <div className="flex flex-wrap gap-2">
             {can('policies.view') && <Link className="btn-primary text-sm" to="/admin/policies">Open Policies</Link>}
-            <button className="btn-secondary text-sm" onClick={() => { setRows([]); setFile(null); setStep(0); }}>Done</button>
+            <button className="btn-secondary text-sm" onClick={startOver}>Done</button>
           </div>
         </div>
       )}

@@ -1,5 +1,7 @@
 const redis      = require('../redis');
 const { query }  = require('../db');
+const { manualBlockedSites } = require('./manualSites');
+const { accountDomainsFor } = require('./googleAccounts');
 const { blockedSites } = require('./blockedSites');
 
 const POLICY_TTL = 60; // seconds
@@ -208,11 +210,16 @@ async function resolvePolicy(studentId, location = 'any') {
   const result = await buildResolvedPolicy(policy, mode, resolvedAllowDomains, resolvedDenyDomains);
   if (result.mode === 'standard') {
     // Never let this list stop a policy from loading.
-    const sites = await blockedSites(result.blockedCategories).catch(() => []);
-    result.resolvedDenyDomains = [...new Set([...result.resolvedDenyDomains, ...sites])];
+    const [manual, checked] = await Promise.all(
+      [manualBlockedSites, blockedSites].map(list => list(result.blockedCategories).catch(() => [])));
+    result.resolvedDenyDomains = [...new Set([...result.resolvedDenyDomains, ...manual, ...checked])];
   }
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;
+  }
+  if (policy?.limit_google_accounts) {
+    const { rows } = await query('SELECT email FROM users WHERE id = $1', [studentId]);
+    result.googleAccountDomains = accountDomainsFor(policy.google_account_domains, rows[0]?.email);
   }
   if (penaltyAllowDomains) {
     result.penaltyAllowDomains = penaltyAllowDomains;

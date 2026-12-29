@@ -36,6 +36,77 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - The existing "Site Review" permission covers this: View shows the list, and Edit makes decisions and changes the settings. The first page also needs "Screenshots".
 - Migration 152 adds the picture details; 153 updates the help article.
 
+---
+
+## [0.39.0] - 2026-12-29
+
+### Added
+
+- **Import Website List now has a separate step for what's really blocked.** First you categorize the sites, then you choose **Block** or **Don't block** for each policy, by category or for a single site. A site can be blocked for students and stay open for staff. The last step shows what each policy will block, and nothing is saved or blocked until you confirm. **Undo** puts back the policy rules too.
+- **Five new categories:** Unblocked Games, Homework Answers, Music & Soundboards, Images & Memes, and Fun & Entertainment. None is blocked until a policy blocks it.
+- **Add your own categories**, from the import or on the **Categories** page.
+- In the import, click a site to open it in a new tab. The actions for ticked sites stay on screen while you scroll.
+- **An unfinished import is kept in your browser** for 14 days, so a reload or a closed tab doesn't lose your place.
+
+### Changed
+
+- In the import, "Accept" is now **Use this category**, and "Leave out" is now **Skip this site**.
+- Sites you categorized by hand are now also blocked in Chrome when the person's policy blocks their category. Before, categories were only blocked on the school network, by the DNS Network Policy.
+
+### Fixed
+
+- **Block** rules for single sites in the DNS Network Policy and in subnet policies are now enforced on the network. Before, only the Chrome extension followed them, although the policy editor and simulator said otherwise.
+
+### Upgrade notes
+
+- Before updating, look at the **Block** rules in your DNS Network Policy and any subnet policies. They start applying to every device those policies cover, staff included.
+- Game mirrors are now suggested as **Unblocked Games** instead of Gaming. If a policy blocks Gaming, consider blocking Unblocked Games as well. Sites you already categorized don't move.
+- Choosing what's blocked needs the "Policies" (Edit) permission as well as "Import website lists". Adding a category needs "Categories" (Edit).
+- Migrations 146 to 148 add the undo record for policy rules, the categories and the help text.
+
+---
+
+## [0.38.0] - 2026-12-29
+
+### Added
+
+- **Only allow school Google accounts.** A new switch in each policy, under **Safety Options > Google Accounts**, with the list of domains your school uses. While it's on, students can't use a personal account, or another school's, on Gmail, Drive, Classroom and Google's other sites. ClassGuard suggests the domains it already knows, and a student's own school domain always works. Off by default.
+
+### Upgrade notes
+
+- Staff aren't affected: they can keep adding accounts inside their school Chrome profile.
+- The Chrome extension (0.0.30) enforces this wherever it runs. Guest windows, incognito, extra Chrome profiles and accounts added to a Chromebook itself have to be turned off in Google Admin. The **Policies** help article lists the steps.
+- The existing **Policies** permission covers the new switch: View shows it, Edit changes it.
+- Migration 150 adds the setting; 151 updates the Policies help article.
+
+---
+
+## [0.37.0] - 2026-12-29
+
+### Added
+
+- **AI Chats**, under **Policies & Safety**. In school-managed Chrome, ClassGuard can record what students and staff type into ChatGPT, Gemini, Claude, Google AI Mode, Microsoft Copilot and Grok. For ChatGPT, Gemini and Claude it records the replies too. **Recording is off until you turn it on**, separately for students and staff.
+- Chats are checked against fixed words and phrases on your own server. Self-harm, threats, weapons and abuse are urgent: reviewers see a banner and get an email right away. Sexual content, drugs, hate speech, bullying, getting around the filter and private information wait in a review list, with a reminder each morning.
+- Reviewers can mark a chat as no concern, follow up or resolved, and leave a note.
+- Chats are encrypted in the database and deleted automatically: ordinary ones after 30 days, flagged ones a year after they're resolved. You can change both.
+- Every chat that is opened is recorded in **Device View Audit**, and nobody can open their own.
+- **New permissions**: "AI chats: students", "AI chats: staff" and "AI chat recording".
+
+### Fixed
+
+- The AI Classifier page said no student data leaves the server. That was wrong with Claude or OpenAI set up: ClassGuard also sends those providers the student screenshots taken because of a flagged keyword or a blocked page. The page and its help article now say so. What is sent hasn't changed.
+
+### Upgrade notes
+
+- Before turning recording on, make sure students, families and staff have been told. ClassGuard asks you to confirm it and keeps a record of who did.
+- The new permissions are sensitive, so only super admins have them until you add them to a role.
+- Chrome extension 0.0.29 is needed. Chromebooks and managed browsers update by themselves, usually within a few hours.
+- Alert emails need the mail server set up under **Settings**.
+- Changing `JWT_SECRET` makes chats recorded before the change unreadable.
+- Migration 142 adds the chat tables; 143 adds a help article and updates two.
+
+---
+
 ## [0.36.0] - 2026-12-29
 
 ### Added

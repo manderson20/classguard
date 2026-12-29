@@ -15,11 +15,13 @@
 //           plus a fixed Google support-domain allow for sub-resources only
 //   3000  — YouTube-Restrict header injection
 //   3001–3009 — SafeSearch and Google AI/Lens controls (see googleSearch.js)
+//   3010  — which Google accounts can sign in (see googleAccounts.js)
 //   4000+ — per-pattern URL-path rules (e.g. GoGuardian import) — one rule
 //           per pattern since urlFilter has no multi-pattern batching
 //   20000 — override codes (kept clear of the 4000+ range)
 
 import { buildSearchRules, SEARCH_RULE_PRIORITY } from './googleSearch.js';
+import { buildAccountRules } from './googleAccounts.js';
 
 const ALL_RESOURCE_TYPES = [
   'main_frame', 'sub_frame', 'script', 'stylesheet',
@@ -351,6 +353,7 @@ export function buildRules(policy, overrideDomains = []) {
 
   // Applies in every mode, lessons included.
   rules.push(...buildSearchRules(policy));
+  rules.push(...buildAccountRules(policy));
 
   return rules;
 }
