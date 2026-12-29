@@ -12,6 +12,22 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.31.0] - 2026-12-29
+
+### Added
+
+- **Find lost Macs.** **Lost Mode** has a new **Macs** tab. Mark a Mac lost and it reports where it is about every 5 minutes, until you mark it found. Needs version 0.4.0 of the Mac app.
+- **Choose when Macs report.** Under **Device Fleet > Mac App**, pick **Only when marked lost** (the default) or **All the time**. "All the time" warns about the law and needs someone to confirm that it follows policy and that families were told. ClassGuard records who and when.
+- **Cover the screen until Location is on**, a second switch for the Mac setup screen. Off by default.
+- **Privacy limits.** Locations nobody asked for are thrown away, a Mac that isn't lost never has more than its latest place saved, and a lost Mac's places are erased 30 days after it's found. Each Mac's page lists who looked, and the Mac's own menu says when the school can see where it is.
+- **New permissions:** **Lost Macs** (View, Edit, Delete) and **Choose when Macs report location**. Super admins have them. Tick them under **Roles & Permissions** for anyone else who needs them.
+
+### Upgrade notes
+
+- Migrations 121 and 122 add the location tables and update the Lost Mode and Mac App help articles.
+
+---
+
 ## [0.29.0] - 2026-12-29
 
 ### Added

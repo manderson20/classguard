@@ -42,7 +42,7 @@ install -m 755 packaging/postinstall "$stage/scripts/postinstall"
 
 sign=(--force --options runtime --sign "${SIGN_APP:--}")
 [ -n "${SIGN_APP:-}" ] && sign+=(--timestamp)
-codesign "${sign[@]}" "$app"
+codesign "${sign[@]}" --entitlements packaging/ClassGuard.entitlements "$app"
 codesign "${sign[@]}" --identifier org.classguard.mac.updater "$updater"
 codesign --verify --strict "$app" "$updater"
 cp -R "$app" dist/ClassGuard.app

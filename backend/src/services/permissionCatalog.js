@@ -80,7 +80,9 @@ const PERMISSION_CATALOG = [
 
   { key: 'device_fleet',      label: 'Device Fleet',         section: 'Device Fleet', actions: ALL, hint: 'Edit disables and re-enables devices. Delete deprovisions Chromebooks, which can\'t be undone here.' },
   { key: 'mac_app',           label: 'Mac App',              section: 'Device Fleet', actions: ALL, sensitive: true },
-  { key: 'lost_mode',         label: 'Lost Mode',            section: 'Device Fleet', actions: VIEW_EDIT, sensitive: true },
+  { key: 'lost_mode',         label: 'Lost Mode',            section: 'Device Fleet', actions: VIEW_EDIT, sensitive: true, hint: 'Chromebooks.' },
+  { key: 'mac_location',      label: 'Lost Macs',            section: 'Device Fleet', actions: ALL, sensitive: true, hint: 'View shows where Macs are, and each look is recorded. Edit marks a Mac lost or found. Delete erases its saved places.' },
+  { key: 'mac_location_mode', label: 'Choose when Macs report location', section: 'Device Fleet', actions: ['edit'], sensitive: true, hint: 'Only when marked lost, or all the time. Also needs Mac App View.' },
 
   { key: 'roster',            label: 'Roster Sync & Schools', section: 'System', actions: ALL },
   { key: 'bell_schedule',     label: 'Bell Schedule',        section: 'System', actions: ALL },

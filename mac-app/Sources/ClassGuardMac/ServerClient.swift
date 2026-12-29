@@ -12,6 +12,7 @@ final class ServerClient {
     private(set) var settings: ServerSettings?
     var onSettings: (() -> Void)?
     var screenRecording: () -> Bool? = { nil }
+    var location: LocationReporter?
 
     private let startedAt = Date()
     private var timer: Timer?
@@ -49,9 +50,11 @@ final class ServerClient {
         }
         busy = true
         Task { @MainActor in
+            let startedAt = Date()
             do {
                 settings = try await send(to: server, key: key, serial: serial)
                 status = .connected
+                location?.sent(reportedAt: startedAt)
             } catch {
                 // Keep the last settings: losing Wi-Fi must not change anything.
                 status = .failed(error.localizedDescription)
@@ -76,7 +79,9 @@ final class ServerClient {
             appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             screenRecording: screenRecording(),
             hasProfile: Config.hasProfile,
-            updateError: UpdateStatus.load()?.error))
+            updateError: UpdateStatus.load()?.error,
+            locationStatus: location?.status,
+            location: location?.report))
 
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0

@@ -6,7 +6,7 @@ final class GatePolicyTests: XCTestCase {
 
     private func state(enabled: Bool = true, granted: Bool = false, pausedUntil: Date? = nil,
                        exam: Bool = false, opened: Bool = false, front: String? = "com.google.Chrome") -> GateState {
-        GatePolicy.state(for: GateInputs(enabled: enabled, permissionGranted: granted, pausedUntil: pausedUntil,
+        GatePolicy.state(for: GateInputs(step: enabled && !granted ? .screenRecording : nil, pausedUntil: pausedUntil,
                                          examRunning: exam, settingsOpened: opened, frontmostBundleID: front, now: now))
     }
 
