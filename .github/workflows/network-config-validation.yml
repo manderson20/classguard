@@ -139,6 +139,8 @@ jobs:
           fs.writeFileSync(`${outDir}/rest`, keepalived.generateFreeRadiusRestMod('http://localhost:3001', 'ci-internal-secret'));
           fs.writeFileSync(`${outDir}/eap`, keepalived.generateEapMod());
           fs.writeFileSync(`${outDir}/classguard`, keepalived.generateFreeRadiusVirtualServer());
+          fs.writeFileSync(`${outDir}/eap-certs`, keepalived.generateEapMod({ certAuth: true }));
+          fs.writeFileSync(`${outDir}/classguard-certs`, keepalived.generateFreeRadiusVirtualServer('ci-internal-secret', { certAuth: true }));
           process.exit(0);
           NODE
 
@@ -165,4 +167,10 @@ jobs:
           sudo chmod 640 /etc/freeradius/3.0/certs/server.key
           sudo chown root:freerad /etc/freeradius/3.0/certs/server.key
 
+          sudo freeradius -XC
+
+          # Again with certificate Wi-Fi sign-in turned on
+          sudo cp /tmp/classguard-freeradius/eap-certs /etc/freeradius/3.0/mods-available/eap
+          sudo cp /tmp/classguard-freeradius/classguard-certs /etc/freeradius/3.0/sites-available/classguard
+          sudo cp /etc/freeradius/3.0/certs/ca.crt /etc/freeradius/3.0/certs/wifi-ca.crt
           sudo freeradius -XC

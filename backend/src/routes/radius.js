@@ -11,6 +11,8 @@ const radiusLdap = require('../services/radiusLdap');
 const radiusSync = require('../services/radiusSync');
 const radiusDisconnect = require('../services/radiusDisconnect');
 const keepalived = require('../services/keepalived');
+const ca         = require('../services/ca');
+const radiusCerts = require('../services/radiusCertificates');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 } });
 const CERT_DIR = process.env.TLS_CERT_DIR || '/app/certs';
@@ -66,6 +68,15 @@ function radiusReject(reason) {
 // Extract first value from FreeRADIUS rlm_rest attribute object
 function attr(body, key) {
   return body?.[key]?.value?.[0] ?? null;
+}
+
+async function nasDefaultVlan(nasIp) {
+  if (!nasIp) return null;
+  const { rows: [nas] } = await pool.query(
+    `SELECT default_vlan FROM radius_nas WHERE ip_address = $1::inet AND is_active = true`,
+    [nasIp]
+  ).catch(() => ({ rows: [] }));
+  return nas?.default_vlan || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -201,13 +212,7 @@ router.post('/authorize', radiusSecret, async (req, res) => {
       // "float" — same SSID, different VLAN/subnet per building. When neither
       // is set, no Tunnel-* attrs are returned and the client stays on the
       // WLAN's own network, which on a per-building WLAN achieves the same.
-      if (result === 'accepted' && !vlan && nasIp) {
-        const { rows: [nasRow] } = await pool.query(
-          `SELECT default_vlan FROM radius_nas WHERE ip_address = $1::inet AND is_active = true`,
-          [nasIp]
-        ).catch(() => ({ rows: [] }));
-        vlan = nasRow?.default_vlan || null;
-      }
+      if (result === 'accepted' && !vlan) vlan = await nasDefaultVlan(nasIp);
 
       // Log it
       await pool.query(
@@ -299,6 +304,39 @@ router.post('/authenticate', radiusSecret, async (req, res) => {
     }
   } catch (err) {
     console.error('[radius/authenticate]', err.message);
+    res.status(500).json(radiusReject('internal error'));
+  }
+});
+
+// POST /api/v1/radius/authorize-cert
+// Called once FreeRADIUS has verified a device certificate against the Wi-Fi
+// CA. The certificate names the device by serial number, and the Devices / NAC
+// list decides: blocking a device there is how its certificate is revoked.
+router.post('/authorize-cert', radiusSecret, async (req, res) => {
+  try {
+    const serial   = radiusCerts.normaliseSerial(attr(req.body, 'TLS-Client-Cert-Common-Name'));
+    const nasIp    = attr(req.body, 'NAS-IP-Address');
+    const ssid     = attr(req.body, 'Called-Station-Id')?.split(':').pop() || null;
+    const mac      = parseMac(attr(req.body, 'Calling-Station-Id'));
+    const { device, reason } = await radiusCerts.checkDevice(serial);
+    const accepted = !reason;
+    const vlan     = accepted ? device.assigned_vlan || await nasDefaultVlan(nasIp) : null;
+
+    await pool.query(
+      `INSERT INTO radius_auth_log
+         (username, mac_address, nas_ip, ssid, result, reject_reason, auth_type, vlan_assigned)
+       VALUES ($1,$2,$3,$4,$5,$6,'eap-tls',$7)`,
+      [serial, mac, nasIp, ssid, accepted ? 'accepted' : 'rejected', reason || null, vlan]
+    );
+    if (device) {
+      await pool.query(
+        `UPDATE radius_devices SET last_seen = NOW(), last_auth_at = NOW(), last_auth_result = $1 WHERE id = $2`,
+        [accepted ? 'accepted' : 'rejected', device.id]
+      );
+    }
+    res.json(accepted ? radiusAccept(vlan) : radiusReject(reason));
+  } catch (err) {
+    console.error('[radius/authorize-cert]', err.message);
     res.status(500).json(radiusReject('internal error'));
   }
 });
@@ -1038,12 +1076,16 @@ router.get('/freeradius-sync', localOnly, async (req, res) => {
        LIMIT 1`
     );
 
+    const wifiCa   = await keepalived.getActiveWifiCa();
+    const certAuth = !!wifiCa;
+
     res.json({
       enabled:      true,
       clients_conf: keepalived.generateFreeRadiusClients(nasRows),
       rest_conf:    keepalived.generateFreeRadiusRestMod('http://localhost:3001'),
-      classguard_conf: keepalived.generateFreeRadiusVirtualServer(internalSecret),
-      eap_conf:     keepalived.generateEapMod(),
+      classguard_conf: keepalived.generateFreeRadiusVirtualServer(internalSecret, { certAuth }),
+      eap_conf:     keepalived.generateEapMod({ certAuth }),
+      wifi_ca_cert: wifiCa,
       eap_tls_cert: tls?.cert_pem    || null,
       eap_tls_key:  tls?.privkey_pem || null,
     });
@@ -1051,6 +1093,112 @@ router.get('/freeradius-sync', localOnly, async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// ---------------------------------------------------------------------------
+// Certificate Wi-Fi sign-in for school devices (EAP-TLS). See
+// services/radiusCertificates.js for how the pieces fit together.
+// ---------------------------------------------------------------------------
+
+// The enrollment challenge lets a device ask for a certificate, so it is only
+// shown to people who may set this up. The CA's private key is never returned.
+router.get('/certificates', ...auth, async (req, res) => {
+  try {
+    const [cfg, serverName, { rows: requests }, { rows: [counts] }] = await Promise.all([
+      radiusCerts.getConfig(),
+      radiusCerts.getServerName(),
+      pool.query(
+        `SELECT r.id, r.serial_number, r.result, r.reason, r.created_at, d.device_name, d.status AS device_status,
+                COUNT(*) FILTER (WHERE r.result = 'issued') OVER (PARTITION BY r.serial_number) AS issued_count
+         FROM radius_cert_requests r LEFT JOIN radius_devices d ON d.id = r.device_id
+         ORDER BY r.created_at DESC LIMIT 100`
+      ),
+      pool.query(
+        `SELECT COUNT(DISTINCT serial_number) FILTER (WHERE result = 'issued') AS devices FROM radius_cert_requests`
+      ),
+    ]);
+    const isSuperadmin = req.user.role === 'superadmin';
+    res.json({
+      enabled:        cfg.enabled,
+      ssid:           cfg.ssid,
+      server_name:    serverName,
+      ca_cert_pem:    cfg.ca_cert_pem,
+      ca_info:        cfg.ca_cert_pem ? ca.certInfo(cfg.ca_cert_pem) : null,
+      scep_url:       serverName ? radiusCerts.scepUrl(serverName) : null,
+      scep_challenge: isSuperadmin ? cfg.scep_challenge : null,
+      devices_issued: Number(counts.devices),
+      requests,
+    });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.put('/certificates', ...superauth, async (req, res) => {
+  try {
+    const cfg  = await radiusCerts.getConfig();
+    const ssid = req.body.ssid === undefined ? cfg.ssid : String(req.body.ssid || '').trim() || null;
+    const enabled = req.body.enabled === undefined ? cfg.enabled : req.body.enabled === true;
+    if (ssid && Buffer.byteLength(ssid) > 32) {
+      return res.status(400).json({ error: 'A Wi-Fi network name can be at most 32 characters.' });
+    }
+    if (enabled && !cfg.enabled) {
+      const missing = radiusCerts.missingSetup({ ...cfg, ssid }, await radiusCerts.getServerName());
+      if (missing) return res.status(400).json({ error: missing });
+    }
+    await pool.query('UPDATE radius_cert_config SET enabled = $1, ssid = $2, updated_at = NOW()', [enabled, ssid]);
+    res.json({ enabled, ssid });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// Also the "revoke everything" lever: replacing the CA makes every
+// certificate issued so far stop working, so that needs an explicit confirm.
+router.post('/certificates/generate-ca', ...superauth, async (req, res) => {
+  try {
+    const cfg = await radiusCerts.getConfig();
+    if (cfg.ca_cert_pem && req.body.replace !== true) {
+      return res.status(409).json({ error: 'A certificate authority already exists. Replacing it disconnects every device that uses one of its certificates.' });
+    }
+    const { ca_cert_pem, ca_private_key_pem } = ca.generateCa('ClassGuard Wi-Fi CA');
+    await pool.query(
+      `UPDATE radius_cert_config SET ca_cert_pem = $1, ca_private_key_pem = $2, scep_challenge = $3, updated_at = NOW()`,
+      [ca_cert_pem, ca_private_key_pem, ca.generateChallenge()]
+    );
+    res.json({ info: ca.certInfo(ca_cert_pem) });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// The Apple profile to upload to an MDM. It contains the enrollment challenge.
+router.get('/certificates/profile', ...superauth, async (req, res) => {
+  try {
+    const [cfg, serverName] = await Promise.all([radiusCerts.getConfig(), radiusCerts.getServerName()]);
+    const missing = radiusCerts.missingSetup(cfg, serverName);
+    if (missing) return res.status(400).json({ error: missing });
+    res.set('Content-Type', 'application/x-apple-aspen-config');
+    res.set('Content-Disposition', 'attachment; filename="classguard-wifi.mobileconfig"');
+    res.send(radiusCerts.buildAppleProfile({
+      ssid: cfg.ssid, serverName, challenge: cfg.scep_challenge, caCertPem: cfg.ca_cert_pem,
+    }));
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// The two calls the scep container makes, with the internal secret. It signs
+// the certificates, so it needs the private key.
+router.get('/certificates/scep-bootstrap', ...superauth, async (req, res) => {
+  try {
+    const { enabled, ca_cert_pem, ca_private_key_pem, scep_challenge } = await radiusCerts.getConfig();
+    res.json({ enabled, ca_cert_pem, ca_private_key_pem, scep_challenge });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/certificates/verify-request', ...superauth,
+  express.raw({ type: 'application/pkcs10', limit: '64kb' }), async (req, res) => {
+    try {
+      const reason = await radiusCerts.verifyRequest(req.body);
+      if (reason) return res.status(403).json({ error: reason });
+      res.json({ ok: true });
+    } catch (err) {
+      console.error('[radius/certificates]', err.message);
+      res.status(500).json({ error: err.message });
+    }
+  });
 
 // POST /radius/ldap/test — test Google Secure LDAP connection
 router.post('/ldap/test', ...superauth, async (req, res) => {

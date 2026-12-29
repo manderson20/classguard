@@ -11,6 +11,11 @@
  * pattern acmeTls.js already uses for the Let's Encrypt account key
  * (tls_config.account_key_pem). The SCEP and VPN containers are passive
  * readers of these columns, not generators.
+ *
+ * RADIUS certificate Wi-Fi uses a second, separate CA from here
+ * (services/radiusCertificates.js). They must stay separate: the VPN server
+ * trusts anything its CA signed, so sharing one would give every Wi-Fi device
+ * VPN access.
  */
 const forge  = require('node-forge');
 const crypto = require('crypto');
@@ -27,7 +32,7 @@ function toLf(pem) {
   return pem.replace(/\r\n/g, '\n');
 }
 
-function generateCa() {
+function generateCa(commonName = 'ClassGuard VPN CA') {
   const keys = pki.rsa.generateKeyPair(4096);
   const cert = pki.createCertificate();
 
@@ -37,7 +42,7 @@ function generateCa() {
   cert.validity.notAfter  = new Date();
   cert.validity.notAfter.setFullYear(cert.validity.notBefore.getFullYear() + CA_VALIDITY_YEARS);
 
-  const attrs = [{ name: 'commonName', value: 'ClassGuard VPN CA' }];
+  const attrs = [{ name: 'commonName', value: commonName }];
   cert.setSubject(attrs);
   cert.setIssuer(attrs); // self-signed — issuer == subject
 

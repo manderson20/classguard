@@ -1,33 +1,56 @@
 #!/bin/sh
-set -e
+# Runs one scepserver per certificate authority: VPN (VPN page) and Wi-Fi
+# devices (RADIUS / NAC > Certificates). They are separate on purpose, see
+# backend/src/services/ca.js. Each follows its settings: it starts when an
+# admin turns it on, and restarts or stops within 30 seconds of a change.
 
-# Waits for the admin to have generated a CA and enabled SCEP (VPN page) -
-# unlike the vpn container, there's no host networking/iptables to set up
-# here, just two files and a binary. CA material rarely changes once
-# generated, so this is a wait-then-exec, not a continuous reconcile loop -
-# same accepted limitation vpn-agent.py already has for its own CA trust:
-# disabling after the fact requires restarting this container, since an
-# already-running scepserver doesn't get torn down retroactively.
-while true; do
-  CFG="$(curl -fsS -H "X-Internal-Secret: ${INTERNAL_SECRET}" http://api:3001/api/v1/vpn/scep-bootstrap || true)"
-  ENABLED="$(echo "$CFG" | jq -r '.enabled // false' 2>/dev/null || echo false)"
-  CA_CERT="$(echo "$CFG" | jq -r '.ca_cert_pem // empty' 2>/dev/null || true)"
+# serve NAME BOOTSTRAP_PATH PORT [extra scepserver flags...]
+serve() {
+  name="$1"; url="http://api:3001/api/v1/$2"; port="$3"; shift 3
+  dir="/depot/$name"; pid=""; running=""; want=""
 
-  if [ "$ENABLED" = "true" ] && [ -n "$CA_CERT" ]; then
-    break
-  fi
-  sleep 30
-done
+  while true; do
+    # While the API is unreachable, leave whatever is running alone.
+    if cfg="$(curl -fsS -H "X-Internal-Secret: ${INTERNAL_SECRET}" "$url")"; then
+      want=""
+      # scepserver accepts everyone when the challenge is empty, so insist on one.
+      if printf '%s' "$cfg" | jq -e '.enabled and .ca_cert_pem and .ca_private_key_pem and ((.scep_challenge // "") != "")' >/dev/null; then
+        want="$(printf '%s' "$cfg" | sha256sum)"
+      fi
 
-CA_KEY="$(echo "$CFG" | jq -r '.ca_private_key_pem // empty')"
-CHALLENGE="$(echo "$CFG" | jq -r '.scep_challenge // empty')"
+      if [ "$want" != "$running" ]; then
+        if [ -n "$pid" ]; then kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; pid=""; fi
+        rm -rf "$dir"
+        if [ -n "$want" ]; then
+          mkdir -p "$dir"
+          printf '%s' "$cfg" | jq -r .ca_cert_pem > "$dir/ca.pem"
+          (umask 077; printf '%s' "$cfg" | jq -r .ca_private_key_pem > "$dir/ca.key")
+          challenge="$(printf '%s' "$cfg" | jq -r .scep_challenge)"
+          # This folder doesn't outlive the container. Start serial numbers at a
+          # random point so that two certificates never share one.
+          printf '10%s\n' "$(od -An -N7 -tx1 /dev/urandom | tr -d ' \n')" > "$dir/serial"
+          echo "scep/$name: starting"
+        else
+          echo "scep/$name: turned off"
+        fi
+        running="$want"
+      fi
+    fi
 
-mkdir -p /depot
-printf '%s' "$CA_CERT" > /depot/ca.pem
-printf '%s' "$CA_KEY"  > /depot/ca.key
-chmod 600 /depot/ca.key
+    if [ -n "$running" ] && { [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; }; then
+      # -allowrenew 0: otherwise a wiped device, or someone's second device,
+      # is refused until the first certificate is about to expire.
+      scepserver -port "$port" -depot "$dir" -challenge "$challenge" -allowrenew 0 "$@" &
+      pid=$!
+    fi
+    sleep 30
+  done
+}
 
-# crtvalid: how long an issued client cert is valid for, in days. 730 (2yr)
-# rather than the server's own 365-day default — staff re-enrolling via
-# Mosyle is friction worth avoiding more than half as often.
-exec scepserver -port 8080 -depot /depot -challenge "$CHALLENGE" -crtvalid 730
+trap 'exit 0' TERM INT
+
+# Long lifetimes, because devices don't renew these by themselves. Access is
+# still checked on every connection.
+serve vpn  vpn/scep-bootstrap                 8080 -crtvalid 730 &
+serve wifi radius/certificates/scep-bootstrap 8081 -crtvalid 1825 -csrverifierexec /verify-wifi-request.sh &
+wait

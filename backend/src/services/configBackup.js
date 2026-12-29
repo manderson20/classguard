@@ -69,7 +69,7 @@ const TABLES = [
   'tls_config',
   'mac_app_config',
   'vpn_config', 'vpn_clients',
-  'radius_nas', 'radius_devices', 'radius_device_sources', 'radius_user_policies', 'radius_ha_config',
+  'radius_nas', 'radius_devices', 'radius_device_sources', 'radius_user_policies', 'radius_ha_config', 'radius_cert_config',
   'phones', 'phone_caller_id_profiles', 'phone_change_periods',
   'phone_change_task_templates', 'phone_change_task_template_items',
   'phone_did_numbers', 'phone_extension_rules', 'phone_paging_groups',

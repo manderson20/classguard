@@ -60,6 +60,18 @@ sync_file rest_conf       "$FR_DIR/mods-available/rest"
 sync_file eap_conf        "$FR_DIR/mods-available/eap"
 sync_file classguard_conf "$FR_DIR/sites-available/classguard"
 
+# The CA for device certificates (RADIUS / NAC > Certificates). The eap config
+# names this file when that is turned on, so it has to be in place before the
+# restart below. Left alone when turned off; nothing refers to it then.
+WIFI_CA=$(echo "$RESPONSE" | jq -r '.wifi_ca_cert // empty')
+if [ -n "$WIFI_CA" ] && ! diff -q <(echo "$WIFI_CA") "$FR_DIR/certs/wifi-ca.crt" >/dev/null 2>&1; then
+  mkdir -p "$FR_DIR/certs"
+  echo "$WIFI_CA" > "$FR_DIR/certs/wifi-ca.crt"
+  chmod 644 "$FR_DIR/certs/wifi-ca.crt"
+  NEEDS_RESTART=true
+  logger "ClassGuard freeradius-sync: deployed Wi-Fi device CA"
+fi
+
 # Structural enable/disable -- idempotent, cheap to re-check every poll
 # rather than only on first install.
 ln -sf "$FR_DIR/mods-available/rest" "$FR_DIR/mods-enabled/rest"
@@ -93,8 +105,8 @@ fi
 # each ~60-day renewal re-prompts them to tap Trust once on next connect —
 # managed Apple devices live on the corporate (MAC-auth) SSID and never see
 # it. The self-signed block above stays as the no-ACME fallback; dh and
-# ca.crt are left alone (ca_file only matters for EAP-TLS client certs,
-# unused here).
+# ca.crt are left alone (ca_file only matters for client certificates, and
+# those are checked against wifi-ca.crt instead).
 EAP_TLS_CERT=$(echo "$RESPONSE" | jq -r '.eap_tls_cert // empty')
 EAP_TLS_KEY=$(echo "$RESPONSE"  | jq -r '.eap_tls_key // empty')
 if [ -n "$EAP_TLS_CERT" ] && [ -n "$EAP_TLS_KEY" ]; then

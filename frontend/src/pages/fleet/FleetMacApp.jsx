@@ -1,22 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { downloadFile } from '../../lib/download';
 
 const BASE = import.meta.env.VITE_API_URL || '';
-
-// The profile and script need the admin's token, so a plain link would 401.
-async function download(path, filename) {
-  const res = await fetch(`${BASE}/api/v1/mac-app/${path}`, {
-    headers: { Authorization: `Bearer ${localStorage.getItem('cg_token')}` },
-  });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Download failed');
-  const url = URL.createObjectURL(await res.blob());
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function timeAgo(iso) {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -109,7 +96,7 @@ function SettingsCard({ info }) {
 function InstallCard({ info }) {
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
-  const get = (path, name) => { setError(null); download(path, name).catch(err => setError(err.message)); };
+  const get = (path, name) => { setError(null); downloadFile(`/mac-app/${path}`, name).catch(err => setError(err.message)); };
 
   if (!info.version || !info.server_url) {
     return (
