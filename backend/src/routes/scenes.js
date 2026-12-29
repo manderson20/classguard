@@ -9,11 +9,11 @@
 const { Router } = require('express');
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
+const { requirePermission } = require('../middleware/permissions');
 const { isValidDomain } = require('../services/goguardianImport');
 
 const router = Router();
-router.use(authenticate, requireMinRole('teacher'));
+router.use(authenticate, requirePermission('my_filters'));
 
 const MAX_SCENES = 100;
 const MAX_DOMAINS = 200;

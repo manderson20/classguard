@@ -4,18 +4,18 @@
 // that data is meant to flow through the district's SIS instead.
 const { Router } = require('express');
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
+const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { generateParentReport } = require('../services/parentReport');
 const { query } = require('../db');
 
 const router = Router();
 
-router.get('/:studentId', authenticate, requireMinRole('teacher'), requirePermissionIfAdmin('reports'), async (req, res) => {
+router.get('/:studentId', authenticate, requirePermission('reports.view', 'class_reports.view'), async (req, res) => {
   const { studentId } = req.params;
 
-  if (req.user.role === 'teacher' && !(await teacherOwnsStudent(req.user.userId, studentId))) {
+  if (!can(req.user, 'reports.view') && !(await teacherOwnsStudent(req.user.userId, studentId))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
 

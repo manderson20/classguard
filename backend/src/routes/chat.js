@@ -4,10 +4,9 @@ const path                = require('path');
 const multer              = require('multer');
 const { query }           = require('../db');
 const { authenticate }    = require('../middleware/auth');
-const { requireMinRole }  = require('../middleware/roles');
-const { requirePermission } = require('../middleware/permissions');
+const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
-const { hasPermission }   = require('../services/permissions');
+const { can }             = require('../services/permissions');
 const events              = require('../events');
 
 const router = Router();
@@ -121,7 +120,7 @@ router.get('/threads/:id', async (req, res) => {
 // ---------------------------------------------------------------------------
 // POST /threads  { student_ids: [...], type: 'direct'|'group', name?, class_id? }
 // ---------------------------------------------------------------------------
-router.post('/threads', requireMinRole('teacher'), async (req, res) => {
+router.post('/threads', requirePermission('class_chat.edit'), async (req, res) => {
   const { student_ids, type, name, class_id } = req.body;
   if (!Array.isArray(student_ids) || !student_ids.length) {
     return res.status(400).json({ error: 'student_ids required' });
@@ -134,7 +133,7 @@ router.post('/threads', requireMinRole('teacher'), async (req, res) => {
   }
 
   const teacherId = req.user.userId;
-  if (!['admin', 'superadmin'].includes(req.user.role)) {
+  if (ownClassesOnly(req)) {
     for (const sid of student_ids) {
       if (!(await teacherOwnsStudent(teacherId, sid))) {
         return res.status(403).json({ error: `Student ${sid} is not on one of your rosters` });
@@ -171,7 +170,7 @@ router.post('/threads', requireMinRole('teacher'), async (req, res) => {
 // Finds-or-creates one direct thread per recipient — same message, no
 // shared visibility between recipients.
 // ---------------------------------------------------------------------------
-router.post('/broadcast', requireMinRole('teacher'), async (req, res) => {
+router.post('/broadcast', requirePermission('class_chat.edit'), async (req, res) => {
   const { student_ids, body, class_id } = req.body;
   if (!Array.isArray(student_ids) || !student_ids.length) {
     return res.status(400).json({ error: 'student_ids required' });
@@ -180,7 +179,7 @@ router.post('/broadcast', requireMinRole('teacher'), async (req, res) => {
   if (body.length > MAX_BODY_LENGTH) return res.status(400).json({ error: 'message too long' });
 
   const teacherId = req.user.userId;
-  if (!['admin', 'superadmin'].includes(req.user.role)) {
+  if (ownClassesOnly(req)) {
     for (const sid of student_ids) {
       if (!(await teacherOwnsStudent(teacherId, sid))) {
         return res.status(403).json({ error: `Student ${sid} is not on one of your rosters` });
@@ -317,8 +316,7 @@ router.get('/messages/:id/attachment', async (req, res) => {
   const message = rows[0];
   if (!message || !message.attachment_path) return res.status(404).json({ error: 'No attachment' });
 
-  const isAuditor = ['admin', 'superadmin'].includes(req.user.role)
-    && await hasPermission(req.user.userId, req.user.role, 'chat_audit').catch(() => false);
+  const isAuditor = can(req.user, 'chat_audit.view');
   if (!isAuditor) {
     if (message.deleted_at) return res.status(404).json({ error: 'Message deleted' });
     if (!(await isThreadMember(message.thread_id, req.user.userId))) {
@@ -365,10 +363,10 @@ router.delete('/messages/:id', async (req, res) => {
   const message = rows[0];
   if (!message) return res.status(404).json({ error: 'Message not found' });
 
-  const isAdmin  = ['admin', 'superadmin'].includes(req.user.role);
+  const isAuditor = can(req.user, 'chat_audit.delete');
   const isSender = message.sender_id === req.user.userId;
   const isTeacherInThread = message.caller_role_in_thread === 'teacher';
-  if (!isAdmin && !isSender && !isTeacherInThread) {
+  if (!isAuditor && !isSender && !isTeacherInThread) {
     return res.status(403).json({ error: 'Not permitted to delete this message' });
   }
 
@@ -384,7 +382,7 @@ router.delete('/messages/:id', async (req, res) => {
 // soft-deleted messages with their original body intact. Admin/superadmin
 // only — this is the accountability backstop, not a moderation UI.
 // ---------------------------------------------------------------------------
-router.get('/admin/messages', requirePermission('chat_audit'), async (req, res) => {
+router.get('/admin/messages', requirePermission('chat_audit.view'), async (req, res) => {
   const { student_id, teacher_id, from, to } = req.query;
   const conditions = [];
   const params = [];

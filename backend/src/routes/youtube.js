@@ -151,7 +151,7 @@ router.get('/video-info', authenticate, async (req, res) => {
 // (used when a video is reclassified by YouTube)
 // ---------------------------------------------------------------------------
 const { requirePermission } = require('../middleware/permissions');
-router.delete('/cache/:id', authenticate, requirePermission('policies'), async (req, res) => {
+router.delete('/cache/:id', authenticate, requirePermission('policies.edit'), async (req, res) => {
   await redis.del(CACHE_KEY(req.params.id));
   res.json({ cleared: req.params.id });
 });

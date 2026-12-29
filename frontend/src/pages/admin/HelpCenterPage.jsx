@@ -5,8 +5,6 @@ import ReactMarkdown from 'react-markdown';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 
-const ROLES = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
-
 const MD_COMPONENTS = {
   h1: (p) => <h1 className="text-xl font-bold text-slate-900 mt-4 mb-2" {...p} />,
   h2: (p) => <h2 className="text-lg font-semibold text-slate-900 mt-4 mb-2" {...p} />,
@@ -23,6 +21,7 @@ const MD_COMPONENTS = {
 };
 
 function ArticleEditor({ article, onClose }) {
+  const { can } = useAuth();
   const qc = useQueryClient();
   const [title, setTitle] = useState(article?.title || '');
   const [slug, setSlug] = useState(article?.slug || '');
@@ -81,7 +80,7 @@ function ArticleEditor({ article, onClose }) {
           </button>
           <button className="text-xs text-slate-400" onClick={() => onClose()}>Cancel</button>
         </div>
-        {article && (
+        {article && can('knowledge_base.delete') && (
           <button className="text-xs text-red-600 hover:underline" onClick={() => { if (confirm('Delete this article?')) del.mutate(); }}>
             Delete
           </button>
@@ -94,18 +93,10 @@ function ArticleEditor({ article, onClose }) {
 export default function HelpCenterPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { can } = useAuth();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(false);
-  const isAdmin = (ROLES[user?.role] ?? 0) >= ROLES.admin;
-
-  const { data: myPermissions } = useQuery({
-    queryKey: ['my-permissions'],
-    queryFn: () => api.get('/users/me/permissions'),
-    enabled: isAdmin,
-    staleTime: 60_000,
-  });
-  const canEdit = myPermissions?.unrestricted || myPermissions?.permissions?.includes('knowledge_base');
+  const canEdit = can('knowledge_base.edit');
 
   const { data: articles = [] } = useQuery({ queryKey: ['kb-articles'], queryFn: () => api.get('/kb') });
   const { data: article } = useQuery({

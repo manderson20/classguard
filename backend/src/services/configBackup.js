@@ -20,6 +20,7 @@ const zlib   = require('zlib');
 const crypto = require('crypto');
 const { query, pool, withTransaction } = require('../db');
 const config = require('../config');
+const { syncRoles } = require('./roleSync');
 
 const MAGIC         = 'CGBK';
 // v2 adds two sections to the encrypted payload: `files` (cert-dir files
@@ -40,8 +41,8 @@ const TAG_LEN  = 16;
 // elsewhere cache, not Kea/cluster-internal state).
 const TABLES = [
   'settings',
-  'custom_roles', 'custom_role_permissions',
-  'users',
+  'custom_roles', 'custom_role_permissions', 'permission_keys_seen',
+  'users', 'user_roles',
   'groups', 'group_members',
   'classes', 'class_members', 'classroom_course_map',
   'policies', 'policy_assignments', 'policy_blocklists',
@@ -360,6 +361,12 @@ async function restoreBackup(buffer, passphrase) {
         await client.query(`INSERT INTO ${table} (${colList}) VALUES ${valuesSql}`, params);
       }
     }
+
+    // A backup from before v0.25 has roles in the old one-per-user format.
+    // Convert them before anyone can sign in: without this, an admin who was
+    // limited to a custom role would come back with the full Admin role.
+    if (!data.permission_keys_seen) await client.query('DELETE FROM permission_keys_seen');
+    await syncRoles(client);
   });
 
   // Files only land once the table restore committed — a failed restore

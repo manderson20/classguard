@@ -4,12 +4,11 @@
 const { Router } = require('express');
 const { pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
 const { REPORT_TYPES, runReport } = require('../services/reports');
 
 const router = Router();
-const auth = [authenticate, requireMinRole('admin'), requirePermissionIfAdmin('reports')];
+const auth = [authenticate, requirePermission('reports')];
 
 router.get('/types', ...auth, (req, res) => {
   res.json(Object.entries(REPORT_TYPES).map(([key, def]) => ({

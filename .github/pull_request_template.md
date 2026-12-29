@@ -18,6 +18,7 @@ Closes #
 
 - [ ] `VERSION` bumped, with a `CHANGELOG.md` section for it
 - [ ] Help article or wiki page updated, or not needed
+- [ ] Permissions added or updated for new or changed features, or not needed (see CONTRIBUTING)
 - [ ] Tests added or updated
 - [ ] Tested locally (describe how below)
 - [ ] No secrets or credentials committed

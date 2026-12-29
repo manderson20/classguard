@@ -1,33 +1,61 @@
-const { hasPermission } = require('../services/permissions');
+const { can, deniedMessage } = require('../services/permissions');
 
-const ROLE_HIERARCHY = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
+const METHOD_ACTION = { GET: 'view', HEAD: 'view', DELETE: 'delete' };
 
-// Drop-in replacement for requireMinRole('admin') at any gate site that
-// should be delegatable via a custom role — enforces the same admin-tier
-// minimum today's requireMinRole('admin') does, then narrows further based
-// on the requesting user's effective permissions (full access unless
-// they're restricted to a specific custom role). superadmin always passes.
-const requirePermission = (key) => async (req, res, next) => {
+// Every route must say who may use it, through one of the guards here or
+// requireSuperadmin. Each guard carries an `access` label that
+// test/permissions.test.js reads to prove no route was forgotten.
+
+// requirePermission('dhcp')           the action follows the HTTP method:
+//                                     GET = view, DELETE = delete, rest = edit
+// requirePermission('dhcp.edit')      exactly this one, whatever the method
+// requirePermission('a.view', 'b')    any one of them is enough
+// A trailing options object adjusts the method rule for a whole router:
+//   { editPaths: [/regex/] }          DELETEs on these paths only need edit,
+//                                     e.g. removing one rule from a policy
+const requirePermission = (...args) => {
+  const options = typeof args.at(-1) === 'object' ? args.pop() : {};
+  const resolve = (method, path) => {
+    let action = METHOD_ACTION[method] || 'edit';
+    if (action === 'delete' && options.editPaths?.some(re => re.test(path))) action = 'edit';
+    return args.map(p => (p.includes('.') ? p : `${p}.${action}`));
+  };
+
+  const guard = (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+    const needed = resolve(req.method, req.path);
+    if (needed.some(p => can(req.user, p))) return next();
+    res.status(403).json({ error: deniedMessage(needed[0]), permission: needed[0] });
+  };
+  guard.access = { resolve };
+  return guard;
+};
+
+// Any staff account. Only for things with nothing sensitive in them, like
+// help articles and school names.
+const requireStaff = (req, res, next) => {
   if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-  if ((ROLE_HIERARCHY[req.user.role] ?? -1) < ROLE_HIERARCHY.admin) {
+  if (!req.user.role || req.user.role === 'student') {
     return res.status(403).json({ error: 'Insufficient permissions' });
   }
-  const allowed = await hasPermission(req.user.userId, req.user.role, key).catch(() => false);
-  if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
   next();
 };
+requireStaff.access = { staff: true };
 
-// For routes already gated requireMinRole('teacher') where a teacher must
-// keep full (roster-scoped) access unconditionally — e.g. extension.js's
-// screenshots/browser-history, dns.js's logs/stats, policies.js's simulate
-// — but an 'admin'-tier caller on the same route should still be subject to
-// the custom-permission restriction. No-op for teacher/superadmin/student.
-const requirePermissionIfAdmin = (key) => async (req, res, next) => {
-  if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
-  if (req.user.role !== 'admin') return next();
-  const allowed = await hasPermission(req.user.userId, req.user.role, key).catch(() => false);
-  if (!allowed) return res.status(403).json({ error: 'Insufficient permissions' });
+// Should this request be limited to the person's own classes and students?
+// Seeing every class needs classes.view, acting on them needs any_class.edit.
+const ownClassesOnly = (req) =>
+  !can(req.user, req.method === 'GET' ? 'classes.view' : 'any_class.edit');
+
+// Endpoints for scripts on the server itself, which call the API directly on
+// 127.0.0.1:3001 and have no account. nginx forwards all of /api/ and always
+// adds these headers, so a request carrying them came from the network.
+const localOnly = (req, res, next) => {
+  if (req.headers['x-real-ip'] || req.headers['x-forwarded-for']) {
+    return res.status(403).json({ error: 'Only available on the server itself' });
+  }
   next();
 };
+localOnly.access = { local: true };
 
-module.exports = { requirePermission, requirePermissionIfAdmin };
+module.exports = { requirePermission, requireStaff, ownClassesOnly, localOnly };

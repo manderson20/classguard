@@ -8,13 +8,13 @@ const express = require('express');
 const router  = express.Router();
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
+const { requireSuperadmin } = require('../middleware/roles');
 const { requirePermission } = require('../middleware/permissions');
 const ca = require('../services/ca');
 const { resolveProfileForCn } = require('../services/vpnProfiles');
 
 const auth      = [authenticate, requirePermission('vpn_config')];
-const superauth = [authenticate, requireMinRole('superadmin')];
+const superauth = [authenticate, requireSuperadmin];
 
 async function getVpnConfig() {
   const { rows } = await pool.query('SELECT * FROM vpn_config LIMIT 1');
@@ -222,11 +222,11 @@ router.post('/generate-ca', ...superauth, async (req, res) => {
 });
 
 // GET /api/v1/vpn/bootstrap — internal-secret only (vpn-agent.py, polling
-// every 30s). requireMinRole passes naturally for that caller, same pattern
+// every 30s). requireSuperadmin passes naturally for that caller, same pattern
 // as ntp.js's /internal/clients. Still excludes the CA private key — the
 // VPN server only ever needs to trust the CA's public cert, never sign
 // anything with it.
-router.get('/bootstrap', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.get('/bootstrap', authenticate, requireSuperadmin, async (req, res) => {
   try {
     const { ca_private_key_pem, ...cfg } = await getVpnConfig();
     res.json(cfg);
@@ -238,7 +238,7 @@ router.get('/bootstrap', authenticate, requireMinRole('superadmin'), async (req,
 // GET /api/v1/vpn/scep-bootstrap — internal-secret only. Unlike /bootstrap
 // above, the SCEP server legitimately needs the private key — it's the one
 // thing in this whole system that actually signs certs with it.
-router.get('/scep-bootstrap', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.get('/scep-bootstrap', authenticate, requireSuperadmin, async (req, res) => {
   try {
     const cfg = await getVpnConfig();
     res.json({
@@ -257,7 +257,7 @@ router.get('/scep-bootstrap', authenticate, requireMinRole('superadmin'), async 
 // what's still connected and closes out (disconnected_at) anything that
 // dropped out of that list since the last push — there's no separate
 // "disconnect" event from StrongSwan to listen for, only this snapshot.
-router.post('/internal/sessions', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.post('/internal/sessions', authenticate, requireSuperadmin, async (req, res) => {
   const { sessions } = req.body;
   if (!Array.isArray(sessions)) {
     return res.status(400).json({ error: 'sessions[] required' });

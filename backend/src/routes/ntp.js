@@ -2,14 +2,14 @@ const express = require('express');
 const router  = express.Router();
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermission } = require('../middleware/permissions');
+const { requireSuperadmin } = require('../middleware/roles');
+const { requirePermission, localOnly } = require('../middleware/permissions');
 const ntp     = require('../services/ntp');
 const chrony  = require('../services/chrony');
 const config  = require('../config');
 
 const auth      = [authenticate, requirePermission('ntp_monitoring')];
-const superauth = [authenticate, requireMinRole('superadmin')];
+const superauth = [authenticate, requireSuperadmin];
 
 // GET /api/v1/ntp/servers
 router.get('/servers', ...auth, async (req, res) => {
@@ -135,7 +135,7 @@ router.get('/server-bundle', ...superauth, async (req, res) => {
 // is identical on every node (chrony.js's whole point is no leader-election/
 // priority concept), so unlike vrrp-sync this needs no per-node row lookup.
 // ---------------------------------------------------------------------------
-router.get('/server-sync', async (req, res) => {
+router.get('/server-sync', localOnly, async (req, res) => {
   try {
     const cfg = await chrony.getNtpConfig();
     if (!cfg.enabled) return res.json({ enabled: false });
@@ -157,9 +157,9 @@ router.get('/server-sync', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 // POST /api/v1/ntp/internal/clients — internal-secret only (see middleware/auth.js
-// isInternalRequest); requireMinRole passes naturally for that caller, same
+// isInternalRequest); requireSuperadmin passes naturally for that caller, same
 // pattern as extension.js's /internal/tab-events/bulk.
-router.post('/internal/clients', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.post('/internal/clients', authenticate, requireSuperadmin, async (req, res) => {
   const { node_id, clients } = req.body;
   if (!node_id || !Array.isArray(clients)) {
     return res.status(400).json({ error: 'node_id and clients[] required' });

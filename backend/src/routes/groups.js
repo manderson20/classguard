@@ -5,7 +5,7 @@ const { requirePermission } = require('../middleware/permissions');
 
 const router = Router();
 
-router.use(authenticate, requirePermission('groups'));
+router.use(authenticate, requirePermission('groups', { editPaths: [/^\/[^/]+\/members\//] }));
 
 // GET /api/v1/groups
 // Returns manual + Google Workspace groups only; filter groups are managed

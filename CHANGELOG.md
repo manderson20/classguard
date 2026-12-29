@@ -12,6 +12,36 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.25.0] - 2026-12-29
+
+### Added
+
+- **View, edit and delete permissions for every area.** Roles used to be all-or-nothing for each area, and several areas couldn't be limited at all. Classroom tools, Device Fleet, Dashboard, Screen Time and Filter Groups now have their own permissions too.
+- **Several roles per person.** Roles add together: a person gets everything any of their roles allows, and one role never limits another. Teachers can have extra roles as well.
+- **Staff account type** for people who should have only the extra roles you give them.
+- A new role can start as a copy of another one.
+- Changes to roles, and to who has them, are recorded in the audit log.
+- **New features get their permissions in the same release.** An automated check fails when an API route or page has none. On update, new permissions go to the built-in Admin and Teacher roles; sensitive ones are left for a super admin to tick.
+
+### Changed
+
+- The menu, pages and Dashboard show only what a person's roles allow. A page they can see but not change says **View only**.
+- Role changes apply right away instead of at the next sign-in, and deactivated accounts lose access at once.
+- Someone who can see Settings but not edit them no longer sees saved passwords and keys.
+
+### Fixed
+
+- **Several access checks were too loose.** Teachers could follow live activity in, and update screenshots from, classes that weren't theirs. Server and cluster endpoints are stricter too.
+- The Teacher role's permissions had no effect.
+
+### Upgrade notes
+
+- Migrations 112 and 113 add several roles per person and update the help articles. Existing roles are converted and keep every action in the areas they had. Admins with a custom role become **Staff** with that role as an extra role, which is the same access as before.
+- Admins who were set by directory sync and had no role linked used to have every permission. They now follow the **Admin** role, so check that it includes everything they need.
+- This release includes security fixes, so install it soon. As a precaution, replace the server's secrets afterwards: the RADIUS client secrets, the VRRP password if you use one, `INTERNAL_SECRET` and the TLS certificate.
+
+---
+
 ## [0.24.1] - 2026-12-28
 
 ### Added

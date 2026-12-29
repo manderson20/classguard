@@ -1,12 +1,12 @@
 const { Router }  = require('express');
 const { query }   = require('../db');
 const { authenticate }  = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
+const { requirePermission } = require('../middleware/permissions');
 const { invalidatePolicy } = require('../services/policyResolver');
 const events = require('../events');
 
 const router = Router();
-router.use(authenticate, requireMinRole('admin'));
+router.use(authenticate, requirePermission('filter_groups', { editPaths: [/^\/[^/]+\/(policy|members)/] }));
 
 // ---------------------------------------------------------------------------
 // GET /api/v1/filter-groups

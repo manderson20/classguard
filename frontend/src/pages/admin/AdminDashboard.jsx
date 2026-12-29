@@ -2,6 +2,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import api from '../../lib/api';
+import { PAGE_ACCESS, hasAccess } from '../../lib/access';
+import { useAuth } from '../../contexts/AuthContext';
 
 function StatCard({ label, value, sub, color = 'blue' }) {
   const colors = {
@@ -93,6 +95,7 @@ function transformTrend(rows) {
 
 export default function AdminDashboard() {
   const queryClient = useQueryClient();
+  const { user, can } = useAuth();
 
   const { data: dns, isLoading: dnsLoading } = useQuery({
     queryKey:        ['dns-summary'],
@@ -106,15 +109,12 @@ export default function AdminDashboard() {
     refetchInterval: 30_000,
   });
 
-  // Permission-gated (internet_monitoring) — a custom-role-restricted admin
-  // without this key gets a 403, which we treat the same as "no data yet"
-  // rather than surfacing an error on a dashboard that should mostly just
-  // load quietly.
   const { data: internet } = useQuery({
     queryKey:        ['internet-health'],
     queryFn:         () => api.get('/internet-health/status'),
     refetchInterval: 60_000,
     retry:           false,
+    enabled:         can('internet_monitoring.view'),
   });
 
   const checkInternetNow = useMutation({
@@ -204,13 +204,13 @@ export default function AdminDashboard() {
       </div>
 
       {/* Internet health */}
-      <div className="max-w-md mt-6">
+      {can('internet_monitoring.view') && <div className="max-w-md mt-6">
         <InternetHealthCard
           data={internet}
           onCheckNow={() => checkInternetNow.mutate()}
           checking={checkInternetNow.isPending}
         />
-      </div>
+      </div>}
 
       {/* Top active students */}
       {(dns?.top_active_students || []).length > 0 && (
@@ -246,7 +246,7 @@ export default function AdminDashboard() {
           { to: '/admin/users',       icon: '👥', label: 'Manage Users' },
           { to: '/admin/blocklists',  icon: '🛡️', label: 'Blocklists' },
           { to: '/admin/ipam',        icon: '🗺️', label: 'IP Management' },
-        ].map(item => (
+        ].filter(item => hasAccess(user, PAGE_ACCESS[item.to])).map(item => (
           <Link key={item.to} to={item.to} className="card p-4 flex items-center gap-3 hover:shadow-md transition-shadow">
             <span className="text-xl">{item.icon}</span>
             <span className="text-sm font-medium text-slate-700">{item.label}</span>

@@ -14,13 +14,12 @@
 // per-incident -- that's a Google Admin Console limitation, not ours.
 const { Router } = require('express');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
 const { getUnifiedDevices } = require('../services/deviceConsolidation');
 const google = require('../services/google');
 
 const router = Router();
-const auth = [authenticate, requireMinRole('admin'), requirePermissionIfAdmin('lost_mode')];
+const auth = [authenticate, requirePermission('lost_mode')];
 
 router.get('/search', ...auth, async (req, res) => {
   const { q } = req.query;

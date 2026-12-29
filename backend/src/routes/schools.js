@@ -4,8 +4,8 @@
 const { Router } = require('express');
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermission } = require('../middleware/permissions');
+const { requirePermission, requireStaff } = require('../middleware/permissions');
+const { can } = require('../services/permissions');
 const schools = require('../services/schools');
 
 const router = Router();
@@ -13,13 +13,13 @@ const manage = [authenticate, requirePermission('roster')];
 
 // GET /api/v1/schools — active schools; ?counts=1 (admins) adds member counts,
 // ?all=1 (admins) includes archived ones.
-router.get('/', authenticate, requireMinRole('teacher'), async (req, res) => {
-  const adminPlus = ['admin', 'superadmin'].includes(req.user.role);
+router.get('/', authenticate, requireStaff, async (req, res) => {
+  const canManage = can(req.user, 'roster.view');
   const rows = await schools.listSchools({
-    includeInactive: adminPlus && req.query.all === '1',
-    withCounts:      adminPlus && req.query.counts === '1',
+    includeInactive: canManage && req.query.all === '1',
+    withCounts:      canManage && req.query.counts === '1',
   });
-  if (adminPlus) return res.json(rows);
+  if (canManage) return res.json(rows);
   res.json(rows.map(({ id, name }) => ({ id, name })));
 });
 

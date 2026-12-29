@@ -3,10 +3,10 @@
 // see /extension/liveview-frame — this is meant to feel like a live look,
 // not a permanent record, for either path):
 //
-// - Admin+ (device_view_audit permission): not roster-scoped, any student,
+// - live_view permission: not roster-scoped, any student,
 //   meant for privacy-sensitive spot-checks. Logged to device_view_audit
 //   (append-only, migration 051), same as always.
-// - Teacher: roster-scoped via teacherOwnsStudent(), meant for routine
+// - class_screens permission (teachers): roster-scoped via teacherOwnsStudent(), meant for routine
 //   full-screen viewing of one of their own students during an active
 //   lesson. Logged to teacher_actions instead — the routine classroom-
 //   accountability log lock/unlock/open-tab/close-tab already write to,
@@ -18,26 +18,24 @@
 const { Router } = require('express');
 const { pool, query } = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermission } = require('../middleware/permissions');
+const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const events = require('../events');
 const { logDeviceView } = require('../services/deviceViewAudit');
 
 const router = Router();
-const auth = [authenticate, requireMinRole('teacher')];
+const auth = [authenticate, requirePermission('live_view.view', 'class_screens.view')];
+const broadcastAuth = [authenticate, requirePermission('class_control.edit')];
 const adminAuth = [authenticate, requirePermission('device_view_audit')];
 
 function isAdminViewer(req) {
-  return ['admin', 'superadmin'].includes(req.user.role);
+  return can(req.user, 'live_view.view');
 }
 
-// Admins go through the existing device_view_audit permission check;
-// teachers go through roster ownership instead.
+// live_view covers any student; without it, only the person's own rosters.
 async function requireLiveViewAccess(req, res, next) {
-  if (isAdminViewer(req)) {
-    return requirePermission('device_view_audit')(req, res, next);
-  }
+  if (isAdminViewer(req)) return next();
   if (!(await teacherOwnsStudent(req.user.userId, req.params.studentId))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
@@ -195,7 +193,7 @@ router.get('/audit', ...adminAuth, async (req, res) => {
 async function requireClassOwnership(req, res, next) {
   const { rows: [cls] } = await pool.query('SELECT teacher_id FROM classes WHERE id = $1', [req.params.classId]);
   if (!cls) return res.status(404).json({ error: 'Class not found' });
-  if (req.user.role === 'teacher' && cls.teacher_id !== req.user.userId) {
+  if (ownClassesOnly(req) && cls.teacher_id !== req.user.userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   next();
@@ -210,13 +208,13 @@ async function logBroadcastAction(req, action_type) {
 }
 
 // POST /api/v1/live-view/class-broadcast/:classId/start
-router.post('/class-broadcast/:classId/start', ...auth, requireClassOwnership, async (req, res) => {
+router.post('/class-broadcast/:classId/start', ...broadcastAuth, requireClassOwnership, async (req, res) => {
   await logBroadcastAction(req, 'broadcast_start');
   res.json({ ok: true });
 });
 
 // POST /api/v1/live-view/class-broadcast/:classId/frame  { data_url }
-router.post('/class-broadcast/:classId/frame', ...auth, requireClassOwnership, async (req, res) => {
+router.post('/class-broadcast/:classId/frame', ...broadcastAuth, requireClassOwnership, async (req, res) => {
   const { data_url } = req.body;
   if (!data_url || !/^data:image\/(png|jpeg|webp);base64,/.test(data_url)) {
     return res.status(400).json({ error: 'invalid data_url format' });
@@ -237,7 +235,7 @@ router.post('/class-broadcast/:classId/frame', ...auth, requireClassOwnership, a
 });
 
 // POST /api/v1/live-view/class-broadcast/:classId/end
-router.post('/class-broadcast/:classId/end', ...auth, requireClassOwnership, async (req, res) => {
+router.post('/class-broadcast/:classId/end', ...broadcastAuth, requireClassOwnership, async (req, res) => {
   await logBroadcastAction(req, 'broadcast_end');
   events.emit('class:broadcast_end', { classId: req.params.classId });
   res.json({ ok: true });

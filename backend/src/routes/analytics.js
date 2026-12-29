@@ -40,7 +40,7 @@ router.get('/staff', authenticate, requirePermission('staff_analytics'), async (
     LEFT JOIN lesson_sessions l ON l.class_id = c.id
     LEFT JOIN penalty_box pb ON pb.placed_by = u.id
 
-    WHERE u.role IN ('teacher','admin','superadmin')
+    WHERE u.role <> 'student'
       AND u.is_active = true
 
     GROUP BY u.id

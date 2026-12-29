@@ -6,7 +6,7 @@ const { requirePermission } = require('../middleware/permissions');
 const infoseciq = require('../services/infosecIq');
 const { buildExitTicketPdf } = require('../services/exitTicket');
 
-const auth = [authenticate, requirePermission('integrations')];
+const auth = [authenticate, requirePermission('infoseciq')];
 
 // ---------------------------------------------------------------------------
 // Settings / credentials

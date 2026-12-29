@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 
 // ---------------------------------------------------------------------------
 // Shared
@@ -963,6 +964,7 @@ function OuRoleRulesSection() {
 }
 
 function GoogleSyncSection({ status }) {
+  const { user } = useAuth();
   const qc = useQueryClient();
   const configured = status?.google?.configured;
   const [form, setForm]     = useState({ google_service_account_json: '', google_superadmin_email: '', google_customer_id: '' });
@@ -1035,7 +1037,7 @@ function GoogleSyncSection({ status }) {
         <ErrorBanner message={status?.googleDevices?.lastError}/>
       </div>
 
-      {configured && <OuRoleRulesSection/>}
+      {configured && user?.role === 'superadmin' && <OuRoleRulesSection/>}
 
       <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">
         This is a separate credential from both Google Workspace Login (SSO) and the Chrome Extension's OAuth
@@ -2563,12 +2565,18 @@ function ZabbixSection() {
 
 const TABS = ['Overview','All Devices','Google Workspace','Mosyle','Snipe-IT','Zammad','Zabbix','Infosec IQ','API Tokens','IPAM Import'];
 
+// Tabs with their own permission; the rest belong to Integrations.
+const TAB_PERMISSION = { 'Infosec IQ': 'infoseciq.view', 'API Tokens': 'api_tokens.view' };
+
 export default function IntegrationsPage() {
-  const [tab, setTab] = useState('Overview');
+  const { can } = useAuth();
+  const tabs = TABS.filter(t => can(TAB_PERMISSION[t] || 'integrations.view'));
+  const [tab, setTab] = useState(tabs[0]);
 
   const { data: status = {} } = useQuery({
     queryKey: ['integrations-status'],
     queryFn:  () => api.get('/integrations/status'),
+    enabled:  can('integrations.view'),
     refetchInterval: 30_000,
   });
 
@@ -2587,7 +2595,7 @@ export default function IntegrationsPage() {
       </div>
 
       <div className="flex gap-1 border-b border-slate-200 mb-5 overflow-x-auto">
-        {TABS.map(t=>(
+        {tabs.map(t=>(
           <button key={t} onClick={()=>setTab(t)}
             className={`px-4 py-2 text-sm font-medium rounded-t-lg whitespace-nowrap transition-colors
               ${tab===t ? 'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px' : 'text-slate-500 hover:text-slate-700'}`}>

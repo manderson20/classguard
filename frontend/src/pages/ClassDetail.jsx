@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { useSocket } from '../contexts/SocketContext';
+import { useAuth } from '../contexts/AuthContext';
 import StartLessonModal from '../components/StartLessonModal';
 import { TraceContent } from '../components/WhyBlockedTrace';
 
@@ -170,7 +171,7 @@ function PolicyBadge({ mode }) {
   return <span className={map[mode] || 'badge-slate'}>{label[mode] || mode}</span>;
 }
 
-function StudentRow({ student, activity, onPenalty, onRelease, penaltyLoading }) {
+function StudentRow({ student, activity, onPenalty, onRelease, canRestrict, penaltyLoading }) {
   const url = activity?.url;
   const ts  = activity?.ts;
 
@@ -203,7 +204,7 @@ function StudentRow({ student, activity, onPenalty, onRelease, penaltyLoading })
       </td>
       <td className="px-4 py-3 text-right">
         <div className="flex items-center justify-end gap-2">
-          {student.policy_mode === 'penalty_box' ? (
+          {!canRestrict ? null : student.policy_mode === 'penalty_box' ? (
             <button
               onClick={() => onRelease(student.id)}
               disabled={penaltyLoading}
@@ -234,6 +235,7 @@ export default function ClassDetail() {
   const [showModal, setShowModal]   = useState(false);
   const [activity, setActivity]     = useState({}); // { studentId: { url, title, ts } }
   const [tab, setTab]               = useState('roster');
+  const { can } = useAuth();
 
   const { data: cls, isLoading } = useQuery({
     queryKey: ['class', classId],
@@ -323,7 +325,7 @@ export default function ClassDetail() {
             <input
               type="checkbox"
               checked={!!cls.auto_start_lessons}
-              disabled={toggleAutoStart.isPending}
+              disabled={toggleAutoStart.isPending || !can('my_classes.edit')}
               onChange={(e) => toggleAutoStart.mutate(e.target.checked)}
               className="rounded border-slate-300"
             />
@@ -357,7 +359,7 @@ export default function ClassDetail() {
             </Link>
             <button
               onClick={() => endLesson.mutate(cls.active_lesson.id)}
-              disabled={endLesson.isPending}
+              disabled={endLesson.isPending || !can('my_classes.edit')}
               className="btn btn-sm btn-secondary"
             >
               End Class
@@ -387,7 +389,7 @@ export default function ClassDetail() {
           {/* Action bar */}
           <div className="flex items-center justify-between mb-4">
             <p className="text-sm text-slate-500">{members.length} student{members.length !== 1 ? 's' : ''}</p>
-            {!hasLesson && (
+            {!hasLesson && can('my_classes.edit') && (
               <button onClick={() => setShowModal(true)} className="btn-primary">
                 ▶ Start Class
               </button>
@@ -419,6 +421,7 @@ export default function ClassDetail() {
                       activity={activity[student.id]}
                       onPenalty={(id) => placePenalty.mutate(id)}
                       onRelease={(id) => releasePenalty.mutate(id)}
+                      canRestrict={can('penalty_box.edit')}
                       penaltyLoading={placePenalty.isPending || releasePenalty.isPending}
                     />
                   ))}

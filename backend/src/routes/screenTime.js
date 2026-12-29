@@ -1,7 +1,8 @@
 const { Router } = require('express');
 const { pool }   = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
+const { requirePermission } = require('../middleware/permissions');
+const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 
 const router = Router();
@@ -18,17 +19,17 @@ const router = Router();
 // list view. Teachers are roster-limited like every other student-data
 // endpoint in this codebase.
 // ---------------------------------------------------------------------------
-router.get('/summary', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.get('/summary', authenticate, requirePermission('screen_time.view', 'class_activity.view'), async (req, res) => {
   const from   = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 7 * 86400_000);
   const to     = req.query.to   ? new Date(req.query.to)   : new Date();
   const limit  = Math.min(parseInt(req.query.limit) || 50, 200);
   const offset = parseInt(req.query.offset) || 0;
 
-  const rosterClause = req.user.role === 'teacher'
+  const rosterClause = !can(req.user, 'screen_time.view')
     ? `AND u.id IN (SELECT cm.student_id FROM class_members cm JOIN classes c ON c.id = cm.class_id WHERE c.teacher_id = $4)`
     : '';
   const params = [from, to, limit, offset];
-  if (req.user.role === 'teacher') params.push(req.user.userId);
+  if (!can(req.user, 'screen_time.view')) params.push(req.user.userId);
 
   // GREATEST/LEAST in Postgres ignore NULL arguments rather than propagating
   // them (the opposite of what you'd guess) — for a LEFT JOIN row with no
@@ -69,11 +70,11 @@ router.get('/summary', authenticate, requireMinRole('teacher'), async (req, res)
 // attributed to its start day; negligible in practice since idle/lock
 // almost always closes a session out well before then in a school setting.
 // ---------------------------------------------------------------------------
-router.get('/daily', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.get('/daily', authenticate, requirePermission('screen_time.view', 'class_activity.view'), async (req, res) => {
   const { student_id } = req.query;
   if (!student_id) return res.status(400).json({ error: 'student_id is required' });
 
-  if (req.user.role === 'teacher' && !(await teacherOwnsStudent(req.user.userId, student_id))) {
+  if (!can(req.user, 'screen_time.view') && !(await teacherOwnsStudent(req.user.userId, student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
 

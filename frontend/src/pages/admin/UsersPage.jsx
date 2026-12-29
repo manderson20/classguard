@@ -1,30 +1,30 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import Avatar from '../../components/Avatar';
 import AddUserModal from '../../components/admin/AddUserModal';
-import { roleOptionsFromCustomRoles, decodeRoleValue, encodeRoleValue } from '../../lib/roleOptions';
+import EditRolesModal from '../../components/admin/EditRolesModal';
+import { ACCOUNT_TYPES, accountTypeLabel } from '../../components/admin/RolePicker';
 
 const ROLE_BADGE = {
   student:    'badge-slate',
+  staff:      'badge-green',
   teacher:    'badge-blue',
   admin:      'badge-purple',
   superadmin: 'bg-yellow-100 text-yellow-800 text-xs font-semibold px-2 py-0.5 rounded-full',
 };
 
-const ROLES = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
-
 const PAGE_SIZE = 50;
 
 export default function UsersPage() {
   const { user: me } = useAuth();
-  const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [schoolFilter, setSchoolFilter] = useState('');
   const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [page, setPage] = useState(0);
 
   // Reset to page 1 whenever a filter changes -- otherwise e.g. typing a
@@ -57,19 +57,7 @@ export default function UsersPage() {
   const total = data?.total || 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const setRole = useMutation({
-    mutationFn: ({ userId, roleValue }) => api.put(`/users/${userId}/role`, decodeRoleValue(roleValue)),
-    onSuccess:  () => qc.invalidateQueries({ queryKey: ['users'] }),
-  });
-
-  const isSuperAdmin = (ROLES[me?.role] ?? 0) >= ROLES.superadmin;
-
-  const { data: customRoles = [] } = useQuery({
-    queryKey: ['custom-roles'],
-    queryFn:  () => api.get('/custom-roles'),
-    enabled:  isSuperAdmin,
-  });
-  const roleOptions = roleOptionsFromCustomRoles(customRoles);
+  const isSuperAdmin = me?.role === 'superadmin';
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
@@ -86,6 +74,7 @@ export default function UsersPage() {
       </div>
 
       {addOpen && <AddUserModal onClose={() => setAddOpen(false)} />}
+      {editing && <EditRolesModal user={editing} onClose={() => setEditing(null)} />}
 
       {/* Filters */}
       <div className="flex gap-3 mb-5">
@@ -95,12 +84,9 @@ export default function UsersPage() {
           value={search}
           onChange={e => handleSearch(e.target.value)}
         />
-        <select className="input w-36" value={roleFilter} onChange={e => handleRoleFilter(e.target.value)}>
-          <option value="">All roles</option>
-          <option value="student">Student</option>
-          <option value="teacher">Teacher</option>
-          <option value="admin">Admin</option>
-          <option value="superadmin">Superadmin</option>
+        <select className="input w-44" value={roleFilter} onChange={e => handleRoleFilter(e.target.value)}>
+          <option value="">All account types</option>
+          {ACCOUNT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
         {schools.length > 0 && (
           <select className="input w-44" value={schoolFilter} onChange={e => handleSchoolFilter(e.target.value)}>
@@ -118,7 +104,7 @@ export default function UsersPage() {
               <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">User</th>
               <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">OU</th>
               <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">School</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Role</th>
+              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Roles</th>
               <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Policy</th>
               <th className="px-4 py-3" />
             </tr>
@@ -146,17 +132,18 @@ export default function UsersPage() {
                   {(u.schools || []).map(s => s.name).join(', ') || '—'}
                 </td>
                 <td className="px-4 py-3">
-                  {isSuperAdmin && u.id !== me?.id ? (
-                    <select
-                      className="text-xs border border-slate-200 rounded-md px-2 py-1 bg-white focus:ring-1 focus:ring-primary-500 focus:outline-none"
-                      value={encodeRoleValue(u, customRoles)}
-                      onChange={e => setRole.mutate({ userId: u.id, roleValue: e.target.value })}
-                    >
-                      {roleOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                    </select>
-                  ) : (
-                    <span className={ROLE_BADGE[u.role] || 'badge-slate'}>{u.role}</span>
-                  )}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className={ROLE_BADGE[u.role] || 'badge-slate'}>{accountTypeLabel(u.role)}</span>
+                    {u.role !== 'student' && u.role !== 'superadmin' && (u.extra_roles || []).map(r => (
+                      <span key={r.id} className="badge-slate">{r.name}</span>
+                    ))}
+                    {isSuperAdmin && u.id !== me?.id && (
+                      <button className="text-xs text-primary-600 hover:underline" onClick={() => setEditing(u)}
+                        aria-label={`Edit roles for ${u.full_name || u.email}`}>
+                        Edit
+                      </button>
+                    )}
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-xs text-slate-500">{u.effective_policy_name || '—'}</td>
                 <td className="px-4 py-3 text-right">

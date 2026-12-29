@@ -8,8 +8,6 @@ const phoneTemplateImport    = require('../services/phoneTemplateImport');
 const phoneDirectory = require('../services/phoneDirectory');
 const phoneIpam = require('../services/phoneIpam');
 
-const { requireMinRole } = require('../middleware/roles');
-
 const router = express.Router();
 
 // ---------------------------------------------------------------------------
@@ -18,7 +16,7 @@ const router = express.Router();
 // phones admin permission. Returns only include_in_directory entries and
 // only the fields relevant to a staff directory (no device/network details).
 // ---------------------------------------------------------------------------
-router.get('/directory-search', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.get('/directory-search', authenticate, requirePermission('phone_directory.view', 'phones.view'), async (req, res) => {
   const { q } = req.query;
   if (!q || q.trim().length < 2) return res.json([]);
   const { rows } = await query(
@@ -35,7 +33,7 @@ router.get('/directory-search', authenticate, requireMinRole('teacher'), async (
 
 // CSV export of the full directory — teacher-accessible, same gate as above.
 // Returns all include_in_directory entries; the client triggers the download.
-router.get('/directory-export.csv', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.get('/directory-export.csv', authenticate, requirePermission('phone_directory.view', 'phones.view'), async (req, res) => {
   const { rows } = await query(
     `SELECT display_name, extension, building, room_number
      FROM phones

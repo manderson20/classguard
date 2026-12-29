@@ -2,6 +2,7 @@ require('dotenv').config();
 const fs   = require('fs');
 const path = require('path');
 const { Pool } = require('pg');
+const { syncRoles } = require('../services/roleSync');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -43,6 +44,20 @@ async function migrate() {
     await pool.query(sql);
     await pool.query('INSERT INTO schema_migrations (filename) VALUES ($1)', [file]);
     console.log(`  done  ${file}`);
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { converted, added } = await syncRoles(client);
+    await client.query('COMMIT');
+    if (converted) console.log('  roles converted to the new permission format');
+    else if (added.length) console.log(`  new permissions: ${added.join(', ')}`);
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
   }
 
   await pool.end();

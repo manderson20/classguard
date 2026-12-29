@@ -3,10 +3,9 @@ import { useParams, Link, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import Avatar from '../../components/Avatar';
+import { accountTypeLabel } from '../../components/admin/RolePicker';
 import { useAuth } from '../../contexts/AuthContext';
 import LiveViewModal from '../../components/LiveViewModal';
-
-const ROLES = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
 
 const ACTION_COLORS = {
   allowed: 'text-green-600',
@@ -22,22 +21,12 @@ const HISTORY_ACTION_COLORS = {
 export default function UserDetail() {
   const { userId } = useParams();
   const navigate = useNavigate();
-  const { user: viewer, startImpersonation } = useAuth();
+  const { user: viewer, can, startImpersonation } = useAuth();
   const [liveViewOpen, setLiveViewOpen] = useState(false);
-  const canLiveView = (ROLES[viewer?.role] ?? 0) >= ROLES.admin;
-  const isAdmin       = (ROLES[viewer?.role] ?? 0) >= ROLES.admin;
-  const isSuperAdmin = (ROLES[viewer?.role] ?? 0) >= ROLES.superadmin;
-
-  const { data: myPermissions } = useQuery({
-    queryKey: ['my-permissions'],
-    queryFn:  () => api.get('/users/me/permissions'),
-    enabled:  isAdmin,
-    staleTime: 60_000,
-  });
-  const canImpersonate = isSuperAdmin || myPermissions?.unrestricted ||
-    myPermissions?.permissions?.includes('impersonate_users');
-  const canEditSchools = isSuperAdmin || myPermissions?.unrestricted ||
-    myPermissions?.permissions?.includes('users');
+  const canLiveView    = can('live_view.view');
+  const isSuperAdmin   = viewer?.role === 'superadmin';
+  const canImpersonate = can('impersonate_users.edit');
+  const canEditSchools = can('users.edit');
 
   const [impersonateError, setImpersonateError] = useState(null);
   const impersonate = useMutation({
@@ -115,6 +104,7 @@ export default function UserDetail() {
       const from = new Date(Date.now() - 86400_000).toISOString();
       return api.get(`/dns/logs?student_id=${userId}&from=${from}&limit=50`).then(r => r.results || []);
     },
+    enabled:  can('dns_logs.view'),
   });
 
   const { data: history = [] } = useQuery({
@@ -123,12 +113,13 @@ export default function UserDetail() {
       const from = new Date(Date.now() - 86400_000).toISOString();
       return api.get(`/extension/browser-history?student_id=${userId}&from=${from}&limit=50`).then(r => r.results || []);
     },
+    enabled:  can('browser_history.view'),
   });
 
   const { data: infosecData } = useQuery({
     queryKey: ['user-infoseciq', user?.email],
     queryFn:  () => api.get(`/infoseciq/learners/by-email/${encodeURIComponent(user.email)}`),
-    enabled:  !!user?.email,
+    enabled:  !!user?.email && can('infoseciq.view'),
     retry:    false,
   });
 
@@ -159,7 +150,14 @@ export default function UserDetail() {
           </div>
 
           <div className="border-t border-slate-100 pt-3 space-y-2 text-sm">
-            <Row label="Role"  value={<span className="badge-blue capitalize">{user.role}</span>} />
+            <Row label="Roles" value={
+              <span className="flex flex-wrap justify-end gap-1">
+                <span className="badge-blue">{accountTypeLabel(user.role)}</span>
+                {user.role !== 'student' && user.role !== 'superadmin' && (user.extra_roles || []).map(r => (
+                  <span key={r.id} className="badge-slate">{r.name}</span>
+                ))}
+              </span>
+            } />
             <Row label="OU"    value={<span className="font-mono text-xs">{user.google_ou || '—'}</span>} />
             <Row label="School" value={<UserSchools user={user} canEdit={canEditSchools} />} />
             <Row label="Joined" value={new Date(user.created_at).toLocaleDateString()} />
@@ -174,7 +172,7 @@ export default function UserDetail() {
             </button>
           )}
 
-          {user.role === 'student' && (
+          {can('reports.view') && user.role === 'student' && (
             <div className="mt-1">
               <button
                 onClick={() => { setReportOpen(true); setReportError(null); }}
@@ -297,7 +295,7 @@ export default function UserDetail() {
       {/* Recent activity — DNS-level and extension-level side by side, same window */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
         {/* DNS activity */}
-        <div className="card p-5">
+        {can('dns_logs.view') && <div className="card p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-slate-700">DNS Activity (last 24h)</h2>
             <Link to={`/admin/dns/logs?student_id=${userId}`} className="text-xs text-primary-600 hover:underline whitespace-nowrap">
@@ -334,10 +332,10 @@ export default function UserDetail() {
               </table>
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Extension activity (browser history) */}
-        <div className="card p-5">
+        {can('browser_history.view') && <div className="card p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-slate-700">Extension Activity (last 24h)</h2>
             <Link to={`/admin/browser-history?student_id=${userId}`} className="text-xs text-primary-600 hover:underline whitespace-nowrap">
@@ -374,7 +372,7 @@ export default function UserDetail() {
               </table>
             </div>
           )}
-        </div>
+        </div>}
         {/* Infosec IQ grade card — only shown for users who are Infosec IQ learners */}
         {infosecData && (
           <div className="card p-5 lg:col-span-3">

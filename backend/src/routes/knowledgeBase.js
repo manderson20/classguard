@@ -7,12 +7,11 @@ const { Router } = require('express');
 const { pool } = require('../db');
 const config = require('../config');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requirePermission, requireStaff } = require('../middleware/permissions');
 
 const router = Router();
-const readAuth  = [authenticate, requireMinRole('teacher')];
-const writeAuth = [authenticate, requireMinRole('admin'), requirePermissionIfAdmin('knowledge_base')];
+const readAuth  = [authenticate, requireStaff];
+const writeAuth = [authenticate, requirePermission('knowledge_base')];
 
 // The public wiki mirrors these articles (see scripts/wiki/). Each article
 // links out to its wiki page; the base is overridable via the wiki_base_url

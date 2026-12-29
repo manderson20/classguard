@@ -157,7 +157,7 @@ export default function ClassPulseAdminPage() {
         <p className="text-xs font-semibold text-indigo-700 mb-1">Admin access note</p>
         <p className="text-xs text-indigo-600">
           The <strong>ClassPulse (admin config)</strong> permission controls which admin roles can see this page.
-          Manage role assignments under <a href="/admin/custom-roles" className="underline">Admin → Custom Roles</a>.
+          Manage role assignments under <a href="/admin/custom-roles" className="underline">Roles & Permissions</a>.
           Teachers always have access to ClassPulse Hub and lessons regardless of this permission.
         </p>
       </div>

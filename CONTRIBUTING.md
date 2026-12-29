@@ -48,6 +48,12 @@ that couldn't otherwise afford this kind of tooling.
 - Comment the *why* when something is non-obvious (a workaround, an
   invariant, a constraint discovered the hard way); don't comment the
   *what* when the code already reads clearly.
+- **Every feature declares its permissions in the same pull request.** Add
+  its area and actions (view, edit, delete) to
+  `backend/src/services/permissionCatalog.js`, protect its routes with
+  `requirePermission()`, and list its pages in
+  `frontend/src/lib/access.js`. A test fails if a route or page is missed.
+  When you remove a feature, remove its permissions too.
 - Be careful with anything touching authentication, permissions, DNS/DHCP
   resolution, or data exposed to students vs. staff — mistakes in these
   areas have real safety and privacy consequences for a school deployment.

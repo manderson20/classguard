@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
-import { roleOptionsFromCustomRoles, decodeRoleValue } from '../../lib/roleOptions';
+import RolePicker from './RolePicker';
 
 // Creates a local-password account — the only way to add ANY user when
 // Google Workspace sync isn't the source (a test account, a break-glass
@@ -9,19 +9,13 @@ import { roleOptionsFromCustomRoles, decodeRoleValue } from '../../lib/roleOptio
 // broken). Superadmin-only, mirrors POST /api/v1/users.
 export default function AddUserModal({ onClose }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', roleValue: 'teacher' });
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', access: { role: 'teacher', role_ids: [] } });
   const [error, setError] = useState(null);
-
-  const { data: customRoles = [] } = useQuery({
-    queryKey: ['custom-roles'],
-    queryFn:  () => api.get('/custom-roles'),
-  });
-  const roleOptions = roleOptionsFromCustomRoles(customRoles);
 
   const create = useMutation({
     mutationFn: () => api.post('/users', {
       fullName: form.fullName, email: form.email, password: form.password,
-      ...decodeRoleValue(form.roleValue),
+      ...form.access,
     }),
     onSuccess:  () => { qc.invalidateQueries({ queryKey: ['users'] }); onClose(); },
     onError:    (err) => setError(err.message),
@@ -55,12 +49,7 @@ export default function AddUserModal({ onClose }) {
             <label className="label">Password</label>
             <input className="input" type="password" placeholder="10+ characters" value={form.password} onChange={e => f('password', e.target.value)} />
           </div>
-          <div>
-            <label className="label">Role</label>
-            <select className="input" value={form.roleValue} onChange={e => f('roleValue', e.target.value)}>
-              {roleOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
+          <RolePicker value={form.access} onChange={v => f('access', v)} />
           {error && <p className="text-sm text-red-600 font-medium">{error}</p>}
         </div>
 

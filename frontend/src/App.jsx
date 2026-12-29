@@ -1,8 +1,10 @@
-import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router';
+import { Routes, Route, Navigate, useLocation } from 'react-router';
 import { useAuth } from './contexts/AuthContext';
+import { PAGE_ACCESS, hasAccess } from './lib/access';
 
 // Layout
-import Layout from './components/Layout';
+import Layout, { firstPage } from './components/Layout';
+import NoAccess from './components/NoAccess';
 
 // Auth pages
 import Login        from './pages/Login';
@@ -98,9 +100,10 @@ import FleetCrossSync   from './pages/fleet/FleetCrossSync';
 import FleetOffline     from './pages/fleet/FleetOffline';
 import FleetLifecycle   from './pages/fleet/FleetLifecycle';
 
-const ROLES = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
-
-function RequireAuth({ children, minRole = 'teacher' }) {
+// Signed-in staff only. What each page needs on top of that is in
+// lib/access.js: Layout checks it for the pages inside it, and pages outside
+// the layout name their own path here.
+function RequireAuth({ children, path }) {
   const { user, loading } = useAuth();
   const location = useLocation();
 
@@ -113,20 +116,21 @@ function RequireAuth({ children, minRole = 'teacher' }) {
   }
 
   if (!user) return <Navigate to="/login" replace />;
-  if ((ROLES[user.role] ?? 0) < (ROLES[minRole] ?? 0)) {
-    return <Navigate to="/login?error=insufficient_role" replace />;
-  }
+  if (user.role === 'student') return <Navigate to="/login?error=insufficient_role" replace />;
 
   // Redirect superadmins through the setup wizard on first login
   if (user.role === 'superadmin' && !user.wizardComplete && location.pathname !== '/wizard') {
     return <Navigate to="/wizard" replace />;
   }
 
+  if (path && !hasAccess(user, PAGE_ACCESS[path])) return <NoAccess />;
+
   return children;
 }
 
 function DefaultRedirect() {
-  return <Navigate to="/classes" replace />;
+  const { user } = useAuth();
+  return <Navigate to={firstPage(user)} replace />;
 }
 
 export default function App() {
@@ -139,114 +143,104 @@ export default function App() {
       <Route path="/wallboard"     element={<Wallboard />} />
 
       {/* First-time setup wizard — requires auth but bypasses Layout */}
-      <Route path="/wizard" element={<RequireAuth minRole="superadmin"><SetupWizard /></RequireAuth>} />
+      <Route path="/wizard" element={<RequireAuth><SetupWizard /></RequireAuth>} />
 
       {/* Lesson preview — teacher-authed but OUTSIDE Layout, so the tab shows
           the same chrome-free shell students get at /pulse/:code */}
-      <Route path="/classpulse/lessons/:id/preview" element={<RequireAuth minRole="teacher"><LessonPreview /></RequireAuth>} />
+      <Route path="/classpulse/lessons/:id/preview" element={<RequireAuth path="/classpulse/lessons/:id/preview"><LessonPreview /></RequireAuth>} />
 
       {/* Projector view — chrome-free like the preview; goes on the board */}
-      <Route path="/classpulse/sessions/:id/present" element={<RequireAuth minRole="teacher"><PresentSession /></RequireAuth>} />
+      <Route path="/classpulse/sessions/:id/present" element={<RequireAuth path="/classpulse/sessions/:id/present"><PresentSession /></RequireAuth>} />
 
-      <Route element={<RequireAuth minRole="teacher"><Layout /></RequireAuth>}>
+      <Route element={<RequireAuth><Layout /></RequireAuth>}>
         <Route index element={<DefaultRedirect />} />
 
-        <Route element={<RequireAuth minRole="teacher"><Outlet /></RequireAuth>}>
-          <Route path="/classes"                 element={<Classes />} />
-          <Route path="/classes/:classId"        element={<ClassDetail />} />
-          <Route path="/classes/:classId/lesson" element={<ActiveLesson />} />
-          <Route path="/filters"                 element={<FiltersPage />} />
-          <Route path="/penalty-box"             element={<PenaltyBox />} />
-          <Route path="/phone-directory"         element={<PhoneDirectory />} />
-          <Route path="/lockdown"                element={<LockdownTests />} />
-          <Route path="/help"                    element={<HelpCenterPage />} />
-          <Route path="/help/:slug"              element={<HelpCenterPage />} />
-          {/* ClassPulse — teacher-accessible */}
-          <Route path="/classpulse"                      element={<ClassPulseHub />} />
-          <Route path="/classpulse/lessons"              element={<LessonLibrary />} />
-          <Route path="/classpulse/lessons/new"          element={<LessonBuilder />} />
-          <Route path="/classpulse/lessons/:id/edit"     element={<LessonBuilder />} />
-          <Route path="/classpulse/sessions/:id/teach"   element={<TeachSession />} />
-          <Route path="/classpulse/sessions/:id/results" element={<SessionResults />} />
-        </Route>
+        <Route path="/classes"                 element={<Classes />} />
+        <Route path="/classes/:classId"        element={<ClassDetail />} />
+        <Route path="/classes/:classId/lesson" element={<ActiveLesson />} />
+        <Route path="/filters"                 element={<FiltersPage />} />
+        <Route path="/penalty-box"             element={<PenaltyBox />} />
+        <Route path="/phone-directory"         element={<PhoneDirectory />} />
+        <Route path="/lockdown"                element={<LockdownTests />} />
+        <Route path="/help"                    element={<HelpCenterPage />} />
+        <Route path="/help/:slug"              element={<HelpCenterPage />} />
+        {/* ClassPulse — teacher-accessible */}
+        <Route path="/classpulse"                      element={<ClassPulseHub />} />
+        <Route path="/classpulse/lessons"              element={<LessonLibrary />} />
+        <Route path="/classpulse/lessons/new"          element={<LessonBuilder />} />
+        <Route path="/classpulse/lessons/:id/edit"     element={<LessonBuilder />} />
+        <Route path="/classpulse/sessions/:id/teach"   element={<TeachSession />} />
+        <Route path="/classpulse/sessions/:id/results" element={<SessionResults />} />
 
-        {/* Admin routes */}
-        <Route element={<RequireAuth minRole="admin"><Outlet /></RequireAuth>}>
-          <Route path="/admin"                        element={<AdminDashboard />} />
-          <Route path="/admin/staff-analytics"        element={<StaffAnalyticsPage />} />
-          <Route path="/admin/screen-time"            element={<ScreenTimePage />} />
-          <Route path="/admin/bell-schedule"          element={<BellSchedulePage />} />
-          <Route path="/admin/users"                  element={<UsersPage />} />
-          <Route path="/admin/users/:userId"          element={<UserDetail />} />
-          <Route path="/admin/policies"               element={<PoliciesPage />} />
-          <Route path="/admin/policies/:policyId"     element={<PolicyEditor />} />
-          <Route path="/admin/policy-simulator"        element={<PolicySimulator />} />
-          <Route path="/admin/unblock-requests"        element={<UnblockRequestsPage />} />
-          <Route path="/admin/groups"                 element={<GroupsPage />} />
-          <Route path="/admin/filter-groups"          element={<FilterGroupsPage />} />
-          <Route path="/admin/dns/logs"               element={<DnsLogs />} />
-          <Route path="/admin/dns/stats"              element={<DnsStats />} />
-          <Route path="/admin/dns/records"            element={<DnsRecordsPage />} />
-          <Route path="/admin/browser-history"        element={<BrowserHistoryPage />} />
-          <Route path="/admin/blocklists"             element={<BlocklistsPage />} />
-          <Route path="/admin/categories"            element={<ContentCategories />} />
-          <Route path="/admin/ipam"                   element={<IpamFullPage />} />
-          <Route path="/admin/ipam/subnets"           element={<IpamPage />} />
-          <Route path="/admin/ipam/subnets/:subnetId" element={<SubnetDetail />} />
-          <Route path="/admin/phones"                 element={<PhoneSystemPage />} />
-          <Route path="/admin/dhcp"                   element={<DhcpManagement />} />
-          <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
-          <Route path="/admin/integrations"           element={<IntegrationsPage />} />
-          <Route path="/admin/ha"                     element={<HaPage />} />
-          <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />
-          <Route path="/admin/ntp"                    element={<NtpPage />} />
-          <Route path="/admin/ai"                     element={<AiPage />} />
-          <Route path="/admin/network"                element={<NetworkPage />} />
-          <Route path="/admin/network/device/:mac"    element={<NetworkDeviceDetail />} />
-          <Route path="/admin/network-tools"           element={<NetworkToolsPage />} />
-          <Route path="/admin/roster"                 element={<RosterPage />} />
-          <Route path="/admin/radius"                 element={<RadiusPage />} />
-          <Route path="/admin/screenshots"            element={<ScreenshotsPage />} />
-          <Route path="/admin/safety-alerts"          element={<SafetyAlertsPage />} />
-          <Route path="/admin/chat"                   element={<ChatAuditPage />} />
-          <Route path="/admin/device-view-audit"      element={<DeviceViewAuditPage />} />
-          <Route path="/admin/impersonation-audit"    element={<ImpersonationAuditPage />} />
-          <Route path="/admin/backup"                 element={<BackupPage />} />
-          <Route path="/admin/security-scan"          element={<SecurityScanPage />} />
-          <Route path="/admin/classpulse"             element={<ClassPulseAdminPage />} />
-          <Route path="/admin/reports"                element={<ReportsPage />} />
-          <Route path="/admin/lost-mode"               element={<LostModePage />} />
-          <Route path="/admin/filter-bypass"           element={<FilterBypassPage />} />
-          <Route path="/admin/settings"               element={<SettingsPage />} />
-          <Route path="/admin/system-health"           element={<SystemHealthPage />} />
-          <Route path="/admin/vpn"                    element={<VpnPage />} />
-          {/* Dry run — all admins can view status; superadmin controls are
-              gated inside DryRunPage itself, so the route is admin-readable */}
-          <Route path="/admin/dry-run"              element={<DryRunPage />} />
+        {/* Admin */}
+        <Route path="/admin"                        element={<AdminDashboard />} />
+        <Route path="/admin/staff-analytics"        element={<StaffAnalyticsPage />} />
+        <Route path="/admin/screen-time"            element={<ScreenTimePage />} />
+        <Route path="/admin/bell-schedule"          element={<BellSchedulePage />} />
+        <Route path="/admin/users"                  element={<UsersPage />} />
+        <Route path="/admin/users/:userId"          element={<UserDetail />} />
+        <Route path="/admin/policies"               element={<PoliciesPage />} />
+        <Route path="/admin/policies/:policyId"     element={<PolicyEditor />} />
+        <Route path="/admin/policy-simulator"        element={<PolicySimulator />} />
+        <Route path="/admin/unblock-requests"        element={<UnblockRequestsPage />} />
+        <Route path="/admin/groups"                 element={<GroupsPage />} />
+        <Route path="/admin/filter-groups"          element={<FilterGroupsPage />} />
+        <Route path="/admin/dns/logs"               element={<DnsLogs />} />
+        <Route path="/admin/dns/stats"              element={<DnsStats />} />
+        <Route path="/admin/dns/records"            element={<DnsRecordsPage />} />
+        <Route path="/admin/browser-history"        element={<BrowserHistoryPage />} />
+        <Route path="/admin/blocklists"             element={<BlocklistsPage />} />
+        <Route path="/admin/categories"            element={<ContentCategories />} />
+        <Route path="/admin/ipam"                   element={<IpamFullPage />} />
+        <Route path="/admin/ipam/subnets"           element={<IpamPage />} />
+        <Route path="/admin/ipam/subnets/:subnetId" element={<SubnetDetail />} />
+        <Route path="/admin/phones"                 element={<PhoneSystemPage />} />
+        <Route path="/admin/dhcp"                   element={<DhcpManagement />} />
+        <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
+        <Route path="/admin/integrations"           element={<IntegrationsPage />} />
+        <Route path="/admin/ha"                     element={<HaPage />} />
+        <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />
+        <Route path="/admin/ntp"                    element={<NtpPage />} />
+        <Route path="/admin/ai"                     element={<AiPage />} />
+        <Route path="/admin/network"                element={<NetworkPage />} />
+        <Route path="/admin/network/device/:mac"    element={<NetworkDeviceDetail />} />
+        <Route path="/admin/network-tools"           element={<NetworkToolsPage />} />
+        <Route path="/admin/roster"                 element={<RosterPage />} />
+        <Route path="/admin/radius"                 element={<RadiusPage />} />
+        <Route path="/admin/screenshots"            element={<ScreenshotsPage />} />
+        <Route path="/admin/safety-alerts"          element={<SafetyAlertsPage />} />
+        <Route path="/admin/chat"                   element={<ChatAuditPage />} />
+        <Route path="/admin/device-view-audit"      element={<DeviceViewAuditPage />} />
+        <Route path="/admin/impersonation-audit"    element={<ImpersonationAuditPage />} />
+        <Route path="/admin/backup"                 element={<BackupPage />} />
+        <Route path="/admin/security-scan"          element={<SecurityScanPage />} />
+        <Route path="/admin/classpulse"             element={<ClassPulseAdminPage />} />
+        <Route path="/admin/reports"                element={<ReportsPage />} />
+        <Route path="/admin/lost-mode"               element={<LostModePage />} />
+        <Route path="/admin/filter-bypass"           element={<FilterBypassPage />} />
+        <Route path="/admin/settings"               element={<SettingsPage />} />
+        <Route path="/admin/system-health"           element={<SystemHealthPage />} />
+        <Route path="/admin/vpn"                    element={<VpnPage />} />
+        <Route path="/admin/dry-run"              element={<DryRunPage />} />
 
-          {/* Superadmin-only: managing what a role grants is itself
-              adjacent to privilege escalation, same tier as role assignment */}
-          <Route element={<RequireAuth minRole="superadmin"><Outlet /></RequireAuth>}>
-            <Route path="/admin/custom-roles"         element={<CustomRolesPage />} />
-          </Route>
+        <Route path="/admin/custom-roles"         element={<CustomRolesPage />} />
 
-          {/* Device Fleet */}
-          <Route path="/fleet"              element={<FleetOverview />} />
-          <Route path="/fleet/devices"      element={<FleetDevices />} />
-          <Route path="/fleet/chromebooks"  element={<FleetChromebooks />} />
-          <Route path="/fleet/apple"        element={<FleetApple />} />
-          <Route path="/fleet/mac-app"      element={<FleetMacApp />} />
-          <Route path="/fleet/cross-sync"   element={<FleetCrossSync />} />
-          <Route path="/fleet/offline"      element={<FleetOffline />} />
-          <Route path="/fleet/lifecycle"    element={<FleetLifecycle />} />
+        {/* Device Fleet */}
+        <Route path="/fleet"              element={<FleetOverview />} />
+        <Route path="/fleet/devices"      element={<FleetDevices />} />
+        <Route path="/fleet/chromebooks"  element={<FleetChromebooks />} />
+        <Route path="/fleet/apple"        element={<FleetApple />} />
+        <Route path="/fleet/mac-app"      element={<FleetMacApp />} />
+        <Route path="/fleet/cross-sync"   element={<FleetCrossSync />} />
+        <Route path="/fleet/offline"      element={<FleetOffline />} />
+        <Route path="/fleet/lifecycle"    element={<FleetLifecycle />} />
 
-          {/* Infosec IQ */}
-          <Route path="/admin/infoseciq"                    element={<InfosecIqDashboard />} />
-          <Route path="/admin/infoseciq/learners"           element={<InfosecIqLearners />} />
-          <Route path="/admin/infoseciq/campaigns"          element={<InfosecIqCampaigns />} />
-          <Route path="/admin/infoseciq/campaigns/:id"      element={<InfosecIqCampaignDetail />} />
-          <Route path="/admin/infoseciq/grade-cards"        element={<InfosecIqGradeCards />} />
-        </Route>
+        {/* Infosec IQ */}
+        <Route path="/admin/infoseciq"                    element={<InfosecIqDashboard />} />
+        <Route path="/admin/infoseciq/learners"           element={<InfosecIqLearners />} />
+        <Route path="/admin/infoseciq/campaigns"          element={<InfosecIqCampaigns />} />
+        <Route path="/admin/infoseciq/campaigns/:id"      element={<InfosecIqCampaignDetail />} />
+        <Route path="/admin/infoseciq/grade-cards"        element={<InfosecIqGradeCards />} />
       </Route>
 
       {/* Public student join page — outside RequireAuth, works on any Chromebook */}

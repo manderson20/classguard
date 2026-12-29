@@ -185,7 +185,7 @@ router.delete('/records/:id', ...adminOnly, async (req, res) => {
 // POST /dns/records/bulk-delete
 // Body: { ids: [uuid, ...] } — used for cleaning up old/imported records.
 // ---------------------------------------------------------------------------
-router.post('/records/bulk-delete', ...adminOnly, async (req, res) => {
+router.post('/records/bulk-delete', authenticate, requirePermission('dns_records.delete'), async (req, res) => {
   const { ids } = req.body;
   if (!Array.isArray(ids) || ids.length === 0) {
     return res.status(400).json({ error: 'ids array is required' });

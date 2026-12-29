@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../lib/api';
+import { can as userCan } from '../lib/access';
 
 const AuthContext = createContext(null);
 
@@ -38,6 +39,26 @@ export function AuthProvider({ children }) {
       setLoading(false);
     }
   }, []);
+
+  // Roles can change while someone is signed in. Check again when they come back
+  // to the tab, at most once a minute, so the menu matches what they can open.
+  const signedIn = !!user;
+  useEffect(() => {
+    if (!signedIn) return;
+    let checkedAt = Date.now();
+    const onFocus = () => {
+      if (Date.now() - checkedAt < 60_000) return;
+      checkedAt = Date.now();
+      api.get('/auth/me')
+        .then(next => setUser(prev => (prev && JSON.stringify(prev) !== JSON.stringify(next) ? next : prev)))
+        .catch(() => {});
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [signedIn]);
+
+  // can('dhcp.edit') — for showing or hiding one control. The API enforces it.
+  const can = useCallback((permission) => userCan(user, permission), [user]);
 
   const login = useCallback(async (token) => {
     localStorage.setItem('cg_token', token);
@@ -89,7 +110,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser, startImpersonation, endImpersonation }}>
+    <AuthContext.Provider value={{ user, loading, can, login, logout, refreshUser, startImpersonation, endImpersonation }}>
       {children}
     </AuthContext.Provider>
   );
