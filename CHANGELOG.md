@@ -12,6 +12,18 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.24.0] - 2026-12-28
+
+### Changed
+
+- **Device Fleet is now a category in the Admin menu**, like DNS & Network, with all its pages: Overview, All Devices, Chromebooks, Apple Devices, Mac App, Cross-System Sync, Offline Devices, and Lifecycle & Warranty. Page addresses and permissions haven't changed.
+
+### Removed
+
+- The **Device Fleet** choice in the dropdown at the top of the menu, since its pages are now under **Admin**. Browsers that had it selected open the Admin menu.
+
+---
+
 ## [0.23.0] - 2026-12-28
 
 ### Added

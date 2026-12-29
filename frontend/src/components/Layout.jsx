@@ -66,7 +66,7 @@ import { useSocket } from '../contexts/SocketContext';
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
 
-const VERSION = '0.23.0';
+const VERSION = '0.24.0';
 const ROLES   = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
 
 function Icon({ path }) {
@@ -334,7 +334,6 @@ function HaAutoPromoteBanner({ socket, navigate }) {
 const NAV_VIEWS = [
   { value: 'admin',   label: 'Admin' },
   { value: 'teacher', label: 'Teacher' },
-  { value: 'fleet',   label: 'Device Fleet' },
 ];
 
 // Every section needs an icon: the flyout menu shows it beside the category.
@@ -357,35 +356,6 @@ const TEACHER_SECTIONS = [
     items: [
       { to: '/classpulse',         icon: mdiPresentationPlay, label: 'Hub', end: true },
       { to: '/classpulse/lessons', icon: mdiBookOpenOutline,  label: 'Lesson Library' },
-    ],
-  },
-];
-
-const FLEET_SECTIONS = [
-  {
-    label: 'Fleet',
-    icon: mdiLaptop,
-    items: [
-      { to: '/fleet',          icon: mdiViewDashboardOutline, label: 'Overview', end: true },
-      { to: '/fleet/devices',  icon: mdiLaptop,               label: 'All Devices' },
-    ],
-  },
-  {
-    label: 'By Platform',
-    icon: mdiMonitor,
-    items: [
-      { to: '/fleet/chromebooks', icon: mdiMonitor,  label: 'Chromebooks' },
-      { to: '/fleet/apple',       icon: mdiTablet,   label: 'Apple Devices' },
-    ],
-  },
-  {
-    label: 'Management',
-    icon: mdiCogOutline,
-    items: [
-      { to: '/fleet/mac-app',    icon: mdiLaptop,         label: 'Mac App', permissionKey: 'mac_app' },
-      { to: '/fleet/cross-sync', icon: mdiSync,          label: 'Cross-System Sync' },
-      { to: '/fleet/offline',    icon: mdiWifiOff,        label: 'Offline Devices'  },
-      { to: '/fleet/lifecycle',  icon: mdiCalendarClock,  label: 'Lifecycle & Warranty' },
     ],
   },
 ];
@@ -444,6 +414,20 @@ const ADMIN_SECTIONS = [
       { to: '/admin/network',   icon: mdiSitemap,                  label: 'Network Infra', permissionKey: 'network' },
       { to: '/admin/network-tools', icon: mdiNetworkOutline,       label: 'Network Tools', permissionKey: 'network' },
       { to: '/admin/phones',    icon: mdiPhoneOutline,             label: 'Phone System',  permissionKey: 'phones' },
+    ],
+  },
+  {
+    label: 'Device Fleet',
+    icon: mdiLaptop,
+    items: [
+      { to: '/fleet',             icon: mdiViewDashboardOutline, label: 'Overview', end: true },
+      { to: '/fleet/devices',     icon: mdiLaptop,               label: 'All Devices' },
+      { to: '/fleet/chromebooks', icon: mdiMonitor,              label: 'Chromebooks' },
+      { to: '/fleet/apple',       icon: mdiTablet,               label: 'Apple Devices' },
+      { to: '/fleet/mac-app',     icon: mdiLaptop,               label: 'Mac App', permissionKey: 'mac_app' },
+      { to: '/fleet/cross-sync',  icon: mdiSync,                 label: 'Cross-System Sync' },
+      { to: '/fleet/offline',     icon: mdiWifiOff,              label: 'Offline Devices' },
+      { to: '/fleet/lifecycle',   icon: mdiCalendarClock,        label: 'Lifecycle & Warranty' },
     ],
   },
   {
@@ -709,7 +693,11 @@ export default function Layout() {
   // re-logging in. Non-admins always get the classroom nav, no switcher
   // shown since they have nothing else to switch to. Per-browser, not
   // per-user — the realistic case is one admin on their own machine.
-  const [navView, setNavView] = useState(() => localStorage.getItem('cg_nav_view') || NAV_VIEWS[0].value);
+  // A saved view that no longer exists (e.g. the old 'fleet') falls back to Admin.
+  const [navView, setNavView] = useState(() => {
+    const saved = localStorage.getItem('cg_nav_view');
+    return NAV_VIEWS.some(v => v.value === saved) ? saved : NAV_VIEWS[0].value;
+  });
   useEffect(() => {
     localStorage.setItem('cg_nav_view', navView);
   }, [navView]);
@@ -717,7 +705,6 @@ export default function Layout() {
   const currentNavView = navView;
   const navViewOptions = isAdmin ? NAV_VIEWS : [];
   const showTeacherNav = currentNavView === 'teacher' || !isAdmin;
-  const showFleetNav   = isAdmin && currentNavView === 'fleet';
 
   const { data: pendingData } = useQuery({
     queryKey: ['unblock-pending-count'],
@@ -727,7 +714,7 @@ export default function Layout() {
   });
   const pendingCount = pendingData?.count || 0;
 
-  const allSections = showTeacherNav ? TEACHER_SECTIONS : showFleetNav ? FLEET_SECTIONS : ADMIN_SECTIONS;
+  const allSections = showTeacherNav ? TEACHER_SECTIONS : ADMIN_SECTIONS;
   const navSections = allSections
     .map(section => ({
       ...section,
@@ -822,7 +809,7 @@ export default function Layout() {
           </div>
         </div>
 
-        {/* Nav-view switcher — admins only (admin / teacher / fleet views) */}
+        {/* Nav-view switcher — admins only (admin / teacher views) */}
         {navViewOptions.length > 0 && (
           <div className="px-3 pt-3 flex-shrink-0">
             <select
