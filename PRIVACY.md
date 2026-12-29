@@ -11,9 +11,10 @@ ClassGuard's source code, as published here, does not phone home, does
 not transmit usage data to the maintainers, and does not include any
 built-in telemetry. Whatever data ClassGuard processes (DNS queries,
 screen time, browsing history, safety-evidence screenshots, chat
-messages, device inventory, etc.) stays on the infrastructure the
-deploying district controls — it is not sent to the project maintainers
-or any third party by ClassGuard's own code.
+messages, AI chats, device inventory, etc.) stays on the infrastructure
+the deploying district controls, unless the district connects a
+third-party service (see below). It is never sent to the project
+maintainers.
 
 Any data ClassGuard *does* collect or process is collected because the
 deploying district configured it to do so (e.g., enabling DNS logging,
@@ -46,7 +47,10 @@ If you configure ClassGuard to integrate with Google Workspace, an MDM
 provider (Mosyle, etc.), a network controller, or any other third-party
 service, data will flow to/from that service according to your own
 configuration and that vendor's own terms and privacy policy — review
-those independently. ClassGuard's integration code is open source and
+those independently. In particular, if you set up Claude or OpenAI under
+AI Classifier, that provider receives website names to classify and the
+student screenshots taken because of a flagged keyword or a blocked page.
+ClassGuard's integration code is open source and
 auditable, but the maintainers are not a party to, and have no
 responsibility for, your agreements with those vendors.
 

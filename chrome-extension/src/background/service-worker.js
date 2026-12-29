@@ -9,6 +9,7 @@ import { applyLockdownState, dropExpiredLockdown, registerLockdownListeners } fr
 import { classifyPublicIpLiteral } from '../lib/directIp.js';
 import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
+import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
 const POLICY_SYNC_TS_KEY = 'cg_policy_synced_at';
@@ -640,7 +641,7 @@ async function sendHeartbeat() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     const idleState = await queryIdleState(); // 'active' | 'idle' | 'locked'
-    await apiFetch('/extension/heartbeat', {
+    const reply = await apiFetch('/extension/heartbeat', {
       method: 'POST',
       jwt,
       body: {
@@ -650,7 +651,16 @@ async function sendHeartbeat() {
         idle_state: idleState,
       },
     });
+    await setAiChatRecording(reply?.record_ai_chats === true);
   } catch {}
+}
+
+// Whether AI chats are recorded for this person. content/ai-chat.js watches
+// this value.
+async function setAiChatRecording(on) {
+  const { cg_ai_chat: was } = await chrome.storage.local.get('cg_ai_chat');
+  if (was !== on) await chrome.storage.local.set({ cg_ai_chat: on });
+  await (on ? flushAiTurns() : clearAiTurns());
 }
 
 // ---------------------------------------------------------------------------
@@ -862,6 +872,10 @@ async function handleMessage(msg, sender) {
         return { ok: false, error: e.message };
       }
     }
+
+    case 'CG_AI_CHAT':
+      await queueAiTurn(msg.turn);
+      return { ok: true };
 
     case 'CG_RAISE_HAND':
       return await raiseHand();

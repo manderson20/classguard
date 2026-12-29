@@ -28,6 +28,7 @@ const { syncController } = require('../routes/network');
 const { pool } = require('../db');
 const { syncAppleOsVersions } = require('./appleOsSync');
 const fleetSync = require('./fleetSync');
+const aiChats = require('./aiChats');
 
 // ---------------------------------------------------------------------------
 // DNS log drain  — every 30 seconds
@@ -716,6 +717,16 @@ function startScheduler() {
     } catch (err) {
       console.error('[scheduler] classpulse-response-purge error:', err.message);
     }
+  });
+
+  // AI chats: delete the ones past their keep-until date, and remind
+  // reviewers each morning of anything still waiting. Server time is UTC, so
+  // noon is before school starts across the US.
+  cron.schedule('40 3 * * *', () => {
+    aiChats.purgeOld().catch(err => console.error('[scheduler] ai-chat clean-up error:', err.message));
+  });
+  cron.schedule('0 12 * * *', () => {
+    aiChats.sendDailyReminder().catch(err => console.error('[scheduler] ai-chat reminder error:', err.message));
   });
 
   // Prune old internet-health rows — daily 5:30am.

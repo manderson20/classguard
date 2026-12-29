@@ -90,7 +90,7 @@ const TABLES = [
 
 const NOT_BACKED_UP = [
   // Activity and audit history
-  'audit_log', 'browser_history', 'chat_messages', 'chat_thread_members', 'chat_threads',
+  'ai_chat_turns', 'ai_conversations', 'audit_log', 'browser_history', 'chat_messages', 'chat_thread_members', 'chat_threads',
   'classpulse_flags', 'classpulse_responses', 'classpulse_session_students', 'classpulse_sessions',
   'device_view_audit', 'dns_logs', 'filter_bypass_alerts', 'fleet_sync_log', 'generated_reports',
   'category_imports', 'category_import_items',

@@ -44,6 +44,7 @@ const NO_PERMISSION_NEEDED = new Set([
   'GET /extension/managed-config',
   'GET /extension/keywords',
   'POST /extension/screenshot',
+  'POST /extension/ai-chat',
   'POST /extension/liveview-frame',
   'GET /youtube/video-info',
   'GET /mac-app/update',

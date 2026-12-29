@@ -16,6 +16,7 @@ import {
   mdiLockOutline,
   mdiLock,
   mdiRobotOutline,
+  mdiForumOutline,
   mdiIpNetworkOutline,
   mdiDnsOutline,
   mdiServerOutline,
@@ -64,13 +65,13 @@ import {
 import logo from '../assets/logo.png';
 import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.32.0';
+const VERSION = '0.37.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -121,6 +122,43 @@ function UrgentAlertBanner({ socket, navigate }) {
 // same role, same data). Purple rather than the red/amber alert banners
 // above since this isn't an alert, just a persistent status the admin
 // needs to keep seeing for as long as the session lasts.
+// An urgent AI chat. The server only sends it to people who may read it, and
+// leaves out the name and the text.
+function AiChatBanner({ socket, navigate }) {
+  const qc = useQueryClient();
+  const [alerts, setAlerts] = useState([]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onAlert = (payload) => {
+      setAlerts(a => [...a, payload]);
+      qc.invalidateQueries({ queryKey: ['ai-chats'] });
+      qc.invalidateQueries({ queryKey: ['ai-chats-waiting'] });
+    };
+    socket.on('ai-chats:urgent', onAlert);
+    return () => socket.off('ai-chats:urgent', onAlert);
+  }, [socket, qc]);
+
+  if (!alerts.length) return null;
+  const latest = alerts.at(-1);
+
+  return (
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+      <span className="font-semibold text-sm">⚠ Urgent AI chat{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
+      <span className="text-sm">{latest.category}, on {latest.service}. Review it now.</span>
+      <button
+        className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
+        onClick={() => { setAlerts([]); navigate(alerts.length > 1 ? '/admin/ai-chats' : `/admin/ai-chats/${latest.id}`); }}
+      >
+        Review now
+      </button>
+      <button className="text-white/80 hover:text-white text-xs" onClick={() => setAlerts([])}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
 function ImpersonationBanner({ user, navigate }) {
   const { endImpersonation } = useAuth();
   const [ending, setEnding] = useState(false);
@@ -389,12 +427,13 @@ const ADMIN_SECTIONS = [
       { to: '/admin/screenshots',       icon: mdiCameraOutline,  label: 'Screenshots' },
       { to: '/admin/browser-history',   icon: mdiHistory,        label: 'Browser History' },
       { to: '/admin/chat',              icon: mdiChatOutline,    label: 'Chat Audit' },
+      { to: '/admin/ai-chats',          icon: mdiForumOutline,   label: 'AI Chats', badge: 'aiChats' },
       { to: '/admin/device-view-audit', icon: mdiEyeOutline,     label: 'Device View Audit' },
       { to: '/admin/impersonation-audit', icon: mdiIncognito,   label: 'Impersonation Audit' },
       { to: '/admin/ai',                icon: mdiRobotOutline,   label: 'AI Classifier' },
       { to: '/admin/safety-alerts',     icon: mdiBellAlertOutline, label: 'Safety Alerts' },
       { to: '/admin/filter-bypass',     icon: mdiWifiAlert,     label: 'Filter Bypass Alerts' },
-      { to: '/admin/unblock-requests',  icon: mdiEmailOutline,   label: 'Unblock Requests', badge: true },
+      { to: '/admin/unblock-requests',  icon: mdiEmailOutline,   label: 'Unblock Requests', badge: 'unblock' },
       { to: '/admin/infoseciq',         icon: mdiShieldCheckOutline, label: 'Infosec IQ', children: [
         { to: '/admin/infoseciq',              label: 'Dashboard'    },
         { to: '/admin/infoseciq/grade-cards',  label: 'Grade Cards'  },
@@ -772,11 +811,18 @@ export default function Layout() {
     enabled:  can('unblock_requests.view'),
     refetchInterval: 60_000,
   });
-  const pendingCount = pendingData?.count || 0;
+  const canReadAiChats = can('ai_chats.view') || can('ai_chats_staff.view');
+  const { data: aiChatData } = useQuery({
+    queryKey: ['ai-chats-waiting'],
+    queryFn:  () => api.get('/ai-chats/waiting-count'),
+    enabled:  canReadAiChats,
+    refetchInterval: 60_000,
+  });
+  const badgeCounts = { unblock: pendingData?.count || 0, aiChats: aiChatData?.count || 0 };
 
   const navSections = sectionsByView[currentNavView].map(section => ({
     ...section,
-    items: section.items.map(item => ({ ...item, badgeCount: item.badge ? pendingCount : 0 })),
+    items: section.items.map(item => ({ ...item, badgeCount: badgeCounts[item.badge] || 0 })),
   }));
 
   // Menu style: 'flyout' (categories, pages in a panel) or 'list' (everything
@@ -938,6 +984,7 @@ export default function Layout() {
         <ImpersonationBanner user={user} navigate={navigate} />
         {can('ha_monitoring.view') && <UpdateStatusBar />}
         <UrgentAlertBanner socket={socket} navigate={navigate} />
+        {canReadAiChats && <AiChatBanner socket={socket} navigate={navigate} />}
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}

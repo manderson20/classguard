@@ -81,6 +81,7 @@ const webConfig = {
     'content-script': './src/content/content-script.js',
     'youtube-filter': './src/content/youtube-filter.js',
     'google-search':  './src/content/google-search.js',
+    'ai-chat':        './src/content/ai-chat.js',
   },
   output: {
     path:     path.resolve(__dirname, 'dist'),

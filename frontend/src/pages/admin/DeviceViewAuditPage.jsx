@@ -16,6 +16,9 @@ const ACTION_LABELS = {
   live_view_stopped:      { label: 'Live View ended',   color: 'bg-slate-100 text-slate-600' },
   screenshot_viewed:      { label: 'Screenshot viewed',  color: 'bg-purple-100 text-purple-700' },
   screenshot_list_viewed: { label: 'Screenshot list viewed', color: 'bg-purple-50 text-purple-600' },
+  ai_chat_viewed:         { label: 'AI chat opened',     color: 'bg-amber-100 text-amber-800' },
+  ai_chat_reviewed:       { label: 'AI chat reviewed',   color: 'bg-green-100 text-green-700' },
+  ai_chat_deleted:        { label: 'AI chat deleted',    color: 'bg-red-100 text-red-700' },
 };
 
 function ActionBadge({ action }) {
@@ -52,7 +55,7 @@ export default function DeviceViewAuditPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Device View Audit</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Every time an admin viewed a student's live browser feed or screenshots. This log is append-only —
+          Every time someone viewed a student's live browser feed or screenshots, or opened, reviewed or deleted a student's or staff member's AI chat. This log is append-only —
           there is no way to edit or delete an entry from anywhere in ClassGuard, including direct database
           access (see the device_view_audit migration for exactly what that guarantee does and doesn't cover).
         </p>
@@ -72,7 +75,7 @@ export default function DeviceViewAuditPage() {
         />
         <input
           className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm"
-          placeholder="Filter by student ID"
+          placeholder="Filter by viewed person's ID"
           value={filters.student_id}
           onChange={e => setFilters(f => ({ ...f, student_id: e.target.value }))}
         />
@@ -101,7 +104,7 @@ export default function DeviceViewAuditPage() {
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Time</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Viewer</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Student</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Person viewed</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Action</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Detail</th>
               </tr>

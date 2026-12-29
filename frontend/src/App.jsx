@@ -62,6 +62,8 @@ import RadiusPage          from './pages/admin/RadiusPage';
 import ScreenshotsPage     from './pages/admin/ScreenshotsPage';
 import SafetyAlertsPage    from './pages/admin/SafetyAlertsPage';
 import ChatAuditPage       from './pages/admin/ChatAuditPage';
+import AiChatsPage         from './pages/admin/AiChatsPage';
+import AiChatDetailPage    from './pages/admin/AiChatDetailPage';
 import DeviceViewAuditPage from './pages/admin/DeviceViewAuditPage';
 import ImpersonationAuditPage from './pages/admin/ImpersonationAuditPage';
 import BackupPage          from './pages/admin/BackupPage';
@@ -212,6 +214,8 @@ export default function App() {
         <Route path="/admin/screenshots"            element={<ScreenshotsPage />} />
         <Route path="/admin/safety-alerts"          element={<SafetyAlertsPage />} />
         <Route path="/admin/chat"                   element={<ChatAuditPage />} />
+        <Route path="/admin/ai-chats"               element={<AiChatsPage />} />
+        <Route path="/admin/ai-chats/:id"           element={<AiChatDetailPage />} />
         <Route path="/admin/device-view-audit"      element={<DeviceViewAuditPage />} />
         <Route path="/admin/impersonation-audit"    element={<ImpersonationAuditPage />} />
         <Route path="/admin/backup"                 element={<BackupPage />} />
