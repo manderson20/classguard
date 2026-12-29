@@ -12,6 +12,7 @@ const tag    = `S${Date.now()}`;
 const people = {};
 let base, server, pool, savedConfig;
 
+let settingsLock;
 async function call(method, path, body, headers = {}) {
   const jwt = require('jsonwebtoken');
   const { id, email, role } = people.boss;
@@ -47,6 +48,10 @@ before(async () => {
     );
     people[name] = row;
   }
+  // The Mac app settings are one shared row, and test files run side by side.
+  // Hold it until this file is done, or the other one changes it midway.
+  settingsLock = await pool.connect();
+  await settingsLock.query(`SELECT pg_advisory_lock(hashtext('test:mac_app_config'))`);
   ({ rows: [savedConfig] } = await pool.query('SELECT * FROM mac_app_config'));
   await pool.query(`UPDATE mac_app_config SET gate_enabled = true, gate_location = true, unlock_code_hash = 'x'`);
 });
@@ -55,6 +60,8 @@ after(async () => {
   if (!HAS_DB) return;
   const { gate_enabled, gate_location, unlock_code_hash } = savedConfig;
   await pool.query('UPDATE mac_app_config SET gate_enabled = $1, gate_location = $2, unlock_code_hash = $3', [gate_enabled, gate_location, unlock_code_hash]);
+  await settingsLock.query(`SELECT pg_advisory_unlock(hashtext('test:mac_app_config'))`);
+  settingsLock.release();
   await pool.query('DELETE FROM mac_app_devices WHERE serial_number LIKE $1', [`${tag}%`]);
   await pool.query('DELETE FROM integration_devices WHERE external_id LIKE $1', [`${tag}%`]);
   await pool.query('UPDATE users SET is_active = false WHERE id = ANY($1)', [Object.values(people).map(p => p.id)]);

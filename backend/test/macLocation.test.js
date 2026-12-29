@@ -27,6 +27,7 @@ test('only believable locations are accepted', () => {
   assert.equal(parseStatus('<b>'), null);
 });
 
+let settingsLock;
 async function call(who, method, path, body) {
   const jwt = require('jsonwebtoken');
   const p = people[who];
@@ -58,6 +59,10 @@ before(async () => {
   server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
   base = `http://127.0.0.1:${server.address().port}`;
+  // The Mac app settings are one shared row, and test files run side by side.
+  // Hold it until this file is done, or the other one changes it midway.
+  settingsLock = await pool.connect();
+  await settingsLock.query(`SELECT pg_advisory_lock(hashtext('test:mac_app_config'))`);
   ({ rows: [before_config] } = await pool.query('SELECT * FROM mac_app_config'));
   key = before_config.enrollment_key;
   await pool.query(`UPDATE mac_app_config SET location_mode = 'lost'`);
@@ -77,6 +82,8 @@ after(async () => {
     const ids = Object.values(people).map(p => p.id);
     await pool.query('UPDATE mac_app_config SET location_mode = $1, location_confirmed_by = $2, location_confirmed_at = $3, gate_location = $4',
       [before_config.location_mode, before_config.location_confirmed_by, before_config.location_confirmed_at, before_config.gate_location]);
+    await settingsLock.query(`SELECT pg_advisory_unlock(hashtext('test:mac_app_config'))`);
+    settingsLock.release();
     for (const table of ['mac_locations', 'mac_lost_reports', 'mac_app_devices']) {
       await pool.query(`DELETE FROM ${table} WHERE serial_number LIKE $1`, [`${tag}%`]);
     }
