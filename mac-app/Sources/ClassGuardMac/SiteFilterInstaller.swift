@@ -1,0 +1,79 @@
+import ClassGuardCore
+import Foundation
+import NetworkExtension
+import os
+import SystemExtensions
+
+/// Asks macOS to load the filter that is inside this app. With the school's
+/// profile from an MDM, nobody has to approve it.
+@MainActor
+final class SiteFilterInstaller: NSObject {
+    nonisolated static let filterID = "org.classguard.mac.filter"
+    private static let bundled = Bundle.main.bundleURL
+        .appendingPathComponent("Contents/Library/SystemExtensions/\(filterID).systemextension")
+
+    /// What keeps the filter from starting, for the list of Macs in ClassGuard.
+    private(set) var problem: String?
+    private var nextTry = Date.distantPast
+    private let log = Logger(subsystem: "org.classguard.mac", category: "site-filter")
+
+    /// Called often. Loads the filter once, and again a while after a failure.
+    func startIfNeeded() {
+        guard Config.usesSiteFilter else { problem = nil; nextTry = .distantPast; return }
+        guard Date() >= nextTry else { return }
+        guard FileManager.default.fileExists(atPath: Self.bundled.path) else {
+            problem = "This copy of the app has no site filter in it."
+            return
+        }
+        // Until macOS answers.
+        nextTry = Date().addingTimeInterval(600)
+        let request = OSSystemExtensionRequest.activationRequest(forExtensionWithIdentifier: Self.filterID, queue: .main)
+        request.delegate = self
+        OSSystemExtensionManager.shared.submitRequest(request)
+    }
+
+    private func loaded(afterRestart: Bool) {
+        nextTry = .distantFuture
+        problem = afterRestart ? "Restart this Mac to finish updating the filter." : nil
+        // The profile turns the filter on by itself.
+        guard !Config.hasProfile else { return }
+        Task { @MainActor in
+            do {
+                let manager = NEFilterManager.shared()
+                try await manager.loadFromPreferences()
+                let configuration = manager.providerConfiguration ?? NEFilterProviderConfiguration()
+                configuration.filterSockets = true
+                configuration.filterPackets = false
+                configuration.filterDataProviderBundleIdentifier = Self.filterID
+                manager.providerConfiguration = configuration
+                manager.localizedDescription = "ClassGuard"
+                manager.isEnabled = true
+                try await manager.saveToPreferences()
+            } catch { failed(error) }
+        }
+    }
+
+    private func failed(_ error: Error) {
+        nextTry = Date().addingTimeInterval(600)
+        problem = error.localizedDescription
+        log.error("\(error.localizedDescription, privacy: .public)")
+    }
+}
+
+extension SiteFilterInstaller: OSSystemExtensionRequestDelegate {
+    // The newest app wins, also when an update was taken back.
+    nonisolated func request(_ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties,
+                             withExtension ext: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction { .replace }
+
+    nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
+        MainActor.assumeIsolated { problem = "Waiting for an administrator to allow it in System Settings. The profile from an MDM does this by itself." }
+    }
+
+    nonisolated func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
+        MainActor.assumeIsolated { loaded(afterRestart: result == .willCompleteAfterReboot) }
+    }
+
+    nonisolated func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
+        MainActor.assumeIsolated { failed(error) }
+    }
+}

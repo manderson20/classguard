@@ -126,7 +126,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   for (let i = 0; i < parts.length - 1; i++) checks.push(parts.slice(i).join('.'));
   let blocklisted = false;
   for (const check of checks) {
-    const inList = await redis.sismember('classguard:blocklist:domains', check).catch(() => 0);
+    const inList = await redis.sismember('classguard:blocklist', check).catch(() => 0);
     if (inList) { blocklisted = true; trace.push({ step: 'blocklist', result: 'blocked', matched: check }); break; }
   }
   if (!blocklisted) trace.push({ step: 'blocklist', result: 'no_match' });

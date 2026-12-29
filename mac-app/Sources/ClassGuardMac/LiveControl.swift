@@ -36,9 +36,9 @@ final class LiveControl {
     private func ask() async -> Double {
         // Someone else is using this Mac. Their copy of the app asks instead.
         guard Self.isOnConsole else { rev = nil; return 5 }
-        guard Config.deviceKey != nil, let serial = ServerClient.serialNumber else { return 60 }
+        guard Config.deviceKey != nil, let serial = Server.serialNumber else { return 60 }
         do {
-            let data = try await server.post("live", LiveRequest(serialNumber: serial, rev: rev), timeout: 40)
+            let data = try await Server.post("live", LiveRequest(serialNumber: serial, rev: rev), timeout: 40)
             let answer = try JSONDecoder().decode(LiveAnswer.self, from: data)
             failures = 0
             apply(answer, serial: serial)
@@ -57,6 +57,7 @@ final class LiveControl {
             gate.lock = answer.lock.map { ScreenLock($0) }
             blocker.apply(answer.blockedApps, chromeOnly: answer.chromeOnly)
         }
+        if let notice = answer.notice { blocker.show(notice) }
         if answer.sendApps {
             let apps = NSWorkspace.shared.runningApplications
                 .filter { $0.activationPolicy == .regular }
@@ -76,7 +77,7 @@ final class LiveControl {
     }
 
     private func reply(_ reply: LiveReply) {
-        Task { @MainActor in _ = try? await server.post("reply", reply, timeout: 15) }
+        Task { @MainActor in _ = try? await Server.post("reply", reply, timeout: 15) }
     }
 
     private static var isOnConsole: Bool {

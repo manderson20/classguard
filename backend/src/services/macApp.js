@@ -62,7 +62,10 @@ function buildProfile({ config, teamId }) {
     CLASSGUARD_ORGANIZATION:   config.organization_name,
     CLASSGUARD_UNLOCK_HASH:    config.unlock_code_hash || '',
   };
-  return fs.readFileSync(path.join(DATA_DIR, 'profile.mobileconfig'), 'utf8')
+  let profile = fs.readFileSync(path.join(DATA_DIR, 'profile.mobileconfig'), 'utf8');
+  // Macs only get the network filter when the school uses it.
+  if (!config.site_filter) profile = profile.replace(/ *<!-- SITE FILTER -->[\s\S]*?<!-- END SITE FILTER -->\n/g, '');
+  return profile
     .replace(/CLASSGUARD_[A-Z_]+/g, (name) => escapeXml(values[name]));
 }
 
@@ -109,6 +112,7 @@ set -euo pipefail
 prefs=/Library/Preferences/org.classguard.mac
 defaults write "$prefs" ServerURL '${config.server_url}'
 defaults write "$prefs" EnrollmentKey '${config.enrollment_key}'
+defaults write "$prefs" SiteFilter -bool ${config.site_filter ? 'true' : 'false'}
 chmod 644 "$prefs.plist"
 
 work=$(mktemp -d)

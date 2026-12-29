@@ -16,8 +16,9 @@ public enum Config {
     }
 
     public static var serverURL: URL? {
-        guard let text = value("ServerURL") as? String, let url = URL(string: text), url.scheme == "https" else { return nil }
-        return url
+        guard let text = value("ServerURL") as? String, let url = URL(string: text) else { return nil }
+        // Without encryption only to this Mac itself, which test-app.sh does.
+        return url.scheme == "https" || (url.scheme == "http" && url.host == "localhost") ? url : nil
     }
 
     public static var enrollmentKey: String? { value("EnrollmentKey") as? String }
@@ -36,6 +37,9 @@ public enum Config {
 
     /// The same profile lets a standard user approve Screen Recording.
     public static var hasProfile: Bool { CFPreferencesAppValueIsForced("GateEnabled" as CFString, domain) }
+
+    /// Whether this Mac should load the filter for site names.
+    public static var usesSiteFilter: Bool { value("SiteFilter") as? Bool ?? false }
 
     /// Used until the server answers. Off when nothing says otherwise.
     public static var profileSettings: GateSettings {

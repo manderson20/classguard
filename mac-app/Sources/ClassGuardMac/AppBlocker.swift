@@ -60,6 +60,9 @@ final class AppBlocker {
             .filter { $0 != Self.chrome && BlockList.canBlock($0) }
     }
 
+    /// A short message from the server, such as why a site didn't open.
+    func show(_ message: String) { notice.show(message) }
+
     private func quitBlockedApps() {
         guard hasActiveBlocks || !otherBrowsers.isEmpty, !isExempt() else { return }
         for app in NSWorkspace.shared.runningApplications where !closing.contains(app.processIdentifier) && isBlocked(app) {

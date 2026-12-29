@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var gate = GateController(server: server, location: location)
     private let blocker = AppBlocker()
     private let appUse = AppUseRecorder()
+    private let siteFilter = SiteFilterInstaller()
     private lazy var live = LiveControl(server: server, gate: gate, blocker: blocker)
     private var statusItem: NSStatusItem?
 
@@ -26,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         server.screenRecording = { [weak self] in self?.gate.permissionGranted }
         server.location = location
         server.appUse = appUse
+        server.siteFilter = siteFilter
         appUse.start()
         server.onSettings = { [weak self] in
             guard let self else { return }

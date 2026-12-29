@@ -14,6 +14,7 @@ const WAIT_MS       = 25_000;
 const CONNECTED_MS  = 45_000;
 const ASK_MS        = 30_000;
 const APPS_KEPT_MS  = 60_000;
+const NOTICE_MS     = 60_000;
 const LOCK_MINUTES  = 120;
 const MAX_APPS      = 200;
 
@@ -27,7 +28,7 @@ const NEVER_BLOCK = new Set([
 ].map(id => id.toLowerCase()));
 const canBlock = (appId) => !NEVER_BLOCK.has(appId.toLowerCase());
 
-// serial -> { studentId, seenAt, turn, wake, ask: { frame, apps }, askedAt, apps, appsAt }
+// serial -> { studentId, seenAt, turn, wake, ask: { frame, apps, notice }, askedAt, apps, appsAt }
 const macs = new Map();
 
 const macOf = (serial) => {
@@ -51,6 +52,15 @@ function ask(studentId, what) {
     for (const key of Object.keys(what)) mac.askedAt[key] = Date.now();
     mac.wake?.();
   }
+}
+
+// Shows a short message on one Mac, at most one a minute.
+function notify(serial, text) {
+  const mac = macs.get(serial);
+  if (!mac || Date.now() - mac.seenAt > CONNECTED_MS || Date.now() - (mac.askedAt.notice || 0) < NOTICE_MS) return;
+  mac.askedAt.notice = Date.now();
+  mac.ask.notice = text;
+  mac.wake?.();
 }
 
 const NOTHING = { lock: null, blocked_apps: [], chrome_only: false };
@@ -100,13 +110,14 @@ async function waitForChange(serial, known, closed, waitMs = WAIT_MS) {
     if (gone || mac.turn !== turn) return null;
     const rev = revision(state);
     const left = until - Date.now();
-    if (rev !== known || mac.ask.frame || mac.ask.apps || left <= 0) {
+    if (rev !== known || mac.ask.frame || mac.ask.apps || mac.ask.notice || left <= 0) {
       const wanted = mac.ask;
       mac.ask = {};
       const strip = ({ expires_at, ...rest }) => rest;
       return {
         rev, lock: state.lock && strip(state.lock), blocked_apps: state.blocked_apps.map(strip), chrome_only: state.chrome_only,
         send_screen: wanted.frame || null, send_apps: !!wanted.apps,
+        notice: wanted.notice || null,
       };
     }
     let timer;
@@ -221,5 +232,5 @@ events.on('teacher:unlock_request', ({ studentId }) => { if (studentId) inOrder(
 events.on('admin:liveview_request', ({ studentId, size }) => ask(studentId, { frame: size === 'thumb' ? 'thumb' : 'full' }));
 
 module.exports = {
-  LOCK_MINUTES, canBlock, clean, isConnected, waitForChange, receive, openApps, lock, unlock, blockApp, unblockApps, prune,
+  LOCK_MINUTES, canBlock, clean, isConnected, waitForChange, receive, openApps, lock, unlock, blockApp, unblockApps, notify, prune,
 };

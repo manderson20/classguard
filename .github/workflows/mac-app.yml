@@ -38,10 +38,10 @@ jobs:
             const { buildProfile } = require("../backend/src/services/macApp");
             process.stdout.write(buildProfile({ teamId: "TEAM123456", config: {
               server_url: "https://classguard.example.org", enrollment_key: "example",
-              organization_name: "Example School", gate_enabled: true, unlock_code_hash: "",
+              organization_name: "Example School", gate_enabled: true, unlock_code_hash: "", site_filter: true,
             } }));
           ' > dist/profile.mobileconfig
-          plutil -lint packaging/*.plist packaging/ClassGuard.entitlements dist/profile.mobileconfig
+          plutil -lint packaging/*.plist packaging/*.entitlements dist/profile.mobileconfig
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup.png"
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-location.png" location
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-location-settings.png" location-settings

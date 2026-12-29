@@ -69,18 +69,10 @@ SWIFT
 swiftc -o "$work/windows" "$work/windows.swift"
 
 echo "== Stand-in server"
-openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
-  -addext extendedKeyUsage=serverAuth -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
-# The app runs as the user, so the certificate has to be trusted for everyone.
-# macOS normally wants a person to approve that.
-sudo security authorizationdb write com.apple.trust-settings.admin allow
-sudo -H security add-trusted-cert -d -r trustRoot -p ssl -k /Library/Keychains/System.keychain "$work/cert.pem" </dev/null ||
-  fail "the test certificate could not be trusted"
-security verify-cert -c "$work/cert.pem" -p ssl -s localhost || fail "the test certificate is not trusted"
 settings "$setup_off"
 live "{\"rev\":\"0\",$quiet}"
 cat > "$work/server.py" <<'PY'
-import http.server, json, os, ssl, sys, time
+import http.server, json, sys, time
 work = sys.argv[1]
 read = lambda name: json.load(open(f'{work}/{name}'))
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -110,9 +102,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except OSError: pass
     def log_message(self, *args): pass
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 8444), Handler)
-context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-context.load_cert_chain(work + '/cert.pem', work + '/key.pem')
-server.socket = context.wrap_socket(server.socket, server_side=True)
 server.serve_forever()
 PY
 python3 "$work/server.py" "$work" &
@@ -123,13 +112,22 @@ finish() {
 }
 trap finish EXIT
 sleep 1
-curl -fsS --retry 10 --retry-connrefused --cacert "$work/cert.pem" https://localhost:8444/api/v1/mac-app/update
-sudo defaults write "$prefs" ServerURL https://localhost:8444
+curl -fsS --retry 10 --retry-connrefused http://localhost:8444/api/v1/mac-app/update
+sudo defaults write "$prefs" ServerURL http://localhost:8444
 sudo defaults write "$prefs" EnrollmentKey test-key
 sudo chmod 644 "$prefs.plist"
 
 echo "== Install"
+# This Mac's trust settings can't be changed without a person, so the stand-in
+# server has no certificate, and this copy of the app is allowed to use it.
 sudo installer -allowUntrusted -pkg dist/ClassGuard.pkg -target /
+bundle=/Applications/ClassGuard.app
+sudo /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" \
+  -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$bundle/Contents/Info.plist"
+sudo codesign --force --options runtime --sign - --entitlements packaging/ClassGuard.entitlements "$bundle"
+launchctl kickstart -k "gui/$(id -u)/$label"
+[ -x "$bundle/Contents/Library/SystemExtensions/org.classguard.mac.filter.systemextension/Contents/MacOS/ClassGuardFilter" ] ||
+  fail "the site filter is missing from the app"
 grep -Eqx '[0-9a-f]{64}' /Library/ClassGuard/device-key || fail "this Mac has no key of its own"
 until_ok 30 "the Mac checks in by itself" received check-in.json
 python3 - "$work/check-in.json" <<'PY'

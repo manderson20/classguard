@@ -9,6 +9,7 @@ const macApp     = require('../services/macApp');
 const macLocation = require('../services/macLocation');
 const macAppUse   = require('../services/macAppUse');
 const macControl  = require('../services/macControl');
+const macSiteFilter = require('../services/macSiteFilter');
 const { ouRules, neverLockedMacSql } = require('../services/neverLocked');
 
 const router = Router();
@@ -82,21 +83,23 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
   const uptime  = body.uptime_seconds;
   const { rows: [reported] } = await query(
     `INSERT INTO mac_app_devices
-       (serial_number, computer_name, console_user, os_version, app_version, screen_recording, has_profile, last_ip, update_error, location_status, key_hash, booted_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12,NOW() - make_interval(secs => $13::float8))
+       (serial_number, computer_name, console_user, os_version, app_version, screen_recording, has_profile, last_ip, update_error, location_status, key_hash, booted_at, site_filter_error)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12,NOW() - make_interval(secs => $13::float8),$14)
      ON CONFLICT (serial_number) DO UPDATE SET
        computer_name = EXCLUDED.computer_name, console_user = EXCLUDED.console_user,
        os_version = EXCLUDED.os_version, app_version = EXCLUDED.app_version,
        screen_recording = EXCLUDED.screen_recording, has_profile = EXCLUDED.has_profile,
        last_ip = EXCLUDED.last_ip, update_error = EXCLUDED.update_error,
        location_status = EXCLUDED.location_status, last_seen_at = NOW(),
-       booted_at = EXCLUDED.booted_at, key_hash = EXCLUDED.key_hash
+       booted_at = EXCLUDED.booted_at, key_hash = EXCLUDED.key_hash,
+       site_filter_error = EXCLUDED.site_filter_error
      WHERE mac_app_devices.key_hash IS NULL OR mac_app_devices.key_hash = EXCLUDED.key_hash
      RETURNING never_cover OR ${neverLockedMacSql('$1', '$11')} AS skip_setup`,
     [serial, text(body.computer_name), text(body.console_user), text(body.os_version, 20), text(body.app_version, 20),
       typeof body.screen_recording === 'boolean' ? body.screen_recording : null, body.has_profile === true, req.ip,
       text(body.update_error, 300), macLocation.parseStatus(body.location_status), rules, keyHash,
-      Number.isFinite(uptime) && uptime >= 0 && uptime < 10 * 365 * 86_400 ? uptime : null]
+      Number.isFinite(uptime) && uptime >= 0 && uptime < 10 * 365 * 86_400 ? uptime : null,
+      text(body.site_filter_error, 300)]
   );
   // It has the school's key but not this Mac's own. Nothing it says is kept, but
   // it still gets its settings: an erased Mac needs its setup screen.
@@ -134,7 +137,7 @@ const perMac = rateLimit({
   keyGenerator: (req) => String(req.body?.serial_number).slice(0, 40).toUpperCase(),
 });
 async function ownKey(req, res, next) {
-  const config = await getConfig();
+  const config = req.config = await getConfig();
   if (!macApp.keyMatches(req.get('X-ClassGuard-Key'), config.enrollment_key)) {
     return res.status(401).json({ error: 'Unknown enrollment key' });
   }
@@ -161,6 +164,20 @@ router.post('/reply', limiter(300_000), perMac, ownKey, (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// POST /site-filter — the filter part of the app asks whether a site may open
+// ({ host, app }), and without a host three times a minute whether to filter.
+// ---------------------------------------------------------------------------
+const perFilter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 20_000, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => String(req.body?.serial_number).slice(0, 40).toUpperCase(),
+});
+router.post('/site-filter', limiter(3_000_000), perFilter, ownKey, async (req, res) => {
+  res.json(await macSiteFilter.answer({
+    serial: req.serial, host: text(req.body.host, 253), app: text(req.body.app, 200), ip: req.ip, config: req.config,
+  }));
+});
+
+// ---------------------------------------------------------------------------
 // Admin
 // ---------------------------------------------------------------------------
 router.get('/', ...admin, async (req, res) => {
@@ -176,6 +193,7 @@ router.get('/', ...admin, async (req, res) => {
     location_confirmed_by: config.location_confirmed_by,
     location_confirmed_at: config.location_confirmed_at,
     chrome_only:       config.chrome_only,
+    site_filter:       config.site_filter,
     app_use_mode:      config.app_use_mode,
     // School hours come from the bell schedule. Without one, nothing is recorded.
     has_school_hours:  (await macAppUse.schoolHours(null)).length > 0,
@@ -188,13 +206,13 @@ router.get('/', ...admin, async (req, res) => {
 });
 
 router.put('/', ...admin, async (req, res) => {
-  const { server_url, organization_name, gate_enabled, gate_location, gate_administrators, unlock_code, auto_update, chrome_only } = req.body || {};
+  const { server_url, organization_name, gate_enabled, gate_location, gate_administrators, unlock_code, auto_update, chrome_only, site_filter } = req.body || {};
   const serverUrl = server_url ? macApp.normalizeServerUrl(server_url) : null;
   if (server_url && !serverUrl) return res.status(400).json({ error: 'Enter the server address starting with https://' });
   if (unlock_code && (typeof unlock_code !== 'string' || unlock_code.length < macApp.MIN_UNLOCK_CODE_LENGTH)) {
     return res.status(400).json({ error: `The unlock code needs at least ${macApp.MIN_UNLOCK_CODE_LENGTH} characters` });
   }
-  for (const [name, value] of Object.entries({ auto_update, gate_location, gate_administrators, chrome_only })) {
+  for (const [name, value] of Object.entries({ auto_update, gate_location, gate_administrators, chrome_only, site_filter })) {
     if (value !== undefined && typeof value !== 'boolean') return res.status(400).json({ error: `${name} must be true or false` });
   }
   const current = await getConfig();
@@ -206,9 +224,9 @@ router.put('/', ...admin, async (req, res) => {
   }
   await query(
     `UPDATE mac_app_config SET server_url = $1, organization_name = $2, gate_enabled = $3,
-       unlock_code_hash = $4, auto_update = $5, gate_location = $6, gate_administrators = $7, chrome_only = $8, updated_at = NOW()`,
+       unlock_code_hash = $4, auto_update = $5, gate_location = $6, gate_administrators = $7, chrome_only = $8, site_filter = $9, updated_at = NOW()`,
     [serverUrl, text(organization_name), gate_enabled === true, hash, auto_update ?? current.auto_update, gateLocation,
-      gate_administrators ?? current.gate_administrators, chrome_only ?? current.chrome_only]
+      gate_administrators ?? current.gate_administrators, chrome_only ?? current.chrome_only, site_filter ?? current.site_filter]
   );
   res.json({ ok: true });
 });
@@ -248,6 +266,7 @@ router.get('/install-script', ...admin, sendFile(macApp.buildInstallScript, 'ins
 router.get('/devices', ...admin, async (req, res) => {
   const { rows } = await query(
     `SELECT m.*, m.key_hash IS NOT NULL AS has_key, m.last_seen_at > NOW() - INTERVAL '3 minutes' AS online, i.assigned_user,
+       COALESCE(m.site_filter_seen_at > NOW() - INTERVAL '3 minutes', false) AS site_filter_on,
        ${neverLockedMacSql('m.serial_number', '$1')} AS never_locked
      FROM mac_app_devices m
      LEFT JOIN LATERAL (

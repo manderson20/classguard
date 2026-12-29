@@ -1,6 +1,5 @@
 import AppKit
 import ClassGuardCore
-import IOKit
 
 /// Checks in with the ClassGuard server once a minute: reports this Mac's
 /// status and picks up its settings.
@@ -14,18 +13,12 @@ final class ServerClient {
     var screenRecording: () -> Bool? = { nil }
     var location: LocationReporter?
     var appUse: AppUseRecorder?
+    var siteFilter: SiteFilterInstaller?
 
     private let startedAt = Date()
     private var timer: Timer?
     private var busy = false
     private var again = false
-
-    private let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        // Longer than the server keeps a live request open.
-        configuration.timeoutIntervalForRequest = 40
-        return URLSession(configuration: configuration)
-    }()
 
     /// The first few seconds, before the server has answered or failed to.
     private var waiting: Bool {
@@ -46,10 +39,11 @@ final class ServerClient {
     func checkIn() {
         // A change that arrives mid-request still has to be reported.
         guard !busy else { again = true; return }
-        guard Config.serverURL != nil, Config.enrollmentKey != nil, let serial = Self.serialNumber else {
+        guard Config.serverURL != nil, Config.enrollmentKey != nil, let serial = Server.serialNumber else {
             status = .notSetUp
             return
         }
+        siteFilter?.startIfNeeded()
         busy = true
         Task { @MainActor in
             let startedAt = Date()
@@ -71,7 +65,7 @@ final class ServerClient {
 
     private func send(serial: String) async throws -> ServerSettings {
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        let data = try await post("check-in", CheckIn(
+        let data = try await Server.post("check-in", CheckIn(
             serialNumber: serial,
             computerName: Host.current().localizedName,
             consoleUser: NSUserName(),
@@ -83,28 +77,9 @@ final class ServerClient {
             locationStatus: location?.status,
             location: location?.report,
             uptimeSeconds: Self.uptimeSeconds,
-            appUse: appUse?.nextBatch()), timeout: 15)
+            appUse: appUse?.nextBatch(),
+            siteFilterError: siteFilter?.problem), timeout: 15)
         return try JSONDecoder().decode(ServerSettings.self, from: data)
-    }
-
-    /// Sends one request to the server as this Mac.
-    func post<Body: Encodable>(_ path: String, _ body: Body, timeout: TimeInterval) async throws -> Data {
-        guard let server = Config.serverURL, let key = Config.enrollmentKey else { throw URLError(.badURL) }
-        var request = URLRequest(url: server.appendingPathComponent("api/v1/mac-app/\(path)"), timeoutInterval: timeout)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(key, forHTTPHeaderField: "X-ClassGuard-Key")
-        request.setValue(Config.deviceKey, forHTTPHeaderField: "X-ClassGuard-Device-Key")
-        request.httpBody = try JSONEncoder().encode(body)
-
-        let (data, response) = try await session.data(for: request)
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard code == 200 else {
-            throw NSError(domain: "ClassGuard", code: code, userInfo: [
-                NSLocalizedDescriptionKey: code == 401 ? "The server did not accept this Mac's key" : "The server answered with error \(code)",
-            ])
-        }
-        return data
     }
 
     private static var uptimeSeconds: Int? {
@@ -113,12 +88,4 @@ final class ServerClient {
         guard sysctlbyname("kern.boottime", &boot, &size, nil, 0) == 0, boot.tv_sec > 0 else { return nil }
         return max(0, Int(Date().timeIntervalSince1970) - boot.tv_sec)
     }
-
-    static let serialNumber: String? = {
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
-        guard service != 0 else { return nil }
-        defer { IOObjectRelease(service) }
-        return IORegistryEntryCreateCFProperty(service, kIOPlatformSerialNumberKey as CFString, kCFAllocatorDefault, 0)?
-            .takeRetainedValue() as? String
-    }()
 }

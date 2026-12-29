@@ -62,6 +62,8 @@ public struct CheckIn: Codable {
     /// Seconds since this Mac was last started, including time asleep.
     public var uptimeSeconds: Int?
     public var appUse: AppUseBatch?
+    /// Why the filter for site names isn't running, if it should be.
+    public var siteFilterError: String?
 
     enum CodingKeys: String, CodingKey {
         case serialNumber = "serial_number"
@@ -76,12 +78,14 @@ public struct CheckIn: Codable {
         case location
         case uptimeSeconds = "uptime_seconds"
         case appUse = "app_use"
+        case siteFilterError = "site_filter_error"
     }
 
     public init(serialNumber: String, computerName: String?, consoleUser: String, osVersion: String,
                 appVersion: String?, screenRecording: Bool?, hasProfile: Bool, updateError: String?,
                 locationStatus: LocationStatus?, location: LocationReport?,
-                uptimeSeconds: Int? = nil, appUse: AppUseBatch? = nil) {
+                uptimeSeconds: Int? = nil, appUse: AppUseBatch? = nil,
+                siteFilterError: String? = nil) {
         self.serialNumber = serialNumber
         self.computerName = computerName
         self.consoleUser = consoleUser
@@ -94,6 +98,7 @@ public struct CheckIn: Codable {
         self.location = location
         self.uptimeSeconds = uptimeSeconds
         self.appUse = appUse
+        self.siteFilterError = siteFilterError
     }
 }
 

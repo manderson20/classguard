@@ -22,3 +22,10 @@ CREATE INDEX IF NOT EXISTS idx_mac_app_blocks_class ON mac_app_blocks (class_id)
 -- Off by default: closes browsers other than Chrome on students' Macs, where
 -- the ClassGuard extension can't filter.
 ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS chrome_only BOOLEAN NOT NULL DEFAULT false;
+
+-- Off by default: also filters site names in every app on students' Macs. Macs
+-- need the profile that is downloaded while it is on. The filter reports to the
+-- server itself; what keeps it from starting comes from the app.
+ALTER TABLE mac_app_config  ADD COLUMN IF NOT EXISTS site_filter BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS site_filter_seen_at TIMESTAMPTZ;
+ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS site_filter_error   TEXT;

@@ -42,9 +42,11 @@ public struct LiveAnswer: Codable, Equatable {
     public var chromeOnly: Bool
     public var sendScreen: ScreenSize?
     public var sendApps: Bool
+    /// A message to show once.
+    public var notice: String?
 
     enum CodingKeys: String, CodingKey {
-        case rev, lock
+        case rev, lock, notice
         case blockedApps = "blocked_apps"
         case chromeOnly = "chrome_only"
         case sendScreen = "send_screen"
