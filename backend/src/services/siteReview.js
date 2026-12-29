@@ -19,6 +19,10 @@ const { decide, termsFor, LEVELS } = require('./siteCheck');
 const { blockedSites } = require('./blockedSites');
 const { SCHOOL_SERVICES, SHARED_HOSTS } = require('../data/siteHints');
 
+// How sure the image check must be before it blurs a picture, from 0 to 1.
+const IMAGE_LEVELS = { careful: 0.95, balanced: 0.85, strict: 0.6 };
+const IMAGE_REPORTS_PER_DAY = 200; // per student, so a tampered device can't flood the list
+
 const RECHECK_DAYS = 14;   // before a site that looked fine is checked again
 const CLEAR_KEEP_DAYS = 30;
 const LOCK_SECONDS = 60;   // one device checks a site at a time
@@ -30,20 +34,82 @@ function fail(status, message) {
 }
 
 async function getSettings() {
-  const { rows } = await query(`SELECT key, value FROM settings WHERE key IN ('site_check_enabled', 'site_check_level')`);
+  const { rows } = await query(
+    `SELECT key, value FROM settings WHERE key IN ('site_check_enabled', 'site_check_level', 'image_check_enabled', 'image_check_level')`);
   const s = Object.fromEntries(rows.map(r => [r.key, r.value]));
   return {
     enabled: s.site_check_enabled !== 'false',
     level: Object.hasOwn(LEVELS, s.site_check_level) ? s.site_check_level : 'balanced',
+    imagesEnabled: s.image_check_enabled !== 'false',
+    imageLevel: Object.hasOwn(IMAGE_LEVELS, s.image_check_level) ? s.image_check_level : 'balanced',
   };
 }
 
-async function saveSettings({ enabled, level }) {
-  if (typeof enabled !== 'boolean' || !Object.hasOwn(LEVELS, level)) throw fail(400, 'Choose on or off, and how strict to be');
+// Changes only what is given.
+async function saveSettings(changes) {
+  const next = { ...await getSettings(), ...changes };
+  const { enabled, level, imagesEnabled, imageLevel } = next;
+  if (typeof enabled !== 'boolean' || !Object.hasOwn(LEVELS, level)
+      || typeof imagesEnabled !== 'boolean' || !Object.hasOwn(IMAGE_LEVELS, imageLevel)) {
+    throw fail(400, 'Choose on or off, and how strict to be');
+  }
   await query(
-    `INSERT INTO settings (key, value) VALUES ('site_check_enabled', $1), ('site_check_level', $2)
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [String(enabled), level]);
-  return { enabled, level };
+    `INSERT INTO settings (key, value)
+     VALUES ('site_check_enabled', $1), ('site_check_level', $2), ('image_check_enabled', $3), ('image_check_level', $4)
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [String(enabled), level, String(imagesEnabled), imageLevel]);
+  return { enabled, level, imagesEnabled, imageLevel };
+}
+
+// What a student's extension needs to blur pornographic pictures, sent with
+// their policy. null turns it off: the policy doesn't block Adult Content, or
+// dry run mode is on. skip: sites where pictures are left alone.
+async function imageCheckFor(policy) {
+  const { imagesEnabled, imageLevel } = await getSettings();
+  if (!imagesEnabled || !policy?.blockedCategories?.includes('adult') || await redis.get('classguard:dry-run')) return null;
+  const [{ own }, { rows }] = await Promise.all([
+    serverDomains(), query('SELECT host FROM site_reviews WHERE NOT blur_images ORDER BY decided_at DESC LIMIT 1000'),
+  ]);
+  return { threshold: IMAGE_LEVELS[imageLevel], skip: [...own, ...rows.map(r => r.host)] };
+}
+
+// A student's device blurred pictures on a site, so a person has to look at
+// it, whatever category it has. It never blocks the site by itself: the report
+// comes from the student's device. A site someone allowed comes back once, the
+// first time a picture is blurred there.
+async function recordImageHit({ studentId, url, images, score }) {
+  const { host } = normalizeSite(url);
+  const count = Math.min(Math.max(parseInt(images, 10) || 1, 1), 500);
+  const percent = Math.round(Number(score) * 100);
+  const rules = await imageCheckFor(await resolvePolicy(studentId));
+  if (!host || !rules || !(Number(score) >= rules.threshold && percent <= 100)) return { recorded: false };
+  // Blocking a search engine or a whole shared host isn't something to offer.
+  if ([...rules.skip, ...SCHOOL_SERVICES].some(d => under(host, d)) || SHARED_HOSTS.includes(host)) return { recorded: false };
+
+  const key = `classguard:image-hits:${studentId}`;
+  const n = await redis.incr(key);
+  if (n === 1) await redis.expire(key, 24 * 60 * 60);
+  if (n > IMAGE_REPORTS_PER_DAY) throw fail(429, 'Too many reports today');
+
+  let page = null;
+  try { page = new URL(url).pathname.slice(0, 500); } catch { /* the host is enough */ }
+  const reopen = `(sr.status = 'clear' OR (sr.status = 'allowed' AND sr.image_flagged_at IS NULL))`;
+  await query(
+    `INSERT INTO site_reviews AS sr (host, status, category_id, score, student_id, image_hits, image_score, image_page, image_flagged_at)
+     VALUES ($1, 'review', (SELECT id FROM website_categories WHERE slug = 'adult'), $2, $3, $4, $2, $5, NOW())
+     ON CONFLICT (host) DO UPDATE SET
+       status      = CASE WHEN ${reopen} THEN 'review' ELSE sr.status END,
+       category_id = CASE WHEN ${reopen} THEN EXCLUDED.category_id ELSE sr.category_id END,
+       score       = CASE WHEN ${reopen} THEN EXCLUDED.score ELSE GREATEST(sr.score, EXCLUDED.score) END,
+       decided_by  = CASE WHEN ${reopen} THEN NULL ELSE sr.decided_by END,
+       decided_at  = CASE WHEN ${reopen} THEN NULL ELSE sr.decided_at END,
+       student_id  = COALESCE(sr.student_id, EXCLUDED.student_id),
+       image_hits  = sr.image_hits + EXCLUDED.image_hits,
+       image_score = GREATEST(sr.image_score, EXCLUDED.image_score),
+       image_page  = COALESCE(sr.image_page, EXCLUDED.image_page),
+       image_flagged_at = COALESCE(sr.image_flagged_at, NOW()),
+       last_seen_at = NOW()`,
+    [host, percent, studentId, count, page]);
+  return { recorded: true };
 }
 
 // Which sites are never checked, and which are never blocked without a person.
@@ -76,9 +142,10 @@ async function onVisit({ studentId, hostname, category }) {
   if ((await protection(host, policy)).skip) return {};
   const { rows: [known] } = await query(
     `UPDATE site_reviews sr SET visits = visits + 1, last_seen_at = NOW() WHERE host = $1
-     RETURNING status, screenshot_id, checked_at > NOW() - make_interval(days => $2) AS recent,
+     RETURNING status, screenshot_id, image_flagged_at, checked_at > NOW() - make_interval(days => $2) AS recent,
                (SELECT slug FROM website_categories wc WHERE wc.id = sr.category_id) AS slug`, [host, RECHECK_DAYS]);
-  if (known?.status === 'review') return known.screenshot_id ? {} : { screenshot: { host, slug: known.slug } };
+  // No picture of a site that had pornography blurred: the check may have missed some.
+  if (known?.status === 'review') return known.screenshot_id || known.image_flagged_at ? {} : { screenshot: { host, slug: known.slug } };
   if (known && (known.status !== 'clear' || known.recent)) return {};
 
   const id = randomUUID();
@@ -137,7 +204,7 @@ async function checkSite({ studentId, id, page = {}, lookup = lookupSite }) {
      VALUES ($1, $2, (SELECT id FROM website_categories WHERE slug = $3), $4, $5, $6)
      ON CONFLICT (host) DO UPDATE SET status = EXCLUDED.status, category_id = EXCLUDED.category_id, score = EXCLUDED.score,
        reasons = EXCLUDED.reasons, student_id = EXCLUDED.student_id, checked_at = NOW()
-     WHERE site_reviews.decided_at IS NULL`,
+     WHERE site_reviews.decided_at IS NULL AND (site_reviews.image_flagged_at IS NULL OR EXCLUDED.status <> 'clear')`,
     [host, result.status, result.slug, result.score, JSON.stringify(result.reasons), clear ? null : studentId]);
   if (!rowCount || clear) return { action: 'none' }; // a person decided in the meantime, or nothing found
 
@@ -172,6 +239,7 @@ async function list({ status = 'review', page = 1, withStudents = false }) {
   const [{ rows }, { rows: totals }] = await Promise.all([
     query(
       `SELECT sr.id, sr.host, sr.status, sr.score, sr.reasons, sr.visits, sr.first_seen_at, sr.last_seen_at, sr.decided_at,
+              sr.image_hits, sr.image_score, sr.image_page, sr.blur_images,
               wc.slug AS category, wc.name AS category_name, d.full_name AS decided_by_name,
               sr.screenshot_id, s.full_name AS student_name, sr.student_id
        FROM site_reviews sr
@@ -184,7 +252,7 @@ async function list({ status = 'review', page = 1, withStudents = false }) {
     query(`SELECT status, COUNT(*)::int AS n FROM site_reviews WHERE status <> 'clear' GROUP BY status`),
   ]);
   const counts = { review: 0, blocked: 0, allowed: 0, ...Object.fromEntries(totals.map(t => [t.status, t.n])) };
-  if (!withStudents) for (const r of rows) for (const k of ['screenshot_id', 'student_name', 'student_id']) delete r[k];
+  if (!withStudents) for (const r of rows) for (const k of ['screenshot_id', 'student_name', 'student_id', 'image_page']) delete r[k];
   return { results: rows, counts, pageSize: limit };
 }
 
@@ -200,17 +268,21 @@ async function blockCategories() {
     .map(({ slug, name }) => ({ slug, name }));
 }
 
-// A person's decision. It is kept, and the site isn't checked again.
-async function review(id, { action, category, userId }) {
+// A person's decision. It is kept, and the site isn't checked again. Pictures
+// are still checked, unless blurImages is false.
+async function review(id, { action, category, blurImages = true, userId }) {
   if (!['block', 'allow'].includes(action)) throw fail(400, 'action must be block or allow');
+  if (typeof blurImages !== 'boolean') throw fail(400, 'blurImages must be true or false');
   if (action === 'block' && !(await blockCategories()).some(c => c.slug === category)) {
     throw fail(400, 'Choose a category that a policy blocks');
   }
   const host = await withTransaction(async (client) => {
-    const { rows: [row] } = await client.query('SELECT host, decided_at FROM site_reviews WHERE id = $1 FOR UPDATE', [id]);
+    const { rows: [row] } = await client.query('SELECT host, status FROM site_reviews WHERE id = $1 FOR UPDATE', [id]);
     if (!row) throw fail(404, 'That site is no longer in the list');
-    // Clears our own block, and a category set by hand for the same site.
-    await client.query(`DELETE FROM domain_categories WHERE domain = $1 AND (source = 'auto' OR is_override)`, [row.host]);
+    // Clears our own block, and a category set by hand for the same site. A
+    // site that isn't blocked here keeps the category someone gave it.
+    await client.query(`DELETE FROM domain_categories WHERE domain = $1 AND (source = 'auto' OR (is_override AND $2))`,
+      [row.host, action === 'block' || row.status === 'blocked']);
     if (action === 'block') {
       await client.query(
         `INSERT INTO domain_categories (domain, category_id, source, confidence, is_override)
@@ -218,9 +290,9 @@ async function review(id, { action, category, userId }) {
          ON CONFLICT (domain, category_id) DO UPDATE SET source = 'manual', confidence = 100, is_override = true`, [row.host, category]);
     }
     await client.query(
-      `UPDATE site_reviews SET status = $2, decided_by = $3, decided_at = NOW(),
+      `UPDATE site_reviews SET status = $2, decided_by = $3, decided_at = NOW(), blur_images = $5,
               category_id = COALESCE((SELECT id FROM website_categories WHERE slug = $4), category_id)
-       WHERE id = $1`, [id, action === 'block' ? 'blocked' : 'allowed', userId, action === 'block' ? category : null]);
+       WHERE id = $1`, [id, action === 'block' ? 'blocked' : 'allowed', userId, action === 'block' ? category : null, action === 'block' || blurImages]);
     return row.host;
   });
   await refreshCachedDomains([host]);
@@ -233,4 +305,4 @@ async function removeOldClear() {
   await query(`DELETE FROM site_reviews WHERE status = 'clear' AND last_seen_at < NOW() - make_interval(days => $1)`, [CLEAR_KEEP_DAYS]);
 }
 
-module.exports = { getSettings, saveSettings, onVisit, checkSite, attachScreenshot, list, pendingCount, blockCategories, review, removeOldClear };
+module.exports = { getSettings, saveSettings, imageCheckFor, recordImageHit, onVisit, checkSite, attachScreenshot, list, pendingCount, blockCategories, review, removeOldClear };

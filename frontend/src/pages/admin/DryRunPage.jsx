@@ -94,6 +94,7 @@ export default function DryRunPage() {
           <li>Network blocklist (malware / adult / custom blocked sites)</li>
           <li>Content category filters</li>
           <li>Every policy’s block rules, for sites and web addresses</li>
+          <li>Blurring of pornographic pictures</li>
         </ul>
         <p className="text-xs text-orange-600 mt-2">
           Lessons, Penalty Box and lockdown tests are bypassed on the network, but Chrome still enforces them.

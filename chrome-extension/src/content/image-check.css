@@ -1,0 +1,9 @@
+/* Covers a picture that looks like pornography (or, on a page that already has
+   one, a picture that hasn't been checked yet). See image-check.js. */
+[data-classguard-cover] {
+  filter: blur(28px) !important;
+  clip-path: inset(0) !important;
+}
+[data-classguard-cover="large"] {
+  filter: blur(64px) !important;
+}
