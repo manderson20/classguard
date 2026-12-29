@@ -10,6 +10,7 @@ const { requirePermission, localOnly } = require('../middleware/permissions');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
 const vipStatus  = require('../services/vipStatus');
+const updateRun = require('../services/updateRun');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
@@ -1283,9 +1284,9 @@ async function doScheduleUpdate(scheduledAt, targetVersion, requestedBy) {
 
 async function doCancelSchedule(nodeId) {
   const { rows } = await pool.query(
-    `UPDATE update_schedule SET status = 'failed', log = 'Cancelled by admin', completed_at = NOW()
+    `UPDATE update_schedule SET status = 'failed', log = $2, completed_at = NOW()
      WHERE node_id = $1 AND status IN ('pending', 'in_progress') RETURNING id`,
-    [nodeId]
+    [nodeId, updateRun.CANCELLED]
   );
   return rows;
 }
@@ -1381,7 +1382,27 @@ router.delete('/schedule-update-for/:nodeId', authenticate, requireSuperadmin, a
   }
 });
 
-// GET /api/v1/ha/update-schedule — cluster-wide view for the UI
+// GET /api/v1/ha/update-progress — every node's scheduled, running or
+// just-finished update, for the status bar and the System Updates page
+router.get('/update-progress', ...auth, async (req, res) => {
+  try {
+    res.json({ nodes: await updateRun.currentRun() });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/v1/ha/update-history?page=1 — finished updates, newest first
+router.get('/update-history', ...auth, async (req, res) => {
+  try {
+    res.json(await updateRun.history(req.query.page));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/v1/ha/update-schedule — used by the admin UI before 0.30.0. Tabs
+// left open during the update to 0.30.0 keep calling it, so it stays.
 router.get('/update-schedule', ...auth, async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -1452,19 +1473,9 @@ router.post('/update-complete', localOnly, async (req, res) => {
   const { status, log } = req.body;
   const nodeId = config.node.id;
   if (!status) return res.status(400).json({ error: 'status is required' });
-  // Computed here, not reused inline in SQL — node-pg infers $1 as varchar
-  // from "status = $1" but text from an explicit "$1::text" cast elsewhere
-  // in the same query, and Postgres rejects that as an inconsistent type
-  // for the same parameter even though varchar/text are trivially coercible.
-  const isTerminal = status === 'completed' || status === 'failed';
   try {
     if (config.node.role === 'primary') {
-      await pool.query(
-        `UPDATE update_schedule SET status = $1, log = $2,
-           completed_at = CASE WHEN $4 THEN NOW() ELSE completed_at END
-         WHERE node_id = $3 AND status IN ('pending','in_progress')`,
-        [status, log || null, nodeId, isTerminal]
-      );
+      await updateRun.recordStatus(nodeId, status, log);
       return res.json({ updated: true });
     }
 
@@ -1487,14 +1498,45 @@ router.post('/update-complete', localOnly, async (req, res) => {
 router.post('/update-complete-for/:nodeId', authenticate, requireSuperadmin, async (req, res) => {
   const { status, log } = req.body;
   if (!status) return res.status(400).json({ error: 'status is required' });
-  const isTerminal = status === 'completed' || status === 'failed';
   try {
-    await pool.query(
-      `UPDATE update_schedule SET status = $1, log = $2,
-         completed_at = CASE WHEN $4 THEN NOW() ELSE completed_at END
-       WHERE node_id = $3 AND status IN ('pending','in_progress')`,
-      [status, log || null, req.params.nodeId, isTerminal]
-    );
+    await updateRun.recordStatus(req.params.nodeId, status, log);
+    res.json({ updated: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/v1/ha/update-progress — which step this node's update is on, from
+// its own update-watcher. Relayed to the primary like update-complete.
+router.post('/update-progress', localOnly, async (req, res) => {
+  const { step } = req.body;
+  if (!updateRun.isStep(step)) return res.status(400).json({ error: 'step is required' });
+  try {
+    if (config.node.role === 'primary') {
+      await updateRun.recordStep(config.node.id, step);
+      return res.json({ updated: true });
+    }
+
+    const primary = await findPrimary();
+    if (!primary) {
+      return res.status(503).json({ error: 'primary/secret not found in replicated data yet' });
+    }
+    await axios.post(`${primary.apiUrl}/api/v1/ha/update-progress-for/${config.node.id}`, { step }, {
+      headers: { 'x-internal-secret': primary.secret },
+      timeout: 4000,
+    });
+    res.json({ forwarded: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/v1/ha/update-progress-for/:nodeId — internal-secret only, the
+// primary-side target of the relay above
+router.post('/update-progress-for/:nodeId', authenticate, requireSuperadmin, async (req, res) => {
+  if (!updateRun.isStep(req.body.step)) return res.status(400).json({ error: 'step is required' });
+  try {
+    await updateRun.recordStep(req.params.nodeId, req.body.step);
     res.json({ updated: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

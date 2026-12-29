@@ -8,6 +8,7 @@ Each node runs a host-level **update watcher** on a timer. When an update is sch
 
 - Updates are **scheduled per version**, cluster-wide — every active node is offered the same target version.
 - A version bump is required for the update flow to offer an update; deploying without bumping the version does nothing.
+- While it runs, the watcher reports its current step every few seconds. The admin UI shows the progress of every node and picks up again after the restart.
 - The watcher retries the completion handshake while the API is still booting, so a slow start doesn't wedge the update.
 - The flow is **self-healing**: a deploy that crashes mid–container-recreate is detected and finished on the watcher's next tick, and a stale in-progress marker can't block future updates.
 - Each update also **backfills missing HA settings** (the virtual IP and the public domain) in a node's environment file from the replicated database, so a node restored from an older backup heals itself. Values that are already set are never overwritten.
@@ -32,7 +33,7 @@ The **Chrome extension** has its own version (`chrome-extension/package.json`), 
 1. In the pull request, bump the version and add its section to `CHANGELOG.md`.
 2. Merge it to `main` (branch protection requires green CI). This also publishes the [GitHub release](https://github.com/manderson20/classguard/releases) and this wiki.
 3. Schedule the update for all nodes under **System Updates**.
-4. Watch the rollout; the virtual IP should stay put (a graceful reload keeps VRRP state).
+4. Watch the rollout in the progress bar; the virtual IP should stay put (a graceful reload keeps VRRP state).
 5. Verify the change live: each node's `/health` reports the new version, and for an extension release `/downloads/update.xml` lists the new extension version.
 
 ## High availability during updates
