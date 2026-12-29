@@ -286,7 +286,7 @@ function ExportSection() {
         Downloads an encrypted file with this district's configuration — policies, settings, roster, network/DHCP/
         RADIUS/phone config, integrations, etc. — plus the Google LDAP client certificate files and (for superadmin
         exports) this server's identity keys, so a restore onto new hardware is complete. Deliberately excludes
-        activity history (DNS logs, browser history, chat, audit trails) and cluster topology. Choose a passphrase
+        activity history (DNS logs, browser history, chat, audit trails), edits to help articles and cluster topology. Choose a passphrase
         you'll remember — there is no way to recover this file without it.
       </p>
       <div className="space-y-3 max-w-sm">
