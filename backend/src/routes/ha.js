@@ -11,6 +11,8 @@ const config     = require('../config');
 const keepalived = require('../services/keepalived');
 const vipStatus  = require('../services/vipStatus');
 const updateRun = require('../services/updateRun');
+const restorePoints = require('../services/restorePoints');
+const { findPrimary } = require('../services/primaryNode');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
@@ -1251,21 +1253,12 @@ router.get('/check-update', ...auth, async (req, res) => {
   }
 });
 
-// Looks up the primary's api_url + internal_secret from our own (replicated)
-// data — same lookup used by update-status/update-complete above. Returns
-// null if either isn't replicated yet (primary not joined, or too new).
-async function findPrimary() {
-  const { rows: [primary] } = await pool.query(
-    `SELECT api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
-  );
-  const { rows: [secretRow] } = await pool.query(`SELECT value FROM settings WHERE key = 'internal_secret'`);
-  if (!primary?.api_url || !secretRow?.value) return null;
-  return { apiUrl: primary.api_url, secret: secretRow.value };
-}
-
 // Actual write, run only on the primary (called either directly below, when
 // we already are the primary, or by the *-for relay target a standby hits).
 async function doScheduleUpdate(scheduledAt, targetVersion, requestedBy) {
+  if (await restorePoints.isRestoring()) {
+    throw new Error('ClassGuard is being restored to an earlier version. Try again when that has finished.');
+  }
   const { rows: nodeRows } = await pool.query(`SELECT node_id FROM nodes WHERE is_active = true`);
   const results = [];
   for (const { node_id } of nodeRows) {

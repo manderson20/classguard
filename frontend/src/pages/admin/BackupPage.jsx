@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { can } from '../../lib/access';
+import RestorePoints from '../../components/RestorePoints';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -386,12 +388,12 @@ function RestoreSection() {
 
   return (
     <div className="card p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-1">Restore Backup</h2>
+      <h2 className="text-sm font-semibold text-slate-700 mb-1">Restore an Encrypted Backup</h2>
       <p className="text-xs text-slate-500 mb-4">
         Intended for a freshly-installed, empty server — restoring deletes then re-inserts every table the backup
         covers. If this server already has activity history (DNS logs, browser history, etc.) referencing existing
         users or records, restore will fail with a foreign-key error rather than silently destroying that history.
-        This is by design, not a bug to work around.
+        This is by design, not a bug to work around. To go back on this server, use a restore point.
       </p>
 
       {!result && (
@@ -508,15 +510,16 @@ export default function BackupPage() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Backup & Restore</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Move this district's configuration to new hardware, or keep an encrypted copy somewhere safe.
+          Go back to how ClassGuard was before an update, or keep an encrypted copy of the configuration for new hardware.
         </p>
       </div>
 
-      <ExportSection />
+      {can(user, 'restore_points.view') && <RestorePoints />}
+      {can(user, 'backup_export.edit') && <ExportSection />}
       {isSuperAdmin && <ScheduledSection />}
       {isSuperAdmin ? (
         <RestoreSection />
-      ) : (
+      ) : can(user, 'backup_export.edit') && (
         <div className="card p-5 text-sm text-slate-500">
           Restore is superadmin-only — ask a superadmin if you need to restore a backup onto this server.
         </div>

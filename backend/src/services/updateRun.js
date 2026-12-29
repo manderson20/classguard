@@ -20,6 +20,10 @@ async function recordStatus(nodeId, status, log) {
   );
 }
 
+// Why an update failed: the last [ERROR] line install.sh printed, without its
+// terminal colors.
+const ERROR_LINE = String.raw`substring(s.log from '.*\[ERROR\]\S*\s+([^\n]+)')`;
+
 // The watcher repeats this every few seconds, so a report lost while the API
 // restarts doesn't matter, and progress_at shows the update is still alive.
 async function recordStep(nodeId, step) {
@@ -41,6 +45,7 @@ async function currentRun() {
             s.node_id, n.hostname, s.target_version, s.scheduled_at, s.status, s.step,
             s.status = 'in_progress' OR (s.status = 'pending' AND s.scheduled_at <= NOW()) AS running,
             s.log IS NOT DISTINCT FROM $1 AS cancelled,
+            CASE WHEN s.status = 'failed' THEN ${ERROR_LINE} END AS error,
             EXTRACT(EPOCH FROM COALESCE(s.completed_at, NOW()) - COALESCE(s.started_at, s.scheduled_at))::int AS elapsed_seconds,
             EXTRACT(EPOCH FROM NOW() - s.progress_at)::int AS last_report_seconds
      FROM update_schedule s
@@ -60,7 +65,9 @@ async function history(page) {
   );
   const { rows } = await pool.query(
     `SELECT s.id, n.hostname, s.target_version, s.scheduled_at, s.completed_at, s.status,
-            s.log IS NOT DISTINCT FROM $1 AS cancelled
+            s.log IS NOT DISTINCT FROM $1 AS cancelled,
+            s.log LIKE 'Restored from %' AS restored,
+            CASE WHEN s.status = 'failed' THEN ${ERROR_LINE} END AS error
      FROM update_schedule s JOIN nodes n ON n.node_id = s.node_id
      WHERE s.status IN ('completed','failed')
      ORDER BY date_trunc('second', s.created_at) DESC, n.hostname, s.id

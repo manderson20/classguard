@@ -146,6 +146,7 @@ services:
       NODE_ROLE:             ${NODE_ROLE:-primary}
       TLS_CERT_DIR:          /app/certs
       BACKUP_DIR:            /app/backups
+      RESTORE_POINT_DIR:     /app/restore-points
       # libuv caps concurrent getaddrinfo at half the threadpool (2 of the
       # default 4). A burst of slow lookups can back the queue up faster than
       # 2 threads drain it, wedging every new outbound connection — including
@@ -159,6 +160,9 @@ services:
       - chat-files:/app/chat-files
       - tls-certs:/app/certs
       - backups:/app/backups
+      # Only listed here. The host makes, restores and deletes them, see
+      # infrastructure/restore-points.
+      - ${RESTORE_POINT_DIR:-/var/backups/classguard/restore-points}:/app/restore-points:ro
       - ./infrastructure/postgres/pg_hba.conf:/app/pg_hba.conf:rw
     networks:
       - classguard-net

@@ -104,6 +104,7 @@ const PERMISSION_CATALOG = [
   { key: 'knowledge_base',    label: 'Help Center articles', section: 'System', actions: ['edit', 'delete'], hint: 'All staff can read them.' },
   { key: 'settings',          label: 'Settings',             section: 'System', actions: VIEW_EDIT, sensitive: true, hint: 'Passwords and keys stay hidden without Edit.' },
   { key: 'backup_export',     label: 'Backup Export',        section: 'System', actions: ['edit'], sensitive: true, hint: 'Downloads the whole configuration. Restore stays with super admins.' },
+  { key: 'restore_points',    label: 'Restore points',       section: 'System', actions: ALL, hint: 'Edit makes a new one. Going back to one stays with super admins.' },
   { key: 'dry_run',           label: 'Dry Run status',       section: 'System', actions: VIEW },
 ];
 

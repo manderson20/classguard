@@ -103,7 +103,7 @@ const NOT_BACKED_UP = [
   'infoseciq_learners', 'integration_devices', 'mac_app_devices', 'mac_locations', 'network_clients', 'ntp_clients',
   'ntp_peer_status', 'zammad_tickets',
   // This server and cluster only
-  'ha_invite_tokens', 'nodes', 'schema_migrations', 'update_schedule',
+  'ha_invite_tokens', 'nodes', 'restore_point_tasks', 'schema_migrations', 'update_schedule',
   // An older backup would replace a newer release's help. A school's own edits
   // to articles have to be copied by hand.
   'kb_articles',

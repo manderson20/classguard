@@ -68,6 +68,11 @@ bash "$REPO_DIR/infrastructure/freeradius/sync-freeradius.sh" || true
 # infrastructure/zabbix/sync-zabbix-agent.sh.
 bash "$REPO_DIR/infrastructure/zabbix/sync-zabbix-agent.sh" || true
 
+# --- Backups and restores from the Backup & Restore page --------------------
+# Fails after a restore replaced the code on disk, this file included, so
+# leave the rest to the next tick. See infrastructure/restore-points.
+bash "$REPO_DIR/infrastructure/restore-points/restore-points.sh" tick || exit 0
+
 RESPONSE=$(curl -sf http://localhost:3001/api/v1/ha/update-status) || exit 0
 PENDING=$(echo "$RESPONSE" | jq -r '.pending')
 [ "$PENDING" = "null" ] && exit 0
