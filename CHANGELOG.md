@@ -50,14 +50,14 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Fixed
 
-- **Several access checks were too loose.** Teachers could follow live activity in, and update screenshots from, classes that weren't theirs. Some server setup information meant only for the server itself, and cluster metrics, could be read by others on the network.
+- **Several access checks were too loose.** Teachers could follow live activity in, and update screenshots from, classes that weren't theirs. Server and cluster endpoints are stricter too.
 - The Teacher role's permissions had no effect.
 
 ### Upgrade notes
 
 - Migrations 112 and 113 add several roles per person and update the help articles. Existing roles are converted and keep every action in the areas they had. Admins with a custom role become **Staff** with that role as an extra role, which is the same access as before.
 - Admins who were set by directory sync and had no role linked used to have every permission. They now follow the **Admin** role, so check that it includes everything they need.
-- As a precaution, replace the RADIUS client secrets and `INTERNAL_SECRET` on servers that untrusted devices can reach, then reissue the TLS certificate.
+- This release includes security fixes, so install it soon. As a precaution, replace the server's secrets afterwards: the RADIUS client secrets, the VRRP password if you use one, `INTERNAL_SECRET` and the TLS certificate.
 
 ---
 
