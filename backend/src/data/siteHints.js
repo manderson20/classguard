@@ -110,4 +110,8 @@ const PAGE_TERMS = {
   torrent: ['torrent', 'torrents', 'magnet links'],
 };
 
-module.exports = { SCHOOL_SERVICES, SHARED_HOSTS, KNOWN, NAME_RULES, PAGE_TERMS };
+// Categories split off from a wider one. Where a policy blocks only the wider
+// one, the automatic site check still counts these sites as part of it.
+const PART_OF = { unblocked_games: 'gaming', music_sound: 'streaming' };
+
+module.exports = { PART_OF, SCHOOL_SERVICES, SHARED_HOSTS, KNOWN, NAME_RULES, PAGE_TERMS };

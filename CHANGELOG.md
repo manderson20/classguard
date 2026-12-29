@@ -12,6 +12,62 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.39.0] - 2026-12-29
+
+### Added
+
+- **Import Website List now has a separate step for what's really blocked.** First you categorize the sites, then you choose **Block** or **Don't block** for each policy, by category or for a single site. A site can be blocked for students and stay open for staff. The last step shows what each policy will block, and nothing is saved or blocked until you confirm. **Undo** puts back the policy rules too.
+- **Five new categories:** Unblocked Games, Homework Answers, Music & Soundboards, Images & Memes, and Fun & Entertainment. None is blocked until a policy blocks it.
+- **Add your own categories**, from the import or on the **Categories** page.
+- In the import, click a site to open it in a new tab. The actions for ticked sites stay on screen while you scroll.
+- **An unfinished import is kept in your browser** for 14 days, so a reload or a closed tab doesn't lose your place.
+
+### Changed
+
+- In the import, "Accept" is now **Use this category**, and "Leave out" is now **Skip this site**.
+- Sites you categorized by hand are now also blocked in Chrome when the person's policy blocks their category. Before, categories were only blocked on the school network, by the DNS Network Policy.
+
+### Fixed
+
+- **Block** rules for single sites in the DNS Network Policy and in subnet policies are now enforced on the network. Before, only the Chrome extension followed them, although the policy editor and simulator said otherwise.
+
+### Upgrade notes
+
+- Before updating, look at the **Block** rules in your DNS Network Policy and any subnet policies. They start applying to every device those policies cover, staff included.
+- Game mirrors are now suggested as **Unblocked Games** instead of Gaming. If a policy blocks Gaming, consider blocking Unblocked Games as well. Sites you already categorized don't move.
+- Choosing what's blocked needs the "Policies" (Edit) permission as well as "Import website lists". Adding a category needs "Categories" (Edit).
+- Migrations 146 to 148 add the undo record for policy rules, the categories and the help text.
+
+---
+
+## [0.36.0] - 2026-12-29
+
+### Added
+
+- **Bad websites nobody has categorized are now blocked automatically.** When a student opens an unknown site, ClassGuard looks at its address, its home page, the wording on the page and the sites it links to. Strong evidence for a category the student's policy blocks closes the page right away and blocks the site for everyone whose filtering blocks that category.
+- **Site Review**, under **Policies & Safety**. When the evidence isn't strong enough, ClassGuard takes a screenshot of the student's browser and lists the site there with the reasons, for you to block or allow. The menu shows how many are waiting. Every automatic block can be undone there too.
+- A setting for how strict the check is (Careful, Balanced or Strict), or to turn it off.
+- **New permission, "Site Review".** View shows the list, and Edit makes decisions and changes the settings. The student's name and screenshot also need "Screenshots".
+
+### Changed
+
+- An unknown site no longer gets a screenshot on every visit, only one when it needs review.
+
+### Fixed
+
+- Opening three unknown sites in a day no longer raises an urgent safety alert.
+
+### Upgrade notes
+
+- The check is on, set to Balanced, after this update. Change it under **Site Review**.
+- It needs Chrome extension 0.0.28, which rolls out through the normal extension auto-update.
+- The home page check uses your server's own internet connection. No outside lookup service or AI is used, and the page's text never leaves the student's device.
+- Super admins and the built-in Admin role get the new permission. Extra roles need it ticked under **Roles & Permissions**.
+- Decisions made in Site Review aren't in configuration backups, except that sites you block there keep their category.
+- Migration 140 adds the review list; 141 adds a help article.
+
+---
+
 ## [0.35.0] - 2026-12-29
 
 ### Added

@@ -202,4 +202,4 @@ async function undo(id, { canEditPolicies = false } = {}) {
   return { undone: result.domains.length, kept: result.kept, rules_undone: result.rules.undone, rules_kept: result.rules.kept };
 }
 
-module.exports = { analyze, categoryOptions, save, history, undo };
+module.exports = { serverDomains, analyze, categoryOptions, save, history, undo };

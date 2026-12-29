@@ -12,6 +12,7 @@ import {
   mdiShieldOutline,
   mdiTagOutline,
   mdiFileImportOutline,
+  mdiShieldSearch,
   mdiCameraOutline,
   mdiLockOutline,
   mdiLock,
@@ -70,7 +71,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.35.0';
+const VERSION = '0.39.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -386,6 +387,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/blocklists',        icon: mdiShieldOutline,        label: 'Blocklists' },
       { to: '/admin/categories',  icon: mdiTagOutline,          label: 'Categories' },
       { to: '/admin/import-websites', icon: mdiFileImportOutline, label: 'Import Website List' },
+      { to: '/admin/site-review', icon: mdiShieldSearch, label: 'Site Review', badge: 'sites' },
       { to: '/admin/screenshots',       icon: mdiCameraOutline,  label: 'Screenshots' },
       { to: '/admin/browser-history',   icon: mdiHistory,        label: 'Browser History' },
       { to: '/admin/chat',              icon: mdiChatOutline,    label: 'Chat Audit' },
@@ -394,7 +396,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/ai',                icon: mdiRobotOutline,   label: 'AI Classifier' },
       { to: '/admin/safety-alerts',     icon: mdiBellAlertOutline, label: 'Safety Alerts' },
       { to: '/admin/filter-bypass',     icon: mdiWifiAlert,     label: 'Filter Bypass Alerts' },
-      { to: '/admin/unblock-requests',  icon: mdiEmailOutline,   label: 'Unblock Requests', badge: true },
+      { to: '/admin/unblock-requests',  icon: mdiEmailOutline,   label: 'Unblock Requests', badge: 'unblock' },
       { to: '/admin/infoseciq',         icon: mdiShieldCheckOutline, label: 'Infosec IQ', children: [
         { to: '/admin/infoseciq',              label: 'Dashboard'    },
         { to: '/admin/infoseciq/grade-cards',  label: 'Grade Cards'  },
@@ -772,11 +774,17 @@ export default function Layout() {
     enabled:  can('unblock_requests.view'),
     refetchInterval: 60_000,
   });
-  const pendingCount = pendingData?.count || 0;
+  const { data: siteData } = useQuery({
+    queryKey: ['site-review-count'],
+    queryFn:  () => api.get('/site-reviews/pending-count'),
+    enabled:  can('site_reviews.view'),
+    refetchInterval: 60_000,
+  });
+  const badgeCounts = { unblock: pendingData?.count || 0, sites: siteData?.count || 0 };
 
   const navSections = sectionsByView[currentNavView].map(section => ({
     ...section,
-    items: section.items.map(item => ({ ...item, badgeCount: item.badge ? pendingCount : 0 })),
+    items: section.items.map(item => ({ ...item, badgeCount: badgeCounts[item.badge] || 0 })),
   }));
 
   // Menu style: 'flyout' (categories, pages in a panel) or 'list' (everything
