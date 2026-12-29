@@ -214,12 +214,19 @@ test('a site with a blurred picture goes to a person', { skip: !HAS_DB }, async 
     await siteReview.review(row.id, { action: 'block', category: 'adult', userId: studentId });
     assert.equal((await rowOf(fine, 'blocked')).blur_images, true);
 
+    // Dry run mode blurs nothing and lists nothing
+    await redis.set('classguard:dry-run', '{}', 'EX', 30);
+    assert.equal(await siteReview.imageCheckFor(await resolvePolicy(studentId)), null);
+    assert.deepEqual(await hit(`dry-${tag}.example`), { recorded: false });
+    await redis.del('classguard:dry-run');
+
     await redis.set(`classguard:image-hits:${studentId}`, 200, 'EX', 60);
     await assert.rejects(hit(known), { status: 429 });
     await siteReview.saveSettings({ imagesEnabled: false });
     assert.equal(await siteReview.imageCheckFor(await resolvePolicy(studentId)), null);
     assert.equal((await siteReview.getSettings()).enabled, true, 'the other check is left alone');
   } finally {
+    await redis.del('classguard:dry-run');
     await siteReview.saveSettings({ imagesEnabled: true });
     await redis.del(`classguard:image-hits:${studentId}`);
     await query('DELETE FROM site_reviews WHERE host LIKE $1', [`%${tag}%`]);

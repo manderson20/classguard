@@ -29,12 +29,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Upgrade notes
 
 - Blurring is on, set to Balanced, after this update. Change it under **Site Review**.
+- Dry Run Mode turns blurring off, and adds nothing to Site Review, while it's on.
 - Pictures are checked on the student's device and never leave it. No outside service is used. ClassGuard stores only the site, the page address without its query, a count and a score.
 - It makes mistakes both ways, so keep SafeSearch and category blocking on. Playing video, animations after their first frame and very small pictures aren't checked, and a picture can show for a moment before it is blurred.
 - Search engines and services schools rely on, such as Google, still get blurring but aren't listed in Site Review. Your own domain isn't checked.
 - It needs Chrome extension 0.0.31, which is about 5 MB larger. While pictures are being checked it uses roughly 230 MB of memory, and it frees that after five minutes without any.
 - The existing "Site Review" permission covers this: View shows the list, and Edit makes decisions and changes the settings. The first page also needs "Screenshots".
 - Migration 152 adds the picture details; 153 updates the help article.
+
+---
+
+## [0.39.1] - 2026-12-29
+
+### Fixed
+
+- **Dry Run Mode now also stops blocking in students' Chrome.** Before, it only stopped blocking on the school network, although its page said all filtering was bypassed. Policy block rules for sites, web addresses, videos and direct-IP browsing are now off in Chrome too while it's on. Lessons, Penalty Box and lockdown tests still apply in Chrome, and the page now says so.
+- With more than one server, Dry Run Mode now applies on all of them within 15 seconds, not only the one where it was switched on.
+- **Import Website List said a staff policy works in Chrome. It doesn't:** only student accounts get a policy there, and staff are filtered only by the DNS Network Policy. The page now says so, and marks policies that reach no student accounts.
+
+### Upgrade notes
+
+- Migration 149 updates the Import Website List help article.
 
 ---
 

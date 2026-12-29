@@ -38,8 +38,11 @@ export function reach(p) {
   const out = [];
   if (p.network) out.push('Every device on the school network, staff included');
   const people = p.targets.filter(t => t.type !== 'subnet').map(t => `${t.name || 'someone removed'}${PLACE[t.location] || ''}`);
-  if (people.length) out.push(`Chrome for ${people.slice(0, 4).join(', ')}${people.length > 4 ? ` and ${people.length - 4} more` : ''}`);
-  if (p.is_default) out.push('Chrome for everyone without another policy');
+  if (people.length) {
+    const names = `${people.slice(0, 4).join(', ')}${people.length > 4 ? ` and ${people.length - 4} more` : ''}`;
+    out.push(p.has_students ? `Students’ Chrome in ${names}` : `${names}: no student accounts there, so it changes nothing in Chrome`);
+  }
+  if (p.is_default) out.push('Chrome for students without another policy');
   const nets = p.targets.filter(t => t.type === 'subnet').map(t => t.name);
   if (nets.length) out.push(`Devices without the extension on ${nets.join(', ')}`);
   return out.length ? out.join('. ') : 'Not assigned to anyone yet';
