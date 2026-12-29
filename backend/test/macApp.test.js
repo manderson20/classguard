@@ -34,7 +34,7 @@ test('the profile is filled in and escaped', () => {
   assert.match(profile, /<string>https:\/\/classguard\.example\.org<\/string>/);
   assert.match(profile, /Smith &amp; Sons &lt;High&gt;/);
   assert.match(profile, /<key>GateEnabled<\/key><true\/>/);
-  assert.equal(profile.match(/TEAM123456/g).length, 2);
+  assert.equal(profile.match(/TEAM123456/g).length, 3);
 });
 
 test('the install script is valid bash', () => {
@@ -46,5 +46,8 @@ test('the install script is valid bash', () => {
 test('the built-in installer matches its release file', { skip: !macApp.release && 'no installer in this build' }, () => {
   const sha256 = crypto.createHash('sha256').update(fs.readFileSync(macApp.PACKAGE_PATH)).digest('hex');
   assert.equal(sha256, macApp.release.sha256);
+  // A changed app has to be built and signed again before it can ship.
+  const info = fs.readFileSync(require('node:path').join(__dirname, '../../mac-app/packaging/Info.plist'), 'utf8');
+  assert.equal(info.match(/<key>CFBundleShortVersionString<\/key><string>([^<]+)/)[1], macApp.release.version);
   assert.match(macApp.release.team_id, /^[A-Z0-9]{10}$/);
 });

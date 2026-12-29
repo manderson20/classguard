@@ -44,6 +44,8 @@ jobs:
           plutil -lint packaging/*.plist dist/profile.mobileconfig
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup.png"
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --check-permission
+      - name: Install and update the signed package
+        run: packaging/test-update.sh
       - uses: actions/upload-artifact@v7
         with:
           name: classguard-mac-test

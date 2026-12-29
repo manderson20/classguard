@@ -24,19 +24,22 @@ trap 'rm -rf "$stage"' EXIT
 rm -rf dist
 mkdir dist
 app="$stage/root/Applications/ClassGuard.app"
-mkdir -p "$app/Contents/MacOS" "$stage/root/Library/LaunchAgents" "$stage/scripts"
+mkdir -p "$app/Contents/MacOS" "$stage/root/Library/LaunchAgents" "$stage/scripts" \
+  "$stage/root/Library/LaunchDaemons" "$stage/root/Library/ClassGuard"
 cp "$bin/ClassGuardMac" "$app/Contents/MacOS/"
 cp packaging/Info.plist "$app/Contents/"
 cp packaging/org.classguard.mac.agent.plist "$stage/root/Library/LaunchAgents/"
-chmod 644 "$stage"/root/Library/LaunchAgents/*.plist
+cp packaging/org.classguard.mac.updater.plist "$stage/root/Library/LaunchDaemons/"
+chmod 644 "$stage"/root/Library/Launch*/*.plist
+updater="$stage/root/Library/ClassGuard/ClassGuardUpdater"
+cp "$bin/ClassGuardUpdater" "$updater"
 install -m 755 packaging/postinstall "$stage/scripts/postinstall"
 
-if [ -n "${SIGN_APP:-}" ]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN_APP" "$app"
-else
-  codesign --force --options runtime --sign - "$app"
-fi
-codesign --verify --strict "$app"
+sign=(--force --options runtime --sign "${SIGN_APP:--}")
+[ -n "${SIGN_APP:-}" ] && sign+=(--timestamp)
+codesign "${sign[@]}" "$app"
+codesign "${sign[@]}" --identifier org.classguard.mac.updater "$updater"
+codesign --verify --strict "$app" "$updater"
 cp -R "$app" dist/ClassGuard.app
 
 # Without this, Installer may update a copy found elsewhere on the disk.
