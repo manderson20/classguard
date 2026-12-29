@@ -4,7 +4,7 @@
 # ClassGuard server runs on this Mac too. Removes everything afterwards.
 #   bash packaging/test-setup.sh
 # The setup screen covers this Mac during the test. It ends by itself after
-# 12 minutes at most. The staff unlock code is setup-test-code.
+# about 12 minutes at most, or 14 if this script was stopped. The staff unlock code is setup-test-code.
 # With the test profile from an MDM, a standard account can do all of it.
 # Without it, macOS asks for an administrator, as it would on a student's Mac.
 set -uo pipefail
@@ -34,6 +34,10 @@ with_profile=
 [ "$(defaults read "$managed" ServerURL 2>/dev/null)" != http://localhost:8444 ] || with_profile=yes
 if [ -e "$bundle" ] || [ -e "$prefs.plist" ] || { [ -z "$with_profile" ] && [ -e "$managed.plist" ]; }; then
   echo "ClassGuard is already on this Mac. This test would replace its settings, so nothing was changed."
+  exit 1
+fi
+if [ -n "$with_profile" ] && [ "$(defaults read "$managed" GateEnabled 2>/dev/null)" != 1 ]; then
+  echo "The profile on this Mac is the one for the site filter test. Push the setup test profile first."
   exit 1
 fi
 uid=$(stat -f %u /dev/console)
@@ -122,6 +126,7 @@ finish() {
   echo "Removing the test"
   # The filter needs an answer to be removed cleanly, so the server goes last.
   bash packaging/uninstall.sh
+  if [ ! -e "$bundle" ] && [ -n "${watchdog:-}" ]; then pkill -P "$watchdog"; kill "$watchdog"; rm -rf "$guard"; fi 2>/dev/null
   stop_server
   tccutil reset ScreenCapture org.classguard.mac >/dev/null 2>&1
   rm -rf "$work"
@@ -145,6 +150,11 @@ else
   defaults write "$prefs" EnrollmentKey test-key
   chmod 644 "$prefs.plist"
 fi
+# Uncovers this Mac even if this script is stopped or hangs.
+guard=$(mktemp -d /private/var/root/classguard-setup.XXXXXX) || exit 1
+cp packaging/uninstall.sh "$guard/"
+nohup bash -c 'sleep 840; bash "$1/uninstall.sh"; rm -rf "$1"' _ "$guard" >/dev/null 2>&1 &
+watchdog=$!
 installer -pkg dist/ClassGuard.pkg -target / || exit 1
 
 SECONDS=0
