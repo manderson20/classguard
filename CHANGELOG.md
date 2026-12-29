@@ -48,8 +48,6 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
----
-
 ## [0.41.0] - 2026-12-29
 
 ### Added
@@ -64,6 +62,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - It needs Chrome extension 0.0.32. With an older extension, pictures stay blurred for everyone.
 - In screenshots, ClassGuard still covers the pictures on sites it unblurred for someone.
+
+---
 
 ## [0.40.0] - 2026-12-29
 
