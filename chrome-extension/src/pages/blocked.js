@@ -2,6 +2,8 @@ const params       = new URLSearchParams(window.location.search);
 const reason       = params.get('reason') || 'policy';
 
 const blockedDomain = (() => {
+  // Set when the page was already open and the extension left it
+  if (params.get('site')) return params.get('site');
   try {
     const ref = document.referrer;
     return ref ? new URL(ref).hostname : null;

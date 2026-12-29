@@ -44,7 +44,9 @@ function actionModifier(action) {
 }
 
 async function repeatModifier(studentId, category) {
-  if (!category) return 0;
+  // Unknown sites aren't one kind of thing, so opening three different ones
+  // isn't repeated behavior. Counting them raised false urgent alerts.
+  if (!category || category === 'uncategorized') return 0;
   const { rows } = await query(
     `SELECT COUNT(*) AS n FROM screenshots
      WHERE student_id = $1 AND risk_category = $2 AND created_at > NOW() - INTERVAL '${REPEAT_WINDOW_HOURS} hours'`,

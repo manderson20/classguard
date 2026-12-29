@@ -19,6 +19,7 @@ const { computeRiskScore } = require('../services/riskScoring');
 const { sendSafetyAlert } = require('../services/mailer');
 const events              = require('../events');
 const zammad              = require('../services/zammad');
+const siteReview          = require('../services/siteReview');
 
 // Categories worth a proactive look even with no flagged text on the page
 // (e.g. an image-heavy page, or a slur/keyword the page renders as an image
@@ -356,10 +357,16 @@ router.post('/tab-event', authenticate, async (req, res) => {
   // even on the same domain, even seconds later.
   let requestScreenshot = false;
   let riskCategory = null;
+  let site = {};
   if (event === 'navigation' && !is_direct_ip && action !== 'blocked' && hostname) {
     try {
       const category = await getCategoryForDomain(hostname);
-      if (!category || HIGH_RISK_CATEGORIES.has(category)) {
+      if (req.user.role === 'student') {
+        site = await siteReview.onVisit({ studentId, hostname, category });
+      }
+      // The site check decides which unknown sites need a picture. Without it,
+      // every one gets one.
+      if (category ? HIGH_RISK_CATEGORIES.has(category) && !site.block : site.off || req.user.role !== 'student') {
         const { rows: recent } = await query(
           `SELECT 1 FROM screenshots WHERE student_id = $1 AND url = $2
            AND created_at > NOW() - INTERVAL '${PROACTIVE_SAME_URL_THROTTLE_MS / 1000} seconds' LIMIT 1`,
@@ -408,7 +415,24 @@ router.post('/tab-event', authenticate, async (req, res) => {
   // the Redis stream tag — lets the extension know whether to show the
   // Raise Hand button without a separate polling endpoint, since tab-event
   // already fires on every navigation.
-  res.json({ ok: true, requestScreenshot, riskCategory, inActiveLesson: !!lessonSessionId });
+  res.json({ ok: true, requestScreenshot, riskCategory, inActiveLesson: !!lessonSessionId,
+    blockSite: site.block, checkSite: site.check, screenshotSite: site.screenshot });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/extension/site-check
+// What the extension found on a page of a site nobody has categorized, after
+// tab-event asked for it (checkSite). The page's text stays on the device: this
+// only gets which listed words matched, the title and the linked hosts.
+// Body: { host, page: { title, head, body, rating, password, links } }
+// ---------------------------------------------------------------------------
+router.post('/site-check', authenticate, async (req, res) => {
+  try {
+    res.json(await siteReview.checkSite({ studentId: req.user.userId, host: req.body.host, page: req.body.page || {} }));
+  } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -656,10 +680,11 @@ router.delete('/keywords/:id', authenticate, requirePermission('safety_alerts'),
 // ---------------------------------------------------------------------------
 // POST /api/v1/extension/screenshot
 // Receives a screenshot (PNG data URL) from the extension.
-// Body: { data_url, url, title, trigger, trigger_detail }
+// Body: { data_url, url, title, trigger, trigger_detail, site_review? }
+// site_review is the host, when the picture is for the Site Review page.
 // ---------------------------------------------------------------------------
 router.post('/screenshot', authenticate, async (req, res) => {
-  const { data_url, url, title, trigger = 'manual', trigger_detail } = req.body;
+  const { data_url, url, title, trigger = 'manual', trigger_detail, site_review } = req.body;
 
   if (!data_url || !url) return res.status(400).json({ error: 'data_url and url required' });
 
@@ -702,6 +727,8 @@ router.post('/screenshot', authenticate, async (req, res) => {
     ({ score: riskScore } = await computeRiskScore({
       studentId: req.user.userId, category: riskCategory, action: 'allowed',
     }));
+    // Only suspected so far. It waits in Site Review instead of paging staff.
+    if (site_review) riskScore = Math.min(riskScore, 84);
   }
 
   const { rows } = await query(
@@ -713,6 +740,10 @@ router.post('/screenshot', authenticate, async (req, res) => {
   );
 
   const screenshot = rows[0];
+  if (site_review) {
+    await siteReview.attachScreenshot({ host: site_review, url, screenshotId: screenshot.id })
+      .catch(err => console.error('[site-review/screenshot]', err.message));
+  }
 
   if (riskScore >= 85) {
     query(`UPDATE screenshots SET alerted_at = NOW() WHERE id = $1`, [screenshot.id]).catch(() => {});

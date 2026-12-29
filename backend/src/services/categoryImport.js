@@ -534,6 +534,11 @@ async function classifyRecentDomains(limit = 500) {
       AND NOT EXISTS (
         SELECT 1 FROM domain_categories dc WHERE dc.domain = dl.domain
       )
+      -- A person already looked at these and allowed them
+      AND NOT EXISTS (
+        SELECT 1 FROM site_reviews sr
+        WHERE sr.status = 'allowed' AND (dl.domain = sr.host OR dl.domain LIKE '%.' || sr.host)
+      )
     ORDER BY dl.domain
     LIMIT $1
   `, [limit]);
