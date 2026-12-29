@@ -167,13 +167,16 @@ router.patch('/:id/auto-start', requirePermission('my_classes.edit'), async (req
   res.json(rows[0]);
 });
 
-// POST /api/v1/classes/:id/members  body: { user_id }
+// POST /api/v1/classes/:id/members  body: { user_id } or { emails: [...] }
+// With emails, answers which were added, already in the class, not students,
+// and not in ClassGuard, so one mistyped address doesn't stop the rest.
 // Admin-only, like creating a class: class membership is what scopes a
 // teacher's monitoring and control of a student, so a teacher must not be
 // able to add arbitrary students to their own class (or edit someone
 // else's). Rosters normally come from Roster Sync.
 router.post('/:id/members', manageClass, async (req, res) => {
-  const { user_id } = req.body;
+  const { user_id, emails } = req.body;
+  if (emails !== undefined) return addMembersByEmail(req, res, emails);
   if (!user_id) return res.status(400).json({ error: 'user_id required' });
 
   await query(
@@ -184,6 +187,46 @@ router.post('/:id/members', manageClass, async (req, res) => {
   events.emit('policy:updated', { studentId: user_id });
   res.status(201).json({ class_id: req.params.id, user_id });
 });
+
+const MAX_EMAILS = 500;
+
+async function addMembersByEmail(req, res, emails) {
+  if (!Array.isArray(emails) || !emails.length || emails.some(e => typeof e !== 'string')) {
+    return res.status(400).json({ error: 'emails must be a list of email addresses' });
+  }
+  const wanted = [...new Set(emails.map(e => e.trim().toLowerCase()).filter(Boolean))];
+  if (wanted.length > MAX_EMAILS) {
+    return res.status(400).json({ error: `Add at most ${MAX_EMAILS} students at a time` });
+  }
+  const { rows: [cls] } = await query('SELECT 1 FROM classes WHERE id = $1', [req.params.id]);
+  if (!cls) return res.status(404).json({ error: 'Class not found' });
+
+  const { rows: found } = await query(
+    `SELECT id, LOWER(email) AS email, role FROM users
+     WHERE LOWER(email) = ANY($1) AND is_active IS NOT FALSE`,
+    [wanted]
+  );
+  const students = found.filter(u => u.role === 'student');
+  const { rows: inserted } = await query(
+    `INSERT INTO class_members (class_id, student_id)
+     SELECT $1, unnest($2::uuid[])
+     ON CONFLICT DO NOTHING RETURNING student_id`,
+    [req.params.id, students.map(u => u.id)]
+  );
+  const added = new Set(inserted.map(r => r.student_id));
+  for (const id of added) {
+    await invalidatePolicy(id);
+    events.emit('policy:updated', { studentId: id });
+  }
+
+  const known = new Set(found.map(u => u.email));
+  res.status(201).json({
+    added:        students.filter(u => added.has(u.id)).map(u => u.email),
+    already:      students.filter(u => !added.has(u.id)).map(u => u.email),
+    not_students: found.filter(u => u.role !== 'student').map(u => u.email),
+    not_found:    wanted.filter(e => !known.has(e)),
+  });
+}
 
 // DELETE /api/v1/classes/:id/members/:userId
 router.delete('/:id/members/:userId', requirePermission('classes.edit'), async (req, res) => {

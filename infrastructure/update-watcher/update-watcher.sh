@@ -104,8 +104,25 @@ esac
 curl -sf -X POST http://localhost:3001/api/v1/ha/update-complete \
   -H "Content-Type: application/json" -d '{"status":"in_progress"}' || true
 
+# install.sh writes its current step to PROGRESS_FILE. Repeating it every few
+# seconds, not only when it changes, means a report lost while the API restarts
+# is made up for, and the UI can tell a slow step from a dead update.
+PROGRESS_FILE=$(mktemp)
+report_progress() {
+  local step
+  while sleep 5; do
+    step=$(cat "$PROGRESS_FILE" 2>/dev/null) || step=""
+    [ -n "$step" ] || continue
+    curl -sf -m 5 -X POST http://localhost:3001/api/v1/ha/update-progress \
+      -H "Content-Type: application/json" -d "{\"step\":\"$step\"}" >/dev/null 2>&1 || true
+  done
+}
+report_progress &
+REPORTER_PID=$!
+trap 'kill "$REPORTER_PID" 2>/dev/null || true; rm -f "$PROGRESS_FILE"' EXIT
+
 LOG_FILE=$(mktemp)
-if bash install.sh > "$LOG_FILE" 2>&1; then
+if CLASSGUARD_PROGRESS_FILE="$PROGRESS_FILE" bash install.sh > "$LOG_FILE" 2>&1; then
   FINAL_STATUS=completed
   logger "ClassGuard update-watcher: update completed successfully"
 else

@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.31.0] - 2026-12-29
+## [0.32.0] - 2026-12-29
 
 ### Added
 
@@ -25,7 +25,35 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Upgrade notes
 
-- Migrations 121 and 122 add the location tables and update the Lost Mode and Mac App help articles.
+- Migrations 122 and 123 add the location tables and update the Lost Mode and Mac App help articles.
+
+---
+
+## [0.31.0] - 2026-12-29
+
+### Added
+
+- **Live update progress.** While an update runs, a bar at the top of every page shows how far each server is. It stays while ClassGuard restarts, reconnects by itself, and offers a reload when the update is done. **System Updates** shows each server's current step and time.
+- The update history on **System Updates** now has pages, and shows when each update finished.
+
+### Upgrade notes
+
+- The update to this version still runs without step-by-step progress. It starts with the next one.
+- Anyone who can view **HA Cluster & System Updates** sees the progress. There are no new permissions to assign.
+- Migration 119 adds progress columns to `update_schedule`; 120 updates the System Updates help article.
+
+---
+
+## [0.30.0] - 2026-12-29
+
+### Added
+
+- **Make a class by hand.** **My Classes** has a **+ New class** button, and a class's page has **+ Add students**. Paste email addresses or rows from a spreadsheet, and ClassGuard tells you which students were added and which addresses it couldn't add. **Remove** takes a student out of the class without deleting the account.
+
+### Upgrade notes
+
+- The buttons need the existing **All classes** permission with Edit, which super admins have. People with it can now also look up staff and students by name when picking a teacher.
+- Migration 121 updates the My Classes and Roster Sync help articles.
 
 ---
 
