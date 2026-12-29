@@ -65,7 +65,7 @@ app.use('/api/', rateLimit({
   legacyHeaders: false,
   // Every student Mac checks in all day, often from behind one shared address.
   // Those routes have their own limits (see routes/macApp.js).
-  skip: (req) => ['/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply'].includes(req.path) || hasValidToken(req),
+  skip: (req) => ['/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter'].includes(req.path) || hasValidToken(req),
 }));
 
 // ---------------------------------------------------------------------------
