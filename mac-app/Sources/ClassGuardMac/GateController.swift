@@ -165,7 +165,9 @@ final class GateController {
     }
 
     private func rebuildWindows() {
-        guard !windows.isEmpty else { return }
+        // Hiding the Dock and menu bar also counts as a change of the screens.
+        // Starting over for that would change them again, without end.
+        guard !windows.isEmpty, windows.map(\.frame) != NSScreen.screens.map(\.frame) else { return }
         closeWindows()
         apply()
     }

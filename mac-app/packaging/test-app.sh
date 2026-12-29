@@ -21,7 +21,10 @@ fail() {
   echo "-- windows"; "$work/windows" all || true
   echo "-- requests"; tail -20 "$work/log" || true
   echo "-- app"; launchctl print "gui/$(id -u)/$label" | grep -E "state|pid|last exit" || true
-  log show --last 1m --style compact --predicate 'process == "ClassGuardMac" AND messageType >= 16' | tail -15 || true
+  # What it is busy with, if it doesn't answer.
+  sample ClassGuardMac 1 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -45 || true
+  ps -Ao pid,%cpu,comm | grep ClassGuard || true
+  log show --last 1m --style compact --predicate 'process == "ClassGuardMac" AND messageType >= 16' | tail -5 || true
   exit 1
 }
 # until_ok SECONDS MESSAGE COMMAND...
