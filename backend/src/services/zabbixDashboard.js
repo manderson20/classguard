@@ -29,13 +29,15 @@ const fStr   = (name, value) => ({ type: 'STRING', name, value: String(value) })
 const fItem  = (name, host, key) => ({ type: 'ITEM', name, value: { host, key: `classguard.${key}` } });
 const fGroup = (name, groupName) => ({ type: 'GROUP', name, value: { name: groupName } });
 
-function statTile(x, y, w, h, host, key, label, thresholds = []) {
+function statTile(x, y, w, h, host, key, label, thresholds = [], decimals = 0) {
   const fields = [
     fItem('itemid.0', host, key),
     fInt('show.0', 1), // description
     fInt('show.1', 2), // value
     fStr('description', label),
     fInt('desc_v_pos', 0),
+    fInt('desc_size', 10),  // the default cuts off the longer labels
+    fInt('decimal_places', decimals),
   ];
   thresholds.forEach(([threshold, color], i) => {
     fields.push(fStr(`thresholds.${i}.threshold`, threshold));
@@ -45,6 +47,8 @@ function statTile(x, y, w, h, host, key, label, thresholds = []) {
     width: String(w), height: String(h), fields };
 }
 
+// Unlike the other widgets, svggraph finds hosts by their VISIBLE name, so
+// these are display names. The technical name matches nothing, silently.
 // datasets: [{ hosts: [..], item: 'ClassGuard: <item name>', color }] —
 // pattern data sets, one line per matched item, so N nodes need no schema
 // change. Item patterns match by ITEM NAME (not key) in svggraph.
@@ -84,8 +88,10 @@ function gauge(x, y, w, h, host, key, label, min, max, thresholds, units = '') {
 
 // vipHost: "ClassGuard - VIP"-style tech name; nodeHosts: per-node tech
 // names with short display names, e.g. [{ techName, shortName }].
-function buildDashboardExport(vipHost, nodeHosts) {
-  const nodeTech = nodeHosts.map(n => n.techName);
+// vip and nodes: { techName, displayName }, as in the template export.
+function buildDashboardExport(vip, nodeHosts) {
+  const vipHost = vip.techName;
+  const nodeNames = nodeHosts.map(n => n.displayName);
   const itemName = key => `ClassGuard: ${key.replace(/_/g, ' ')}`;
 
   const overview = { name: 'Overview', display_period: '0', widgets: [
@@ -93,7 +99,7 @@ function buildDashboardExport(vipHost, nodeHosts) {
     statTile(12, 0, 12, 4, vipHost, 'radius_auth_accepts_5m', 'Accepts (5m)'),
     statTile(24, 0, 12, 4, vipHost, 'radius_auth_rejects_5m', 'Rejects (5m)', [['20', RED]]),
     statTile(36, 0, 12, 4, vipHost, 'radius_devices_pending', 'Pending Devices', [['1', ORANGE]]),
-    statTile(48, 0, 12, 4, vipHost, 'dns_queries_per_second', 'DNS Queries/s'),
+    statTile(48, 0, 12, 4, vipHost, 'dns_queries_per_second', 'DNS Queries/s', [], 1),
     statTile(60, 0, 12, 4, vipHost, 'dns_blocked_24h', 'DNS Blocked (24h)'),
     { type: 'problems', name: 'Open problems', x: '0', y: '4', width: '36', height: '8',
       fields: [fGroup('groupids.0', HOST_GROUP), fInt('show_opdata', 2)] },
@@ -107,27 +113,27 @@ function buildDashboardExport(vipHost, nodeHosts) {
 
   const network = { name: 'Network & DNS', display_period: '0', widgets: [
     svgGraph(0, 0, 36, 9, 'RADIUS authentications (5-min window)', [
-      { hosts: [vipHost], item: itemName('radius_auth_accepts_5m'), color: ACCEPTS },
-      { hosts: [vipHost], item: itemName('radius_auth_rejects_5m'), color: REJECTS },
+      { hosts: [vip.displayName], item: itemName('radius_auth_accepts_5m'), color: ACCEPTS },
+      { hosts: [vip.displayName], item: itemName('radius_auth_rejects_5m'), color: REJECTS },
     ]),
     svgGraph(36, 0, 36, 9, 'Active RADIUS sessions', [
-      { hosts: [vipHost], item: itemName('radius_sessions_active'), color: ACCEPTS },
+      { hosts: [vip.displayName], item: itemName('radius_sessions_active'), color: ACCEPTS },
     ]),
     svgGraph(0, 9, 36, 9, 'DNS queries vs blocked (60s)', [
-      { hosts: [vipHost], item: itemName('dns_queries_last_60s'), color: QUERIES },
-      { hosts: [vipHost], item: itemName('dns_blocked_last_60s'), color: BLOCKED },
+      { hosts: [vip.displayName], item: itemName('dns_queries_last_60s'), color: QUERIES },
+      { hosts: [vip.displayName], item: itemName('dns_blocked_last_60s'), color: BLOCKED },
     ]),
     svgGraph(36, 9, 36, 9, 'DNS block rate %', [
-      { hosts: [vipHost], item: itemName('dns_block_rate_pct'), color: BLOCKED },
+      { hosts: [vip.displayName], item: itemName('dns_block_rate_pct'), color: BLOCKED },
     ]),
   ] };
 
   const servers = { name: 'Servers', display_period: '0', widgets: [
     svgGraph(0, 0, 36, 9, 'CPU load % by node', [
-      { hosts: nodeTech, item: itemName('os_cpu_load_pct'), color: NODE_COLORS[0] },
+      { hosts: nodeNames, item: itemName('os_cpu_load_pct'), color: NODE_COLORS[0] },
     ]),
     svgGraph(36, 0, 36, 9, 'Memory used % by node', [
-      { hosts: nodeTech, item: itemName('os_mem_used_pct'), color: NODE_COLORS[1] },
+      { hosts: nodeNames, item: itemName('os_mem_used_pct'), color: NODE_COLORS[1] },
     ]),
   ] };
   nodeHosts.slice(0, 3).forEach((n, i) => {

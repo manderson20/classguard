@@ -9,14 +9,14 @@ The network access control layer — BYOD Wi-Fi (Google-credential auth gated by
 - DHCP subnet design (greenfield) and rollout
 - Migrate remaining building Wi-Fi networks onto the ClassGuard RADIUS profile
 - Classroom pilot planning
-- Disconnect/CoA on session termination (today a session delete flips a database flag; no live disconnect is sent)
-- EAP-TLS device-certificate auth (corporate onboarding is MAC-auth today)
+- ~~Disconnect a device from the Sessions list~~ — shipped in v0.21.0
+- ~~EAP-TLS device-certificate auth~~ — shipped in v0.26.0 ([[RADIUS / NAC|RADIUS NAC]])
 
 ## 📈 Monitoring
 
-- Zabbix server upgrade and dashboard import validation
+- Zabbix server upgrade (the template and dashboard imports were tested on Zabbix 8.0 in v0.26.1)
 - ~~Scheduled backups with a retention policy and UI~~ — shipped in v0.17.0 ([[Backup & Restore|Backup and Restore]])
-- Restore-runbook rehearsal on a fresh node pair
+- Restore rehearsal on a real node pair (a single server was rehearsed in v0.26.1)
 
 See [[Monitoring & Wallboard]].
 

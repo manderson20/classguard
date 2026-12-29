@@ -378,8 +378,61 @@ sudo mkdir -p /var/backups/classguard
 0 3 * * * root find /var/backups/classguard -name "*.sql.gz" -mtime +30 -delete
 ```
 
-### Restore
+These dumps hold the database only. Keep a copy of `.env` with them: it has
+the keys that sessions, the Chrome extension and other parts depend on.
+Screenshots and chat files are in Docker volumes and aren't in the dump.
+
+### Restore the database
+
+This replaces everything in the database with the dump. Use a dump from the
+same ClassGuard version, or an older one, with the same `postgres` image. Run
+it on the primary, from the ClassGuard folder:
 
 ```bash
-gunzip -c /var/backups/classguard/classguard-2026-06-15.sql.gz | docker exec -i classguard-postgres psql -U classguard classguard
+DUMP=/var/backups/classguard/classguard-2026-06-15.sql.gz
+
+# Stop everything except the database
+docker compose stop
+docker compose up -d --wait postgres
+
+# Keep the current database under another name, and start an empty one
+docker exec classguard-postgres psql -U classguard -d postgres \
+  -c "ALTER DATABASE classguard RENAME TO classguard_before_restore" \
+  -c "CREATE DATABASE classguard"
+
+# TimescaleDB has to be told before and after, or rows go missing
+docker exec classguard-postgres psql -U classguard -d classguard \
+  -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT timescaledb_pre_restore()"
+gunzip -c "$DUMP" | docker exec -i classguard-postgres psql -q -U classguard -d classguard > /tmp/restore.log 2>&1
+grep ERROR /tmp/restore.log    # should print nothing
+docker exec classguard-postgres psql -U classguard -d classguard \
+  -c "SELECT timescaledb_post_restore()"
+
+# Start again. This also runs any newer migrations
+docker compose up -d
 ```
+
+Once ClassGuard looks right, delete the old copy:
+
+```bash
+docker exec classguard-postgres psql -U classguard -d postgres -c "DROP DATABASE classguard_before_restore"
+```
+
+### Move to a new server, or rebuild a lost one
+
+Use the encrypted backup from **Admin > Backup & Restore** (`.cgbk`). It holds
+the settings, people, classes, policies and network setup, plus the server's
+identity keys, but not activity history.
+
+1. Install ClassGuard on the new server, at the same version as the backup or
+   newer. Finish the setup page with a temporary admin account.
+2. Restore the `.cgbk` file under **Backup & Restore** before you add or sync
+   anything. The backup's accounts replace the temporary one, so sign in with
+   your own account afterwards.
+3. Run the `.env` commands the page shows. They put back the keys that keep
+   people signed in and Chromebooks connected to the server.
+4. Check that the domain name points to the new server. Issue a new certificate
+   under **Settings > TLS** if there isn't one yet.
+5. Run the Google, OneRoster and device syncs, and the category update.
+6. For a pair, add the second server from **HA Cluster** as a new standby. A
+   backup doesn't include the old pairing.

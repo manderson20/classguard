@@ -29,6 +29,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.26.1] - 2026-12-29
+
+### Added
+
+- **Clear a test account's activity.** `clear-test-account.js` deletes the browser history, DNS log entries, screenshots, alerts and device registrations that a test student left behind. It only counts them until you add `--yes`. Run it on the server: `docker compose exec api node src/scripts/clear-test-account.js <email>`.
+- Restore steps for a new server and for a full database dump, in section 8 of `DEPLOYMENT.md`. The old database steps gave errors and could lose DNS log entries.
+
+### Fixed
+
+- **Backups left out some settings**, and a restore didn't mention it. Schools, API tokens, VPN profiles, DHCP options, IPv6 DHCP, phone changes and ClassPulse lessons are now included. Make a new backup after updating.
+- Restoring a backup could stop with a "json" error.
+- A backup from an older version can be restored after a later version removes a column.
+- **Zabbix 8.0 refused the agent template.** It now imports.
+- The graphs on the Zabbix dashboard were empty, and its numbers had needless decimals. Download and import the dashboard again, or run `create-dashboard.py` again on Zabbix 7.
+
+### Upgrade notes
+
+- Migration 115 updates the Backup & Restore help article. There are no new permissions.
+
+---
+
 ## [0.26.0] - 2026-12-29
 
 ### Added

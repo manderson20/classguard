@@ -52,7 +52,7 @@ the `zabbix` user to the groups the checks need:
 
 1. **Import** `templates/classguard_node_by_agent2.yaml`
    (Data collection ▸ Templates ▸ Import — written for the 6.0 schema, which
-   6.0 through 7.x servers all accept).
+   6.0 and later accept; tested on 8.0).
 2. **One host per node**, named exactly what you passed as `--hostname`, with
    an agent interface pointing at that node's **real IP — never the VIP**.
    The VIP always answers from whichever node is MASTER, so a host pointed at

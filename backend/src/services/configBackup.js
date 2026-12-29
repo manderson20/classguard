@@ -36,13 +36,15 @@ const SALT_LEN = 16;
 const IV_LEN   = 12;
 const TAG_LEN  = 16;
 
-// Update this list when adding a migration for a new table that holds
-// admin-authored configuration (not activity history, not a synced-from-
-// elsewhere cache, not Kea/cluster-internal state).
+// A new table that holds something people set up or wrote belongs here. Activity
+// history, data that syncs from elsewhere and Kea/cluster-internal state go in
+// NOT_BACKED_UP instead. test/configBackup.test.js fails if a table is in neither.
 const TABLES = [
   'settings',
   'custom_roles', 'custom_role_permissions', 'permission_keys_seen',
   'users', 'user_roles',
+  'api_tokens',
+  'schools', 'user_schools',
   'groups', 'group_members',
   'classes', 'class_members', 'classroom_course_map',
   'policies', 'policy_assignments', 'policy_blocklists',
@@ -63,20 +65,45 @@ const TABLES = [
   // live install but no migration creates it (an orphaned leftover from
   // an early draft, superseded by ipv6_tunnel_config); including it here
   // would always just be a guaranteed-skipped no-op on a fresh install.
-  'dhcp_subnets', 'dhcp_reservations', 'ipv6_tunnel_config',
+  'dhcp_subnets', 'dhcp_reservations', 'dhcp_options',
+  'dhcp_subnets_v6', 'dhcp_reservations_v6', 'dhcp_options_v6', 'ipv6_tunnel_config',
   'vlans', 'nat_rules', 'bgp_prefixes', 'vrfs', 'multicast_groups', 'network_controllers',
   'ntp_server_config', 'ntp_servers',
   'tls_config',
   'mac_app_config',
-  'vpn_config', 'vpn_clients',
+  'vpn_config', 'vpn_clients', 'vpn_profiles', 'vpn_profile_assignments',
   'radius_nas', 'radius_devices', 'radius_device_sources', 'radius_user_policies', 'radius_ha_config', 'radius_cert_config',
   'phones', 'phone_caller_id_profiles', 'phone_change_periods',
   'phone_change_task_templates', 'phone_change_task_template_items',
   'phone_did_numbers', 'phone_extension_rules', 'phone_paging_groups',
-  'phone_parking_lots', 'phone_ring_groups',
+  'phone_parking_lots', 'phone_ring_groups', 'phone_changes', 'phone_change_tasks',
+  'apple_os_reference', 'chromebook_aup_reference', 'tech_lab_classes',
   'oneroster_sources', 'youtube_video_rules',
   'unblock_requests', 'penalty_box', 'lesson_sessions', 'lockdown_sessions',
   'teacher_scenes',
+  // Lessons without their imported slide pictures, which are files on disk.
+  'classpulse_lessons', 'classpulse_lesson_shares', 'classpulse_pages',
+  'classpulse_questions', 'classpulse_question_options',
+];
+
+const NOT_BACKED_UP = [
+  // Activity and audit history
+  'audit_log', 'browser_history', 'chat_messages', 'chat_thread_members', 'chat_threads',
+  'classpulse_flags', 'classpulse_responses', 'classpulse_session_students', 'classpulse_sessions',
+  'device_view_audit', 'dns_logs', 'filter_bypass_alerts', 'fleet_sync_log', 'generated_reports',
+  'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events',
+  'node_metrics_history', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
+  'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots',
+  'security_scan_findings', 'security_scans', 'teacher_actions', 'teacher_period_utilization',
+  // Comes back by itself from a sync, a check-in or a lookup
+  'domain_categories', 'domain_classifications', 'infoseciq_campaign_results', 'infoseciq_campaigns',
+  'infoseciq_learners', 'integration_devices', 'mac_app_devices', 'network_clients', 'ntp_clients',
+  'ntp_peer_status', 'zammad_tickets',
+  // This server and cluster only
+  'ha_invite_tokens', 'nodes', 'schema_migrations', 'update_schedule',
+  // An older backup would replace a newer release's help. A school's own edits
+  // to articles have to be copied by hand.
+  'kb_articles',
 ];
 
 // Orders TABLES so parents come before children (safe insert order) by
@@ -299,21 +326,16 @@ async function restoreBackup(buffer, passphrase) {
   const existingSet = new Set(existing.map(r => r.tablename));
   const toRestore    = insertOrder.filter(t => existingSet.has(t));
 
-  // Object-shaped values need different serialization depending on the
-  // REAL column type, not their JS runtime shape -- a jsonb column needs
-  // JSON.stringify, but a native Postgres array column (e.g. text[] for
-  // ntp_server_config's server list) needs the bare JS array handed to
-  // the pg driver as-is, or it sends a JSON string where Postgres expects
-  // an array literal ("malformed array literal", caught in testing).
+  // The column's real type decides how a value is sent: JSON text for json
+  // columns, but a bare JS array for a native array column (e.g. text[]), which
+  // would otherwise fail as a "malformed array literal".
   const { rows: columnTypes } = await query(
     `SELECT table_name, column_name, data_type
      FROM information_schema.columns
      WHERE table_schema = 'public' AND table_name = ANY($1)`,
     [toRestore]
   );
-  const arrayColumns = new Set(
-    columnTypes.filter(c => c.data_type === 'ARRAY').map(c => `${c.table_name}.${c.column_name}`)
-  );
+  const typeOf = new Map(columnTypes.map(c => [`${c.table_name}.${c.column_name}`, c.data_type]));
 
   await withTransaction(async (client) => {
     // Children-before-parents for delete, parents-before-children for
@@ -337,7 +359,8 @@ async function restoreBackup(buffer, passphrase) {
     for (const table of toRestore) {
       const rows = data[table] || [];
       if (rows.length === 0) continue;
-      const columns = Object.keys(rows[0]);
+      // A column that a later release dropped is left out, like a dropped table.
+      const columns = Object.keys(rows[0]).filter(c => typeOf.has(`${table}.${c}`));
       const colList = columns.map(c => `"${c}"`).join(', ');
       // Postgres caps a single query at 65535 parameters -- a wide table
       // with thousands of rows (e.g. users) could exceed that in one
@@ -349,14 +372,11 @@ async function restoreBackup(buffer, passphrase) {
         const valuesSql = batch.map((_, i) =>
           `(${columns.map((_, j) => `$${i * columns.length + j + 1}`).join(', ')})`
         ).join(', ');
-        // jsonb/json columns round-tripped through gzip+JSON come back as
-        // plain JS objects/arrays -- stringify explicitly rather than
-        // relying on the driver to infer that's what a bare object means.
-        // Native Postgres array columns are the one exception (see above).
+        // json columns must be sent as JSON text, including a bare string or
+        // number. Everything else goes to the pg driver as it is.
         const params = batch.flatMap(row => columns.map(c => {
           const v = row[c];
-          if (v === null || typeof v !== 'object') return v;
-          return arrayColumns.has(`${table}.${c}`) ? v : JSON.stringify(v);
+          return v !== null && /^jsonb?$/.test(typeOf.get(`${table}.${c}`)) ? JSON.stringify(v) : v;
         }));
         await client.query(`INSERT INTO ${table} (${colList}) VALUES ${valuesSql}`, params);
       }
@@ -396,4 +416,4 @@ async function restoreBackup(buffer, passphrase) {
   };
 }
 
-module.exports = { TABLES, createBackup, previewBackup, restoreBackup, parseHeader };
+module.exports = { TABLES, NOT_BACKED_UP, createBackup, previewBackup, restoreBackup, parseHeader };
