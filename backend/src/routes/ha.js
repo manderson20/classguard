@@ -9,6 +9,7 @@ const { requireSuperadmin } = require('../middleware/roles');
 const { requirePermission, localOnly } = require('../middleware/permissions');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
+const vipStatus  = require('../services/vipStatus');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
@@ -1125,6 +1126,7 @@ router.post('/vrrp-notify', authenticate, requireSuperadmin, async (req, res) =>
 router.post('/vrrp-local', localOnly, async (req, res) => {
   const { state } = req.body;
   if (!state) return res.status(400).json({ error: 'state is required' });
+  vipStatus.noteStateChange(state);
 
   const nodeId = config.node.id;
   try {
@@ -1591,6 +1593,40 @@ router.get('/vrrp-sync', localOnly, async (req, res) => {
       conf:    keepalived.generateKeepalived(cfg, nodeRow),
       notify:  keepalived.generateNotifyScript(),
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Shared address status: who holds it, and does every server run the same
+// settings. See services/vipStatus.js.
+// ---------------------------------------------------------------------------
+
+// POST /api/v1/ha/vip-local — this host's own report, from sync-keepalived.sh
+router.post('/vip-local', localOnly, (req, res) => {
+  const { holds, running, conf } = req.body;
+  if (typeof conf !== 'string') return res.status(400).json({ error: 'conf is required' });
+  vipStatus.recordLocalReport({ holds, running, conf });
+  res.json({ recorded: true });
+});
+
+// GET /api/v1/ha/vip-report — that report, for the other servers in the cluster
+router.get('/vip-report', async (req, res) => {
+  try {
+    if (!await vipStatus.isClusterSecret(req.headers['x-internal-secret'])) {
+      return res.status(403).json({ error: 'Only available to servers in this cluster' });
+    }
+    res.json(await vipStatus.getLocalReport());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/v1/ha/vip-status — every server's report, compared, for the HA page
+router.get('/vip-status', ...auth, async (req, res) => {
+  try {
+    res.json(await vipStatus.getClusterVipStatus());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

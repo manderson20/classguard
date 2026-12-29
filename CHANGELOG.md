@@ -12,6 +12,22 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.28.0] - 2026-12-29
+
+### Added
+
+- **See which server holds the shared address.** **HA Cluster** now has a Shared Address list with every server in the cluster, however many there are. It shows who holds the address right now and whether each server uses the saved VRRP settings and password. The password itself is never shown or sent between servers.
+- Warnings when more than one server holds the address, when none does, when a server's settings or password differ from the saved ones, and when keepalived isn't running on a server.
+- It also works from a standby server while the primary is down.
+
+### Upgrade notes
+
+- Servers on an older version show "Needs a ClassGuard update to report this" until they're updated.
+- Anyone who can view **HA Cluster & System Updates** can see the list. There are no new permissions to assign.
+- Migration 117 updates the HA Cluster help article.
+
+---
+
 ## [0.26.0] - 2026-12-29
 
 ### Added

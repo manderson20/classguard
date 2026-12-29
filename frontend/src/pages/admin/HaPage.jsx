@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import FailoverPriorityList from '../../components/FailoverPriorityList';
+import SharedAddressStatus from '../../components/SharedAddressStatus';
 
 const ROLE_COLOR = { primary: 'blue', standby: 'green', replica: 'slate' };
 const ROLE_LABEL = { primary: 'Primary', standby: 'Standby', replica: 'Read Replica' };
@@ -1008,6 +1009,8 @@ export default function HaPage() {
           </div>
         ))}
       </div>
+
+      <SharedAddressStatus />
 
       {/* Cluster nodes */}
       <div className="flex items-center justify-between mb-3">
