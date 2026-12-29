@@ -792,6 +792,11 @@ function startScheduler() {
     aiChats.sendDailyReminder().catch(err => console.error('[scheduler] ai-chat reminder error:', err.message));
   });
 
+  // Sites opened for a while by an unblock request — daily 3:40am.
+  nightly('03:40', () => {
+    require('./siteAccess').prune().catch(err => console.error('[scheduler] site access clean-up error:', err.message));
+  });
+
   // Found Macs — daily 3:40am. Deletes where they were while lost.
   nightly('03:40', () => {
     macLocation.pruneTrails().catch(err => console.error('[scheduler] mac-location prune error:', err.message));
