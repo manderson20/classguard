@@ -1,10 +1,32 @@
 #!/bin/bash
 # Tries the site filter of a signed build on this Mac, against a stand-in for
 # the ClassGuard server that runs on this Mac too. Then removes everything.
-#   sudo bash packaging/test-filter.sh
+#   bash packaging/test-filter.sh ADMIN
+# ADMIN is the account name of an administrator, which may be another account
+# than the one that is signed in. Results are also saved in filter-test.txt.
 # macOS asks you to allow the filter once, unless an MDM already did.
 set -uo pipefail
-[ "$(id -u)" -eq 0 ] || { echo "Run this with sudo."; exit 1; }
+if [ "$(id -u)" -ne 0 ]; then
+  admin=${1:-}
+  if [ -z "$admin" ] || ! id -Gn "$admin" 2>/dev/null | tr ' ' '\n' | grep -x admin >/dev/null; then
+    echo "Add the account name of an administrator of this Mac: bash packaging/test-filter.sh NAME"
+    echo "Its administrators: $(dscl . -read /Groups/admin GroupMembership 2>/dev/null | sed 's/^GroupMembership: //')"
+    exit 1
+  fi
+  # Another account can't open this one's folders, so it gets a copy.
+  here=$(cd "$(dirname "$0")/.." && pwd)
+  copy=$(mktemp -d /Users/Shared/classguard-filter.XXXXXX) || exit 1
+  trap 'rm -rf "$copy"' EXIT
+  cp -R "$here/dist" "$here/packaging" "$copy/" && chmod -R a+rX "$copy" && cd "$copy" || exit 1
+  if [ "$admin" = "$(id -un)" ]; then
+    echo "Enter your password."
+    sudo bash "$copy/packaging/test-filter.sh"
+  else
+    echo "Enter the password of $admin, twice: for the account, then for sudo."
+    su "$admin" -c "sudo bash '$copy/packaging/test-filter.sh'"
+  fi 2>&1 | tee "$here/filter-test.txt"
+  exit "${PIPESTATUS[0]}"
+fi
 cd "$(dirname "$0")/.."
 bundle=/Applications/ClassGuard.app
 prefs=/Library/Preferences/org.classguard.mac
@@ -17,7 +39,8 @@ uid=$(stat -f %u /dev/console)
 [[ "$(codesign -d --entitlements - dist/ClassGuard.app 2>/dev/null)" == *system-extension.install* ]] ||
   { echo "dist/ClassGuard.app is not a signed build with the filter in it."; exit 1; }
 
-work=$(mktemp -d)
+# Root's own temporary folder is closed to the person who is signed in.
+work=$(mktemp -d /private/tmp/classguard-filter.XXXXXX) || exit 1
 chmod 755 "$work"
 failures=0
 as_user() { launchctl asuser "$uid" sudo -u "#$uid" "$@"; }
@@ -107,7 +130,8 @@ installer -pkg dist/ClassGuard.pkg -target / || exit 1
 echo
 echo ">> macOS asks to allow the filter. Click Open System Settings and turn on ClassGuard,"
 echo ">> or go to General > Login Items & Extensions > Network Extensions. Then click Allow"
-echo ">> when it asks if ClassGuard may filter network content."
+echo ">> when it asks if ClassGuard may filter network content. An account that is no administrator needs"
+echo ">> an administrator's name and password for this."
 within 420 test -s "$work/log" || { echo "FAILED: the filter did not start within 7 minutes."; systemextensionsctl list; exit 1; }
 sleep 2
 
