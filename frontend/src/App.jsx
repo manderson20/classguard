@@ -98,6 +98,7 @@ import FleetDevices     from './pages/fleet/FleetDevices';
 import FleetChromebooks from './pages/fleet/FleetChromebooks';
 import FleetApple       from './pages/fleet/FleetApple';
 import FleetMacApp      from './pages/fleet/FleetMacApp';
+import MacAppUse        from './pages/fleet/MacAppUse';
 import FleetCrossSync   from './pages/fleet/FleetCrossSync';
 import FleetOffline     from './pages/fleet/FleetOffline';
 import FleetLifecycle   from './pages/fleet/FleetLifecycle';
@@ -235,6 +236,8 @@ export default function App() {
         <Route path="/fleet/chromebooks"  element={<FleetChromebooks />} />
         <Route path="/fleet/apple"        element={<FleetApple />} />
         <Route path="/fleet/mac-app"      element={<FleetMacApp />} />
+        <Route path="/fleet/mac-app-use"  element={<MacAppUse />} />
+        <Route path="/mac-app-use"        element={<MacAppUse />} />
         <Route path="/fleet/cross-sync"   element={<FleetCrossSync />} />
         <Route path="/fleet/offline"      element={<FleetOffline />} />
         <Route path="/fleet/lifecycle"    element={<FleetLifecycle />} />

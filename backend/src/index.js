@@ -123,6 +123,7 @@ app.use('/api/v1/ipam',        require('./routes/ipam'));
 app.use('/api/v1/youtube',       require('./routes/youtube'));
 app.use('/api/v1/branding',         require('./routes/branding'));
 app.use('/api/v1/unblock-requests', require('./routes/unblockRequests'));
+app.use('/api/v1/mac-app-use',      require('./routes/macAppUse'));
 app.use('/api/v1/screen-time',      require('./routes/screenTime'));
 app.use('/api/v1/bell-schedule',    require('./routes/bellSchedule'));
 app.use('/api/v1/lockdown',         require('./routes/lockdown'));

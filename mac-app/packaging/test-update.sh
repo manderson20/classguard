@@ -34,6 +34,14 @@ sudo launchctl print system/org.classguard.mac.updater >/dev/null || fail "the u
 [ "$(stat -f '%Su %Sp' "$updater")" = "root -rwxr-xr-x" ] || fail "the updater's owner or permissions are wrong"
 [ "$(stat -f '%Su %Sp' /Library/ClassGuard)" = "root drwxr-xr-x" ] || fail "the folder's owner or permissions are wrong"
 
+# Added after 0.4.0. The check for 0.4.0 can go once a newer version is signed.
+key=/Library/ClassGuard/device-key
+if [ "$version" != 0.4.0 ]; then
+  grep -Eqx '[0-9a-f]{64}' "$key" || fail "this Mac has no key of its own"
+  [ "$(stat -f '%Su %Sp' "$key")" = "root -rw-r--r--" ] || fail "the key's owner or permissions are wrong"
+  first_key=$(cat "$key")
+fi
+
 echo "== Stand-in server"
 work=$(mktemp -d)
 openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
@@ -65,6 +73,7 @@ make_old
 sudo "$updater"
 [ "$(installed)" = "$version" ] || fail "the update was not installed"
 codesign --verify --strict "$app" || fail "the updated app is damaged"
+[ "$version" = 0.4.0 ] || [ "$(cat "$key")" = "$first_key" ] || fail "the update replaced this Mac's key"
 [ ! -e /Library/ClassGuard/backup ] || fail "the backup was left behind"
 
 echo "== Refuses an unsigned package"

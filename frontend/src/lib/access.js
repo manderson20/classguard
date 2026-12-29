@@ -20,6 +20,7 @@ export const PAGE_ACCESS = {
   '/classes/:classId/lesson': ['my_classes.view', 'classes.view'],
   '/filters':                 'my_filters.view',
   '/penalty-box':             'penalty_box.view',
+  '/mac-app-use':             'class_activity.view',
   '/phone-directory':         ['phone_directory.view', 'phones.view'],
   '/lockdown':                'lockdown_tests.view',
   '/classpulse':                      'lessons.view',
@@ -88,6 +89,7 @@ export const PAGE_ACCESS = {
   '/fleet/offline':     'device_fleet.view',
   '/fleet/lifecycle':   'device_fleet.view',
   '/fleet/mac-app':     'mac_app.view',
+  '/fleet/mac-app-use': 'mac_app_use.view',
 
   // System
   '/admin/roster':         'roster.view',

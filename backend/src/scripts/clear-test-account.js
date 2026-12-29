@@ -17,6 +17,7 @@ const ACTIVITY = [
   ['dns_logs',              'DNS log entries',      'user_id'],
   ['screenshots',           'Screenshots',          'student_id'],
   ['screen_time_intervals', 'Screen time entries',  'student_id'],
+  ['mac_app_use',           'Mac app use',          'user_id'],
   ['filter_bypass_alerts',  'Filter bypass alerts', 'student_id'],
   ['unblock_requests',      'Unblock requests',     'student_id'],
 ];

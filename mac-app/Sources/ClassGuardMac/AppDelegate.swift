@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let location = LocationReporter()
     private lazy var gate = GateController(server: server, location: location)
     private let blocker = AppBlocker()
+    private let appUse = AppUseRecorder()
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -18,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         blocker.start()
         server.screenRecording = { [weak self] in self?.gate.permissionGranted }
         server.location = location
+        server.appUse = appUse
+        appUse.start()
         server.onSettings = { [weak self] in
             guard let self else { return }
             location.apply(every: server.settings?.locationEvery)
@@ -45,6 +48,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(withTitle: server.settings?.isLost == true
                          ? "Marked lost: \(school) can see where this Mac is"
                          : "\(school) can see where this Mac is", action: nil, keyEquivalent: "")
+        }
+        if appUse.isOn {
+            menu.addItem(withTitle: "\(server.effectiveSettings.organizationName) can see which apps are used",
+                         action: nil, keyEquivalent: "")
         }
         let settings = server.effectiveSettings
         menu.addItem(withTitle: "Pop-up: \(settings.gateEnabled || settings.gateLocation ? "On" : "Off")",

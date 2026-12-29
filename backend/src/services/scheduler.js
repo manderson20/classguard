@@ -29,6 +29,7 @@ const { pool } = require('../db');
 const { syncAppleOsVersions } = require('./appleOsSync');
 const fleetSync = require('./fleetSync');
 const macLocation = require('./macLocation');
+const macAppUse = require('./macAppUse');
 
 // ---------------------------------------------------------------------------
 // DNS log drain  — every 30 seconds
@@ -723,6 +724,11 @@ function startScheduler() {
   // Found Macs — daily 3:40am. Deletes where they were while lost.
   cron.schedule('40 3 * * *', () => {
     macLocation.pruneTrails().catch(err => console.error('[scheduler] mac-location prune error:', err.message));
+  });
+
+  // Mac app use — daily 3:45am. Deletes it after a year.
+  cron.schedule('45 3 * * *', () => {
+    macAppUse.prune().catch(err => console.error('[scheduler] mac-app-use prune error:', err.message));
   });
 
   // Prune old internet-health rows — daily 5:30am.

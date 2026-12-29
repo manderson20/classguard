@@ -7,6 +7,7 @@ const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const macApp     = require('../services/macApp');
 const macLocation = require('../services/macLocation');
+const macAppUse   = require('../services/macAppUse');
 const { ouRules, neverLockedMacSql } = require('../services/neverLocked');
 
 const router = Router();
@@ -58,8 +59,11 @@ router.get('/update', limiter(3000), async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // POST /check-in — each Mac, once a minute. Reports its status and gets the
-// current settings back. The key is shared by every Mac and readable by its
-// user, so treat what a Mac reports as a claim, and return nothing secret.
+// current settings back. X-ClassGuard-Key is shared by every Mac, so by itself
+// it only proves that a Mac belongs to the school. From version 0.5.0 a Mac also
+// sends a key it made for itself. The first one is kept, and from then on
+// nothing without it can report as that Mac. A Mac's user can read both keys,
+// so treat what a Mac reports as a claim, and return nothing secret.
 // ---------------------------------------------------------------------------
 const text = (v, max = 100) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
@@ -72,22 +76,39 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
   const serial = text(body.serial_number, 40)?.toUpperCase();
   if (!serial || !/^[A-Z0-9-]+$/.test(serial)) return res.status(400).json({ error: 'serial_number required' });
 
-  const { rows: [mac] } = await query(
+  const rules   = await ouRules();
+  const keyHash = macAppUse.hashDeviceKey(req.get('X-ClassGuard-Device-Key'));
+  const uptime  = body.uptime_seconds;
+  const { rows: [reported] } = await query(
     `INSERT INTO mac_app_devices
-       (serial_number, computer_name, console_user, os_version, app_version, screen_recording, has_profile, last_ip, update_error, location_status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       (serial_number, computer_name, console_user, os_version, app_version, screen_recording, has_profile, last_ip, update_error, location_status, key_hash, booted_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12,NOW() - make_interval(secs => $13::float8))
      ON CONFLICT (serial_number) DO UPDATE SET
        computer_name = EXCLUDED.computer_name, console_user = EXCLUDED.console_user,
        os_version = EXCLUDED.os_version, app_version = EXCLUDED.app_version,
        screen_recording = EXCLUDED.screen_recording, has_profile = EXCLUDED.has_profile,
        last_ip = EXCLUDED.last_ip, update_error = EXCLUDED.update_error,
-       location_status = EXCLUDED.location_status, last_seen_at = NOW()
+       location_status = EXCLUDED.location_status, last_seen_at = NOW(),
+       booted_at = EXCLUDED.booted_at, key_hash = EXCLUDED.key_hash
+     WHERE mac_app_devices.key_hash IS NULL OR mac_app_devices.key_hash = EXCLUDED.key_hash
      RETURNING never_cover OR ${neverLockedMacSql('$1', '$11')} AS skip_setup`,
     [serial, text(body.computer_name), text(body.console_user), text(body.os_version, 20), text(body.app_version, 20),
       typeof body.screen_recording === 'boolean' ? body.screen_recording : null, body.has_profile === true, req.ip,
-      text(body.update_error, 300), macLocation.parseStatus(body.location_status), await ouRules()]
+      text(body.update_error, 300), macLocation.parseStatus(body.location_status), rules, keyHash,
+      Number.isFinite(uptime) && uptime >= 0 && uptime < 10 * 365 * 86_400 ? uptime : null]
   );
-  const ask = await macLocation.handleCheckIn({ serial, mode: config.location_mode, location: body.location, ip: req.ip });
+  // It has the school's key but not this Mac's own. Nothing it says is kept, but
+  // it still gets its settings: an erased Mac needs its setup screen.
+  const mac = reported || (await query(
+    `UPDATE mac_app_devices SET key_conflict_at = NOW() WHERE serial_number = $1
+     RETURNING never_cover OR ${neverLockedMacSql('$1', '$2')} AS skip_setup`, [serial, rules]
+  )).rows[0] || { skip_setup: false };
+  const ask = reported
+    ? await macLocation.handleCheckIn({ serial, mode: config.location_mode, location: body.location, ip: req.ip })
+    : { is_lost: false, location_every: null };
+  const appUse = await macAppUse.handleCheckIn({
+    serial, mode: config.app_use_mode, verified: !!reported && !!keyHash, consoleUser: text(body.console_user), appUse: body.app_use,
+  });
 
   res.json({
     gate_enabled:      config.gate_enabled && !mac.skip_setup,
@@ -96,6 +117,7 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
     gate_location:     config.gate_location && !mac.skip_setup,
     gate_administrators: config.gate_administrators,
     ...ask,
+    ...appUse,
   });
 });
 
@@ -114,6 +136,9 @@ router.get('/', ...admin, async (req, res) => {
     location_mode:         config.location_mode,
     location_confirmed_by: config.location_confirmed_by,
     location_confirmed_at: config.location_confirmed_at,
+    app_use_mode:      config.app_use_mode,
+    // School hours come from the bell schedule. Without one, nothing is recorded.
+    has_school_hours:  (await macAppUse.schoolHours(null)).length > 0,
     auto_update:       config.auto_update,
     has_unlock_code:   !!config.unlock_code_hash,
     version:           macApp.release?.version || null,
@@ -160,6 +185,13 @@ router.put('/location-mode', authenticate, requirePermission('mac_location_mode.
   res.json({ ok: true });
 });
 
+router.put('/app-use-mode', ...admin, async (req, res) => {
+  const { mode } = req.body || {};
+  if (!macAppUse.MODES.includes(mode)) return res.status(400).json({ error: 'mode must be "always", "school_hours" or "off"' });
+  await macAppUse.setMode(mode, req.user);
+  res.json({ ok: true });
+});
+
 // The profile and the script both carry the enrollment key, so they need a
 // signed-in admin.
 const sendFile = (build, name, type) => async (req, res) => {
@@ -175,7 +207,7 @@ router.get('/install-script', ...admin, sendFile(macApp.buildInstallScript, 'ins
 
 router.get('/devices', ...admin, async (req, res) => {
   const { rows } = await query(
-    `SELECT m.*, m.last_seen_at > NOW() - INTERVAL '3 minutes' AS online, i.assigned_user,
+    `SELECT m.*, m.key_hash IS NOT NULL AS has_key, m.last_seen_at > NOW() - INTERVAL '3 minutes' AS online, i.assigned_user,
        ${neverLockedMacSql('m.serial_number', '$1')} AS never_locked
      FROM mac_app_devices m
      LEFT JOIN LATERAL (
@@ -186,13 +218,21 @@ router.get('/devices', ...admin, async (req, res) => {
      ORDER BY m.last_seen_at DESC`,
     [await ouRules()]
   );
-  res.json(rows);
+  res.json(rows.map(({ key_hash, app_use_batch, ...mac }) => mac));
 });
 
 router.patch('/devices/:serial', ...admin, async (req, res) => {
   const { never_cover } = req.body || {};
   if (typeof never_cover !== 'boolean') return res.status(400).json({ error: 'never_cover must be true or false' });
   const { rowCount } = await query('UPDATE mac_app_devices SET never_cover = $2 WHERE serial_number = $1', [req.params.serial, never_cover]);
+  if (!rowCount) return res.status(404).json({ error: 'This Mac is not on the list' });
+  res.json({ ok: true });
+});
+
+// An erased or reinstalled Mac makes a new key, which is refused until an admin
+// allows it here. The next key to arrive is kept.
+router.post('/devices/:serial/reset-key', ...admin, async (req, res) => {
+  const { rowCount } = await query('UPDATE mac_app_devices SET key_hash = NULL, key_conflict_at = NULL WHERE serial_number = $1', [req.params.serial]);
   if (!rowCount) return res.status(404).json({ error: 'This Mac is not on the list' });
   res.json({ ok: true });
 });

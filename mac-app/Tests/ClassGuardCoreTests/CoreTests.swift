@@ -78,7 +78,7 @@ final class BlockListTests: XCTestCase {
 }
 
 final class GateSettingsTests: XCTestCase {
-    private let profile = GateSettings(gateEnabled: true, organizationName: "Profile School", unlockCodeHash: "aa")
+    private let profile = GateSettings(gateEnabled: true, organizationName: "Profile School", unlockCodeHash: "aa", gateLocation: true)
 
     func testServerSettingsWinOverTheProfile() {
         let server = ServerSettings(gateEnabled: false, organizationName: "Server School", unlockCodeHash: "bb")
@@ -91,7 +91,9 @@ final class GateSettingsTests: XCTestCase {
     }
 
     func testPopUpIsHeldBackWhileWaitingForTheServer() {
-        XCTAssertFalse(GateSettings.resolve(server: nil, profile: profile, waiting: true).gateEnabled)
+        let settings = GateSettings.resolve(server: nil, profile: profile, waiting: true)
+        XCTAssertFalse(settings.gateEnabled)
+        XCTAssertFalse(settings.gateLocation)
     }
 
     func testReadsTheServersAnswer() throws {

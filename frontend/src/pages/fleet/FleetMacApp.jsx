@@ -4,6 +4,7 @@ import api from '../../lib/api';
 import { downloadFile } from '../../lib/download';
 import { LocationBadge } from '../admin/LostMacs';
 import MacLocationMode from './MacLocationMode';
+import MacAppUseMode from './MacAppUseMode';
 
 const BASE = import.meta.env.VITE_API_URL || '';
 
@@ -261,6 +262,37 @@ function SetupScreenCell({ device }) {
   );
 }
 
+// Time since the last restart. Sleep counts, so it can be longer than the Mac was in use.
+function UptimeCell({ device }) {
+  if (!device.booted_at) return '—';
+  const restarted = new Date(device.booted_at);
+  const label = restarted.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  if (!device.online) return <span className="text-slate-500" title={label}>Restarted {restarted.toLocaleDateString()}</span>;
+  const mins = Math.max(0, Math.floor((Date.now() - restarted.getTime()) / 60000));
+  const [days, hours] = [Math.floor(mins / 1440), Math.floor((mins % 1440) / 60)];
+  return <span title={`Restarted ${label}`}>{days ? `${days}d ${hours}h` : hours ? `${hours}h ${mins % 60}m` : `${mins}m`}</span>;
+}
+
+function KeyConflict({ device }) {
+  const qc = useQueryClient();
+  const reset = useMutation({
+    mutationFn: () => api.post(`/mac-app/devices/${encodeURIComponent(device.serial_number)}/reset-key`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['mac-app-devices'] }),
+  });
+  if (!device.key_conflict_at) return null;
+  return (
+    <div className="text-xs text-slate-600 whitespace-normal max-w-64 mt-1">
+      <span className="badge-yellow">Key doesn't match</span>
+      <p className="mt-1">
+        Something reported as this Mac without its key ({timeAgo(device.key_conflict_at)}). If this Mac was just erased
+        or reinstalled, allow its new key.
+      </p>
+      <button className="text-blue-600 hover:underline" disabled={reset.isPending} onClick={() => reset.mutate()}>Allow new key</button>
+      {reset.isError && <p className="text-red-600" role="alert">{reset.error.message}</p>}
+    </div>
+  );
+}
+
 function DevicesCard({ version, autoUpdate }) {
   const qc = useQueryClient();
   const { data: devices = [], isLoading, error } = useQuery({
@@ -291,7 +323,7 @@ function DevicesCard({ version, autoUpdate }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
-                {['Mac', 'Signed in', 'Screen Recording', 'Location', 'Setup screen', 'Profile', 'macOS', 'App', 'Last seen', ''].map(h => (
+                {['Mac', 'Signed in', 'Screen Recording', 'Location', 'Setup screen', 'Profile', 'macOS', 'App', 'Uptime', 'Last seen', ''].map(h => (
                   <th key={h} className="px-4 py-2 font-medium whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -302,6 +334,7 @@ function DevicesCard({ version, autoUpdate }) {
                   <td className="px-4 py-2">
                     <div className="font-medium text-slate-800">{d.computer_name || d.serial_number}</div>
                     <div className="text-xs text-slate-500">{d.serial_number}{d.assigned_user && ` · ${d.assigned_user}`}</div>
+                    <KeyConflict device={d} />
                   </td>
                   <td className="px-4 py-2">{d.console_user || '—'}</td>
                   <td className="px-4 py-2"><PermissionBadge value={d.screen_recording} /></td>
@@ -312,6 +345,7 @@ function DevicesCard({ version, autoUpdate }) {
                   <td className="px-4 py-2 whitespace-nowrap">
                     <VersionCell device={d} latest={version} autoUpdate={autoUpdate} />
                   </td>
+                  <td className="px-4 py-2 whitespace-nowrap"><UptimeCell device={d} /></td>
                   <td className="px-4 py-2 whitespace-nowrap">
                     {d.online ? <span className="badge-green">Online</span> : timeAgo(d.last_seen_at)}
                     <div className="text-xs text-slate-500">{d.last_ip?.replace('::ffff:', '')}</div>
@@ -346,7 +380,8 @@ export default function FleetMacApp() {
         <h1 className="text-2xl font-bold text-slate-900 mb-1">Mac App</h1>
         <p className="text-slate-500 text-sm">
           ClassGuard for Mac runs on student Macs and is managed from here. For now it handles the Screen Recording and
-          Location permissions and helps find lost Macs. It doesn't send screens or app use to this server yet.
+          Location permissions, helps find lost Macs and reports which apps are used. It doesn't send screens to this
+          server yet.
         </p>
       </div>
       {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}
@@ -354,6 +389,7 @@ export default function FleetMacApp() {
         <>
           <SettingsCard info={info} />
           <MacLocationMode key={info.location_mode} info={info} />
+          <MacAppUseMode key={`use-${info.app_use_mode}`} info={info} />
           <InstallCard info={info} />
           <DevicesCard version={info.version} autoUpdate={info.auto_update} />
         </>

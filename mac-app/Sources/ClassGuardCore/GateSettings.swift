@@ -12,6 +12,12 @@ public struct ServerSettings: Codable, Equatable {
     /// Seconds between location reports. nil: this Mac isn't asked for any.
     public var locationEvery: Double?
     public var isLost: Bool?
+    // Missing from servers older than 0.41.0.
+    public var recordAppUse: Bool?
+    /// nil: all the time.
+    public var appUseHours: [SchoolDay]?
+    /// The batch of app use that the server has saved.
+    public var appUseReceived: String?
 
     enum CodingKeys: String, CodingKey {
         case gateEnabled = "gate_enabled"
@@ -21,6 +27,9 @@ public struct ServerSettings: Codable, Equatable {
         case gateAdministrators = "gate_administrators"
         case locationEvery = "location_every"
         case isLost = "is_lost"
+        case recordAppUse = "record_app_use"
+        case appUseHours = "app_use_hours"
+        case appUseReceived = "app_use_received"
     }
 
     public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?,
@@ -50,6 +59,9 @@ public struct CheckIn: Codable {
     public var locationStatus: LocationStatus?
     /// Only when the server asked for it.
     public var location: LocationReport?
+    /// Seconds since this Mac was last started, including time asleep.
+    public var uptimeSeconds: Int?
+    public var appUse: AppUseBatch?
 
     enum CodingKeys: String, CodingKey {
         case serialNumber = "serial_number"
@@ -62,11 +74,14 @@ public struct CheckIn: Codable {
         case updateError = "update_error"
         case locationStatus = "location_status"
         case location
+        case uptimeSeconds = "uptime_seconds"
+        case appUse = "app_use"
     }
 
     public init(serialNumber: String, computerName: String?, consoleUser: String, osVersion: String,
                 appVersion: String?, screenRecording: Bool?, hasProfile: Bool, updateError: String?,
-                locationStatus: LocationStatus?, location: LocationReport?) {
+                locationStatus: LocationStatus?, location: LocationReport?,
+                uptimeSeconds: Int? = nil, appUse: AppUseBatch? = nil) {
         self.serialNumber = serialNumber
         self.computerName = computerName
         self.consoleUser = consoleUser
@@ -77,6 +92,8 @@ public struct CheckIn: Codable {
         self.updateError = updateError
         self.locationStatus = locationStatus
         self.location = location
+        self.uptimeSeconds = uptimeSeconds
+        self.appUse = appUse
     }
 }
 
@@ -86,10 +103,9 @@ public struct CheckIn: Codable {
 /// the student, who could edit it and then block the server.
 public struct GateSettings: Equatable {
     public var gateEnabled: Bool
-    /// Also wait for Location. Only the server can turn this on.
+    /// Also wait for Location.
     public var gateLocation: Bool
-    /// Cover the screen for administrators of the Mac too. Only the server can
-    /// turn this on.
+    /// Cover the screen for administrators of the Mac too.
     public var gateAdministrators: Bool
     public var organizationName: String
     public var unlockCodeHash: String?
@@ -104,7 +120,10 @@ public struct GateSettings: Equatable {
                                 gateAdministrators: server.gateAdministrators ?? false)
         }
         var settings = profile
-        if waiting { settings.gateEnabled = false }
+        if waiting {
+            settings.gateEnabled = false
+            settings.gateLocation = false
+        }
         return settings
     }
 

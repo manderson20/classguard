@@ -7,7 +7,8 @@ What it does today:
 1. covers the screen until the student turns on Screen Recording, then gets out of the way by itself;
 2. checks in with the server once a minute, reporting the Mac's serial number, name, signed-in user, macOS and app version, and whether the permission is on;
 3. reports where the Mac is, only while the server asks for it: when the Mac is marked lost, or all the time if the school chose that;
-4. from its **CG Test** menu, captures the whole screen and blocks an app for 5 minutes. Both are local tests. Captures stay on the Mac.
+4. counts how long each app is in front, when the server asks for it, and reports how long ago the Mac was started;
+5. from its **CG Test** menu, captures the whole screen and blocks an app for 5 minutes. Both are local tests. Captures stay on the Mac.
 
 **It has not been tested on a real Mac yet. Use it on test Macs only.**
 
@@ -15,13 +16,16 @@ What it does today:
 
 Every school runs the same signed app. The school's own details are in the profile or install script that its server generates: the server address and an enrollment key. The address comes from the server's TLS domain, so it works on and off campus as long as that name does. With two servers, use the name that points to the shared (VRRP) address. Macs need HTTPS with a trusted certificate, so a bare IP address won't work.
 
-The enrollment key is the same on every Mac, and its user can read it. It only lets a Mac report its status and read the settings below, so don't treat what a Mac reports as proof.
+The enrollment key is the same on every Mac, and its user can read it. It only lets a Mac report its status and read the settings below.
+
+Each Mac also has a key of its own. The installer makes it once, in `/Library/ClassGuard/device-key`, and later versions keep it. The server stores the hash of the first one it sees and ignores reports for that Mac without it, until an admin clicks **Allow new key** (needed after erasing a Mac or running `uninstall.sh`). The Mac's user can read this key too, so it stops one Mac from posing as another, but what a Mac says about itself is still not proof.
 
 | Setting | Where it comes from |
 | --- | --- |
 | Pop-up on or off, staff unlock code | Device Fleet > Mac App |
 | Pop-up for Location, and when Macs report where they are | Device Fleet > Mac App |
 | Which Macs are lost | System > Lost Mode > Macs |
+| When app use is recorded | Device Fleet > Mac App |
 | School name | The block page's school name, or Device Fleet > Mac App |
 
 A Mac that starts up without reaching the server uses the values that were in the profile when it was downloaded. Download the profile again after changing the unlock code, so offline Macs have the new one.
@@ -46,6 +50,15 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - `packaging/ClassGuard.entitlements` holds the location entitlement, which macOS requires with the hardened runtime.
 - The ClassGuard menu says when the school can see where the Mac is.
 
+## How it counts app use
+
+- Every 5 seconds it looks at which app is in front. It counts only while the screen is unlocked and there was input in the last 5 minutes. It needs no permission.
+- Totals per app and day go out with the check-in. Unsent ones are kept in `~/Library/Application Support/ClassGuard/app-use.json` for up to 31 days.
+- What is being sent keeps its number until the server confirms it, so a lost reply doesn't count the same time twice.
+- For "School hours only", the server sends the hours and the Mac compares them with its own clock.
+- When the server says not to record, unsent totals are thrown away.
+- The ClassGuard menu says when the school can see which apps are used.
+
 ## How the pop-up behaves
 
 - It appears when the server says so. The profile lets a standard user approve Screen Recording. On a Mac without the profile, macOS asks for an administrator, and the pop-up says to get help from tech staff.
@@ -54,8 +67,9 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - It never covers the screen for a user who is an administrator of the Mac, so an admin can't lock themselves out. A server newer than 0.33.0 can turn that off with `gate_administrators`.
 - It checks the permission every 2 seconds, and comes back if the switch is turned off later.
 - It stays away while Safe Exam Browser is running.
+- A Mac that starts without reaching the server uses the settings in its profile. On a Mac without the profile, nothing is covered until it reaches the server.
 - If the permission check fails, it does nothing instead of locking the Mac.
-- **Ways out for IT:** the staff unlock code (one hour, works offline), switching the pop-up off in Device Fleet > Mac App, or `packaging/uninstall.sh`. Force Quit, Log Out, Restart and Shut Down also stay available, but the app starts again.
+- **Ways out for IT:** the staff unlock code (one hour, works offline), switching the pop-up off in Device Fleet > Mac App, or `packaging/uninstall.sh`. Log Out, Restart and Shut Down also stay available, but the app starts again. Force Quit is off while the screen is covered.
 
 ## Build a release
 
@@ -108,6 +122,9 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 19 | Mark the Mac lost in **Lost Mode > Macs** | A place shows within a few minutes, and the Mac's menu says it is marked lost |
 | 20 | Mark it found | The menu line goes away within about a minute, and no new places arrive |
 | 21 | After a later ClassGuard update with a new Mac app, leave the Mac on for an hour | The page shows the new version, and the pop-up doesn't come back |
+| 22 | Use Notes for a few minutes, then open **Device Fleet > Mac App Use** | Notes is listed for the assigned student, with about the right time |
+| 23 | Leave the Mac untouched for 10 minutes with an app open, then lock it | At most 5 of those minutes are added |
+| 24 | Restart the Mac | **Uptime** starts again from zero |
 
 Write down the macOS version with the results, because Apple changes this area often.
 

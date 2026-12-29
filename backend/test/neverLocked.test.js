@@ -2,6 +2,7 @@
 // without DATABASE_URL.
 const { test, before, after } = require('node:test');
 const assert  = require('node:assert/strict');
+const { lockMacAppConfig, unlockMacAppConfig } = require('./helpers/macAppConfig');
 const HAS_DB  = !!process.env.DATABASE_URL;
 const options = { skip: !HAS_DB && 'needs DATABASE_URL' };
 
@@ -47,6 +48,7 @@ before(async () => {
     );
     people[name] = row;
   }
+  await lockMacAppConfig(pool);
   ({ rows: [savedConfig] } = await pool.query('SELECT * FROM mac_app_config'));
   await pool.query(`UPDATE mac_app_config SET gate_enabled = true, gate_location = true, unlock_code_hash = 'x'`);
 });
@@ -59,6 +61,7 @@ after(async () => {
   await pool.query('DELETE FROM integration_devices WHERE external_id LIKE $1', [`${tag}%`]);
   await pool.query('UPDATE users SET is_active = false WHERE id = ANY($1)', [Object.values(people).map(p => p.id)]);
   server.close();
+  unlockMacAppConfig();
 });
 
 test('the setup screen skips Macs assigned to staff', options, async () => {

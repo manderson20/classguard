@@ -12,6 +12,29 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.41.0] - 2026-12-29
+
+### Added
+
+- **Mac App Use.** Shows which apps students use on their Macs and for how long, by school, class or student. Teachers see their own students under **Classroom**; everyone's is under **Device Fleet**. Only app names and times are saved, and they're deleted after a year. Macs assigned to staff aren't recorded.
+- **Choose when app use is recorded** under **Device Fleet > Mac App**: all the time (the default), school hours only, or off.
+- **Uptime** in the list of Macs: the time since each one last restarted.
+- **Each Mac gets its own key.** Until now all Macs shared one, so one Mac could report as another. After erasing a Mac or reinstalling the app, click **Allow new key** in the list.
+- **New permission, "Mac App Use"** (View). Only super admins have it until you tick it for a role. Teachers use their existing **Student activity** permission.
+
+### Changed
+
+- **The setup screen on Macs is harder to get around.** Force Quit is off while it covers the screen, and a Mac that starts without internet now also asks for Location. Needs version 0.5.0 of the app.
+
+### Upgrade notes
+
+- If you use the Location setup screen, download the Mac profile again and push it with your MDM.
+- App use, uptime and keys need version 0.5.0 of the Mac app, which comes with a later ClassGuard release. Until then the pages are there but stay empty. App use is then recorded all the time unless you choose otherwise first.
+- Migration 154 adds the tables and settings; 155 updates the Mac App help article and adds one for Mac App Use.
+- App use isn't in configuration backups.
+
+---
+
 ## [0.36.0] - 2026-12-29
 
 ### Added

@@ -99,9 +99,10 @@ final class GateController {
             setLevel(.screenSaver)
             if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
             if NSApp.keyWindow == nil { windows.first?.makeKeyAndOrderFront(nil) }
-            // Command-Tab and the Dock are off. Force Quit, Log Out, Restart
+            // Command-Tab, the Dock and Force Quit are off. Log Out, Restart
             // and Shut Down stay available on purpose.
-            NSApp.presentationOptions = [.hideDock, .hideMenuBar, .disableProcessSwitching, .disableHideApplication]
+            NSApp.presentationOptions = [.hideDock, .hideMenuBar, .disableProcessSwitching, .disableForceQuit,
+                                         .disableHideApplication]
         case .behindSettings:
             if windows.isEmpty { openWindows() }
             NSApp.presentationOptions = []

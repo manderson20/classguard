@@ -57,6 +57,8 @@ function buildProfile({ config, teamId }) {
     CLASSGUARD_SERVER_URL:     config.server_url,
     CLASSGUARD_ENROLLMENT_KEY: config.enrollment_key,
     CLASSGUARD_GATE_ENABLED:   config.gate_enabled ? 'true' : 'false',
+    CLASSGUARD_GATE_LOCATION:       config.gate_location ? 'true' : 'false',
+    CLASSGUARD_GATE_ADMINISTRATORS: config.gate_administrators ? 'true' : 'false',
     CLASSGUARD_ORGANIZATION:   config.organization_name,
     CLASSGUARD_UNLOCK_HASH:    config.unlock_code_hash || '',
   };

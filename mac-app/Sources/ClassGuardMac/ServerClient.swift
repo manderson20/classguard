@@ -13,6 +13,7 @@ final class ServerClient {
     var onSettings: (() -> Void)?
     var screenRecording: () -> Bool? = { nil }
     var location: LocationReporter?
+    var appUse: AppUseRecorder?
 
     private let startedAt = Date()
     private var timer: Timer?
@@ -52,9 +53,11 @@ final class ServerClient {
         Task { @MainActor in
             let startedAt = Date()
             do {
-                settings = try await send(to: server, key: key, serial: serial)
+                let answer = try await send(to: server, key: key, serial: serial)
+                settings = answer
                 status = .connected
                 location?.sent(reportedAt: startedAt)
+                appUse?.apply(answer)
             } catch {
                 // Keep the last settings: losing Wi-Fi must not change anything.
                 status = .failed(error.localizedDescription)
@@ -70,6 +73,7 @@ final class ServerClient {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(key, forHTTPHeaderField: "X-ClassGuard-Key")
+        request.setValue(Config.deviceKey, forHTTPHeaderField: "X-ClassGuard-Device-Key")
         let version = ProcessInfo.processInfo.operatingSystemVersion
         request.httpBody = try JSONEncoder().encode(CheckIn(
             serialNumber: serial,
@@ -81,7 +85,9 @@ final class ServerClient {
             hasProfile: Config.hasProfile,
             updateError: UpdateStatus.load()?.error,
             locationStatus: location?.status,
-            location: location?.report))
+            location: location?.report,
+            uptimeSeconds: Self.uptimeSeconds,
+            appUse: appUse?.nextBatch()))
 
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -91,6 +97,13 @@ final class ServerClient {
             ])
         }
         return try JSONDecoder().decode(ServerSettings.self, from: data)
+    }
+
+    private static var uptimeSeconds: Int? {
+        var boot = timeval()
+        var size = MemoryLayout<timeval>.size
+        guard sysctlbyname("kern.boottime", &boot, &size, nil, 0) == 0, boot.tv_sec > 0 else { return nil }
+        return max(0, Int(Date().timeIntervalSince1970) - boot.tv_sec)
     }
 
     private static let serialNumber: String? = {

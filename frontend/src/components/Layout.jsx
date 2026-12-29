@@ -71,7 +71,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.36.0';
+const VERSION = '0.41.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -349,6 +349,7 @@ const TEACHER_SECTIONS = [
       { to: '/classes',          icon: mdiHomeOutline,      label: 'My Classes'      },
       { to: '/filters',          icon: mdiFilterOutline,    label: 'My Filters'      },
       { to: '/penalty-box',      icon: mdiFlagOutline,      label: 'Penalty Box'     },
+      { to: '/mac-app-use',      icon: mdiChartBar,         label: 'Mac App Use'     },
       { to: '/phone-directory',  icon: mdiPhoneOutline,     label: 'Phone Directory' },
       { to: '/lockdown',         icon: mdiLock,             label: 'Lockdown Tests'  },
       { to: '/help',             icon: mdiHelpCircleOutline, label: 'Help Center'   },
@@ -431,6 +432,7 @@ const ADMIN_SECTIONS = [
       { to: '/fleet/chromebooks', icon: mdiMonitor,              label: 'Chromebooks' },
       { to: '/fleet/apple',       icon: mdiTablet,               label: 'Apple Devices' },
       { to: '/fleet/mac-app',     icon: mdiLaptop,               label: 'Mac App' },
+      { to: '/fleet/mac-app-use', icon: mdiChartBar,             label: 'Mac App Use' },
       { to: '/fleet/cross-sync',  icon: mdiSync,                 label: 'Cross-System Sync' },
       { to: '/fleet/offline',     icon: mdiWifiOff,              label: 'Offline Devices' },
       { to: '/fleet/lifecycle',   icon: mdiCalendarClock,        label: 'Lifecycle & Warranty' },

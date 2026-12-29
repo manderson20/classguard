@@ -2,6 +2,7 @@
 // CI provides and are skipped without DATABASE_URL.
 const { test, before, after } = require('node:test');
 const assert  = require('node:assert/strict');
+const { lockMacAppConfig, unlockMacAppConfig } = require('./helpers/macAppConfig');
 const HAS_DB  = !!process.env.DATABASE_URL;
 const options = { skip: !HAS_DB && 'needs DATABASE_URL' };
 
@@ -58,6 +59,7 @@ before(async () => {
   server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
   base = `http://127.0.0.1:${server.address().port}`;
+  await lockMacAppConfig(pool);
   ({ rows: [before_config] } = await pool.query('SELECT * FROM mac_app_config'));
   key = before_config.enrollment_key;
   await pool.query(`UPDATE mac_app_config SET location_mode = 'lost'`);
@@ -83,6 +85,7 @@ after(async () => {
     await pool.query('DELETE FROM custom_roles WHERE id = $1', [roleId]);
     await pool.query('DELETE FROM audit_log WHERE actor_id = ANY($1)', [ids]);
     await pool.query('DELETE FROM users WHERE id = ANY($1)', [ids]);
+    unlockMacAppConfig();
   }
 });
 

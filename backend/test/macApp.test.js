@@ -34,6 +34,8 @@ test('the profile is filled in and escaped', () => {
   assert.match(profile, /<string>https:\/\/classguard\.example\.org<\/string>/);
   assert.match(profile, /Smith &amp; Sons &lt;High&gt;/);
   assert.match(profile, /<key>GateEnabled<\/key><true\/>/);
+  assert.match(profile, /<key>GateLocation<\/key><false\/>/);
+  assert.match(macApp.buildProfile({ config: { ...config, gate_location: true }, teamId: 'T' }), /<key>GateLocation<\/key><true\/>/);
   assert.equal(profile.match(/TEAM123456/g).length, 3);
 });
 
