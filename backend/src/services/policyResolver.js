@@ -1,6 +1,7 @@
 const redis      = require('../redis');
 const { query }  = require('../db');
 const { manualBlockedSites } = require('./manualSites');
+const { accountDomainsFor } = require('./googleAccounts');
 const { blockedSites } = require('./blockedSites');
 
 const POLICY_TTL = 60; // seconds
@@ -215,6 +216,10 @@ async function resolvePolicy(studentId, location = 'any') {
   }
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;
+  }
+  if (policy?.limit_google_accounts) {
+    const { rows } = await query('SELECT email FROM users WHERE id = $1', [studentId]);
+    result.googleAccountDomains = accountDomainsFor(policy.google_account_domains, rows[0]?.email);
   }
   if (penaltyAllowDomains) {
     result.penaltyAllowDomains = penaltyAllowDomains;

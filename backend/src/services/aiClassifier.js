@@ -2,8 +2,9 @@
  * AI-powered domain classification service.
  *
  * Privacy design:
- *   - Only the bare domain name is sent to the AI provider.
- *   - No student identity, IP address, or query timestamp leaves this server.
+ *   - Only the bare domain name is sent to the AI provider from here.
+ *   - The same provider settings are also used by analyseScreenshot() in
+ *     routes/extension.js, which does send student screenshots to Claude or OpenAI.
  *   - Results are cached permanently in domain_classifications so each domain
  *     is classified once, not per-query.
  *

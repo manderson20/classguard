@@ -51,6 +51,85 @@ const GOOGLE_AI_SWITCHES = [
 ];
 
 // ---------------------------------------------------------------------------
+// Which Google accounts can be used while this policy applies
+// ---------------------------------------------------------------------------
+function GoogleAccountsField({ on, domains, onChange }) {
+  const [draft, setDraft] = useState('');
+  const { data: known = [] } = useQuery({
+    queryKey: ['policy-google-domains'],
+    queryFn:  () => api.get('/policies/google-domains'),
+  });
+
+  const add = text => {
+    const next = text.split(/[\s,;]+/).map(d => d.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
+    onChange({ google_account_domains: [...new Set([...domains, ...next])] });
+    setDraft('');
+  };
+  const toggle = checked => {
+    const start = known.filter(k => k.students > 0).map(k => k.domain);
+    onChange({
+      limit_google_accounts: checked,
+      ...(checked && domains.length === 0 ? { google_account_domains: start } : {}),
+    });
+  };
+  const unused = known.filter(k => !domains.includes(k.domain));
+
+  return (
+    <div className="sm:col-span-2">
+      <label className="block text-xs font-semibold text-slate-600 mb-2 uppercase tracking-wide">Google Accounts</label>
+      <label className="flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" checked={on} onChange={e => toggle(e.target.checked)}
+          className="w-4 h-4 rounded text-primary-600 accent-primary-600" />
+        <span className="text-sm text-slate-700">Only allow school Google accounts</span>
+      </label>
+      <p className="text-xs text-slate-400 mt-1 ml-6">
+        Students can't sign in to Gmail, Drive and Google's other sites with a personal account or another school's account.
+        Staff aren't affected.
+      </p>
+
+      {on && (
+        <div className="mt-3 ml-6 space-y-2">
+          <p className="text-xs font-semibold text-slate-600">Allowed domains</p>
+          <div className="flex flex-wrap gap-2">
+            {domains.map(d => (
+              <span key={d} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-100 text-sm text-slate-700">
+                {d}
+                <button type="button" aria-label={`Remove ${d}`} className="text-slate-400 hover:text-red-600"
+                  onClick={() => onChange({ google_account_domains: domains.filter(x => x !== d) })}>×</button>
+              </span>
+            ))}
+            {domains.length === 0 && <span className="text-sm text-red-600">Add at least one domain.</span>}
+          </div>
+          <div className="flex gap-2 max-w-md">
+            <input className={INPUT} placeholder="students.school.org" aria-label="Domain to allow" value={draft}
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(draft); } }} />
+            <button type="button" className={BTN_S} disabled={!draft.trim()} onClick={() => add(draft)}>Add</button>
+          </div>
+          {unused.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              Also used at your school:
+              {unused.map(k => (
+                <button key={k.domain} type="button" className="text-primary-600 hover:underline" onClick={() => add(k.domain)}>
+                  + {k.domain}{k.students > 0 && ` (${k.students} student${k.students === 1 ? '' : 's'})`}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-slate-400">
+            List each domain by itself, including subdomains. A student's own school domain always works, even if it isn't listed.
+          </p>
+          <p className="text-xs text-slate-400">
+            Enforced by the browser extension. Guest windows, other Chrome profiles and accounts added to a Chromebook
+            have to be turned off in Google Admin: <Link to="/help/policies" className="text-primary-600 hover:underline">see the steps</Link>.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Settings tab
 // ---------------------------------------------------------------------------
 function SettingsTab({ policy, policyId }) {
@@ -67,6 +146,8 @@ function SettingsTab({ policy, policyId }) {
     block_ai_overviews: policy.block_ai_overviews || false,
     block_ai_mode:      policy.block_ai_mode      || false,
     block_google_lens:  policy.block_google_lens  || false,
+    limit_google_accounts:  policy.limit_google_accounts  || false,
+    google_account_domains: policy.google_account_domains || [],
     is_default:         policy.is_default         || false,
     is_network_policy:  policy.is_network_policy  || false,
   });
@@ -201,6 +282,7 @@ function SettingsTab({ policy, policyId }) {
               Chrome's own Lens and AI buttons (address bar, side panel) have to be turned off separately, in Google Admin or Mosyle.
             </p>
           </div>
+          <GoogleAccountsField on={form.limit_google_accounts} domains={form.google_account_domains} onChange={f} />
         </div>
       </div>
 
