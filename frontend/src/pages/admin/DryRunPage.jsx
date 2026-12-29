@@ -82,7 +82,7 @@ export default function DryRunPage() {
     <div className="p-6 max-w-2xl">
       <h1 className="text-2xl font-bold text-slate-800 mb-1">Dry Run Mode</h1>
       <p className="text-sm text-slate-500 mb-6">
-        Temporarily bypass all DNS filtering for troubleshooting. Queries still resolve through
+        Temporarily turn off blocking for troubleshooting, on the school network and in students’ Chrome. Queries still resolve through
         ClassGuard and are logged with action <code className="bg-slate-100 px-1 rounded">dry_run_blocked</code> to
         show what would have been blocked. Auto-expires at the chosen time.
       </p>
@@ -93,10 +93,16 @@ export default function DryRunPage() {
         <ul className="list-disc list-inside text-sm text-orange-700 space-y-1">
           <li>Network blocklist (malware / adult / custom blocked sites)</li>
           <li>Content category filters</li>
-          <li>Lesson mode (lesson-locked browsing)</li>
-          <li>Penalty box (individual student lockdowns)</li>
-          <li>Per-student and subnet policy restrictions</li>
+          <li>Every policy’s block rules, for sites and web addresses</li>
+          <li>Blurring of pornographic pictures</li>
+          <li>The Mac app’s site filter and Chrome-only switch</li>
         </ul>
+        <p className="text-xs text-orange-600 mt-2">
+          Lessons, Penalty Box and lockdown tests are bypassed on the network, but Chrome still enforces them.
+          Teachers’ locks and app blocks on Macs stay too.
+          Safe search, YouTube settings and the Google account limit also stay on in Chrome.
+          Chrome follows a change within about a minute.
+        </p>
         <p className="text-xs text-orange-600 mt-2">
           Local authoritative records and conditional forwarding zones are not affected.
           DHCP, VPN, and all other services are unaffected.
@@ -159,8 +165,8 @@ export default function DryRunPage() {
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-md mx-4 p-6">
             <h2 className="text-lg font-bold text-slate-800 mb-1">Enable Dry Run Mode</h2>
             <p className="text-sm text-slate-500 mb-4">
-              This will bypass all filtering for the chosen duration. All DNS queries will
-              still resolve and be logged. Students can browse any site during this window.
+              This turns off blocking for the chosen duration. All DNS queries will
+              still resolve and be logged. Students can open blocked sites during this window.
             </p>
 
             <label className="block text-sm font-medium text-slate-700 mb-1">Duration</label>

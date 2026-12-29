@@ -21,6 +21,7 @@ const { sendSafetyAlert } = require('../services/mailer');
 const events              = require('../events');
 const zammad              = require('../services/zammad');
 const aiChats             = require('../services/aiChats');
+const { forChrome }       = require('../services/dryRun');
 const siteReview          = require('../services/siteReview');
 
 // Categories worth a proactive look even with no flagged text on the page
@@ -458,6 +459,22 @@ router.post('/site-check', authenticate, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// POST /api/v1/extension/image-hit
+// The extension blurred pictures that look like pornography. Puts the site on
+// the Site Review page. The picture itself is never sent.
+// Body: { url, images, score }   score: 0 to 1, the strongest match
+// ---------------------------------------------------------------------------
+router.post('/image-hit', authenticate, async (req, res) => {
+  if (req.user.role !== 'student') return res.json({ recorded: false });
+  try {
+    res.json(await siteReview.recordImageHit({ ...req.body, studentId: req.user.userId }));
+  } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // POST /api/v1/extension/raise-hand
 // Student signals for help/attention during an active lesson. Ephemeral —
 // no persistence, same as ClassPulse's own classpulse:help_request — this
@@ -581,8 +598,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
 // but also accepted by the extension without a double-auth round-trip).
 // ---------------------------------------------------------------------------
 router.get('/policy', authenticate, async (req, res) => {
-  const policy = await resolvePolicy(req.user.userId);
-  res.json(policy);
+  res.json(await forChrome(await resolvePolicy(req.user.userId)));
 });
 
 // ---------------------------------------------------------------------------

@@ -39,6 +39,8 @@ until_ok() {
 }
 not() { ! "$@"; }
 running() { pgrep -x "$1" >/dev/null; }
+# Opens an app without waiting forever for it to say that it has started.
+open() { perl -e 'alarm 20; exec @ARGV' /usr/bin/open "$@" || echo "open $* did not finish"; }
 covered() { [ "$("$work/windows" covering)" = yes ]; }
 in_front() { [ "$("$work/windows" front)" = "$1" ]; }
 received() { [ -s "$work/$1" ]; }

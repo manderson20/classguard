@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.41.0] - 2026-12-29
+## [0.42.0] - 2026-12-29
 
 ### Added
 
@@ -41,9 +41,79 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - To filter websites in every app, turn it on first, then download the Mac profile again and push it with your MDM.
 - If you use the Location setup screen, download the Mac profile again and push it with your MDM.
 - These need version 0.5.0 of the Mac app, which is included. Macs that keep the app up to date install it by themselves. App use is then recorded all the time, unless you choose something else first.
+- Dry Run Mode also turns off the site filter and the Chrome-only switch while it's on. Locks and app blocks that a teacher started stay.
 - Staff are never locked, and none of the teacher controls apply to their Macs.
 - Migrations 154 and 156 add the tables and settings; 155 updates the help articles and adds one for Mac App Use.
 - App use, locks and app blocks aren't in configuration backups.
+
+---
+
+## [0.40.0] - 2026-12-29
+
+### Added
+
+- **Pornographic pictures are blurred on any website.** The Chrome extension checks larger pictures and video covers as they come on screen, and blurs the ones that look like pornography. It applies to students whose policy blocks Adult Content.
+- **Any site with a blurred picture goes to Site Review**, even if it already has a category. The list shows how many pictures were blurred, the strongest match and the first page. The site isn't blocked until someone decides.
+- A switch and a strictness setting (Careful, Balanced or Strict) for blurring, separate from the unknown website check.
+- **Allow and stop blurring**, for a site where ordinary pictures are blurred.
+
+### Changed
+
+- Before ClassGuard saves a screenshot, it covers larger pictures on the page that haven't been checked. Sites with a blurred picture never get a Site Review screenshot.
+- Allowing a site in Site Review no longer removes a category someone gave it by hand, unless that category was what blocked it.
+
+### Upgrade notes
+
+- Blurring is on, set to Balanced, after this update. Change it under **Site Review**.
+- Dry Run Mode turns blurring off, and adds nothing to Site Review, while it's on.
+- Pictures are checked on the student's device and never leave it. No outside service is used. ClassGuard stores only the site, the page address without its query, a count and a score.
+- It makes mistakes both ways, so keep SafeSearch and category blocking on. Playing video, animations after their first frame and very small pictures aren't checked, and a picture can show for a moment before it is blurred.
+- Search engines and services schools rely on, such as Google, still get blurring but aren't listed in Site Review. Your own domain isn't checked.
+- It needs Chrome extension 0.0.31, which is about 5 MB larger. While pictures are being checked it uses roughly 230 MB of memory, and it frees that after five minutes without any.
+- The existing "Site Review" permission covers this: View shows the list, and Edit makes decisions and changes the settings. The first page also needs "Screenshots".
+- Migration 152 adds the picture details; 153 updates the help article.
+
+---
+
+## [0.39.1] - 2026-12-29
+
+### Fixed
+
+- **Dry Run Mode now also stops blocking in students' Chrome.** Before, it only stopped blocking on the school network, although its page said all filtering was bypassed. Policy block rules for sites, web addresses, videos and direct-IP browsing are now off in Chrome too while it's on. Lessons, Penalty Box and lockdown tests still apply in Chrome, and the page now says so.
+- With more than one server, Dry Run Mode now applies on all of them within 15 seconds, not only the one where it was switched on.
+- **Import Website List said a staff policy works in Chrome. It doesn't:** only student accounts get a policy there, and staff are filtered only by the DNS Network Policy. The page now says so, and marks policies that reach no student accounts.
+
+### Upgrade notes
+
+- Migration 149 updates the Import Website List help article.
+
+---
+
+## [0.39.0] - 2026-12-29
+
+### Added
+
+- **Import Website List now has a separate step for what's really blocked.** First you categorize the sites, then you choose **Block** or **Don't block** for each policy, by category or for a single site. A site can be blocked for students and stay open for staff. The last step shows what each policy will block, and nothing is saved or blocked until you confirm. **Undo** puts back the policy rules too.
+- **Five new categories:** Unblocked Games, Homework Answers, Music & Soundboards, Images & Memes, and Fun & Entertainment. None is blocked until a policy blocks it.
+- **Add your own categories**, from the import or on the **Categories** page.
+- In the import, click a site to open it in a new tab. The actions for ticked sites stay on screen while you scroll.
+- **An unfinished import is kept in your browser** for 14 days, so a reload or a closed tab doesn't lose your place.
+
+### Changed
+
+- In the import, "Accept" is now **Use this category**, and "Leave out" is now **Skip this site**.
+- Sites you categorized by hand are now also blocked in Chrome when the person's policy blocks their category. Before, categories were only blocked on the school network, by the DNS Network Policy.
+
+### Fixed
+
+- **Block** rules for single sites in the DNS Network Policy and in subnet policies are now enforced on the network. Before, only the Chrome extension followed them, although the policy editor and simulator said otherwise.
+
+### Upgrade notes
+
+- Before updating, look at the **Block** rules in your DNS Network Policy and any subnet policies. They start applying to every device those policies cover, staff included.
+- Game mirrors are now suggested as **Unblocked Games** instead of Gaming. If a policy blocks Gaming, consider blocking Unblocked Games as well. Sites you already categorized don't move.
+- Choosing what's blocked needs the "Policies" (Edit) permission as well as "Import website lists". Adding a category needs "Categories" (Edit).
+- Migrations 146 to 148 add the undo record for policy rules, the categories and the help text.
 
 ---
 

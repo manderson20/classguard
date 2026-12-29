@@ -1,9 +1,10 @@
 // Website list import: analyze a list of sites, save the chosen categories as
 // this server's own ("manual") ones, and undo a past import.
 // A manual category wins over the downloaded lists. It never blocks anything
-// by itself: each policy decides what to do with a category.
+// by itself: each policy decides, and siteListBlocking.js changes those.
 const { query, withTransaction } = require('../db');
 const { effectiveCategories, refreshCachedDomains } = require('./categoryImport');
+const { checkChoices, hasChoice, applyChoices, revertChoices, refreshPolicies } = require('./siteListBlocking');
 const { normalizeSite, withParents, suggestFromName, leaveOutReason } = require('./siteSuggest');
 
 const MAX_SITES = 20_000;
@@ -86,19 +87,26 @@ async function categoryOptions() {
   return rows;
 }
 
-// sites: [{ host, slug }]. Returns { id, saved, unchanged }.
-async function save({ name, sites, userId }) {
+// sites: [{ host, slug, keep? }]. keep: the site already has this category, so
+// it's saved as this server's own only if a blocking choice covers it (see
+// siteListBlocking.js). blocking: the choices, per policy.
+// Returns { id, saved, unchanged, rules, still_open }.
+async function save({ name, sites, blocking, userId }) {
   if (!Array.isArray(sites) || !sites.length) throw badRequest('Choose at least one site to import');
   if (sites.length > MAX_SITES) throw badRequest(`Import up to ${MAX_SITES.toLocaleString('en-US')} sites at a time`);
   const { rows: cats } = await query('SELECT id, slug FROM website_categories');
   const idOf = new Map(cats.map(c => [c.slug, c.id]));
   const wanted = new Map();
+  const listed = new Map();
   for (const s of sites) {
     const { host, reason } = normalizeSite(s?.host);
     if (!host) throw badRequest(`“${String(s?.host).slice(0, 100)}” can’t be imported: ${reason}`);
     if (!idOf.has(s.slug)) throw badRequest(`Choose a category for ${host}`);
-    wanted.set(host, idOf.get(s.slug));
+    listed.set(host, s.slug);
+    if (!s.keep) wanted.set(host, idOf.get(s.slug));
   }
+  const choices = checkChoices(blocking, listed, idOf);
+  for (const [host, slug] of listed) if (hasChoice(choices, host, slug)) wanted.set(host, idOf.get(slug));
 
   const result = await withTransaction(async (client) => {
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('category_imports'))`);
@@ -115,11 +123,12 @@ async function save({ name, sites, userId }) {
       if (overrides.length === 1 && overrides[0].category_id === category_id) continue;
       items.push({ domain, category_id, previous: rows.filter(r => r.is_override || r.category_id === category_id) });
     }
-    if (!items.length) return { id: null, domains: [] };
+    const { changes, stillOpen } = await applyChoices(client, { blocking: choices, sites: listed, idOf, userId });
+    if (!items.length && !changes.length) return { id: null, domains: [], changes, stillOpen };
 
     const { rows: [record] } = await client.query(
-      'INSERT INTO category_imports (name, site_count, created_by) VALUES ($1, $2, $3) RETURNING id',
-      [String(name || '').trim().slice(0, 200) || 'Website list', items.length, userId]);
+      'INSERT INTO category_imports (name, site_count, created_by, policy_changes) VALUES ($1, $2, $3, $4) RETURNING id',
+      [String(name || '').trim().slice(0, 200) || 'Website list', items.length, userId, JSON.stringify(changes)]);
     const payload = JSON.stringify(items);
     const FROM_ITEMS = 'FROM jsonb_to_recordset($1::jsonb) AS i(domain text, category_id uuid, previous jsonb)';
     await client.query(
@@ -131,26 +140,37 @@ async function save({ name, sites, userId }) {
       `INSERT INTO domain_categories (domain, category_id, source, confidence, is_override)
        SELECT i.domain, i.category_id, 'manual', 100, true ${FROM_ITEMS}
        ON CONFLICT (domain, category_id) DO UPDATE SET source = 'manual', confidence = 100, is_override = true`, [payload]);
-    return { id: record.id, domains: items.map(i => i.domain) };
+    return { id: record.id, domains: items.map(i => i.domain), changes, stillOpen };
   });
 
   await refreshCachedDomains(result.domains);
-  return { id: result.id, saved: result.domains.length, unchanged: wanted.size - result.domains.length };
+  await refreshPolicies();
+  return {
+    id: result.id, saved: result.domains.length, unchanged: wanted.size - result.domains.length,
+    rules: result.changes.length, still_open: result.stillOpen,
+  };
 }
 
 async function history() {
   const { rows } = await query(`
-    SELECT ci.id, ci.name, ci.site_count, ci.created_at, u.full_name AS created_by_name
+    SELECT ci.id, ci.name, ci.site_count, ci.created_at,
+           jsonb_array_length(ci.policy_changes) AS rule_count, u.full_name AS created_by_name
     FROM category_imports ci LEFT JOIN users u ON u.id = ci.created_by
     ORDER BY ci.created_at DESC LIMIT 50`);
   return rows;
 }
 
 // Puts back what each site had before the import. A site that someone has
-// changed again since then is left as it is now.
-async function undo(id) {
+// changed again since then is left as it is now, and so is a policy rule.
+async function undo(id, { canEditPolicies = false } = {}) {
   const result = await withTransaction(async (client) => {
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('category_imports'))`);
+    const { rows: [record] } = await client.query('SELECT policy_changes FROM category_imports WHERE id = $1', [id]);
+    if (!record) return null;
+    if (record.policy_changes.length && !canEditPolicies) {
+      throw Object.assign(new Error('This import also changed policies. Ask someone who can edit policies to undo it.'), { status: 403 });
+    }
+    const rules = await revertChoices(client, id, record.policy_changes);
     const { rows: items } = await client.query(
       `SELECT i.domain, i.category_id, i.previous,
               EXISTS (SELECT 1 FROM domain_categories dc
@@ -163,8 +183,7 @@ async function undo(id) {
        FROM category_import_items mine
        WHERE mine.import_id = $1 AND later.import_id <> $1 AND later.domain = mine.domain
          AND later.previous @> jsonb_build_array(jsonb_build_object('category_id', mine.category_id, 'is_override', true))`, [id]);
-    const { rowCount } = await client.query('DELETE FROM category_imports WHERE id = $1', [id]);
-    if (!rowCount) return null;
+    await client.query('DELETE FROM category_imports WHERE id = $1', [id]);
     const revert = items.filter(i => i.unchanged);
     const domains = revert.map(i => i.domain);
     await client.query('DELETE FROM domain_categories WHERE is_override AND domain = ANY($1)', [domains]);
@@ -175,11 +194,12 @@ async function undo(id) {
          AS p(domain text, category_id uuid, source text, confidence smallint, is_override boolean, created_at timestamptz)
        WHERE EXISTS (SELECT 1 FROM website_categories wc WHERE wc.id = p.category_id)
        ON CONFLICT (domain, category_id) DO NOTHING`, [JSON.stringify(revert.flatMap(i => i.previous))]);
-    return { domains, kept: items.length - revert.length };
+    return { domains, kept: items.length - revert.length, rules };
   });
   if (!result) return null;
   await refreshCachedDomains(result.domains);
-  return { undone: result.domains.length, kept: result.kept };
+  await refreshPolicies();
+  return { undone: result.domains.length, kept: result.kept, rules_undone: result.rules.undone, rules_kept: result.rules.kept };
 }
 
 module.exports = { serverDomains, analyze, categoryOptions, save, history, undo };

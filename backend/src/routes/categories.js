@@ -21,7 +21,7 @@ router.get('/', ...adminOnly, async (req, res) => {
     FROM website_categories wc
     LEFT JOIN domain_categories dc ON dc.category_id = wc.id
     GROUP BY wc.id
-    ORDER BY wc.sort_order
+    ORDER BY wc.sort_order, wc.name
   `);
   res.json(rows);
 });
@@ -204,6 +204,44 @@ router.get('/:slug/domains', ...adminOnly, async (req, res) => {
   );
 
   res.json({ domains: rows, total: parseInt(cnt.total, 10), page, limit });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/categories   { name, description? }
+// Adds this school's own category. It never blocks anything until a policy does.
+// ---------------------------------------------------------------------------
+router.post('/', ...adminOnly, async (req, res) => {
+  const name = String(req.body?.name || '').trim().replace(/\s+/g, ' ');
+  const description = String(req.body?.description || '').trim().slice(0, 500);
+  if (!name || name.length > 60) return res.status(400).json({ error: 'Give the category a name of up to 60 characters' });
+  const { rows: [same] } = await query('SELECT name FROM website_categories WHERE lower(name) = lower($1)', [name]);
+  if (same) return res.status(409).json({ error: `There is already a category called ${same.name}` });
+  // The "own_" start keeps it apart from categories a later version adds.
+  const base = `own_${name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 38) || 'category'}`;
+  const { rows: taken } = await query('SELECT slug FROM website_categories WHERE starts_with(slug, $1)', [base]);
+  const used = new Set(taken.map(r => r.slug));
+  let slug = base;
+  for (let i = 2; used.has(slug); i++) slug = `${base}_${i}`;
+  const { rows: [row] } = await query(
+    `INSERT INTO website_categories (slug, name, description, risk_level, is_blocked_default, sort_order, is_custom)
+     VALUES ($1, $2, $3, 'low', false, 100, true) RETURNING *`, [slug, name, description || 'Added by your school']);
+  res.status(201).json(row);
+});
+
+// ---------------------------------------------------------------------------
+// DELETE /api/v1/categories/own/:slug
+// Only a category this school added, and only once no site or policy uses it.
+// ---------------------------------------------------------------------------
+router.delete('/own/:slug', ...adminOnly, async (req, res) => {
+  const { rows: [cat] } = await query(
+    `SELECT id, EXISTS (SELECT 1 FROM domain_categories WHERE category_id = wc.id) AS has_sites,
+            ARRAY(SELECT p.name FROM policy_category_rules r JOIN policies p ON p.id = r.policy_id WHERE r.category_id = wc.id) AS policies
+     FROM website_categories wc WHERE slug = $1 AND is_custom`, [req.params.slug]);
+  if (!cat) return res.status(404).json({ error: 'Category not found' });
+  if (cat.has_sites) return res.status(409).json({ error: 'Move its sites to another category first' });
+  if (cat.policies.length) return res.status(409).json({ error: `Remove its rule first in ${cat.policies.join(', ')}` });
+  await query('DELETE FROM website_categories WHERE id = $1', [cat.id]);
+  res.json({ deleted: req.params.slug });
 });
 
 // ---------------------------------------------------------------------------

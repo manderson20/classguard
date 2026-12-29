@@ -6,6 +6,7 @@
 // should be on right now, so a missed answer fixes itself with the next one.
 const crypto = require('crypto');
 const { query } = require('../db');
+const redis = require('../redis');
 const events = require('../events');
 const { assignedUser } = require('./macAppUse');
 const { includesNeverLocked } = require('./neverLocked');
@@ -80,7 +81,9 @@ async function desiredState(serial) {
      FROM mac_app_blocks WHERE student_id = $1 AND expires_at > NOW() GROUP BY app_id ORDER BY app_id`, [user.id]
   );
   const { rows: [config] } = await query('SELECT chrome_only FROM mac_app_config');
-  return { studentId: user.id, lock: lock || null, blocked_apps: blocks, chrome_only: config.chrome_only };
+  // Dry run stops what happens by itself, not what a teacher started.
+  const dryRun = config.chrome_only && await redis.get('classguard:dry-run').catch(() => null);
+  return { studentId: user.id, lock: lock || null, blocked_apps: blocks, chrome_only: config.chrome_only && !dryRun };
 }
 
 const revision = ({ lock, blocked_apps, chrome_only }) =>

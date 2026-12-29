@@ -1,5 +1,6 @@
 const redis      = require('../redis');
 const { query }  = require('../db');
+const { manualBlockedSites } = require('./manualSites');
 const { accountDomainsFor } = require('./googleAccounts');
 const { blockedSites } = require('./blockedSites');
 
@@ -209,8 +210,9 @@ async function resolvePolicy(studentId, location = 'any') {
   const result = await buildResolvedPolicy(policy, mode, resolvedAllowDomains, resolvedDenyDomains);
   if (result.mode === 'standard') {
     // Never let this list stop a policy from loading.
-    const sites = await blockedSites(result.blockedCategories).catch(() => []);
-    result.resolvedDenyDomains = [...new Set([...result.resolvedDenyDomains, ...sites])];
+    const [manual, checked] = await Promise.all(
+      [manualBlockedSites, blockedSites].map(list => list(result.blockedCategories).catch(() => [])));
+    result.resolvedDenyDomains = [...new Set([...result.resolvedDenyDomains, ...manual, ...checked])];
   }
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;

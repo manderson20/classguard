@@ -39,6 +39,30 @@ const define = new webpack.DefinePlugin({
   'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || 'production'),
 });
 
+// The image check's model. The nsfwjs package holds it as text inside scripts,
+// so it is unpacked here into the files TensorFlow.js loads.
+const MODEL_DIR = path.resolve(__dirname, 'node_modules/nsfwjs/dist/models/mobilenet_v2_mid');
+const WASM_DIR  = path.resolve(__dirname, 'node_modules/@tensorflow/tfjs-backend-wasm/dist');
+const imageModel = [
+  {
+    from: path.join(MODEL_DIR, 'model.min.js'),
+    to:   'image-model/model.json',
+    transform: () => {
+      const model = require(path.join(MODEL_DIR, 'model.min.js'));
+      return JSON.stringify({ ...model, weightsManifest: [{ paths: ['weights.bin'], weights: model.weightsManifest.flatMap(g => g.weights) }] });
+    },
+    info: { minimized: true },
+  },
+  {
+    from: path.join(MODEL_DIR, 'group1-shard1of2.min.js'),
+    to:   'image-model/weights.bin',
+    transform: () => Buffer.concat([1, 2].map(n => Buffer.from(require(path.join(MODEL_DIR, `group1-shard${n}of2.min.js`)), 'base64'))),
+    info: { minimized: true },
+  },
+  { from: path.join(MODEL_DIR, '../../../LICENSE'), to: 'image-model/LICENSE-nsfwjs.txt', toType: 'file' },
+  ...['tfjs-backend-wasm.wasm', 'tfjs-backend-wasm-simd.wasm'].map(f => ({ from: path.join(WASM_DIR, f), to: `image-model/${f}` })),
+];
+
 // ---------------------------------------------------------------------------
 // Config 1: Service worker  (target: webworker — no DOM)
 // ---------------------------------------------------------------------------
@@ -81,6 +105,8 @@ const webConfig = {
     'content-script': './src/content/content-script.js',
     'youtube-filter': './src/content/youtube-filter.js',
     'google-search':  './src/content/google-search.js',
+    'image-check':    './src/content/image-check.js',
+    'image-checker':  './src/pages/image-checker.js',
     'ai-chat':        './src/content/ai-chat.js',
   },
   output: {
@@ -114,8 +140,16 @@ const webConfig = {
       chunks:   ['blocked'],
       inject:   'body',
     }),
+    new HtmlPlugin({
+      template: './src/pages/image-checker.html',
+      filename: 'image-checker.html',
+      chunks:   ['image-checker'],
+      inject:   'body',
+    }),
     new CopyPlugin({
       patterns: [
+        ...imageModel,
+        { from: 'src/content/image-check.css', to: 'image-check.css' },
         // Transform manifest: inject build-time values
         {
           from: 'src/manifest.json',

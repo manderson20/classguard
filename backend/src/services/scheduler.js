@@ -505,6 +505,11 @@ function startScheduler() {
     drainTabEvents().catch(err => console.error('[scheduler] tab-events drain error:', err.message));
   });
 
+  // Dry Run Mode — every node, for the same reason: see services/dryRun.js.
+  cron.schedule('*/15 * * * * *', () => {
+    require('./dryRun').syncState().catch(err => console.error('[scheduler] dry run sync error:', err.message));
+  });
+
   // DNS filtering caches — every node, regardless of RUN_CRON_JOBS. Each
   // node's DNS engine reads its OWN local Redis, but the jobs that fill it
   // (category import, blocklist sync, local-record edits) only run on the
