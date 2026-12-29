@@ -284,7 +284,15 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
           </button>
         ))}
       </div>
-      <p className="text-sm text-slate-600">{TABS.find(t => t.key === tab).help}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-600">{TABS.find(t => t.key === tab).help}</p>
+        <div className="flex gap-2 ml-auto">
+          <button className="btn-secondary text-sm" onClick={onBack}>Back</button>
+          <button className="btn-primary text-sm" disabled={!counts.ready || lookup?.running} onClick={onNext}>
+            Continue with {sites(counts.ready || 0)}
+          </button>
+        </div>
+      </div>
 
       {tab === 'check' && (toLookUp.length > 0 || lookup) && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-sm text-blue-800 flex flex-wrap items-center gap-3">
@@ -386,12 +394,6 @@ function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext
           <ul className="mt-2 ml-5 list-disc">{invalid.slice(0, 100).map(i => <li key={i.value}><span className="font-mono">{i.value}</span>: {i.reason}</li>)}</ul>
         </details>
       )}
-      <div className="sticky bottom-0 bg-slate-100/95 border-t border-slate-200 flex gap-2 py-3">
-        <button className="btn-secondary text-sm" onClick={onBack}>Back</button>
-        <button className="btn-primary text-sm" disabled={!counts.ready || lookup?.running} onClick={onNext}>
-          Continue with {sites(counts.ready || 0)}
-        </button>
-      </div>
     </div>
   );
 }
