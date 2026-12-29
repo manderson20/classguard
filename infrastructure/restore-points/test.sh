@@ -4,7 +4,8 @@
 # Docker, root, and `npm ci` done in backend/ (for the real migrations).
 #   sudo bash infrastructure/restore-points/test.sh
 # shellcheck disable=SC2030,SC2031
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "Stopped at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$(dirname "$HERE")")"
@@ -44,7 +45,7 @@ release() { # version [health]: commit a version in server one's repository
   echo "const v=require('./package.json').version;require('http').createServer((q,r)=>{r.statusCode=${2:-200};r.end(v)}).listen(3001)" > backend/server.js
   git add -A; git commit -qm "$1"
 }
-up() { ( cd "$W/$1/repo"; docker compose build -q; docker compose up -d "${@:2}" >/dev/null 2>&1 ); }
+up() { ( cd "$W/$1/repo"; { docker compose build -q && docker compose up -d "${@:2}"; } >>"$W/log" 2>&1 ) || die "starting server $1"; }
 
 # --- A small ClassGuard, version 1 --------------------------------------------
 mkdir -p "$W"/one/repo/{backend,infrastructure/{postgres,kea}}
