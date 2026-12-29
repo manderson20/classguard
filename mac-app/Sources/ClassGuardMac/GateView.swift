@@ -139,7 +139,7 @@ private struct SetupText {
         case .askLocation:
             why = whyLocation
             steps = ["Click Turn On Location below.", "When the Mac asks about your location, click Allow.",
-                     "If nothing happens, click Turn On Location again, then turn on the switch next to ClassGuard."]
+                     "If nothing happens, click Turn On Location again. In System Settings, turn on the switch next to ClassGuard."]
             button = "Turn On Location"
             showsSwitch = false
         case .turnOnLocation:
