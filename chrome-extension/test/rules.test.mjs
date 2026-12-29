@@ -26,3 +26,16 @@ for (const [mode, policy] of Object.entries(policies)) {
     assert.equal(new Set(rules.map(r => r.id)).size, rules.length);
   });
 }
+
+test('the Google account limit applies in every mode, above every allow rule', () => {
+  chrome.declarativeNetRequest = { ResourceType: { MAIN_FRAME: 'main_frame', PING: 'ping' } };
+  for (const [mode, policy] of Object.entries(policies)) {
+    const rules = buildRules({ ...policy, googleAccountDomains: ['a.example', 'b.a.example'] }, ['google.com']);
+    const rule  = rules.find(r => r.id === 3010);
+    assert.equal(rule.action.requestHeaders[0].value, 'a.example,b.a.example,gserviceaccounts.com', mode);
+    const self = rules.find(r => r.condition.initiatorDomains);
+    assert.ok(rules.every(r => r === self || r.action.type !== 'allow' || r.priority < rule.priority), mode);
+    assert.ok(!buildRules({ ...policy, googleAccountDomains: [] }).some(r => r.id === 3010));
+    assert.ok(!buildRules(policy).some(r => r.id === 3010));
+  }
+});

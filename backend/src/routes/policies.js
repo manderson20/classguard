@@ -7,6 +7,7 @@ const { can } = require('../services/permissions');
 const { invalidatePolicy, invalidateNetworkPolicy } = require('../services/policyResolver');
 const { parseCsv, classifyRows, classifyUrl, isValidUrlPattern } = require('../services/goguardianImport');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { parseAccountDomains, schoolDomains } = require('../services/googleAccounts');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
@@ -235,6 +236,15 @@ router.get('/ou-list', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// GET /api/v1/policies/google-domains
+// Email domains this school uses, to suggest in the policy editor.
+// (must come before /:id)
+// ---------------------------------------------------------------------------
+router.get('/google-domains', async (req, res) => {
+  res.json(await schoolDomains());
+});
+
+// ---------------------------------------------------------------------------
 // GET /api/v1/policies/oncampus-subnets
 // Leaf IPAM subnets (no children) — used by the DNS engine to classify a
 // student's current source IP as on_campus vs off_campus for location-aware
@@ -426,8 +436,22 @@ router.post('/', async (req, res) => {
 // ---------------------------------------------------------------------------
 router.patch('/:id', async (req, res) => {
   const allowed = ['name','description','mode','safe_search','youtube_restricted','block_page_message','youtube_categories','block_direct_ip','default_action',
-    'block_ai_overviews','block_ai_mode','block_google_lens'];
+    'block_ai_overviews','block_ai_mode','block_google_lens',
+    'limit_google_accounts','google_account_domains'];
   const fields  = Object.keys(req.body).filter(k => allowed.includes(k));
+
+  if (fields.includes('google_account_domains')) {
+    const { domains, error } = parseAccountDomains(req.body.google_account_domains);
+    if (error) return res.status(400).json({ error });
+    req.body.google_account_domains = domains;
+  }
+  if (fields.includes('google_account_domains') || fields.includes('limit_google_accounts')) {
+    const { rows } = await query('SELECT limit_google_accounts, google_account_domains FROM policies WHERE id = $1', [req.params.id]);
+    const after = { ...rows[0], ...req.body };
+    if (rows[0] && after.limit_google_accounts && !after.google_account_domains.length) {
+      return res.status(400).json({ error: 'Add at least one school domain to limit Google accounts' });
+    }
+  }
 
   let policy;
   if (fields.length > 0) {
@@ -497,12 +521,14 @@ router.post('/:id/clone', async (req, res) => {
     const { rows: [copy] } = await client.query(
       `INSERT INTO policies
          (name, description, mode, safe_search, youtube_restricted, block_page_message,
-          block_ai_overviews, block_ai_mode, block_google_lens, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+          block_ai_overviews, block_ai_mode, block_google_lens,
+          limit_google_accounts, google_account_domains, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
       [
         `${src.name} (copy)`, src.description, src.mode,
         src.safe_search, src.youtube_restricted, src.block_page_message,
         src.block_ai_overviews, src.block_ai_mode, src.block_google_lens,
+        src.limit_google_accounts, src.google_account_domains,
         req.user?.id || null,
       ]
     );
