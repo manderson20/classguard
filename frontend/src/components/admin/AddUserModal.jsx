@@ -9,7 +9,7 @@ import RolePicker from './RolePicker';
 // broken). Superadmin-only, mirrors POST /api/v1/users.
 export default function AddUserModal({ onClose }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', access: { role: 'teacher', role_ids: [] } });
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', access: { role: 'teacher', account_type_id: null, role_ids: [] } });
   const [error, setError] = useState(null);
 
   const create = useMutation({
@@ -17,7 +17,7 @@ export default function AddUserModal({ onClose }) {
       fullName: form.fullName, email: form.email, password: form.password,
       ...form.access,
     }),
-    onSuccess:  () => { qc.invalidateQueries({ queryKey: ['users'] }); onClose(); },
+    onSuccess:  () => { qc.invalidateQueries({ queryKey: ['users'] }); qc.invalidateQueries({ queryKey: ['account-types'] }); onClose(); },
     onError:    (err) => setError(err.message),
   });
 

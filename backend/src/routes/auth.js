@@ -8,7 +8,7 @@ const config = require('../config');
 const { query, pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { readOnlyAreas } = require('../services/permissions');
-const { getServiceAccountAuth, getOuRoleRules, resolveRoleFromOu } = require('../services/google');
+const { getServiceAccountAuth, getOuRoleRules, resolveAccountFromOu, ACCOUNT_TYPE_SQL } = require('../services/google');
 const { hashPassword, verifyPassword } = require('../services/passwordHash');
 
 const router = express.Router();
@@ -221,12 +221,13 @@ router.post('/google', loginLimiter, async (req, res) => {
     // user not found, etc.) just falls back to 'student' rather than
     // blocking login — the next directory sync will correct it anyway.
     let role = 'student';
+    let typeId = null;
     try {
       const auth  = await getServiceAccountAuth(['https://www.googleapis.com/auth/admin.directory.user.readonly']);
       const admin = googleApis.admin({ version: 'directory_v1', auth });
       const { data } = await admin.users.get({ userKey: email });
       const rules = await getOuRoleRules();
-      role = resolveRoleFromOu(data.orgUnitPath, rules);
+      ({ role, typeId } = resolveAccountFromOu(data.orgUnitPath, rules));
     } catch {
       // service account not configured, or this user has no directory record yet
     }
@@ -239,8 +240,8 @@ router.post('/google', loginLimiter, async (req, res) => {
     let user;
     try {
       const { rows } = await query(
-        `INSERT INTO users (google_id, email, full_name, given_name, photo_url, role, role_source, last_synced_at)
-         VALUES ($1, $2, $3, $4, $5, $6, 'auto', NOW())
+        `INSERT INTO users (google_id, email, full_name, given_name, photo_url, role, account_type_id, role_source, last_synced_at)
+         VALUES ($1, $2, $3, $4, $5, $6::varchar, ${ACCOUNT_TYPE_SQL('$7', '$6')}, 'auto', NOW())
          ON CONFLICT (email) DO UPDATE SET
            google_id      = EXCLUDED.google_id,
            full_name      = EXCLUDED.full_name,
@@ -249,7 +250,7 @@ router.post('/google', loginLimiter, async (req, res) => {
            last_synced_at = NOW(),
            updated_at     = NOW()
          RETURNING *`,
-        [googleId, email, fullName, givenName, photoUrl, role]
+        [googleId, email, fullName, givenName, photoUrl, role, typeId]
       );
       user = rows[0];
     } catch (writeErr) {

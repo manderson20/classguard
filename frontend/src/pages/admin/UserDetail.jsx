@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import Avatar from '../../components/Avatar';
-import { accountTypeLabel } from '../../components/admin/RolePicker';
+import { accountTypeLabel } from '../../lib/accountTypes';
 import { useAuth } from '../../contexts/AuthContext';
 import LiveViewModal from '../../components/LiveViewModal';
 
@@ -152,7 +152,7 @@ export default function UserDetail() {
           <div className="border-t border-slate-100 pt-3 space-y-2 text-sm">
             <Row label="Roles" value={
               <span className="flex flex-wrap justify-end gap-1">
-                <span className="badge-blue">{accountTypeLabel(user.role)}</span>
+                <span className="badge-blue">{accountTypeLabel(user)}</span>
                 {user.role !== 'student' && user.role !== 'superadmin' && (user.extra_roles || []).map(r => (
                   <span key={r.id} className="badge-slate">{r.name}</span>
                 ))}

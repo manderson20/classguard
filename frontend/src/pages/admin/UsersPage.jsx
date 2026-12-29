@@ -6,7 +6,9 @@ import { useAuth } from '../../contexts/AuthContext';
 import Avatar from '../../components/Avatar';
 import AddUserModal from '../../components/admin/AddUserModal';
 import EditRolesModal from '../../components/admin/EditRolesModal';
-import { ACCOUNT_TYPES, accountTypeLabel } from '../../components/admin/RolePicker';
+import AccountTypesModal from '../../components/admin/AccountTypesModal';
+import AccountTypeOptions from '../../components/admin/AccountTypeOptions';
+import { ACCOUNT_TYPES, accountTypeLabel, useAccountTypes } from '../../lib/accountTypes';
 
 const ROLE_BADGE = {
   student:    'badge-slate',
@@ -19,11 +21,13 @@ const ROLE_BADGE = {
 const PAGE_SIZE = 50;
 
 export default function UsersPage() {
-  const { user: me } = useAuth();
+  const { user: me, can } = useAuth();
+  const accountTypes = useAccountTypes();
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [schoolFilter, setSchoolFilter] = useState('');
   const [addOpen, setAddOpen] = useState(false);
+  const [typesOpen, setTypesOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [page, setPage] = useState(0);
 
@@ -45,7 +49,8 @@ export default function UsersPage() {
     queryFn:  () => {
       const p = new URLSearchParams();
       if (search)     p.set('search', search);
-      if (roleFilter) p.set('role', roleFilter);
+      if (roleFilter.startsWith('type:')) p.set('account_type_id', roleFilter.slice(5));
+      else if (roleFilter) p.set('role', roleFilter);
       if (schoolFilter) p.set('school_id', schoolFilter);
       p.set('limit', PAGE_SIZE);
       p.set('offset', page * PAGE_SIZE);
@@ -65,6 +70,9 @@ export default function UsersPage() {
         <h1 className="text-2xl font-bold text-slate-900">Users</h1>
         <div className="flex items-center gap-4">
           <span className="text-slate-400 text-sm">{total.toLocaleString()} users</span>
+          {can('account_types.view') && (
+            <button className="btn-secondary text-sm" onClick={() => setTypesOpen(true)}>Account types</button>
+          )}
           {isSuperAdmin && (
             <button className="btn-primary text-sm" onClick={() => setAddOpen(true)}>
               + Add Local User
@@ -73,6 +81,7 @@ export default function UsersPage() {
         </div>
       </div>
 
+      {typesOpen && <AccountTypesModal onClose={() => setTypesOpen(false)} />}
       {addOpen && <AddUserModal onClose={() => setAddOpen(false)} />}
       {editing && <EditRolesModal user={editing} onClose={() => setEditing(null)} />}
 
@@ -86,7 +95,7 @@ export default function UsersPage() {
         />
         <select className="input w-44" value={roleFilter} onChange={e => handleRoleFilter(e.target.value)}>
           <option value="">All account types</option>
-          {ACCOUNT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+          <AccountTypeOptions builtin={ACCOUNT_TYPES} types={accountTypes} />
         </select>
         {schools.length > 0 && (
           <select className="input w-44" value={schoolFilter} onChange={e => handleSchoolFilter(e.target.value)}>
@@ -133,7 +142,7 @@ export default function UsersPage() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className={ROLE_BADGE[u.role] || 'badge-slate'}>{accountTypeLabel(u.role)}</span>
+                    <span className={ROLE_BADGE[u.role] || 'badge-slate'}>{accountTypeLabel(u)}</span>
                     {u.role !== 'student' && u.role !== 'superadmin' && (u.extra_roles || []).map(r => (
                       <span key={r.id} className="badge-slate">{r.name}</span>
                     ))}

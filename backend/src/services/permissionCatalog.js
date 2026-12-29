@@ -48,6 +48,7 @@ const PERMISSION_CATALOG = [
   { key: 'staff_analytics',   label: 'Staff Analytics',      section: 'Overview', actions: VIEW_EDIT },
   { key: 'screen_time',       label: 'Screen Time',          section: 'Overview', actions: VIEW, hint: 'Every student.' },
   { key: 'users',             label: 'Users',                section: 'Overview', actions: VIEW_EDIT, hint: 'Edit sets which schools someone belongs to. Roles and passwords stay with super admins.' },
+  { key: 'account_types',     label: 'Account types',        section: 'Overview', actions: ALL, hint: 'Add, rename and remove your school\'s own account types, on the Users page. Giving someone a type stays with super admins.' },
   { key: 'impersonate_users', label: 'Impersonate Teachers', section: 'Overview', actions: VIEW_EDIT, sensitive: true, hint: 'View shows the audit log. Edit signs in as a teacher.' },
   { key: 'classes',           label: 'All classes',          section: 'Overview', actions: ALL, hint: 'See every class. Edit creates classes and changes their members.' },
   { key: 'any_class',         label: 'Classroom tools for any class', section: 'Overview', actions: ['edit'], sensitive: true, hint: 'Lets their Classroom permissions act on every student, not only their own.' },
