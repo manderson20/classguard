@@ -12,6 +12,23 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.27.0] - 2026-12-29
+
+### Added
+
+- **Change the shared secret of all NAS clients at once.** Use **RADIUS / NAC > NAS Clients > Change shared secret** instead of editing each access point and switch. For UniFi, it also updates the RADIUS profile on the controller, and if the controller refuses, nothing is changed on either side. Other equipment still needs the new secret entered on it.
+- **New permission, "Change NAS secrets in bulk".** Super admins have it. Tick it under **Roles & Permissions** for anyone else who needs it.
+
+### Fixed
+
+- The NAS client form lost its place after every character typed.
+
+### Upgrade notes
+
+- Migration 116 updates the RADIUS / NAC help article.
+
+---
+
 ## [0.26.1] - 2026-12-29
 
 ### Added

@@ -13,12 +13,14 @@ const radiusDisconnect = require('../services/radiusDisconnect');
 const keepalived = require('../services/keepalived');
 const ca         = require('../services/ca');
 const radiusCerts = require('../services/radiusCertificates');
+const nasSecrets = require('../services/nasSecrets');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 } });
 const CERT_DIR = process.env.TLS_CERT_DIR || '/app/certs';
 
 const auth      = [authenticate, requirePermission('radius')];
 const superauth = [authenticate, requireSuperadmin];
+const secretsAuth = [authenticate, requirePermission('radius_secrets.edit')];
 
 // Internal-secret middleware for FreeRADIUS rlm_rest calls
 function radiusSecret(req, res, next) {
@@ -451,6 +453,28 @@ router.put('/nas/:id', ...auth, async (req, res) => {
     if (!rows.length) return res.status(404).json({ error: 'not found' });
     res.json(rows[0]);
   } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// One new shared secret for many NAS clients. GET shows what would change.
+router.get('/nas/secret-change', ...secretsAuth, async (req, res) => {
+  try {
+    res.json(await nasSecrets.getPlan());
+  } catch (err) {
+    console.error('[radius/nas/secret-change]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/nas/secret-change', ...secretsAuth, async (req, res) => {
+  const { vendors, secret, update_unifi } = req.body || {};
+  try {
+    const result = await nasSecrets.changeSecrets({ vendors, secret, updateUnifi: update_unifi });
+    console.log(`[radius] user ${req.user.id} changed the shared secret of ${result.updated} NAS clients (${vendors.join(', ')})`);
+    res.json(result);
+  } catch (err) {
+    console.error('[radius/nas/secret-change]', err.message);
+    res.status(err.status || 500).json({ error: err.message });
+  }
 });
 
 router.delete('/nas/:id', ...superauth, async (req, res) => {
