@@ -22,6 +22,14 @@ async function validExtraRoles(roleIds) {
   return rows.length === unique.length ? unique : null;
 }
 
+// body: { role, account_type_id? }. A custom account type decides the role
+// itself, so the two can never disagree. Returns null if either is unknown.
+async function readAccountType({ role, account_type_id = null }) {
+  if (!account_type_id) return ACCOUNT_TYPES.includes(role) ? { role, typeId: null } : null;
+  const { rows: [type] } = await query('SELECT id, base_role FROM account_types WHERE id::text = $1', [String(account_type_id)]);
+  return type ? { role: type.base_role, typeId: type.id } : null;
+}
+
 async function setExtraRoles(client, userId, roleIds) {
   await client.query('DELETE FROM user_roles WHERE user_id = $1', [userId]);
   await client.query(
@@ -61,6 +69,11 @@ const PEOPLE_PICKERS = ['policies.view', 'filter_groups.view', 'groups.view', 'r
 const EXTRA_ROLES_SQL = `(
   SELECT COALESCE(json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.name), '[]')
   FROM user_roles ur JOIN custom_roles r ON r.id = ur.role_id WHERE ur.user_id = u.id)`;
+
+// { id, name } of the custom account type, or NULL for a plain built-in one.
+const ACCOUNT_TYPE_JSON = `(
+  SELECT json_build_object('id', t.id, 'name', t.name)
+  FROM account_types t WHERE t.id = u.account_type_id AND t.base_role = u.role)`;
 
 router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS, 'my_classes.view'), async (req, res) => {
   const { userId } = req.user;
@@ -102,6 +115,10 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
     conditions.push(`u.role = $${values.length + 1}`);
     values.push(filterRole);
   }
+  if (req.query.account_type_id) {
+    conditions.push(`u.account_type_id::text = $${values.length + 1}`);
+    values.push(String(req.query.account_type_id));
+  }
   if (req.query.staff === '1') conditions.push(`u.role <> 'student'`);
   if (school_id) {
     conditions.push(`u.id IN (SELECT user_id FROM user_schools WHERE school_id = $${values.length + 1})`);
@@ -112,7 +129,7 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
   const { rows } = await query(
     `SELECT u.id, u.full_name, u.given_name, u.email, u.role, u.google_ou, u.google_id,
             u.photo_url, u.created_at, u.last_synced_at,
-            ${EXTRA_ROLES_SQL} AS extra_roles
+            ${EXTRA_ROLES_SQL} AS extra_roles, ${ACCOUNT_TYPE_JSON} AS account_type
      FROM users u
      ${where}
      ORDER BY u.full_name
@@ -141,7 +158,7 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
 // that same account shape, available beyond the very first user.
 // ---------------------------------------------------------------------------
 router.post('/', authenticate, requireSuperadmin, async (req, res) => {
-  const { email, password, fullName, role = 'teacher', role_ids = [] } = req.body;
+  const { email, password, fullName, role: wantedRole = 'teacher', account_type_id, role_ids = [] } = req.body;
 
   if (!email || !password || !fullName) {
     return res.status(400).json({ error: 'email, password, and fullName are required' });
@@ -149,9 +166,9 @@ router.post('/', authenticate, requireSuperadmin, async (req, res) => {
   if (password.length < 10) {
     return res.status(400).json({ error: 'Password must be at least 10 characters' });
   }
-  if (!ACCOUNT_TYPES.includes(role)) {
-    return res.status(400).json({ error: 'Invalid role' });
-  }
+  const account = await readAccountType({ role: wantedRole, account_type_id });
+  if (!account) return res.status(400).json({ error: 'Unknown account type' });
+  const { role, typeId } = account;
   const extraRoles = await validExtraRoles(role_ids);
   if (!extraRoles) return res.status(400).json({ error: 'Unknown role in role_ids' });
 
@@ -160,10 +177,10 @@ router.post('/', authenticate, requireSuperadmin, async (req, res) => {
     const googleId = `local:${crypto.randomBytes(8).toString('hex')}`;
     const user = await withTransaction(async (client) => {
       const { rows } = await client.query(
-        `INSERT INTO users (google_id, email, full_name, given_name, role, role_source, password_hash, last_synced_at)
-         VALUES ($1, $2, $3, $4, $5, 'manual', $6, NOW())
+        `INSERT INTO users (google_id, email, full_name, given_name, role, role_source, password_hash, account_type_id, last_synced_at)
+         VALUES ($1, $2, $3, $4, $5, 'manual', $6, $7, NOW())
          RETURNING id, email, full_name, role, created_at`,
-        [googleId, email.toLowerCase().trim(), fullName, fullName.split(' ')[0], role, hash]
+        [googleId, email.toLowerCase().trim(), fullName, fullName.split(' ')[0], role, hash, typeId]
       );
       await setExtraRoles(client, rows[0].id, extraRoles);
       return rows[0];
@@ -199,7 +216,7 @@ router.put('/:id/password', authenticate, requireSuperadmin, async (req, res) =>
 router.get('/:id', authenticate, requirePermission('users'), async (req, res) => {
   const { rows } = await query(
     `SELECT u.id, u.full_name, u.given_name, u.email, u.role, u.google_ou, u.google_id,
-            u.photo_url, u.created_at, u.last_synced_at, ${EXTRA_ROLES_SQL} AS extra_roles
+            u.photo_url, u.created_at, u.last_synced_at, ${EXTRA_ROLES_SQL} AS extra_roles, ${ACCOUNT_TYPE_JSON} AS account_type
      FROM users u WHERE u.id = $1`,
     [req.params.id]
   );
@@ -226,11 +243,14 @@ router.put('/:id/schools', authenticate, requirePermission('users'), async (req,
 });
 
 // PUT /api/v1/users/:id/roles  (superadmin only)
-// body: { role, role_ids: [] } — the account type plus every extra role.
+// body: { role, account_type_id?, role_ids: [] } — the account type plus every
+// extra role.
 // Permissions from all of them add together (services/permissions.js).
 router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
-  const { role, role_ids = [] } = req.body;
-  if (!ACCOUNT_TYPES.includes(role)) return res.status(400).json({ error: 'Invalid role' });
+  const { role_ids = [] } = req.body;
+  const account = await readAccountType(req.body);
+  if (!account) return res.status(400).json({ error: 'Unknown account type' });
+  const { role, typeId } = account;
   const extraRoles = await validExtraRoles(role_ids);
   if (!extraRoles) return res.status(400).json({ error: 'Unknown role in role_ids' });
 
@@ -240,7 +260,7 @@ router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
     const { rows: supers } = await client.query(
       `SELECT id FROM users WHERE role = 'superadmin' AND is_active ORDER BY id FOR UPDATE`
     );
-    const { rows: [before] } = await client.query('SELECT role FROM users WHERE id = $1 FOR UPDATE', [req.params.id]);
+    const { rows: [before] } = await client.query('SELECT role, account_type_id FROM users WHERE id = $1 FOR UPDATE', [req.params.id]);
     if (!before) return { status: 404, error: 'User not found' };
     if (role !== 'superadmin' && supers.length === 1 && supers[0].id === req.params.id) {
       return { status: 409, error: 'This is the only super admin. Make someone else one first.' };
@@ -248,18 +268,22 @@ router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
     // Only a changed account type counts as a manual choice. Adding an extra
     // role to a synced teacher leaves directory sync in charge of the rest.
     await client.query(
-      `UPDATE users SET role = $1::varchar, updated_at = NOW(),
-              role_source = CASE WHEN role = $1::varchar THEN role_source ELSE 'manual' END
+      `UPDATE users SET role = $1::varchar, account_type_id = $3::uuid, updated_at = NOW(),
+              role_source = CASE WHEN role = $1::varchar AND account_type_id IS NOT DISTINCT FROM $3::uuid
+                                 THEN role_source ELSE 'manual' END
        WHERE id = $2`,
-      [role, req.params.id]
+      [role, req.params.id, typeId]
     );
     await setExtraRoles(client, req.params.id, extraRoles);
     await client.query(
       `INSERT INTO audit_log (actor_id, action, target_type, target_id, details)
        VALUES ($1, 'user_roles_changed', 'user', $2, $3)`,
-      [req.user.userId, req.params.id, JSON.stringify({ from: before.role, to: role, role_ids: extraRoles })]
+      [req.user.userId, req.params.id, JSON.stringify({
+        from: before.role, to: role, role_ids: extraRoles,
+        from_account_type: before.account_type_id, to_account_type: typeId,
+      })]
     );
-    return { id: req.params.id, role, role_ids: extraRoles };
+    return { id: req.params.id, role, account_type_id: typeId, role_ids: extraRoles };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
   await invalidateAccess(req.params.id);
