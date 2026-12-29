@@ -224,6 +224,8 @@ settings "$setup_off"
 "$app" & own_copy=$!
 sleep 6
 if [ "$("$app" --check-permission)" = granted ]; then
+  # A request before that is ignored. The server asks again while someone is looking.
+  until_ok 60 "the app notices that it may record the screen" grep -q '"screen_recording": true' "$work/check-in.json"
   live "{\"rev\":\"look\",\"lock\":null,\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":\"full\",\"send_apps\":false}"
   until_ok 20 "a picture of the screen arrives" received screen.json
   live "{\"rev\":\"done\",$quiet}"
