@@ -1,24 +1,32 @@
 const { Router } = require('express');
 const crypto = require('crypto');
-const { query } = require('../db');
+const { query, withTransaction } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
+const { requireSuperadmin } = require('../middleware/roles');
 const { requirePermission } = require('../middleware/permissions');
 const { resolvePolicy } = require('../services/policyResolver');
-const { getEffectivePermissions, invalidatePermissions, UNRESTRICTED } = require('../services/permissions');
+const { ACCOUNT_TYPES, can, invalidateAccess } = require('../services/permissions');
 const { hashPassword } = require('../services/passwordHash');
 const { schoolsForUsers, setManualSchools, recompute } = require('../services/schools');
 
 const router = Router();
 
-// The id of the builtin custom_roles row for a base role string, or null
-// (student has no permission concept at all, so nothing to look up).
-async function builtinRoleId(role) {
-  if (role === 'student') return null;
+// Extra roles are the ones people make themselves. The built-in ones come with
+// the account type (users.role), so they can't be added here.
+async function validExtraRoles(roleIds) {
+  if (!Array.isArray(roleIds) || roleIds.some(id => typeof id !== 'string')) return null;
+  const unique = [...new Set(roleIds)];
   const { rows } = await query(
-    'SELECT id FROM custom_roles WHERE base_role = $1 AND is_builtin = true', [role]
+    'SELECT id FROM custom_roles WHERE id::text = ANY($1) AND NOT is_builtin', [unique]
   );
-  return rows[0]?.id || null;
+  return rows.length === unique.length ? unique : null;
+}
+
+async function setExtraRoles(client, userId, roleIds) {
+  await client.query('DELETE FROM user_roles WHERE user_id = $1', [userId]);
+  await client.query(
+    'INSERT INTO user_roles (user_id, role_id) SELECT $1, unnest($2::uuid[])', [userId, roleIds]
+  );
 }
 
 // GET /api/v1/users/me/effective-policy
@@ -44,26 +52,20 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
   res.json({ ...policy, youtubeAllowVideos, youtubeBlockVideos });
 });
 
-// GET /api/v1/users/me/permissions
-// Used by the frontend nav (Layout.jsx) to hide admin sections a restricted
-// admin can't actually reach — the backend's requirePermission() gates are
-// the real enforcement, this is just so the sidebar doesn't show dead links.
-router.get('/me/permissions', authenticate, requireMinRole('admin'), async (req, res) => {
-  if (req.user.role === 'superadmin') {
-    return res.json({ unrestricted: true, permissions: [] });
-  }
-  const effective = await getEffectivePermissions(req.user.userId);
-  res.json(
-    effective === UNRESTRICTED
-      ? { unrestricted: true, permissions: [] }
-      : { unrestricted: false, permissions: [...effective] }
-  );
-});
-
 // GET /api/v1/users
-// Admins see all users; teachers see only students in their classes
-router.get('/', authenticate, requireMinRole('teacher'), async (req, res) => {
-  const { role, userId } = req.user;
+// The full list needs users.view. Pages that assign things to people need to
+// look anyone up by name, so their permissions get a basic version of it.
+// Everyone else sees only the students in their own classes.
+const PEOPLE_PICKERS = ['policies.view', 'filter_groups.view', 'groups.view', 'radius.view', 'vpn_config.view'];
+
+const EXTRA_ROLES_SQL = `(
+  SELECT COALESCE(json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.name), '[]')
+  FROM user_roles ur JOIN custom_roles r ON r.id = ur.role_id WHERE ur.user_id = u.id)`;
+
+router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS, 'my_classes.view'), async (req, res) => {
+  const { userId } = req.user;
+  const fullList   = can(req.user, 'users.view');
+  const everyone   = fullList || PEOPLE_PICKERS.some(p => can(req.user, p));
   const { search, google_ou, role: filterRole, school_id } = req.query;
   // Capped at 500/page -- a district can have 40-50k users, and an
   // unbounded SELECT * was the previous behavior (fine at hundreds of
@@ -79,7 +81,7 @@ router.get('/', authenticate, requireMinRole('teacher'), async (req, res) => {
   const conditions = [];
   const values     = [];
 
-  if (role === 'teacher') {
+  if (!everyone) {
     conditions.push(`u.id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
@@ -108,9 +110,9 @@ router.get('/', authenticate, requireMinRole('teacher'), async (req, res) => {
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const { rows } = await query(
     `SELECT u.id, u.full_name, u.given_name, u.email, u.role, u.google_ou, u.google_id,
-            u.photo_url, u.created_at, u.last_synced_at, u.custom_role_id, cr.name AS custom_role_name
+            u.photo_url, u.created_at, u.last_synced_at,
+            ${EXTRA_ROLES_SQL} AS extra_roles
      FROM users u
-     LEFT JOIN custom_roles cr ON cr.id = u.custom_role_id
      ${where}
      ORDER BY u.full_name
      LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
@@ -119,6 +121,10 @@ router.get('/', authenticate, requireMinRole('teacher'), async (req, res) => {
   const { rows: [{ count }] } = await query(
     `SELECT COUNT(*) FROM users u ${where}`, values
   );
+  if (everyone && !fullList) {
+    const basic = ({ id, full_name, email, role, google_ou }) => ({ id, full_name, email, role, google_ou });
+    return res.json({ users: rows.map(basic), total: parseInt(count, 10) });
+  }
   const schoolMap = await schoolsForUsers(rows.map(r => r.id));
   res.json({ users: rows.map(r => ({ ...r, schools: schoolMap[r.id] || [] })), total: parseInt(count, 10) });
 });
@@ -133,8 +139,8 @@ router.get('/', authenticate, requireMinRole('teacher'), async (req, res) => {
 // scheme /auth/setup's first-run superadmin already uses, so this is just
 // that same account shape, available beyond the very first user.
 // ---------------------------------------------------------------------------
-router.post('/', authenticate, requireMinRole('superadmin'), async (req, res) => {
-  const { email, password, fullName, role = 'teacher', custom_role_id: explicitRoleId } = req.body;
+router.post('/', authenticate, requireSuperadmin, async (req, res) => {
+  const { email, password, fullName, role = 'teacher', role_ids = [] } = req.body;
 
   if (!email || !password || !fullName) {
     return res.status(400).json({ error: 'email, password, and fullName are required' });
@@ -142,25 +148,26 @@ router.post('/', authenticate, requireMinRole('superadmin'), async (req, res) =>
   if (password.length < 10) {
     return res.status(400).json({ error: 'Password must be at least 10 characters' });
   }
-  if (!['student','teacher','admin','superadmin'].includes(role)) {
+  if (!ACCOUNT_TYPES.includes(role)) {
     return res.status(400).json({ error: 'Invalid role' });
   }
+  const extraRoles = await validExtraRoles(role_ids);
+  if (!extraRoles) return res.status(400).json({ error: 'Unknown role in role_ids' });
 
   try {
     const hash = hashPassword(password);
     const googleId = `local:${crypto.randomBytes(8).toString('hex')}`;
-    // Defaults to the role's builtin permission row (Super Admin/Admin/
-    // Teacher) so it's actually editable later — unless a specific custom
-    // role was chosen instead (only meaningful for 'admin').
-    const customRoleId = explicitRoleId || await builtinRoleId(role);
-
-    const { rows } = await query(
-      `INSERT INTO users (google_id, email, full_name, given_name, role, password_hash, custom_role_id, last_synced_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-       RETURNING id, email, full_name, role, custom_role_id, created_at`,
-      [googleId, email.toLowerCase().trim(), fullName, fullName.split(' ')[0], role, hash, customRoleId]
-    );
-    res.status(201).json(rows[0]);
+    const user = await withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `INSERT INTO users (google_id, email, full_name, given_name, role, role_source, password_hash, last_synced_at)
+         VALUES ($1, $2, $3, $4, $5, 'manual', $6, NOW())
+         RETURNING id, email, full_name, role, created_at`,
+        [googleId, email.toLowerCase().trim(), fullName, fullName.split(' ')[0], role, hash]
+      );
+      await setExtraRoles(client, rows[0].id, extraRoles);
+      return rows[0];
+    });
+    res.status(201).json(user);
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'A user with that email already exists' });
     console.error('[users] create error:', err);
@@ -172,7 +179,7 @@ router.post('/', authenticate, requireMinRole('superadmin'), async (req, res) =>
 // Sets or resets a local password for ANY existing user, including one that
 // arrived via Google sync and has never had one — the fallback path for "I
 // need to get into this account and Google SSO is the problem."
-router.put('/:id/password', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.put('/:id/password', authenticate, requireSuperadmin, async (req, res) => {
   const { password } = req.body;
   if (!password || password.length < 10) {
     return res.status(400).json({ error: 'Password must be at least 10 characters' });
@@ -191,7 +198,7 @@ router.put('/:id/password', authenticate, requireMinRole('superadmin'), async (r
 router.get('/:id', authenticate, requirePermission('users'), async (req, res) => {
   const { rows } = await query(
     `SELECT u.id, u.full_name, u.given_name, u.email, u.role, u.google_ou, u.google_id,
-            u.photo_url, u.created_at, u.last_synced_at
+            u.photo_url, u.created_at, u.last_synced_at, ${EXTRA_ROLES_SQL} AS extra_roles
      FROM users u WHERE u.id = $1`,
     [req.params.id]
   );
@@ -217,48 +224,51 @@ router.put('/:id/schools', authenticate, requirePermission('users'), async (req,
   res.json({ schools: schoolMap[req.params.id] || [] });
 });
 
-// PUT /api/v1/users/:id/role  (superadmin only)
-// Switches the base role to its builtin permission row (Super Admin/Admin/
-// Teacher) by default — pass custom_role_id explicitly to instead land on a
-// specific custom role (only meaningful when role is 'admin').
-router.put('/:id/role', authenticate, requireMinRole('superadmin'), async (req, res) => {
-  const { role, custom_role_id: explicitRoleId } = req.body;
-  if (!['student','teacher','admin','superadmin'].includes(role)) {
-    return res.status(400).json({ error: 'Invalid role' });
-  }
-  const customRoleId = explicitRoleId !== undefined ? explicitRoleId : await builtinRoleId(role);
-  const { rows } = await query(
-    'UPDATE users SET role = $1, custom_role_id = $2, updated_at = NOW() WHERE id = $3 RETURNING *',
-    [role, customRoleId, req.params.id]
-  );
-  if (!rows[0]) return res.status(404).json({ error: 'User not found' });
-  await invalidatePermissions(req.params.id);
-  res.json(rows[0]);
-});
+// PUT /api/v1/users/:id/roles  (superadmin only)
+// body: { role, role_ids: [] } — the account type plus every extra role.
+// Permissions from all of them add together (services/permissions.js).
+router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
+  const { role, role_ids = [] } = req.body;
+  if (!ACCOUNT_TYPES.includes(role)) return res.status(400).json({ error: 'Invalid role' });
+  const extraRoles = await validExtraRoles(role_ids);
+  if (!extraRoles) return res.status(400).json({ error: 'Unknown role in role_ids' });
 
-// PUT /api/v1/users/:id/custom-role  (superadmin only)
-// body: { custom_role_id } — null unrestricts (full admin access, today's
-// default). Only meaningful for role='admin' users; superadmin is always
-// fully unrestricted regardless of this column.
-router.put('/:id/custom-role', authenticate, requireMinRole('superadmin'), async (req, res) => {
-  const { custom_role_id = null } = req.body;
-  if (custom_role_id) {
-    const { rows: roleRows } = await query('SELECT id FROM custom_roles WHERE id = $1', [custom_role_id]);
-    if (!roleRows[0]) return res.status(404).json({ error: 'Custom role not found' });
-  }
-  const { rows } = await query(
-    'UPDATE users SET custom_role_id = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
-    [custom_role_id, req.params.id]
-  );
-  if (!rows[0]) return res.status(404).json({ error: 'User not found' });
-  await invalidatePermissions(req.params.id);
-  res.json(rows[0]);
+  const result = await withTransaction(async (client) => {
+    // Locks every super admin row, so two people demoting each other at the
+    // same moment can't leave the district with none.
+    const { rows: supers } = await client.query(
+      `SELECT id FROM users WHERE role = 'superadmin' AND is_active ORDER BY id FOR UPDATE`
+    );
+    const { rows: [before] } = await client.query('SELECT role FROM users WHERE id = $1 FOR UPDATE', [req.params.id]);
+    if (!before) return { status: 404, error: 'User not found' };
+    if (role !== 'superadmin' && supers.length === 1 && supers[0].id === req.params.id) {
+      return { status: 409, error: 'This is the only super admin. Make someone else one first.' };
+    }
+    // Only a changed account type counts as a manual choice. Adding an extra
+    // role to a synced teacher leaves directory sync in charge of the rest.
+    await client.query(
+      `UPDATE users SET role = $1::varchar, updated_at = NOW(),
+              role_source = CASE WHEN role = $1::varchar THEN role_source ELSE 'manual' END
+       WHERE id = $2`,
+      [role, req.params.id]
+    );
+    await setExtraRoles(client, req.params.id, extraRoles);
+    await client.query(
+      `INSERT INTO audit_log (actor_id, action, target_type, target_id, details)
+       VALUES ($1, 'user_roles_changed', 'user', $2, $3)`,
+      [req.user.userId, req.params.id, JSON.stringify({ from: before.role, to: role, role_ids: extraRoles })]
+    );
+    return { id: req.params.id, role, role_ids: extraRoles };
+  });
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  await invalidateAccess(req.params.id);
+  res.json(result);
 });
 
 // GET /api/v1/users/:id/effective-policy
 // Returns the fully-resolved policy for a student — used by teacher dashboard
 // and DNS engine policy API endpoint.
-router.get('/:id/effective-policy', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.get('/:id/effective-policy', authenticate, requirePermission('users.view', 'policies.view', 'my_classes.view'), async (req, res) => {
   const { rows: user } = await query(
     'SELECT id, role FROM users WHERE id = $1',
     [req.params.id]
@@ -268,8 +278,8 @@ router.get('/:id/effective-policy', authenticate, requireMinRole('teacher'), asy
     return res.status(400).json({ error: 'Effective policy only applies to students' });
   }
 
-  // Teachers can only query their own students
-  if (req.user.role === 'teacher') {
+  // With only My Classes, limited to their own students
+  if (!can(req.user, 'users.view') && !can(req.user, 'policies.view')) {
     const { rows: membership } = await query(
       `SELECT 1 FROM class_members cm
        JOIN classes c ON c.id = cm.class_id

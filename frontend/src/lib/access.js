@@ -1,0 +1,119 @@
+// Which permission opens each page. The menu, the page guard in Layout.jsx and
+// the redirect after sign-in all read this list, and a page that isn't in it
+// can't be opened, so add new pages here. backend/test/permissions.test.js
+// checks it against App.jsx and the permission catalog.
+//
+// This only decides what the UI shows. The API checks the same permissions
+// itself on every request.
+//
+// A value is a permission, a list where any one is enough, or:
+export const STAFF = 'staff';           // any staff account
+export const SUPERADMIN = 'superadmin'; // super admins only
+
+export const PAGE_ACCESS = {
+  '/help':       STAFF,
+  '/help/:slug': STAFF,
+
+  // Classroom
+  '/classes':                 ['my_classes.view', 'classes.view'],
+  '/classes/:classId':        ['my_classes.view', 'classes.view'],
+  '/classes/:classId/lesson': ['my_classes.view', 'classes.view'],
+  '/filters':                 'my_filters.view',
+  '/penalty-box':             'penalty_box.view',
+  '/phone-directory':         ['phone_directory.view', 'phones.view'],
+  '/lockdown':                'lockdown_tests.view',
+  '/classpulse':                      'lessons.view',
+  '/classpulse/lessons':              'lessons.view',
+  '/classpulse/lessons/new':          'lessons.edit',
+  '/classpulse/lessons/:id/edit':     'lessons.edit',
+  '/classpulse/lessons/:id/preview':  'lessons.view',
+  '/classpulse/sessions/:id/teach':   'lessons.edit',
+  '/classpulse/sessions/:id/present': 'lessons.view',
+  '/classpulse/sessions/:id/results': 'lessons.view',
+
+  // Overview
+  '/admin':                 'dashboard.view',
+  '/admin/staff-analytics': 'staff_analytics.view',
+  '/admin/screen-time':     'screen_time.view',
+  '/admin/users':           'users.view',
+  '/admin/users/:userId':   'users.view',
+
+  // Policies & Safety
+  '/admin/policies':            'policies.view',
+  '/admin/policies/:policyId':  'policies.view',
+  '/admin/policy-simulator':    'policies.view',
+  '/admin/filter-groups':       'filter_groups.view',
+  '/admin/groups':              'groups.view',
+  '/admin/blocklists':          'blocklists.view',
+  '/admin/categories':          'categories.view',
+  '/admin/screenshots':         'screenshots.view',
+  '/admin/browser-history':     'browser_history.view',
+  '/admin/chat':                'chat_audit.view',
+  '/admin/device-view-audit':   'device_view_audit.view',
+  '/admin/impersonation-audit': 'impersonate_users.view',
+  '/admin/ai':                  'ai_classifier.view',
+  '/admin/safety-alerts':       'safety_alerts.view',
+  '/admin/filter-bypass':       'safety_alerts.view',
+  '/admin/unblock-requests':    'unblock_requests.view',
+  '/admin/infoseciq':               'infoseciq.view',
+  '/admin/infoseciq/learners':      'infoseciq.view',
+  '/admin/infoseciq/campaigns':     'infoseciq.view',
+  '/admin/infoseciq/campaigns/:id': 'infoseciq.view',
+  '/admin/infoseciq/grade-cards':   'infoseciq.view',
+  '/admin/classpulse':          'classpulse.view',
+
+  // DNS & Network
+  '/admin/dns/logs':               'dns_logs.view',
+  '/admin/dns/stats':              'dns_logs.view',
+  '/admin/dns/records':            'dns_records.view',
+  '/admin/radius':                 'radius.view',
+  '/admin/ipam':                   'ipam.view',
+  '/admin/ipam/subnets':           'ipam.view',
+  '/admin/ipam/subnets/:subnetId': 'ipam.view',
+  '/admin/dhcp':                   'dhcp.view',
+  '/admin/dhcpv6':                 'dhcp.view',
+  '/admin/network':                'network.view',
+  '/admin/network/device/:mac':    'network.view',
+  '/admin/network-tools':          'network_tools.view',
+  '/admin/phones':                 'phones.view',
+
+  // Device Fleet
+  '/fleet':             'device_fleet.view',
+  '/fleet/devices':     'device_fleet.view',
+  '/fleet/chromebooks': 'device_fleet.view',
+  '/fleet/apple':       'device_fleet.view',
+  '/fleet/cross-sync':  'device_fleet.view',
+  '/fleet/offline':     'device_fleet.view',
+  '/fleet/lifecycle':   'device_fleet.view',
+  '/fleet/mac-app':     'mac_app.view',
+
+  // System
+  '/admin/roster':         'roster.view',
+  '/admin/bell-schedule':  'bell_schedule.view',
+  '/admin/integrations':   ['integrations.view', 'infoseciq.view', 'api_tokens.view'],
+  '/admin/ha':             'ha_monitoring.view',
+  '/admin/system-updates': 'ha_monitoring.view',
+  '/admin/vpn':            'vpn_config.view',
+  '/admin/ntp':            'ntp_monitoring.view',
+  '/admin/system-health':  'system_health.view',
+  '/admin/backup':         'backup_export.edit',
+  '/admin/security-scan':  'security_scan.view',
+  '/admin/reports':        'reports.view',
+  '/admin/lost-mode':      'lost_mode.view',
+  '/admin/settings':       'settings.view',
+  '/admin/dry-run':        'dry_run.view',
+  '/admin/custom-roles':   SUPERADMIN,
+};
+
+export function can(user, permission) {
+  if (!user) return false;
+  return user.role === 'superadmin' || !!user.permissions?.includes(permission);
+}
+
+export function hasAccess(user, access) {
+  if (!user || user.role === 'student' || !access) return false;
+  if (user.role === 'superadmin') return true;
+  if (access === SUPERADMIN) return false;
+  if (access === STAFF) return true;
+  return [access].flat().some(p => can(user, p));
+}

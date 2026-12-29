@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Outlet, NavLink, useNavigate, useLocation } from 'react-router';
+import { Outlet, NavLink, useNavigate, useLocation, matchPath } from 'react-router';
 import { Icon as MdiIcon } from '@mdi/react';
 import {
   mdiViewDashboardOutline,
@@ -65,9 +65,10 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
+import NoAccess from './NoAccess';
+import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.24.1';
-const ROLES   = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
+const VERSION = '0.25.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -329,7 +330,7 @@ function HaAutoPromoteBanner({ socket, navigate }) {
 // admin/teacher toggle specifically so adding a future view (e.g. a
 // counselor- or IT-focused nav) is just one more entry here, not a UI
 // rewrite. Adding an entry alone doesn't render anything new on its own —
-// it still needs its own nav section + the showTeacherNav-style condition
+// it still needs its own sections in SECTIONS_BY_VIEW
 // below — but the switcher control itself scales to any number of views.
 const NAV_VIEWS = [
   { value: 'admin',   label: 'Admin' },
@@ -366,9 +367,9 @@ const ADMIN_SECTIONS = [
     icon: mdiViewDashboardOutline,
     items: [
       { to: '/admin',                 icon: mdiViewDashboardOutline,   label: 'Dashboard',      end: true },
-      { to: '/admin/staff-analytics', icon: mdiChartLine,              label: 'Staff Analytics', permissionKey: 'staff_analytics' },
+      { to: '/admin/staff-analytics', icon: mdiChartLine,              label: 'Staff Analytics' },
       { to: '/admin/screen-time',     icon: mdiClockOutline,           label: 'Screen Time'     },
-      { to: '/admin/users',           icon: mdiAccountMultipleOutline, label: 'Users',           permissionKey: 'users' },
+      { to: '/admin/users',           icon: mdiAccountMultipleOutline, label: 'Users' },
       { to: '/help',                  icon: mdiHelpCircleOutline,      label: 'Help Center'     },
     ],
   },
@@ -376,44 +377,44 @@ const ADMIN_SECTIONS = [
     label: 'Policies & Safety',
     icon: mdiShieldOutline,
     items: [
-      { to: '/admin/policies',          icon: mdiFileDocumentOutline,  label: 'Policies',         permissionKey: 'policies' },
-      { to: '/admin/filter-groups',     icon: mdiAccountGroupOutline,  label: 'Filter Groups',    permissionKey: 'policies' },
-      { to: '/admin/policy-simulator',  icon: mdiFilterOutline,        label: 'Filter Simulator', permissionKey: 'policies' },
-      { to: '/admin/groups',            icon: mdiAccountGroupOutline,  label: 'Groups',           permissionKey: 'groups' },
-      { to: '/admin/blocklists',        icon: mdiShieldOutline,        label: 'Blocklists',       permissionKey: 'blocklists' },
-      { to: '/admin/categories',  icon: mdiTagOutline,          label: 'Categories',    permissionKey: 'categories' },
-      { to: '/admin/screenshots',       icon: mdiCameraOutline,  label: 'Screenshots',       permissionKey: 'screenshots' },
-      { to: '/admin/browser-history',   icon: mdiHistory,        label: 'Browser History',   permissionKey: 'browser_history' },
-      { to: '/admin/chat',              icon: mdiChatOutline,    label: 'Chat Audit',        permissionKey: 'chat_audit' },
-      { to: '/admin/device-view-audit', icon: mdiEyeOutline,     label: 'Device View Audit', permissionKey: 'device_view_audit' },
-      { to: '/admin/impersonation-audit', icon: mdiIncognito,   label: 'Impersonation Audit', permissionKey: 'impersonate_users' },
-      { to: '/admin/ai',                icon: mdiRobotOutline,   label: 'AI Classifier',     permissionKey: 'ai_classifier' },
-      { to: '/admin/safety-alerts',     icon: mdiBellAlertOutline, label: 'Safety Alerts',   permissionKey: 'safety_alerts' },
-      { to: '/admin/filter-bypass',     icon: mdiWifiAlert,     label: 'Filter Bypass Alerts', permissionKey: 'safety_alerts' },
-      { to: '/admin/unblock-requests',  icon: mdiEmailOutline,   label: 'Unblock Requests', badge: true, permissionKey: 'unblock_requests' },
+      { to: '/admin/policies',          icon: mdiFileDocumentOutline,  label: 'Policies' },
+      { to: '/admin/filter-groups',     icon: mdiAccountGroupOutline,  label: 'Filter Groups' },
+      { to: '/admin/policy-simulator',  icon: mdiFilterOutline,        label: 'Filter Simulator' },
+      { to: '/admin/groups',            icon: mdiAccountGroupOutline,  label: 'Groups' },
+      { to: '/admin/blocklists',        icon: mdiShieldOutline,        label: 'Blocklists' },
+      { to: '/admin/categories',  icon: mdiTagOutline,          label: 'Categories' },
+      { to: '/admin/screenshots',       icon: mdiCameraOutline,  label: 'Screenshots' },
+      { to: '/admin/browser-history',   icon: mdiHistory,        label: 'Browser History' },
+      { to: '/admin/chat',              icon: mdiChatOutline,    label: 'Chat Audit' },
+      { to: '/admin/device-view-audit', icon: mdiEyeOutline,     label: 'Device View Audit' },
+      { to: '/admin/impersonation-audit', icon: mdiIncognito,   label: 'Impersonation Audit' },
+      { to: '/admin/ai',                icon: mdiRobotOutline,   label: 'AI Classifier' },
+      { to: '/admin/safety-alerts',     icon: mdiBellAlertOutline, label: 'Safety Alerts' },
+      { to: '/admin/filter-bypass',     icon: mdiWifiAlert,     label: 'Filter Bypass Alerts' },
+      { to: '/admin/unblock-requests',  icon: mdiEmailOutline,   label: 'Unblock Requests', badge: true },
       { to: '/admin/infoseciq',         icon: mdiShieldCheckOutline, label: 'Infosec IQ', children: [
         { to: '/admin/infoseciq',              label: 'Dashboard'    },
         { to: '/admin/infoseciq/grade-cards',  label: 'Grade Cards'  },
         { to: '/admin/infoseciq/learners',     label: 'Learners'     },
         { to: '/admin/infoseciq/campaigns',    label: 'Campaigns'    },
       ]},
-      { to: '/admin/classpulse', icon: mdiPresentationPlay, label: 'ClassPulse', permissionKey: 'classpulse' },
+      { to: '/admin/classpulse', icon: mdiPresentationPlay, label: 'ClassPulse' },
     ],
   },
   {
     label: 'DNS & Network',
     icon: mdiIpNetworkOutline,
     items: [
-      { to: '/admin/dns/logs',     icon: mdiFormatListBulletedSquare, label: 'DNS Logs',     permissionKey: 'dns_logs' },
-      { to: '/admin/dns/stats',    icon: mdiChartBar,                 label: 'DNS Stats',    permissionKey: 'dns_logs' },
-      { to: '/admin/dns/records',  icon: mdiDnsOutline,               label: 'DNS Records',  permissionKey: 'dns_records' },
-      { to: '/admin/radius',    icon: mdiLockOutline,              label: 'RADIUS / NAC',  permissionKey: 'radius' },
-      { to: '/admin/ipam',      icon: mdiIpNetworkOutline,         label: 'IPAM',          permissionKey: 'ipam' },
-      { to: '/admin/dhcp',      icon: mdiServerOutline,            label: 'DHCP',          permissionKey: 'dhcp' },
-      { to: '/admin/dhcpv6',    icon: mdiServerOutline,            label: 'DHCPv6',        permissionKey: 'dhcp' },
-      { to: '/admin/network',   icon: mdiSitemap,                  label: 'Network Infra', permissionKey: 'network' },
-      { to: '/admin/network-tools', icon: mdiNetworkOutline,       label: 'Network Tools', permissionKey: 'network' },
-      { to: '/admin/phones',    icon: mdiPhoneOutline,             label: 'Phone System',  permissionKey: 'phones' },
+      { to: '/admin/dns/logs',     icon: mdiFormatListBulletedSquare, label: 'DNS Logs' },
+      { to: '/admin/dns/stats',    icon: mdiChartBar,                 label: 'DNS Stats' },
+      { to: '/admin/dns/records',  icon: mdiDnsOutline,               label: 'DNS Records' },
+      { to: '/admin/radius',    icon: mdiLockOutline,              label: 'RADIUS / NAC' },
+      { to: '/admin/ipam',      icon: mdiIpNetworkOutline,         label: 'IPAM' },
+      { to: '/admin/dhcp',      icon: mdiServerOutline,            label: 'DHCP' },
+      { to: '/admin/dhcpv6',    icon: mdiServerOutline,            label: 'DHCPv6' },
+      { to: '/admin/network',   icon: mdiSitemap,                  label: 'Network Infra' },
+      { to: '/admin/network-tools', icon: mdiNetworkOutline,       label: 'Network Tools' },
+      { to: '/admin/phones',    icon: mdiPhoneOutline,             label: 'Phone System' },
     ],
   },
   {
@@ -424,7 +425,7 @@ const ADMIN_SECTIONS = [
       { to: '/fleet/devices',     icon: mdiLaptop,               label: 'All Devices' },
       { to: '/fleet/chromebooks', icon: mdiMonitor,              label: 'Chromebooks' },
       { to: '/fleet/apple',       icon: mdiTablet,               label: 'Apple Devices' },
-      { to: '/fleet/mac-app',     icon: mdiLaptop,               label: 'Mac App', permissionKey: 'mac_app' },
+      { to: '/fleet/mac-app',     icon: mdiLaptop,               label: 'Mac App' },
       { to: '/fleet/cross-sync',  icon: mdiSync,                 label: 'Cross-System Sync' },
       { to: '/fleet/offline',     icon: mdiWifiOff,              label: 'Offline Devices' },
       { to: '/fleet/lifecycle',   icon: mdiCalendarClock,        label: 'Lifecycle & Warranty' },
@@ -434,24 +435,93 @@ const ADMIN_SECTIONS = [
     label: 'System',
     icon: mdiCogOutline,
     items: [
-      { to: '/admin/roster',       icon: mdiAccountSyncOutline, label: 'Roster Sync',  permissionKey: 'roster' },
-      { to: '/admin/bell-schedule', icon: mdiClockOutline,      label: 'Bell Schedule', permissionKey: 'bell_schedule' },
-      { to: '/admin/integrations', icon: mdiPuzzleOutline,      label: 'Integrations', permissionKey: 'integrations' },
-      { to: '/admin/ha',           icon: mdiSwapHorizontal,     label: 'HA Cluster',   permissionKey: 'ha_monitoring' },
-      { to: '/admin/vpn',          icon: mdiVpn,                label: 'VPN',          permissionKey: 'vpn_config' },
-      { to: '/admin/ntp',          icon: mdiClockOutline,       label: 'NTP',          permissionKey: 'ntp_monitoring' },
-      { to: '/admin/system-health', icon: mdiPulse,             label: 'System Health', permissionKey: 'system_health' },
-      { to: '/admin/system-updates', icon: mdiUpdate,           label: 'System Updates', permissionKey: 'ha_monitoring' },
-      { to: '/admin/backup',        icon: mdiBackupRestore,     label: 'Backup & Restore', permissionKey: 'backup_export' },
-      { to: '/admin/security-scan', icon: mdiShieldAlertOutline, label: 'Security Scan', permissionKey: 'security_scan' },
-      { to: '/admin/reports', icon: mdiClipboardTextMultipleOutline, label: 'Reports', permissionKey: 'reports' },
-      { to: '/admin/lost-mode', icon: mdiLaptopOff, label: 'Lost Mode', permissionKey: 'lost_mode' },
-      { to: '/admin/settings',     icon: mdiCogOutline,         label: 'Settings',     permissionKey: 'settings' },
-      { to: '/admin/custom-roles', icon: mdiAccountKeyOutline,  label: 'Roles & Permissions', superadminOnly: true },
-      { to: '/admin/dry-run',      icon: mdiFlaskOutline,        label: 'Dry Run Mode',         superadminOnly: true },
+      { to: '/admin/roster',       icon: mdiAccountSyncOutline, label: 'Roster Sync' },
+      { to: '/admin/bell-schedule', icon: mdiClockOutline,      label: 'Bell Schedule' },
+      { to: '/admin/integrations', icon: mdiPuzzleOutline,      label: 'Integrations' },
+      { to: '/admin/ha',           icon: mdiSwapHorizontal,     label: 'HA Cluster' },
+      { to: '/admin/vpn',          icon: mdiVpn,                label: 'VPN' },
+      { to: '/admin/ntp',          icon: mdiClockOutline,       label: 'NTP' },
+      { to: '/admin/system-health', icon: mdiPulse,             label: 'System Health' },
+      { to: '/admin/system-updates', icon: mdiUpdate,           label: 'System Updates' },
+      { to: '/admin/backup',        icon: mdiBackupRestore,     label: 'Backup & Restore' },
+      { to: '/admin/security-scan', icon: mdiShieldAlertOutline, label: 'Security Scan' },
+      { to: '/admin/reports', icon: mdiClipboardTextMultipleOutline, label: 'Reports' },
+      { to: '/admin/lost-mode', icon: mdiLaptopOff, label: 'Lost Mode' },
+      { to: '/admin/settings',     icon: mdiCogOutline,         label: 'Settings' },
+      { to: '/admin/custom-roles', icon: mdiAccountKeyOutline,  label: 'Roles & Permissions' },
+      { to: '/admin/dry-run',      icon: mdiFlaskOutline,        label: 'Dry Run Mode' },
     ],
   },
 ];
+
+// The pages a person can open, by menu view. Categories with nothing left in
+// them drop out, and so does a view that would only hold the Help Center.
+function visibleSections(user, sections) {
+  const visible = sections
+    .map(section => ({ ...section, items: section.items.filter(item => hasAccess(user, PAGE_ACCESS[item.to])) }))
+    .filter(section => section.items.length > 0);
+  return visible.some(section => section.items.some(item => item.to !== '/help')) ? visible : [];
+}
+
+const SECTIONS_BY_VIEW = { admin: ADMIN_SECTIONS, teacher: TEACHER_SECTIONS };
+
+// Where to go after signing in.
+export function firstPage(user) {
+  if (hasAccess(user, PAGE_ACCESS['/classes'])) return '/classes';
+  return visibleSections(user, ADMIN_SECTIONS)[0]?.items[0].to
+    || visibleSections(user, TEACHER_SECTIONS)[0]?.items[0].to
+    || '/help';
+}
+
+// Shows a page only to people whose roles allow it, and says when they can look
+// but not change anything. A page missing from PAGE_ACCESS stays closed.
+function PageAccess({ user }) {
+  const { pathname } = useLocation();
+  // Exact paths win over patterns, so /classpulse/lessons/new isn't read as
+  // a lesson called "new".
+  const page = PAGE_ACCESS[pathname] ? pathname : Object.keys(PAGE_ACCESS).find(p => matchPath(p, pathname));
+  if (pathname !== '/' && !hasAccess(user, PAGE_ACCESS[page])) return <NoAccess />;
+
+  const area = [PAGE_ACCESS[page]].flat()[0]?.split('.')[0];
+  return (
+    <>
+      {user.readOnlyAreas?.includes(area) && (
+        <p className="px-6 py-2 text-sm text-slate-600 bg-slate-200/70 border-b border-slate-200">
+          <span className="font-semibold">View only.</span> Your roles let you see this page but not make changes.
+        </p>
+      )}
+      <Outlet />
+    </>
+  );
+}
+
+// Says why nothing happened when the API refuses a change (see main.jsx).
+function DeniedNotice() {
+  const [message, setMessage] = useState(null);
+  useEffect(() => {
+    let timer;
+    const onDenied = (e) => {
+      setMessage(e.detail);
+      clearTimeout(timer);
+      timer = setTimeout(() => setMessage(null), 8000);
+    };
+    window.addEventListener('cg:denied', onDenied);
+    return () => { window.removeEventListener('cg:denied', onDenied); clearTimeout(timer); };
+  }, []);
+
+  return (
+    <div role="status" className="fixed bottom-20 right-5 z-50 max-w-sm">
+      {message && (
+        <div className="flex items-start gap-3 rounded-lg bg-slate-900 text-white text-sm px-4 py-3 shadow-lg">
+          <span>{message}</span>
+          <button type="button" onClick={() => setMessage(null)} className="text-slate-300 hover:text-white text-xs mt-0.5">
+            Dismiss
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // NavItem
@@ -663,71 +733,55 @@ function DryRunBanner({ isSuperAdmin, navigate }) {
 // Layout
 // ---------------------------------------------------------------------------
 export default function Layout() {
-  const { user, logout }      = useAuth();
+  const { user, logout, can } = useAuth();
   const { connected, socket } = useSocket();
   const navigate               = useNavigate();
-  const isAdmin      = (ROLES[user?.role] ?? 0) >= ROLES.admin;
-  const isStaff      = (ROLES[user?.role] ?? 0) >= ROLES.teacher;
   const isSuperAdmin = user?.role === 'superadmin';
 
-  // Hides admin nav items a custom-role-restricted admin can't actually
-  // reach — pure UX (no dead links in the sidebar). The real enforcement is
-  // server-side (requirePermission middleware); this never grants access on
-  // its own.
-  const { data: myPermissions } = useQuery({
-    queryKey: ['my-permissions'],
-    queryFn:  () => api.get('/users/me/permissions'),
-    enabled:  isAdmin,
-    staleTime: 60_000,
-  });
-  const canSee = (item) => {
-    if (item.superadminOnly) return isSuperAdmin;
-    if (!item.permissionKey) return true;
-    if (isSuperAdmin || !myPermissions || myPermissions.unrestricted) return true;
-    return myPermissions.permissions?.includes(item.permissionKey);
-  };
-
-  // Admins/superadmins who also teach a class have no other way to reach
-  // the classroom-only nav (it's otherwise shown only to plain 'teacher'
-  // role users) — lets them flip between the two without changing role or
-  // re-logging in. Non-admins always get the classroom nav, no switcher
-  // shown since they have nothing else to switch to. Per-browser, not
-  // per-user — the realistic case is one admin on their own machine.
+  // Someone with both admin and classroom pages switches between two menus.
+  // Everyone else gets the one they have. Per-browser, not per-user — the
+  // realistic case is one admin on their own machine. Teachers start on the
+  // Teacher menu even when an extra role gives them admin pages.
   // A saved view that no longer exists (e.g. the old 'fleet') falls back to Admin.
+  const isTeacher  = user?.role === 'teacher';
+  const navViewKey = isTeacher ? 'cg_nav_view_teacher' : 'cg_nav_view';
   const [navView, setNavView] = useState(() => {
-    const saved = localStorage.getItem('cg_nav_view');
-    return NAV_VIEWS.some(v => v.value === saved) ? saved : NAV_VIEWS[0].value;
+    const saved = localStorage.getItem(navViewKey);
+    if (NAV_VIEWS.some(v => v.value === saved)) return saved;
+    return isTeacher ? 'teacher' : NAV_VIEWS[0].value;
   });
   useEffect(() => {
-    localStorage.setItem('cg_nav_view', navView);
-  }, [navView]);
+    localStorage.setItem(navViewKey, navView);
+  }, [navView, navViewKey]);
 
-  const currentNavView = navView;
-  const navViewOptions = isAdmin ? NAV_VIEWS : [];
-  const showTeacherNav = currentNavView === 'teacher' || !isAdmin;
+  const sectionsByView = Object.fromEntries(
+    NAV_VIEWS.map(v => [v.value, visibleSections(user, SECTIONS_BY_VIEW[v.value])])
+  );
+  const availableViews = NAV_VIEWS.filter(v => sectionsByView[v.value].length > 0);
+  const navViewOptions = availableViews.length > 1 ? availableViews : [];
+  const currentNavView = availableViews.some(v => v.value === navView)
+    ? navView
+    : availableViews[0]?.value || 'teacher';
 
   const { data: pendingData } = useQuery({
     queryKey: ['unblock-pending-count'],
     queryFn:  () => api.get('/unblock-requests/pending-count'),
-    enabled:  isAdmin,
+    enabled:  can('unblock_requests.view'),
     refetchInterval: 60_000,
   });
   const pendingCount = pendingData?.count || 0;
 
-  const allSections = showTeacherNav ? TEACHER_SECTIONS : ADMIN_SECTIONS;
-  const navSections = allSections
-    .map(section => ({
-      ...section,
-      items: section.items.filter(canSee).map(item => ({ ...item, badgeCount: item.badge ? pendingCount : 0 })),
-    }))
-    .filter(section => section.items.length > 0);
+  const navSections = sectionsByView[currentNavView].map(section => ({
+    ...section,
+    items: section.items.map(item => ({ ...item, badgeCount: item.badge ? pendingCount : 0 })),
+  }));
 
   // Menu style: 'flyout' (categories, pages in a panel) or 'list' (everything
   // in the sidebar). Per-browser like navView. Until someone chooses, admins
   // get the flyout; teachers keep the list, since theirs is short enough to
   // never scroll and a flyout would only add a click.
   const [savedNavStyle, setSavedNavStyle] = useState(() => localStorage.getItem('cg_nav_style'));
-  const isFlyout = (savedNavStyle || (isAdmin ? 'flyout' : 'list')) === 'flyout';
+  const isFlyout = (savedNavStyle || (isTeacher ? 'list' : 'flyout')) === 'flyout';
   const [openCategory, setOpenCategory] = useState(null);
   const openSection = isFlyout ? navSections.find(section => section.label === openCategory) : null;
   const menuRef = useRef(null);
@@ -854,8 +908,8 @@ export default function Layout() {
               <p className="text-[13px] font-semibold text-slate-300 truncate leading-none">
                 {user?.given_name || user?.full_name?.split(' ')[0] || user?.email}
               </p>
-              <p className="text-[11px] mt-0.5 capitalize" style={{ color: '#475569' }}>
-                {user?.role}
+              <p className="text-[11px] mt-0.5 truncate" style={{ color: '#475569' }} title={user?.roles?.join(', ')}>
+                {user?.roles?.join(', ')}
               </p>
             </div>
             <button
@@ -879,14 +933,15 @@ export default function Layout() {
       {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         <ImpersonationBanner user={user} navigate={navigate} />
-        {isStaff && <UrgentAlertBanner socket={socket} navigate={navigate} />}
-        {isStaff && <FilterBypassBanner socket={socket} navigate={navigate} />}
-        {isStaff && <InternetHealthBanner socket={socket} navigate={navigate} />}
+        <UrgentAlertBanner socket={socket} navigate={navigate} />
+        <FilterBypassBanner socket={socket} navigate={navigate} />
+        <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
-        {isAdmin && <DryRunBanner isSuperAdmin={isSuperAdmin} navigate={navigate} />}
+        {can('dry_run.view') && <DryRunBanner isSuperAdmin={isSuperAdmin} navigate={navigate} />}
         <main className="flex-1 overflow-auto bg-slate-100 pb-20">
-          <Outlet />
+          <PageAccess user={user} />
         </main>
+        <DeniedNotice />
         <ContextualHelpButton navigate={navigate} />
       </div>
     </div>

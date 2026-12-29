@@ -2,8 +2,8 @@ const { Router }     = require('express');
 const multer         = require('multer');
 const { query, withTransaction } = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermission, requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
+const { can } = require('../services/permissions');
 const { invalidatePolicy, invalidateNetworkPolicy } = require('../services/policyResolver');
 const { parseCsv, classifyRows, classifyUrl, isValidUrlPattern } = require('../services/goguardianImport');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
@@ -20,11 +20,11 @@ const router = Router();
 // their own roster, and may not probe an arbitrary policy_id directly —
 // that's an admin-only capability for testing a policy still being drafted.
 // ---------------------------------------------------------------------------
-router.post('/simulate', authenticate, requireMinRole('teacher'), requirePermissionIfAdmin('policies'), async (req, res) => {
+router.post('/simulate', authenticate, requirePermission('policies.view', 'my_filters.view', 'my_classes.view'), async (req, res) => {
   const { student_id, policy_id, domain: rawDomain } = req.body;
   if (!rawDomain) return res.status(400).json({ error: 'domain required' });
 
-  if (req.user.role === 'teacher') {
+  if (!can(req.user, 'policies.view')) {
     if (policy_id) return res.status(400).json({ error: 'policy_id simulation is admin-only' });
     if (student_id && !(await teacherOwnsStudent(req.user.userId, student_id))) {
       return res.status(403).json({ error: 'Not your student' });
@@ -160,7 +160,16 @@ router.post('/simulate', authenticate, requireMinRole('teacher'), requirePermiss
   res.json({ blocked: false, reason: 'allowed', category, domain, trace, policy_chain: policyChain });
 });
 
-router.use(authenticate, requirePermission('policies'));
+// Filter Groups assigns policies, so it needs their names, but not the rest.
+router.get('/', authenticate, requirePermission('policies.view', 'filter_groups.view'), async (req, res, next) => {
+  if (can(req.user, 'policies.view')) return next();
+  const { rows } = await query('SELECT id, name FROM policies ORDER BY is_default DESC, name');
+  res.json(rows);
+});
+
+// Taking one rule, list or assignment off a policy is an edit; only removing
+// the policy itself is a delete.
+router.use(authenticate, requirePermission('policies', { editPaths: [/^\/[^/]+\/[^/]+\//] }));
 
 // ---------------------------------------------------------------------------
 // Helpers

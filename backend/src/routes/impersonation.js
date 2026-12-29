@@ -15,6 +15,8 @@ const config  = require('../config');
 const { query, pool } = require('../db');
 const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
+const { getAccess, can } = require('../services/permissions');
+const { isClassroom } = require('../services/permissionCatalog');
 
 const router = express.Router();
 
@@ -39,6 +41,14 @@ router.post('/:teacherId/start', authenticate, requirePermission('impersonate_us
     }
     if (!teacher.is_active) {
       return res.status(400).json({ error: 'Cannot impersonate a deactivated account' });
+    }
+
+    // A teacher can hold extra roles. Signing in as one must not hand the
+    // admin anything they couldn't already do. Classroom permissions are the
+    // point of impersonating, and only reach that teacher's own classes.
+    const { permissions } = await getAccess(teacher.id);
+    if (permissions.some(p => !isClassroom(p) && !can(req.user, p))) {
+      return res.status(403).json({ error: 'This teacher has extra roles with permissions you don\'t have, so you can\'t view ClassGuard as them' });
     }
 
     const { rows: adminRows } = await query('SELECT full_name FROM users WHERE id = $1', [req.user.userId]);

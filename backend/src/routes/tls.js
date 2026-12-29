@@ -1,12 +1,12 @@
 const express  = require('express');
 const router   = express.Router();
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
+const { requireSuperadmin } = require('../middleware/roles');
 const { requirePermission } = require('../middleware/permissions');
 const acmeTls = require('../services/acmeTls');
 
 const auth      = [authenticate, requirePermission('ha_monitoring')];
-const superauth = [authenticate, requireMinRole('superadmin')];
+const superauth = [authenticate, requireSuperadmin];
 
 function redact(cfg) {
   if (!cfg) return cfg;

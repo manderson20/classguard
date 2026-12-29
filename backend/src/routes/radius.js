@@ -5,8 +5,8 @@ const path     = require('path');
 const multer   = require('multer');
 const { pool } = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermission } = require('../middleware/permissions');
+const { requireSuperadmin } = require('../middleware/roles');
+const { requirePermission, localOnly } = require('../middleware/permissions');
 const radiusLdap = require('../services/radiusLdap');
 const radiusSync = require('../services/radiusSync');
 const radiusDisconnect = require('../services/radiusDisconnect');
@@ -16,7 +16,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 
 const CERT_DIR = process.env.TLS_CERT_DIR || '/app/certs';
 
 const auth      = [authenticate, requirePermission('radius')];
-const superauth = [authenticate, requireMinRole('superadmin')];
+const superauth = [authenticate, requireSuperadmin];
 
 // Internal-secret middleware for FreeRADIUS rlm_rest calls
 function radiusSecret(req, res, next) {
@@ -863,7 +863,7 @@ router.get('/sessions', ...auth, async (req, res) => {
 // Disconnect the device for real, and only mark the session ended once the
 // equipment confirms it. ?force=1 skips the equipment and just clears the
 // row, for sessions left behind by an AP that went away without a Stop.
-router.delete('/sessions/:id', ...auth, async (req, res) => {
+router.delete('/sessions/:id', authenticate, requirePermission('radius.edit'), async (req, res) => {
   try {
     const { rows: [session] } = await pool.query(
       `SELECT id, acct_session_id, mac_address, ssid, host(nas_ip) AS nas_ip
@@ -1015,7 +1015,7 @@ router.get('/config-bundle', ...superauth, async (req, res) => {
 // node's FreeRADIUS should always talk to its OWN node-local API container,
 // never hop through nginx/the VIP for this.
 // ---------------------------------------------------------------------------
-router.get('/freeradius-sync', async (req, res) => {
+router.get('/freeradius-sync', localOnly, async (req, res) => {
   try {
     const cfg = await keepalived.getHaConfig();
     if (!cfg.track_freeradius) return res.json({ enabled: false });

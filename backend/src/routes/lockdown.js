@@ -1,13 +1,14 @@
 const { Router } = require('express');
 const { query, withTransaction } = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
+const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { invalidatePolicy } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const events = require('../events');
 
 const router = Router();
-router.use(authenticate, requireMinRole('teacher'));
+// Ending a test is an everyday change, not a deletion.
+router.use(authenticate, requirePermission('lockdown_tests', { editPaths: [/./] }));
 
 // Lockdown Browser for tests — a teacher-initiated, single-URL browser lock
 // (e.g. a Google Form), distinct from lesson_sessions' multi-domain
@@ -20,7 +21,7 @@ router.use(authenticate, requireMinRole('teacher'));
 // "is anyone stuck in a locked test, and can I get them out" view.
 // Teachers see only their own; admins see everyone.
 router.get('/active', async (req, res) => {
-  const { role, userId } = req.user;
+  const { userId } = req.user;
 
   let sql = `
     SELECT ls.*, u.full_name AS student_name, u.email AS student_email,
@@ -32,7 +33,7 @@ router.get('/active', async (req, res) => {
     WHERE ls.status = 'active'
   `;
   const values = [];
-  if (role === 'teacher') {
+  if (ownClassesOnly(req)) {
     sql += ` AND ls.teacher_id = $1`;
     values.push(userId);
   }
@@ -46,7 +47,7 @@ router.get('/active', async (req, res) => {
 router.get('/:id/events', async (req, res) => {
   const { rows: sessionRows } = await query('SELECT teacher_id FROM lockdown_sessions WHERE id = $1', [req.params.id]);
   if (!sessionRows[0]) return res.status(404).json({ error: 'Session not found' });
-  if (req.user.role === 'teacher' && sessionRows[0].teacher_id !== req.user.userId) {
+  if (ownClassesOnly(req) && sessionRows[0].teacher_id !== req.user.userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -63,7 +64,7 @@ router.get('/:id/events', async (req, res) => {
 // active session for a given student is closed first — one active lockdown
 // per student at a time.
 router.post('/', async (req, res) => {
-  const { role, userId } = req.user;
+  const { userId } = req.user;
   const { student_ids = [], class_id = null, target_url, duration_minutes } = req.body;
 
   if (!Array.isArray(student_ids) || student_ids.length === 0) {
@@ -73,7 +74,7 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'target_url must be a full http(s) URL' });
   }
 
-  if (role === 'teacher') {
+  if (ownClassesOnly(req)) {
     for (const sid of student_ids) {
       if (!(await teacherOwnsStudent(userId, sid))) {
         return res.status(403).json({ error: 'One or more students are not on one of your rosters' });
@@ -112,10 +113,10 @@ router.post('/', async (req, res) => {
 
 // DELETE /api/v1/lockdown/:id — end a session (teacher who owns it, or admin)
 router.delete('/:id', async (req, res) => {
-  const { role, userId } = req.user;
+  const { userId } = req.user;
   const { rows: existing } = await query('SELECT * FROM lockdown_sessions WHERE id = $1 AND status = $2', [req.params.id, 'active']);
   if (!existing[0]) return res.status(404).json({ error: 'Active session not found' });
-  if (role === 'teacher' && existing[0].teacher_id !== userId) {
+  if (ownClassesOnly(req) && existing[0].teacher_id !== userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 

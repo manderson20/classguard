@@ -7,6 +7,7 @@ const jwt    = require('jsonwebtoken');
 const config = require('../config');
 const { query, pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
+const { readOnlyAreas } = require('../services/permissions');
 const { getServiceAccountAuth, getOuRoleRules, resolveRoleFromOu } = require('../services/google');
 const { hashPassword, verifyPassword } = require('../services/passwordHash');
 
@@ -291,6 +292,13 @@ router.get('/me', authenticate, async (req, res) => {
     );
     if (!rows[0]) return res.status(404).json({ error: 'User not found' });
 
+    const { rows: roleRows } = await query(
+      `SELECT r.name FROM custom_roles r
+       WHERE r.base_role = $2 OR r.id IN (SELECT role_id FROM user_roles WHERE user_id = $1)
+       ORDER BY r.is_builtin DESC, r.name`,
+      [req.user.userId, req.user.role]
+    );
+
     const { rows: [wizardRow] } = await query(
       `SELECT value FROM settings WHERE key = 'setup_wizard_complete'`
     );
@@ -298,6 +306,12 @@ router.get('/me', authenticate, async (req, res) => {
     res.json({
       ...rows[0],
       wizardComplete: wizardRow?.value === 'true',
+      // What the UI shows and hides. The routes check the same permissions
+      // themselves, so this never grants anything.
+      role:         req.user.role,
+      roles:        roleRows.map(r => r.name),
+      permissions:  [...req.user.permissions],
+      readOnlyAreas: readOnlyAreas(req.user),
       // Present only when this token came from POST /impersonation/:id/start
       // (routes/impersonation.js) -- the frontend uses this to show the
       // "viewing as" banner and to know whether there's an admin session to

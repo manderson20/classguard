@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
 
 function timeSince(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -90,6 +91,7 @@ function AllowSiteModal({ entry, onClose }) {
 
 export default function PenaltyBox() {
   const queryClient = useQueryClient();
+  const { can } = useAuth();
   const [allowModal, setAllowModal] = useState(null); // entry object or null
 
   const { data: entries = [], isLoading } = useQuery({
@@ -157,13 +159,13 @@ export default function PenaltyBox() {
                 Allow site…
               </button>
 
-              <button
+              {can('penalty_box.edit') && <button
                 onClick={() => release.mutate(entry.student_id)}
                 disabled={release.isPending}
                 className="btn btn-sm btn-secondary flex-shrink-0"
               >
                 Release
-              </button>
+              </button>}
             </div>
           ))}
         </div>

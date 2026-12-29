@@ -1,8 +1,7 @@
 const { Router } = require('express');
 const { query, withTransaction } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { generateUniqueJoinCode, calcPulseScore, aggregateResponses, buildSessionReport } = require('../services/classpulse');
 const events = require('../events');
 const fs = require('fs');
@@ -280,19 +279,19 @@ router.get('/slide-image/:pageId', authenticate, async (req, res) => {
   fs.createReadStream(abs).pipe(res);
 });
 
-router.use(authenticate, requireMinRole('teacher'));
+// Taking one page, question, share or flag off a lesson is an edit; only
+// removing the lesson itself is a delete.
+router.use(authenticate, requirePermission('lessons', { editPaths: [
+  /^\/lessons\/[^/]+\/./, /^\/(pages|questions|responses)\//,
+] }));
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function isAdminPlus(role) {
-  return role === 'admin' || role === 'superadmin';
-}
-
-// Verify the calling teacher owns the lesson (or is admin+).
-async function ownsLesson(lessonId, userId, role) {
-  if (isAdminPlus(role)) return true;
+// Verify the calling teacher owns the lesson (or may act on any class).
+async function ownsLesson(lessonId, userId, anyClass) {
+  if (anyClass) return true;
   const { rows } = await query(
     `SELECT 1 FROM classpulse_lessons WHERE id = $1 AND teacher_id = $2`,
     [lessonId, userId]
@@ -351,13 +350,13 @@ async function getLessonDetail(lessonId) {
 // ---------------------------------------------------------------------------
 
 router.get('/lessons', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { search, tag, folder, status } = req.query;
-  const adminPlus = isAdminPlus(role);
 
   const { rows: policyRows } = await query(`SELECT value FROM settings WHERE key = 'classpulse_lesson_sharing'`);
   const sharingPolicy = policyRows[0]?.value || 'school_wide';
-  const sharingDisabled = sharingPolicy === 'own_only' && !adminPlus;
+  const sharingDisabled = sharingPolicy === 'own_only' && !anyClass;
 
   const { rows } = await query(
     `SELECT l.*,
@@ -386,7 +385,7 @@ router.get('/lessons', async (req, res) => {
      AND ($6::text IS NULL OR l.status = $6)
      GROUP BY l.id, u.full_name
      ORDER BY l.updated_at DESC`,
-    [userId, adminPlus, search || null, tag || null, folder || null, status || null, sharingDisabled]
+    [userId, anyClass, search || null, tag || null, folder || null, status || null, sharingDisabled]
   );
   res.json(rows);
 });
@@ -417,14 +416,15 @@ router.post('/lessons', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.get('/lessons/:lessonId', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
 
   const lesson = await getLessonDetail(lessonId);
   if (!lesson) return res.status(404).json({ error: 'Lesson not found' });
 
   // Teachers can see own lessons or ones shared with them; admin+ sees all
-  if (!isAdminPlus(role) && lesson.teacher_id !== userId) {
+  if (!anyClass && lesson.teacher_id !== userId) {
     const { rows } = await query(
       `SELECT 1 FROM classpulse_lesson_shares
        WHERE lesson_id = $1 AND (shared_with = $2 OR shared_with IS NULL)`,
@@ -456,12 +456,13 @@ router.get('/google-slides/presentations', async (req, res) => {
 });
 
 router.post('/lessons/:lessonId/import-slides', async (req, res) => {
-  const { userId, role, email } = req.user;
+  const { userId, email } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
   const { presentation_id } = req.body;
 
   if (!presentation_id) return res.status(400).json({ error: 'presentation_id is required' });
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -474,10 +475,11 @@ router.post('/lessons/:lessonId/import-slides', async (req, res) => {
 });
 
 router.put('/lessons/:lessonId', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
 
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -507,10 +509,11 @@ router.put('/lessons/:lessonId', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.put('/lessons/:lessonId/archive', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
 
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -526,10 +529,11 @@ router.put('/lessons/:lessonId/archive', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.delete('/lessons/:lessonId', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
 
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -542,14 +546,15 @@ router.delete('/lessons/:lessonId', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.post('/lessons/:lessonId/duplicate', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
 
   const original = await getLessonDetail(lessonId);
   if (!original) return res.status(404).json({ error: 'Lesson not found' });
 
   // Can duplicate own lessons or shared lessons
-  if (!isAdminPlus(role) && original.teacher_id !== userId) {
+  if (!anyClass && original.teacher_id !== userId) {
     const { rows } = await query(
       `SELECT 1 FROM classpulse_lesson_shares
        WHERE lesson_id = $1 AND (shared_with = $2 OR shared_with IS NULL)`,
@@ -607,7 +612,8 @@ router.post('/lessons/:lessonId/duplicate', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.post('/lessons/:lessonId/share', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
   const { user_id: sharedWith = null } = req.body; // null = school-wide
 
@@ -616,7 +622,7 @@ router.post('/lessons/:lessonId/share', async (req, res) => {
     return res.status(403).json({ error: 'Lesson sharing is disabled by your district administrator' });
   }
 
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -632,8 +638,9 @@ router.post('/lessons/:lessonId/share', async (req, res) => {
 // GET /classpulse/lessons/:lessonId/shares — who this lesson is shared with
 // (owner-only; drives the Share dialog)
 router.get('/lessons/:lessonId/shares', async (req, res) => {
-  const { userId, role } = req.user;
-  if (!await ownsLesson(req.params.lessonId, userId, role)) {
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
+  if (!await ownsLesson(req.params.lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   const { rows } = await query(
@@ -654,7 +661,7 @@ router.get('/staff-directory', async (req, res) => {
   const search = (req.query.search || '').trim();
   const { rows } = await query(
     `SELECT id, full_name, email FROM users
-     WHERE role IN ('teacher', 'admin', 'superadmin')
+     WHERE role <> 'student'
        AND is_active = true
        AND id != $1
        AND ($2 = '' OR full_name ILIKE '%' || $2 || '%' OR email ILIKE '%' || $2 || '%')
@@ -668,13 +675,14 @@ router.get('/staff-directory', async (req, res) => {
 // POST /classpulse/pages/:pageId/image — direct graphics/diagram upload onto
 // a content page (same storage/serving as imported Google Slides images).
 router.post('/pages/:pageId/image', pageImageUpload.single('file'), async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { rows: [page] } = await query(
     `SELECT p.id, p.lesson_id, p.image_url FROM classpulse_pages p WHERE p.id = $1`,
     [req.params.pageId]
   );
   if (!page) return res.status(404).json({ error: 'Page not found' });
-  if (!await ownsLesson(page.lesson_id, userId, role)) {
+  if (!await ownsLesson(page.lesson_id, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   if (!req.file?.buffer?.length) return res.status(400).json({ error: 'No file uploaded' });
@@ -696,13 +704,14 @@ router.post('/pages/:pageId/image', pageImageUpload.single('file'), async (req, 
 
 // DELETE /classpulse/pages/:pageId/image — remove the image from a page
 router.delete('/pages/:pageId/image', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { rows: [page] } = await query(
     `SELECT p.id, p.lesson_id, p.image_url FROM classpulse_pages p WHERE p.id = $1`,
     [req.params.pageId]
   );
   if (!page) return res.status(404).json({ error: 'Page not found' });
-  if (!await ownsLesson(page.lesson_id, userId, role)) {
+  if (!await ownsLesson(page.lesson_id, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   if (page.image_url) googleSlides.deleteLessonImage(page.image_url);
@@ -711,11 +720,12 @@ router.delete('/pages/:pageId/image', async (req, res) => {
 });
 
 router.delete('/lessons/:lessonId/share', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
   const { user_id: sharedWith = null } = req.body;
 
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -732,10 +742,11 @@ router.delete('/lessons/:lessonId/share', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.post('/lessons/:lessonId/pages', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
 
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -765,10 +776,11 @@ router.post('/lessons/:lessonId/pages', async (req, res) => {
 const MAX_PAGES = 200;
 
 router.put('/lessons/:lessonId/pages/reorder', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
 
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   if (!Array.isArray(req.body.order)) return res.status(400).json({ error: 'order must be an array' });
@@ -802,10 +814,11 @@ router.put('/lessons/:lessonId/pages/reorder', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.put('/lessons/:lessonId/pages/:pageId', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId, pageId } = req.params;
 
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -832,10 +845,11 @@ router.put('/lessons/:lessonId/pages/:pageId', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.delete('/lessons/:lessonId/pages/:pageId', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lessonId, pageId } = req.params;
 
-  if (!await ownsLesson(lessonId, userId, role)) {
+  if (!await ownsLesson(lessonId, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -862,7 +876,8 @@ router.delete('/lessons/:lessonId/pages/:pageId', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.post('/pages/:pageId/questions', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { pageId } = req.params;
 
   // Verify the page's lesson is owned by the caller
@@ -870,7 +885,7 @@ router.post('/pages/:pageId/questions', async (req, res) => {
     `SELECT lesson_id FROM classpulse_pages WHERE id = $1`, [pageId]
   );
   if (!page) return res.status(404).json({ error: 'Page not found' });
-  if (!await ownsLesson(page.lesson_id, userId, role)) {
+  if (!await ownsLesson(page.lesson_id, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -913,7 +928,8 @@ router.post('/pages/:pageId/questions', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.put('/questions/:questionId', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { questionId } = req.params;
 
   const { rows: [q] } = await query(
@@ -923,7 +939,7 @@ router.put('/questions/:questionId', async (req, res) => {
     [questionId]
   );
   if (!q) return res.status(404).json({ error: 'Question not found' });
-  if (!await ownsLesson(q.lesson_id, userId, role)) {
+  if (!await ownsLesson(q.lesson_id, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -964,7 +980,8 @@ router.put('/questions/:questionId', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.delete('/questions/:questionId', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { questionId } = req.params;
 
   const { rows: [q] } = await query(
@@ -974,7 +991,7 @@ router.delete('/questions/:questionId', async (req, res) => {
     [questionId]
   );
   if (!q) return res.status(404).json({ error: 'Question not found' });
-  if (!await ownsLesson(q.lesson_id, userId, role)) {
+  if (!await ownsLesson(q.lesson_id, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -986,7 +1003,7 @@ router.delete('/questions/:questionId', async (req, res) => {
 // Admin-only: list all lessons district-wide
 // ---------------------------------------------------------------------------
 
-router.get('/admin/lessons', requireMinRole('admin'), requirePermissionIfAdmin('classpulse'), async (req, res) => {
+router.get('/admin/lessons', requirePermission('classpulse'), async (req, res) => {
   const { rows } = await query(
     `SELECT l.*, u.full_name AS teacher_name,
             COUNT(DISTINCT p.id)::int AS page_count
@@ -1004,13 +1021,14 @@ router.get('/admin/lessons', requireMinRole('admin'), requirePermissionIfAdmin('
 // ---------------------------------------------------------------------------
 
 router.post('/sessions/start', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { lesson_id, class_id, mode = 'teacher_paced', classroom_lock_enabled = false } = req.body;
 
   if (!lesson_id) return res.status(400).json({ error: 'lesson_id is required' });
 
   // Verify the teacher owns this lesson (or has admin access)
-  if (!await ownsLesson(lesson_id, userId, role)) {
+  if (!await ownsLesson(lesson_id, userId, anyClass)) {
     return res.status(403).json({ error: 'You do not own this lesson' });
   }
 
@@ -1018,7 +1036,7 @@ router.post('/sessions/start', async (req, res) => {
   if (class_id) {
     const { rows: [cls] } = await query(
       `SELECT 1 FROM classes WHERE id = $1 AND (teacher_id = $2 OR $3)`,
-      [class_id, userId, isAdminPlus(role)]
+      [class_id, userId, anyClass]
     );
     if (!cls) return res.status(403).json({ error: 'You do not own this class' });
   }
@@ -1054,12 +1072,12 @@ router.post('/sessions/start', async (req, res) => {
 
 // List the caller's own sessions (newest first) — this is how a teacher gets
 // back to a live session after closing the tab, and how they reach stored
-// results after a session ends. Admins with the classpulse permission see all.
+// results after a session ends. People who can see every class see all.
 router.get('/sessions', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const limit  = Math.min(parseInt(req.query.limit) || 20, 100);
   const offset = Math.max(parseInt(req.query.offset) || 0, 0);
-  const isAdmin = ['admin', 'superadmin'].includes(role);
 
   const { rows } = await query(
     `SELECT s.id, s.join_code, s.mode, s.status, s.started_at, s.ended_at, s.class_id,
@@ -1074,13 +1092,14 @@ router.get('/sessions', async (req, res) => {
      WHERE s.teacher_id = $1 OR $2
      ORDER BY s.started_at DESC
      LIMIT $3 OFFSET $4`,
-    [userId, isAdmin, limit, offset]
+    [userId, anyClass, limit, offset]
   );
   res.json(rows);
 });
 
 router.get('/sessions/:id', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { id } = req.params;
 
   const { rows: [session] } = await query(
@@ -1091,14 +1110,15 @@ router.get('/sessions/:id', async (req, res) => {
      LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
      LEFT JOIN classes c ON c.id = s.class_id
      WHERE s.id = $1 AND (s.teacher_id = $2 OR $3)`,
-    [id, userId, ['admin','superadmin'].includes(role)]
+    [id, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
   res.json(session);
 });
 
 router.get('/sessions/:id/dashboard', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { id: sessionId } = req.params;
 
   const { rows: [session] } = await query(
@@ -1107,7 +1127,7 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
      LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
      LEFT JOIN classes c ON c.id = s.class_id
      WHERE s.id = $1 AND (s.teacher_id = $2 OR $3)`,
-    [sessionId, userId, ['admin','superadmin'].includes(role)]
+    [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
@@ -1165,7 +1185,8 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
 
 // Navigate to next page (teacher-paced)
 router.post('/sessions/:id/next', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { id: sessionId } = req.params;
 
   const { rows: [session] } = await query(
@@ -1173,7 +1194,7 @@ router.post('/sessions/:id/next', async (req, res) => {
      FROM classpulse_sessions s
      LEFT JOIN classpulse_pages p ON p.id = s.current_page_id
      WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3)`,
-    [sessionId, userId, ['admin','superadmin'].includes(role)]
+    [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
@@ -1199,7 +1220,8 @@ router.post('/sessions/:id/next', async (req, res) => {
 
 // Navigate to previous page
 router.post('/sessions/:id/previous', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { id: sessionId } = req.params;
 
   const { rows: [session] } = await query(
@@ -1207,7 +1229,7 @@ router.post('/sessions/:id/previous', async (req, res) => {
      FROM classpulse_sessions s
      LEFT JOIN classpulse_pages p ON p.id = s.current_page_id
      WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3)`,
-    [sessionId, userId, ['admin','superadmin'].includes(role)]
+    [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
@@ -1233,7 +1255,8 @@ router.post('/sessions/:id/previous', async (req, res) => {
 
 // Jump to a specific page
 router.post('/sessions/:id/goto', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { id: sessionId } = req.params;
   const { page_id } = req.body;
 
@@ -1242,7 +1265,7 @@ router.post('/sessions/:id/goto', async (req, res) => {
   const { rows: [session] } = await query(
     `SELECT s.* FROM classpulse_sessions s
      WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3)`,
-    [sessionId, userId, ['admin','superadmin'].includes(role)]
+    [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
@@ -1266,7 +1289,8 @@ router.post('/sessions/:id/goto', async (req, res) => {
 
 // End session
 router.post('/sessions/:id/end', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { id: sessionId } = req.params;
   const { teacher_comments } = req.body;
 
@@ -1276,7 +1300,7 @@ router.post('/sessions/:id/end', async (req, res) => {
          teacher_comments = COALESCE($3, teacher_comments)
      WHERE id = $1 AND status = 'active' AND (teacher_id = $2 OR $4)
      RETURNING *`,
-    [sessionId, userId, teacher_comments || null, ['admin','superadmin'].includes(role)]
+    [sessionId, userId, teacher_comments || null, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Active session not found' });
 
@@ -1313,12 +1337,13 @@ router.post('/sessions/:id/end', async (req, res) => {
 
 // Session report
 router.get('/sessions/:id/report', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { id: sessionId } = req.params;
 
   const { rows: [session] } = await query(
     `SELECT 1 FROM classpulse_sessions WHERE id = $1 AND (teacher_id = $2 OR $3)`,
-    [sessionId, userId, ['admin','superadmin'].includes(role)]
+    [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
@@ -1334,14 +1359,15 @@ router.get('/sessions/:id/report', async (req, res) => {
 // and keeps them there. Uses the existing lock:engage socket event mechanism
 // rather than creating lockdown_sessions records (lighter-weight focus mode).
 router.post('/sessions/:id/lock', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { id: sessionId } = req.params;
 
   const { rows: [session] } = await query(
     `UPDATE classpulse_sessions SET classroom_lock_enabled = true
      WHERE id = $1 AND status = 'active' AND (teacher_id = $2 OR $3)
      RETURNING join_code, class_id`,
-    [sessionId, userId, ['admin','superadmin'].includes(role)]
+    [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Active session not found' });
 
@@ -1381,14 +1407,15 @@ router.post('/sessions/:id/lock', async (req, res) => {
 
 // Release ClassPulse focus lock
 router.post('/sessions/:id/unlock', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { id: sessionId } = req.params;
 
   const { rows: [session] } = await query(
     `UPDATE classpulse_sessions SET classroom_lock_enabled = false
      WHERE id = $1 AND status = 'active' AND (teacher_id = $2 OR $3)
      RETURNING class_id`,
-    [sessionId, userId, ['admin','superadmin'].includes(role)]
+    [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Active session not found' });
 
@@ -1420,7 +1447,8 @@ router.post('/sessions/:id/unlock', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.post('/responses/:responseId/flag', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { responseId } = req.params;
   const { reason } = req.body;
 
@@ -1429,7 +1457,7 @@ router.post('/responses/:responseId/flag', async (req, res) => {
     `SELECT r.id, r.session_id FROM classpulse_responses r
      JOIN classpulse_sessions s ON s.id = r.session_id
      WHERE r.id = $1 AND (s.teacher_id = $2 OR $3)`,
-    [responseId, userId, ['admin','superadmin'].includes(role)]
+    [responseId, userId, anyClass]
   );
   if (!resp) return res.status(404).json({ error: 'Response not found' });
 
@@ -1447,14 +1475,15 @@ router.post('/responses/:responseId/flag', async (req, res) => {
 });
 
 router.delete('/responses/:responseId/flag', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { responseId } = req.params;
 
   const { rows: [resp] } = await query(
     `SELECT r.id FROM classpulse_responses r
      JOIN classpulse_sessions s ON s.id = r.session_id
      WHERE r.id = $1 AND (s.teacher_id = $2 OR $3)`,
-    [responseId, userId, ['admin','superadmin'].includes(role)]
+    [responseId, userId, anyClass]
   );
   if (!resp) return res.status(404).json({ error: 'Response not found' });
 
@@ -1465,14 +1494,15 @@ router.delete('/responses/:responseId/flag', async (req, res) => {
 });
 
 router.post('/responses/:responseId/hide', async (req, res) => {
-  const { userId, role } = req.user;
+  const { userId } = req.user;
+  const anyClass = !ownClassesOnly(req);
   const { responseId } = req.params;
 
   const { rows: [resp] } = await query(
     `SELECT r.id, r.is_hidden FROM classpulse_responses r
      JOIN classpulse_sessions s ON s.id = r.session_id
      WHERE r.id = $1 AND (s.teacher_id = $2 OR $3)`,
-    [responseId, userId, ['admin','superadmin'].includes(role)]
+    [responseId, userId, anyClass]
   );
   if (!resp) return res.status(404).json({ error: 'Response not found' });
 

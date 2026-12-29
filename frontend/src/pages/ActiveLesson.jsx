@@ -391,7 +391,8 @@ function RandomPickerBanner({ picked, onPickAgain, onClose, exhausted }) {
   );
 }
 
-function StudentTile({ student, activity, lesson, selected, onToggleSelect, onRestrict, onRelease, onLock, onUnlock, onOpenTab, onOpenTabUrl, onCloseTab, onFullScreen, lockdownSession, lockdownEventCount, onEndLockdown, showScreen, screenFrame, now }) {
+function StudentTile({ student, activity, lesson, selected, onToggleSelect, onRestrict, onRelease, onLock, onUnlock, onOpenTab, onOpenTabUrl, onCloseTab, onFullScreen, lockdownSession, lockdownEventCount, onEndLockdown, showScreen, screenFrame, now, can }) {
+  const canControl = can('class_control.edit');
   const [highlight, setHighlight]   = useState(false);
   const [urlInputOpen, setUrlInputOpen] = useState(false);
   const [urlInput, setUrlInput]     = useState('');
@@ -442,7 +443,7 @@ function StudentTile({ student, activity, lesson, selected, onToggleSelect, onRe
             {student.given_name || student.full_name?.split(' ')[0] || student.email}
           </div>
         </div>
-        {isRestricted ? (
+        {!can('penalty_box.edit') ? null : isRestricted ? (
           <button onClick={() => onRelease(student.id)} className="btn btn-sm btn-secondary flex-shrink-0">Release</button>
         ) : (
           <button onClick={() => onRestrict(student.id)} className="btn btn-sm text-xs px-2 py-1 text-amber-700 border border-amber-300 rounded-md hover:bg-amber-50 flex-shrink-0">
@@ -473,9 +474,11 @@ function StudentTile({ student, activity, lesson, selected, onToggleSelect, onRe
           <span className="text-xs text-amber-700 font-medium truncate">
             🔒 Locked test{lockdownEventCount > 0 ? ` · ${lockdownEventCount} escape attempt${lockdownEventCount > 1 ? 's' : ''}` : ''}
           </span>
-          <button onClick={() => onEndLockdown(lockdownSession.id)} className="text-xs text-amber-700 hover:underline flex-shrink-0 ml-1">
-            End
-          </button>
+          {can('lockdown_tests.edit') && (
+            <button onClick={() => onEndLockdown(lockdownSession.id)} className="text-xs text-amber-700 hover:underline flex-shrink-0 ml-1">
+              End
+            </button>
+          )}
         </div>
       )}
 
@@ -501,6 +504,7 @@ function StudentTile({ student, activity, lesson, selected, onToggleSelect, onRe
       </div>
 
       <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-slate-100">
+        {canControl && <>
         <button onClick={toggleLock}
           className={`text-xs px-2 py-1 rounded-md border ${locked ? 'bg-slate-700 text-white border-slate-700' : 'text-slate-600 border-slate-300 hover:bg-slate-50'}`}>
           {locked ? 'Unlock' : 'Lock'}
@@ -517,11 +521,14 @@ function StudentTile({ student, activity, lesson, selected, onToggleSelect, onRe
           className="text-xs px-2 py-1 rounded-md border text-slate-600 border-slate-300 hover:bg-slate-50">
           Close Tab
         </button>
-        <button onClick={() => onFullScreen(student)}
-          className="text-xs px-2 py-1 rounded-md border text-slate-600 border-slate-300 hover:bg-slate-50">
-          Full Screen
-        </button>
-        {lesson?.id && (
+        </>}
+        {can('class_screens.view') && (
+          <button onClick={() => onFullScreen(student)}
+            className="text-xs px-2 py-1 rounded-md border text-slate-600 border-slate-300 hover:bg-slate-50">
+            Full Screen
+          </button>
+        )}
+        {lesson?.id && can('class_activity.view') && (
           <button onClick={() => setHistoryOpen(v => !v)}
             className={`text-xs px-2 py-1 rounded-md border ${historyOpen ? 'bg-slate-700 text-white border-slate-700' : 'text-slate-600 border-slate-300 hover:bg-slate-50'}`}>
             History
@@ -634,7 +641,9 @@ export default function ActiveLesson() {
   const { classId }   = useParams();
   const navigate      = useNavigate();
   const { socket }    = useSocket();
-  const { user }      = useAuth();
+  const { user, can } = useAuth();
+  const canSeeScreens = can('class_screens.view');
+  const canControl    = can('class_control.edit');
   const queryClient   = useQueryClient();
   const [activity, setActivity] = useState({});
   const [selected, setSelected] = useState(new Set());
@@ -702,6 +711,7 @@ export default function ActiveLesson() {
   const { data: lockdownSessions = [] } = useQuery({
     queryKey:        ['lockdown-active', classId],
     queryFn:         () => api.get('/lockdown/active'),
+    enabled:         can('lockdown_tests.view'),
     refetchInterval: 10_000,
     select:          (rows) => rows.filter(r => r.class_id === classId),
   });
@@ -825,7 +835,7 @@ export default function ActiveLesson() {
   const openTabUrl   = useMutation({ mutationFn: ({ studentId, url }) => api.post('/extension/open-tab-request', { student_id: studentId, url }) });
   const closeTab     = useMutation({ mutationFn: ({ studentId, tabId, url }) => api.post('/extension/close-tab-request', { student_id: studentId, tab_id: tabId, url }) });
 
-  const screenIds = showScreens ? (cls?.members || []).map(m => m.id) : [];
+  const screenIds = showScreens && canSeeScreens ? (cls?.members || []).map(m => m.id) : [];
   const { frames: screenFrames, now: screenNow } = useLiveFrames(screenIds, { intervalMs: SCREEN_INTERVAL_MS, size: 'thumb' });
 
   if (!cls) return null;
@@ -930,24 +940,26 @@ export default function ActiveLesson() {
               : `Focus${allowed.length ? `: ${allowed.slice(0, 2).join(', ')}${allowed.length > 2 ? ` +${allowed.length - 2}` : ''}` : ''}`}
             title="Change what students can browse during this class"
             onClick={() => setFocusEditorOpen(true)}
+            disabled={!can('my_classes.edit')}
             accent={lesson?.restriction_mode === 'monitor' ? null : 'emerald'}
           />
           <ToolbarButton
             icon={mdiPresentationPlay}
             label="Launch Lesson"
             onClick={() => setPulsePickerOpen(true)}
+            disabled={!can('lessons.edit')}
           />
           <ToolbarButton
             icon={mdiChatOutline}
             label={`Chat${selected.size > 0 ? ` (${selected.size})` : ''}`}
             onClick={openChat}
-            disabled={selected.size === 0}
+            disabled={selected.size === 0 || !can('class_chat.edit')}
           />
           <ToolbarButton
             icon={mdiShieldLockOutline}
             label={`Lockdown Test${selected.size > 0 ? ` (${selected.size})` : ''}`}
             onClick={() => setLockdownFormOpen(true)}
-            disabled={selected.size === 0}
+            disabled={selected.size === 0 || !can('lockdown_tests.edit')}
           />
           <ToolbarButton
             icon={mdiAccountQuestionOutline}
@@ -960,21 +972,21 @@ export default function ActiveLesson() {
             label={showScreens ? 'Hide Screens' : 'Show Screens'}
             title="Show a live thumbnail of each student's screen — click one to enlarge"
             onClick={toggleShowScreens}
-            disabled={members.length === 0}
+            disabled={members.length === 0 || !canSeeScreens}
             accent={showScreens ? 'emerald' : null}
           />
           <ToolbarButton
             icon={broadcasting ? mdiMonitorOff : mdiMonitorShare}
             label={broadcasting ? 'Stop Sharing' : 'Share Screen'}
             onClick={broadcasting ? stopBroadcast : startBroadcast}
-            disabled={members.length === 0}
+            disabled={members.length === 0 || !can('class_control.edit')}
             accent={broadcasting ? 'red-pulse' : null}
           />
           <ToolbarButton
             icon={mdiStopCircleOutline}
             label="End Class"
             onClick={() => lesson && endLesson.mutate(lesson.id)}
-            disabled={endLesson.isPending || !lesson}
+            disabled={endLesson.isPending || !lesson || !can('my_classes.edit')}
             accent="red"
           />
         </div>
@@ -1067,7 +1079,8 @@ export default function ActiveLesson() {
                 onOpenTabUrl={(id, url) => openTabUrl.mutate({ studentId: id, url })}
                 onCloseTab={(id) => closeTab.mutate({ studentId: id })}
                 onFullScreen={(s) => setFullScreenStudent(s)}
-                showScreen={showScreens}
+                can={can}
+                showScreen={showScreens && canSeeScreens}
                 screenFrame={screenFrames[student.id]}
                 now={screenNow}
                 lockdownSession={lockdownByStudent.get(student.id)}
@@ -1083,12 +1096,12 @@ export default function ActiveLesson() {
         <LiveViewModal
           student={fullScreenStudent}
           onClose={() => setFullScreenStudent(null)}
-          onLock={() => lock.mutate(fullScreenStudent.id)}
-          onUnlock={() => unlock.mutate(fullScreenStudent.id)}
-          onOpenUrl={(url) => openTabUrl.mutate({ studentId: fullScreenStudent.id, url })}
-          onCloseTab={(tab) => closeTab.mutate({ studentId: fullScreenStudent.id, tabId: tab?.id, url: tab?.url })}
-          onMessage={() => startChat.mutate(fullScreenStudent.id)}
-          history={lesson?.id ? (
+          onLock={canControl ? () => lock.mutate(fullScreenStudent.id) : undefined}
+          onUnlock={canControl ? () => unlock.mutate(fullScreenStudent.id) : undefined}
+          onOpenUrl={canControl ? (url) => openTabUrl.mutate({ studentId: fullScreenStudent.id, url }) : undefined}
+          onCloseTab={canControl ? (tab) => closeTab.mutate({ studentId: fullScreenStudent.id, tabId: tab?.id, url: tab?.url }) : undefined}
+          onMessage={can('class_chat.edit') ? () => startChat.mutate(fullScreenStudent.id) : undefined}
+          history={lesson?.id && can('class_activity.view') ? (
             <SessionHistoryPanel studentId={fullScreenStudent.id} lesson={lesson} limit={100} live className="max-h-72" />
           ) : null}
         />

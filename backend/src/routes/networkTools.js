@@ -5,12 +5,11 @@ const { Router } = require('express');
 const axios = require('axios');
 const { pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
 const networkTools = require('../services/networkTools');
 
 const router = Router();
-const auth = [authenticate, requireMinRole('admin'), requirePermissionIfAdmin('network')];
+const auth = [authenticate, requirePermission('network_tools.view')];
 
 router.post('/ping', ...auth, async (req, res) => {
   try {

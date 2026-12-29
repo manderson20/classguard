@@ -8,8 +8,9 @@ const config              = require('../config');
 const { query, pool }     = require('../db');
 const redis               = require('../redis');
 const { authenticate }    = require('../middleware/auth');
-const { requireMinRole }  = require('../middleware/roles');
-const { requirePermission, requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requireSuperadmin }  = require('../middleware/roles');
+const { can } = require('../services/permissions');
+const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { logDeviceView }   = require('../services/deviceViewAudit');
@@ -434,7 +435,7 @@ router.post('/raise-hand', authenticate, async (req, res) => {
 // services/scheduler.js's insertOrForwardBrowserHistory. Same role as
 // routes/dns.js's /internal/dns-logs/bulk for dns_logs.
 // ---------------------------------------------------------------------------
-router.post('/internal/tab-events/bulk', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.post('/internal/tab-events/bulk', authenticate, requireSuperadmin, async (req, res) => {
   const { records } = req.body;
   if (!Array.isArray(records) || records.length === 0) {
     return res.status(400).json({ error: 'records (non-empty array) is required' });
@@ -456,7 +457,7 @@ router.post('/internal/tab-events/bulk', authenticate, requireMinRole('superadmi
 //
 // Query params: student_id, url (substring match), action, is_direct_ip, from, to, page, limit
 // ---------------------------------------------------------------------------
-router.get('/browser-history', authenticate, requireMinRole('teacher'), requirePermissionIfAdmin('browser_history'), async (req, res) => {
+router.get('/browser-history', authenticate, requirePermission('browser_history.view', 'class_activity.view'), async (req, res) => {
   const {
     student_id, url, action, is_direct_ip, lesson_session_id,
     from, to,
@@ -496,7 +497,7 @@ router.get('/browser-history', authenticate, requireMinRole('teacher'), requireP
   }
 
   // Teachers can only see their own students — same scoping as dns.js's /logs
-  if (req.user.role === 'teacher') {
+  if (!can(req.user, 'browser_history.view')) {
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
@@ -561,7 +562,7 @@ router.get('/managed-config', (req, res) => {
 // one actually serving HTTPS, since chrome.identity/CRX downloads require it)
 // -> APP_URL as a last-resort dev fallback.
 // ---------------------------------------------------------------------------
-router.get('/build-config', authenticate, requireMinRole('admin'), async (req, res) => {
+router.get('/build-config', authenticate, requirePermission('integrations.view'), async (req, res) => {
   const { rows } = await query(
     `SELECT key, value FROM settings WHERE key IN ('extension_oauth_client_id','extension_public_url')`
   );
@@ -812,14 +813,14 @@ async function analyseScreenshot(screenshotId, filePath, buffer) {
 // ---------------------------------------------------------------------------
 // GET /api/v1/extension/screenshots  — admin/teacher list
 // ---------------------------------------------------------------------------
-router.get('/screenshots', authenticate, requireMinRole('teacher'), requirePermissionIfAdmin('screenshots'), async (req, res) => {
+router.get('/screenshots', authenticate, requirePermission('screenshots.view', 'class_screens.view'), async (req, res) => {
   const { student_id, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
 
   // A teacher could previously browse ANY student's screenshots, not just
-  // their own roster — requireMinRole('teacher') only checked role, never
+  // their own roster — the old role check only looked at role, never
   // ownership. Admins/superadmins are intentionally not roster-limited
   // (that's the point of the Live View feature too), but a teacher is.
-  if (req.user.role === 'teacher') {
+  if (!can(req.user, 'screenshots.view')) {
     if (student_id) {
       if (!(await teacherOwnsStudent(req.user.userId, student_id))) {
         return res.status(403).json({ error: 'This student is not on one of your rosters' });
@@ -840,7 +841,7 @@ router.get('/screenshots', authenticate, requireMinRole('teacher'), requirePermi
     params.push(flagged === 'true');
   }
   if (status) { conditions.push(`s.status = $${params.length+1}`); params.push(status); }
-  if (req.user.role === 'teacher' && !student_id) {
+  if (!can(req.user, 'screenshots.view') && !student_id) {
     conditions.push(`s.student_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
@@ -879,11 +880,11 @@ router.get('/screenshots', authenticate, requireMinRole('teacher'), requirePermi
 // ---------------------------------------------------------------------------
 // GET /api/v1/extension/screenshots/:id/image  — stream the PNG file
 // ---------------------------------------------------------------------------
-router.get('/screenshots/:id/image', authenticate, requireMinRole('teacher'), requirePermissionIfAdmin('screenshots'), async (req, res) => {
+router.get('/screenshots/:id/image', authenticate, requirePermission('screenshots.view', 'class_screens.view'), async (req, res) => {
   const { rows } = await pool.query('SELECT file_path, student_id FROM screenshots WHERE id = $1', [req.params.id]);
   if (!rows.length) return res.status(404).json({ error: 'not found' });
 
-  if (req.user.role === 'teacher' && !(await teacherOwnsStudent(req.user.userId, rows[0].student_id))) {
+  if (!can(req.user, 'screenshots.view') && !(await teacherOwnsStudent(req.user.userId, rows[0].student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
 
@@ -910,11 +911,19 @@ router.get('/screenshots/:id/image', authenticate, requireMinRole('teacher'), re
 // ---------------------------------------------------------------------------
 const SCREENSHOT_STATUSES = ['new', 'in_review', 'resolved', 'dismissed'];
 
-router.patch('/screenshots/:id', authenticate, requireMinRole('teacher'), requirePermissionIfAdmin('screenshots'), async (req, res) => {
+router.patch('/screenshots/:id', authenticate, requirePermission('screenshots.edit', 'class_screens.edit'), async (req, res) => {
   const { status, resolution_notes } = req.body;
   const assigned_to = req.body.assigned_to === 'self' ? req.user.userId : req.body.assigned_to;
   if (status && !SCREENSHOT_STATUSES.includes(status)) {
     return res.status(400).json({ error: `status must be one of ${SCREENSHOT_STATUSES.join(', ')}` });
+  }
+
+  if (!can(req.user, 'screenshots.edit')) {
+    const { rows: [shot] } = await pool.query('SELECT student_id FROM screenshots WHERE id = $1', [req.params.id]);
+    if (!shot) return res.status(404).json({ error: 'not found' });
+    if (!(await teacherOwnsStudent(req.user.userId, shot.student_id))) {
+      return res.status(403).json({ error: 'This student is not on one of your rosters' });
+    }
   }
 
   const sets = [];
@@ -946,11 +955,11 @@ router.patch('/screenshots/:id', authenticate, requireMinRole('teacher'), requir
 // Teacher requests a live screenshot from a student's device via Socket.io.
 // Body: { student_id }
 // ---------------------------------------------------------------------------
-router.post('/request-screenshot', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.post('/request-screenshot', authenticate, requirePermission('screenshots.view', 'class_screens.view'), async (req, res) => {
   const { student_id } = req.body;
   if (!student_id) return res.status(400).json({ error: 'student_id required' });
 
-  if (req.user.role === 'teacher' && !(await teacherOwnsStudent(req.user.userId, student_id))) {
+  if (!can(req.user, 'screenshots.view') && !(await teacherOwnsStudent(req.user.userId, student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
 
@@ -1035,10 +1044,10 @@ async function logTeacherAction(req, student_id, action_type, detail = null) {
   ).catch(() => {});
 }
 
-router.post('/lock-request', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.post('/lock-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
   const { student_id, message } = req.body;
   if (!student_id) return res.status(400).json({ error: 'student_id required' });
-  if (req.user.role === 'teacher' && !(await teacherOwnsStudent(req.user.userId, student_id))) {
+  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
   events.emit('teacher:lock_request', { studentId: student_id, message: message || null });
@@ -1046,10 +1055,10 @@ router.post('/lock-request', authenticate, requireMinRole('teacher'), async (req
   res.json({ ok: true });
 });
 
-router.post('/unlock-request', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.post('/unlock-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
   const { student_id } = req.body;
   if (!student_id) return res.status(400).json({ error: 'student_id required' });
-  if (req.user.role === 'teacher' && !(await teacherOwnsStudent(req.user.userId, student_id))) {
+  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
   events.emit('teacher:unlock_request', { studentId: student_id });
@@ -1057,10 +1066,10 @@ router.post('/unlock-request', authenticate, requireMinRole('teacher'), async (r
   res.json({ ok: true });
 });
 
-router.post('/open-tab-request', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.post('/open-tab-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
   const { student_id, url } = req.body;
   if (!student_id) return res.status(400).json({ error: 'student_id required' });
-  if (req.user.role === 'teacher' && !(await teacherOwnsStudent(req.user.userId, student_id))) {
+  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
   events.emit('teacher:open_tab_request', { studentId: student_id, url: url || null });
@@ -1071,42 +1080,16 @@ router.post('/open-tab-request', authenticate, requireMinRole('teacher'), async 
 // Body: { student_id, tab_id?, url? } — tab_id closes that specific tab (ids
 // come from a Live View frame's tabs list); without it the active tab closes.
 // url is only recorded in the action log.
-router.post('/close-tab-request', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.post('/close-tab-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
   const { student_id, tab_id, url } = req.body;
   if (!student_id) return res.status(400).json({ error: 'student_id required' });
   if (tab_id != null && !Number.isInteger(tab_id)) return res.status(400).json({ error: 'tab_id must be an integer' });
-  if (req.user.role === 'teacher' && !(await teacherOwnsStudent(req.user.userId, student_id))) {
+  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
   events.emit('teacher:close_tab_request', { studentId: student_id, tabId: tab_id ?? null });
   await logTeacherAction(req, student_id, 'close_tab', typeof url === 'string' ? url.slice(0, 2000) : null);
   res.json({ ok: true });
-});
-
-// ---------------------------------------------------------------------------
-// Keyword management (admin)
-// ---------------------------------------------------------------------------
-router.get('/keywords/manage', authenticate, requireMinRole('admin'), async (req, res) => {
-  const { rows } = await pool.query(
-    'SELECT * FROM content_keywords ORDER BY category, keyword'
-  );
-  res.json(rows);
-});
-
-router.post('/keywords', authenticate, requireMinRole('admin'), async (req, res) => {
-  const { keyword, category } = req.body;
-  if (!keyword) return res.status(400).json({ error: 'keyword required' });
-  const { rows } = await pool.query(
-    `INSERT INTO content_keywords (keyword, category, added_by)
-     VALUES (lower($1),$2,$3) ON CONFLICT (keyword) DO UPDATE SET is_active=true RETURNING *`,
-    [keyword.trim(), category || 'profanity', req.user.userId]
-  );
-  res.status(201).json(rows[0]);
-});
-
-router.delete('/keywords/:id', authenticate, requireMinRole('admin'), async (req, res) => {
-  await pool.query('DELETE FROM content_keywords WHERE id = $1', [req.params.id]);
-  res.json({ deleted: true });
 });
 
 module.exports = router;

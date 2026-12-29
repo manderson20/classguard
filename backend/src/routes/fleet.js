@@ -1,7 +1,7 @@
 const { Router } = require('express');
 const { pool }   = require('../db');
 const { authenticate }      = require('../middleware/auth');
-const { requireMinRole }    = require('../middleware/roles');
+const { requirePermission } = require('../middleware/permissions');
 const fleetSync  = require('../services/fleetSync');
 const snipeit    = require('../services/snipeit');
 const google     = require('../services/google');
@@ -11,7 +11,9 @@ const multer     = require('multer');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 const router = Router();
-router.use(authenticate, requireMinRole('admin'));
+router.use(authenticate, requirePermission('device_fleet'));
+// Deprovisioning can't be undone from here, so it needs delete on top.
+const mayDeprovision = requirePermission('device_fleet.delete');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -320,7 +322,7 @@ router.post('/chromebooks/reenable', async (req, res) => {
 // ---------------------------------------------------------------------------
 // POST /fleet/chromebooks/deprovision  body: { deviceIds: string[], reason: string }
 // ---------------------------------------------------------------------------
-router.post('/chromebooks/deprovision', async (req, res) => {
+router.post('/chromebooks/deprovision', mayDeprovision, async (req, res) => {
   const { deviceIds, reason } = req.body;
   if (!Array.isArray(deviceIds) || deviceIds.length === 0) {
     return res.status(400).json({ error: 'deviceIds array required' });

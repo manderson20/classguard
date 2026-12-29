@@ -5,15 +5,15 @@ const crypto   = require('crypto');
 const fs       = require('fs');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermission } = require('../middleware/permissions');
+const { requireSuperadmin } = require('../middleware/roles');
+const { requirePermission, localOnly } = require('../middleware/permissions');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
 const auth      = [authenticate, requirePermission('ha_monitoring')];
-const superauth = [authenticate, requireMinRole('superadmin')];
+const superauth = [authenticate, requireSuperadmin];
 
 // ---------------------------------------------------------------------------
 // ECDH helpers — encrypt/decrypt the sensitive join-response payload so
@@ -460,7 +460,7 @@ router.get('/can-reach-primary', async (req, res) => {
 // appears in this list -- it has no authentication and nothing outside
 // this host needs to reach it directly.
 // ---------------------------------------------------------------------------
-router.get('/firewall-rules', async (req, res) => {
+router.get('/firewall-rules', localOnly, async (req, res) => {
   try {
     const isPrimary = config.node.role === 'primary';
 
@@ -656,14 +656,14 @@ router.post('/promote', ...superauth, async (req, res) => {
 // update-watcher to know when to flip NODE_ROLE/RUN_CRON_JOBS in .env and
 // bring up the rest of the stack (Kea included, this node is a real primary
 // now).
-router.get('/promote-status', async (req, res) => {
+router.get('/promote-status', localOnly, async (req, res) => {
   const { rows: [row] } = await pool.query(`SELECT value FROM settings WHERE key = 'pending_promotion_env_update'`);
   res.json({ pending: row?.value === 'true' });
 });
 
 // POST /api/v1/ha/promote-complete — local-only, clears the flag once the
 // watcher has flipped .env and restarted the right containers.
-router.post('/promote-complete', async (req, res) => {
+router.post('/promote-complete', localOnly, async (req, res) => {
   await pool.query(`DELETE FROM settings WHERE key = 'pending_promotion_env_update'`);
   res.json({ cleared: true });
 });
@@ -1095,7 +1095,7 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
 // replication role) — a VRRP failover does NOT promote a standby's database;
 // that's still a manual step, so we never imply otherwise here.
 // ---------------------------------------------------------------------------
-router.post('/vrrp-notify', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.post('/vrrp-notify', authenticate, requireSuperadmin, async (req, res) => {
   const { state, node_id } = req.body;
   if (!state || !node_id) {
     return res.status(400).json({ error: 'state and node_id are required' });
@@ -1122,7 +1122,7 @@ router.post('/vrrp-notify', authenticate, requireMinRole('superadmin'), async (r
 // the correct (replicated) secret on hand, same pattern as DNS log
 // forwarding — so do the relay here instead of in the shell script.
 // ---------------------------------------------------------------------------
-router.post('/vrrp-local', async (req, res) => {
+router.post('/vrrp-local', localOnly, async (req, res) => {
   const { state } = req.body;
   if (!state) return res.status(400).json({ error: 'state is required' });
 
@@ -1158,7 +1158,7 @@ router.post('/vrrp-local', async (req, res) => {
 // provided, so a heartbeat tick (which only sends node_id + version) never
 // clobbers hostname/ha_role/api_url with nulls.
 // ---------------------------------------------------------------------------
-router.post('/self-report', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.post('/self-report', authenticate, requireSuperadmin, async (req, res) => {
   const { node_id, hostname, ha_role, api_url, version } = req.body;
   if (!node_id) return res.status(400).json({ error: 'node_id is required' });
   try {
@@ -1330,7 +1330,7 @@ router.post('/schedule-update', ...superauth, async (req, res) => {
 
 // POST /api/v1/ha/schedule-update-for — internal-secret only, the primary-side
 // target of the relay above
-router.post('/schedule-update-for', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.post('/schedule-update-for', authenticate, requireSuperadmin, async (req, res) => {
   const { scheduled_at, target_version, requested_by } = req.body;
   if (!scheduled_at || !target_version) {
     return res.status(400).json({ error: 'scheduled_at and target_version are required' });
@@ -1369,7 +1369,7 @@ router.delete('/schedule-update/:nodeId', ...superauth, async (req, res) => {
 
 // DELETE /api/v1/ha/schedule-update-for/:nodeId — internal-secret only, the
 // primary-side target of the relay above
-router.delete('/schedule-update-for/:nodeId', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.delete('/schedule-update-for/:nodeId', authenticate, requireSuperadmin, async (req, res) => {
   try {
     const rows = await doCancelSchedule(req.params.nodeId);
     if (!rows.length) return res.status(404).json({ error: 'No active schedule for that node' });
@@ -1401,7 +1401,7 @@ router.get('/update-schedule', ...auth, async (req, res) => {
 // relayed through the primary if this node is a standby, since
 // update_schedule only exists on the primary's writable DB.
 // ---------------------------------------------------------------------------
-router.get('/update-status', async (req, res) => {
+router.get('/update-status', localOnly, async (req, res) => {
   const nodeId = config.node.id;
   try {
     if (config.node.role === 'primary') {
@@ -1427,7 +1427,7 @@ router.get('/update-status', async (req, res) => {
 
 // GET /api/v1/ha/update-status-for/:nodeId — internal-secret only, the primary-side
 // target of the relay above
-router.get('/update-status-for/:nodeId', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.get('/update-status-for/:nodeId', authenticate, requireSuperadmin, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT * FROM update_schedule WHERE node_id = $1 AND status IN ('pending','in_progress')
@@ -1446,7 +1446,7 @@ router.get('/update-status-for/:nodeId', authenticate, requireMinRole('superadmi
 // localhost trust boundary). Relayed through the primary if this node is a
 // standby. Body: { status: 'in_progress'|'completed'|'failed', log }
 // ---------------------------------------------------------------------------
-router.post('/update-complete', async (req, res) => {
+router.post('/update-complete', localOnly, async (req, res) => {
   const { status, log } = req.body;
   const nodeId = config.node.id;
   if (!status) return res.status(400).json({ error: 'status is required' });
@@ -1482,7 +1482,7 @@ router.post('/update-complete', async (req, res) => {
 
 // POST /api/v1/ha/update-complete-for/:nodeId — internal-secret only, the
 // primary-side target of the relay above
-router.post('/update-complete-for/:nodeId', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.post('/update-complete-for/:nodeId', authenticate, requireSuperadmin, async (req, res) => {
   const { status, log } = req.body;
   if (!status) return res.status(400).json({ error: 'status is required' });
   const isTerminal = status === 'completed' || status === 'failed';
@@ -1577,7 +1577,7 @@ router.get('/vrrp', ...auth, async (req, res) => {
 // this is a single-node install that was never meant to run keepalived at
 // all, not an error.
 // ---------------------------------------------------------------------------
-router.get('/vrrp-sync', async (req, res) => {
+router.get('/vrrp-sync', localOnly, async (req, res) => {
   try {
     const cfg = await keepalived.getHaConfig();
     if (!cfg.vip_address) return res.json({ enabled: false });

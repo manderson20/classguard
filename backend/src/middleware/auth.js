@@ -1,17 +1,32 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
+const { getAccess } = require('../services/permissions');
 
 // Internal services (dns-engine) call a handful of routes server-to-server
 // with no user session — e.g. resolving a student's effective policy on a
 // DNS query. They authenticate with a shared secret instead of a JWT, same
 // pattern as routes/radius.js's radiusSecret middleware. Granted the highest
-// role so requireMinRole() checks downstream pass naturally.
+// role so permission checks downstream pass naturally.
 function isInternalRequest(req) {
   const secret = process.env.INTERNAL_SECRET;
   return !!secret && req.headers['x-internal-secret'] === secret;
 }
 
-const authenticate = (req, res, next) => {
+// Adds the person's current account type and permissions to a verified token.
+// The token's own role is only a snapshot from sign-in, so taking a role away
+// has to be looked up here rather than waiting for the token to expire.
+// Returns null when the account is gone or deactivated. Student tokens skip
+// the lookup: they grant nothing, and every student device polls the API.
+async function loadUser(claims) {
+  if (claims.role === 'student') return { ...claims, permissions: new Set() };
+  const access = await getAccess(claims.userId);
+  if (!access || !access.active) return null;
+  // Viewing as someone only ever means as a teacher (routes/impersonation.js).
+  if (claims.impersonatedBy && access.role !== 'teacher') return null;
+  return { ...claims, role: access.role, permissions: new Set(access.permissions) };
+}
+
+const authenticate = async (req, res, next) => {
   if (isInternalRequest(req)) {
     req.user = { userId: null, email: 'internal-service', role: 'superadmin' };
     return next();
@@ -22,13 +37,22 @@ const authenticate = (req, res, next) => {
     return res.status(401).json({ error: 'Authorization token required' });
   }
 
-  const token = header.slice(7);
+  let claims;
   try {
-    req.user = jwt.verify(token, config.jwt.secret);
-    next();
+    claims = jwt.verify(header.slice(7), config.jwt.secret);
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
-};
 
-module.exports = { authenticate };
+  try {
+    req.user = await loadUser(claims);
+  } catch (err) {
+    console.error('[auth] access lookup failed:', err.message);
+    return res.status(503).json({ error: 'Could not check your access. Try again in a moment.' });
+  }
+  if (!req.user) return res.status(401).json({ error: 'Account is no longer active' });
+  next();
+};
+authenticate.access = { authenticated: true };
+
+module.exports = { authenticate, loadUser };

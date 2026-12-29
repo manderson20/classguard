@@ -8,7 +8,7 @@ const express = require('express');
 const multer  = require('multer');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
-const { requireMinRole }    = require('../middleware/roles');
+const { requireSuperadmin }    = require('../middleware/roles');
 const configBackup    = require('../services/configBackup');
 const scheduledBackup = require('../services/scheduledBackup');
 
@@ -43,7 +43,7 @@ router.post('/export', authenticate, requirePermission('backup_export'), async (
 // table list) is stored in cleartext specifically so an admin can confirm
 // "is this the right file" before committing to the destructive restore
 // step below.
-router.post('/preview', authenticate, requireMinRole('superadmin'), upload.single('file'), (req, res) => {
+router.post('/preview', authenticate, requireSuperadmin, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   try {
     res.json(configBackup.previewBackup(req.file.buffer));
@@ -52,7 +52,7 @@ router.post('/preview', authenticate, requireMinRole('superadmin'), upload.singl
   }
 });
 
-router.post('/restore', authenticate, requireMinRole('superadmin'), upload.single('file'), async (req, res) => {
+router.post('/restore', authenticate, requireSuperadmin, upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   const { passphrase } = req.body;
   if (!passphrase) return res.status(400).json({ error: 'Passphrase is required' });
@@ -70,7 +70,7 @@ router.post('/restore', authenticate, requireMinRole('superadmin'), upload.singl
 // env identity (JWT_SECRET / EXTENSION_SIGNING_KEY inside the encrypted
 // payload), so handing one to a delegated exporter would be the same quiet
 // privilege escalation the manual export path guards against per-caller.
-const scheduledAuth = [authenticate, requireMinRole('superadmin')];
+const scheduledAuth = [authenticate, requireSuperadmin];
 
 router.get('/scheduled', ...scheduledAuth, async (req, res) => {
   try {

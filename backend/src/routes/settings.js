@@ -3,6 +3,7 @@ const router  = express.Router();
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
+const { can } = require('../services/permissions');
 const config              = require('../config');
 
 const auth = [authenticate, requirePermission('settings')];
@@ -81,6 +82,14 @@ const ALLOWED_KEYS = new Set([
   'zammad_routing_rules',
 ]);
 
+// Passwords, tokens and keys: hidden from people who can view settings but not
+// edit them. backup_passphrase opens the backup files, so it's one of these.
+const SECRET_KEY = /secret|password|passphrase|token$|api_key|service_account_json/;
+
+// Deciding which account type a Google OU gets is assigning roles, so it takes
+// a super admin like every other way of doing that.
+const SUPERADMIN_KEYS = new Set(['google_ou_role_rules']);
+
 // GET /api/v1/settings  — returns all allowed settings as a key→value object
 router.get('/', ...auth, async (req, res) => {
   try {
@@ -88,7 +97,10 @@ router.get('/', ...auth, async (req, res) => {
       `SELECT key, value FROM settings WHERE key = ANY($1::text[])`,
       [[...ALLOWED_KEYS]]
     );
-    const result = Object.fromEntries(rows.map(r => [r.key, r.value]));
+    const result = Object.fromEntries(rows.map(r => [
+      r.key,
+      r.value && SECRET_KEY.test(r.key) && !can(req.user, 'settings.edit') ? '********' : r.value,
+    ]));
     // Also surface the app version
     result.version = config.version;
     res.json(result);
@@ -105,6 +117,9 @@ router.put('/', ...auth, async (req, res) => {
 
   if (!updates.length) {
     return res.status(400).json({ error: 'No valid settings keys provided' });
+  }
+  if (req.user.role !== 'superadmin' && updates.some(([k]) => SUPERADMIN_KEYS.has(k))) {
+    return res.status(403).json({ error: 'Only a super admin can change which roles Google OUs get' });
   }
 
   try {

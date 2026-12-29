@@ -31,6 +31,7 @@ const os        = require('os');
 const { rateLimit } = require('express-rate-limit');
 const { getHaConfig, getNodes } = require('../services/keepalived');
 const { authenticate } = require('../middleware/auth');
+const { requirePermission } = require('../middleware/permissions');
 const metricsHistory = require('../services/metricsHistory');
 const zabbixDashboard = require('../services/zabbixDashboard');
 const kea = require('../services/kea');
@@ -451,13 +452,14 @@ function hostXml(techName, displayName, itemsXml) {
 // JWT middleware, which enforces its own 401 — so which path runs is
 // decided by a validation result, never by the mere presence of a header.
 // ---------------------------------------------------------------------------
+const wallboardAccess = requirePermission('ha_monitoring.view', 'system_health.view', 'dashboard.view');
 async function metricsOrUserAuth(req, res, next) {
   try {
     if (await hasValidMetricsCredential(req)) return next();
   } catch {
     return res.status(500).json({ error: 'Auth check failed' });
   }
-  return authenticate(req, res, next);
+  return authenticate(req, res, () => wallboardAccess(req, res, next));
 }
 
 // GET /metrics/cluster — live snapshot of every cluster member (local node

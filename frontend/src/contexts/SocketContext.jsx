@@ -6,12 +6,13 @@ const SocketContext = createContext(null);
 
 export function SocketProvider({ children }) {
   const { user } = useAuth();
+  const userId = user?.id;
   const socketRef  = useRef(null);
   const [connected, setConnected] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('cg_token');
-    if (!user || !token) {
+    if (!userId || !token) {
       socketRef.current?.disconnect();
       socketRef.current = null;
       setConnected(false);
@@ -31,7 +32,7 @@ export function SocketProvider({ children }) {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [user]);
+  }, [userId]);
 
   return (
     <SocketContext.Provider value={{ socket: socketRef.current, connected }}>

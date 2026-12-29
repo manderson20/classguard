@@ -47,7 +47,7 @@ router.post('/', async (req, res) => {
     const { rows: [user] } = await pool.query(
       `SELECT role FROM users WHERE id = $1`, [studentId]
     );
-    if (!user || !['teacher', 'admin', 'superadmin'].includes(user.role)) {
+    if (!user || user.role === 'student') {
       return res.status(403).json({ error: 'Only staff members can submit unblock requests' });
     }
   }

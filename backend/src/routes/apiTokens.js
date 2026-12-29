@@ -13,8 +13,9 @@ const crypto  = require('crypto');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
+const { can } = require('../services/permissions');
 
-const auth = [authenticate, requirePermission('integrations')];
+const auth = [authenticate, requirePermission('api_tokens')];
 
 function generateToken() {
   return crypto.randomBytes(32).toString('hex');
@@ -26,7 +27,9 @@ router.get('/', ...auth, async (req, res) => {
     `SELECT id, name, label, description, token, is_active, last_used_at, created_at, updated_at
      FROM api_tokens ORDER BY created_at ASC`
   );
-  res.json(rows);
+  // Without edit, say a token exists but not what it is.
+  const showTokens = can(req.user, 'api_tokens.edit');
+  res.json(rows.map(r => (showTokens ? r : { ...r, token: null })));
 });
 
 // POST /api/v1/api-tokens  body: { name, label, description }

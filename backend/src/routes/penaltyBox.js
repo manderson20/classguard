@@ -1,14 +1,15 @@
 const { Router } = require('express');
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
+const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { invalidatePolicy } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const events = require('../events');
 
 const router = Router();
 
-router.use(authenticate, requireMinRole('teacher'));
+// Releasing a student is an everyday change, not a deletion.
+router.use(authenticate, requirePermission('penalty_box', { editPaths: [/./] }));
 
 // "Allow site…" accepts a domain or a pasted URL; store just the hostname
 // (without a leading www., so the grant covers the site's subdomains too —
@@ -29,7 +30,7 @@ function toHostname(input) {
 // Teachers may only restrict, release or request sites for students on one
 // of their own rosters (same rule as GET below); admins aren't scoped.
 async function forbidUnlessOwnStudent(req, res, studentId) {
-  if (req.user.role !== 'teacher') return false;
+  if (!ownClassesOnly(req)) return false;
   if (await teacherOwnsStudent(req.user.userId, studentId)) return false;
   res.status(403).json({ error: 'Student is not in your class' });
   return true;
@@ -38,7 +39,7 @@ async function forbidUnlessOwnStudent(req, res, studentId) {
 // GET /api/v1/penalty-box
 // Returns active entries; teachers see their class members only (unless admin+)
 router.get('/', async (req, res) => {
-  const { role, userId } = req.user;
+  const { userId } = req.user;
 
   let sql = `
     SELECT pb.*, u.full_name AS student_name, u.email AS student_email,
@@ -51,7 +52,7 @@ router.get('/', async (req, res) => {
   `;
   const values = [];
 
-  if (role === 'teacher') {
+  if (ownClassesOnly(req)) {
     sql += ` AND EXISTS (
       SELECT 1 FROM class_members cm
       JOIN classes c ON c.id = cm.class_id

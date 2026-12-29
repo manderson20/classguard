@@ -6,7 +6,7 @@ const { resolvePolicy, invalidatePolicy } = require('../services/policyResolver'
 
 const router = Router();
 
-router.use(authenticate, requirePermission('policies'));
+router.use(authenticate, requirePermission('policies', { editPaths: [/./] }));
 
 // GET /api/v1/assignments
 // Optional filters: ?policy_id=&target_type=student|group|ou

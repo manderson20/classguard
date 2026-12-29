@@ -22,8 +22,8 @@ function timeRemaining(endsAt) {
 
 export default function LockdownTests() {
   const queryClient = useQueryClient();
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin';
+  const { can } = useAuth();
+  const seesEveryone = can('classes.view');
 
   const { data: sessions = [], isLoading } = useQuery({
     queryKey:        ['lockdown-active'],
@@ -41,7 +41,7 @@ export default function LockdownTests() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Lockdown Tests</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          {isAdmin
+          {seesEveryone
             ? 'Every student currently locked into a test, district-wide — use this to get a student out if a lockdown gets stuck.'
             : 'Students currently locked into a test from your classes.'}
         </p>
@@ -74,7 +74,7 @@ export default function LockdownTests() {
                 <div className="flex-1 min-w-0">
                   <div className="font-medium text-sm text-slate-900">
                     {s.student_name || s.student_email}
-                    {isAdmin && <span className="text-slate-400 font-normal"> · {s.teacher_name}</span>}
+                    {seesEveryone && <span className="text-slate-400 font-normal"> · {s.teacher_name}</span>}
                   </div>
                   <div className="text-xs text-slate-500 truncate">
                     {s.target_url}

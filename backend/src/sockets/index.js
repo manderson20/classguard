@@ -4,16 +4,19 @@ const events = require('../events');
 const { query } = require('../db');
 const redis  = require('../redis');
 const { calcPulseScore } = require('../services/classpulse');
+const { loadUser } = require('../middleware/auth');
+const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { recordScreenLock } = require('../services/screenLock');
 
 const setupSockets = (io) => {
   // Authenticate every socket connection with the same JWT used by the REST API
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error('Authentication required'));
     try {
-      socket.user = jwt.verify(token, config.jwt.secret);
+      socket.user = await loadUser(jwt.verify(token, config.jwt.secret));
+      if (!socket.user) return next(new Error('Account is no longer active'));
       next();
     } catch {
       next(new Error('Invalid or expired token'));
@@ -23,6 +26,10 @@ const setupSockets = (io) => {
   io.on('connection', (socket) => {
     const { userId, role } = socket.user;
 
+    // A connection can stay open all day, so permissions are looked up again
+    // for each room instead of trusting what was true when it connected.
+    const currentUser = () => loadUser(socket.user).catch(() => null);
+
     // Every student joins their own private room so we can push policy updates
     socket.join(`student:${userId}`);
 
@@ -30,7 +37,7 @@ const setupSockets = (io) => {
     // unlike class rooms below) so an urgent safety alert reaches whoever's
     // logged in right now, not just whichever class room they happen to
     // have open.
-    if (['teacher', 'admin', 'superadmin'].includes(role)) {
+    if (role && role !== 'student') {
       socket.join('role:staff');
     }
 
@@ -42,29 +49,37 @@ const setupSockets = (io) => {
     }
 
     // Teachers and admins join class rooms on demand (called by the dashboard)
-    socket.on('join:class', (classId) => {
-      if (['teacher','admin','superadmin'].includes(role)) {
+    // Same rule as opening the class page (routes/classes.js).
+    socket.on('join:class', async (classId) => {
+      try {
+        const user = await currentUser();
+        if (!can(user, 'classes.view')) {
+          if (!can(user, 'my_classes.view')) return;
+          const { rows } = await query('SELECT 1 FROM classes WHERE id = $1 AND teacher_id = $2', [classId, userId]);
+          if (!rows[0]) return;
+        }
         socket.join(`class:${classId}`);
-      }
+      } catch {}
     });
 
     socket.on('leave:class', (classId) => {
       socket.leave(`class:${classId}`);
     });
 
-    // Live View (routes/liveView.js) — admin+ isn't roster-scoped (any
-    // student, same as join:class-style rooms elsewhere trust the HTTP
-    // layer), but a teacher joining this room IS scoped here, not just at
+    // Live View (routes/liveView.js) — the live_view permission covers any
+    // student, but class_screens (teachers) IS scoped to rosters here, not just at
     // the HTTP /start route: unlike join:class, actually being in this
     // room lets a socket silently receive another viewer's frames for the
     // same student without ever calling /start themselves, so a teacher
     // must be verified to own the roster before they can even join.
     socket.on('join:liveview', async (studentId) => {
-      if (['admin', 'superadmin'].includes(role)) {
-        socket.join(`liveview:${studentId}`);
-      } else if (role === 'teacher' && await teacherOwnsStudent(userId, studentId)) {
-        socket.join(`liveview:${studentId}`);
-      }
+      try {
+        const user = await currentUser();
+        if (can(user, 'live_view.view')
+            || (can(user, 'class_screens.view') && await teacherOwnsStudent(userId, studentId))) {
+          socket.join(`liveview:${studentId}`);
+        }
+      } catch {}
     });
 
     socket.on('leave:liveview', (studentId) => {
@@ -73,11 +88,12 @@ const setupSockets = (io) => {
 
     // ClassPulse: teacher joins their session's live dashboard room
     socket.on('classpulse:join_dashboard', async (sessionId) => {
-      if (!['teacher', 'admin', 'superadmin'].includes(role)) return;
       try {
+        const user = await currentUser();
+        if (!can(user, 'lessons.view')) return;
         const { rows: [session] } = await query(
           `SELECT 1 FROM classpulse_sessions WHERE id = $1 AND (teacher_id = $2 OR $3)`,
-          [sessionId, userId, ['admin', 'superadmin'].includes(role)]
+          [sessionId, userId, can(user, 'classes.view')]
         );
         if (session) socket.join(`classpulse:dashboard:${sessionId}`);
       } catch {}

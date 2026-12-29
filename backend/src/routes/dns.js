@@ -2,8 +2,9 @@ const { Router } = require('express');
 const dnsPromises = require('dns').promises;
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermission, requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requireSuperadmin } = require('../middleware/roles');
+const { requirePermission } = require('../middleware/permissions');
+const { can } = require('../services/permissions');
 const { insertDnsLogBatch } = require('../services/scheduler');
 
 const router = Router();
@@ -22,7 +23,7 @@ function withTimeout(promise, ms) {
 // world — useful when checking whether a block reason still makes sense,
 // or whether a "blocked" entry in the logs is masking the real answer.
 // ---------------------------------------------------------------------------
-router.get('/resolve', authenticate, requireMinRole('teacher'), async (req, res) => {
+router.get('/resolve', authenticate, requirePermission('dns_logs.view', 'class_activity.view'), async (req, res) => {
   const domain = (req.query.domain || '').trim();
   if (!domain) return res.status(400).json({ error: 'domain is required' });
 
@@ -65,7 +66,7 @@ router.get('/resolve', authenticate, requireMinRole('teacher'), async (req, res)
 //   page        — 1-based (default: 1)
 //   limit       — rows per page (default: 50, max: 500)
 // ---------------------------------------------------------------------------
-router.get('/logs', authenticate, requireMinRole('teacher'), requirePermissionIfAdmin('dns_logs'), async (req, res) => {
+router.get('/logs', authenticate, requirePermission('dns_logs.view', 'class_activity.view'), async (req, res) => {
   const {
     student_id, domain, action, lesson_session_id,
     from, to,
@@ -102,7 +103,7 @@ router.get('/logs', authenticate, requireMinRole('teacher'), requirePermissionIf
   }
 
   // Teachers can only see their own students
-  if (req.user.role === 'teacher') {
+  if (!can(req.user, 'dns_logs.view')) {
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
@@ -152,7 +153,7 @@ router.get('/logs', authenticate, requireMinRole('teacher'), requirePermissionIf
 //
 // Query params: student_id, domain (substring), from, to, page, limit
 // ---------------------------------------------------------------------------
-router.get('/logs/unique-domains', authenticate, requireMinRole('teacher'), requirePermissionIfAdmin('dns_logs'), async (req, res) => {
+router.get('/logs/unique-domains', authenticate, requirePermission('dns_logs.view', 'class_activity.view'), async (req, res) => {
   const { student_id, domain, from, to, page = 1, limit = 50 } = req.query;
 
   const PAGE_LIMIT = Math.min(parseInt(limit, 10) || 50, 500);
@@ -174,7 +175,7 @@ router.get('/logs/unique-domains', authenticate, requireMinRole('teacher'), requ
     conditions.push(`domain ILIKE $${values.length + 1}`);
     values.push(`%${domain}%`);
   }
-  if (req.user.role === 'teacher') {
+  if (!can(req.user, 'dns_logs.view')) {
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
@@ -221,7 +222,7 @@ router.get('/logs/unique-domains', authenticate, requireMinRole('teacher'), requ
 //   to          — ISO8601 end   (default: now)
 //   bucket      — 1hour | 1day (default: 1hour)
 // ---------------------------------------------------------------------------
-router.get('/stats', authenticate, requireMinRole('teacher'), requirePermissionIfAdmin('dns_logs'), async (req, res) => {
+router.get('/stats', authenticate, requirePermission('dns_logs.view', 'class_activity.view'), async (req, res) => {
   const {
     student_id,
     from, to,
@@ -242,7 +243,7 @@ router.get('/stats', authenticate, requireMinRole('teacher'), requirePermissionI
       values.push(student_id);
       userFilter += ` AND user_id = $${values.length}`;
     }
-    if (req.user.role === 'teacher') {
+    if (!can(req.user, 'dns_logs.view')) {
       values.push(req.user.userId);
       userFilter += ` AND user_id IN (
         SELECT cm.student_id FROM class_members cm
@@ -287,7 +288,7 @@ router.get('/stats', authenticate, requireMinRole('teacher'), requirePermissionI
     conditions.push(`user_id = $${values.length + 1}`);
     values.push(student_id);
   }
-  if (req.user.role === 'teacher') {
+  if (!can(req.user, 'dns_logs.view')) {
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
@@ -316,7 +317,7 @@ router.get('/stats', authenticate, requireMinRole('teacher'), requirePermissionI
 // Quick-read dashboard card: totals, block rate, top domains, top students
 // All queries use the TimescaleDB continuous aggregate or indexed columns.
 // ---------------------------------------------------------------------------
-router.get('/summary', authenticate, requireMinRole('admin'), async (req, res) => {
+router.get('/summary', authenticate, requirePermission('dns_logs.view', 'dashboard.view'), async (req, res) => {
   const hours = Math.min(parseInt(req.query.hours, 10) || 24, 168);
   const from  = new Date(Date.now() - hours * 3600_000);
 
@@ -447,7 +448,7 @@ router.put('/settings', authenticate, requirePermission('settings'), async (req,
 // insert path as the local drain, so there's no behavioral difference
 // between a log written locally vs. forwarded from a standby.
 // ---------------------------------------------------------------------------
-router.post('/internal/dns-logs/bulk', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.post('/internal/dns-logs/bulk', authenticate, requireSuperadmin, async (req, res) => {
   const { records } = req.body;
   if (!Array.isArray(records) || records.length === 0) {
     return res.status(400).json({ error: 'records (non-empty array) is required' });

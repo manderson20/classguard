@@ -3,7 +3,8 @@ const router            = express.Router();
 const redis             = require('../redis');
 const { query }         = require('../db');
 const { authenticate }  = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
+const { requireSuperadmin } = require('../middleware/roles');
+const { requirePermission } = require('../middleware/permissions');
 
 const DRY_RUN_KEY     = 'classguard:dry-run';
 const VALID_DURATIONS = [30, 60, 120, 240]; // minutes
@@ -12,7 +13,7 @@ const CONFIRMATION    = 'CONFIRM';
 // ---------------------------------------------------------------------------
 // GET /api/v1/dry-run  — current state (admin+)
 // ---------------------------------------------------------------------------
-router.get('/', authenticate, requireMinRole('admin'), async (req, res) => {
+router.get('/', authenticate, requirePermission('dry_run'), async (req, res) => {
   try {
     const raw = await redis.get(DRY_RUN_KEY);
     if (!raw) return res.json({ active: false });
@@ -38,7 +39,7 @@ router.get('/', authenticate, requireMinRole('admin'), async (req, res) => {
 // POST /api/v1/dry-run  — enable (superadmin only)
 // Body: { duration: 30|60|120|240, confirmation: 'CONFIRM' }
 // ---------------------------------------------------------------------------
-router.post('/', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.post('/', authenticate, requireSuperadmin, async (req, res) => {
   const { duration, confirmation } = req.body;
 
   if (confirmation !== CONFIRMATION) {
@@ -83,7 +84,7 @@ router.post('/', authenticate, requireMinRole('superadmin'), async (req, res) =>
 // ---------------------------------------------------------------------------
 // DELETE /api/v1/dry-run  — disable early (superadmin only)
 // ---------------------------------------------------------------------------
-router.delete('/', authenticate, requireMinRole('superadmin'), async (req, res) => {
+router.delete('/', authenticate, requireSuperadmin, async (req, res) => {
   try {
     await redis.del(DRY_RUN_KEY);
     await query(`DELETE FROM settings WHERE key = 'dry_run_state'`);

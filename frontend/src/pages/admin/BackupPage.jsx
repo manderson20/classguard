@@ -1,8 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 
-const ROLES = { student: 0, teacher: 1, admin: 2, superadmin: 3 };
-
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function fmtSize(bytes) {
@@ -503,7 +501,7 @@ function RestoreSection() {
 
 export default function BackupPage() {
   const { user } = useAuth();
-  const isSuperAdmin = (ROLES[user?.role] ?? 0) >= ROLES.superadmin;
+  const isSuperAdmin = user?.role === 'superadmin';
 
   return (
     <div className="p-6 max-w-3xl mx-auto space-y-6">

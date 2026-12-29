@@ -1,8 +1,7 @@
 const { Router } = require('express');
 const { query, withTransaction } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requireMinRole } = require('../middleware/roles');
-const { requirePermissionIfAdmin } = require('../middleware/permissions');
+const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { invalidatePolicy, invalidatePoliciesForClass } = require('../services/policyResolver');
 const { screenLockKey } = require('../services/screenLock');
 const { recompute: recomputeSchools } = require('../services/schools');
@@ -11,12 +10,16 @@ const events = require('../events');
 
 const router = Router();
 
-router.use(authenticate, requireMinRole('teacher'));
+router.use(authenticate);
+// Teaching a class (its page and lessons) comes with My Classes, limited to
+// the person's own classes unless they can see or act on every class.
+// Managing classes themselves (create, rename, delete, members) is 'classes'.
+const readClass   = requirePermission('my_classes.view', 'classes.view');
+const manageClass = requirePermission('classes');
 
 // GET /api/v1/classes
-router.get('/', async (req, res) => {
-  const { role, userId } = req.user;
-  const adminPlus = ['admin','superadmin'].includes(role);
+router.get('/', readClass, async (req, res) => {
+  const { userId } = req.user;
 
   const { rows } = await query(
     `SELECT c.*, u.full_name AS teacher_name,
@@ -27,14 +30,14 @@ router.get('/', async (req, res) => {
      WHERE ($1 OR c.teacher_id = $2)
      GROUP BY c.id, u.full_name
      ORDER BY c.name`,
-    [adminPlus, userId]
+    [!ownClassesOnly(req), userId]
   );
   res.json(rows);
 });
 
 // GET /api/v1/classes/:id
-router.get('/:id', async (req, res) => {
-  const { role, userId } = req.user;
+router.get('/:id', readClass, async (req, res) => {
+  const { userId } = req.user;
   const { rows } = await query(
     `SELECT c.*, u.full_name AS teacher_name, s.name AS school_name
      FROM classes c
@@ -44,7 +47,7 @@ router.get('/:id', async (req, res) => {
     [req.params.id]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Class not found' });
-  if (role === 'teacher' && rows[0].teacher_id !== userId) {
+  if (ownClassesOnly(req) && rows[0].teacher_id !== userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -83,7 +86,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST /api/v1/classes
-router.post('/', requireMinRole('admin'), requirePermissionIfAdmin('classes'), async (req, res) => {
+router.post('/', manageClass, async (req, res) => {
   const { name, teacher_id, google_classroom_id = null } = req.body;
   if (!name || !teacher_id) return res.status(400).json({ error: 'name and teacher_id required' });
 
@@ -96,7 +99,7 @@ router.post('/', requireMinRole('admin'), requirePermissionIfAdmin('classes'), a
 });
 
 // PATCH /api/v1/classes/:id
-router.patch('/:id', requireMinRole('admin'), requirePermissionIfAdmin('classes'), async (req, res) => {
+router.patch('/:id', manageClass, async (req, res) => {
   const allowed = ['name','teacher_id','school_id'];
   const fields  = Object.keys(req.body).filter(k => allowed.includes(k));
   if (fields.length === 0) return res.status(400).json({ error: 'No updatable fields' });
@@ -132,7 +135,7 @@ router.patch('/:id', requireMinRole('admin'), requirePermissionIfAdmin('classes'
 });
 
 // DELETE /api/v1/classes/:id
-router.delete('/:id', requireMinRole('admin'), requirePermissionIfAdmin('classes'), async (req, res) => {
+router.delete('/:id', manageClass, async (req, res) => {
   const { rows } = await query('DELETE FROM classes WHERE id = $1 RETURNING id', [req.params.id]);
   if (!rows[0]) return res.status(404).json({ error: 'Class not found' });
   res.json({ deleted: rows[0].id });
@@ -147,14 +150,14 @@ router.delete('/:id', requireMinRole('admin'), requirePermissionIfAdmin('classes
 // whenever that happens to be) always takes precedence -- the cron only
 // ever creates a session if this class doesn't already have an active one,
 // so an early/late manual start is never overridden or duplicated.
-router.patch('/:id/auto-start', async (req, res) => {
+router.patch('/:id/auto-start', requirePermission('my_classes.edit'), async (req, res) => {
   const { auto_start_lessons } = req.body;
   if (typeof auto_start_lessons !== 'boolean') {
     return res.status(400).json({ error: 'auto_start_lessons (boolean) required' });
   }
   const { rows: [cls] } = await query('SELECT teacher_id FROM classes WHERE id = $1', [req.params.id]);
   if (!cls) return res.status(404).json({ error: 'Class not found' });
-  if (req.user.role === 'teacher' && cls.teacher_id !== req.user.userId) {
+  if (ownClassesOnly(req) && cls.teacher_id !== req.user.userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   const { rows } = await query(
@@ -169,7 +172,7 @@ router.patch('/:id/auto-start', async (req, res) => {
 // teacher's monitoring and control of a student, so a teacher must not be
 // able to add arbitrary students to their own class (or edit someone
 // else's). Rosters normally come from Roster Sync.
-router.post('/:id/members', requireMinRole('admin'), requirePermissionIfAdmin('classes'), async (req, res) => {
+router.post('/:id/members', manageClass, async (req, res) => {
   const { user_id } = req.body;
   if (!user_id) return res.status(400).json({ error: 'user_id required' });
 
@@ -183,7 +186,7 @@ router.post('/:id/members', requireMinRole('admin'), requirePermissionIfAdmin('c
 });
 
 // DELETE /api/v1/classes/:id/members/:userId
-router.delete('/:id/members/:userId', requireMinRole('admin'), requirePermissionIfAdmin('classes'), async (req, res) => {
+router.delete('/:id/members/:userId', requirePermission('classes.edit'), async (req, res) => {
   await query(
     'DELETE FROM class_members WHERE class_id = $1 AND student_id = $2',
     [req.params.id, req.params.userId]
@@ -202,8 +205,8 @@ router.delete('/:id/members/:userId', requireMinRole('admin'), requirePermission
 // only: participant/activity/blocked counts come from browser_history's
 // lesson_session_id tag (Phase 3) — no new join against teacher_actions/
 // chat_threads/lockdown_sessions, which aren't lesson-session-tagged today.
-router.get('/:id/lessons', async (req, res) => {
-  const { role, userId } = req.user;
+router.get('/:id/lessons', readClass, async (req, res) => {
+  const { userId } = req.user;
   const classId = req.params.id;
   const page  = Math.max(parseInt(req.query.page, 10)  || 1, 1);
   const limit = Math.min(parseInt(req.query.limit, 10) || 20, 100);
@@ -211,7 +214,7 @@ router.get('/:id/lessons', async (req, res) => {
 
   const { rows: cls } = await query('SELECT teacher_id FROM classes WHERE id = $1', [classId]);
   if (!cls[0]) return res.status(404).json({ error: 'Class not found' });
-  if (role === 'teacher' && cls[0].teacher_id !== userId) {
+  if (ownClassesOnly(req) && cls[0].teacher_id !== userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -239,14 +242,14 @@ router.get('/:id/lessons', async (req, res) => {
 });
 
 // POST /api/v1/classes/:id/lessons  — start a lesson
-router.post('/:id/lessons', async (req, res) => {
-  const { role, userId } = req.user;
+router.post('/:id/lessons', requirePermission('my_classes.edit'), async (req, res) => {
+  const { userId } = req.user;
   const classId = req.params.id;
 
   // Verify ownership
   const { rows: cls } = await query('SELECT teacher_id FROM classes WHERE id = $1', [classId]);
   if (!cls[0]) return res.status(404).json({ error: 'Class not found' });
-  if (role === 'teacher' && cls[0].teacher_id !== userId) {
+  if (ownClassesOnly(req) && cls[0].teacher_id !== userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -281,11 +284,11 @@ router.post('/:id/lessons', async (req, res) => {
 });
 
 // PATCH /api/v1/classes/:id/lessons/:lessonId  — update allowed domains mid-lesson
-router.patch('/:id/lessons/:lessonId', async (req, res) => {
-  const { role, userId } = req.user;
+router.patch('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), async (req, res) => {
+  const { userId } = req.user;
   const { rows: cls } = await query('SELECT teacher_id FROM classes WHERE id = $1', [req.params.id]);
   if (!cls[0]) return res.status(404).json({ error: 'Class not found' });
-  if (role === 'teacher' && cls[0].teacher_id !== userId) {
+  if (ownClassesOnly(req) && cls[0].teacher_id !== userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -314,11 +317,11 @@ router.patch('/:id/lessons/:lessonId', async (req, res) => {
 });
 
 // DELETE /api/v1/classes/:id/lessons/:lessonId  — end a lesson
-router.delete('/:id/lessons/:lessonId', async (req, res) => {
-  const { role, userId } = req.user;
+router.delete('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), async (req, res) => {
+  const { userId } = req.user;
   const { rows: cls } = await query('SELECT teacher_id FROM classes WHERE id = $1', [req.params.id]);
   if (!cls[0]) return res.status(404).json({ error: 'Class not found' });
-  if (role === 'teacher' && cls[0].teacher_id !== userId) {
+  if (ownClassesOnly(req) && cls[0].teacher_id !== userId) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -343,7 +346,7 @@ router.delete('/:id/lessons/:lessonId', async (req, res) => {
 });
 
 // POST /api/v1/classes/:id/sync-roster  — stub for Phase 8 Google Classroom sync
-router.post('/:id/sync-roster', async (req, res) => {
+router.post('/:id/sync-roster', requirePermission('classes.edit'), async (req, res) => {
   res.status(501).json({ error: 'Google Classroom roster sync — Phase 8' });
 });
 
