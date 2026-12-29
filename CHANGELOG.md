@@ -12,6 +12,23 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.24.1] - 2026-12-28
+
+### Added
+
+- **Every new version now gets a GitHub release and an updated wiki automatically** when it's merged. The release notes are that version's section of this changelog.
+
+### Changed
+
+- **Help articles**: RADIUS / NAC explains disconnecting devices, and Dashboard explains the new menu. Blocklists, Backup & Restore, HA Cluster, Lockdown Tests, My Classes and Penalty Box now have the fuller text from the wiki on every server, and My Filters and Phone Directory are included. Articles your school has edited are left as they are.
+- **Contributing guide**: a change now sets its version number and changelog section in the same pull request.
+
+### Upgrade notes
+
+- Migration 111 updates the help articles.
+
+---
+
 ## [0.24.0] - 2026-12-28
 
 ### Changed
