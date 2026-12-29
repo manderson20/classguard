@@ -28,10 +28,9 @@ See [[Monitoring & Wallboard]].
 
 ## 💻 ClassGuard for Mac
 
-A first version ships with the server for test Macs: it handles the Screen Recording permission and reports each Mac's status. See [[Mac App]].
+A first version ships with the server for test Macs: it handles the Screen Recording and Location permissions, reports each Mac's status, and helps find lost Macs. See [[Mac App]] and [[Lost Mode]].
 
 - Testing on a real Mac
-- Finding lost Macs (planned)
 - App-use reports, full-screen monitoring and teacher app blocking (planned)
 
 ## 🏫 Schools

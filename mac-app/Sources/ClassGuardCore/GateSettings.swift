@@ -5,17 +5,33 @@ public struct ServerSettings: Codable, Equatable {
     public var gateEnabled: Bool
     public var organizationName: String
     public var unlockCodeHash: String?
+    // Missing from servers older than 0.33.0.
+    public var gateLocation: Bool?
+    // Missing from servers older than 0.34.0.
+    public var gateAdministrators: Bool?
+    /// Seconds between location reports. nil: this Mac isn't asked for any.
+    public var locationEvery: Double?
+    public var isLost: Bool?
 
     enum CodingKeys: String, CodingKey {
         case gateEnabled = "gate_enabled"
         case organizationName = "organization_name"
         case unlockCodeHash = "unlock_code_hash"
+        case gateLocation = "gate_location"
+        case gateAdministrators = "gate_administrators"
+        case locationEvery = "location_every"
+        case isLost = "is_lost"
     }
 
-    public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?) {
+    public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?,
+                gateLocation: Bool? = nil, gateAdministrators: Bool? = nil, locationEvery: Double? = nil, isLost: Bool? = nil) {
         self.gateEnabled = gateEnabled
         self.organizationName = organizationName
         self.unlockCodeHash = unlockCodeHash
+        self.gateLocation = gateLocation
+        self.gateAdministrators = gateAdministrators
+        self.locationEvery = locationEvery
+        self.isLost = isLost
     }
 }
 
@@ -31,6 +47,9 @@ public struct CheckIn: Codable {
     public var hasProfile: Bool
     /// Why the last update did not go in, if it didn't.
     public var updateError: String?
+    public var locationStatus: LocationStatus?
+    /// Only when the server asked for it.
+    public var location: LocationReport?
 
     enum CodingKeys: String, CodingKey {
         case serialNumber = "serial_number"
@@ -41,10 +60,13 @@ public struct CheckIn: Codable {
         case screenRecording = "screen_recording"
         case hasProfile = "has_profile"
         case updateError = "update_error"
+        case locationStatus = "location_status"
+        case location
     }
 
     public init(serialNumber: String, computerName: String?, consoleUser: String, osVersion: String,
-                appVersion: String?, screenRecording: Bool?, hasProfile: Bool, updateError: String?) {
+                appVersion: String?, screenRecording: Bool?, hasProfile: Bool, updateError: String?,
+                locationStatus: LocationStatus?, location: LocationReport?) {
         self.serialNumber = serialNumber
         self.computerName = computerName
         self.consoleUser = consoleUser
@@ -53,6 +75,8 @@ public struct CheckIn: Codable {
         self.screenRecording = screenRecording
         self.hasProfile = hasProfile
         self.updateError = updateError
+        self.locationStatus = locationStatus
+        self.location = location
     }
 }
 
@@ -62,6 +86,11 @@ public struct CheckIn: Codable {
 /// the student, who could edit it and then block the server.
 public struct GateSettings: Equatable {
     public var gateEnabled: Bool
+    /// Also wait for Location. Only the server can turn this on.
+    public var gateLocation: Bool
+    /// Cover the screen for administrators of the Mac too. Only the server can
+    /// turn this on.
+    public var gateAdministrators: Bool
     public var organizationName: String
     public var unlockCodeHash: String?
 
@@ -71,15 +100,19 @@ public struct GateSettings: Equatable {
     public static func resolve(server: ServerSettings?, profile: GateSettings, waiting: Bool) -> GateSettings {
         if let server {
             return GateSettings(gateEnabled: server.gateEnabled, organizationName: server.organizationName,
-                                unlockCodeHash: server.unlockCodeHash)
+                                unlockCodeHash: server.unlockCodeHash, gateLocation: server.gateLocation ?? false,
+                                gateAdministrators: server.gateAdministrators ?? false)
         }
         var settings = profile
         if waiting { settings.gateEnabled = false }
         return settings
     }
 
-    public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?) {
+    public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?, gateLocation: Bool = false,
+                gateAdministrators: Bool = false) {
+        self.gateAdministrators = gateAdministrators
         self.gateEnabled = gateEnabled
+        self.gateLocation = gateLocation
         self.organizationName = organizationName
         self.unlockCodeHash = unlockCodeHash
     }

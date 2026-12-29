@@ -13,16 +13,22 @@ private final class GateWindow: NSWindow {
 final class GateController {
     private(set) var state: GateState = .hidden
     private(set) var permissionGranted: Bool?
+    private var administrator: Bool?
     private var windows: [GateWindow] = []
     private var settingsOpened = false
+    private var step: SetupStep?
     private var pausedUntil: Date?
     private var timer: Timer?
     private var checking = false
     private let server: ServerClient
+    private let location: LocationReporter
 
     var onChange: (() -> Void)?
 
-    init(server: ServerClient) { self.server = server }
+    init(server: ServerClient, location: LocationReporter) {
+        self.server = server
+        self.location = location
+    }
 
     func start() {
         let center = NSWorkspace.shared.notificationCenter
@@ -48,11 +54,11 @@ final class GateController {
         guard !checking else { return }
         checking = true
         Task { @MainActor in
+            administrator = await Administrator.check()
             let answer = await Permission.check()
             checking = false
             let previous = permissionGranted
             if let answer { permissionGranted = answer }
-            if permissionGranted == true { settingsOpened = false }
             apply()
             if previous != permissionGranted { onChange?() }
         }
@@ -61,9 +67,7 @@ final class GateController {
     private func currentState() -> GateState {
         let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
         return GatePolicy.state(for: GateInputs(
-            enabled: server.effectiveSettings.gateEnabled,
-            // Unknown counts as granted: never lock a Mac on a failed check.
-            permissionGranted: permissionGranted ?? true,
+            step: step,
             pausedUntil: pausedUntil,
             examRunning: running.contains(where: GatePolicy.examBundleIDs.contains),
             settingsOpened: settingsOpened,
@@ -71,6 +75,14 @@ final class GateController {
     }
 
     func apply() {
+        let nextStep = SetupStep.next(settings: server.effectiveSettings, administrator: administrator,
+                                      screenRecording: permissionGranted, location: location.status)
+        if nextStep != step {
+            // The windows show one step's instructions, so start over.
+            step = nextStep
+            settingsOpened = false
+            if !windows.isEmpty { closeWindows() }
+        }
         let next = currentState()
         let changed = next != state
         state = next
@@ -106,14 +118,17 @@ final class GateController {
     }
 
     private func openWindows() {
+        guard let step else { return }
         for screen in NSScreen.screens {
             let window = GateWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             window.title = "ClassGuard setup"
-            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), organization: server.effectiveSettings.organizationName,
-                                needsAdministrator: !Config.hasProfile)
-            view.onOpenSettings = { [weak self] in self?.openSettings() }
+            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), step: step,
+                                organization: server.effectiveSettings.organizationName,
+                                needsAdministrator: !Config.hasProfile,
+                                alwaysReporting: server.settings?.locationEvery != nil)
+            view.onContinue = { [weak self] in self?.startStep() }
             view.onUnlock = { [weak self] in self?.unlock($0) ?? false }
             window.contentView = view
             window.setFrame(screen.frame, display: true)
@@ -134,15 +149,30 @@ final class GateController {
         apply()
     }
 
-    private func openSettings() {
+    private func startStep() {
+        // A second press means macOS never showed its question.
+        let pressedBefore = settingsOpened
         settingsOpened = true
         // Get other apps out of the way, so only Settings is above the pop-up.
         NSWorkspace.shared.hideOtherApplications()
         NSApp.presentationOptions = []
         setLevel(NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1))
-        // Adds ClassGuard to the Screen Recording list the first time.
-        _ = CGRequestScreenCaptureAccess()
-        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture") {
+        switch step {
+        case .askLocation where !pressedBefore:
+            location.requestPermission()
+        case .askLocation, .turnOnLocation:
+            openPrivacySettings("Privacy_LocationServices")
+        case .screenRecording:
+            // Adds ClassGuard to the Screen Recording list the first time.
+            _ = CGRequestScreenCaptureAccess()
+            openPrivacySettings("Privacy_ScreenCapture")
+        case nil:
+            break
+        }
+    }
+
+    private func openPrivacySettings(_ page: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(page)") {
             NSWorkspace.shared.open(url)
         }
     }
