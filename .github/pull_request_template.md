@@ -16,8 +16,8 @@ Closes #
 
 ## Checklist
 
-- [ ] `CHANGELOG.md` updated under `[Unreleased]`
-- [ ] `VERSION` bumped (if this is a release PR)
+- [ ] `VERSION` bumped, with a `CHANGELOG.md` section for it
+- [ ] Help article or wiki page updated, or not needed
 - [ ] Tests added or updated
 - [ ] Tested locally (describe how below)
 - [ ] No secrets or credentials committed

@@ -1,64 +1,111 @@
 name: Release
 
+# A merge to main that changes VERSION publishes a GitHub release for that
+# version, with its CHANGELOG.md section as the notes, and the wiki. On a pull
+# request, both are only built, to catch a bad VERSION, a missing changelog
+# section or a broken help article migration.
 on:
   push:
-    tags:
-      - 'v*.*.*'
+    branches: [main]
+    paths: [VERSION]
+  pull_request:
+    branches: [main]
+    paths: [VERSION, CHANGELOG.md, scripts/release-notes.sh, 'scripts/wiki/**', 'backend/src/db/migrations/**', .github/workflows/release.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
+  notes:
+    name: Release notes — check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/release-notes.sh
+
   release:
     name: Create GitHub Release
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/release-notes.sh > "$RUNNER_TEMP/notes.md"
+          tag="v$(tr -d '[:space:]' < VERSION)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already has a release"
+            exit 0
+          fi
+          args=()
+          [[ $tag == *-* ]] && args+=(--prerelease)
+          gh release create "$tag" --target "$GITHUB_SHA" \
+            --title "ClassGuard $tag" --notes-file "$RUNNER_TEMP/notes.md" "${args[@]}"
+
+  wiki:
+    name: Wiki — build and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # The newest version is the only one worth publishing.
+    concurrency: wiki-${{ github.ref }}
+
+    services:
+      postgres:
+        # Same image as ci.yml: the migrations need the timescaledb extension.
+        image: timescale/timescaledb:2.27.2-pg15
+        env:
+          POSTGRES_DB: classguard_wiki
+          POSTGRES_USER: classguard
+          POSTGRES_PASSWORD: testpassword
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
         with:
-          fetch-depth: 0
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
 
-      - name: Read version
-        id: version
-        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
-
-      - name: Build release body
-        id: body
+      - name: Build the wiki from the shipped help articles
+        env:
+          DATABASE_URL: postgresql://classguard:testpassword@localhost:5432/classguard_wiki
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          TAG="v${VERSION}"
-          BASE="https://github.com/${{ github.repository }}/blob/${TAG}"
-          WIKI="https://github.com/${{ github.repository }}/wiki"
+          (cd backend && npm ci && node src/scripts/migrate.js \
+            && node -e "$(cat ../scripts/wiki/export-kb.js)" > "$RUNNER_TEMP/kb.json")
+          git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$RUNNER_TEMP/wiki"
+          node scripts/wiki/generate.mjs "$RUNNER_TEMP/kb.json" "$RUNNER_TEMP/wiki"
+          cd "$RUNNER_TEMP/wiki"
+          git add -A
+          git diff --cached --stat
 
-          # Extract this version's section from CHANGELOG.md
-          NOTES=$(awk "/^## \[${VERSION}\]/{found=1; next} found && /^## /{exit} found{print}" CHANGELOG.md)
-
-          # Write changelog notes + version-pinned doc links to a file
-          cat > /tmp/release_body.md <<RELEASE_EOF
-          ${NOTES}
-
-          ---
-
-          ## Documentation for v${VERSION}
-
-          These links are pinned to this exact release — safe to bookmark if you're staying on v${VERSION}.
-
-          | Document | Link |
-          |----------|------|
-          | Deployment Guide | [DEPLOYMENT.md](${BASE}/DEPLOYMENT.md) |
-          | Security Policy | [SECURITY.md](${BASE}/SECURITY.md) |
-          | Privacy Policy | [PRIVACY.md](${BASE}/PRIVACY.md) |
-          | Disclaimer | [DISCLAIMER.md](${BASE}/DISCLAIMER.md) |
-          | Full Changelog | [CHANGELOG.md](${BASE}/CHANGELOG.md) |
-
-          **Community docs** (always current): [Contributing Guide](${WIKI}/Contributing) · [Code of Conduct](${WIKI}/Code-of-Conduct)
-          RELEASE_EOF
-
-          echo "path=/tmp/release_body.md" >> "$GITHUB_OUTPUT"
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          name: "ClassGuard v${{ steps.version.outputs.version }}"
-          body_path: ${{ steps.body.outputs.path }}
-          draft: false
-          prerelease: ${{ contains(steps.version.outputs.version, '-') }}
+      - name: Publish the wiki
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          cd "$RUNNER_TEMP/wiki"
+          if git diff --cached --quiet; then
+            echo "The wiki is already up to date"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Sync for v$version"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.wiki.git" HEAD

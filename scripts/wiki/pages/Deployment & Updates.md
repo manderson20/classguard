@@ -29,8 +29,8 @@ The **Chrome extension** has its own version (`chrome-extension/package.json`), 
 
 ## Order of a release
 
-1. Merge the change to `main` (branch protection requires green CI).
-2. Bump the version and update `CHANGELOG.md`.
+1. In the pull request, bump the version and add its section to `CHANGELOG.md`.
+2. Merge it to `main` (branch protection requires green CI). This also publishes the [GitHub release](https://github.com/manderson20/classguard/releases) and this wiki.
 3. Schedule the update for all nodes under **System Updates**.
 4. Watch the rollout; the virtual IP should stay put (a graceful reload keeps VRRP state).
 5. Verify the change live: each node's `/health` reports the new version, and for an extension release `/downloads/update.xml` lists the new extension version.

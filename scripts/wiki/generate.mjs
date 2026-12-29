@@ -4,7 +4,7 @@
 //   node scripts/wiki/generate.mjs <kb-export.json> <wiki-checkout-dir>
 //
 // Produces, in the wiki checkout dir:
-//   - one page per KB article, with a "last reviewed" freshness stamp
+//   - one page per KB article, stamped with the version that last changed it
 //     (article updated_at + the software version that last touched it)
 //   - the static operations pages copied from scripts/wiki/pages/
 //   - Home (indexed, with an in-app path -> wiki page reference table)
@@ -45,7 +45,6 @@ const pageName = t => t.replace(/\//g, ' ').replace(/&/g, 'and').replace(/\s+/g,
 const wlink = t => (pageName(t) === t ? `[[${t}]]` : `[[${t}|${pageName(t)}]]`);
 const humanPath = p => p.replace(/^\/|\/$/g, '').split('/').filter(Boolean)
   .map(w => ACRONYMS[w] || w[0].toUpperCase() + w.slice(1)).join(' ▸ ');
-const ymd = d => new Date(d).toISOString().slice(0, 10);
 
 function firstSentence(text) {
   let t = text.trim().replace(/\n/g, ' ').replace(/[#*`>]/g, '').replace(/\s+/g, ' ');
@@ -63,8 +62,7 @@ function minorsBehind(pageVer) {
   return cMin - pMin;
 }
 
-const freshness = (updatedAt, ver) =>
-  `> _Last reviewed **${ymd(updatedAt)}** · ClassGuard **v${ver || '—'}**_`;
+const freshness = ver => `> _Last changed in ClassGuard **v${ver || '—'}**_`;
 
 const navFooter = cat => {
   const anchor = cat.toLowerCase().replace(/ & /g, '--').replace(/\s+/g, '-');
@@ -89,7 +87,7 @@ for (const a of articles) {
   const md = `# ${a.title}\n\n`
     + `> **Category:** ${a.category}  \n`
     + `> **In-app location:** ${inapp}\n\n`
-    + `${freshness(a.updated_at, a.content_version)}\n\n`
+    + `${freshness(a.content_version)}\n\n`
     + `${a.content.trim()}\n\n`
     + `${navFooter(a.category)}\n`;
   writeFileSync(join(wikiDir, `${pageName(a.title)}.md`), md);
@@ -133,7 +131,7 @@ const home = [
   '# ClassGuard Help Center\n',
   'Welcome to the ClassGuard wiki — the documentation home for administrators, '
   + 'teachers, and contributors. These guides mirror the in-app **Help Center**; '
-  + 'each page notes the in-app location it documents and when it was last reviewed.\n',
+  + 'each page notes the in-app location it documents and the version that last changed it.\n',
   '> New here? Start with **[[Dashboard]]**, then browse by area. Operations and '
   + 'contributor docs are in the sidebar under **Operations**; page freshness is on **[[Doc Status]]**.\n',
 ];
@@ -155,12 +153,11 @@ writeFileSync(join(wikiDir, 'Home.md'), home.join('\n') + '\n');
 const ds = [
   '# Doc Status\n',
   `Generated for **ClassGuard v${VERSION}**. Each help page records the software `
-  + 'version that last changed it (bumped automatically whenever the article is '
-  + 'edited in the in-app Help Center). A page flagged ⚠️ has drifted '
+  + 'version that last changed it. A page flagged ⚠️ has drifted '
   + `${STALE_MINOR_THRESHOLD}+ minor releases behind current and is worth a review.\n`,
-  '> To refresh this wiki after a release, see `scripts/wiki/README.md` in the repository.\n',
-  '| Page | Category | Last reviewed | Version | Status |',
-  '|---|---|---|---|---|',
+  '> This wiki is published automatically with each release, see `scripts/wiki/README.md` in the repository.\n',
+  '| Page | Category | Version | Status |',
+  '|---|---|---|---|',
 ];
 const staleList = [];
 for (const cat of CATEGORY_ORDER) {
@@ -169,12 +166,12 @@ for (const cat of CATEGORY_ORDER) {
     const stale = behind >= STALE_MINOR_THRESHOLD;
     if (stale) staleList.push(a.title);
     const status = stale ? `⚠️ ${behind >= 1000 ? 'major behind' : behind + ' minors behind'}` : '✅ current';
-    ds.push(`| ${wlink(a.title)} | ${a.category} | ${ymd(a.updated_at)} | v${a.content_version || '—'} | ${status} |`);
+    ds.push(`| ${wlink(a.title)} | ${a.category} | v${a.content_version || '—'} | ${status} |`);
   }
 }
 ds.push('\n## Operations pages\n',
   'Maintained in the repository (`scripts/wiki/pages`) and re-published each release.\n');
-for (const p of staticPages.sort()) ds.push(`- ${wlink(p)}`);
+for (const p of staticPages.sort()) ds.push(`- [[${p}]]`);
 ds.push(`\n---\n_${staleList.length ? `⚠️ ${staleList.length} page(s) need review: ${staleList.join(', ')}` : '✅ All pages current.'}_`);
 writeFileSync(join(wikiDir, 'Doc Status.md'), ds.join('\n') + '\n');
 
