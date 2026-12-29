@@ -12,6 +12,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.33.0] - 2026-12-29
+
+### Added
+
+- **Choose by Google OU whose screens can be locked.** Under **Integrations > Google Workspace > Rules by OU** (was **Role Mapping by OU**), each OU has a **Lock screens** choice. **Never** stops screen locks, Penalty Box, lockdown tests and the Mac setup screen for accounts in that OU. The most specific OU decides, and staff accounts are never locked whatever is chosen.
+- **Staff can't be locked out of their own Mac.** The Mac setup screen never covers a Mac that Mosyle or Snipe-IT assigns to a staff account. For any other Mac, use **Never cover** in the list under **Device Fleet > Mac App**.
+- **Also cover Macs while an administrator is signed in**, for schools whose students have administrator accounts on their Macs. Off by default.
+
+### Fixed
+
+- Screen locks, ClassPulse locks, **Penalty Box** and lockdown tests could be used on a staff account, including your own. They now only work on students.
+
+### Upgrade notes
+
+- Migration 125 adds the settings, ends any Penalty Box entry or lockdown test that is active on a staff account, and updates the Mac App help article. The existing **Mac App** permission covers the new Mac settings. **Rules by OU** stays with super admins.
+
+---
+
 ## [0.31.0] - 2026-12-29
 
 ### Added

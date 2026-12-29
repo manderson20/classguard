@@ -22,6 +22,7 @@ function SettingsCard({ info }) {
     organization_name: info.overrides.organization_name || '',
     gate_enabled:      info.gate_enabled,
     gate_location:     info.gate_location,
+    gate_administrators: info.gate_administrators,
     auto_update:       info.auto_update,
     unlock_code:       '',
   });
@@ -65,6 +66,24 @@ function SettingsCard({ info }) {
           <span className="block text-sm text-slate-500">
             The same setup screen for the Location permission, so a Mac can already be found when it goes missing. Macs
             with Location Services turned off altogether aren't covered, because a student may not be able to turn it on.
+          </span>
+        </span>
+      </label>
+
+      <p className="text-sm text-slate-600">
+        The setup screen never covers a Mac that your MDM or inventory assigns to a staff account, or one you mark
+        "Never cover" in the list below.
+      </p>
+
+      <label className="flex items-start gap-3">
+        <input
+          type="checkbox" className="mt-1" checked={form.gate_administrators}
+          onChange={e => set('gate_administrators', e.target.checked)}
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-800">Also cover Macs while an administrator is signed in</span>
+          <span className="block text-sm text-slate-500">
+            Leave this off unless your students have administrator accounts on their Macs. Otherwise you could cover your own screen.
           </span>
         </span>
       </label>
@@ -218,6 +237,29 @@ function VersionCell({ device, latest, autoUpdate }) {
   );
 }
 
+function SetupScreenCell({ device }) {
+  const qc = useQueryClient();
+  const change = useMutation({
+    mutationFn: never_cover => api.patch(`/mac-app/devices/${encodeURIComponent(device.serial_number)}`, { never_cover }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['mac-app-devices'] }),
+  });
+  if (device.never_locked) return <span title="Assigned to staff, or to someone in a Google OU set to never lock">Never (by account)</span>;
+  const name = device.computer_name || device.serial_number;
+  return (
+    <>
+      {device.never_cover ? 'Never' : 'When needed'}
+      <button
+        className="block text-xs text-blue-600 hover:underline" disabled={change.isPending}
+        aria-label={device.never_cover ? `Cover ${name} when needed` : `Never cover ${name}`}
+        onClick={() => change.mutate(!device.never_cover)}
+      >
+        {device.never_cover ? 'Cover when needed' : 'Never cover'}
+      </button>
+      {change.isError && <div className="text-xs text-red-600" role="alert">{change.error.message}</div>}
+    </>
+  );
+}
+
 function DevicesCard({ version, autoUpdate }) {
   const qc = useQueryClient();
   const { data: devices = [], isLoading, error } = useQuery({
@@ -248,7 +290,7 @@ function DevicesCard({ version, autoUpdate }) {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
-                {['Mac', 'Signed in', 'Screen Recording', 'Location', 'Profile', 'macOS', 'App', 'Last seen', ''].map(h => (
+                {['Mac', 'Signed in', 'Screen Recording', 'Location', 'Setup screen', 'Profile', 'macOS', 'App', 'Last seen', ''].map(h => (
                   <th key={h} className="px-4 py-2 font-medium whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -263,6 +305,7 @@ function DevicesCard({ version, autoUpdate }) {
                   <td className="px-4 py-2">{d.console_user || '—'}</td>
                   <td className="px-4 py-2"><PermissionBadge value={d.screen_recording} /></td>
                   <td className="px-4 py-2 whitespace-nowrap"><LocationBadge value={d.location_status} /></td>
+                  <td className="px-4 py-2 whitespace-nowrap"><SetupScreenCell device={d} /></td>
                   <td className="px-4 py-2">{d.has_profile ? 'Yes' : 'No'}</td>
                   <td className="px-4 py-2">{d.os_version || '—'}</td>
                   <td className="px-4 py-2 whitespace-nowrap">
