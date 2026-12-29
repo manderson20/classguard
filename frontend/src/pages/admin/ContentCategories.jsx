@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -607,6 +609,7 @@ function SourcesTab() {
 // ---------------------------------------------------------------------------
 export default function ContentCategories() {
   const [tab, setTab] = useState('Categories');
+  const { can } = useAuth();
 
   const { data: categories = [], isLoading } = useQuery({
     queryKey: ['categories'],
@@ -616,6 +619,7 @@ export default function ContentCategories() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-5">
+        {can('category_import.view') && <Link to="/admin/import-websites" className="btn-secondary text-sm float-right">Import website list</Link>}
         <h1 className="text-2xl font-bold text-slate-900">Content Categories</h1>
         <p className="text-slate-500 text-sm mt-0.5">
           Website taxonomy for DNS filtering — block, allow, or monitor by category per policy

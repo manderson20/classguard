@@ -1,0 +1,538 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
+import { decodeFile, parseTable, detectColumns, matchCategory, toCount } from '../../lib/siteList';
+
+const SELECT = 'border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary-500';
+const STEPS = ['Choose a file', 'Check the columns', 'Review sites', 'Import'];
+const PAGE_SIZE = 100;
+const LOOKUP_BATCH = 20; // the server's limit per request
+const n = v => v.toLocaleString();
+const sites = v => `${n(v)} site${v === 1 ? '' : 's'}`;
+
+const TABS = [
+  { key: 'ready', label: 'Ready to import',     help: 'These get the category shown when you import. Change any that look wrong.' },
+  { key: 'check', label: 'Needs your check',    help: 'ClassGuard isn’t sure about these. Pick a category to move a site to Ready. Sites you leave here aren’t imported.' },
+  { key: 'leave', label: 'Left out',            help: 'Usually only part of these sites is blocked, or they’re yours. Pick a category only if you want the whole site categorized.' },
+  { key: 'done',  label: 'Already categorized', help: 'ClassGuard already has a category for these. Pick a different one to replace it on this server.' },
+];
+
+function startRow(r) {
+  const state = r.group === 'suggest' ? (r.suggestion.sure ? 'ready' : 'check')
+    : r.group === 'unknown' ? 'check'
+    : r.group === 'leave' ? 'leave' : 'done';
+  return { ...r, state, slug: state === 'done' ? r.current.slug : r.suggestion?.slug || '' };
+}
+
+function Steps({ step }) {
+  return (
+    <ol className="flex flex-wrap gap-x-6 gap-y-2 mb-6 text-sm">
+      {STEPS.map((label, i) => (
+        <li key={label} aria-current={i === step ? 'step' : undefined}
+          className={`flex items-center gap-2 ${i === step ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
+          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold
+            ${i === step ? 'bg-primary-600 text-white' : i < step ? 'bg-primary-100 text-primary-700' : 'bg-slate-100 text-slate-500'}`}>
+            {i < step ? '✓' : i + 1}
+          </span>
+          {label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const ErrorNote = ({ children }) => (
+  <p role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-2.5 text-sm">{children}</p>
+);
+
+// ---------------------------------------------------------------------------
+// Step 1: pick a file, and see or undo past imports
+// ---------------------------------------------------------------------------
+function ChooseFile({ onFile, error, canEdit }) {
+  const input = useRef(null);
+  const [over, setOver] = useState(false);
+  if (!canEdit) return <p className="text-sm text-slate-500">You can see past imports, but your role can’t import a list.</p>;
+  return (
+    <div className="space-y-3">
+      <div
+        onDragOver={e => { e.preventDefault(); setOver(true); }}
+        onDragLeave={() => setOver(false)}
+        onDrop={e => { e.preventDefault(); setOver(false); if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]); }}
+        className={`border-2 border-dashed rounded-xl px-6 py-10 text-center ${over ? 'border-primary-500 bg-primary-50' : 'border-slate-300 bg-white'}`}>
+        <p className="font-medium text-slate-800">Drop a CSV file here</p>
+        <p className="text-sm text-slate-500 mt-1 mb-4">
+          Any list with a column of websites works, such as a blocked sites report from GoGuardian or another filter.
+        </p>
+        <button className="btn-primary text-sm" onClick={() => input.current.click()}>Choose file</button>
+        <input ref={input} type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" className="hidden" aria-label="Website list file"
+          onChange={e => { if (e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; }} />
+      </div>
+      <p className="text-xs text-slate-500">
+        The file is read in your browser. Only the site names, and the counts and categories you choose, are sent to ClassGuard.
+      </p>
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
+  );
+}
+
+function PastImports({ canUndo }) {
+  const qc = useQueryClient();
+  const { data = [] } = useQuery({ queryKey: ['category-imports'], queryFn: () => api.get('/category-imports') });
+  const [confirming, setConfirming] = useState(null);
+  const undo = useMutation({
+    mutationFn: id => api.delete(`/category-imports/${id}`),
+    onSuccess: () => {
+      setConfirming(null);
+      for (const key of ['category-imports', 'categories', 'cat-domains', 'cat-lookup']) qc.invalidateQueries({ queryKey: [key] });
+    },
+  });
+  if (!data.length && !undo.data) return null;
+  return (
+    <section className="mt-8">
+      <h2 className="font-semibold text-slate-800 mb-2">Past imports</h2>
+      {undo.error && <ErrorNote>{undo.error.message}</ErrorNote>}
+      {undo.data && (
+        <p role="status" className="text-sm text-green-700 mb-2">
+          Undone. {sites(undo.data.undone)} went back to how {undo.data.undone === 1 ? 'it was' : 'they were'}.
+          {undo.data.kept > 0 && ` ${sites(undo.data.kept)} changed since the import and stayed as ${undo.data.kept === 1 ? 'it is' : 'they are'}.`}
+        </p>
+      )}
+      {data.length > 0 && <ul className="card divide-y divide-slate-100">
+        {data.map(i => (
+          <li key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+            <div className="flex-1 min-w-0">
+              <div className="font-medium text-slate-800 truncate">{i.name}</div>
+              <div className="text-xs text-slate-500">
+                {sites(i.site_count)}, {new Date(i.created_at).toLocaleString()}{i.created_by_name && ` by ${i.created_by_name}`}
+              </div>
+            </div>
+            {canUndo && (confirming === i.id ? (
+              <div className="flex items-center gap-2">
+                <span className="text-slate-600">Put these sites back to how they were?</span>
+                <button className="btn-danger btn-sm" disabled={undo.isPending} onClick={() => undo.mutate(i.id)}>{undo.isPending ? 'Undoing…' : 'Undo import'}</button>
+                <button className="btn-secondary btn-sm" onClick={() => setConfirming(null)}>Keep</button>
+              </div>
+            ) : (
+              <button className="btn-secondary btn-sm" onClick={() => { undo.reset(); setConfirming(i.id); }}>Undo</button>
+            ))}
+          </li>
+        ))}
+      </ul>}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Step 2: which column is which
+// ---------------------------------------------------------------------------
+function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
+  const { headers, rows } = file;
+  const [pick, setPick] = useState({ site: file.site, count: file.count, category: file.category });
+  const [mapping, setMapping] = useState({});
+  const fileCategories = useMemo(() => {
+    if (pick.category < 0) return [];
+    const counts = new Map();
+    for (const r of rows) { const v = r[pick.category]; if (v) counts.set(v, (counts.get(v) || 0) + 1); }
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 200);
+  }, [rows, pick.category]);
+  const mapped = name => mapping[name] ?? matchCategory(name, categories);
+
+  const next = () => onNext(rows.map(r => ({
+    host: r[pick.site] || '',
+    count: pick.count < 0 ? 0 : toCount(r[pick.count]),
+    ...(pick.category >= 0 && r[pick.category] ? { slug: mapped(r[pick.category]) || undefined } : {}),
+  })).filter(s => s.host), pick.count < 0 ? null : headers[pick.count]);
+
+  const field = (key, label, none) => (
+    <label className="block">
+      <span className="label">{label}</span>
+      <select className={`${SELECT} w-full`} value={pick[key]} onChange={e => setPick(p => ({ ...p, [key]: Number(e.target.value) }))}>
+        <option value={-1}>{none}</option>
+        {headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
+      </select>
+    </label>
+  );
+  const role = i => (i === pick.site ? 'Website' : i === pick.count ? 'Count' : i === pick.category ? 'Category' : 'Not used');
+
+  return (
+    <div className="space-y-5">
+      <p className="text-sm text-slate-600"><strong>{file.name}</strong> has {n(rows.length)} rows.</p>
+      <div className="grid sm:grid-cols-3 gap-4">
+        {field('site', 'Website column', 'Choose…')}
+        {field('count', 'Block count column (optional)', 'None')}
+        {field('category', 'Category column (optional)', 'None')}
+      </div>
+      <div className="card overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-left">
+            <tr>{headers.map((h, i) => (
+              <th key={i} className="px-3 py-2 font-medium text-slate-700">
+                {h}<div className={`text-xs font-normal ${role(i) === 'Not used' ? 'text-slate-500' : 'text-primary-700'}`}>{role(i)}</div>
+              </th>
+            ))}</tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.slice(0, 5).map((r, i) => (
+              <tr key={i}>{headers.map((_, j) => <td key={j} className="px-3 py-1.5 text-slate-600 max-w-xs truncate">{r[j]}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {fileCategories.length > 0 && (
+        <div className="card p-4">
+          <h2 className="font-semibold text-slate-800">Match the file’s categories to ClassGuard’s</h2>
+          <p className="text-sm text-slate-500 mb-3">Where you choose “Let ClassGuard suggest”, each site is looked at on its own.</p>
+          <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2 max-h-80 overflow-y-auto">
+            {fileCategories.map(([name, count]) => (
+              <label key={name} className="flex items-center justify-between gap-3 text-sm">
+                <span className="truncate">{name} <span className="text-slate-500">({n(count)})</span></span>
+                <select className={SELECT} value={mapped(name)} onChange={e => setMapping(m => ({ ...m, [name]: e.target.value }))}>
+                  <option value="">Let ClassGuard suggest</option>
+                  {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="flex gap-2">
+        <button className="btn-secondary text-sm" onClick={onBack}>Back</button>
+        <button className="btn-primary text-sm" disabled={pick.site < 0 || busy} onClick={next}>{busy ? 'Checking sites…' : 'Find categories'}</button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Step 3: review
+// ---------------------------------------------------------------------------
+function Review({ rows, setRows, invalid, countLabel, categories, onBack, onNext }) {
+  const [tab, setTab] = useState('ready');
+  const [search, setSearch] = useState('');
+  const [only, setOnly] = useState('');
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState(new Set());
+  const [lookup, setLookup] = useState(null); // { done, total, found, running, error }
+  const stop = useRef(false);
+  useEffect(() => () => { stop.current = true; }, []);
+
+  const nameOf = useMemo(() => Object.fromEntries(categories.map(c => [c.slug, c.name])), [categories]);
+  const counts = useMemo(() => rows.reduce((a, r) => ({ ...a, [r.state]: (a[r.state] || 0) + 1 }), {}), [rows]);
+  const inTab = rows.filter(r => r.state === tab);
+  const shown = inTab.filter(r => (!search || r.host.includes(search.trim().toLowerCase())) && (!only || (only === 'none' ? !r.slug : r.slug === only)));
+  const lastPage = Math.max(0, Math.ceil(shown.length / PAGE_SIZE) - 1);
+  const at = Math.min(page, lastPage);
+  const visible = shown.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
+  const toLookUp = rows.filter(r => r.state === 'check' && !r.lookedUp);
+  const picked = shown.filter(r => selected.has(r.host));
+
+  const change = (hosts, patch) => {
+    const set = new Set(hosts);
+    setRows(all => all.map(r => (set.has(r.host) ? { ...r, ...(typeof patch === 'function' ? patch(r) : patch) } : r)));
+    setSelected(s => new Set([...s].filter(h => !set.has(h))));
+  };
+  const setCategory = (hosts, slug) => change(hosts, slug ? { slug, state: 'ready' } : { slug: '', state: 'check' });
+  const leaveOut = hosts => change(hosts, { state: 'leave', reason: 'You left it out' });
+  const switchTab = key => { setTab(key); setPage(0); setOnly(''); setSelected(new Set()); };
+
+  async function runLookup() {
+    const queue = toLookUp.map(r => r.host);
+    stop.current = false;
+    let done = 0, found = 0;
+    setLookup({ done, found, total: queue.length, running: true });
+    try {
+      while (queue.length && !stop.current) {
+        const results = new Map((await api.post('/category-imports/lookup', { hosts: queue.splice(0, LOOKUP_BATCH) })).map(r => [r.host, r]));
+        setRows(all => all.map(r => {
+          const hit = results.get(r.host);
+          // Someone may have picked a category while the lookup was running.
+          if (!hit || r.state !== 'check') return r;
+          const next = { ...r, lookedUp: true, title: hit.title };
+          // A weaker hint from the address stays unless the page gave a better one.
+          if (!hit.slug || (r.slug && !hit.sure)) return { ...next, note: hit.note };
+          return { ...next, slug: hit.slug, suggestion: hit, state: hit.sure ? 'ready' : 'check' };
+        }));
+        done += results.size;
+        found += [...results.values()].filter(r => r.slug).length;
+        setLookup(l => ({ ...l, done, found }));
+      }
+      setLookup(l => ({ ...l, running: false }));
+    } catch (err) {
+      setLookup(l => ({ ...l, running: false, error: err.message }));
+    }
+  }
+
+  const why = r => {
+    if (r.state === 'leave') return r.reason || '';
+    if (r.state === 'done') return r.group === 'manual' ? 'Set by hand on this server' : `Listed as ${nameOf[r.current.slug] || r.current.slug}${r.current.via !== r.host ? ` through ${r.current.via}` : ''}`;
+    if (r.slug && r.slug === r.suggestion?.slug) return r.suggestion.why;
+    if (r.slug) return 'You chose this';
+    return r.note || 'No category found';
+  };
+
+  return (
+    <div className="space-y-4">
+      <div role="tablist" className="flex flex-wrap gap-2">
+        {TABS.map(t => (
+          <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => switchTab(t.key)}
+            className={`rounded-lg border px-4 py-2 text-left ${tab === t.key ? 'border-primary-500 bg-primary-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
+            <span className="block text-lg font-bold text-slate-900">{n(counts[t.key] || 0)}</span>
+            <span className="block text-xs text-slate-600">{t.label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-600">{TABS.find(t => t.key === tab).help}</p>
+        <div className="flex gap-2 ml-auto">
+          <button className="btn-secondary text-sm" onClick={onBack}>Back</button>
+          <button className="btn-primary text-sm" disabled={!counts.ready || lookup?.running} onClick={onNext}>
+            Continue with {sites(counts.ready || 0)}
+          </button>
+        </div>
+      </div>
+
+      {tab === 'check' && (toLookUp.length > 0 || lookup) && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-sm text-blue-800 flex flex-wrap items-center gap-3">
+          <div className="flex-1 min-w-[16rem]">
+            {lookup ? (
+              <>
+                <span role="status">
+                  {lookup.running ? `Reading home pages: ${n(lookup.done)} of ${n(lookup.total)}.` : `Read ${n(lookup.done)} home pages.`}
+                  {` Found a category for ${n(lookup.found)}.`}
+                </span>
+                {lookup.error && <span className="text-red-700"> It stopped: {lookup.error}</span>}
+                <div className="h-1.5 bg-blue-100 rounded mt-2"><div className="h-1.5 bg-blue-600 rounded" style={{ width: `${(100 * lookup.done) / (lookup.total || 1)}%` }} /></div>
+              </>
+            ) : `ClassGuard can read the home page of these ${sites(toLookUp.length)} to suggest categories. Your server visits each site directly. No outside lookup service is used.`}
+          </div>
+          {lookup?.running
+            ? <button className="btn-secondary text-sm" onClick={() => { stop.current = true; }}>Stop</button>
+            : toLookUp.length > 0 && <button className="btn-primary text-sm" onClick={runLookup}>{lookup ? `Look up the other ${n(toLookUp.length)}` : 'Look up sites'}</button>}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input className="input !w-56" placeholder="Search sites" aria-label="Search sites" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />
+        <select className={SELECT} aria-label="Show category" value={only} onChange={e => { setOnly(e.target.value); setPage(0); }}>
+          <option value="">All categories</option>
+          <option value="none">No category yet</option>
+          {categories.filter(c => inTab.some(r => r.slug === c.slug)).map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+        </select>
+        <span className="text-sm text-slate-500">{sites(shown.length)}</span>
+        {picked.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <span className="text-sm font-medium">{n(picked.length)} selected</span>
+            <select className={SELECT} value="" aria-label="Set category for selected sites" onChange={e => setCategory(picked.map(r => r.host), e.target.value)}>
+              <option value="" disabled>Set category…</option>
+              {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+            </select>
+            {tab === 'check' && picked.some(r => r.slug) && (
+              <button className="btn-secondary btn-sm" onClick={() => change(picked.filter(r => r.slug).map(r => r.host), { state: 'ready' })}>Accept suggestions</button>
+            )}
+            {(tab === 'ready' || tab === 'check') && <button className="btn-secondary btn-sm" onClick={() => leaveOut(picked.map(r => r.host))}>Leave out</button>}
+          </div>
+        )}
+      </div>
+
+      <div className="card overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-xs text-left text-slate-600">
+            <tr>
+              <th className="px-3 py-2 w-8">
+                <input type="checkbox" aria-label={`Select all ${shown.length} sites`} checked={shown.length > 0 && picked.length === shown.length}
+                  onChange={e => setSelected(new Set(e.target.checked ? shown.map(r => r.host) : []))} />
+              </th>
+              <th className="px-3 py-2">Site</th>
+              {countLabel && <th className="px-3 py-2 text-right">{countLabel}</th>}
+              <th className="px-3 py-2">Category</th>
+              <th className="px-3 py-2">Why</th>
+              <th className="px-3 py-2"><span className="sr-only">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {visible.map(r => (
+              <tr key={r.host}>
+                <td className="px-3 py-1.5">
+                  <input type="checkbox" aria-label={`Select ${r.host}`} checked={selected.has(r.host)}
+                    onChange={() => setSelected(s => { const next = new Set(s); if (!next.delete(r.host)) next.add(r.host); return next; })} />
+                </td>
+                <td className="px-3 py-1.5 font-mono text-slate-800 break-all">
+                  {r.host}
+                  {r.title && <div className="font-sans text-xs text-slate-500">{r.title}</div>}
+                </td>
+                {countLabel && <td className="px-3 py-1.5 text-right tabular-nums">{n(r.count)}</td>}
+                <td className="px-3 py-1.5">
+                  <select className={SELECT} aria-label={`Category for ${r.host}`} value={r.slug} onChange={e => setCategory([r.host], e.target.value)}>
+                    <option value="">Choose…</option>
+                    {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+                  </select>
+                </td>
+                <td className="px-3 py-1.5 text-xs text-slate-500">{why(r)}</td>
+                <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                  {r.slug && (tab === 'check' || tab === 'leave') && <button className="text-xs text-primary-700 hover:underline mr-3" onClick={() => change([r.host], { state: 'ready' })}>Accept</button>}
+                  {(tab === 'ready' || tab === 'check') && <button className="text-xs text-slate-600 hover:underline" onClick={() => leaveOut([r.host])}>Leave out</button>}
+                </td>
+              </tr>
+            ))}
+            {!visible.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-slate-500">No sites here</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {lastPage > 0 && (
+        <div className="flex items-center gap-3 text-sm">
+          <button className="btn-secondary btn-sm" disabled={at === 0} onClick={() => setPage(at - 1)}>Previous</button>
+          <span>Page {at + 1} of {lastPage + 1}</span>
+          <button className="btn-secondary btn-sm" disabled={at === lastPage} onClick={() => setPage(at + 1)}>Next</button>
+        </div>
+      )}
+      {invalid.length > 0 && (
+        <details className="text-sm text-slate-600">
+          <summary className="cursor-pointer">{n(invalid.length)} {invalid.length === 1 ? 'row isn’t a website and was' : 'rows aren’t websites and were'} skipped</summary>
+          <ul className="mt-2 ml-5 list-disc">{invalid.slice(0, 100).map(i => <li key={i.value}><span className="font-mono">{i.value}</span>: {i.reason}</li>)}</ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Step 4: what will happen, then import
+// ---------------------------------------------------------------------------
+function effect(c) {
+  const except = c.allowed_by.length ? `, except ${c.allowed_by.join(', ')}` : '';
+  if (c.blocked_default) return { blocks: true, text: `Blocked for everyone by default${except}` };
+  if (c.blocked_by.length) return { blocks: true, text: `Blocked by ${c.blocked_by.join(', ')}` };
+  return { blocks: false, text: 'Not blocked by any policy' };
+}
+
+function Confirm({ rows, categories, name, setName, onBack, onImport, busy, error }) {
+  const ready = rows.filter(r => r.state === 'ready');
+  const groups = categories.map(c => ({ ...c, count: ready.filter(r => r.slug === c.slug).length, ...effect(c) }))
+    .filter(c => c.count).sort((a, b) => b.count - a.count);
+  const blocked = groups.filter(g => g.blocks).reduce((s, g) => s + g.count, 0);
+  return (
+    <div className="space-y-5">
+      <p className="text-sm text-slate-700">
+        Importing saves these categories on this server as set by hand, ahead of the downloaded lists. Your policies decide what is blocked:
+        {' '}<strong>{sites(blocked)}</strong> will be blocked by at least one policy as soon as you import.
+      </p>
+      <div className="card overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-xs text-left text-slate-600"><tr><th className="px-4 py-2">Category</th><th className="px-4 py-2 text-right">Sites</th><th className="px-4 py-2">What your policies do</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {groups.map(g => (
+              <tr key={g.slug}>
+                <td className="px-4 py-2 font-medium text-slate-800">{g.name}</td>
+                <td className="px-4 py-2 text-right tabular-nums">{n(g.count)}</td>
+                <td className={`px-4 py-2 ${g.blocks ? 'text-red-700' : 'text-slate-600'}`}>{g.text}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <label className="block max-w-md">
+        <span className="label">Name for this import</span>
+        <input className="input" maxLength={200} value={name} onChange={e => setName(e.target.value)} />
+      </label>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="flex gap-2">
+        <button className="btn-secondary text-sm" onClick={onBack} disabled={busy}>Back</button>
+        <button className="btn-primary text-sm" disabled={busy} onClick={() => onImport(ready.map(r => ({ host: r.host, slug: r.slug })))}>
+          {busy ? 'Importing…' : `Import ${sites(ready.length)}`}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+export default function ImportWebsitesPage() {
+  const qc = useQueryClient();
+  const { can } = useAuth();
+  const canEdit = can('category_import.edit');
+  const [step, setStep] = useState(0);
+  const [file, setFile] = useState(null);
+  const [fileError, setFileError] = useState('');
+  const [name, setName] = useState('');
+  const [rows, setRows] = useState([]);
+  const [invalid, setInvalid] = useState([]);
+  const [countLabel, setCountLabel] = useState(null);
+  const { data: categories = [] } = useQuery({ queryKey: ['category-import-options'], queryFn: () => api.get('/category-imports/options') });
+
+  const analyze = useMutation({
+    mutationFn: list => api.post('/category-imports/analyze', { sites: list }),
+    onSuccess: r => { setRows(r.rows.map(startRow)); setInvalid(r.invalid); setStep(2); },
+  });
+  const save = useMutation({
+    mutationFn: list => api.post('/category-imports', { name, sites: list }),
+    onSuccess: () => {
+      for (const key of ['category-imports', 'categories', 'cat-domains', 'cat-lookup']) qc.invalidateQueries({ queryKey: [key] });
+      setStep(4);
+    },
+  });
+
+  // A review can take a while, so warn before a stray reload throws it away.
+  const reviewing = step === 2 || step === 3;
+  useEffect(() => {
+    if (!reviewing) return undefined;
+    const warn = e => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [reviewing]);
+
+  async function readFile(f) {
+    setFileError('');
+    try {
+      if (f.size > 20 * 1024 * 1024) throw new Error('That file is over 20 MB. Split it and import it in parts.');
+      if (/\.(xlsx?|ods|numbers|pdf)$/i.test(f.name)) throw new Error('That’s a spreadsheet or PDF. Save it as CSV first, then choose the CSV file.');
+      const found = detectColumns(parseTable(decodeFile(await f.arrayBuffer())));
+      if (found.site < 0) throw new Error('No column of websites was found in that file.');
+      setFile({ ...found, name: f.name });
+      setName(f.name.replace(/\.[^.]+$/, ''));
+      analyze.reset();
+      save.reset();
+      setStep(1);
+    } catch (err) {
+      setFileError(err.message);
+    }
+  }
+
+  return (
+    <div className="p-6 max-w-6xl mx-auto">
+      <h1 className="text-2xl font-bold text-slate-900">Import Website List</h1>
+      <p className="text-slate-500 text-sm mt-0.5 mb-5">
+        Turn a list of sites from another filter into categories your policies can use. These categories belong to this server only.
+      </p>
+      {canEdit && step < 4 && <Steps step={step} />}
+      {step === 0 && <><ChooseFile onFile={readFile} error={fileError} canEdit={canEdit} /><PastImports canUndo={can('category_import.delete')} /></>}
+      {step === 1 && (
+        <CheckColumns file={file} categories={categories} busy={analyze.isPending} error={analyze.error?.message}
+          onBack={() => setStep(0)} onNext={(list, label) => { setCountLabel(label); analyze.mutate(list); }} />
+      )}
+      {step === 2 && (
+        <Review rows={rows} setRows={setRows} invalid={invalid} countLabel={countLabel} categories={categories}
+          onBack={() => setStep(1)} onNext={() => setStep(3)} />
+      )}
+      {step === 3 && (
+        <Confirm rows={rows} categories={categories} name={name} setName={setName} busy={save.isPending} error={save.error?.message}
+          onBack={() => setStep(2)} onImport={save.mutate} />
+      )}
+      {step === 4 && (
+        <div className="card p-6">
+          <h2 className="text-lg font-semibold text-slate-900">{sites(save.data.saved)} imported</h2>
+          <p className="text-sm text-slate-600 mt-1 mb-4">
+            {save.data.unchanged > 0 && `${sites(save.data.unchanged)} already had that category. `}
+            You can undo this import from this page at any time. To change what a category does, open the policy and use its Categories tab.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {can('policies.view') && <Link className="btn-primary text-sm" to="/admin/policies">Open Policies</Link>}
+            <button className="btn-secondary text-sm" onClick={() => { setRows([]); setFile(null); setStep(0); }}>Done</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
