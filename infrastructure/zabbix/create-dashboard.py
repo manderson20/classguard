@@ -97,7 +97,7 @@ def stat_tile(x, y, w, h, itemid, label, thresholds=None):
 
 
 def svg_graph(x, y, w, h, name, datasets):
-    """datasets: list of (host_names, item_name, color). Each data set draws
+    """datasets: list of (visible_host_names, item_name, color). Each data set draws
     one line per matched item, so passing several hosts in one set graphs
     every node without hardcoding the node count."""
     fields = []
@@ -167,11 +167,13 @@ def main():
                          '(gauge widgets, 72-column grid).')
 
     hosts = api.call('host.get', {
-        'output': ['hostid', 'host'],
+        'output': ['hostid', 'host', 'name'],
         'search': {'host': HOST_PREFIX},
         'startSearch': True,
     })
     by_name = {h['host']: h['hostid'] for h in hosts}
+    # Graphs find hosts by their visible name; everything else uses item IDs.
+    visible = {h['host']: h['name'] for h in hosts}
     if VIP_HOST not in by_name:
         raise SystemExit(
             f'Host "{VIP_HOST}" not found on this Zabbix server. Import the '
@@ -198,6 +200,8 @@ def main():
     groupid = groups[0]['groupid']
 
     vip = VIP_HOST
+    vip_graph = [visible[vip]]
+    node_graph = [visible[n] for n in node_hosts]
     widgets = [
         # Row 1: live stats.
         stat_tile(0,  0, 12, 4, itemid(vip, 'radius_sessions_active'), 'Active Sessions'),
@@ -211,19 +215,19 @@ def main():
 
         # Row 2: activity graphs.
         svg_graph(0, 4, 24, 8, 'RADIUS authentications (5-min window)', [
-            ([vip], 'ClassGuard: radius auth accepts 5m', GREEN),
-            ([vip], 'ClassGuard: radius auth rejects 5m', RED)]),
+            (vip_graph, 'ClassGuard: radius auth accepts 5m', GREEN),
+            (vip_graph, 'ClassGuard: radius auth rejects 5m', RED)]),
         svg_graph(24, 4, 24, 8, 'DNS queries vs blocked (60s)', [
-            ([vip], 'ClassGuard: dns queries last 60s', BLUE),
-            ([vip], 'ClassGuard: dns blocked last 60s', ORANGE)]),
+            (vip_graph, 'ClassGuard: dns queries last 60s', BLUE),
+            (vip_graph, 'ClassGuard: dns blocked last 60s', ORANGE)]),
         svg_graph(48, 4, 24, 8, 'Active RADIUS sessions', [
-            ([vip], 'ClassGuard: radius sessions active', PURPLE)]),
+            (vip_graph, 'ClassGuard: radius sessions active', PURPLE)]),
 
         # Row 3: node health.
         svg_graph(0, 12, 24, 8, 'CPU load % by node', [
-            (node_hosts, 'ClassGuard: os cpu load pct', YELLOW)]),
+            (node_graph, 'ClassGuard: os cpu load pct', YELLOW)]),
         svg_graph(24, 12, 24, 8, 'Memory used % by node', [
-            (node_hosts, 'ClassGuard: os mem used pct', BLUE)]),
+            (node_graph, 'ClassGuard: os mem used pct', BLUE)]),
         gauge(48, 12, 12, 8, itemid(vip, 'tls_cert_days_remaining'),
               'TLS/EAP cert', '0', '90',
               [('0', RED), ('14', ORANGE), ('30', GREEN)], units='days'),
