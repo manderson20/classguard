@@ -1,4 +1,5 @@
 import AppKit
+import ClassGuardCore
 
 /// The pop-up's contents.
 @MainActor
