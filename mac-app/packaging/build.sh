@@ -5,6 +5,11 @@
 #
 #   SIGN_APP        "Developer ID Application: ..."  (default: ad hoc)
 #   SIGN_INSTALLER  "Developer ID Installer: ..."    (default: unsigned)
+#   NOTARY_PROFILE  a login saved with `xcrun notarytool store-credentials`,
+#                   to have Apple notarize the package (default: skipped)
+#
+# When two certificates share a name, use the SHA-1 hash that
+# `security find-identity -v` shows instead of the name.
 #
 # Ad hoc builds are fine for trying the app by hand. The profile only
 # matches a signed build.
@@ -54,6 +59,12 @@ args=(--package "$stage/component.pkg")
 [ -n "${SIGN_INSTALLER:-}" ] && args+=(--sign "$SIGN_INSTALLER" --timestamp)
 productbuild "${args[@]}" dist/ClassGuard.pkg
 echo "Built dist/ClassGuard.pkg, version $version"
+
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+  # Stapling fails if Apple refused the package, which stops the build here.
+  xcrun notarytool submit dist/ClassGuard.pkg --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple dist/ClassGuard.pkg
+fi
 
 if [ -n "${SIGN_APP:-}" ] && [ -n "${SIGN_INSTALLER:-}" ]; then
   team=$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')

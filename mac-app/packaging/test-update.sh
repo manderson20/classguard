@@ -22,6 +22,10 @@ make_old() {
   sudo rm -f "$status"
 }
 
+echo "== Notarized by Apple"
+xcrun stapler validate "$shipped/ClassGuard.pkg" || fail "the package has no notarization ticket"
+spctl --assess --verbose --type install "$shipped/ClassGuard.pkg" || fail "macOS would block the package"
+
 echo "== Install"
 sudo installer -pkg "$shipped/ClassGuard.pkg" -target /
 [ "$(installed)" = "$version" ] || fail "wrong version installed"

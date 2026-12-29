@@ -53,8 +53,11 @@ cd mac-app
 swift test
 SIGN_APP="Developer ID Application: Your Organization (TEAMID)" \
 SIGN_INSTALLER="Developer ID Installer: Your Organization (TEAMID)" \
+NOTARY_PROFILE="your-saved-login" \
 packaging/build.sh
 ```
+
+Save the notary login once with `xcrun notarytool store-credentials`. If an old and a new certificate have the same name, use their SHA-1 hashes from `security find-identity -v` instead.
 
 This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. Commit both. A test fails if the version there isn't the one in `Info.plist`. The **Mac app** check then installs the signed package and tries an update for real (`packaging/test-update.sh`). Without the two files, Device Fleet > Mac App says the app isn't included.
 
@@ -63,7 +66,7 @@ This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. C
 Everything is on **Device Fleet > Mac App**.
 
 - **MDM:** add the profile, then the package. Assign the profile first.
-- **By hand:** (don't double-click `ClassGuard.pkg`: it has no server address in it, and macOS blocks it because Apple hasn't notarized it) download the installer script on the Mac and run it with `sudo bash`. It also updates an older copy, so an MDM can run it as a command.
+- **By hand:** (don't double-click `ClassGuard.pkg`: it has no server address in it) download the installer script on the Mac and run it with `sudo bash`. It also updates an older copy, so an MDM can run it as a command.
 
 For the first test, use one supervised Mac with a **standard** (not administrator) student account.
 

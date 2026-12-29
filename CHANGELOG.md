@@ -19,6 +19,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **The Mac app updates itself** (app version 0.3.0). After you update your server, each Mac installs the matching app by itself, usually within an hour of being online, with no administrator needed. Turn it off with **Keep the app up to date** under **Device Fleet > Mac App**.
   - A Mac only installs a package signed by the same Apple developer as its current copy, and never an older version.
   - If a new version doesn't start, the Mac puts the earlier one back. The Mac App page shows which updates failed and why.
+- The Mac app is now notarized by Apple, and signed with certificates that last until January 2028.
 
 ### Upgrade notes
 

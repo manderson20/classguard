@@ -23,7 +23,7 @@ It doesn't send screens or app use to the server yet.
 
 **Install with an MDM.** Add the profile first, then the app package (or its link). The profile connects the Mac to your server and lets a standard user turn on the permission.
 
-**Install by hand.** Download the installer on the Mac and run the command shown on the page from an administrator account. Don't double-click the app package: it has no server address in it, and macOS blocks it because Apple hasn't notarized it.
+**Install by hand.** Download the installer on the Mac and run the command shown on the page from an administrator account. Don't double-click the app package: it has no server address in it, so the app wouldn't know which server to use.
 
 **Updates.** The app ships inside ClassGuard. After you update the server, each Mac installs the matching version by itself, usually within an hour of being online. Nobody has to sign in as an administrator, and the setup screen doesn't come back.
 - A Mac only installs a package signed by the same Apple developer as the copy it already has, and never goes back to an older version.
