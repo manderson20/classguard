@@ -14,6 +14,13 @@ warn()    { echo -e "${YELLOW}[WARN]${NC}  $*"; }
 error()   { echo -e "${RED}[ERROR]${NC} $*"; exit 1; }
 section() { echo -e "\n${GREEN}══════════════════════════════════════${NC}"; echo -e "${GREEN} $*${NC}"; echo -e "${GREEN}══════════════════════════════════════${NC}"; }
 
+# Which step an update is on, for the progress shown under System Updates. Only
+# update-watcher.sh sets the file; it sends the step to the API. The names are
+# listed in frontend/src/lib/updateRun.js.
+progress() {
+  [[ -z "${CLASSGUARD_PROGRESS_FILE:-}" ]] || echo "$1" > "$CLASSGUARD_PROGRESS_FILE" || true
+}
+
 # ---------------------------------------------------------------------------
 # Must run as root
 # ---------------------------------------------------------------------------
@@ -32,6 +39,7 @@ info "Working directory: $REPO_DIR"
 # never silently clobbers something an admin was editing by hand.
 # ---------------------------------------------------------------------------
 cd "$REPO_DIR"
+progress download
 if [[ -d .git ]]; then
   # This script always runs as root, but the repo is typically checked out
   # by whichever user cloned it — git refuses to touch a repo it doesn't
@@ -91,6 +99,7 @@ fi
 # ---------------------------------------------------------------------------
 # 1. System packages
 # ---------------------------------------------------------------------------
+progress prepare
 section "Step 1 — System packages"
 apt-get update -qq
 apt-get install -y -qq curl ca-certificates gnupg lsb-release openssl iproute2 jq lvm2 e2fsprogs
@@ -235,10 +244,12 @@ DB_PASSWORD=$(grep '^DB_PASSWORD=' .env | cut -d= -f2- || true)
 # ---------------------------------------------------------------------------
 # 5. Build and start the stack
 # ---------------------------------------------------------------------------
+progress build
 section "Step 5 — Build containers"
 info "Building all containers (this takes a few minutes on first run)..."
 docker compose build --parallel
 
+progress database
 section "Step 6 — Start services"
 info "Starting postgres and redis first..."
 timeout 60 docker compose up -d postgres redis || error "docker compose up -d postgres redis timed out after 60s — check: docker compose logs postgres"
@@ -378,6 +389,7 @@ else
   info "Migrations step finished"
 fi
 
+progress restart
 info "Starting remaining services..."
 # A standby's Postgres (and Kea's own database, replicated along with it) is
 # read-only, so Kea would just crash-loop trying to write leases there —
@@ -398,6 +410,7 @@ info "Remaining services started"
 # ---------------------------------------------------------------------------
 # 6. Wait for API to be healthy
 # ---------------------------------------------------------------------------
+progress check
 section "Step 7 — Health check"
 info "Waiting for API to be healthy..."
 for i in $(seq 1 40); do
@@ -456,6 +469,7 @@ SERVER_IP="${SERVER_IP:-this-server}"
 # leaves the cluster keeps the Postgres peer-allow list current without
 # anyone re-running install.sh by hand.
 # ---------------------------------------------------------------------------
+progress finish
 section "Step 8 — Firewall"
 bash "$REPO_DIR/infrastructure/firewall/sync-ufw.sh" || warn "Firewall sync failed — check manually with: ufw status verbose"
 info "ufw + fail2ban configured for this node's role"

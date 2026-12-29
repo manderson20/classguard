@@ -65,6 +65,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
+import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
@@ -933,6 +934,7 @@ export default function Layout() {
       {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         <ImpersonationBanner user={user} navigate={navigate} />
+        {can('ha_monitoring.view') && <UpdateStatusBar />}
         <UrgentAlertBanner socket={socket} navigate={navigate} />
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
