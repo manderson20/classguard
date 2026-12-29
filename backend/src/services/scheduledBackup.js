@@ -16,6 +16,7 @@ const fs   = require('fs');
 const path = require('path');
 const { query }    = require('../db');
 const configBackup = require('./configBackup');
+const schoolTime   = require('./schoolTime');
 
 const BACKUP_DIR = path.resolve(process.env.BACKUP_DIR || '/app/backups');
 
@@ -43,16 +44,14 @@ async function getScheduleSettings() {
 }
 
 // Per-minute boundary check, same idiom as the bell-schedule auto-start:
-// fire when the server-time HH:MM matches the configured slot. cron ticks
-// once per minute so the equality can't double-fire within a slot.
-async function maybeRun() {
+// fire in the minute the school's clock reaches the configured time.
+async function maybeRun(now = new Date()) {
   const s = await getScheduleSettings();
   if (s.schedule === 'off') return;
 
-  const now = new Date();
-  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  if (hhmm !== s.time) return;
-  if (s.schedule === 'weekly' && now.getDay() !== s.day) return;
+  const zone = await schoolTime.getTimeZone();
+  if (!schoolTime.reached(s.time, new Date(now.getTime() - 60_000), now, zone)) return;
+  if (s.schedule === 'weekly' && schoolTime.clock(now, zone).day !== s.day) return;
 
   if (!s.passphrase) {
     console.error('[backup] scheduled backup skipped — no backup passphrase set (Backup & Restore page)');

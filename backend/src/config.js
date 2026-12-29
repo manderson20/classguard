@@ -63,7 +63,7 @@ module.exports = {
   },
 
   blocklist: {
-    syncCron: process.env.BLOCKLIST_SYNC_CRON || '0 2 * * *',
+    syncCron: process.env.BLOCKLIST_SYNC_CRON || null, // unset: 02:00 school time
   },
 
   node: {

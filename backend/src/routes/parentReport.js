@@ -8,6 +8,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { generateParentReport } = require('../services/parentReport');
+const { dayEdge } = require('../services/schoolTime');
 const { query } = require('../db');
 
 const router = Router();
@@ -19,12 +20,9 @@ router.get('/:studentId', authenticate, requirePermission('reports.view', 'class
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
 
-  const from = req.query.from ? new Date(req.query.from) : new Date(Date.now() - 30 * 86400_000);
+  const from = req.query.from ? await dayEdge(req.query.from) : new Date(Date.now() - 30 * 86400_000);
   // End-of-day inclusive: if caller passes 2026-06-30, include the full day
-  let to = req.query.to ? new Date(req.query.to) : new Date();
-  if (req.query.to) {
-    to.setHours(23, 59, 59, 999);
-  }
+  const to = req.query.to ? await dayEdge(req.query.to, { end: true }) : new Date();
 
   const { rows: [student] } = await query(`SELECT full_name FROM users WHERE id = $1 AND role = 'student'`, [studentId]);
   if (!student) return res.status(404).json({ error: 'Student not found' });
