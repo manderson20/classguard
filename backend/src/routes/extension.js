@@ -425,11 +425,11 @@ router.post('/tab-event', authenticate, async (req, res) => {
 // What the extension found on a page of a site nobody has categorized, after
 // tab-event asked for it (checkSite). The page's text stays on the device: this
 // only gets which listed words matched, the title and the linked hosts.
-// Body: { host, page: { title, head, body, rating, password, links } }
+// Body: { id, page: { title, head, body, rating, password, links } }
 // ---------------------------------------------------------------------------
 router.post('/site-check', authenticate, async (req, res) => {
   try {
-    res.json(await siteReview.checkSite({ studentId: req.user.userId, host: req.body.host, page: req.body.page || {} }));
+    res.json(await siteReview.checkSite({ studentId: req.user.userId, id: req.body.id, page: req.body.page || {} }));
   } catch (err) {
     if (!err.status) throw err;
     res.status(err.status).json({ error: err.message });

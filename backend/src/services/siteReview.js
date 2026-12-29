@@ -6,6 +6,7 @@
 // blocks it the same way as any categorized site, and adds the site to the
 // block list each student's extension already downloads, which also works at
 // home. A policy that doesn't block the category isn't affected.
+const { randomUUID } = require('crypto');
 const { query, withTransaction } = require('../db');
 const redis = require('../redis');
 const { resolvePolicy, invalidatePolicy } = require('./policyResolver');
@@ -22,6 +23,7 @@ const RECHECK_DAYS = 14;   // before a site that looked fine is checked again
 const CLEAR_KEEP_DAYS = 30;
 const LOCK_SECONDS = 60;   // one device checks a site at a time
 const lockKey = host => `classguard:site-check:${host}`;
+const askKey  = id => `classguard:site-check:ask:${id}`;
 
 function fail(status, message) {
   return Object.assign(new Error(message), { status });
@@ -79,9 +81,11 @@ async function onVisit({ studentId, hostname, category }) {
   if (known?.status === 'review') return known.screenshot_id ? {} : { screenshot: { host, slug: known.slug } };
   if (known && (known.status !== 'clear' || known.recent)) return {};
 
-  if (!(await redis.set(lockKey(host), studentId, 'EX', LOCK_SECONDS, 'NX'))) return {};
+  const id = randomUUID();
+  if (!(await redis.set(lockKey(host), id, 'EX', LOCK_SECONDS, 'NX'))) return {};
+  await redis.set(askKey(id), JSON.stringify({ host, studentId }), 'EX', LOCK_SECONDS);
   const terms = await termsForPolicy(policy);
-  return { check: { host, terms: terms.map(t => t.term) } };
+  return { check: { id, host, terms: terms.map(t => t.term) } };
 }
 
 async function termsForPolicy(policy) {
@@ -98,11 +102,14 @@ async function countLinks(hosts) {
 
 const words = v => (Array.isArray(v) ? v.filter(w => typeof w === 'string').slice(0, 300) : []);
 
-// The student's device looked the page over. Only the device that was asked
-// may answer. Returns { action: 'block' | 'review' | 'none', host, slug }.
-async function checkSite({ studentId, host: rawHost, page = {}, lookup = lookupSite }) {
-  const { host } = normalizeSite(rawHost);
-  if (!host || (await redis.get(lockKey(host))) !== studentId) throw fail(409, 'This site isn’t being checked by this device');
+// The student's device looked the page over. id is from onVisit(): only the
+// student who was asked may answer, once, and the site is the one we asked
+// about, never one the device names (this server is about to visit it). Returns { action: 'block' | 'review' | 'none', host, slug }.
+async function checkSite({ studentId, id, page = {}, lookup = lookupSite }) {
+  const asked = /^[0-9a-f-]{36}$/.test(id) ? JSON.parse(await redis.get(askKey(id))) : null;
+  if (asked?.studentId !== studentId) throw fail(409, 'This site isn’t being checked by this device');
+  await redis.del(askKey(id));
+  const { host } = asked;
   const [policy, settings] = await Promise.all([resolvePolicy(studentId), getSettings()]);
   const { skip, reviewOnly } = await protection(host, policy);
   if (skip || !settings.enabled || policy.mode !== 'standard') return { action: 'none' };

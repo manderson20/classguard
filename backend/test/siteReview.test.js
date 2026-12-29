@@ -90,20 +90,26 @@ test('blocks, reviews, and keeps a person’s decision', { skip: !HAS_DB }, asyn
   const { rows: [student] } = await query(
     `INSERT INTO users (google_id, email, full_name, role) VALUES ($1, $2, 'Site Test', 'student') RETURNING id`, [`site-${tag}`, `site-${tag}@students.example`]);
   const studentId = student.id;
-  const visit = host => getCategoryForDomain(host).then(category => siteReview.onVisit({ studentId, hostname: host, category }));
-  const run = (host, page = {}, lookup = async () => ({ note: 'x' })) => siteReview.checkSite({ studentId, host, page, lookup });
+  let id;
+  const visit = async (host) => {
+    const reply = await siteReview.onVisit({ studentId, hostname: host, category: await getCategoryForDomain(host) });
+    id = reply.check?.id || id;
+    return reply;
+  };
+  const run = (page = {}, lookup = async () => ({ note: 'x' })) => siteReview.checkSite({ studentId, id, page, lookup });
   const bad = `freeporn-${tag}.example`, unsure = `luckyspin-${tag}.example`, fine = `bakery-${tag}.example`;
   try {
     // Never checked: services schools rely on
     assert.deepEqual(await visit('docs.google.com'), {});
 
     // Only the device that was asked can answer
-    await assert.rejects(run(bad), { status: 409 });
+    await assert.rejects(run(), { status: 409 });
     const asked = await visit(`www.${bad}`);
     assert.equal(asked.check.host, bad);
     assert.ok(asked.check.terms.includes('casino'));
+    await assert.rejects(siteReview.checkSite({ studentId: 'someone-else', id }), { status: 409 });
     assert.deepEqual(await visit(bad), {}, 'another device isn’t asked at the same time');
-    assert.equal((await run(bad)).action, 'block');
+    assert.equal((await run()).action, 'block');
     assert.equal(await getCategoryForDomain(bad), 'adult');
     assert.deepEqual((await visit(bad)).block, { host: bad });
     assert.ok((await resolvePolicy(studentId)).resolvedDenyDomains.includes(bad));
@@ -118,7 +124,7 @@ test('blocks, reviews, and keeps a person’s decision', { skip: !HAS_DB }, asyn
 
     // Not sure: a picture is asked for until there is one
     await visit(unsure);
-    assert.equal((await run(unsure, casinoPage)).action, 'review');
+    assert.equal((await run(casinoPage)).action, 'review');
     assert.equal((await visit(unsure)).screenshot.slug, 'gambling');
     const { rows: [shot] } = await query(
       `INSERT INTO screenshots (student_id, url, trigger, file_path) VALUES ($1, $2, 'risky_category', 'none.png') RETURNING id`, [studentId, `https://${unsure}/`]);
@@ -139,7 +145,7 @@ test('blocks, reviews, and keeps a person’s decision', { skip: !HAS_DB }, asyn
 
     // Fine sites hold no student and aren't checked again
     await visit(fine);
-    assert.equal((await run(fine, { title: 'Bakery' })).action, 'none');
+    assert.equal((await run({ title: 'Bakery' })).action, 'none');
     const { rows: [clear] } = await query('SELECT status, student_id FROM site_reviews WHERE host = $1', [fine]);
     assert.deepEqual(clear, { status: 'clear', student_id: null });
     assert.deepEqual(await visit(fine), {});

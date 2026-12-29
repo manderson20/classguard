@@ -57,11 +57,11 @@ export async function handleSiteReply(tabId, reply, { capture, onBlocked }) {
   if (reply?.screenshotSite) return photograph(tabId, reply.screenshotSite, capture);
   if (!reply?.checkSite) return;
 
-  const { host, terms } = reply.checkSite;
+  const { id, host, terms } = reply.checkSite;
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || !onSite(tab.url, host)) return;
   const [run] = await chrome.scripting.executeScript({ target: { tabId }, func: inspectPage, args: [terms] });
-  const answer = await apiFetch('/extension/site-check', { method: 'POST', body: { host, page: run?.result || {} } });
+  const answer = await apiFetch('/extension/site-check', { method: 'POST', body: { id, page: run?.result || {} } });
   if (answer?.action === 'block') {
     await leaveBlockedSite(tabId, host);
     await onBlocked();
