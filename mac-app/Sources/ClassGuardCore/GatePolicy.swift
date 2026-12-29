@@ -11,21 +11,47 @@ public enum GateState: Equatable {
     case behindSettings
 }
 
+/// What the student still has to turn on, in this order.
+public enum SetupStep: Equatable {
+    case screenRecording
+    /// macOS hasn't asked about location yet, so its own question can answer it.
+    case askLocation
+    /// It was refused, and only System Settings can change that.
+    case turnOnLocation
+
+    /// An unknown answer counts as granted: never lock a Mac on a failed
+    /// check. The same goes for a Mac with Location Services off altogether,
+    /// because a student may not be able to turn that on.
+    ///
+    /// - Parameter administrator: the signed-in user is an administrator of
+    ///   this Mac. They are never covered unless the server says to, so an
+    ///   admin can't be locked out of their own Mac. nil: not checked yet.
+    public static func next(settings: GateSettings, administrator: Bool?, screenRecording: Bool?,
+                            location: LocationStatus?) -> SetupStep? {
+        guard let administrator, !administrator || settings.gateAdministrators else { return nil }
+        if settings.gateEnabled, screenRecording == false { return .screenRecording }
+        guard settings.gateLocation else { return nil }
+        switch location {
+        case .notAsked: return .askLocation
+        case .denied: return .turnOnLocation
+        case .granted, .servicesOff, nil: return nil
+        }
+    }
+}
+
 public struct GateInputs {
-    public var enabled: Bool
-    public var permissionGranted: Bool
+    public var step: SetupStep?
     public var pausedUntil: Date?
     public var examRunning: Bool
-    /// The student pressed "Open System Settings".
+    /// The student pressed the pop-up's button.
     public var settingsOpened: Bool
     public var frontmostBundleID: String?
     public var now: Date
 
-    public init(enabled: Bool, permissionGranted: Bool, pausedUntil: Date? = nil,
+    public init(step: SetupStep?, pausedUntil: Date? = nil,
                 examRunning: Bool = false, settingsOpened: Bool = false,
                 frontmostBundleID: String? = nil, now: Date = Date()) {
-        self.enabled = enabled
-        self.permissionGranted = permissionGranted
+        self.step = step
         self.pausedUntil = pausedUntil
         self.examRunning = examRunning
         self.settingsOpened = settingsOpened
@@ -48,6 +74,7 @@ public enum GatePolicy {
         appBundleID,
         "com.apple.systempreferences",
         "com.apple.SecurityAgent",
+        "com.apple.CoreLocationAgent",
         "com.apple.UserNotificationCenter",
         "com.apple.accessibility.universalAccessAuthWarn",
         "com.apple.LocalAuthentication.UIAgent",
@@ -56,7 +83,7 @@ public enum GatePolicy {
     ]
 
     public static func state(for i: GateInputs) -> GateState {
-        guard i.enabled, !i.permissionGranted, !i.examRunning else { return .hidden }
+        guard i.step != nil, !i.examRunning else { return .hidden }
         if let until = i.pausedUntil, until > i.now { return .hidden }
         guard i.settingsOpened else { return .covering }
         // No frontmost app happens briefly while Settings is launching.

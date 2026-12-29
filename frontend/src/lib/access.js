@@ -102,7 +102,7 @@ export const PAGE_ACCESS = {
   '/admin/backup':         'backup_export.edit',
   '/admin/security-scan':  'security_scan.view',
   '/admin/reports':        'reports.view',
-  '/admin/lost-mode':      'lost_mode.view',
+  '/admin/lost-mode':      ['lost_mode.view', 'mac_location.view'],
   '/admin/settings':       'settings.view',
   '/admin/dry-run':        'dry_run.view',
   '/admin/custom-roles':   SUPERADMIN,

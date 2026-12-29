@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { decodeFile, parseTable, detectColumns, matchCategory, toCount } from '../../lib/siteList';
+import { decodeFile, parseTable, findHeaderRow, detectColumns, matchCategory, toCount } from '../../lib/siteList';
 
 const SELECT = 'border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary-500';
 const STEPS = ['Choose a file', 'Check the columns', 'Review sites', 'Import'];
@@ -128,8 +128,11 @@ function PastImports({ canUndo }) {
 // Step 2: which column is which
 // ---------------------------------------------------------------------------
 function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
-  const { headers, rows } = file;
-  const [pick, setPick] = useState({ site: file.site, count: file.count, category: file.category });
+  const [headerRow, setHeaderRow] = useState(() => findHeaderRow(file.table));
+  const guess = useMemo(() => detectColumns(file.table, headerRow), [file.table, headerRow]);
+  const { headers, rows } = guess;
+  const [changed, setChanged] = useState({});
+  const pick = { site: guess.site, count: guess.count, category: guess.category, ...changed };
   const [mapping, setMapping] = useState({});
   const fileCategories = useMemo(() => {
     if (pick.category < 0) return [];
@@ -148,7 +151,7 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
   const field = (key, label, none) => (
     <label className="block">
       <span className="label">{label}</span>
-      <select className={`${SELECT} w-full`} value={pick[key]} onChange={e => setPick(p => ({ ...p, [key]: Number(e.target.value) }))}>
+      <select className={`${SELECT} w-full`} value={pick[key]} onChange={e => setChanged(p => ({ ...p, [key]: Number(e.target.value) }))}>
         <option value={-1}>{none}</option>
         {headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
       </select>
@@ -159,11 +162,23 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
   return (
     <div className="space-y-5">
       <p className="text-sm text-slate-600"><strong>{file.name}</strong> has {n(rows.length)} rows.</p>
+      <p className="text-sm text-slate-600">
+        {guess.site < 0
+          ? <strong className="text-amber-700">ClassGuard couldn’t tell which column has the websites. Choose it below.</strong>
+          : 'These are ClassGuard’s guesses. Change any that are wrong.'}
+      </p>
       <div className="grid sm:grid-cols-3 gap-4">
         {field('site', 'Website column', 'Choose…')}
         {field('count', 'Block count column (optional)', 'None')}
         {field('category', 'Category column (optional)', 'None')}
       </div>
+      <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+        Column names are in
+        <select className={`${SELECT} max-w-md`} value={headerRow} onChange={e => setHeaderRow(Number(e.target.value))}>
+          <option value={-1}>no row, the file has none</option>
+          {file.table.slice(0, Math.max(10, headerRow + 1)).map((r, i) => <option key={i} value={i}>row {i + 1}: {r.filter(Boolean).join(', ').slice(0, 60)}</option>)}
+        </select>
+      </label>
       <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left">
@@ -488,9 +503,9 @@ export default function ImportWebsitesPage() {
     try {
       if (f.size > 20 * 1024 * 1024) throw new Error('That file is over 20 MB. Split it and import it in parts.');
       if (/\.(xlsx?|ods|numbers|pdf)$/i.test(f.name)) throw new Error('That’s a spreadsheet or PDF. Save it as CSV first, then choose the CSV file.');
-      const found = detectColumns(parseTable(decodeFile(await f.arrayBuffer())));
-      if (found.site < 0) throw new Error('No column of websites was found in that file.');
-      setFile({ ...found, name: f.name });
+      const table = parseTable(decodeFile(await f.arrayBuffer()));
+      if (!table.length) throw new Error('That file is empty.');
+      setFile({ table, name: f.name });
       setName(f.name.replace(/\.[^.]+$/, ''));
       analyze.reset();
       save.reset();

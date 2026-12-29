@@ -103,6 +103,7 @@ app.use('/api/v1/users',       require('./routes/users'));
 app.use('/api/v1/impersonation', require('./routes/impersonation'));
 app.use('/api/v1/groups',      require('./routes/groups'));
 app.use('/api/v1/custom-roles', require('./routes/customRoles'));
+app.use('/api/v1/account-types', require('./routes/accountTypes'));
 app.use('/api/v1/policies',    require('./routes/policies'));
 app.use('/api/v1/assignments', require('./routes/assignments'));
 app.use('/api/v1/blocklists',  require('./routes/blocklists'));
@@ -160,6 +161,7 @@ app.use('/api/v1/network-tools', require('./routes/networkTools'));
 app.use('/api/v1/lookup',        require('./routes/lookup'));
 app.use('/api/v1/api-tokens',    require('./routes/apiTokens'));
 app.use('/api/v1/mac-app',       require('./routes/macApp'));
+app.use('/api/v1/mac-location',  require('./routes/macLocation'));
 app.use('/metrics',              require('./routes/metrics'));
 
 // Health check — used by Docker, load balancers, and the HA node registry

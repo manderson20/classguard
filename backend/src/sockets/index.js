@@ -7,6 +7,7 @@ const { calcPulseScore } = require('../services/classpulse');
 const { loadUser } = require('../middleware/auth');
 const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { includesNeverLocked } = require('../services/neverLocked');
 const { recordScreenLock } = require('../services/screenLock');
 
 const setupSockets = (io) => {
@@ -326,11 +327,13 @@ const setupSockets = (io) => {
 
   // Remote device commands — same shape as screenshot_request above, one
   // event in, one matching command out to the student's extension socket.
-  events.on('teacher:lock_request', ({ studentId, message, targetPath, allowPulse }) => {
+  events.on('teacher:lock_request', async ({ studentId, message, targetPath, allowPulse }) => {
+    // Also covers ClassPulse, which locks everyone on the class list.
+    if (!studentId || await includesNeverLocked([studentId]).catch(() => true)) return;
     // targetPath/allowPulse: ClassPulse focus-lock — the extension opens the
     // session page and exempts it from the overlay so students can still
     // answer questions while everything else is locked.
-    if (studentId) io.to(`student:${studentId}`).emit('lock:engage', { message, targetPath, allowPulse });
+    io.to(`student:${studentId}`).emit('lock:engage', { message, targetPath, allowPulse });
     recordScreenLock(studentId, true).catch(() => {});
   });
 

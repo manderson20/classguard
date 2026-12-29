@@ -83,9 +83,10 @@ async function getImpersonatedAuth(scopes, subjectEmail) {
 // Configurable rather than hardcoded to this district's "/Students" vs
 // "/Employees" convention — other schools' Workspace OU trees use different
 // top-level names. Stored as Integrations > Google Workspace > Device &
-// Directory Sync > "Role Mapping by OU". Longest matching prefix wins so a
+// Directory Sync > "Rules by OU". Longest matching prefix wins so a
 // more specific rule (e.g. "/Employees/Substitute Teachers" -> student-ish
 // restricted access) can override a broader one ("/Employees" -> teacher).
+// A rule can also carry canLock: false, read by services/neverLocked.js.
 const DEFAULT_OU_ROLE_RULES = [
   { ouPrefix: '/Students',  role: 'student' },
   { ouPrefix: '/Employees', role: 'teacher' },
@@ -106,13 +107,21 @@ async function getOuRoleRules() {
   }
 }
 
-function resolveRoleFromOu(ouPath, rules) {
-  if (!ouPath) return 'student';
-  const matches = rules.filter(r => ouMatchesPrefix(ouPath, r.ouPrefix));
-  if (!matches.length) return 'student';
-  matches.sort((a, b) => b.ouPrefix.length - a.ouPrefix.length);
-  return matches[0].role;
+// { role, typeId }. typeId is the custom account type the rule names, if any.
+// It may have been deleted since, so save it through ACCOUNT_TYPE_SQL.
+function resolveAccountFromOu(ouPath, rules) {
+  const [rule] = (ouPath ? rules : [])
+    .filter(r => ouMatchesPrefix(ouPath, r.ouPrefix))
+    .sort((a, b) => b.ouPrefix.length - a.ouPrefix.length);
+  return { role: rule?.role || 'student', typeId: rule?.typeId || null };
 }
+
+const resolveRoleFromOu = (ouPath, rules) => resolveAccountFromOu(ouPath, rules).role;
+
+// The account type with this id, or NULL when it's gone or was made for
+// another role. Arguments are query placeholders.
+const ACCOUNT_TYPE_SQL = (typeId, role) =>
+  `(SELECT t.id FROM account_types t WHERE t.id::text = ${typeId}::text AND t.base_role = ${role}::varchar)`;
 
 // Re-applies the current OU role rules to every user whose role has never
 // been manually overridden — used both right after the next scheduled sync
@@ -121,16 +130,19 @@ function resolveRoleFromOu(ouPath, rules) {
 async function backfillRolesFromOu(actorId = null) {
   const rules = await getOuRoleRules();
   const { rows } = await pool.query(
-    `SELECT id, google_ou, role FROM users WHERE role_source = 'auto' AND google_ou IS NOT NULL AND google_ou <> ''`
+    `SELECT id, google_ou FROM users WHERE role_source = 'auto' AND google_ou IS NOT NULL AND google_ou <> ''`
   );
 
   let changed = 0;
   for (const u of rows) {
-    const newRole = resolveRoleFromOu(u.google_ou, rules);
-    if (newRole !== u.role) {
-      await pool.query(`UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2`, [newRole, u.id]);
-      changed++;
-    }
+    const { role, typeId } = resolveAccountFromOu(u.google_ou, rules);
+    const { rowCount } = await pool.query(
+      `UPDATE users u SET role = $1::varchar, account_type_id = n.type_id, updated_at = NOW()
+       FROM (SELECT ${ACCOUNT_TYPE_SQL('$2', '$1')} AS type_id) n
+       WHERE u.id = $3 AND (u.role <> $1::varchar OR u.account_type_id IS DISTINCT FROM n.type_id)`,
+      [role, typeId, u.id]
+    );
+    changed += rowCount;
   }
 
   await _auditLog(actorId, 'google_backfill_roles', { checked: rows.length, changed });
@@ -214,7 +226,7 @@ async function syncUsers(admin, actorId) {
 
   for (const gu of googleUsers) {
     googleIds.add(gu.id);
-    const role = resolveRoleFromOu(gu.orgUnitPath, rules);
+    const { role, typeId } = resolveAccountFromOu(gu.orgUnitPath, rules);
 
     // Conflict target is email, not google_id: google_id is nullable (e.g. a
     // user created earlier via OneRoster import has it NULL), and Postgres
@@ -230,8 +242,8 @@ async function syncUsers(admin, actorId) {
     // right role on the next run without anyone having to fix it by hand.
     await pool.query(
       `INSERT INTO users
-         (google_id, email, full_name, given_name, photo_url, google_ou, role, role_source, last_synced_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'auto',NOW(),NOW())
+         (google_id, email, full_name, given_name, photo_url, google_ou, role, account_type_id, role_source, last_synced_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::varchar,${ACCOUNT_TYPE_SQL('$8', '$7')},'auto',NOW(),NOW())
        ON CONFLICT (email) DO UPDATE SET
          google_id      = EXCLUDED.google_id,
          full_name      = EXCLUDED.full_name,
@@ -239,6 +251,7 @@ async function syncUsers(admin, actorId) {
          photo_url      = EXCLUDED.photo_url,
          google_ou      = EXCLUDED.google_ou,
          role           = CASE WHEN users.role_source = 'manual' THEN users.role ELSE EXCLUDED.role END,
+         account_type_id = CASE WHEN users.role_source = 'manual' THEN users.account_type_id ELSE EXCLUDED.account_type_id END,
          is_active      = true,
          last_synced_at = NOW(),
          updated_at     = NOW()`,
@@ -250,6 +263,7 @@ async function syncUsers(admin, actorId) {
         gu.thumbnailPhotoUrl ?? null,
         gu.orgUnitPath       ?? null,
         role,
+        typeId,
       ]
     );
   }
@@ -589,6 +603,6 @@ async function checkChromeosWriteScope() {
 
 module.exports = {
   initGoogleAdmin, syncAll, syncUsers, syncGroups, syncOrgUnits, getServiceAccountAuth, getImpersonatedAuth,
-  getOuRoleRules, resolveRoleFromOu, backfillRolesFromOu, syncDevices, setChromeDeviceAction,
+  getOuRoleRules, resolveRoleFromOu, resolveAccountFromOu, ACCOUNT_TYPE_SQL, backfillRolesFromOu, syncDevices, setChromeDeviceAction,
   deprovisionChromeDevice, updateChromebookAssetId, checkChromeosWriteScope,
 };

@@ -13,6 +13,7 @@ const { can } = require('../services/permissions');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const { logDeviceView }   = require('../services/deviceViewAudit');
 const { getCategoryForDomain } = require('../services/categoryLookup');
 const { computeRiskScore } = require('../services/riskScoring');
@@ -1071,6 +1072,7 @@ router.post('/lock-request', authenticate, requirePermission('class_control.edit
   if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
+  if (await includesNeverLocked([student_id])) return res.status(400).json({ error: NEVER_LOCKED_ERROR });
   events.emit('teacher:lock_request', { studentId: student_id, message: message || null });
   await logTeacherAction(req, student_id, 'lock', message || null);
   res.json({ ok: true });

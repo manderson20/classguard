@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
+import LostMacs from './LostMacs';
 
 function timeAgo(iso) {
   if (!iso) return null;
@@ -12,7 +14,7 @@ function timeAgo(iso) {
   return `${Math.round(hrs / 24)}d ago`;
 }
 
-export default function LostModePage() {
+function LostChromebooks() {
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [selectedKey, setSelectedKey] = useState(null);
@@ -38,8 +40,7 @@ export default function LostModePage() {
   });
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <h1 className="text-2xl font-bold text-slate-900 mb-1">Chromebook Lost Mode</h1>
+    <div>
       <p className="text-slate-500 text-sm mb-6">
         Search for a device to see its last known signal and, if it's a Chromebook, lock or unlock it remotely.
         There's no GPS/location tracking available — Google doesn't expose that for Chromebooks. What's shown below is
@@ -148,6 +149,32 @@ export default function LostModePage() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+export default function LostModePage() {
+  const { can } = useAuth();
+  const tabs = [
+    can('lost_mode.view') && ['chromebooks', 'Chromebooks', LostChromebooks],
+    can('mac_location.view') && ['macs', 'Macs', LostMacs],
+  ].filter(Boolean);
+  const [active, setActive] = useState(tabs[0]?.[0]);
+  const Tab = tabs.find(([key]) => key === active)?.[2];
+
+  return (
+    <div className="p-6 max-w-4xl mx-auto">
+      <h1 className="text-2xl font-bold text-slate-900 mb-4">Lost Mode</h1>
+      {tabs.length > 1 && (
+        <div className="flex gap-2 mb-5" role="group" aria-label="Device type">
+          {tabs.map(([key, label]) => (
+            <button key={key} className={key === active ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} aria-pressed={key === active} onClick={() => setActive(key)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {Tab && <Tab />}
     </div>
   );
 }

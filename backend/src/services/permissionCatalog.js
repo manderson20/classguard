@@ -48,6 +48,7 @@ const PERMISSION_CATALOG = [
   { key: 'staff_analytics',   label: 'Staff Analytics',      section: 'Overview', actions: VIEW_EDIT },
   { key: 'screen_time',       label: 'Screen Time',          section: 'Overview', actions: VIEW, hint: 'Every student.' },
   { key: 'users',             label: 'Users',                section: 'Overview', actions: VIEW_EDIT, hint: 'Edit sets which schools someone belongs to. Roles and passwords stay with super admins.' },
+  { key: 'account_types',     label: 'Account types',        section: 'Overview', actions: ALL, hint: 'Add, rename and remove your school\'s own account types, on the Users page. Giving someone a type stays with super admins.' },
   { key: 'impersonate_users', label: 'Impersonate Teachers', section: 'Overview', actions: VIEW_EDIT, sensitive: true, hint: 'View shows the audit log. Edit signs in as a teacher.' },
   { key: 'classes',           label: 'All classes',          section: 'Overview', actions: ALL, hint: 'See every class. Edit creates classes and changes their members.' },
   { key: 'any_class',         label: 'Classroom tools for any class', section: 'Overview', actions: ['edit'], sensitive: true, hint: 'Lets their Classroom permissions act on every student, not only their own.' },
@@ -84,7 +85,9 @@ const PERMISSION_CATALOG = [
 
   { key: 'device_fleet',      label: 'Device Fleet',         section: 'Device Fleet', actions: ALL, hint: 'Edit disables and re-enables devices. Delete deprovisions Chromebooks, which can\'t be undone here.' },
   { key: 'mac_app',           label: 'Mac App',              section: 'Device Fleet', actions: ALL, sensitive: true },
-  { key: 'lost_mode',         label: 'Lost Mode',            section: 'Device Fleet', actions: VIEW_EDIT, sensitive: true },
+  { key: 'lost_mode',         label: 'Lost Mode',            section: 'Device Fleet', actions: VIEW_EDIT, sensitive: true, hint: 'Chromebooks.' },
+  { key: 'mac_location',      label: 'Lost Macs',            section: 'Device Fleet', actions: ALL, sensitive: true, hint: 'View shows where Macs are, and each look is recorded. Edit marks a Mac lost or found. Delete erases its saved places.' },
+  { key: 'mac_location_mode', label: 'Choose when Macs report location', section: 'Device Fleet', actions: ['edit'], sensitive: true, hint: 'Only when marked lost, or all the time. Also needs Mac App View.' },
 
   { key: 'roster',            label: 'Roster Sync & Schools', section: 'System', actions: ALL },
   { key: 'bell_schedule',     label: 'Bell Schedule',        section: 'System', actions: ALL },

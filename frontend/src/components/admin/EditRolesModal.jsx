@@ -6,7 +6,7 @@ import RolePicker from './RolePicker';
 // Superadmin-only, mirrors PUT /api/v1/users/:id/roles.
 export default function EditRolesModal({ user, onClose }) {
   const qc = useQueryClient();
-  const [value, setValue] = useState({ role: user.role, role_ids: (user.extra_roles || []).map(r => r.id) });
+  const [value, setValue] = useState({ role: user.role, account_type_id: user.account_type?.id || null, role_ids: (user.extra_roles || []).map(r => r.id) });
 
   const save = useMutation({
     mutationFn: () => api.put(`/users/${user.id}/roles`, value),
@@ -14,6 +14,7 @@ export default function EditRolesModal({ user, onClose }) {
       qc.invalidateQueries({ queryKey: ['users'] });
       qc.invalidateQueries({ queryKey: ['user', user.id] });
       qc.invalidateQueries({ queryKey: ['custom-roles'] });
+      qc.invalidateQueries({ queryKey: ['account-types'] });
       onClose();
     },
   });
