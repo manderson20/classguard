@@ -3,7 +3,6 @@
 // network and only by the network policy, so without this a student's own
 // policy couldn't block a category, and nothing would block it at home.
 const { query } = require('../db');
-const redis = require('../redis');
 
 // Every student's extension downloads the list each minute, so it is limited
 // to the newest. On the school network DNS still blocks the rest.
@@ -27,7 +26,7 @@ async function load() {
 
 // categories: the slugs a policy blocks.
 async function manualBlockedSites(categories) {
-  if (!categories?.length || await redis.get('classguard:dry-run')) return [];
+  if (!categories?.length) return [];
   const { sites, allowed } = await load();
   const blocked = new Set(categories);
   // A block covers subdomains. Where one of them was given a category that

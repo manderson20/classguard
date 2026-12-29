@@ -12,7 +12,7 @@ Each node runs a host-level **update watcher** on a timer. When an update is sch
 - The watcher retries the completion handshake while the API is still booting, so a slow start doesn't wedge the update.
 - The flow is **self-healing**: a deploy that crashes mid–container-recreate is detected and finished on the watcher's next tick, and a stale in-progress marker can't block future updates.
 - Each update also **backfills missing HA settings** (the virtual IP and the public domain) in a node's environment file from the replicated database, so a node restored from an older backup heals itself. Values that are already set are never overwritten.
-- After an update, a **normal page reload** loads the new admin UI: the app shell is served with `Cache-Control: no-cache`, while the hashed JS/CSS bundles stay cached long-term.
+- After an update, open pages that show the progress bar **load the new admin UI by themselves** once every server is done and the site serves the new version. A page someone has used waits until they open another one. Other open pages need a normal reload, which is enough: the app shell is served with `Cache-Control: no-cache`, while the hashed JS/CSS bundles stay cached long-term.
 
 ## Versioning
 

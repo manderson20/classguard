@@ -237,7 +237,7 @@ INSERT INTO kb_articles (slug, title, category, content, page_paths, content_ver
   'dry-run', 'Dry Run Mode', 'System',
   $kb$Turns off blocking for a short time, to find out whether ClassGuard is what's stopping something from working. Only super admins can turn it on or off.
 
-**Students can open blocked sites while it's on,** so choose the shortest time that will do: 30 minutes, 1, 2 or 4 hours. It ends by itself. You have to type CONFIRM to start it.
+**Students can open blocked sites while it's on,** so choose the shortest time that will do: 30 minutes, 1, 2 or 4 hours. It ends by itself. You have to type CONFIRM to start it. To run ClassGuard beside another filter for longer, use **Passive Mode** instead.
 
 **Off while it's on**
 - Blocklists, categories and the block rules of every policy, on the school network and in students' Chrome.
@@ -247,7 +247,7 @@ INSERT INTO kb_articles (slug, title, category, content, page_paths, content_ver
 - Lessons, Penalty Box and lockdown tests. On the network, they don't block.
 - Safe search, YouTube settings and the limit to school Google accounts.
 
-ClassGuard keeps recording. Under **DNS Logs**, lookups that would have been blocked are marked `dry_run_blocked`. Chrome follows a change within about a minute.$kb$,
+ClassGuard keeps recording. Under **DNS Logs**, lookups that would have been blocked are marked **would block**, and you can filter for them. Chrome follows a change within about a minute.$kb$,
   ARRAY['/admin/dry-run'], '0.42.2'
 ) ON CONFLICT (slug) DO NOTHING;
 

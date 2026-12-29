@@ -18,6 +18,7 @@ const { lookupSite } = require('./siteLookup');
 const { decide, termsFor, LEVELS } = require('./siteCheck');
 const { blockedSites } = require('./blockedSites');
 const { unblurredFor } = require('./pictureExceptions');
+const { isOn } = require('./dryRun');
 const { SCHOOL_SERVICES, SHARED_HOSTS } = require('../data/siteHints');
 
 // How sure the image check must be before it blurs a picture, from 0 to 1.
@@ -68,7 +69,7 @@ async function saveSettings(changes) {
 // still covered in screenshots). canAsk: whether students can ask for a site.
 async function imageCheckFor(policy, studentId) {
   const { imagesEnabled, imageLevel } = await getSettings();
-  if (!imagesEnabled || !policy?.blockedCategories?.includes('adult') || await redis.get('classguard:dry-run')) return null;
+  if (!imagesEnabled || !policy?.blockedCategories?.includes('adult') || await isOn(studentId)) return null;
   const [{ own }, { rows }, unblurred, { rows: [who] }] = await Promise.all([
     serverDomains(), query('SELECT host FROM site_reviews WHERE NOT blur_images ORDER BY decided_at DESC LIMIT 1000'),
     unblurredFor(studentId), query(`SELECT value FROM settings WHERE key = 'unblock_requests_who'`),
@@ -144,6 +145,7 @@ async function onVisit({ studentId, hostname, category }) {
   if (category) {
     if (!policy.blockedCategories.includes(category)) return {};
     if ((policy.resolvedAllowDomains || []).some(d => under(host, d.toLowerCase()))) return {};
+    if (await isOn(studentId)) return {};
     return (await blockedSites(policy.blockedCategories, host)).length ? { block: { host } } : {};
   }
 
@@ -201,9 +203,8 @@ async function checkSite({ studentId, id, page = {}, lookup = lookupSite }) {
   let result = decide(evidence);
   // Reading the home page can take seconds, so skip it when the address settles it.
   if (result.status !== 'blocked') result = decide({ ...evidence, home: await lookup(host) });
-  const dryRun = await redis.get('classguard:dry-run');
-  if (result.status === 'blocked' && dryRun) {
-    result = { ...result, status: 'review', reasons: [...result.reasons, 'Dry run mode is on, so it wasn’t blocked'] };
+  if (result.status === 'blocked' && await isOn(studentId)) {
+    result = { ...result, status: 'review', reasons: [...result.reasons, 'Passive or dry run mode is on, so it wasn’t blocked'] };
   }
 
   const clear = result.status === 'clear';

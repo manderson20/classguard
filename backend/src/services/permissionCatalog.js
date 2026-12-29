@@ -24,7 +24,7 @@
 // take over a server: assigning roles, creating accounts and setting
 // passwords, HA promote/VRRP/update scheduling, VPN CA and keys, TLS
 // issuance, RADIUS HA/LDAP setup, NTP server config, backup restore, and
-// turning dry run on. Those stay superadmin-only at the route.
+// turning dry run or passive mode on. Those stay superadmin-only at the route.
 const VIEW = ['view'];
 const VIEW_EDIT = ['view', 'edit'];
 const ALL = ['view', 'edit', 'delete'];
@@ -105,6 +105,8 @@ const PERMISSION_CATALOG = [
   { key: 'knowledge_base',    label: 'Help Center articles', section: 'System', actions: ['edit', 'delete'], hint: 'All staff can read them.' },
   { key: 'settings',          label: 'Settings',             section: 'System', actions: VIEW_EDIT, sensitive: true, hint: 'Passwords and keys stay hidden without Edit.' },
   { key: 'backup_export',     label: 'Backup Export',        section: 'System', actions: ['edit'], sensitive: true, hint: 'Downloads the whole configuration. Restore stays with super admins.' },
+  { key: 'passive_results',   label: 'Passive Mode results', section: 'Policies & Safety', actions: ['view', 'delete'], hint: 'What ClassGuard would have blocked, without student names, and the comparison with another filter\'s list. Delete clears the results. Turning passive mode on or off stays with super admins.' },
+  { key: 'passive_classes',   label: 'Passive Mode test classes', section: 'Policies & Safety', actions: ['edit'], sensitive: true, hint: 'Choose classes that get real blocking while the rest of the school stays passive. Also needs Passive Mode results View.' },
   { key: 'dry_run',           label: 'Dry Run status',       section: 'System', actions: VIEW },
 ];
 
