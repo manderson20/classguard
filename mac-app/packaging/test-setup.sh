@@ -36,8 +36,8 @@ if [ -e "$bundle" ] || [ -e "$prefs.plist" ] || { [ -z "$with_profile" ] && [ -e
   echo "ClassGuard is already on this Mac. This test would replace its settings, so nothing was changed."
   exit 1
 fi
-if [ -n "$with_profile" ] && [ "$(defaults read "$managed" GateEnabled 2>/dev/null)" != 1 ]; then
-  echo "The profile on this Mac is the one for the site filter test. Push the setup test profile first."
+if [ -n "$with_profile" ] && [ "$(defaults read "$managed" OrganizationName 2>/dev/null)" != "Setup test" ]; then
+  echo "This Mac has a profile of another ClassGuard test. Remove it, and push the setup test profile."
   exit 1
 fi
 uid=$(stat -f %u /dev/console)
