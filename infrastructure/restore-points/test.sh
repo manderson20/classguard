@@ -59,7 +59,7 @@ printf 'NODE_ID=one\nS=one\n' > .env
 printf 'FROM node:26.15.1-alpine\nWORKDIR /app\nCOPY . .\nCMD ["node","server.js"]\n' > backend/Dockerfile
 cat > docker-compose.yml <<YML
 name: rp-\${S}
-networks: { default: { name: rp-net } }
+networks: { default: { name: rp-net, external: true } }
 volumes: { data: }
 services:
   postgres:
@@ -74,7 +74,8 @@ services:
   api: { build: ./backend, container_name: "rp-\${S}-api", init: true }
 YML
 release 1.0.0
-docker network create rp-net >/dev/null 2>&1 || true
+docker network create rp-net >/dev/null
+for i in "$IMAGE" node:26.15.1-alpine; do docker pull -q "$i" >/dev/null; done
 up one
 for _ in $(seq 60); do docker logs rp-one-postgres 2>&1 | grep -q 'init process complete' && docker exec rp-one-postgres pg_isready -q -U classguard && break; sleep 1; done
 sleep 2
