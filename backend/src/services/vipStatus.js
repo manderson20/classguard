@@ -10,14 +10,17 @@
 // opens the HA page asks every server for theirs. Nothing is written to the
 // database, so this also works from a standby while the primary is down.
 //
-// The VRRP password never leaves its server. Servers exchange an HMAC of it,
-// keyed with the cluster secret, and the browser only gets "matches or not".
+// The VRRP password never leaves its server. Servers exchange a scrypt hash
+// salted with the cluster secret, and the browser only gets "matches or not".
 
 const crypto = require('crypto');
+const { promisify } = require('util');
 const axios  = require('axios');
 const config = require('../config');
 const { getHaConfig, getNodes, generateKeepalived } = require('./keepalived');
 const { clusterInternalSecret } = require('./metricsHistory');
+
+const scrypt = promisify(crypto.scrypt);
 
 const STALE_SECONDS = 180; // hosts report every minute
 const GRACE_SECONDS = 180; // time for a saved change to reach every server
@@ -31,23 +34,29 @@ const SETTING_LABELS = {
   password:  'password',
 };
 
+// Reads the generated config word by word: each setting's value follows its name.
 function parseKeepalivedConf(text) {
-  const conf = String(text || '').replace(/#.*$/gm, '');
-  const find = (re) => conf.match(re)?.[1] ?? null;
+  const words = String(text || '').split('\n').flatMap(line => line.split('#', 1)[0].split(/\s/)).filter(Boolean);
+  const after = (name, skip = 1) => {
+    const i = words.indexOf(name);
+    return i < 0 ? null : words[i + skip] ?? null;
+  };
   return {
-    address:   find(/virtual_ipaddress\s*\{\s*(\S+)/),
-    interface: find(/^\s*interface\s+(\S+)/m),
-    instance:  find(/vrrp_instance\s+(\S+)/),
-    router_id: find(/virtual_router_id\s+(\S+)/),
-    interval:  find(/advert_int\s+(\S+)/),
-    password:  find(/auth_pass\s+(\S+)/),
+    address:   after('virtual_ipaddress', 2), // past the opening brace
+    interface: after('interface'),
+    instance:  after('vrrp_instance'),
+    router_id: after('virtual_router_id'),
+    interval:  after('advert_int'),
+    password:  after('auth_pass'),
   };
 }
 
-function hidePassword(settings, secret) {
-  const password = settings.password &&
-    crypto.createHmac('sha256', secret).update(`vrrp-password:${settings.password}`).digest('hex');
-  return { ...settings, password };
+// VRRP passwords are short, so this is scrypt rather than a fast hash. The
+// cluster secret is the salt, which makes the result comparable between servers.
+async function hidePassword(settings, secret) {
+  if (!settings.password) return { ...settings, password: null };
+  const key = await scrypt(settings.password, `vrrp-password:${secret}`, 32);
+  return { ...settings, password: key.toString('hex') };
 }
 
 // ---------------------------------------------------------------------------
@@ -72,7 +81,7 @@ async function getLocalReport() {
     age_seconds: Math.round((Date.now() - local.at) / 1000),
     holds:       local.holds,
     running:     local.running,
-    settings:    hidePassword(local.settings, await clusterInternalSecret()),
+    settings:    await hidePassword(local.settings, await clusterInternalSecret()),
   };
 }
 
@@ -150,7 +159,7 @@ async function getClusterVipStatus() {
   if (!cfg.vip_address) return { configured: false };
 
   const [nodes, secret] = await Promise.all([getNodes(), clusterInternalSecret()]);
-  const expected    = hidePassword(parseKeepalivedConf(generateKeepalived(cfg)), secret);
+  const expected    = await hidePassword(parseKeepalivedConf(generateKeepalived(cfg)), secret);
   const settingsAge = (Date.now() - new Date(cfg.updated_at).getTime()) / 1000;
   const reports     = await Promise.all(nodes.map(n => fetchReport(n, secret)));
   const described   = nodes.map((n, i) => describeNode(n, reports[i], expected, settingsAge));
