@@ -9,6 +9,7 @@ import { applyLockdownState, dropExpiredLockdown, registerLockdownListeners } fr
 import { classifyPublicIpLiteral } from '../lib/directIp.js';
 import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { handleSiteReply }        from '../lib/siteCheck.js';
+import { checkImage, sendHits, withImagesCovered } from '../lib/imageCheck.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
@@ -271,7 +272,9 @@ async function captureAndUpload({ trigger = 'manual', triggerDetail = null, tabI
 
     // captureVisibleTab requires the window context
     const windowId = targetTab.windowId;
-    const dataUrl  = await chrome.tabs.captureVisibleTab(windowId, { format: 'png' });
+    // This picture is stored, so nothing that may be explicit goes in it.
+    const dataUrl  = await withImagesCovered(targetTab.id, await getCachedPolicy(),
+      () => chrome.tabs.captureVisibleTab(windowId, { format: 'png' }));
 
     await apiFetch('/extension/screenshot', {
       method: 'POST',
@@ -383,6 +386,7 @@ async function onAlarm(alarm) {
     }
   } else if (alarm.name === ALARM_HEARTBEAT) {
     await sendHeartbeat();
+    await sendHits(); // any the server couldn't be reached for
   } else if (alarm.name === ALARM_KEYWORD_SYNC) {
     await syncKeywords();
   }
@@ -868,6 +872,9 @@ async function handleMessage(msg, sender) {
         return { ok: false, error: e.message };
       }
     }
+
+    case 'CG_CHECK_IMAGE':
+      return await checkImage(msg, sender, await getCachedPolicy());
 
     case 'CG_RAISE_HAND':
       return await raiseHand();

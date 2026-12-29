@@ -161,3 +161,69 @@ test('blocks, reviews, and keeps a person’s decision', { skip: !HAS_DB }, asyn
     await query('DELETE FROM users WHERE id = $1', [studentId]);
   }
 });
+
+test('a site with a blurred picture goes to a person', { skip: !HAS_DB }, async () => {
+  const { query } = require('../src/db');
+  const redis = require('../src/redis');
+  const siteReview = require('../src/services/siteReview');
+  const { resolvePolicy } = require('../src/services/policyResolver');
+  const { getCategoryForDomain } = require('../src/services/categoryLookup');
+  const tag = `img${Date.now().toString(36)}`;
+  const { rows: [{ id: studentId }] } = await query(
+    `INSERT INTO users (google_id, email, full_name, role) VALUES ($1, $2, 'Image Test', 'student') RETURNING id`, [`site-${tag}`, `site-${tag}@students.example`]);
+  const hit = (host, extra = {}) => siteReview.recordImageHit({ studentId, url: `https://${host}/gallery/1?name=private`, images: 2, score: 0.97, ...extra });
+  const rowOf = async (host, status) => (await siteReview.list({ status, withStudents: true })).results.find(r => r.host === host);
+  const known = `news-${tag}.example`, fine = `art-${tag}.example`;
+  const { rows: [education] } = await query(`SELECT id FROM website_categories WHERE slug = 'education'`);
+  try {
+    const rules = await siteReview.imageCheckFor(await resolvePolicy(studentId));
+    assert.equal(rules.threshold, 0.85);
+    assert.equal(await siteReview.imageCheckFor({ blockedCategories: ['gaming'] }), null);
+
+    // Not strong enough, made up, or a service schools rely on
+    for (const [host, extra] of [[known, { score: 0.5 }], [known, { score: 7 }], [known, { score: 'x' }], ['www.google.com', {}], ['github.io', {}], ['10.1.2.3', {}]]) {
+      assert.deepEqual(await hit(host, extra), { recorded: false }, host);
+    }
+
+    // A site that already has a category is listed too, and keeps the category
+    await query(`INSERT INTO domain_categories (domain, category_id, source, confidence, is_override) VALUES ($1, $2, 'manual', 100, true)`, [known, education.id]);
+    await hit(`www.${known}`);
+    await hit(known, { score: 0.99 });
+    let row = await rowOf(known, 'review');
+    assert.deepEqual([row.category, row.image_hits, row.image_score, row.image_page, row.student_id], ['adult', 4, 99, '/gallery/1', studentId]);
+    assert.equal((await siteReview.list({})).results.find(r => r.host === known).image_page, undefined);
+    await siteReview.review(row.id, { action: 'allow', userId: studentId });
+    assert.equal(await getCategoryForDomain(known), 'education');
+    await hit(known);
+    assert.ok(await rowOf(known, 'allowed'), 'a decision made about the pictures is kept');
+
+    // Allowed for another reason, then a picture is blurred: back to review, with no screenshot
+    await query(`INSERT INTO site_reviews (host, status, decided_at, decided_by) VALUES ($1, 'allowed', NOW(), $2)`, [fine, studentId]);
+    await hit(fine);
+    row = await rowOf(fine, 'review');
+    assert.equal(row.decided_at, null);
+    assert.deepEqual(await siteReview.onVisit({ studentId, hostname: fine, category: null }), {});
+
+    // Pictures there are fine
+    await assert.rejects(siteReview.review(row.id, { action: 'allow', blurImages: 'no', userId: studentId }), { status: 400 });
+    await siteReview.review(row.id, { action: 'allow', blurImages: false, userId: studentId });
+    assert.ok((await siteReview.imageCheckFor(await resolvePolicy(studentId))).skip.includes(fine));
+    assert.deepEqual(await hit(fine), { recorded: false });
+
+    // Blocking turns it back on
+    await siteReview.review(row.id, { action: 'block', category: 'adult', userId: studentId });
+    assert.equal((await rowOf(fine, 'blocked')).blur_images, true);
+
+    await redis.set(`classguard:image-hits:${studentId}`, 200, 'EX', 60);
+    await assert.rejects(hit(known), { status: 429 });
+    await siteReview.saveSettings({ imagesEnabled: false });
+    assert.equal(await siteReview.imageCheckFor(await resolvePolicy(studentId)), null);
+    assert.equal((await siteReview.getSettings()).enabled, true, 'the other check is left alone');
+  } finally {
+    await siteReview.saveSettings({ imagesEnabled: true });
+    await redis.del(`classguard:image-hits:${studentId}`);
+    await query('DELETE FROM site_reviews WHERE host LIKE $1', [`%${tag}%`]);
+    await query('DELETE FROM domain_categories WHERE domain LIKE $1', [`%${tag}%`]);
+    await query('DELETE FROM users WHERE id = $1', [studentId]);
+  }
+});
