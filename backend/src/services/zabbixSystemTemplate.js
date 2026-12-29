@@ -209,7 +209,7 @@ function dashboard() {
       { name: 'Servers', widgets: [
         tile(0, 0, 'servers_online', 'Servers online', DOWN),
         tile(12, 0, 'shared_address_holders', 'Hold shared address', [['0', RED], ['1', GREEN], ['2', RED]]),
-        tile(24, 0, 'server_warnings', 'HA warnings', ALERT),
+        tile(24, 0, 'server_warnings', 'Shared address warnings', ALERT),
         tile(36, 0, 'backup_age', 'Last backup'),
         tile(48, 0, 'database_bytes', 'Database size'),
         tile(60, 0, 'security_findings_critical', 'Security findings', [['1', RED]]),

@@ -584,7 +584,7 @@ function OptionsSection({ title, note, fetchFn, queryKey, createFn, updateFn, de
                     setModal(o);
                   }} className="text-xs text-primary-600 hover:underline">Edit</button>
                   <button onClick={() => { if (confirm(`Delete option "${o.option_name}"?`)) del.mutate(o.id); }}
-                    className="text-xs text-red-500 hover:underline">Del</button>
+                    className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}

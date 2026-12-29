@@ -33,13 +33,13 @@ if (!kbPath || !wikiDir) {
 const articles = JSON.parse(readFileSync(kbPath, 'utf8'));
 const VERSION = readFileSync(join(REPO_ROOT, 'VERSION'), 'utf8').trim();
 
-const CATEGORY_ORDER = ['Overview', 'Classroom', 'Policies & Safety', 'DNS & Network', 'System'];
+const CATEGORY_ORDER = ['Overview', 'Classroom', 'Policies & Safety', 'DNS & Network', 'Device Fleet', 'System'];
 const CATEGORY_ICON = {
   'Overview': '📊', 'Classroom': '🎓', 'Policies & Safety': '🛡️',
-  'DNS & Network': '🌐', 'System': '⚙️',
+  'DNS & Network': '🌐', 'Device Fleet': '💻', 'System': '⚙️',
 };
-const ACRONYMS = { dns: 'DNS', radius: 'RADIUS', nac: 'NAC', ha: 'HA', ntp: 'NTP',
-  vpn: 'VPN', ipam: 'IPAM', ipv6: 'IPv6', ai: 'AI', nas: 'NAS' };
+const ACRONYMS = { dns: 'DNS', radius: 'RADIUS', nac: 'NAC', ha: 'High Availability', ntp: 'NTP',
+  vpn: 'VPN', ipam: 'IPAM', ipv6: 'IPv6', dhcp: 'DHCP', dhcpv6: 'DHCPv6', infoseciq: 'Infosec IQ', classpulse: 'ClassPulse', ai: 'AI', nas: 'NAS' };
 
 const pageName = t => t.replace(/\//g, ' ').replace(/&/g, 'and').replace(/\s+/g, ' ').trim();
 const wlink = t => (pageName(t) === t ? `[[${t}]]` : `[[${t}|${pageName(t)}]]`);

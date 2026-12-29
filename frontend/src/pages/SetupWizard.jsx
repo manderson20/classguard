@@ -8,7 +8,7 @@ import logo from '../assets/logo.png';
 // Step indicator
 // --------------------------------------------------------------------------
 const STEPS = [
-  { id: 1, label: 'School Info' },
+  { id: 1, label: 'School Information' },
   { id: 2, label: 'Google SSO' },
   { id: 3, label: 'HTTPS' },
   { id: 4, label: 'Safety Alerts' },
@@ -84,7 +84,7 @@ function StepSchoolInfo({ onNext }) {
           <span className="text-xs font-medium text-slate-600">School / District Name <span className="text-red-500">*</span></span>
           <input
             className="input"
-            placeholder="e.g. Brookfield R-3 School District"
+            placeholder="e.g. Springfield School District"
             value={form.school_name}
             onChange={e => setForm(f => ({ ...f, school_name: e.target.value }))}
           />
@@ -328,7 +328,7 @@ function StepHTTPS({ onNext, onSkip }) {
           </button>
           {form.provider !== 'manual' && (
             <button className="btn btn-primary" onClick={saveAndIssue} disabled={loading || issuing}>
-              {issuing ? 'Issuing…' : 'Save & Issue Cert →'}
+              {issuing ? 'Issuing…' : 'Save & Issue Certificate →'}
             </button>
           )}
           {form.provider === 'manual' && (

@@ -35,6 +35,66 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.42.2] - 2026-12-29
+
+### Added
+
+- **New Help Center articles** for Filter Groups, DHCPv6, ClassPulse, Infosec IQ, Device Fleet and Dry Run Mode.
+- **Device Fleet** is now a category in the Help Center and the wiki, like in the menu.
+
+### Changed
+
+- **Full names instead of abbreviations.** In the menu, "Network Infra" is now **Network Infrastructure**, "DNS Stats" is **DNS Statistics** and "HA Cluster" is **High Availability**. Shortened words such as "Auth", "Config", "Avg", "Max", "Cert", "Src" and "Del" are spelled out on the pages too, and on the Roles & Permissions page. What each role allows hasn't changed.
+- **Help Center articles brought up to date.** 40 articles were compared with how ClassGuard works today and rewritten or corrected in plainer words. Technical terms such as DNS and DHCP are explained where an article introduces them.
+
+### Removed
+
+- The IPv6 article, which described a page that no longer exists.
+
+### Upgrade notes
+
+- Articles your school edited keep your text.
+
+---
+
+## [0.42.1] - 2026-12-29
+
+### Changed
+
+- **The site loads the new version by itself after an update**, once every server is done, on any open page that shows the update progress bar. It reloads once per update.
+- A page someone has clicked or typed on isn't reloaded, so unsaved work isn't lost. The new version loads when they open another page, or right away with **Reload now**.
+
+### Upgrade notes
+
+- The update to this version still needs a manual reload. Automatic reloads start with the update after it.
+
+## [0.42.0] - 2026-12-29
+
+### Added
+
+- **Passive Mode**, under **Policies & Safety**. ClassGuard runs beside another filter, such as GoGuardian, and records what it would have blocked without blocking it. It has no end date: it stays on through restarts and updates, on every server, until a super admin turns it off.
+- **Test classes:** students in the classes you choose get real blocking while everyone else stays passive, for testing or for moving over a few classes at a time. It follows the student in Chrome, all day. On the network it works while they're signed in to Chrome with the extension.
+- **What would be blocked:** a list of sites with the reason, how often students tried them, how often they opened, and whether they'd be blocked everywhere or only on the school network. No student names are kept. You can download it as a CSV file.
+- **Compare with another filter:** choose its export of blocked websites, and see which sites only it blocks, which only ClassGuard would block, and which both do. The file isn't saved.
+- **New permissions:** "Passive Mode results" (View and Delete), and "Passive Mode test classes" (Edit), which only super admins have until you add it to a role. Turning Passive Mode on or off stays with super admins.
+- DNS Logs can be filtered to what would have been blocked.
+
+### Changed
+
+- During Dry Run Mode and Passive Mode, a site name that doesn't exist now gets the normal "not found" answer instead of the block page.
+- If Redis stops answering during Dry Run Mode or Passive Mode, ClassGuard keeps letting websites through instead of blocking everything.
+- Restoring a configuration backup no longer turns Dry Run Mode or Passive Mode on or off.
+
+### Upgrade notes
+
+- Passive Mode is off after this update. While it's on, safe search, YouTube limits, the Google account limit and picture blurring from ClassGuard are off too, so your other filter has to cover them.
+- Lessons, Penalty Box and lockdown tests still work, because a person starts them.
+- It needs Chrome extension 0.0.33 to count sites that another filter stops before they open. Until a device has it, only pages that opened are counted.
+- YouTube videos, blurred pictures and searches aren't counted in the results.
+- Migration 157 adds the results, kept for 400 days and not included in configuration backups, and the test classes. 158 adds the help article.
+
+---
+
 ## [0.41.0] - 2026-12-29
 
 ### Added

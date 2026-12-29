@@ -11,11 +11,11 @@
 // values only: never a person, a device name, or a website someone visited.
 const axios  = require('axios');
 const { query } = require('../db');
-const redis  = require('../redis');
 const config = require('../config');
 const kea    = require('./kea');
 const vipStatus = require('./vipStatus');
 const { getNodes } = require('./keepalived');
+const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
@@ -90,7 +90,7 @@ const SECTIONS = [
     },
   },
   {
-    id: 'rules', name: 'Filter rules', areas: ['policies', 'blocklists', 'categories', 'dry_run', 'unblock_requests', 'site_reviews'],
+    id: 'rules', name: 'Filter rules', areas: ['policies', 'blocklists', 'categories', 'dry_run', 'passive_results', 'unblock_requests', 'site_reviews'],
     metrics: {
       policies_total:           { name: 'Policies' },
       blocklists_active:        { name: 'Blocklists in use' },
@@ -107,7 +107,7 @@ const SECTIONS = [
       passive_mode_on: { name: 'Passive Mode', description: 'Policies block nothing while it is on.' },
     },
     async collect() {
-      const [r, saved] = await Promise.all([
+      const [r, state] = await Promise.all([
         one(`SELECT (SELECT COUNT(*) FROM policies)::int AS policies_total,
                     (SELECT COUNT(*) FROM blocklist_sources WHERE is_active)::int AS blocklists_active,
                     (SELECT COALESCE(SUM(domain_count), 0) FROM blocklist_sources WHERE is_active)::int AS blocklist_sites,
@@ -115,10 +115,8 @@ const SECTIONS = [
                     (SELECT COUNT(*) FROM unblock_requests WHERE status = 'pending')::int AS unblock_requests_pending,
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'review')::int AS site_reviews_waiting,
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked`),
-        redis.get('classguard:dry-run'),
+        currentState(),
       ]);
-      let state = null;
-      try { state = JSON.parse(saved); } catch { /* unreadable means off, as in the DNS filter */ }
       return { ...r, dry_run_on: flag(state && !state.passive), passive_mode_on: flag(state?.passive) };
     },
   },
@@ -276,8 +274,8 @@ const SECTIONS = [
         trigger: { expression: 'max({item},3m)=0 or min({item},3m)>1', name: 'The shared address is held by no server, or by more than one', priority: PAGE.high },
       },
       server_warnings: {
-        name: 'Shared address warnings', description: 'The details are on HA Cluster in ClassGuard.',
-        trigger: { expression: 'min({item},10m)>0', name: 'HA Cluster shows a warning, so failover may not work', priority: PAGE.warning },
+        name: 'Shared address warnings', description: 'The details are under High Availability in ClassGuard.',
+        trigger: { expression: 'min({item},10m)>0', name: 'High Availability shows a warning, so failover may not work', priority: PAGE.warning },
       },
     },
     async collect() {
@@ -431,7 +429,7 @@ const NOT_MONITORED = {
   my_filters: "part of a teacher's own setup", lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   staff_analytics: 'about people', screen_time: 'about people', account_types: 'setup only', impersonate_users: 'access only',
-  picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
+  passive_classes: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
   device_view_audit: 'an audit trail', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
   infoseciq: 'another service', dns_records: 'setup only', radius_secrets: 'access only', network_tools: 'run by hand',
   lost_mode: 'an action', mac_location_mode: 'a setting', bell_schedule: 'setup only', api_tokens: 'setup only',

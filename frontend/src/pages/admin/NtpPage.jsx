@@ -174,7 +174,7 @@ function NtpServerSection() {
 
         <div className="flex justify-end mt-4">
           <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary text-sm">
-            {save.isPending ? 'Saving…' : 'Save NTP Server Config'}
+            {save.isPending ? 'Saving…' : 'Save NTP Server Configuration'}
           </button>
         </div>
       </div>

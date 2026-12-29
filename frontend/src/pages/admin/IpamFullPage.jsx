@@ -286,7 +286,7 @@ function LocationsTab() {
                 <td className="px-3 py-2 text-slate-500 text-xs">{l.description || '—'}</td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(l); setModal(l); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(l.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(l.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -758,7 +758,7 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
                     </button>
                   )}
                   <button onClick={() => { if (confirm(`Delete ${addr.ip}?`)) delIp.mutate(addr.id); }}
-                    className="text-xs text-red-500 hover:underline">Del</button>
+                    className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -1393,7 +1393,7 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Subnet','Ver','Name','VRF','VLAN','Gateway','Utilization',''].map(h =>
+            <tr>{['Subnet','Version','Name','VRF','VLAN','Gateway','Utilization',''].map(h =>
               <th key={h} className="px-3 py-2 text-left">{h}</th>)}
             </tr>
           </thead>
@@ -1460,7 +1460,7 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
                         className="text-xs text-slate-500 hover:underline">Edit</button>
                       <button onClick={() => setAuditTarget(s)} className="text-xs text-slate-400 hover:underline">History</button>
                       <button onClick={() => { if (confirm(`Delete ${s.subnet}?`)) del.mutate(s.id); }}
-                        className="text-xs text-red-500 hover:underline">Del</button>
+                        className="text-xs text-red-500 hover:underline">Delete</button>
                     </td>
                   </tr>
                 );
@@ -1663,7 +1663,7 @@ function VlansTab({ sections }) {
                 <td className="px-3 py-2 text-slate-500 text-xs">{v.section_name || '—'}</td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(v); setModal(v); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -1736,7 +1736,7 @@ function VrfsTab() {
                 <td className="px-3 py-2 text-slate-500 text-xs">{v.description || '—'}</td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(v); setModal(v); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -1802,7 +1802,7 @@ function BgpTab({ vrfs }) {
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Prefix', 'Ver', 'ASN', 'Peer ASN', 'Peer IP', 'Next Hop', 'Origin', 'Status', 'VRF', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+            <tr>{['Prefix', 'Version', 'ASN', 'Peer ASN', 'Peer IP', 'Next Hop', 'Origin', 'Status', 'VRF', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {filtered.map(p => (
@@ -1818,7 +1818,7 @@ function BgpTab({ vrfs }) {
                 <td className="px-3 py-2 text-xs text-slate-500">{p.vrf_name || '—'}</td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(p); setModal(p); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(p.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(p.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -1897,7 +1897,7 @@ function NatTab() {
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Name', 'Type', 'Source', 'Destination', 'Translated Src', 'Translated Dst', 'Proto', 'Active', 'IPAM', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+            <tr>{['Name', 'Type', 'Source', 'Destination', 'Translated Source', 'Translated Destination', 'Protocol', 'Active', 'IPAM', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rules.map(r => (
@@ -1921,7 +1921,7 @@ function NatTab() {
                 </td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(r); setModal(r); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(r.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(r.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -1941,8 +1941,8 @@ function NatTab() {
               </select>
             </Field>
             {[['Source Prefix', 'src_prefix'], ['Destination Prefix', 'dst_prefix'],
-              ['Translated Source', 'translated_src'], ['Translated Dest', 'translated_dst'],
-              ['Src Port', 'src_port'], ['Dst Port', 'dst_port'],
+              ['Translated Source', 'translated_src'], ['Translated Destination', 'translated_dst'],
+              ['Source Port', 'src_port'], ['Destination Port', 'dst_port'],
               ['Translated Port', 'translated_port'], ['Interface', 'interface'],
               ['Description', 'description']].map(([l, k]) => (
               <Field key={k} label={l}>
@@ -2098,7 +2098,7 @@ function MulticastTab({ vlans }) {
                 </td>
                 <td className="px-3 py-2 text-right space-x-3 whitespace-nowrap">
                   <button onClick={() => openEdit(g)} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => { if (confirm(`Delete multicast group ${g.name}?`)) del.mutate(g.id); }} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => { if (confirm(`Delete multicast group ${g.name}?`)) del.mutate(g.id); }} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}

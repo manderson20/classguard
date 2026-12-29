@@ -122,17 +122,18 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // logged as 'dry_run_blocked' and the query is forwarded anyway.
   // Local records and conditional forwarding zones (above) are unaffected —
   // they are infrastructure, not content filtering.
-  const isDryRun = dryRunState.active;
+  const isDryRun = dryRunState.active
+    && !(dryRunState.passive && await policyCache.isTestDevice(device).catch(() => false));
 
   // --- 4. Global whitelist override (managed bookmarks / admin allowlist) --
   // This runs before ANY policy block including lesson/penalty_box mode.
   if (isInAllowList(domain, globalAllowList)) {
-    return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId);
+    return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
   }
 
   // --- 5. Explicit allow-list check (per-policy) --------------------------
   if (isInAllowList(domain, allowList)) {
-    return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId);
+    return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
   }
 
   // --- 6. Mode-based restrictions -----------------------------------------
@@ -155,7 +156,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   }
 
   if (mode === 'open') {
-    return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId);
+    return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
   }
 
   // --- 6.5. Override code check -------------------------------------------
@@ -164,7 +165,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // CIPA-floor categories cannot receive codes (enforced at code generation).
   if (mode === 'standard') {
     if (hasOverride) {
-      return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId);
+      return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
     }
   }
 
@@ -238,7 +239,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   }
 
   // --- 8. Allowed — forward to upstream -----------------------------------
-  return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId);
+  return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
 }
 
 /**
@@ -249,7 +250,8 @@ async function resolveQuery(name, typeNum, sourceIp) {
  * distinct from a domain that exists but simply has no record of the
  * queried type (e.g. AAAA-only domain queried for A) — forwardToUpstream()
  * only returns null for the former; the latter still returns a normal,
- * empty answers array and is left alone.
+ * empty answers array and is left alone. During dry run and passive mode the
+ * device gets the real failure instead, since nothing may be blocked.
  */
 /**
  * Forward and return real answers without blocking — used by all dry-run call
@@ -257,12 +259,16 @@ async function resolveQuery(name, typeNum, sourceIp) {
  * before this is called, so we don't log again here.
  */
 async function dryRunForward(domain, typeNum) {
-  const { answers } = await forwardToUpstream(domain, typeNum);
-  return { action: 'dry_run_blocked', answers: answers || [] };
+  const { answers, rcode } = await forwardToUpstream(domain, typeNum);
+  return { action: 'dry_run_blocked', answers: answers || [], rcode };
 }
 
-async function forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId = null) {
-  const { answers, cacheHit } = await forwardToUpstream(domain, typeNum);
+async function forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId = null, isDryRun = false) {
+  const { answers, cacheHit, rcode } = await forwardToUpstream(domain, typeNum);
+  if (answers === null && isDryRun) {
+    logQuery({ domain, action: 'allowed', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'unresolvable' });
+    return { action: 'unresolvable', answers: [], rcode };
+  }
   if (answers === null) {
     logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'unresolvable' });
     return { action: 'blocked', answers: [], blockReason: 'unresolvable' };
@@ -287,22 +293,22 @@ const UNRESOLVABLE_RCODES = new Set([
  * returning an empty-but-valid-looking response.
  */
 async function forwardToUpstream(domain, typeNum) {
-  const cached = await cache.get(domain, typeNum);
+  const cached = await cache.get(domain, typeNum).catch(() => null);
   if (cached) return { answers: cached, cacheHit: true };
 
   try {
     const result = await upstream.resolve(domain, typeNum);
-    if (UNRESOLVABLE_RCODES.has(result?.header?.rcode)) return { answers: null, cacheHit: false };
+    if (UNRESOLVABLE_RCODES.has(result?.header?.rcode)) return { answers: null, cacheHit: false, rcode: result.header.rcode };
 
     const answers = result?.answers || [];
     if (answers.length > 0) {
-      await cache.set(domain, typeNum, answers);
+      await cache.set(domain, typeNum, answers).catch(() => {});
     }
     return { answers, cacheHit: false };
   } catch {
     // Transport failure (timeout, every configured upstream unreachable) —
     // same "doesn't resolve" treatment as an explicit NXDOMAIN/SERVFAIL.
-    return { answers: null, cacheHit: false };
+    return { answers: null, cacheHit: false, rcode: Packet.RCODE.SERVFAIL };
   }
 }
 
@@ -366,6 +372,9 @@ async function buildResponse(request, result) {
     }
   } else {
     response.answers = result.answers || [];
+    // Only set during dry run and passive mode: the real "no such name" answer,
+    // where the block page would otherwise go.
+    if (result.rcode) response.header.rcode = result.rcode;
   }
 
   return response;

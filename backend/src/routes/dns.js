@@ -93,7 +93,7 @@ router.get('/logs', authenticate, requirePermission('dns_logs.view', 'class_acti
     conditions.push(`domain ILIKE $${values.length + 1}`);
     values.push(`%${domain}%`);
   }
-  if (action && ['allowed','blocked','unknown'].includes(action)) {
+  if (action && ['allowed','blocked','dry_run_blocked','unknown'].includes(action)) {
     conditions.push(`action = $${values.length + 1}`);
     values.push(action);
   }

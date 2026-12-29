@@ -233,7 +233,7 @@ function ZammadSection({ status }) {
   const zammadBase = (savedSettings?.zammad_url || '').replace(/\/$/, '');
   const SECTION_TABS = [
     { id: 'routing', label: 'Alert Routing' },
-    { id: 'stats',   label: 'Agent Stats' },
+    { id: 'stats',   label: 'Agent Statistics' },
     { id: 'conn',    label: 'Connection' },
   ];
 
@@ -1045,7 +1045,7 @@ function GoogleSyncSection({ status }) {
           while the other succeeds, so they're tracked and shown separately. */}
       <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-3">
-          <span className="text-sm font-medium text-slate-700">Users / Groups / Org Units</span>
+          <span className="text-sm font-medium text-slate-700">Users / Groups / Organizational Units</span>
           {status?.google?.lastSync && <span className="text-xs text-slate-400">Last sync: {new Date(status.google.lastSync).toLocaleString()}</span>}
           {configured && <div className="ml-auto"><SyncButton label="Sync users/groups" endpoint="/integrations/sync/google"/></div>}
         </div>
@@ -1177,7 +1177,7 @@ function YoutubeApiSection() {
 // ---------------------------------------------------------------------------
 // Secure LDAP — a Workspace-level credential (search-then-bind against
 // Google's directory), not a RADIUS-specific one, even though FreeRADIUS's
-// EAP-TTLS/PAP auth (RADIUS → HA & Config) is the only consumer today. Lives
+// EAP-TTLS/PAP auth (RADIUS → High Availability) is the only consumer today. Lives
 // here so any future feature needing to verify a Workspace password can
 // reuse the same connection instead of asking an admin to set it up twice.
 // ---------------------------------------------------------------------------
@@ -1751,7 +1751,7 @@ function ExtensionSection() {
             <strong>Future code updates:</strong> bump the version in <code className="font-mono">chrome-extension/package.json</code>,
             then on every node: <code className="font-mono">docker compose build extension-builder &amp;&amp; docker compose up -d extension-builder</code>.
             Chrome checks the Update URL on its own schedule and installs automatically — no re-upload, no re-pasting the policy.
-            Config-only changes (the OAuth Client ID above, or the public URL) rebuild on their own within about a minute.
+            Configuration-only changes (the OAuth Client ID above, or the public URL) rebuild on their own within about a minute.
           </div>
         </div>
       </Card>

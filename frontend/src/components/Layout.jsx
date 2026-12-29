@@ -341,7 +341,7 @@ function HaAutoPromoteBanner({ socket, navigate }) {
   return (
     <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
       <span className="font-semibold text-sm">
-        {alert.ok ? '⚠ HA auto-promotion fired:' : '⚠ HA auto-promotion FAILED:'}
+        {alert.ok ? '⚠ High Availability promoted a server:' : '⚠ High Availability could not promote a server:'}
       </span>
       <span className="text-sm">
         {alert.ok
@@ -352,7 +352,7 @@ function HaAutoPromoteBanner({ socket, navigate }) {
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
         onClick={() => { setAlert(null); navigate('/admin/ha'); }}
       >
-        View HA page
+        View High Availability
       </button>
       <button
         className="text-white/80 hover:text-white text-xs"
@@ -428,6 +428,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/import-websites', icon: mdiFileImportOutline, label: 'Import Website List' },
       { to: '/admin/site-review', icon: mdiShieldSearch, label: 'Site Review', badge: 'sites' },
       { to: '/admin/unblurred-pictures', icon: mdiImageOutline, label: 'Unblurred Pictures' },
+      { to: '/admin/passive-mode', icon: mdiEyeOutline, label: 'Passive Mode' },
       { to: '/admin/screenshots',       icon: mdiCameraOutline,  label: 'Screenshots' },
       { to: '/admin/browser-history',   icon: mdiHistory,        label: 'Browser History' },
       { to: '/admin/chat',              icon: mdiChatOutline,    label: 'Chat Audit' },
@@ -452,13 +453,13 @@ const ADMIN_SECTIONS = [
     icon: mdiIpNetworkOutline,
     items: [
       { to: '/admin/dns/logs',     icon: mdiFormatListBulletedSquare, label: 'DNS Logs' },
-      { to: '/admin/dns/stats',    icon: mdiChartBar,                 label: 'DNS Stats' },
+      { to: '/admin/dns/stats',    icon: mdiChartBar,                 label: 'DNS Statistics' },
       { to: '/admin/dns/records',  icon: mdiDnsOutline,               label: 'DNS Records' },
       { to: '/admin/radius',    icon: mdiLockOutline,              label: 'RADIUS / NAC' },
       { to: '/admin/ipam',      icon: mdiIpNetworkOutline,         label: 'IPAM' },
       { to: '/admin/dhcp',      icon: mdiServerOutline,            label: 'DHCP' },
       { to: '/admin/dhcpv6',    icon: mdiServerOutline,            label: 'DHCPv6' },
-      { to: '/admin/network',   icon: mdiSitemap,                  label: 'Network Infra' },
+      { to: '/admin/network',   icon: mdiSitemap,                  label: 'Network Infrastructure' },
       { to: '/admin/network-tools', icon: mdiNetworkOutline,       label: 'Network Tools' },
       { to: '/admin/phones',    icon: mdiPhoneOutline,             label: 'Phone System' },
     ],
@@ -484,7 +485,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/roster',       icon: mdiAccountSyncOutline, label: 'Roster Sync' },
       { to: '/admin/bell-schedule', icon: mdiClockOutline,      label: 'Bell Schedule' },
       { to: '/admin/integrations', icon: mdiPuzzleOutline,      label: 'Integrations' },
-      { to: '/admin/ha',           icon: mdiSwapHorizontal,     label: 'HA Cluster' },
+      { to: '/admin/ha',           icon: mdiSwapHorizontal,     label: 'High Availability' },
       { to: '/admin/vpn',          icon: mdiVpn,                label: 'VPN' },
       { to: '/admin/ntp',          icon: mdiClockOutline,       label: 'NTP' },
       { to: '/admin/system-health', icon: mdiPulse,             label: 'System Health' },
@@ -718,10 +719,10 @@ function FlyoutPanel({ section, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// DryRunBanner — visible to all admins while a dry-run window is active.
+// DryRunBanner — visible to all admins while dry run or passive mode is on.
 // Polls the API every 30s so the countdown and expiry reflect live state.
 // ---------------------------------------------------------------------------
-function DryRunBanner({ isSuperAdmin, navigate }) {
+function DryRunBanner({ isSuperAdmin, navigate, can }) {
   const { data, refetch } = useQuery({
     queryKey: ['dry-run-state'],
     queryFn:  () => api.get('/dry-run'),
@@ -731,6 +732,20 @@ function DryRunBanner({ isSuperAdmin, navigate }) {
   const [disabling, setDisabling] = useState(false);
 
   if (!data?.active) return null;
+
+  // Passive mode can stay on for months, so it gets a calmer bar, without a
+  // button that would start blocking.
+  if (data.passive) {
+    return (
+      <div className="bg-sky-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+        <MdiIcon path={mdiEyeOutline} size="1.1em" />
+        <span className="font-semibold text-sm">Passive Mode is on: ClassGuard isn’t blocking websites{data.test_classes > 0 && `, except for ${data.test_classes} test class${data.test_classes === 1 ? '' : 'es'}`}</span>
+        {can('passive_results.view') && (
+          <button className="ml-auto text-white text-xs underline" onClick={() => navigate('/admin/passive-mode')}>Results</button>
+        )}
+      </div>
+    );
+  }
 
   const expiresAt  = data.expiresAt ? new Date(data.expiresAt) : null;
   const timeLeft   = expiresAt ? expiresAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null;
@@ -998,7 +1013,7 @@ export default function Layout() {
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
-        {can('dry_run.view') && <DryRunBanner isSuperAdmin={isSuperAdmin} navigate={navigate} />}
+        {can('dry_run.view') && <DryRunBanner isSuperAdmin={isSuperAdmin} navigate={navigate} can={can} />}
         <main className="flex-1 overflow-auto bg-slate-100 pb-20">
           <PageAccess user={user} />
         </main>

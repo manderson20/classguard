@@ -236,7 +236,7 @@ async function generateInfosecIqAwareness() {
   } else {
     renderTable(
       doc,
-      ['Grade', 'Count', 'Avg Completion %', 'Avg Risk Score'],
+      ['Grade', 'Count', 'Average Completion %', 'Average Risk Score'],
       gradeRows.map(r => [r.letter_grade, r.count, `${r.avg_completion_pct ?? '—'}%`, r.avg_risk_score ?? '—']),
       [80, 70, 140, 120]
     );

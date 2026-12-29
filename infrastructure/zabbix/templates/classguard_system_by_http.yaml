@@ -1044,7 +1044,7 @@ zabbix_export:
           type: "DEPENDENT"
           key: "classguard.system[server_warnings]"
           delay: "0"
-          description: "The details are on HA Cluster in ClassGuard."
+          description: "The details are under High Availability in ClassGuard."
           preprocessing:
             - type: "JSONPATH"
               parameters:
@@ -1058,7 +1058,7 @@ zabbix_export:
           triggers:
             - uuid: "580be379d28e47de811600326bd32ba6"
               expression: "min(/ClassGuard system by HTTP/classguard.system[server_warnings],10m)>0"
-              name: "ClassGuard: HA Cluster shows a warning, so failover may not work"
+              name: "ClassGuard: High Availability shows a warning, so failover may not work"
               priority: "WARNING"
         - uuid: "448437e941c04662a6251c1fa765bc2e"
           name: "ClassGuard: Database size"
@@ -2617,7 +2617,7 @@ zabbix_export:
                       name: "thresholds.2.threshold"
                       value: "2"
                 - type: "item"
-                  name: "HA warnings"
+                  name: "Shared address warnings"
                   x: "24"
                   y: "0"
                   width: "12"
