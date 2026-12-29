@@ -4,9 +4,10 @@ import ClassGuardCore
 /// The pop-up's contents.
 @MainActor
 final class GateView: NSView {
-    var onContinue: (() -> Void)?
+    var onTurnOn: ((SetupStep) -> Void)?
     var onUnlock: ((String) -> Bool)?
 
+    private var hasDefaultButton = false
     private let codeField = NSSecureTextField()
     private let codeRow = NSStackView()
     private let codeMessage = NSTextField(labelWithString: "")
@@ -36,31 +37,27 @@ final class GateView: NSView {
         let title = label(text.title, size: 34, weight: .bold)
         let why = label(text.why, size: 17, color: NSColor(white: 0.85, alpha: 1))
 
-        let example = label("When you're done, it should look like this:", size: 14, color: NSColor(white: 0.7, alpha: 1))
+        let example = label("Look for this in System Settings:", size: 14, color: NSColor(white: 0.7, alpha: 1))
         let picture = NSStackView(views: [example, SwitchPicture()])
         picture.orientation = .vertical
         picture.alignment = .leading
         picture.spacing = 8
         picture.isHidden = !text.showsSwitch
 
-        let steps = NSStackView(views: text.steps.enumerated().map { step($0.offset + 1, $0.element) })
-        steps.orientation = .vertical
-        steps.alignment = .leading
-        steps.spacing = 14
-
-        let open = NSButton(title: text.button, target: self, action: #selector(pressContinue))
-        open.bezelStyle = .rounded
-        open.controlSize = .large
-        open.font = .systemFont(ofSize: 17, weight: .semibold)
-        open.keyEquivalent = "\r"
-        open.isHidden = text.button.isEmpty
-        steps.isHidden = text.steps.isEmpty
+        let checklist = NSStackView(views: text.rows.map(row))
+        checklist.orientation = .vertical
+        checklist.alignment = .leading
+        checklist.spacing = 12
+        checklist.isHidden = text.rows.isEmpty
 
         let done = label(text.ending,
                          size: 14, color: NSColor(white: 0.7, alpha: 1))
 
+        done.isHidden = text.ending.isEmpty
+
         let staff = NSButton(title: "Staff unlock", target: self, action: #selector(showCode))
         staff.isBordered = false
+        staff.isHidden = text.isFinished
         staff.contentTintColor = NSColor(white: 0.7, alpha: 1)
 
         codeField.placeholderString = "Unlock code"
@@ -74,7 +71,7 @@ final class GateView: NSView {
         codeMessage.textColor = .systemOrange
         codeMessage.isHidden = true
 
-        let stack = NSStackView(views: [title, why, steps, picture, open, done, staff, codeRow, codeMessage])
+        let stack = NSStackView(views: [title, why, checklist, picture, done, staff, codeRow, codeMessage])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 22
@@ -87,18 +84,51 @@ final class GateView: NSView {
         ])
     }
 
-    private func step(_ number: Int, _ text: String) -> NSView {
-        let marker = label("\(number).", size: 18, weight: .bold, color: .systemTeal)
-        marker.widthAnchor.constraint(equalToConstant: 22).isActive = true
-        let body = label(text, size: 18)
-        body.preferredMaxLayoutWidth = 580
-        let row = NSStackView(views: [marker, body])
-        row.spacing = 10
-        row.alignment = .firstBaseline
-        return row
+    /// A green check mark when it's on, or a button that opens the setting.
+    private func row(_ row: CoverText.Row) -> NSView {
+        let symbol = NSImage(systemSymbolName: row.missing == nil ? "checkmark.circle.fill" : "circle",
+                             accessibilityDescription: row.missing == nil ? "Done" : "Not done yet")
+        let mark = NSImageView(image: symbol?.withSymbolConfiguration(.init(pointSize: 26, weight: .medium)) ?? NSImage())
+        mark.contentTintColor = row.missing == nil ? .systemGreen : NSColor(white: 0.6, alpha: 1)
+        mark.widthAnchor.constraint(equalToConstant: 34).isActive = true
+
+        let texts = [label(row.name, size: 18, weight: .semibold), label(row.reason, size: 14, color: NSColor(white: 0.75, alpha: 1))]
+            + (row.missing == nil ? [] : [label(row.instruction, size: 15)])
+        for text in texts { text.preferredMaxLayoutWidth = 370 }
+        let words = NSStackView(views: texts)
+        words.orientation = .vertical
+        words.alignment = .leading
+        words.spacing = 4
+        words.widthAnchor.constraint(equalToConstant: 370).isActive = true
+
+        let end: NSView
+        if let step = row.missing {
+            let button = TurnOnButton(title: row.button, target: self, action: #selector(pressTurnOn))
+            button.step = step
+            button.bezelStyle = .rounded
+            button.controlSize = .large
+            button.font = .systemFont(ofSize: 15, weight: .semibold)
+            button.setAccessibilityLabel("\(row.button) for \(row.name)")
+            if !hasDefaultButton { button.keyEquivalent = "\r"; hasDefaultButton = true }
+            end = button
+        } else {
+            end = label("On", size: 16, weight: .semibold, color: .systemGreen)
+        }
+        let line = NSStackView(views: [mark, words, NSView(), end])
+        line.distribution = .fill
+        line.spacing = 12
+        line.alignment = .centerY
+        line.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        line.wantsLayer = true
+        line.layer?.backgroundColor = NSColor(white: 1, alpha: 0.07).cgColor
+        line.layer?.cornerRadius = 12
+        line.widthAnchor.constraint(equalToConstant: 620).isActive = true
+        return line
     }
 
-    @objc private func pressContinue() { onContinue?() }
+    @objc private func pressTurnOn(_ sender: TurnOnButton) {
+        if let step = sender.step { onTurnOn?(step) }
+    }
 
     @objc private func showCode() {
         codeRow.isHidden.toggle()
@@ -114,51 +144,79 @@ final class GateView: NSView {
     }
 }
 
-/// The words on the screen, for each setup step and for a teacher's lock.
-struct CoverText {
-    var title = "Finish setting up this Mac"
+private final class TurnOnButton: NSButton {
+    var step: SetupStep?
+}
+
+/// The words on the screen, for the setup checklist and for a teacher's lock.
+struct CoverText: Equatable {
+    struct Row: Equatable {
+        let name: String
+        let reason: String
+        var instruction = ""
+        var button = ""
+        let missing: SetupStep?
+    }
+
+    let title: String
     let why: String
-    let steps: [String]
-    let button: String
-    var showsSwitch = true
-    var ending = "This message goes away by itself a few seconds after you finish."
+    var rows: [Row] = []
+    var showsSwitch = false
+    var isFinished = false
+    let ending: String
 
     init(lockedWith message: String?) {
         title = message ?? "Your teacher has locked this Mac"
         why = message == nil ? "Please look up and listen." : "Your teacher has locked this Mac."
-        steps = []
-        button = ""
-        showsSwitch = false
         ending = "It unlocks by itself when your teacher is ready. Your work is still open."
     }
 
-    init(step: SetupStep, organization: String, needsAdministrator: Bool, alwaysReporting: Bool) {
-        let askStaff = "If the Mac asks for an administrator, get help from your school's tech staff."
-        let useSettings = ["Click Open System Settings below.", "Find ClassGuard in the list.", "Turn on the switch next to it."]
-        // Students are told plainly which of the two their school chose.
-        let whyLocation = "\(organization) needs Location turned on for ClassGuard, "
-            + (alwaysReporting ? "so the school can see where this Mac is and find it if it is lost. "
-                               : "so the school can find this Mac if it is marked lost. ")
-            + "You can use this Mac as soon as it is on."
-
-        switch step {
-        case .screenRecording:
-            why = "\(organization) needs Screen Recording turned on for ClassGuard, so teachers can see "
-                + "this screen during class. You can use this Mac as soon as it is on."
-            // Without the profile, macOS wants an administrator to approve this.
-            steps = useSettings + [needsAdministrator ? askStaff : "If the Mac asks, choose Quit & Reopen."]
-            button = "Open System Settings"
-        case .askLocation:
-            why = whyLocation
-            steps = ["Click Turn On Location below.", "When the Mac asks about your location, click Allow.",
-                     "If nothing happens, click Turn On Location again. In System Settings, turn on the switch next to ClassGuard."]
-            button = "Turn On Location"
-            showsSwitch = false
-        case .turnOnLocation:
-            why = whyLocation
-            steps = useSettings + [askStaff]
-            button = "Open System Settings"
+    init(items: [SetupItem], organization: String, needsAdministrator: Bool, alwaysReporting: Bool, isFinished: Bool) {
+        rows = items.map { item in
+            let name, reason: String
+            switch item.kind {
+            case .screenRecording:
+                name = "Screen Recording"
+                reason = "Lets teachers see this screen during class."
+            case .location:
+                name = "Location"
+                // Students are told plainly which of the two their school chose.
+                reason = alwaysReporting ? "Lets \(organization) see where this Mac is, and find it if it's lost."
+                                         : "Lets \(organization) find this Mac if it's marked lost."
+            case .siteFilter:
+                name = "Website filter"
+                reason = "Checks websites in every app."
+            }
+            let useSwitch = "In System Settings, turn on the switch next to ClassGuard."
+            switch item.missing {
+            case nil:
+                return Row(name: name, reason: reason, missing: nil)
+            case .screenRecording, .turnOnLocation:
+                return Row(name: name, reason: reason, instruction: useSwitch, button: "Open Settings", missing: item.missing)
+            case .askLocation:
+                return Row(name: name, reason: reason, instruction: "When the Mac asks about your location, click Allow. "
+                           + "If it doesn't ask, click Turn On again.", button: "Turn On", missing: item.missing)
+            case .allowFilter:
+                return Row(name: name, reason: reason, instruction: "Your school's tech staff can allow this. "
+                           + "You can use this Mac without it.", button: "Open Settings", missing: item.missing)
+            }
         }
+        let missing = items.compactMap(\.missing)
+        if isFinished {
+            title = "You're all set"
+            why = "Everything \(organization) needs is on. You can use this Mac now."
+            ending = ""
+            self.isFinished = true
+            return
+        }
+        title = "Finish setting up this Mac"
+        why = "\(organization) needs these turned on for ClassGuard. Each one gets a green check mark when it's on, "
+            + "and then you can use this Mac."
+        showsSwitch = missing.contains(.screenRecording) || missing.contains(.turnOnLocation)
+        // Without the profile, macOS wants an administrator to approve Screen Recording.
+        ending = missing.contains(.turnOnLocation) || (needsAdministrator && missing.contains(.screenRecording))
+            ? "If the Mac asks for an administrator, get help from your school's tech staff."
+            : missing.contains(.screenRecording) ? "If the Mac asks, choose Quit & Reopen." : ""
     }
 }
 

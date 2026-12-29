@@ -1,10 +1,11 @@
 import AppKit
+import ClassGuardCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let server = ServerClient()
     private let location = LocationReporter()
-    private lazy var gate = GateController(server: server, location: location)
+    private lazy var gate = GateController(server: server, location: location, siteFilter: siteFilter)
     private let blocker = AppBlocker()
     private let appUse = AppUseRecorder()
     private let siteFilter = SiteFilterInstaller()
@@ -40,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         location.onLocation = { [weak self] in self?.server.checkIn() }
         gate.onChange = { [weak self] in self?.server.checkIn() }
+        siteFilter.onChange = { [weak self] in self?.gate.apply() }
         gate.start()
         server.start()
         live.start()
@@ -60,8 +62,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let permission = gate.permissionGranted.map { $0 ? "On" : "Off" } ?? "Checking"
-        menu.addItem(withTitle: "Screen Recording: \(permission)", action: nil, keyEquivalent: "")
-        menu.addItem(withTitle: "Location: \(locationStatus)", action: nil, keyEquivalent: "")
+        addCheck("Screen Recording: \(permission)", isOn: gate.permissionGranted, turnOn: .screenRecording, to: menu)
+        addCheck("Location: \(locationStatus)", isOn: location.status.map { $0 == .granted },
+                 turnOn: location.status == .notAsked ? .askLocation : .turnOnLocation, to: menu)
+        if let isLoaded = siteFilter.isLoaded {
+            addCheck("Website filter: \(isLoaded ? "On" : "Not allowed yet")", isOn: isLoaded, turnOn: .allowFilter, to: menu)
+        }
         // Never report where someone is without saying so.
         if server.settings?.locationEvery != nil {
             let school = server.effectiveSettings.organizationName
@@ -83,6 +89,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if blocker.hasActiveBlocks {
             menu.addItem(withTitle: "Your teacher has blocked some apps", action: nil, keyEquivalent: "")
         }
+    }
+
+    /// A green check mark, or an item that opens the setting.
+    private func addCheck(_ title: String, isOn: Bool?, turnOn step: SetupStep, to menu: NSMenu) {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        if isOn == true {
+            item.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: "Done")?
+                .withSymbolConfiguration(.init(paletteColors: [.white, .systemGreen]))
+        } else if isOn == false {
+            item.title += " (open settings)"
+            item.image = NSImage(systemSymbolName: "circle", accessibilityDescription: "Not done yet")
+            item.action = #selector(openSetting)
+            item.target = self
+            item.representedObject = step
+        }
+        menu.addItem(item)
+    }
+
+    @objc private func openSetting(_ sender: NSMenuItem) {
+        if let step = sender.representedObject as? SetupStep { gate.open(step) }
     }
 
     private var locationStatus: String {

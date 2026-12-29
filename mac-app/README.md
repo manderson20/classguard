@@ -49,7 +49,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 
 - The answer to each check-in says how often to report, or not to. The app measures nothing otherwise, and forgets what it had when the server stops asking. The server also discards a location it didn't ask for.
 - It runs as the signed-in user, so a Mac that is off, offline or at the login window doesn't report.
-- No profile can grant Location silently. The pop-up can wait for it, after Screen Recording. It shows macOS's own question first, and System Settings if that was refused. If Location Services is off for the whole Mac, the pop-up stays away, because a student may not be able to turn it on.
+- No profile can grant Location silently. The pop-up can wait for it, on its own line. It shows macOS's own question first, and System Settings if that was refused. If Location Services is off for the whole Mac, the pop-up stays away, because a student may not be able to turn it on.
 - macOS 27 can suggest "Allow" through the `com.apple.configuration.app.settings` declaration. This app doesn't use that yet.
 - `packaging/ClassGuard.entitlements` holds the location entitlement, which macOS requires with the hardened runtime.
 - The ClassGuard menu says when the school can see where the Mac is.
@@ -87,8 +87,10 @@ Changing to a different developer team needs a new install by MDM or by hand.
 ## How the pop-up behaves
 
 - It appears when the server says so. The profile lets a standard user approve Screen Recording. On a Mac without the profile, macOS asks for an administrator, and the pop-up says to get help from tech staff.
+- It lists everything the school asks for. A line that's on has a green check mark. A line that isn't has a button that opens the right page of System Settings. After the last one it shows "You're all set" for 4 seconds. The menu bar menu has the same check marks and links.
+- The website filter has a line too when the school uses it, but the Mac is never held up for it, because a student can't always allow it.
 - For up to 20 seconds after it starts, it waits to hear from the server before covering the screen.
-- **Open System Settings** lowers the pop-up behind System Settings. Switching to any other app covers the screen again.
+- **Open Settings** lowers the pop-up behind System Settings. Switching to any other app covers the screen again.
 - It never covers the screen for a user who is an administrator of the Mac, so an admin can't lock themselves out. A server newer than 0.33.0 can turn that off with `gate_administrators`.
 - It checks the permission every 2 seconds, and comes back if the switch is turned off later.
 - It stays away while Safe Exam Browser is running.
@@ -132,12 +134,12 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | --- | --- | --- |
 | 1 | Log in as the student | The pop-up covers every display |
 | 2 | Try Command-Tab, Mission Control, Spotlight and a second Space | No other app is usable |
-| 3 | Click **Open System Settings** | The Screen Recording page opens above the pop-up, with ClassGuard listed |
+| 3 | Click **Open Settings** next to Screen Recording | The Screen Recording page opens above the pop-up, with ClassGuard listed |
 | 4 | Click a different app | The pop-up covers the screen again |
-| 5 | Turn the switch on | No administrator password is needed; the pop-up goes away within a few seconds |
+| 5 | Turn the switch on | No administrator password is needed; a green check mark shows, then "You're all set", then the pop-up goes away |
 | 6 | Open the student's **Live View** in ClassGuard, with Notes in front on the Mac | The picture shows Notes, and the shield in the menu bar turns into an eye |
 | 7 | **Block Apps** on the live class page, choose an app, then reopen it on the Mac | It quits, and quits again when reopened |
-| 8 | Restart and log in | No pop-up, and the menu says Screen Recording is on |
+| 8 | Restart and log in | No pop-up, and the menu shows a green check mark for Screen Recording |
 | 9 | Turn the switch off | The pop-up returns |
 | 10 | Force-quit ClassGuard | It comes back by itself |
 | 11 | Use the staff unlock code with Wi-Fi off | The pop-up goes away for an hour |
@@ -146,7 +148,7 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 14 | Open **Device Fleet > Mac App** in ClassGuard | The Mac is listed, with the right user and permission |
 | 15 | Turn the permission off, then switch the pop-up off in ClassGuard | The pop-up goes away within about a minute |
 | 16 | Repeat on a network outside the school | The Mac still shows as online |
-| 17 | Turn on **Cover the screen until Location is on**, then click **Turn On Location** and **Allow** as a **standard** user | macOS's question shows above the pop-up, and the pop-up goes away within a few seconds |
+| 17 | Turn on **Cover the screen until Location is on**, then click **Turn On** next to Location and **Allow** as a **standard** user | macOS's question shows above the pop-up, and the pop-up goes away within a few seconds |
 | 18 | Repeat on another Mac, but click **Don't Allow**, then follow the new steps | The Location page opens. Write down whether it asks for an administrator |
 | 19 | Mark the Mac lost in **Lost Mode > Macs** | A place shows within a few minutes, and the Mac's menu says it is marked lost |
 | 20 | Mark it found | The menu line goes away within about a minute, and no new places arrive |

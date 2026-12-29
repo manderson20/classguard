@@ -15,14 +15,17 @@ final class SiteFilterInstaller: NSObject {
     static let removeArgument = "--remove-filter"
 
     /// What keeps the filter from starting, for the list of Macs in ClassGuard.
-    private(set) var problem: String?
+    private(set) var problem: String? { didSet { if problem != oldValue { onChange?() } } }
+    /// nil when the school doesn't use the filter, or macOS hasn't answered yet.
+    private(set) var isLoaded: Bool? { didSet { if isLoaded != oldValue { onChange?() } } }
+    var onChange: (() -> Void)?
     private var isRemoving = false
     private var nextTry = Date.distantPast
     private let log = Logger(subsystem: "org.classguard.mac", category: "site-filter")
 
     /// Called often. Loads the filter once, and again a while after a failure.
     func startIfNeeded() {
-        guard Config.usesSiteFilter else { problem = nil; nextTry = .distantPast; return }
+        guard Config.usesSiteFilter else { problem = nil; isLoaded = nil; nextTry = .distantPast; return }
         guard Date() >= nextTry else { return }
         guard FileManager.default.fileExists(atPath: Self.bundled.path) else {
             problem = "This copy of the app has no site filter in it."
@@ -50,6 +53,7 @@ final class SiteFilterInstaller: NSObject {
     private func loaded(afterRestart: Bool) {
         if isRemoving { print(afterRestart ? "removed after a restart" : "removed"); exit(0) }
         nextTry = .distantFuture
+        isLoaded = true
         problem = afterRestart ? "Restart this Mac to finish updating the filter." : nil
         // The profile turns the filter on by itself.
         guard !Config.hasProfile else { return }
@@ -72,6 +76,7 @@ final class SiteFilterInstaller: NSObject {
     private func failed(_ error: Error) {
         if isRemoving { print(error.localizedDescription); exit(1) }
         nextTry = Date().addingTimeInterval(600)
+        isLoaded = false
         problem = (error as? OSSystemExtensionError)?.code == .forbiddenBySystemPolicy
             ? "This Mac's MDM refuses it. Download the Mac profile again and push it." : error.localizedDescription
         log.error("\(error.localizedDescription, privacy: .public)")
@@ -84,7 +89,7 @@ extension SiteFilterInstaller: OSSystemExtensionRequestDelegate {
                              withExtension ext: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction { .replace }
 
     nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        MainActor.assumeIsolated { problem = "Waiting for an administrator to allow it in System Settings. The profile from an MDM does this by itself." }
+        MainActor.assumeIsolated { isLoaded = false; problem = "Waiting for an administrator to allow it in System Settings. The profile from an MDM does this by itself." }
     }
 
     nonisolated func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {

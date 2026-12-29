@@ -16,13 +16,15 @@ MainActor.assumeIsolated {
     app.setActivationPolicy(.accessory)
 
     // Draws the pop-up to a PNG without showing it, for review and CI. Add
-    // "location", "location-settings" or "lock" after the file for those.
+    // "location", "location-settings", "done" or "lock" after the file for those.
     if let index = arguments.firstIndex(of: "--render-preview"), arguments.count > index + 1 {
-        let steps: [String: SetupStep] = ["location": .askLocation, "location-settings": .turnOnLocation]
+        let isLast = { (name: String) in arguments.last == name }
+        let screen = SetupItem(.screenRecording, missing: isLast("location") || isLast("done") ? nil : .screenRecording)
+        let place = SetupItem(.location, missing: isLast("done") ? nil : isLast("location-settings") ? .turnOnLocation : .askLocation)
         let view = GateView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900),
-                            text: arguments.last == "lock" ? CoverText(lockedWith: nil) : CoverText(
-                                step: arguments.last.flatMap { steps[$0] } ?? .screenRecording,
-                                organization: "Example School", needsAdministrator: false, alwaysReporting: false))
+                            text: isLast("lock") ? CoverText(lockedWith: nil) : CoverText(
+                                items: [screen, place, SetupItem(.siteFilter, missing: nil)], organization: "Example School",
+                                needsAdministrator: false, alwaysReporting: false, isFinished: isLast("done")))
         let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = view
         view.layoutSubtreeIfNeeded()

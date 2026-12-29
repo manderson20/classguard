@@ -11,13 +11,15 @@ public enum GateState: Equatable {
     case behindSettings
 }
 
-/// What the student still has to turn on, in this order.
+/// Something on the checklist that isn't on yet, and how to turn it on.
 public enum SetupStep: Equatable {
     case screenRecording
     /// macOS hasn't asked about location yet, so its own question can answer it.
     case askLocation
     /// It was refused, and only System Settings can change that.
     case turnOnLocation
+    /// Only on a Mac where no MDM allowed the website filter.
+    case allowFilter
 
     /// An unknown answer counts as granted: never lock a Mac on a failed
     /// check. The same goes for a Mac with Location Services off altogether,
@@ -29,13 +31,43 @@ public enum SetupStep: Equatable {
     public static func next(settings: GateSettings, administrator: Bool?, screenRecording: Bool?,
                             location: LocationStatus?) -> SetupStep? {
         guard let administrator, !administrator || settings.gateAdministrators else { return nil }
-        if settings.gateEnabled, screenRecording == false { return .screenRecording }
-        guard settings.gateLocation else { return nil }
-        switch location {
-        case .notAsked: return .askLocation
-        case .denied: return .turnOnLocation
-        case .granted, .servicesOff, nil: return nil
+        return SetupItem.list(settings: settings, screenRecording: screenRecording, location: location, siteFilter: nil)
+            .compactMap(\.missing).first
+    }
+}
+
+/// One line of the checklist on the setup screen.
+public struct SetupItem: Equatable {
+    public enum Kind: Equatable { case screenRecording, location, siteFilter }
+    public var kind: Kind
+    /// nil once it is on.
+    public var missing: SetupStep?
+    public var isOn: Bool { missing == nil }
+
+    public init(_ kind: Kind, missing: SetupStep?) {
+        self.kind = kind
+        self.missing = missing
+    }
+
+    /// What the school asks for on this Mac.
+    /// - Parameter siteFilter: nil when it isn't used, or not known yet. A
+    ///   student can't always allow it, so the Mac is never held up for it.
+    public static func list(settings: GateSettings, screenRecording: Bool?, location: LocationStatus?,
+                            siteFilter: Bool?) -> [SetupItem] {
+        var items: [SetupItem] = []
+        if settings.gateEnabled, let screenRecording {
+            items.append(SetupItem(.screenRecording, missing: screenRecording ? nil : .screenRecording))
         }
+        if settings.gateLocation {
+            switch location {
+            case .notAsked: items.append(SetupItem(.location, missing: .askLocation))
+            case .denied: items.append(SetupItem(.location, missing: .turnOnLocation))
+            case .granted: items.append(SetupItem(.location, missing: nil))
+            case .servicesOff, nil: break
+            }
+        }
+        if let siteFilter { items.append(SetupItem(.siteFilter, missing: siteFilter ? nil : .allowFilter)) }
+        return items
     }
 }
 

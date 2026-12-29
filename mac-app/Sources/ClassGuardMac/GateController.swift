@@ -18,21 +18,28 @@ final class GateController {
     var lock: ScreenLock? { didSet { if lock != oldValue { apply() } } }
     private var windows: [GateWindow] = []
     private var settingsOpened = false
+    private var askedForLocation = false
     private var step: SetupStep?
-    /// What the windows show: a teacher's lock comes before setup.
+    /// A teacher's lock comes before setup.
     private var shownLock: ScreenLock?
+    /// What the windows show.
+    private var shownText: CoverText?
+    /// Every check mark stays in view for a moment after the last one.
+    private var finishedUntil: Date?
     private var pausedUntil: Date?
     private var timer: Timer?
     private var checking = false
     private var triedToActivate = false
     private let server: ServerClient
     private let location: LocationReporter
+    private let siteFilter: SiteFilterInstaller
 
     var onChange: (() -> Void)?
 
-    init(server: ServerClient, location: LocationReporter) {
+    init(server: ServerClient, location: LocationReporter, siteFilter: SiteFilterInstaller) {
         self.server = server
         self.location = location
+        self.siteFilter = siteFilter
     }
 
     func start() {
@@ -86,11 +93,27 @@ final class GateController {
         let nextLock = lock.flatMap {
             $0.applies(administrator: administrator, settings: server.effectiveSettings) ? $0 : nil
         }
-        if nextStep != step || nextLock != shownLock {
-            // The windows show one message, so start over.
-            step = nextStep
-            shownLock = nextLock
+        let items = SetupItem.list(settings: server.effectiveSettings, screenRecording: permissionGranted,
+                                   location: location.status, siteFilter: siteFilter.isLoaded)
+        let required = items.filter { $0.kind != .siteFilter }
+        if nextStep != nil || nextLock != nil || required.isEmpty {
+            finishedUntil = nil
+        } else if step != nil, shownLock == nil, !windows.isEmpty, required.allSatisfy(\.isOn) {
+            finishedUntil = Date().addingTimeInterval(4)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.1) { [weak self] in
+                MainActor.assumeIsolated { self?.apply() }
+            }
+        }
+        let isFinishing = (finishedUntil ?? .distantPast) > Date()
+        step = nextStep
+        shownLock = nextLock
+        let text = nextLock.map { CoverText(lockedWith: $0.message) }
+            ?? (nextStep != nil || isFinishing ? checklist(items, isFinished: isFinishing) : nil)
+        if text != shownText {
+            // Comes back to the front, with the new check mark.
+            shownText = text
             settingsOpened = false
+            askedForLocation = false
             if !windows.isEmpty { closeWindows() }
         }
         let next = currentState()
@@ -98,6 +121,11 @@ final class GateController {
         state = next
 
         switch next {
+        case .hidden where isFinishing:
+            // The Mac can be used again; this only shows that it worked.
+            NSApp.presentationOptions = []
+            if windows.isEmpty { openWindows() }
+            setLevel(.screenSaver)
         case .hidden:
             if !windows.isEmpty { closeWindows() }
             settingsOpened = false
@@ -147,14 +175,14 @@ final class GateController {
     }
 
     private func openWindows() {
-        guard let text = coverText() else { return }
+        guard let text = shownText else { return }
         for screen in NSScreen.screens {
             let window = GateWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             window.title = "ClassGuard"
             let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), text: text)
-            view.onContinue = { [weak self] in self?.startStep() }
+            view.onTurnOn = { [weak self] in self?.start($0) }
             view.onUnlock = { [weak self] in self?.unlock($0) ?? false }
             window.contentView = view
             window.setFrame(screen.frame, display: true)
@@ -163,12 +191,10 @@ final class GateController {
         }
     }
 
-    private func coverText() -> CoverText? {
-        if let shownLock { return CoverText(lockedWith: shownLock.message) }
-        return step.map {
-            CoverText(step: $0, organization: server.effectiveSettings.organizationName, needsAdministrator: !Config.hasProfile,
-                      alwaysReporting: server.settings?.locationEvery != nil)
-        }
+    private func checklist(_ items: [SetupItem], isFinished: Bool) -> CoverText {
+        CoverText(items: items, organization: server.effectiveSettings.organizationName,
+                  needsAdministrator: !Config.hasProfile, alwaysReporting: server.settings?.locationEvery != nil,
+                  isFinished: isFinished)
     }
 
     /// Whether a teacher's blocks count for whoever is using this Mac now.
@@ -191,16 +217,21 @@ final class GateController {
         apply()
     }
 
-    private func startStep() {
-        // A second press means macOS never showed its question.
-        let pressedBefore = settingsOpened
+    private func start(_ step: SetupStep) {
         settingsOpened = true
         // Get other apps out of the way, so only Settings is above the pop-up.
         NSWorkspace.shared.hideOtherApplications()
         NSApp.presentationOptions = []
         setLevel(NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1))
+        open(step)
+    }
+
+    /// Opens the setting, or lets macOS ask its own question.
+    func open(_ step: SetupStep) {
         switch step {
-        case .askLocation where !pressedBefore:
+        // A second press means macOS never showed its question.
+        case .askLocation where !askedForLocation:
+            askedForLocation = true
             location.requestPermission()
         case .askLocation, .turnOnLocation:
             openPrivacySettings("Privacy_LocationServices")
@@ -208,8 +239,10 @@ final class GateController {
             // Adds ClassGuard to the Screen Recording list the first time.
             _ = CGRequestScreenCaptureAccess()
             openPrivacySettings("Privacy_ScreenCapture")
-        case nil:
-            break
+        case .allowFilter:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                NSWorkspace.shared.open(url)
+            }
         }
     }
 

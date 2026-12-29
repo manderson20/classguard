@@ -30,6 +30,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Changed
 
+- **The setup screen on Macs is a checklist.** It shows everything the school asks for, such as Screen Recording and Location. Each one gets a green check mark when it's on, or has a button that opens the right setting. ClassGuard's menu in the menu bar shows the same. Needs version 0.5.0 of the app.
 - **The setup screen on Macs is harder to get around.** Force Quit is off while it covers the screen, and a Mac that starts without internet now also asks for Location. Needs version 0.5.0 of the app.
 
 ### Fixed

@@ -21,6 +21,19 @@ final class LocationTests: XCTestCase {
         XCTAssertEqual(step(screen: false, location: .denied, gateScreen: false), .turnOnLocation)
     }
 
+    func testChecklistKeepsWhatIsAlreadyOn() {
+        let settings = GateSettings(gateEnabled: true, organizationName: "School", unlockCodeHash: nil, gateLocation: true)
+        func list(_ screen: Bool?, _ location: LocationStatus?, filter: Bool? = nil) -> [SetupItem] {
+            SetupItem.list(settings: settings, screenRecording: screen, location: location, siteFilter: filter)
+        }
+        XCTAssertEqual(list(false, .notAsked), [SetupItem(.screenRecording, missing: .screenRecording), SetupItem(.location, missing: .askLocation)])
+        XCTAssertEqual(list(true, .denied), [SetupItem(.screenRecording, missing: nil), SetupItem(.location, missing: .turnOnLocation)])
+        XCTAssertEqual(list(true, .servicesOff), [SetupItem(.screenRecording, missing: nil)])
+        XCTAssertEqual(list(nil, nil), [], "nothing is shown as on before it was checked")
+        XCTAssertTrue(list(true, .granted, filter: true).allSatisfy(\.isOn))
+        XCTAssertEqual(list(true, .granted, filter: false).last, SetupItem(.siteFilter, missing: .allowFilter))
+    }
+
     func testNeverLocksAMacOverSomethingUnknownOrOutOfReach() {
         XCTAssertNil(step(screen: nil, location: nil))
         XCTAssertNil(step(screen: true, location: .servicesOff))
