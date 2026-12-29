@@ -524,7 +524,7 @@ function CertStatusView() {
 
         {!certExpiry && (
           <p className="text-xs text-slate-400 mt-3">
-            Set the old cert expiry date above to enable the "Detect Stale Devices" auto-scan after expiry.
+            Set the old certificate expiry date above to enable the "Detect Stale Devices" auto-scan after expiry.
           </p>
         )}
 
@@ -844,8 +844,8 @@ export default function FleetApple() {
                       <th className="px-4 py-2 text-left">Serial</th>
                       <th className="px-4 py-2 text-left">Model</th>
                       <th className="px-4 py-2 text-left">OS</th>
-                      <th className="px-4 py-2 text-left">Current Ver.</th>
-                      <th className="px-4 py-2 text-left">Latest Ver.</th>
+                      <th className="px-4 py-2 text-left">Current Version</th>
+                      <th className="px-4 py-2 text-left">Latest Version</th>
                       <th className="px-4 py-2 text-left">Status</th>
                       <th className="px-4 py-2 text-left">Assigned</th>
                       <th className="px-4 py-2 text-left">Asset Tag</th>

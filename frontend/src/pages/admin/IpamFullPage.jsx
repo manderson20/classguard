@@ -286,7 +286,7 @@ function LocationsTab() {
                 <td className="px-3 py-2 text-slate-500 text-xs">{l.description || '—'}</td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(l); setModal(l); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(l.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(l.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -758,7 +758,7 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
                     </button>
                   )}
                   <button onClick={() => { if (confirm(`Delete ${addr.ip}?`)) delIp.mutate(addr.id); }}
-                    className="text-xs text-red-500 hover:underline">Del</button>
+                    className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -1460,7 +1460,7 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
                         className="text-xs text-slate-500 hover:underline">Edit</button>
                       <button onClick={() => setAuditTarget(s)} className="text-xs text-slate-400 hover:underline">History</button>
                       <button onClick={() => { if (confirm(`Delete ${s.subnet}?`)) del.mutate(s.id); }}
-                        className="text-xs text-red-500 hover:underline">Del</button>
+                        className="text-xs text-red-500 hover:underline">Delete</button>
                     </td>
                   </tr>
                 );
@@ -1663,7 +1663,7 @@ function VlansTab({ sections }) {
                 <td className="px-3 py-2 text-slate-500 text-xs">{v.section_name || '—'}</td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(v); setModal(v); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -1736,7 +1736,7 @@ function VrfsTab() {
                 <td className="px-3 py-2 text-slate-500 text-xs">{v.description || '—'}</td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(v); setModal(v); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -1818,7 +1818,7 @@ function BgpTab({ vrfs }) {
                 <td className="px-3 py-2 text-xs text-slate-500">{p.vrf_name || '—'}</td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(p); setModal(p); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(p.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(p.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -1921,7 +1921,7 @@ function NatTab() {
                 </td>
                 <td className="px-3 py-2 text-right space-x-3">
                   <button onClick={() => { setForm(r); setModal(r); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(r.id)} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => del.mutate(r.id)} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}
@@ -2098,7 +2098,7 @@ function MulticastTab({ vlans }) {
                 </td>
                 <td className="px-3 py-2 text-right space-x-3 whitespace-nowrap">
                   <button onClick={() => openEdit(g)} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => { if (confirm(`Delete multicast group ${g.name}?`)) del.mutate(g.id); }} className="text-xs text-red-500 hover:underline">Del</button>
+                  <button onClick={() => { if (confirm(`Delete multicast group ${g.name}?`)) del.mutate(g.id); }} className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}

@@ -1367,7 +1367,7 @@ function UnifiTab() {
           <div>
             <h3 className="font-semibold text-slate-900 text-sm">ClassGuard RADIUS profile</h3>
             <p className="text-xs text-slate-500 mt-1">
-              One profile serves both networks — BYOD WLANs use it for 802.1X, corporate WLANs for MAC auth.
+              One profile serves both networks — BYOD WLANs use it for 802.1X, corporate WLANs for MAC authentication.
               Authentication and accounting point at the RADIUS virtual IP <span className="font-mono">{data.radius_server.ip || 'not set'}</span> with
               the shared NAS secret{data.radius_server.secret_set ? '' : ' (NOT SET — fix in High Availability first)'}.
             </p>
@@ -1394,7 +1394,7 @@ function UnifiTab() {
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
         <strong>How VLANs behave:</strong> the profile is created with RADIUS-assigned VLAN set to <em>optional</em> —
         when a Wi-Fi Policy assigns a VLAN (BYOD), the client lands on it at every building, so their subnet follows them.
-        When ClassGuard sends no VLAN (corporate MAC auth), the client stays on the WLAN's own per-building network,
+        When ClassGuard sends no VLAN (corporate MAC authentication), the client stays on the WLAN's own per-building network,
         so a device moving between buildings picks up that building's corporate subnet automatically.
       </div>
 
@@ -1403,7 +1403,7 @@ function UnifiTab() {
         <div className="flex-1">
           <h3 className="font-semibold text-slate-900 text-sm">MAC Address Format</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Applied when enabling MAC auth below. ClassGuard accepts every format, so this only affects how MACs look in controller logs.
+            Applied when enabling MAC authentication below. ClassGuard accepts every format, so this only affects how MACs look in controller logs.
           </p>
         </div>
         <div className="w-56 flex-shrink-0">
@@ -1459,9 +1459,9 @@ function UnifiTab() {
                   )}
                   {w.macauth_enabled && (
                     <button disabled={wlanMut.isPending}
-                      onClick={()=>{ if (confirm(`Disable MAC auth on "${w.name}"?`)) wlanMut.mutate({ id: w._id, action: 'disable_macauth' }); }}
+                      onClick={()=>{ if (confirm(`Disable MAC authentication on "${w.name}"?`)) wlanMut.mutate({ id: w._id, action: 'disable_macauth' }); }}
                       className="text-xs font-medium text-red-600 hover:underline disabled:opacity-40 mr-3">
-                      Remove MAC auth
+                      Remove MAC authentication
                     </button>
                   )}
                   {w.security === 'wpaeap' && !w.uses_classguard && (

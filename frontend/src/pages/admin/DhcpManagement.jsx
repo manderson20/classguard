@@ -597,7 +597,7 @@ function OptionsSection({ title, note, fetchFn, queryKey, createFn, updateFn, de
                 <td className="px-3 py-2 whitespace-nowrap text-right space-x-2">
                   <button onClick={() => openEdit(o)} className="text-xs text-primary-600 hover:underline">Edit</button>
                   <button onClick={() => { if (confirm(`Delete option "${o.option_name}"?`)) del.mutate(o.id); }}
-                    className="text-xs text-red-500 hover:underline">Del</button>
+                    className="text-xs text-red-500 hover:underline">Delete</button>
                 </td>
               </tr>
             ))}

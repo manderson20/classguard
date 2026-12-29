@@ -490,7 +490,7 @@ function RecordsPanel({ zone }) {
                     <button onClick={() => setEditRecord(r)}
                       className="text-xs text-primary-600 hover:underline mr-3">Edit</button>
                     <button onClick={() => { if (confirm(`Delete ${r.type} record "${r.name}"?`)) deleteRec.mutate(r.id); }}
-                      className="text-xs text-red-500 hover:underline">Del</button>
+                      className="text-xs text-red-500 hover:underline">Delete</button>
                   </td>
                 </tr>
               ))}

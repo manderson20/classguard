@@ -599,7 +599,7 @@ export default function SettingsPage() {
         </Field>
       </Section>
       <Section title="General">
-        <Field label="Setup Wizard" hint="Re-run the initial configuration wizard to update school info, Google SSO, HTTPS, or safety alert settings.">
+        <Field label="Setup Wizard" hint="Re-run the initial configuration wizard to update school information, Google SSO, HTTPS, or safety alert settings.">
           <button className="btn btn-secondary btn-sm" onClick={async () => {
             await api.post('/settings', { setup_wizard_complete: 'false' });
             navigate('/wizard');
