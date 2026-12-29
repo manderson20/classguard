@@ -872,7 +872,7 @@ function OuRoleRulesSection() {
     setSaving(true);
     setSaveError(null);
     try {
-      const clean = rules.filter(r => r.ouPrefix?.trim()).map(r => ({ ouPrefix: r.ouPrefix.trim(), role: r.role }));
+      const clean = rules.filter(r => r.ouPrefix?.trim()).map(r => ({ ouPrefix: r.ouPrefix.trim(), role: r.role, canLock: r.role === 'student' && r.canLock !== false }));
       await api.put('/settings', { google_ou_role_rules: JSON.stringify(clean) });
       qc.invalidateQueries({ queryKey: ['app-settings'] });
       setSaved(true);
@@ -901,21 +901,32 @@ function OuRoleRulesSection() {
   return (
     <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-3">
       <div>
-        <span className="text-sm font-medium text-slate-700">Role Mapping by OU</span>
+        <span className="text-sm font-medium text-slate-700">Rules by OU</span>
         <p className="text-xs text-slate-500 mt-0.5">
           New users from directory sync or first Google sign-in are given a role based on the longest
           matching OU prefix below (falls back to "student" if nothing matches). Roles changed manually
           on the Users page are never overwritten by this.
+        </p>
+        <p className="text-xs text-slate-500 mt-1">
+          <strong>Lock screens</strong> decides whether ClassGuard may lock or restrict people in that OU: screen locks,
+          Penalty Box, lockdown tests and the Mac setup screen. It takes effect as soon as you save, also for existing
+          users. Accounts that aren't students are never locked.
         </p>
       </div>
 
       <div className="flex flex-col gap-2">
         {rules.map((r, i) => (
           <div key={i} className="flex items-center gap-2">
-            <input className={INPUT + ' flex-1'} list="ou-role-datalist" placeholder="/Employees"
+            <input className={INPUT} style={{ flex: '1 1 0', minWidth: 0 }} list="ou-role-datalist" placeholder="/Employees"
               value={r.ouPrefix} onChange={e => updateRule(i, 'ouPrefix', e.target.value)}/>
-            <select className={INPUT + ' w-32'} value={r.role} onChange={e => updateRule(i, 'role', e.target.value)}>
+            <select className={INPUT} style={{ flex: '0 0 8rem' }} aria-label="Role" value={r.role} onChange={e => updateRule(i, 'role', e.target.value)}>
               {ROLE_OPTIONS.map(role => <option key={role} value={role}>{role}</option>)}
+            </select>
+            <select className={INPUT + ' disabled:bg-slate-100 disabled:text-slate-500'} style={{ flex: '0 0 13rem' }} aria-label="Lock screens" disabled={r.role !== 'student'}
+              value={r.role === 'student' && r.canLock !== false ? 'yes' : 'no'}
+              onChange={e => updateRule(i, 'canLock', e.target.value === 'yes')}>
+              <option value="yes">Lock screens: Yes</option>
+              <option value="no">Lock screens: Never</option>
             </select>
             <button onClick={() => removeRule(i)} className="text-slate-400 hover:text-red-500 text-xs px-1">✕</button>
           </div>

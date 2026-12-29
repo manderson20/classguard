@@ -79,7 +79,7 @@ test('the Apple profile escapes its values and changes its IDs only with the CA'
   const uuids = (xml) => xml.match(/[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}/g);
   const profile = certs.buildAppleProfile(base);
   assert.ok(profile.includes('<string>Staff &amp; &lt;Guests&gt;</string>'));
-  assert.ok(profile.includes('https://cg.example.org/scep-wifi/'));
+  assert.equal(profile.match(/<key>URL<\/key>\s*<string>([^<]*)<\/string>/)?.[1], 'https://cg.example.org/scep-wifi/');
   assert.equal(new Set(uuids(profile)).size, 3);
   assert.deepEqual(uuids(certs.buildAppleProfile({ ...base, ssid: 'New' })), uuids(profile));
   assert.notDeepEqual(uuids(certs.buildAppleProfile({ ...base, caCertPem: 'two' })), uuids(profile));

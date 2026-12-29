@@ -4,6 +4,7 @@ const { authenticate }   = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { invalidatePolicy } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const events = require('../events');
 
 const router = Router();
@@ -81,6 +82,8 @@ router.post('/', async (req, res) => {
       }
     }
   }
+
+  if (await includesNeverLocked(student_ids)) return res.status(400).json({ error: NEVER_LOCKED_ERROR });
 
   const endsAt = duration_minutes ? new Date(Date.now() + duration_minutes * 60_000) : null;
 
