@@ -233,6 +233,12 @@ test('blocks per policy, opens single sites and undoes both', options, async () 
   assert.deepEqual(await rules(staff), { [host('art')]: 'deny', [host('kept')]: 'allow' }, 'undoing out of order still ends where it began');
   assert.equal((await resolveNetworkPolicy()).blockedCategories.includes('unblocked_games'), false);
 
+  const { policiesFor } = require('../src/services/siteListBlocking');
+  const reached = async () => Object.fromEntries((await policiesFor([])).map(p => [p.id, p.has_students]));
+  await query(`UPDATE users SET role = 'teacher' WHERE id = $1`, [teacher]);
+  const has = await reached();
+  assert.deepEqual([has[students], has[staff]], [true, false], 'a policy without student accounts does nothing in Chrome');
+
   const nope = blocking => assert.rejects(save({ name: tag, sites, blocking }), e => e.status === 400);
   await nope([{ policy_id: students, sites: { 'other.example': 'block' } }]);
   await nope([{ policy_id: students, categories: { news: 'monitor' } }]);

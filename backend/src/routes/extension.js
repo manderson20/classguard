@@ -21,6 +21,7 @@ const { sendSafetyAlert } = require('../services/mailer');
 const events              = require('../events');
 const zammad              = require('../services/zammad');
 const aiChats             = require('../services/aiChats');
+const { forChrome }       = require('../services/dryRun');
 const siteReview          = require('../services/siteReview');
 
 // Categories worth a proactive look even with no flagged text on the page
@@ -581,8 +582,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
 // but also accepted by the extension without a double-auth round-trip).
 // ---------------------------------------------------------------------------
 router.get('/policy', authenticate, async (req, res) => {
-  const policy = await resolvePolicy(req.user.userId);
-  res.json(policy);
+  res.json(await forChrome(await resolvePolicy(req.user.userId)));
 });
 
 // ---------------------------------------------------------------------------

@@ -33,6 +33,13 @@ async function policiesFor(hosts, db = { query }) {
                      LEFT JOIN groups g ON a.target_type = 'group' AND g.id = a.target_id
                      LEFT JOIN users u ON a.target_type = 'student' AND u.id = a.target_id
                      WHERE a.policy_id = p.id), '[]') AS targets,
+           -- Only student accounts get a policy in Chrome.
+           EXISTS (SELECT 1 FROM policy_assignments a JOIN users u ON u.role = 'student' AND CASE a.target_type
+                     WHEN 'student' THEN u.id = a.target_id
+                     WHEN 'ou' THEN u.google_ou LIKE a.target_ou || '%'
+                     WHEN 'group' THEN EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.target_id AND m.user_id = u.id)
+                     ELSE false END
+                   WHERE a.policy_id = p.id) AS has_students,
            COALESCE((SELECT jsonb_object_agg(r.domain, r.rule_type) FROM policy_domain_rules r
                      WHERE r.policy_id = p.id AND r.domain = ANY($1)), '{}') AS rules
     FROM policies p ORDER BY p.is_network_policy DESC, is_default DESC NULLS LAST, p.name`, [names]);

@@ -5,6 +5,7 @@ const { authenticate } = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
 const { requirePermission } = require('../middleware/permissions');
 const { resolvePolicy } = require('../services/policyResolver');
+const { forChrome } = require('../services/dryRun');
 const { ACCOUNT_TYPES, can, invalidateAccess } = require('../services/permissions');
 const { hashPassword } = require('../services/passwordHash');
 const { schoolsForUsers, setManualSchools, recompute } = require('../services/schools');
@@ -57,7 +58,8 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
     youtubeBlockVideos = rows.filter(r => r.action === 'block').map(r => r.video_id);
   }
 
-  res.json({ ...policy, youtubeAllowVideos, youtubeBlockVideos });
+  const current = await forChrome(policy);
+  res.json({ ...current, youtubeAllowVideos, youtubeBlockVideos: current?.dryRun ? [] : youtubeBlockVideos });
 });
 
 // GET /api/v1/users
