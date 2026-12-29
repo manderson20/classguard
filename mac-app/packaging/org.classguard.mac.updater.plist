@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.classguard.mac.updater</string>
+  <!-- Not inside the app: administrators can change /Applications without a
+       password, and this runs as root. -->
+  <key>ProgramArguments</key>
+  <array><string>/Library/ClassGuard/ClassGuardUpdater</string></array>
+  <key>AssociatedBundleIdentifiers</key><array><string>org.classguard.mac</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>StandardOutPath</key><string>/Library/ClassGuard/updater.log</string>
+  <key>StandardErrorPath</key><string>/Library/ClassGuard/updater.log</string>
+</dict>
+</plist>

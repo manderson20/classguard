@@ -12,6 +12,50 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.31.0] - 2026-12-29
+
+### Added
+
+- **Live update progress.** While an update runs, a bar at the top of every page shows how far each server is. It stays while ClassGuard restarts, reconnects by itself, and offers a reload when the update is done. **System Updates** shows each server's current step and time.
+- The update history on **System Updates** now has pages, and shows when each update finished.
+
+### Upgrade notes
+
+- The update to this version still runs without step-by-step progress. It starts with the next one.
+- Anyone who can view **HA Cluster & System Updates** sees the progress. There are no new permissions to assign.
+- Migration 119 adds progress columns to `update_schedule`; 120 updates the System Updates help article.
+
+---
+
+## [0.30.0] - 2026-12-29
+
+### Added
+
+- **Make a class by hand.** **My Classes** has a **+ New class** button, and a class's page has **+ Add students**. Paste email addresses or rows from a spreadsheet, and ClassGuard tells you which students were added and which addresses it couldn't add. **Remove** takes a student out of the class without deleting the account.
+
+### Upgrade notes
+
+- The buttons need the existing **All classes** permission with Edit, which super admins have. People with it can now also look up staff and students by name when picking a teacher.
+- Migration 121 updates the My Classes and Roster Sync help articles.
+
+---
+
+## [0.29.0] - 2026-12-29
+
+### Added
+
+- **The Mac app updates itself** (app version 0.3.0). After you update your server, each Mac installs the matching app by itself, usually within an hour of being online, with no administrator needed. Turn it off with **Keep the app up to date** under **Device Fleet > Mac App**.
+  - A Mac only installs a package signed by the same Apple developer as its current copy, and never an older version.
+  - If a new version doesn't start, the Mac puts the earlier one back. The Mac App page shows which updates failed and why.
+- The Mac app is now notarized by Apple, and signed with certificates that last until January 2028.
+
+### Upgrade notes
+
+- Macs with app version 0.2.0 need 0.3.0 installed once, by MDM or by hand. Download the profile again too: it now also keeps students from turning the updater off.
+- Migration 118 adds the update setting and updates the Mac App help article. The existing **Mac App** permission covers it.
+
+---
+
 ## [0.28.1] - 2026-12-29
 
 ### Changed

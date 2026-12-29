@@ -5,6 +5,7 @@ import api from '../lib/api';
 import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
 import StartLessonModal from '../components/StartLessonModal';
+import AddStudentsModal from '../components/AddStudentsModal';
 import { TraceContent } from '../components/WhyBlockedTrace';
 
 function hostnameOf(url) {
@@ -171,7 +172,7 @@ function PolicyBadge({ mode }) {
   return <span className={map[mode] || 'badge-slate'}>{label[mode] || mode}</span>;
 }
 
-function StudentRow({ student, activity, onPenalty, onRelease, canRestrict, penaltyLoading }) {
+function StudentRow({ student, activity, onPenalty, onRelease, canRestrict, penaltyLoading, onRemove, removing }) {
   const url = activity?.url;
   const ts  = activity?.ts;
 
@@ -221,6 +222,11 @@ function StudentRow({ student, activity, onPenalty, onRelease, canRestrict, pena
               Restrict
             </button>
           )}
+          {onRemove && (
+            <button onClick={() => onRemove(student.id)} disabled={removing} className="btn btn-sm btn-secondary">
+              Remove
+            </button>
+          )}
         </div>
       </td>
     </tr>
@@ -235,6 +241,7 @@ export default function ClassDetail() {
   const [showModal, setShowModal]   = useState(false);
   const [activity, setActivity]     = useState({}); // { studentId: { url, title, ts } }
   const [tab, setTab]               = useState('roster');
+  const [showAdd, setShowAdd]       = useState(false);
   const { can } = useAuth();
 
   const { data: cls, isLoading } = useQuery({
@@ -289,6 +296,14 @@ export default function ClassDetail() {
   const releasePenalty = useMutation({
     mutationFn: (studentId) => api.delete(`/penalty-box/${studentId}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['class', classId] }),
+  });
+
+  const removeStudent = useMutation({
+    mutationFn: (studentId) => api.delete(`/classes/${classId}/members/${studentId}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['class', classId] });
+      queryClient.invalidateQueries({ queryKey: ['classes'] });
+    },
   });
 
   if (isLoading) {
@@ -389,11 +404,16 @@ export default function ClassDetail() {
           {/* Action bar */}
           <div className="flex items-center justify-between mb-4">
             <p className="text-sm text-slate-500">{members.length} student{members.length !== 1 ? 's' : ''}</p>
-            {!hasLesson && can('my_classes.edit') && (
-              <button onClick={() => setShowModal(true)} className="btn-primary">
-                ▶ Start Class
-              </button>
-            )}
+            <div className="flex gap-2">
+              {can('classes.edit') && (
+                <button onClick={() => setShowAdd(true)} className="btn-secondary">+ Add students</button>
+              )}
+              {!hasLesson && can('my_classes.edit') && (
+                <button onClick={() => setShowModal(true)} className="btn-primary">
+                  ▶ Start Class
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Student table */}
@@ -423,6 +443,8 @@ export default function ClassDetail() {
                       onRelease={(id) => releasePenalty.mutate(id)}
                       canRestrict={can('penalty_box.edit')}
                       penaltyLoading={placePenalty.isPending || releasePenalty.isPending}
+                      onRemove={can('classes.edit') ? (id) => removeStudent.mutate(id) : null}
+                      removing={removeStudent.isPending}
                     />
                   ))}
                 </tbody>
@@ -433,6 +455,8 @@ export default function ClassDetail() {
       ) : (
         <PastLessonsTab classId={classId} />
       )}
+
+      {showAdd && <AddStudentsModal classId={classId} onClose={() => setShowAdd(false)} />}
 
       {showModal && (
         <StartLessonModal

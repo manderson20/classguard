@@ -5,6 +5,11 @@
 #
 #   SIGN_APP        "Developer ID Application: ..."  (default: ad hoc)
 #   SIGN_INSTALLER  "Developer ID Installer: ..."    (default: unsigned)
+#   NOTARY_PROFILE  a login saved with `xcrun notarytool store-credentials`,
+#                   to have Apple notarize the package (default: skipped)
+#
+# When two certificates share a name, use the SHA-1 hash that
+# `security find-identity -v` shows instead of the name.
 #
 # Ad hoc builds are fine for trying the app by hand. The profile only
 # matches a signed build.
@@ -24,19 +29,22 @@ trap 'rm -rf "$stage"' EXIT
 rm -rf dist
 mkdir dist
 app="$stage/root/Applications/ClassGuard.app"
-mkdir -p "$app/Contents/MacOS" "$stage/root/Library/LaunchAgents" "$stage/scripts"
+mkdir -p "$app/Contents/MacOS" "$stage/root/Library/LaunchAgents" "$stage/scripts" \
+  "$stage/root/Library/LaunchDaemons" "$stage/root/Library/ClassGuard"
 cp "$bin/ClassGuardMac" "$app/Contents/MacOS/"
 cp packaging/Info.plist "$app/Contents/"
 cp packaging/org.classguard.mac.agent.plist "$stage/root/Library/LaunchAgents/"
-chmod 644 "$stage"/root/Library/LaunchAgents/*.plist
+cp packaging/org.classguard.mac.updater.plist "$stage/root/Library/LaunchDaemons/"
+chmod 644 "$stage"/root/Library/Launch*/*.plist
+updater="$stage/root/Library/ClassGuard/ClassGuardUpdater"
+cp "$bin/ClassGuardUpdater" "$updater"
 install -m 755 packaging/postinstall "$stage/scripts/postinstall"
 
-if [ -n "${SIGN_APP:-}" ]; then
-  codesign --force --options runtime --timestamp --sign "$SIGN_APP" "$app"
-else
-  codesign --force --options runtime --sign - "$app"
-fi
-codesign --verify --strict "$app"
+sign=(--force --options runtime --sign "${SIGN_APP:--}")
+[ -n "${SIGN_APP:-}" ] && sign+=(--timestamp)
+codesign "${sign[@]}" "$app"
+codesign "${sign[@]}" --identifier org.classguard.mac.updater "$updater"
+codesign --verify --strict "$app" "$updater"
 cp -R "$app" dist/ClassGuard.app
 
 # Without this, Installer may update a copy found elsewhere on the disk.
@@ -51,6 +59,12 @@ args=(--package "$stage/component.pkg")
 [ -n "${SIGN_INSTALLER:-}" ] && args+=(--sign "$SIGN_INSTALLER" --timestamp)
 productbuild "${args[@]}" dist/ClassGuard.pkg
 echo "Built dist/ClassGuard.pkg, version $version"
+
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+  # Stapling fails if Apple refused the package, which stops the build here.
+  xcrun notarytool submit dist/ClassGuard.pkg --keychain-profile "$NOTARY_PROFILE" --wait
+  xcrun stapler staple dist/ClassGuard.pkg
+fi
 
 if [ -n "${SIGN_APP:-}" ] && [ -n "${SIGN_INSTALLER:-}" ]; then
   team=$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')

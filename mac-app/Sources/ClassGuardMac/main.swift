@@ -1,6 +1,13 @@
 import AppKit
+import ClassGuardCore
 
 let arguments = CommandLine.arguments
+
+// The updater runs this to check that a new version starts at all.
+if arguments.contains(UpdateStatus.versionArgument) {
+    print(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+    exit(0)
+}
 
 if arguments.contains(Permission.checkArgument) { Permission.runCheckAndExit() }
 

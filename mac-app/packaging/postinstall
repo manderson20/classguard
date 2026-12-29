@@ -1,4 +1,10 @@
 #!/bin/bash
+# Starts the updater on a first install. Otherwise it is left alone: it may be
+# what is running this install.
+updater=org.classguard.mac.updater
+launchctl print "system/$updater" >/dev/null 2>&1 ||
+  launchctl bootstrap system "/Library/LaunchDaemons/$updater.plist"
+
 # Starts the app for whoever is logged in, so no restart is needed.
 label=org.classguard.mac.agent
 uid=$(stat -f %u /dev/console)

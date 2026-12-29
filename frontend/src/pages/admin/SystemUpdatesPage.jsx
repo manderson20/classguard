@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useUpdateRun } from '../../lib/updateRun';
+import { UpdateServers } from '../../components/UpdateProgress';
 
 const INPUT = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
 
@@ -38,11 +40,7 @@ export default function SystemUpdatesPage() {
     onSuccess: () => { setGithubToken(''); refetch(); },
   });
 
-  const { data: schedule = [] } = useQuery({
-    queryKey: ['ha-update-schedule'],
-    queryFn:  () => api.get('/ha/update-schedule'),
-    refetchInterval: 15_000,
-  });
+  const run = useUpdateRun();
 
   const scheduleUpdate = useMutation({
     mutationFn: ({ now }) => api.post('/ha/schedule-update', {
@@ -54,10 +52,10 @@ export default function SystemUpdatesPage() {
       setResult({
         ok: true,
         message: now
-          ? 'Starting within about a minute. The site may stop responding for a bit while it restarts. When the status below says completed, reload this page.'
+          ? 'Starting within about a minute. You can keep using ClassGuard: the progress shows at the top of every page, also while the site restarts.'
           : `Scheduled on ${data.scheduled.length} node(s).`,
       });
-      qc.invalidateQueries({ queryKey: ['ha-update-schedule'] });
+      qc.invalidateQueries({ queryKey: ['ha-update-progress'] });
     },
     onError: err => setResult({ ok: false, message: err.message || 'Failed to schedule update' }),
   });
@@ -66,21 +64,26 @@ export default function SystemUpdatesPage() {
     mutationFn: nodeId => api.delete(`/ha/schedule-update/${nodeId}`),
     onSuccess: () => {
       setResult(null);
-      qc.invalidateQueries({ queryKey: ['ha-update-schedule'] });
+      qc.invalidateQueries({ queryKey: ['ha-update-progress'] });
+      qc.invalidateQueries({ queryKey: ['ha-update-history'] });
     },
+    onError: err => setResult({ ok: false, message: err.message || 'Failed to cancel' }),
   });
 
-  const activeSchedule = schedule.filter(s => s.status === 'pending' || s.status === 'in_progress');
+  const activeSchedule = run.nodes.filter(s => s.status === 'pending' || s.status === 'in_progress');
   const hasActive = activeSchedule.length > 0;
-  const allPending = activeSchedule.every(s => s.status === 'pending');
 
   // Once an update finishes or is cancelled, check the version again so the
-  // page doesn't keep offering the update that was just installed.
+  // page doesn't keep offering the update that was just installed, and list it
+  // in the history.
   const hadActive = useRef(false);
   useEffect(() => {
-    if (hadActive.current && !hasActive) refetch();
+    if (hadActive.current && !hasActive) {
+      refetch();
+      qc.invalidateQueries({ queryKey: ['ha-update-history'] });
+    }
     hadActive.current = hasActive;
-  }, [hasActive, refetch]);
+  }, [hasActive, refetch, qc]);
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
@@ -139,9 +142,9 @@ export default function SystemUpdatesPage() {
             )}
             {hasActive ? (
               <p className="text-sm text-blue-900 bg-white border border-blue-100 rounded p-2">
-                {allPending
-                  ? `Scheduled for ${new Date(activeSchedule[0].scheduled_at).toLocaleString()} — see status per node below. Cancel it there first if you want to pick a different time.`
-                  : 'Update in progress — see status per node below.'}
+                {!run.running
+                  ? `Scheduled for ${new Date(activeSchedule[0].scheduled_at).toLocaleString()} — see each server below. Cancel it there first if you want to pick a different time.`
+                  : 'Update in progress — see each server below.'}
               </p>
             ) : (
               <>
@@ -164,7 +167,7 @@ export default function SystemUpdatesPage() {
                 </p>
               </>
             )}
-            {allPending && (
+            {!run.running && (
               <div className="mt-4 pt-4 border-t border-blue-200">
                 {!confirmingNow ? (
                   <button onClick={() => { setResult(null); setConfirmingNow(true); }} className="btn-secondary text-sm">
@@ -192,52 +195,71 @@ export default function SystemUpdatesPage() {
           </div>
         )}
 
-        {result && (
+        {result && (hasActive || !result.ok) && (
           <p className={`text-sm mb-3 ${result.ok ? 'text-green-600' : 'text-red-600'}`}>{result.message}</p>
         )}
 
-        {schedule.length > 0 && (
-          <>
-            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Update history</h3>
-            <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
-                <th className="py-1.5">Node</th>
-                <th>Target</th>
-                <th>Scheduled</th>
-                <th>Status</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {schedule.map(s => (
-                <tr key={s.id} className="border-b border-slate-100">
-                  <td className="py-1.5">{s.hostname}</td>
-                  <td>{s.target_version}</td>
-                  <td>{new Date(s.scheduled_at).toLocaleString()}</td>
-                  <td>
-                    <span className={
-                      s.status === 'completed' ? 'text-green-600' :
-                      s.status === 'failed'    ? 'text-red-600'   :
-                      s.status === 'in_progress' ? 'text-amber-600' : 'text-slate-500'
-                    }>
-                      {s.status}
-                    </span>
-                  </td>
-                  <td className="text-right">
-                    {(s.status === 'pending' || s.status === 'in_progress') && (
-                      <button onClick={() => cancelUpdate.mutate(s.node_id)} className="text-xs text-red-600 hover:underline">
-                        Cancel
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            </table>
-          </>
-        )}
+        <UpdateServers run={run} onCancel={nodeId => cancelUpdate.mutate(nodeId)} cancelling={cancelUpdate.isPending} />
+
+        <UpdateHistory />
       </div>
     </div>
+  );
+}
+
+function UpdateHistory() {
+  const [page, setPage] = useState(1);
+  const { data } = useQuery({
+    queryKey: ['ha-update-history', page],
+    queryFn:  () => api.get(`/ha/update-history?page=${page}`),
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+  if (!data?.total) return null;
+  const pageCount = Math.ceil(data.total / data.page_size);
+
+  return (
+    <>
+      <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Update history</h3>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-slate-500 border-b border-slate-200">
+            <th className="py-1.5">Node</th>
+            <th>Version</th>
+            <th>Scheduled</th>
+            <th>Finished</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {data.rows.map(s => (
+            <tr key={s.id} className="border-b border-slate-100">
+              <td className="py-1.5">{s.hostname}</td>
+              <td>{s.target_version}</td>
+              <td>{new Date(s.scheduled_at).toLocaleString()}</td>
+              <td>{s.completed_at ? new Date(s.completed_at).toLocaleString() : '—'}</td>
+              <td className={s.cancelled ? 'text-slate-500' : s.status === 'completed' ? 'text-green-600' : 'text-red-600'}>
+                {s.cancelled ? 'cancelled' : s.status}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {pageCount > 1 && (
+        <div className="flex items-center justify-between mt-4 text-sm">
+          <span className="text-slate-400">Page {page} of {pageCount.toLocaleString()}</span>
+          <div className="flex gap-2">
+            <button className="btn-secondary text-xs px-3 py-1.5 disabled:opacity-40" disabled={page <= 1}
+              onClick={() => setPage(p => p - 1)}>
+              ← Previous
+            </button>
+            <button className="btn-secondary text-xs px-3 py-1.5 disabled:opacity-40" disabled={page >= pageCount}
+              onClick={() => setPage(p => p + 1)}>
+              Next →
+            </button>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

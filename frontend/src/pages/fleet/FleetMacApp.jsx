@@ -19,6 +19,7 @@ function SettingsCard({ info }) {
     server_url:        info.overrides.server_url || '',
     organization_name: info.overrides.organization_name || '',
     gate_enabled:      info.gate_enabled,
+    auto_update:       info.auto_update,
     unlock_code:       '',
   });
   const set = (key, value) => { save.reset(); setForm(f => ({ ...f, [key]: value })); };
@@ -47,6 +48,19 @@ function SettingsCard({ info }) {
           <span className="block text-sm font-medium text-slate-800">Cover the screen until Screen Recording is on</span>
           <span className="block text-sm text-slate-500">
             Students see setup steps and can't use the Mac until they turn the permission on. Then it goes away by itself.
+          </span>
+        </span>
+      </label>
+
+      <label className="flex items-start gap-3">
+        <input
+          type="checkbox" className="mt-1" checked={form.auto_update}
+          onChange={e => set('auto_update', e.target.checked)}
+        />
+        <span>
+          <span className="block text-sm font-medium text-slate-800">Keep the app up to date</span>
+          <span className="block text-sm text-slate-500">
+            After you update this server, each Mac installs the matching app by itself, usually within an hour of being online.
           </span>
         </span>
       </label>
@@ -165,7 +179,29 @@ function PermissionBadge({ value }) {
   return <span className="badge-slate">Unknown</span>;
 }
 
-function DevicesCard({ version }) {
+const isOlder = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0;
+
+function VersionCell({ device, latest, autoUpdate }) {
+  const behind = latest && device.app_version && isOlder(device.app_version, latest);
+  // 0.3.0 was the first version that could update itself.
+  const canUpdate = behind && autoUpdate && !isOlder(device.app_version, '0.3.0');
+  return (
+    <>
+      {device.app_version || '—'}
+      {behind && !device.update_error && (
+        <span className="badge-yellow ml-2">{canUpdate ? 'Updating soon' : 'Install update'}</span>
+      )}
+      {behind && device.update_error && (
+        <>
+          <span className="badge-red ml-2">Update failed</span>
+          <div className="text-xs text-slate-500 whitespace-normal max-w-56 mt-1">{device.update_error}</div>
+        </>
+      )}
+    </>
+  );
+}
+
+function DevicesCard({ version, autoUpdate }) {
   const qc = useQueryClient();
   const { data: devices = [], isLoading, error } = useQuery({
     queryKey: ['mac-app-devices'],
@@ -211,8 +247,7 @@ function DevicesCard({ version }) {
                   <td className="px-4 py-2">{d.has_profile ? 'Yes' : 'No'}</td>
                   <td className="px-4 py-2">{d.os_version || '—'}</td>
                   <td className="px-4 py-2 whitespace-nowrap">
-                    {d.app_version || '—'}
-                    {version && d.app_version && d.app_version !== version && <span className="badge-yellow ml-2">Update</span>}
+                    <VersionCell device={d} latest={version} autoUpdate={autoUpdate} />
                   </td>
                   <td className="px-4 py-2 whitespace-nowrap">
                     {d.online ? <span className="badge-green">Online</span> : timeAgo(d.last_seen_at)}
@@ -256,7 +291,7 @@ export default function FleetMacApp() {
         <>
           <SettingsCard info={info} />
           <InstallCard info={info} />
-          <DevicesCard version={info.version} />
+          <DevicesCard version={info.version} autoUpdate={info.auto_update} />
         </>
       )}
     </div>
