@@ -12,6 +12,21 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.40.0] - 2026-12-29
+
+### Added
+
+- **Only allow school Google accounts.** A new switch in each policy, under **Safety Options > Google Accounts**, with the list of domains your school uses. While it's on, students can't use a personal account, or another school's, on Gmail, Drive, Classroom and Google's other sites. ClassGuard suggests the domains it already knows, and a student's own school domain always works. Off by default.
+
+### Upgrade notes
+
+- Staff aren't affected: they can keep adding accounts inside their school Chrome profile.
+- The Chrome extension (0.0.32) enforces this wherever it runs. Guest windows, incognito, extra Chrome profiles and accounts added to a Chromebook itself have to be turned off in Google Admin. The **Policies** help article lists the steps.
+- The existing **Policies** permission covers the new switch: View shows it, Edit changes it.
+- Migration 150 adds the setting; 151 updates the Policies help article.
+
+---
+
 ## [0.35.0] - 2026-12-29
 
 ### Added
