@@ -107,7 +107,7 @@ function OverviewTab({ status }) {
             <ol className="space-y-1 list-decimal list-inside text-xs">
               <li>Set up a Google service account with domain-wide delegation</li>
               <li>Grant <code className="bg-slate-200 px-1 rounded">classroom.courses.readonly</code> + <code className="bg-slate-200 px-1 rounded">classroom.rosters.readonly</code></li>
-              <li>Set <code className="bg-slate-200 px-1 rounded">GOOGLE_SERVICE_ACCOUNT_KEY_PATH</code> + <code className="bg-slate-200 px-1 rounded">SUPERADMIN_EMAIL</code> env vars</li>
+              <li>Set <code className="bg-slate-200 px-1 rounded">GOOGLE_SERVICE_ACCOUNT_KEY_PATH</code> + <code className="bg-slate-200 px-1 rounded">SUPERADMIN_EMAIL</code> environment variables</li>
               <li>Click <strong>Sync Now</strong> — classes and rosters auto-create</li>
             </ol>
           </div>
@@ -317,7 +317,7 @@ function OneRosterTab() {
                 {testRes[s.id] && (
                   <div className="mt-2 text-xs">
                     {testRes[s.id].ok
-                      ? <span className="text-green-600">✓ Connected — orgs: {testRes[s.id].orgs?.map(o=>o.name).join(', ')}</span>
+                      ? <span className="text-green-600">✓ Connected — organizations: {testRes[s.id].orgs?.map(o=>o.name).join(', ')}</span>
                       : <span className="text-red-500">✗ {testRes[s.id].error}</span>}
                   </div>
                 )}

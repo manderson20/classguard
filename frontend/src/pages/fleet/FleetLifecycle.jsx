@@ -86,7 +86,7 @@ export default function FleetLifecycle() {
                   <th className="px-4 py-2 text-left">AUP Date</th>
                   <th className="px-4 py-2 text-left">AUP Status</th>
                   <th className="px-4 py-2 text-left">Purchase Date</th>
-                  <th className="px-4 py-2 text-left">Warranty Exp.</th>
+                  <th className="px-4 py-2 text-left">Warranty Expires</th>
                   <th className="px-4 py-2 text-left">Warranty</th>
                   <th className="px-4 py-2 text-left">Assigned</th>
                 </tr>

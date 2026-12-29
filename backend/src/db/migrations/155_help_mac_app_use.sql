@@ -55,7 +55,7 @@ The toolbar also has **Launch Lesson**$kb$),
 WHERE slug = 'my-classes' AND md5(content) = 'd8e5c21b0dfad3e4eae62368c0a4c642';
 
 INSERT INTO kb_articles (slug, title, category, content, page_paths, content_version) VALUES (
-  'mac-app-use', 'Mac App Use', 'System',
+  'mac-app-use', 'Mac App Use', 'Device Fleet',
   $kb$Shows which apps students use on their Macs, and for how long. It needs version 0.5.0 of the ClassGuard app.
 
 **What is recorded.** The app in front, while someone is using the Mac: the keyboard, mouse or trackpad was used in the last 5 minutes and the screen isn't locked. Watching a long video without touching the Mac counts as idle after 5 minutes. Only the app's name and the time are saved, never what is in its windows. Time in a browser counts as that browser. For websites, see **Browser History**.

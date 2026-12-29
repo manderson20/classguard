@@ -147,7 +147,7 @@ function QuestionEditor({ question, pageId, onSaved, onDeleted }) {
 
       {question.question_type === 'short_answer' && (
         <div className="flex items-center gap-2">
-          <label className="text-xs text-slate-500">Max characters:</label>
+          <label className="text-xs text-slate-500">Maximum characters:</label>
           <input
             type="number"
             min={50}
@@ -191,7 +191,7 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { setImageError('Image too large (max 10 MB)'); return; }
+    if (file.size > 10 * 1024 * 1024) { setImageError('Image too large (maximum 10 MB)'); return; }
     setImageBusy(true);
     setImageError(null);
     try {
@@ -614,7 +614,7 @@ function LessonHeader({ lesson, onSaved, canPresent, onImportSlides }) {
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <button onClick={() => setOpen(o => !o)} className="btn btn-secondary text-sm">
-            {open ? 'Close' : 'Edit info'}
+            {open ? 'Close' : 'Edit details'}
           </button>
           <button
             onClick={onImportSlides}
@@ -687,7 +687,7 @@ function LessonHeader({ lesson, onSaved, canPresent, onImportSlides }) {
           <div className="sm:col-span-2 flex justify-end gap-2">
             <button onClick={() => setOpen(false)} className="btn btn-secondary text-sm">Cancel</button>
             <button onClick={save} disabled={saving || !title.trim()} className="btn btn-primary text-sm">
-              {saving ? 'Saving…' : 'Save lesson info'}
+              {saving ? 'Saving…' : 'Save lesson details'}
             </button>
           </div>
         </div>

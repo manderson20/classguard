@@ -86,7 +86,7 @@ function ShareLessonModal({ lesson, onClose }) {
             <p className="label mb-2">Share with a specific person</p>
             <input
               className="input w-full text-sm"
-              placeholder="Type a name or email (min 2 letters)…"
+              placeholder="Type a name or email (at least 2 letters)…"
               value={staffSearch}
               onChange={e => setStaffSearch(e.target.value)}
             />

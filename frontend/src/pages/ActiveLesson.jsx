@@ -231,7 +231,7 @@ function ChatPanel({ threadId, onClose, socket, selfId }) {
     e.target.value = '';
     if (!file) return;
     if (file.size > MAX_ATTACHMENT_BYTES) {
-      setAttachError('File too large (max 25 MB)');
+      setAttachError('File too large (maximum 25 MB)');
       return;
     }
     sendFile.mutate(file);

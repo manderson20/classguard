@@ -203,7 +203,7 @@ function ClassificationsTab() {
                   <td className="px-3 py-2 text-xs text-slate-400">{c.classified_by}</td>
                   <td className="px-3 py-2 text-xs text-slate-400">{new Date(c.classified_at).toLocaleDateString()}</td>
                   <td className="px-3 py-2">
-                    <button onClick={()=>del.mutate(c.domain)} className="text-xs text-red-500 hover:underline">Del</button>
+                    <button onClick={()=>del.mutate(c.domain)} className="text-xs text-red-500 hover:underline">Delete</button>
                   </td>
                 </tr>
               ))}

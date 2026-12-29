@@ -34,7 +34,7 @@ export default function VlanInfoModal({ vlan, controllerId, onClose }) {
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
         </div>
 
-        {isLoading && <div className="text-sm text-slate-400 py-4 text-center">Loading network config…</div>}
+        {isLoading && <div className="text-sm text-slate-400 py-4 text-center">Loading network configuration…</div>}
         {error && <div className="text-sm text-red-600 py-2">{error.message}</div>}
 
         {!isLoading && !error && !matches.length && (

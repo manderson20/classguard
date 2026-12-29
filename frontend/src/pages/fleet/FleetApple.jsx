@@ -103,7 +103,7 @@ function OsRefModal({ onClose }) {
                   />
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-slate-500">Min Supported Version</span>
+                  <span className="text-xs font-medium text-slate-500">Minimum Supported Version</span>
                   <input
                     type="text"
                     className="input w-full"
@@ -418,7 +418,7 @@ function CertStatusView() {
         {certDate && !dateInput && (
           <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap gap-4 text-sm">
             <div>
-              <span className="text-xs text-slate-400 uppercase tracking-wide">Cert created</span>
+              <span className="text-xs text-slate-400 uppercase tracking-wide">Certificate created</span>
               <p className="font-semibold text-slate-800 mt-0.5">{new Date(certDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
             </div>
             {appleId && (
@@ -429,7 +429,7 @@ function CertStatusView() {
             )}
             {certExpiry && (
               <div>
-                <span className="text-xs text-slate-400 uppercase tracking-wide">Old cert expires</span>
+                <span className="text-xs text-slate-400 uppercase tracking-wide">Old certificate expires</span>
                 <p className="font-semibold text-amber-700 mt-0.5">{new Date(certExpiry).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
               </div>
             )}
@@ -524,7 +524,7 @@ function CertStatusView() {
 
         {!certExpiry && (
           <p className="text-xs text-slate-400 mt-3">
-            Set the old cert expiry date above to enable the "Detect Stale Devices" auto-scan after expiry.
+            Set the old certificate expiry date above to enable the "Detect Stale Devices" auto-scan after expiry.
           </p>
         )}
 
@@ -679,7 +679,7 @@ function CertStatusView() {
         <div className="card p-12 text-center">
           <MdiIcon path={mdiCheckCircle} size="2.5em" className="text-green-500 mx-auto mb-3" />
           <p className="text-green-700 font-semibold text-lg">All devices are on the new certificate!</p>
-          <p className="text-slate-500 text-sm mt-1">Every Apple device in Mosyle has been re-enrolled after the cert replacement.</p>
+          <p className="text-slate-500 text-sm mt-1">Every Apple device in Mosyle has been re-enrolled after the certificate replacement.</p>
         </div>
       )}
     </div>
@@ -844,8 +844,8 @@ export default function FleetApple() {
                       <th className="px-4 py-2 text-left">Serial</th>
                       <th className="px-4 py-2 text-left">Model</th>
                       <th className="px-4 py-2 text-left">OS</th>
-                      <th className="px-4 py-2 text-left">Current Ver.</th>
-                      <th className="px-4 py-2 text-left">Latest Ver.</th>
+                      <th className="px-4 py-2 text-left">Current Version</th>
+                      <th className="px-4 py-2 text-left">Latest Version</th>
                       <th className="px-4 py-2 text-left">Status</th>
                       <th className="px-4 py-2 text-left">Assigned</th>
                       <th className="px-4 py-2 text-left">Asset Tag</th>

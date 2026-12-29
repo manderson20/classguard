@@ -6,7 +6,7 @@ const QUICK_ADD = [
   { label: 'Khan Academy', domain: 'khanacademy.org' },
   { label: 'Google Docs',  domain: 'docs.google.com' },
   { label: 'Google Drive', domain: 'drive.google.com' },
-  { label: 'YouTube Edu',  domain: 'youtube.com' },
+  { label: 'YouTube Education', domain: 'youtube.com' },
   { label: 'Desmos',       domain: 'desmos.com' },
   { label: 'IXL',          domain: 'ixl.com' },
   { label: 'Duolingo',     domain: 'duolingo.com' },
