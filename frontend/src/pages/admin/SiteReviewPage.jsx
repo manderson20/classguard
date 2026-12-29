@@ -70,7 +70,7 @@ function Settings({ settings, canEdit }) {
   );
 }
 
-function Site({ site, categories, canEdit, onDone }) {
+function Site({ site, categories, canEdit, canExcept, onDone }) {
   const [category, setCategory] = useState(categories.some(c => c.slug === site.category) ? site.category : '');
   const [showPicture, setShowPicture] = useState(false);
   const decide = useMutation({
@@ -142,6 +142,11 @@ function Site({ site, categories, canEdit, onDone }) {
           ) : (
             <button className="btn-secondary text-sm" disabled={decide.isPending} onClick={() => decide.mutate({ action: 'allow' })}>Blur pictures here again</button>
           ))}
+          {canExcept && site.image_hits > 0 && site.blur_images && site.status !== 'blocked' && (
+            <Link className="text-sm font-medium text-primary-700 hover:underline" to={`/admin/unblurred-pictures?site=${encodeURIComponent(site.host)}`}>
+              Stop blurring for one class or group
+            </Link>
+          )}
         </div>
       )}
       {decide.error && <p role="alert" className="text-sm text-red-600 mt-2">{decide.error.message}</p>}
@@ -205,7 +210,7 @@ export default function SiteReviewPage() {
         : data.results.length === 0 ? <div className="card p-10 text-center text-slate-500">{tab.empty}</div>
         : (
           <ul className="space-y-3">
-            {data.results.map(s => <Site key={`${s.id}-${s.status}-${s.category}`} site={s} categories={options.categories} canEdit={canEdit} onDone={onDone} />)}
+            {data.results.map(s => <Site key={`${s.id}-${s.status}-${s.category}`} site={s} categories={options.categories} canEdit={canEdit} canExcept={can('picture_exceptions.edit')} onDone={onDone} />)}
           </ul>
         )}
 

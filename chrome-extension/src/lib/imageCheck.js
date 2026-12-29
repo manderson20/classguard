@@ -2,7 +2,7 @@
 // page and tells the server which site had one blurred. Only the site, the page
 // address, a count and a score are sent, never the picture.
 import { apiFetch } from './api.js';
-import { hostOf, isSkipped } from './imageRules.js';
+import { hostOf, isSkipped, isUnblurred } from './imageRules.js';
 
 const HITS_KEY   = 'cg_image_hits';
 const SEND_AFTER = 4000; // so a page full of pictures is one report
@@ -29,14 +29,17 @@ async function ask(msg) {
 export async function checkImage({ url, data }, sender, policy) {
   const rules = policy?.imageCheck;
   const page  = sender.tab?.url;
-  if (!rules || !page || isSkipped(hostOf(page), rules.skip)) return {};
+  if (!rules || !page || isSkipped(hostOf(page), rules.skip) || isUnblurred(hostOf(page), rules)) return {};
   const answer = await ask({ target: 'image-checker', url, data }).catch(() => {
     checker = null; // it closes itself when idle, so open it again
     return ask({ target: 'image-checker', url, data });
   });
   if (typeof answer?.score !== 'number') return {};
   const explicit = answer.score >= rules.threshold;
-  if (explicit) await noteHit(page, answer.score);
+  if (explicit) {
+    await noteHit(page, answer.score);
+    if (rules.canAsk) chrome.tabs.sendMessage(sender.tab.id, { type: 'CG_IMAGE_BLURRED' }, { frameId: 0 }).catch(() => {});
+  }
   return { explicit };
 }
 
@@ -73,6 +76,16 @@ export function sendHits() {
     }
     await chrome.storage.session.set({ [HITS_KEY]: hits });
   });
+}
+
+// The student asks for the pictures on the site in this tab to be shown.
+export async function askForPictures({ reason }, sender) {
+  try {
+    await apiFetch('/unblock-requests', { method: 'POST', body: { kind: 'pictures', domain: hostOf(sender.tab?.url), reason } });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, asked: / → 409/.test(err.message) };
+  }
 }
 
 // Runs capture() with every unchecked picture in the tab covered.
