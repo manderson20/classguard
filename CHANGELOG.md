@@ -12,6 +12,26 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.50.0] - 2027-01-01
+
+### Added
+
+- **Google users, groups and class rosters update every night** at 1:00 in the school's time zone. A source joins once someone has synced it by hand.
+- If more than a quarter of the Google accounts seem to be gone, the nightly sync turns nobody off and says so on the Integrations page.
+- The Zabbix template alerts when one of these syncs fails or hasn't worked for 36 hours. It finds them by itself, so there is no new template to import.
+
+### Changed
+
+- People who left a Google group, and students who dropped a class in Google Classroom or OneRoster, are now removed in ClassGuard too. Before, a sync only added people. Students a teacher added by hand stay.
+- Google Classroom uses the service account from Integrations > Google Workspace. Before, it needed a key file on the server.
+
+### Fixed
+
+- A Google Classroom sync that fails now shows why on the Roster Sync page.
+- New people are put in their Google groups in the first sync, not the second.
+
+---
+
 ## [0.48.0] - 2027-01-01
 
 ### Added

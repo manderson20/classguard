@@ -63,13 +63,14 @@ function OverviewTab({ status }) {
             <div>
               <div className="font-semibold text-slate-900">Google Classroom</div>
               <div className="text-xs text-slate-500">
-                {classroom.configured ? 'Service account configured' : 'Not configured — needs GOOGLE_SERVICE_ACCOUNT_KEY_PATH'}
+                {classroom.configured ? 'Service account configured' : 'Not configured'}
               </div>
             </div>
           </div>
           {classroom.last_sync && (
             <div className="text-xs text-slate-500 mb-2">Last sync: {new Date(classroom.last_sync).toLocaleString()}</div>
           )}
+          {classroom.last_error && <div className="text-xs text-red-500 mb-2">{classroom.last_error}</div>}
           <div className="text-xs text-slate-500 space-y-0.5">
             <div>{c.classroom_classes||0} classes · {c.classroom_enrollments||0} enrollments</div>
           </div>
@@ -100,14 +101,15 @@ function OverviewTab({ status }) {
 
       {/* Setup guide */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-        <h3 className="font-semibold text-slate-800 mb-3 text-sm">How roster sync works</h3>
+        <h3 className="font-semibold text-slate-800 mb-1 text-sm">How roster sync works</h3>
+        <p className="text-xs text-slate-600 mb-3">Sync each source once with <strong>Sync Now</strong>. After that it updates every night at 1:00 in the school&apos;s time zone. Students who left a class are taken out of it too, except the ones a teacher added by hand.</p>
         <div className="grid md:grid-cols-2 gap-4 text-sm text-slate-600">
           <div>
             <div className="font-medium text-slate-800 mb-1">Google Classroom</div>
             <ol className="space-y-1 list-decimal list-inside text-xs">
               <li>Set up a Google service account with domain-wide delegation</li>
               <li>Grant <code className="bg-slate-200 px-1 rounded">classroom.courses.readonly</code> + <code className="bg-slate-200 px-1 rounded">classroom.rosters.readonly</code></li>
-              <li>Set <code className="bg-slate-200 px-1 rounded">GOOGLE_SERVICE_ACCOUNT_KEY_PATH</code> + <code className="bg-slate-200 px-1 rounded">SUPERADMIN_EMAIL</code> environment variables</li>
+              <li>Enter it under <strong>Integrations &gt; Google Workspace</strong>, in Device &amp; Directory Sync</li>
               <li>Click <strong>Sync Now</strong> — classes and rosters auto-create</li>
             </ol>
           </div>
@@ -168,9 +170,11 @@ function ClassroomTab() {
 
       {!status.configured && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-          Google Classroom sync requires a service account. Set <code className="bg-amber-100 px-1 rounded font-mono text-xs">GOOGLE_SERVICE_ACCOUNT_KEY_PATH</code> and <code className="bg-amber-100 px-1 rounded font-mono text-xs">SUPERADMIN_EMAIL</code> in your .env file, then restart the API.
+          Google Classroom sync needs a Google service account. Add it under <strong>Integrations &gt; Google Workspace</strong>, in Device &amp; Directory Sync.
         </div>
       )}
+
+      {status.last_error && <p className="text-sm text-red-600">The last sync failed: {status.last_error}</p>}
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
