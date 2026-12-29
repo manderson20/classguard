@@ -45,7 +45,7 @@ Because each node builds from a pinned version, rolling back is scheduling the p
 
 ## Backups
 
-Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node. Restore targets a fresh node; restoring over a populated database is intentionally refused.
+Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node. Restore targets a fresh node; restoring over a populated database is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).
 
 ---
 _[[Home]] · ClassGuard Help Center_

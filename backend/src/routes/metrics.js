@@ -510,6 +510,14 @@ router.get('/zabbix-sync', localOnly, metricsLimiter, async (req, res) => {
   }
 });
 
+// The Zabbix hosts that the template export creates. The dashboard export has to
+// refer to them by exactly these names.
+const nodeHostNames = (shortName) => ({
+  shortName, techName: `ClassGuard - ${shortName}`, displayName: `ClassGuard — ${shortName} (node)`,
+});
+const VIP_HOST        = { techName: 'ClassGuard - VIP', displayName: 'ClassGuard — VIP (active service)' };
+const STANDALONE_HOST = { techName: 'ClassGuard', displayName: 'ClassGuard Network Safety' };
+
 // GET /metrics/zabbix-template  — download a Zabbix import XML covering
 // every cluster member's own IP (so a failover/role-flip is visible per
 // node, not just "the VIP answers") plus the VIP itself (the "is the
@@ -530,27 +538,22 @@ router.get('/zabbix-template', metricsLimiter, metricsAuth, async (req, res) => 
     if (!n.api_url) continue;
     let hostname;
     try { hostname = new URL(n.api_url).hostname; } catch { continue; }
-    const shortName = n.hostname || n.node_id;
     targets.push({
-      techName:    `ClassGuard - ${shortName}`,
-      displayName: `ClassGuard — ${shortName} (node)`,
-      shortName,
+      ...nodeHostNames(n.hostname || n.node_id),
       url:         `https://${hostname}/metrics`,
       isNode:      true,
     });
   }
   if (haCfg.vip_address) {
     targets.push({
-      techName:    'ClassGuard - VIP',
-      displayName: 'ClassGuard — VIP (active service)',
+      ...VIP_HOST,
       url:         `https://${haCfg.vip_address}/metrics`,
       isNode:      false,
     });
   }
   if (targets.length === 0) {
     targets.push({
-      techName:    'ClassGuard',
-      displayName: 'ClassGuard Network Safety',
+      ...STANDALONE_HOST,
       url:         `${process.env.APP_URL || 'http://localhost:3001'}/metrics`,
       isNode:      false,
     });
@@ -663,15 +666,13 @@ router.get('/zabbix-dashboard', metricsLimiter, metricsAuth, async (req, res) =>
   const nodeHosts = [];
   for (const n of nodes) {
     if (!n.api_url) continue;
-    const shortName = n.hostname || n.node_id;
-    nodeHosts.push({ techName: `ClassGuard - ${shortName}`, shortName });
+    nodeHosts.push(nodeHostNames(n.hostname || n.node_id));
   }
   // Standalone installs have no VIP host — cluster-wide tiles then read from
   // the single node, mirroring the template generator's fallback.
-  const vipHost = haCfg.vip_address ? 'ClassGuard - VIP'
-    : (nodeHosts[0]?.techName || 'ClassGuard');
+  const vip = haCfg.vip_address ? VIP_HOST : (nodeHosts[0] || STANDALONE_HOST);
   res.set('Content-Disposition', 'attachment; filename="classguard-zabbix-dashboard.json"');
-  res.json(zabbixDashboard.buildDashboardExport(vipHost, nodeHosts));
+  res.json(zabbixDashboard.buildDashboardExport(vip, nodeHosts));
 });
 
 module.exports = router;
