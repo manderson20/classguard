@@ -18,6 +18,8 @@ const ACTIVITY = [
   ['screenshots',           'Screenshots',          'student_id'],
   ['screen_time_intervals', 'Screen time entries',  'student_id'],
   ['mac_app_use',           'Mac app use',          'user_id'],
+  ['mac_screen_locks',      'Mac screen locks',     'student_id'],
+  ['mac_app_blocks',        'Mac app blocks',       'student_id'],
   ['filter_bypass_alerts',  'Filter bypass alerts', 'student_id'],
   ['unblock_requests',      'Unblock requests',     'student_id'],
 ];

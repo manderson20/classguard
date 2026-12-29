@@ -22,7 +22,8 @@ final class ServerClient {
 
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 15
+        // Longer than the server keeps a live request open.
+        configuration.timeoutIntervalForRequest = 40
         return URLSession(configuration: configuration)
     }()
 
@@ -45,7 +46,7 @@ final class ServerClient {
     func checkIn() {
         // A change that arrives mid-request still has to be reported.
         guard !busy else { again = true; return }
-        guard let server = Config.serverURL, let key = Config.enrollmentKey, let serial = Self.serialNumber else {
+        guard Config.serverURL != nil, Config.enrollmentKey != nil, let serial = Self.serialNumber else {
             status = .notSetUp
             return
         }
@@ -53,7 +54,7 @@ final class ServerClient {
         Task { @MainActor in
             let startedAt = Date()
             do {
-                let answer = try await send(to: server, key: key, serial: serial)
+                let answer = try await send(serial: serial)
                 settings = answer
                 status = .connected
                 location?.sent(reportedAt: startedAt)
@@ -68,14 +69,9 @@ final class ServerClient {
         }
     }
 
-    private func send(to server: URL, key: String, serial: String) async throws -> ServerSettings {
-        var request = URLRequest(url: server.appendingPathComponent("api/v1/mac-app/check-in"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(key, forHTTPHeaderField: "X-ClassGuard-Key")
-        request.setValue(Config.deviceKey, forHTTPHeaderField: "X-ClassGuard-Device-Key")
+    private func send(serial: String) async throws -> ServerSettings {
         let version = ProcessInfo.processInfo.operatingSystemVersion
-        request.httpBody = try JSONEncoder().encode(CheckIn(
+        let data = try await post("check-in", CheckIn(
             serialNumber: serial,
             computerName: Host.current().localizedName,
             consoleUser: NSUserName(),
@@ -87,7 +83,19 @@ final class ServerClient {
             locationStatus: location?.status,
             location: location?.report,
             uptimeSeconds: Self.uptimeSeconds,
-            appUse: appUse?.nextBatch()))
+            appUse: appUse?.nextBatch()), timeout: 15)
+        return try JSONDecoder().decode(ServerSettings.self, from: data)
+    }
+
+    /// Sends one request to the server as this Mac.
+    func post<Body: Encodable>(_ path: String, _ body: Body, timeout: TimeInterval) async throws -> Data {
+        guard let server = Config.serverURL, let key = Config.enrollmentKey else { throw URLError(.badURL) }
+        var request = URLRequest(url: server.appendingPathComponent("api/v1/mac-app/\(path)"), timeoutInterval: timeout)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(key, forHTTPHeaderField: "X-ClassGuard-Key")
+        request.setValue(Config.deviceKey, forHTTPHeaderField: "X-ClassGuard-Device-Key")
+        request.httpBody = try JSONEncoder().encode(body)
 
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -96,7 +104,7 @@ final class ServerClient {
                 NSLocalizedDescriptionKey: code == 401 ? "The server did not accept this Mac's key" : "The server answered with error \(code)",
             ])
         }
-        return try JSONDecoder().decode(ServerSettings.self, from: data)
+        return data
     }
 
     private static var uptimeSeconds: Int? {
@@ -106,7 +114,7 @@ final class ServerClient {
         return max(0, Int(Date().timeIntervalSince1970) - boot.tv_sec)
     }
 
-    private static let serialNumber: String? = {
+    static let serialNumber: String? = {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
         guard service != 0 else { return nil }
         defer { IOObjectRelease(service) }

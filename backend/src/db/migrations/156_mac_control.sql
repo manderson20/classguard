@@ -1,0 +1,20 @@
+-- What teachers have turned on for their students' Macs right now. Rows end by
+-- themselves, so a forgotten lock can't keep a student out of their Mac.
+CREATE TABLE IF NOT EXISTS mac_screen_locks (
+  student_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  message    TEXT,
+  locked_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mac_app_blocks (
+  student_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  app_id     TEXT NOT NULL,
+  app_name   TEXT NOT NULL,
+  class_id   UUID NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  blocked_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (student_id, class_id, app_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mac_app_blocks_class ON mac_app_blocks (class_id);

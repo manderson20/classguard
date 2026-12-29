@@ -1076,27 +1076,52 @@ async function logTeacherAction(req, student_id, action_type, detail = null) {
   ).catch(() => {});
 }
 
-router.post('/lock-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
-  const { student_id, message } = req.body;
-  if (!student_id) return res.status(400).json({ error: 'student_id required' });
-  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
-    return res.status(403).json({ error: 'This student is not on one of your rosters' });
+// Body: { student_id } or { student_ids } for several at once, and message.
+// In a group, accounts that are never locked are left out instead of refusing
+// everyone. Also locks the whole Mac when the student's Mac has the ClassGuard
+// app (services/macControl.js).
+async function targets(req, res) {
+  const { student_id, student_ids } = req.body;
+  const group = student_ids !== undefined;
+  const ids = group ? student_ids : [student_id];
+  if (!Array.isArray(ids) || !ids.length || ids.length > 500 || !ids.every(id => typeof id === 'string' && id)) {
+    res.status(400).json({ error: 'student_id required' });
+    return null;
   }
-  if (await includesNeverLocked([student_id])) return res.status(400).json({ error: NEVER_LOCKED_ERROR });
-  events.emit('teacher:lock_request', { studentId: student_id, message: message || null });
-  await logTeacherAction(req, student_id, 'lock', message || null);
-  res.json({ ok: true });
+  for (const id of ids) {
+    if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, id))) {
+      res.status(403).json({ error: 'This student is not on one of your rosters' });
+      return null;
+    }
+  }
+  return { ids: [...new Set(ids)], group };
+}
+
+router.post('/lock-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
+  const { message } = req.body;
+  const target = await targets(req, res);
+  if (!target) return;
+  let locked = 0;
+  for (const id of target.ids) {
+    if (await includesNeverLocked([id])) {
+      if (target.group) continue;
+      return res.status(400).json({ error: NEVER_LOCKED_ERROR });
+    }
+    events.emit('teacher:lock_request', { studentId: id, message: message || null });
+    await logTeacherAction(req, id, 'lock', message || null);
+    locked += 1;
+  }
+  res.json({ ok: true, students: locked });
 });
 
 router.post('/unlock-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
-  const { student_id } = req.body;
-  if (!student_id) return res.status(400).json({ error: 'student_id required' });
-  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
-    return res.status(403).json({ error: 'This student is not on one of your rosters' });
+  const target = await targets(req, res);
+  if (!target) return;
+  for (const id of target.ids) {
+    events.emit('teacher:unlock_request', { studentId: id });
+    await logTeacherAction(req, id, 'unlock');
   }
-  events.emit('teacher:unlock_request', { studentId: student_id });
-  await logTeacherAction(req, student_id, 'unlock');
-  res.json({ ok: true });
+  res.json({ ok: true, students: target.ids.length });
 });
 
 router.post('/open-tab-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {

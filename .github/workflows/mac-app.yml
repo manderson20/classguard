@@ -45,13 +45,18 @@ jobs:
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup.png"
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-location.png" location
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-location-settings.png" location-settings
+          dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-lock.png" lock
           codesign -d --entitlements - dist/ClassGuard.app 2>/dev/null | grep -q personal-information.location
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --check-permission
+      - name: Try the app on this Mac
+        run: packaging/test-app.sh
       - name: Install and update the signed package
         run: packaging/test-update.sh
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: classguard-mac-test
           path: |
             mac-app/dist/ClassGuard.pkg
-            mac-app/dist/popup*.png
+            mac-app/dist/*.png
+            mac-app/dist/live-screen.jpg

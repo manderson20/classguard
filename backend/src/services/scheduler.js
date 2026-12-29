@@ -30,6 +30,7 @@ const { syncAppleOsVersions } = require('./appleOsSync');
 const fleetSync = require('./fleetSync');
 const macLocation = require('./macLocation');
 const macAppUse = require('./macAppUse');
+const macControl = require('./macControl');
 
 // ---------------------------------------------------------------------------
 // DNS log drain  — every 30 seconds
@@ -438,6 +439,7 @@ async function endScheduledLessons() {
       events.emit('policy:updated', { studentId: sid });
       events.emit('teacher:unlock_request', { studentId: sid });
     }
+    await macControl.unblockApps({ classId: class_id });
   }
   console.log(`[scheduler] ended ${rows.length} class session(s) at their scheduled end`);
 }
@@ -729,6 +731,7 @@ function startScheduler() {
   // Mac app use — daily 3:45am. Deletes it after a year.
   cron.schedule('45 3 * * *', () => {
     macAppUse.prune().catch(err => console.error('[scheduler] mac-app-use prune error:', err.message));
+    macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
   });
 
   // Prune old internet-health rows — daily 5:30am.

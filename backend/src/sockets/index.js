@@ -310,9 +310,9 @@ const setupSockets = (io) => {
     }
   });
 
-  events.on('student:liveview_frame', ({ studentId, dataUrl, url, title, capturedAt, size, tabs }) => {
+  events.on('student:liveview_frame', ({ studentId, dataUrl, url, title, capturedAt, size, tabs, source }) => {
     if (studentId) {
-      io.to(`liveview:${studentId}`).emit('liveview:frame', { studentId, dataUrl, url, title, capturedAt, size, tabs });
+      io.to(`liveview:${studentId}`).emit('liveview:frame', { studentId, dataUrl, url, title, capturedAt, size, tabs, source: source || 'browser' });
     }
   });
 

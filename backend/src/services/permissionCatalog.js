@@ -35,7 +35,7 @@ const PERMISSION_CATALOG = [
   { key: 'my_classes',     label: 'My Classes',       section: 'Classroom', actions: VIEW_EDIT, teacher: true, hint: 'Own classes only, including the site each student has open. Edit starts and ends lessons.' },
   { key: 'class_screens',  label: 'Student screens',  section: 'Classroom', actions: VIEW_EDIT, teacher: true, hint: 'Live view and screenshots of their own students. Edit updates a screenshot\'s review status.' },
   { key: 'class_activity', label: 'Student activity', section: 'Classroom', actions: VIEW,      teacher: true, hint: 'Browsing, DNS, screen time and Mac app history of their own students.' },
-  { key: 'class_control',  label: 'Device controls',  section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Lock screens, open and close tabs, and share their screen with the class.' },
+  { key: 'class_control',  label: 'Device controls',  section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Lock screens and Macs, block Mac apps, open and close tabs, and share their screen with the class.' },
   { key: 'class_chat',     label: 'Class chat',       section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Start conversations with students.' },
   { key: 'class_reports',  label: 'Parent reports',   section: 'Classroom', actions: VIEW,      teacher: true, hint: 'Reports for their own students.' },
   { key: 'my_filters',     label: 'My Filters',       section: 'Classroom', actions: ALL,       teacher: true },

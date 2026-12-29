@@ -11,13 +11,12 @@ final class GateView: NSView {
     private let codeRow = NSStackView()
     private let codeMessage = NSTextField(labelWithString: "")
 
-    init(frame: NSRect, step: SetupStep, organization: String, needsAdministrator: Bool, alwaysReporting: Bool) {
+    init(frame: NSRect, text: CoverText) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor(srgbRed: 0.06, green: 0.10, blue: 0.18, alpha: 1).cgColor
         appearance = NSAppearance(named: .darkAqua)
-        build(SetupText(step: step, organization: organization, needsAdministrator: needsAdministrator,
-                        alwaysReporting: alwaysReporting))
+        build(text)
     }
 
     @available(*, unavailable)
@@ -33,8 +32,8 @@ final class GateView: NSView {
         return field
     }
 
-    private func build(_ text: SetupText) {
-        let title = label("Finish setting up this Mac", size: 34, weight: .bold)
+    private func build(_ text: CoverText) {
+        let title = label(text.title, size: 34, weight: .bold)
         let why = label(text.why, size: 17, color: NSColor(white: 0.85, alpha: 1))
 
         let example = label("When you're done, it should look like this:", size: 14, color: NSColor(white: 0.7, alpha: 1))
@@ -54,8 +53,10 @@ final class GateView: NSView {
         open.controlSize = .large
         open.font = .systemFont(ofSize: 17, weight: .semibold)
         open.keyEquivalent = "\r"
+        open.isHidden = text.button.isEmpty
+        steps.isHidden = text.steps.isEmpty
 
-        let done = label("This message goes away by itself a few seconds after you finish.",
+        let done = label(text.ending,
                          size: 14, color: NSColor(white: 0.7, alpha: 1))
 
         let staff = NSButton(title: "Staff unlock", target: self, action: #selector(showCode))
@@ -113,12 +114,23 @@ final class GateView: NSView {
     }
 }
 
-/// The words for each step.
-private struct SetupText {
+/// The words on the screen, for each setup step and for a teacher's lock.
+struct CoverText {
+    var title = "Finish setting up this Mac"
     let why: String
     let steps: [String]
     let button: String
     var showsSwitch = true
+    var ending = "This message goes away by itself a few seconds after you finish."
+
+    init(lockedWith message: String?) {
+        title = message ?? "Your teacher has locked this Mac"
+        why = message == nil ? "Please look up and listen." : "Your teacher has locked this Mac."
+        steps = []
+        button = ""
+        showsSwitch = false
+        ending = "It unlocks by itself when your teacher is ready. Your work is still open."
+    }
 
     init(step: SetupStep, organization: String, needsAdministrator: Bool, alwaysReporting: Bool) {
         let askStaff = "If the Mac asks for an administrator, get help from your school's tech staff."

@@ -7,16 +7,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var gate = GateController(server: server, location: location)
     private let blocker = AppBlocker()
     private let appUse = AppUseRecorder()
+    private lazy var live = LiveControl(server: server, gate: gate, blocker: blocker)
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "CG Test"
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         statusItem = item
+        showIcon()
+        blocker.isExempt = { [weak self] in self?.gate.isExempt ?? true }
         blocker.start()
+        live.onViewed = { [weak self] in
+            self?.showIcon()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 16) { MainActor.assumeIsolated { self?.showIcon() } }
+        }
         server.screenRecording = { [weak self] in self?.gate.permissionGranted }
         server.location = location
         server.appUse = appUse
@@ -34,6 +40,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         gate.onChange = { [weak self] in self?.server.checkIn() }
         gate.start()
         server.start()
+        live.start()
+    }
+
+    /// An eye while someone is looking at this screen, so it is never a secret.
+    private func showIcon() {
+        let viewed = live.isBeingViewed
+        let image = NSImage(systemSymbolName: viewed ? "eye.fill" : "shield.lefthalf.filled",
+                            accessibilityDescription: viewed ? "ClassGuard: your school is viewing this screen" : "ClassGuard")
+        image?.isTemplate = true
+        statusItem?.button?.image = image
+        // In case the symbol is missing, the menu must still be reachable.
+        statusItem?.button?.title = image == nil ? "ClassGuard" : ""
     }
 
     // Rebuilt each time it opens, so it always shows the current state.
@@ -57,22 +75,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Pop-up: \(settings.gateEnabled || settings.gateLocation ? "On" : "Off")",
                      action: nil, keyEquivalent: "")
         menu.addItem(withTitle: "Server: \(serverStatus)", action: nil, keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Take test capture", action: #selector(capture), keyEquivalent: "").target = self
-
-        let blockItem = NSMenuItem(title: "Block an app for 5 minutes", action: nil, keyEquivalent: "")
-        let apps = NSMenu()
-        for app in blocker.blockableApps() {
-            let entry = NSMenuItem(title: app.localizedName ?? "Unknown app", action: #selector(block(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = app
-            apps.addItem(entry)
+        if live.isBeingViewed {
+            menu.addItem(withTitle: "\(settings.organizationName) is viewing this screen now", action: nil, keyEquivalent: "")
         }
-        if apps.items.isEmpty { apps.addItem(withTitle: "Open an app first", action: nil, keyEquivalent: "") }
-        blockItem.submenu = apps
-        menu.addItem(blockItem)
         if blocker.hasActiveBlocks {
-            menu.addItem(withTitle: "Unblock all apps", action: #selector(unblock), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Your teacher has blocked some apps", action: nil, keyEquivalent: "")
         }
     }
 
@@ -93,26 +100,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .failed(let reason): return reason
         }
     }
-
-    @objc private func capture() {
-        Task { @MainActor in
-            do {
-                let files = try await ScreenCapture.captureAll()
-                NSWorkspace.shared.activateFileViewerSelecting(files)
-            } catch {
-                let alert = NSAlert()
-                alert.messageText = "The test capture did not work"
-                alert.informativeText = error.localizedDescription
-                NSApp.activate(ignoringOtherApps: true)
-                alert.runModal()
-            }
-        }
-    }
-
-    @objc private func block(_ sender: NSMenuItem) {
-        guard let app = sender.representedObject as? NSRunningApplication else { return }
-        blocker.block(app, minutes: 5)
-    }
-
-    @objc private func unblock() { blocker.unblockAll() }
 }

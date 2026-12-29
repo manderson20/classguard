@@ -13,10 +13,14 @@ private final class GateWindow: NSWindow {
 final class GateController {
     private(set) var state: GateState = .hidden
     private(set) var permissionGranted: Bool?
-    private var administrator: Bool?
+    private(set) var administrator: Bool?
+    /// Set while a teacher has this Mac locked.
+    var lock: ScreenLock? { didSet { if lock != oldValue { apply() } } }
     private var windows: [GateWindow] = []
     private var settingsOpened = false
     private var step: SetupStep?
+    /// What the windows show: a teacher's lock comes before setup.
+    private var shownLock: ScreenLock?
     private var pausedUntil: Date?
     private var timer: Timer?
     private var checking = false
@@ -68,6 +72,7 @@ final class GateController {
         let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
         return GatePolicy.state(for: GateInputs(
             step: step,
+            locked: shownLock != nil,
             pausedUntil: pausedUntil,
             examRunning: running.contains(where: GatePolicy.examBundleIDs.contains),
             settingsOpened: settingsOpened,
@@ -77,9 +82,13 @@ final class GateController {
     func apply() {
         let nextStep = SetupStep.next(settings: server.effectiveSettings, administrator: administrator,
                                       screenRecording: permissionGranted, location: location.status)
-        if nextStep != step {
-            // The windows show one step's instructions, so start over.
+        let nextLock = lock.flatMap {
+            $0.applies(administrator: administrator, settings: server.effectiveSettings) ? $0 : nil
+        }
+        if nextStep != step || nextLock != shownLock {
+            // The windows show one message, so start over.
             step = nextStep
+            shownLock = nextLock
             settingsOpened = false
             if !windows.isEmpty { closeWindows() }
         }
@@ -119,16 +128,13 @@ final class GateController {
     }
 
     private func openWindows() {
-        guard let step else { return }
+        guard let text = coverText() else { return }
         for screen in NSScreen.screens {
             let window = GateWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            window.title = "ClassGuard setup"
-            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), step: step,
-                                organization: server.effectiveSettings.organizationName,
-                                needsAdministrator: !Config.hasProfile,
-                                alwaysReporting: server.settings?.locationEvery != nil)
+            window.title = "ClassGuard"
+            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), text: text)
             view.onContinue = { [weak self] in self?.startStep() }
             view.onUnlock = { [weak self] in self?.unlock($0) ?? false }
             window.contentView = view
@@ -136,6 +142,20 @@ final class GateController {
             window.orderFrontRegardless()
             windows.append(window)
         }
+    }
+
+    private func coverText() -> CoverText? {
+        if let shownLock { return CoverText(lockedWith: shownLock.message) }
+        return step.map {
+            CoverText(step: $0, organization: server.effectiveSettings.organizationName, needsAdministrator: !Config.hasProfile,
+                      alwaysReporting: server.settings?.locationEvery != nil)
+        }
+    }
+
+    /// Whether a teacher's blocks count for whoever is using this Mac now.
+    var isExempt: Bool {
+        guard let administrator else { return true }
+        return (administrator && !server.effectiveSettings.gateAdministrators) || (pausedUntil ?? .distantPast) > Date()
     }
 
     private func closeWindows() {

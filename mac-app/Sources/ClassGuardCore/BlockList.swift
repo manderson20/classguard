@@ -1,23 +1,11 @@
 import Foundation
 
-/// Who signed an app and what they called it. Renaming or moving the app
-/// changes neither.
-public struct AppIdentity: Hashable {
-    public let signingID: String
-    /// nil for Apple's own apps and for unsigned or ad hoc signed apps.
-    public let teamID: String?
-
-    public init(signingID: String, teamID: String?) {
-        self.signingID = signingID
-        self.teamID = teamID
-    }
-}
-
-/// Temporary app blocks. Each one ends by itself.
+/// The apps a teacher has blocked. Each block ends by itself, also when this
+/// Mac loses its connection.
 public struct BlockList {
     /// Quitting these would break the Mac, the pop-up or a student's
-    /// accessibility tools.
-    public static let neverBlock: Set<String> = [
+    /// accessibility tools. The server has the same list (macControl.js).
+    public static let neverBlock = Set([
         GatePolicy.appBundleID,
         "com.apple.finder", "com.apple.dock", "com.apple.loginwindow",
         "com.apple.systemuiserver", "com.apple.controlcenter",
@@ -25,27 +13,29 @@ public struct BlockList {
         "com.apple.VoiceOver", "com.apple.KeyboardViewer",
         "com.apple.inputmethod.AssistiveControl",
         "org.safeexambrowser.SafeExamBrowser",
-    ]
+    ].map { $0.lowercased() })
 
-    private var expiry: [AppIdentity: Date] = [:]
+    private var expiry: [String: Date] = [:]
 
     public init() {}
 
-    public static func canBlock(_ app: AppIdentity) -> Bool { !neverBlock.contains(app.signingID) }
+    public static func canBlock(_ id: String) -> Bool { !neverBlock.contains(id.lowercased()) }
 
-    @discardableResult
-    public mutating func block(_ app: AppIdentity, until: Date) -> Bool {
-        guard Self.canBlock(app) else { return false }
-        expiry[app] = until
-        return true
+    /// The server always sends the whole list.
+    public mutating func replace(with apps: [LiveAnswer.BlockedApp], now: Date = Date()) {
+        expiry = [:]
+        for app in apps where Self.canBlock(app.id) {
+            expiry[app.id.lowercased()] = now.addingTimeInterval(app.seconds)
+        }
     }
 
-    public mutating func unblockAll() { expiry.removeAll() }
-
-    public func isBlocked(_ app: AppIdentity, now: Date = Date()) -> Bool {
-        guard let until = expiry[app] else { return false }
-        return until > now
+    /// - Parameter ids: the app's bundle ID, and the ID it was signed with,
+    ///   which a student can't change without breaking the signature.
+    public func isBlocked(_ ids: [String?], now: Date = Date()) -> Bool {
+        let ids = ids.compactMap { $0?.lowercased() }
+        guard ids.allSatisfy(Self.canBlock) else { return false }
+        return ids.contains { (expiry[$0] ?? .distantPast) > now }
     }
 
-    public func hasActiveBlocks(now: Date = Date()) -> Bool { expiry.values.contains { $0 > now } }
+    public func isEmpty(now: Date = Date()) -> Bool { !expiry.values.contains { $0 > now } }
 }

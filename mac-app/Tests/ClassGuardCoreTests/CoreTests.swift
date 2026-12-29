@@ -51,28 +51,35 @@ final class UnlockCodeTests: XCTestCase {
 
 final class BlockListTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_000_000)
-    private let game = AppIdentity(signingID: "com.example.game", teamID: "TEAM123456")
 
-    func testBlockExpires() {
+    private func list(_ id: String) -> BlockList {
         var list = BlockList()
-        XCTAssertTrue(list.block(game, until: now.addingTimeInterval(60)))
-        XCTAssertTrue(list.isBlocked(game, now: now))
-        XCTAssertFalse(list.isBlocked(game, now: now.addingTimeInterval(60)))
-        XCTAssertFalse(list.hasActiveBlocks(now: now.addingTimeInterval(60)))
+        list.replace(with: [.init(id: id, name: "App", seconds: 60)], now: now)
+        return list
     }
 
-    func testAnotherDeveloperWithTheSameNameIsNotBlocked() {
-        var list = BlockList()
-        list.block(game, until: now.addingTimeInterval(60))
-        XCTAssertFalse(list.isBlocked(AppIdentity(signingID: "com.example.game", teamID: "OTHER12345"), now: now))
+    func testBlockExpires() {
+        let list = list("com.example.Game")
+        XCTAssertTrue(list.isBlocked(["com.example.game"], now: now))
+        XCTAssertFalse(list.isBlocked(["com.example.game"], now: now.addingTimeInterval(60)))
+        XCTAssertFalse(list.isEmpty(now: now))
+        XCTAssertTrue(list.isEmpty(now: now.addingTimeInterval(60)))
+    }
+
+    func testEitherIDIsEnough() {
+        XCTAssertTrue(list("com.example.game").isBlocked(["com.changed", "com.example.game"], now: now))
+        XCTAssertFalse(list("com.example.game").isBlocked(["com.example.other", nil], now: now))
+    }
+
+    func testTheServersListReplacesTheOldOne() {
+        var list = list("com.example.game")
+        list.replace(with: [], now: now)
+        XCTAssertFalse(list.isBlocked(["com.example.game"], now: now))
     }
 
     func testEssentialAppsCannotBeBlocked() {
-        var list = BlockList()
-        for id in ["com.apple.finder", "com.apple.systempreferences", "com.apple.VoiceOver", GatePolicy.appBundleID] {
-            let app = AppIdentity(signingID: id, teamID: nil)
-            XCTAssertFalse(list.block(app, until: now.addingTimeInterval(60)))
-            XCTAssertFalse(list.isBlocked(app, now: now))
+        for id in ["com.apple.finder", "com.apple.systempreferences", "com.apple.voiceover", GatePolicy.appBundleID] {
+            XCTAssertFalse(list(id).isBlocked([id], now: now))
         }
     }
 }

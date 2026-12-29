@@ -8,6 +8,7 @@ const { requirePermission } = require('../middleware/permissions');
 const macApp     = require('../services/macApp');
 const macLocation = require('../services/macLocation');
 const macAppUse   = require('../services/macAppUse');
+const macControl  = require('../services/macControl');
 const { ouRules, neverLockedMacSql } = require('../services/neverLocked');
 
 const router = Router();
@@ -119,6 +120,44 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
     ...ask,
     ...appUse,
   });
+});
+
+// ---------------------------------------------------------------------------
+// POST /live — each Mac keeps one of these open, and it is answered when a
+// teacher locks the Mac, blocks an app or looks at the screen.
+// POST /reply — the screen or the open apps, when /live asked for them.
+// Both need the Mac's own key, which /check-in saves first. Limited per Mac,
+// because a whole school can share one address.
+// ---------------------------------------------------------------------------
+const perMac = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 6000, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => String(req.body?.serial_number).slice(0, 40).toUpperCase(),
+});
+async function ownKey(req, res, next) {
+  const config = await getConfig();
+  if (!macApp.keyMatches(req.get('X-ClassGuard-Key'), config.enrollment_key)) {
+    return res.status(401).json({ error: 'Unknown enrollment key' });
+  }
+  const serial = text(req.body?.serial_number, 40)?.toUpperCase();
+  const keyHash = macAppUse.hashDeviceKey(req.get('X-ClassGuard-Device-Key'));
+  const { rowCount } = await query(
+    'SELECT 1 FROM mac_app_devices WHERE serial_number = $1 AND key_hash = $2', [serial || null, keyHash]
+  );
+  if (!rowCount) return res.status(403).json({ error: 'This Mac has to check in with its own key first' });
+  req.serial = serial;
+  next();
+}
+
+router.post('/live', limiter(300_000), perMac, ownKey, async (req, res) => {
+  const closed = new Promise(resolve => { res.on('close', resolve); });
+  const answer = await macControl.waitForChange(req.serial, text(req.body.rev, 40), closed);
+  if (answer) res.json(answer);
+  else if (!res.destroyed) res.status(409).json({ error: 'Replaced by a newer request' });
+});
+
+router.post('/reply', limiter(300_000), perMac, ownKey, (req, res) => {
+  macControl.receive(req.serial, req.body);
+  res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------------------

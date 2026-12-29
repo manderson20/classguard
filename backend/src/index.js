@@ -63,9 +63,9 @@ app.use('/api/', rateLimit({
   max: 3000,
   standardHeaders: true,
   legacyHeaders: false,
-  // Every student Mac checks in once a minute, often from behind one shared
-  // address. That route has its own limit (see routes/macApp.js).
-  skip: (req) => req.path === '/v1/mac-app/check-in' || hasValidToken(req),
+  // Every student Mac checks in all day, often from behind one shared address.
+  // Those routes have their own limits (see routes/macApp.js).
+  skip: (req) => ['/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply'].includes(req.path) || hasValidToken(req),
 }));
 
 // ---------------------------------------------------------------------------
@@ -123,6 +123,7 @@ app.use('/api/v1/ipam',        require('./routes/ipam'));
 app.use('/api/v1/youtube',       require('./routes/youtube'));
 app.use('/api/v1/branding',         require('./routes/branding'));
 app.use('/api/v1/unblock-requests', require('./routes/unblockRequests'));
+app.use('/api/v1/mac-control',      require('./routes/macControl'));
 app.use('/api/v1/mac-app-use',      require('./routes/macAppUse'));
 app.use('/api/v1/screen-time',      require('./routes/screenTime'));
 app.use('/api/v1/bell-schedule',    require('./routes/bellSchedule'));

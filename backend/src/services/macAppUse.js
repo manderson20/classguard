@@ -119,4 +119,4 @@ async function setMode(mode, user) {
 
 const prune = () => query('DELETE FROM mac_app_use WHERE day < CURRENT_DATE - $1::int', [KEEP_DAYS]);
 
-module.exports = { MODES, KEEP_DAYS, hashDeviceKey, parseBatch, schoolHours, handleCheckIn, setMode, prune };
+module.exports = { MODES, KEEP_DAYS, hashDeviceKey, parseBatch, assignedUser, schoolHours, handleCheckIn, setMode, prune };

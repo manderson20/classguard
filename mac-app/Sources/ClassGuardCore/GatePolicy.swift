@@ -41,6 +41,8 @@ public enum SetupStep: Equatable {
 
 public struct GateInputs {
     public var step: SetupStep?
+    /// A teacher locked this Mac.
+    public var locked: Bool
     public var pausedUntil: Date?
     public var examRunning: Bool
     /// The student pressed the pop-up's button.
@@ -48,10 +50,11 @@ public struct GateInputs {
     public var frontmostBundleID: String?
     public var now: Date
 
-    public init(step: SetupStep?, pausedUntil: Date? = nil,
+    public init(step: SetupStep?, locked: Bool = false, pausedUntil: Date? = nil,
                 examRunning: Bool = false, settingsOpened: Bool = false,
                 frontmostBundleID: String? = nil, now: Date = Date()) {
         self.step = step
+        self.locked = locked
         self.pausedUntil = pausedUntil
         self.examRunning = examRunning
         self.settingsOpened = settingsOpened
@@ -83,9 +86,9 @@ public enum GatePolicy {
     ]
 
     public static func state(for i: GateInputs) -> GateState {
-        guard i.step != nil, !i.examRunning else { return .hidden }
+        guard i.step != nil || i.locked, !i.examRunning else { return .hidden }
         if let until = i.pausedUntil, until > i.now { return .hidden }
-        guard i.settingsOpened else { return .covering }
+        guard i.settingsOpened, !i.locked else { return .covering }
         // No frontmost app happens briefly while Settings is launching.
         guard let front = i.frontmostBundleID else { return .behindSettings }
         return allowedDuringSetup.contains(front) ? .behindSettings : .covering

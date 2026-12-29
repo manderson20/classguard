@@ -4,6 +4,7 @@ const { authenticate } = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { invalidatePolicy, invalidatePoliciesForClass } = require('../services/policyResolver');
 const { screenLockKey } = require('../services/screenLock');
+const macControl = require('../services/macControl');
 const { recompute: recomputeSchools } = require('../services/schools');
 const redis = require('../redis');
 const events = require('../events');
@@ -80,6 +81,8 @@ router.get('/:id', readClass, async (req, res) => {
     ...m,
     policy_mode:   restricted ? 'penalty_box' : focusActive ? 'lesson' : 'standard',
     screen_locked: !!locked[i],
+    // The ClassGuard Mac app is running, so Lock covers the whole Mac.
+    mac_connected: macControl.isConnected(m.id),
   }));
 
   res.json({ ...rows[0], members, active_lesson: activeLesson[0] || null });
@@ -384,6 +387,7 @@ router.delete('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), as
     // a student locked out of their own browser once the period has ended.
     events.emit('teacher:unlock_request', { studentId: sid });
   }
+  await macControl.unblockApps({ classId: req.params.id });
 
   res.json(rows[0]);
 });
