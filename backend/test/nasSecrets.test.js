@@ -78,6 +78,12 @@ test('both sides get the new secret, and other RADIUS servers keep theirs', asyn
   assert.deepEqual(result.profiles.map(p => p.profile), ['ClassGuard', 'By hand']);
 });
 
+test('another server in the ClassGuard profile keeps its secret', async () => {
+  profiles[0].auth_servers.push(server('192.0.2.9', 1812, 'someone-else'));
+  await changeSecrets({ vendors: ['unifi'], secret: NEW, updateUnifi: true });
+  assert.deepEqual(secretsOf('p1'), [NEW, 'someone-else', NEW]);
+});
+
 test('another vendor alone leaves UniFi and the default secret as they were', async () => {
   await changeSecrets({ vendors: ['cisco'], secret: NEW, updateUnifi: true });
   assert.deepEqual(saved, { unifi: OLD, cisco: NEW, default: OLD });

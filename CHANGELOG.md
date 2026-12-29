@@ -18,6 +18,10 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - The sign-in list on the **RADIUS / NAC** overview now shows the date as well as the time, and is called **Recent Authenticated Activity**.
 
+### Fixed
+
+- **Change shared secret** also replaced the secret of any other RADIUS server that someone had added to the UniFi profile named "ClassGuard". It now only changes entries that point at ClassGuard's own addresses. If you used it in 0.27.0 or 0.28.0 and that profile lists another server, enter that server's secret again in UniFi.
+
 ---
 
 ## [0.28.0] - 2026-12-29
