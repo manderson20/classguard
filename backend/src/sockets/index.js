@@ -42,6 +42,10 @@ const setupSockets = (io) => {
       socket.join('role:staff');
     }
 
+    // Urgent AI chats only reach people who may read them.
+    if (can(socket.user, 'ai_chats.view'))       socket.join('ai-chats:student');
+    if (can(socket.user, 'ai_chats_staff.view')) socket.join('ai-chats:staff');
+
     // Infra/ops events (e.g. an HA node auto-promoting its database) are
     // meaningless noise to a teacher or building admin and only meant for
     // whoever can actually act on them.
@@ -271,6 +275,11 @@ const setupSockets = (io) => {
   // seeing it, not just whoever happens to have that class room open.
   events.on('safety:urgent_alert', (payload) => {
     io.to('role:staff').emit('safety:urgent_alert', payload);
+  });
+
+  // Never to the person whose chat it is.
+  events.on('ai-chats:urgent', ({ userId, audience, ...payload }) => {
+    io.to(`ai-chats:${audience}`).except(`student:${userId}`).emit('ai-chats:urgent', payload);
   });
 
   // Upstream internet/DNS outage or recovery — same staff-wide broadcast as

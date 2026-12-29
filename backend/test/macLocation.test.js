@@ -2,7 +2,6 @@
 // CI provides and are skipped without DATABASE_URL.
 const { test, before, after } = require('node:test');
 const assert  = require('node:assert/strict');
-const { lockMacAppConfig, unlockMacAppConfig } = require('./helpers/macAppConfig');
 const HAS_DB  = !!process.env.DATABASE_URL;
 const options = { skip: !HAS_DB && 'needs DATABASE_URL' };
 
@@ -18,7 +17,7 @@ const LOST   = `${tag}-LOST`;
 const OTHER  = `${tag}-OTHER`;
 const place  = { latitude: 38.5, longitude: -92.5, accuracy: 35.4, age: 5 };
 const people = {};
-let base, server, key, before_config, roleId;
+let base, server, key, before_config, roleId, macTurn;
 
 test('only believable locations are accepted', () => {
   assert.deepEqual(parseLocation(place), { ...place, accuracy: 35 });
@@ -59,7 +58,9 @@ before(async () => {
   server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
   base = `http://127.0.0.1:${server.address().port}`;
-  await lockMacAppConfig(pool);
+  // Test files run at the same time and share the one Mac settings row.
+  macTurn = await pool.connect();
+  await macTurn.query(`SELECT pg_advisory_lock(hashtext('test:mac_app_config'))`);
   ({ rows: [before_config] } = await pool.query('SELECT * FROM mac_app_config'));
   key = before_config.enrollment_key;
   await pool.query(`UPDATE mac_app_config SET location_mode = 'lost'`);
@@ -79,13 +80,14 @@ after(async () => {
     const ids = Object.values(people).map(p => p.id);
     await pool.query('UPDATE mac_app_config SET location_mode = $1, location_confirmed_by = $2, location_confirmed_at = $3, gate_location = $4',
       [before_config.location_mode, before_config.location_confirmed_by, before_config.location_confirmed_at, before_config.gate_location]);
+    await macTurn.query('SELECT pg_advisory_unlock_all()');
+    macTurn.release();
     for (const table of ['mac_locations', 'mac_lost_reports', 'mac_app_devices']) {
       await pool.query(`DELETE FROM ${table} WHERE serial_number LIKE $1`, [`${tag}%`]);
     }
     await pool.query('DELETE FROM custom_roles WHERE id = $1', [roleId]);
     await pool.query('DELETE FROM audit_log WHERE actor_id = ANY($1)', [ids]);
     await pool.query('DELETE FROM users WHERE id = ANY($1)', [ids]);
-    unlockMacAppConfig();
   }
 });
 

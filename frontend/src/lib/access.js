@@ -52,6 +52,8 @@ export const PAGE_ACCESS = {
   '/admin/screenshots':         'screenshots.view',
   '/admin/browser-history':     'browser_history.view',
   '/admin/chat':                'chat_audit.view',
+  '/admin/ai-chats':            ['ai_chats.view', 'ai_chats_staff.view', 'ai_chat_settings.view'],
+  '/admin/ai-chats/:id':        ['ai_chats.view', 'ai_chats_staff.view'],
   '/admin/device-view-audit':   'device_view_audit.view',
   '/admin/impersonation-audit': 'impersonate_users.view',
   '/admin/ai':                  'ai_classifier.view',

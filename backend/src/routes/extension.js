@@ -20,6 +20,7 @@ const { computeRiskScore } = require('../services/riskScoring');
 const { sendSafetyAlert } = require('../services/mailer');
 const events              = require('../events');
 const zammad              = require('../services/zammad');
+const aiChats             = require('../services/aiChats');
 const siteReview          = require('../services/siteReview');
 
 // Categories worth a proactive look even with no flagged text on the page
@@ -195,7 +196,27 @@ router.post('/heartbeat', authenticate, async (req, res) => {
     );
   }
 
-  res.json({ ok: true });
+  // Tells the extension whether to read AI chats for this person. Anything
+  // going wrong here means no.
+  const recordAiChats = await aiChats.isRecording(req.user.role).catch(() => false);
+  res.json({ ok: true, record_ai_chats: recordAiChats });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/extension/ai-chat
+// One prompt and its reply from an AI website (chrome-extension/src/content/
+// ai-chat.js). Checked against the switches again here, because a device can
+// be up to a heartbeat behind.
+// ---------------------------------------------------------------------------
+router.post('/ai-chat', authenticate, async (req, res) => {
+  if (!req.user.userId || !(await aiChats.isRecording(req.user.role))) return res.json({ recorded: false });
+  try {
+    await aiChats.recordTurn(req.user.userId, req.user.role, req.body);
+  } catch (err) {
+    if (err instanceof aiChats.BadTurn) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+  res.json({ recorded: true });
 });
 
 // ---------------------------------------------------------------------------

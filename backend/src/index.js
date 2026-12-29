@@ -134,6 +134,7 @@ app.use('/api/v1/integrations',  require('./routes/integrations'));
 app.use('/api/v1/ha',            require('./routes/ha'));
 app.use('/api/v1/ntp',           require('./routes/ntp'));
 app.use('/api/v1/ai',            require('./routes/ai'));
+app.use('/api/v1/ai-chats',      require('./routes/aiChats'));
 app.use('/api/v1/network',       require('./routes/network'));
 app.use('/api/v1/roster',        require('./routes/roster'));
 app.use('/api/v1/schools',       require('./routes/schools'));
