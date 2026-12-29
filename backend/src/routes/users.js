@@ -56,7 +56,7 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
 // The full list needs users.view. Pages that assign things to people need to
 // look anyone up by name, so their permissions get a basic version of it.
 // Everyone else sees only the students in their own classes.
-const PEOPLE_PICKERS = ['policies.view', 'filter_groups.view', 'groups.view', 'radius.view', 'vpn_config.view'];
+const PEOPLE_PICKERS = ['policies.view', 'filter_groups.view', 'groups.view', 'radius.view', 'vpn_config.view', 'classes.edit'];
 
 const EXTRA_ROLES_SQL = `(
   SELECT COALESCE(json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.name), '[]')
@@ -102,6 +102,7 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
     conditions.push(`u.role = $${values.length + 1}`);
     values.push(filterRole);
   }
+  if (req.query.staff === '1') conditions.push(`u.role <> 'student'`);
   if (school_id) {
     conditions.push(`u.id IN (SELECT user_id FROM user_schools WHERE school_id = $${values.length + 1})`);
     values.push(school_id);
