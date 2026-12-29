@@ -241,7 +241,8 @@ async function upsertDomains(pairs, source) {
     await query(
       `INSERT INTO domain_categories (domain, category_id, source, confidence)
        SELECT unnest($1::text[]), unnest($2::uuid[]), $3, 90
-       ON CONFLICT (domain, category_id) DO UPDATE SET source = EXCLUDED.source`,
+       ON CONFLICT (domain, category_id) DO UPDATE SET source = EXCLUDED.source
+         WHERE domain_categories.is_override IS NOT TRUE`,
       [vDomains, vCatIds, source]
     );
     inserted += valid.length;
@@ -327,6 +328,37 @@ async function doRebuildRedisCache() {
 
   console.log(`[category-import] Redis cache rebuilt — ${rows.length} domains`);
   return rows.length;
+}
+
+// ---------------------------------------------------------------------------
+// The category that applies to each domain's own rows (not its parents'), by
+// the same order of precedence as the full rebuild above.
+// Returns Map(domain -> { slug, source, is_override }).
+// ---------------------------------------------------------------------------
+async function effectiveCategories(domains) {
+  const { rows } = await query(`
+    SELECT DISTINCT ON (dc.domain) dc.domain, wc.slug, dc.source, COALESCE(dc.is_override, false) AS is_override
+    FROM domain_categories dc
+    JOIN website_categories wc ON wc.id = dc.category_id
+    WHERE dc.domain = ANY($1)
+    ORDER BY dc.domain, dc.confidence DESC, COALESCE(dc.is_override, false) DESC,
+             dc.created_at DESC NULLS LAST, wc.slug
+  `, [domains]);
+  return new Map(rows.map(r => [r.domain, r]));
+}
+
+// Bring the live filter up to date for just these domains.
+async function refreshCachedDomains(domains) {
+  for (let i = 0; i < domains.length; i += CHUNK) {
+    const chunk = domains.slice(i, i + CHUNK);
+    const current = await effectiveCategories(chunk);
+    const pipeline = redis.pipeline();
+    for (const d of chunk) {
+      if (current.has(d)) pipeline.hset(CATEGORY_KEY, d, current.get(d).slug);
+      else pipeline.hdel(CATEGORY_KEY, d);
+    }
+    await pipeline.exec();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -543,4 +575,4 @@ async function classifyRecentDomains(limit = 500) {
   return classified;
 }
 
-module.exports = { syncAll, importSource, rebuildRedisCache, reconcileRedisCache, classifyRecentDomains, getStatus };
+module.exports = { upsertDomains, effectiveCategories, refreshCachedDomains, syncAll, importSource, rebuildRedisCache, reconcileRedisCache, classifyRecentDomains, getStatus };

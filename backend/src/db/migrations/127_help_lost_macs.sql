@@ -1,6 +1,6 @@
 -- As in migration 107, only updated while they still have the text ClassGuard
 -- shipped, so a school's edits are kept.
-UPDATE kb_articles SET content_version = '0.32.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.33.0', updated_at = NOW(), content =
   $kb$Find lost or stolen Chromebooks and Macs. The two work differently, so each has its own tab.
 
 ## Chromebooks
@@ -34,7 +34,7 @@ For Macs with the ClassGuard app (see **Mac App**), version 0.4.0 or newer.
 **Permissions** (see **Roles & Permissions**). **Lost Mode** covers Chromebooks. **Lost Macs** has View to see where Macs are, Edit to mark them lost or found, and Delete to erase places. **Choose when Macs report location** is separate. Only super admins have the Mac ones until you tick them for a role.$kb$
 WHERE slug = 'lost-mode' AND md5(content) = 'c4e1b1b89fc2a2438045fdde50f305c7';
 
-UPDATE kb_articles SET content_version = '0.32.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.33.0', updated_at = NOW(), content =
   replace(replace(replace(replace(content,
     $kb$- Checks in with your server$kb$,
     $kb$- Can do the same for the Location permission, and reports where a Mac is once you mark it lost (see **Lost Mode**).

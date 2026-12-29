@@ -12,7 +12,7 @@ WHERE status = 'active' AND student_id IN (SELECT id FROM users WHERE role <> 's
 
 -- As in migration 107, only updated while it still has the text ClassGuard
 -- shipped, so a school's edits are kept.
-UPDATE kb_articles SET content_version = '0.33.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.34.0', updated_at = NOW(), content =
   replace(replace(content,
     $kb$From version 0.4.0, the setup screen never covers a Mac while an administrator of that Mac is signed in, so nobody locks themselves out. Students need standard accounts to see it.$kb$,
     $kb$**Staff don't get locked out.** The setup screen never covers:
