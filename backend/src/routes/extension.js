@@ -459,6 +459,22 @@ router.post('/site-check', authenticate, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// POST /api/v1/extension/image-hit
+// The extension blurred pictures that look like pornography. Puts the site on
+// the Site Review page. The picture itself is never sent.
+// Body: { url, images, score }   score: 0 to 1, the strongest match
+// ---------------------------------------------------------------------------
+router.post('/image-hit', authenticate, async (req, res) => {
+  if (req.user.role !== 'student') return res.json({ recorded: false });
+  try {
+    res.json(await siteReview.recordImageHit({ ...req.body, studentId: req.user.userId }));
+  } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // POST /api/v1/extension/raise-hand
 // Student signals for help/attention during an active lesson. Ephemeral —
 // no persistence, same as ClassPulse's own classpulse:help_request — this

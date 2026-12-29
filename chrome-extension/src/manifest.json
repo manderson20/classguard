@@ -23,8 +23,13 @@
     "scripting",
     "webNavigation",
     "idle",
-    "downloads"
+    "downloads",
+    "offscreen"
   ],
+
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
 
   "storage": {
     "managed_schema": "managed_schema.json"
@@ -42,6 +47,13 @@
       "js": ["content-script.bundle.js"],
       "run_at": "document_start",
       "all_frames": false
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["image-check.bundle.js"],
+      "css": ["image-check.css"],
+      "run_at": "document_start",
+      "all_frames": true
     },
     {
       "matches": ["https://www.youtube.com/*"],

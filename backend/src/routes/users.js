@@ -5,6 +5,7 @@ const { authenticate } = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
 const { requirePermission } = require('../middleware/permissions');
 const { resolvePolicy } = require('../services/policyResolver');
+const { imageCheckFor } = require('../services/siteReview');
 const { forChrome } = require('../services/dryRun');
 const { ACCOUNT_TYPES, can, invalidateAccess } = require('../services/permissions');
 const { hashPassword } = require('../services/passwordHash');
@@ -58,8 +59,12 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
     youtubeBlockVideos = rows.filter(r => r.action === 'block').map(r => r.video_id);
   }
 
+  // Not cached with the policy, so a change in Site Review applies at the next
+  // sync. Off during dry run, like the policy's block rules.
+  const imageCheck = await imageCheckFor(policy, req.user.userId).catch(() => null);
+
   const current = await forChrome(policy);
-  res.json({ ...current, youtubeAllowVideos, youtubeBlockVideos: current?.dryRun ? [] : youtubeBlockVideos });
+  res.json({ ...current, youtubeAllowVideos, youtubeBlockVideos: current?.dryRun ? [] : youtubeBlockVideos, imageCheck });
 });
 
 // GET /api/v1/users

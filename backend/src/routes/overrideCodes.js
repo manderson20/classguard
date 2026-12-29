@@ -89,7 +89,7 @@ router.post('/', ...adminAuth, async (req, res) => {
         `UPDATE unblock_requests
            SET status = 'approved', reviewed_by = $1, reviewed_at = NOW(),
                review_note = 'Approved with temporary override code'
-         WHERE id = $2
+         WHERE id = $2 AND kind = 'site'
          RETURNING *`,
         [req.user.userId, unblock_request_id]
       );

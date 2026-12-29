@@ -168,6 +168,9 @@ jobs:
           test -f dist/service-worker.bundle.js
           test -f dist/popup.html
           test -f dist/blocked.html
+          test -f dist/image-checker.html
+          test -f dist/image-model/model.json
+          test "$(stat -c %s dist/image-model/weights.bin)" -gt 4000000
 
   docker-compose-check:
     name: Docker Compose — validate

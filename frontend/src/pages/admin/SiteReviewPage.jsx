@@ -6,9 +6,9 @@ import { useAuth } from '../../contexts/AuthContext';
 import AuthedImage from '../../components/AuthedImage';
 
 const TABS = [
-  { key: 'review',  label: 'Needs review', empty: 'Nothing to review', help: 'ClassGuard found warning signs but wasn’t sure enough to block these. Students can still open them until you decide.' },
+  { key: 'review',  label: 'Needs review', empty: 'Nothing to review', help: 'ClassGuard found warning signs, or blurred a picture, but didn’t block these. Students can still open them until you decide.' },
   { key: 'blocked', label: 'Blocked',      empty: 'No sites blocked yet', help: 'Blocked automatically, or by a person on this page. Allow a site to undo it.' },
-  { key: 'allowed', label: 'Allowed',      empty: 'No sites allowed yet', help: 'A person allowed these, so ClassGuard doesn’t check them again.' },
+  { key: 'allowed', label: 'Allowed',      empty: 'No sites allowed yet', help: 'A person allowed these, so ClassGuard doesn’t check the site again. Pictures are still checked unless you stopped that for the site.' },
 ];
 
 const LEVELS = [
@@ -17,49 +17,65 @@ const LEVELS = [
   { key: 'strict',   label: 'Strict',   help: 'Blocks on less evidence, so expect more sites blocked by mistake.' },
 ];
 
+const IMAGE_LEVELS = [
+  { key: 'careful',  label: 'Careful',  help: 'Blurs only near-certain pictures, and misses more.' },
+  { key: 'balanced', label: 'Balanced', help: 'Blurs likely pornography. Recommended.' },
+  { key: 'strict',   label: 'Strict',   help: 'Misses less, but blurs more ordinary pictures of people by mistake.' },
+];
+
 const when = v => new Date(v).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
+function Check({ id, title, help, enabled, level, levels, disabled, onEnabled, onLevel }) {
+  return (
+    <div>
+      <label className="flex items-start gap-3">
+        <input type="checkbox" className="mt-1" checked={enabled} disabled={disabled} onChange={e => onEnabled(e.target.checked)} />
+        <span>
+          <span className="block text-sm font-medium text-slate-900">{title}</span>
+          <span className="block text-sm text-slate-500">{help}</span>
+        </span>
+      </label>
+      {enabled && (
+        <div className="mt-3 pl-7 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <label htmlFor={id} className="text-sm font-medium text-slate-700">How strict</label>
+          <select id={id} className="input text-sm w-auto" value={level} disabled={disabled} onChange={e => onLevel(e.target.value)}>
+            {levels.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}
+          </select>
+          <span className="text-sm text-slate-500">{levels.find(l => l.key === level)?.help}</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Settings({ settings, canEdit }) {
   const qc = useQueryClient();
   const save = useMutation({
-    mutationFn: next => api.put('/site-reviews/settings', { ...settings, ...next }),
+    mutationFn: changes => api.put('/site-reviews/settings', changes),
     onSuccess:  () => qc.invalidateQueries({ queryKey: ['site-review-options'] }),
   });
-  const level = LEVELS.find(l => l.key === settings.level);
   const disabled = !canEdit || save.isPending;
   return (
-    <div className="card p-4 mb-6">
-      <label className="flex items-start gap-3">
-        <input type="checkbox" className="mt-1" checked={settings.enabled} disabled={disabled}
-          onChange={e => save.mutate({ enabled: e.target.checked })} />
-        <span>
-          <span className="block text-sm font-medium text-slate-900">Check unknown websites automatically</span>
-          <span className="block text-sm text-slate-500">
-            When a student opens a site with no category, ClassGuard looks at its address, home page and wording for the categories that student’s policy blocks.
-          </span>
-        </span>
-      </label>
-      {settings.enabled && (
-        <div className="mt-3 pl-7 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <label htmlFor="site-check-level" className="text-sm font-medium text-slate-700">How strict</label>
-          <select id="site-check-level" className="input text-sm w-auto" value={settings.level} disabled={disabled}
-            onChange={e => save.mutate({ level: e.target.value })}>
-            {LEVELS.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}
-          </select>
-          <span className="text-sm text-slate-500">{level?.help}</span>
-        </div>
-      )}
+    <div className="card p-4 mb-6 space-y-5">
+      <Check id="site-check-level" title="Check unknown websites automatically" levels={LEVELS} disabled={disabled}
+        help="When a student opens a site with no category, ClassGuard looks at its address, home page and wording for the categories that student’s policy blocks."
+        enabled={settings.enabled} onEnabled={enabled => save.mutate({ enabled })}
+        level={settings.level} onLevel={level => save.mutate({ level })} />
+      <Check id="image-check-level" title="Blur pornographic pictures" levels={IMAGE_LEVELS} disabled={disabled}
+        help="For students whose policy blocks Adult Content. Pictures are checked on the student’s device and never sent anywhere. Any site with a blurred picture is added to Needs review."
+        enabled={settings.imagesEnabled} onEnabled={imagesEnabled => save.mutate({ imagesEnabled })}
+        level={settings.imageLevel} onLevel={imageLevel => save.mutate({ imageLevel })} />
       {save.error && <p role="alert" className="text-sm text-red-600 mt-2">{save.error.message}</p>}
     </div>
   );
 }
 
-function Site({ site, categories, canEdit, onDone }) {
+function Site({ site, categories, canEdit, canExcept, onDone }) {
   const [category, setCategory] = useState(categories.some(c => c.slug === site.category) ? site.category : '');
   const [showPicture, setShowPicture] = useState(false);
   const decide = useMutation({
-    mutationFn: action => api.patch(`/site-reviews/${site.id}`, { action, category }),
-    onSuccess:  (result, action) => onDone(result, action),
+    mutationFn: ({ action, blurImages }) => api.patch(`/site-reviews/${site.id}`, { action, category, blurImages }),
+    onSuccess:  (result, sent) => onDone(result, sent),
   });
   const unchanged = site.status === 'blocked' && category === site.category;
 
@@ -72,8 +88,14 @@ function Site({ site, categories, canEdit, onDone }) {
         )}
       </div>
 
-      {site.reasons.length > 0 && (
+      {(site.reasons.length > 0 || site.image_hits > 0) && (
         <ul className="mt-2 text-sm text-slate-700 list-disc pl-5 space-y-0.5">
+          {site.image_hits > 0 && (
+            <li>
+              {site.image_hits === 1 ? '1 picture' : `${site.image_hits.toLocaleString()} pictures`} blurred as likely pornography (strongest match {site.image_score}%)
+              {site.image_page && <>, first on <span className="font-mono text-xs break-all">{site.image_page}</span></>}
+            </li>
+          )}
           {site.reasons.map(r => <li key={r}>{r}</li>)}
         </ul>
       )}
@@ -106,12 +128,24 @@ function Site({ site, categories, canEdit, onDone }) {
             {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
           </select>
           {!unchanged && (
-            <button className="btn-primary text-sm disabled:opacity-50" disabled={!category || decide.isPending} onClick={() => decide.mutate('block')}>
+            <button className="btn-primary text-sm disabled:opacity-50" disabled={!category || decide.isPending} onClick={() => decide.mutate({ action: 'block' })}>
               {site.status === 'blocked' ? 'Change category' : 'Block'}
             </button>
           )}
           {site.status !== 'allowed' && (
-            <button className="btn-secondary text-sm" disabled={decide.isPending} onClick={() => decide.mutate('allow')}>Allow</button>
+            <button className="btn-secondary text-sm" disabled={decide.isPending} onClick={() => decide.mutate({ action: 'allow' })}>Allow</button>
+          )}
+          {site.image_hits > 0 && (site.blur_images ? (
+            <button className="btn-secondary text-sm" disabled={decide.isPending} onClick={() => decide.mutate({ action: 'allow', blurImages: false })}>
+              {site.status === 'allowed' ? 'Stop blurring here' : 'Allow and stop blurring'}
+            </button>
+          ) : (
+            <button className="btn-secondary text-sm" disabled={decide.isPending} onClick={() => decide.mutate({ action: 'allow' })}>Blur pictures here again</button>
+          ))}
+          {canExcept && site.image_hits > 0 && site.blur_images && site.status !== 'blocked' && (
+            <Link className="text-sm font-medium text-primary-700 hover:underline" to={`/admin/unblurred-pictures?site=${encodeURIComponent(site.host)}`}>
+              Stop blurring for one class or group
+            </Link>
           )}
         </div>
       )}
@@ -138,10 +172,11 @@ export default function SiteReviewPage() {
   const total = data?.counts[status] || 0;
   const pages = Math.max(1, Math.ceil(total / (data?.pageSize || 25)));
 
-  const onDone = ({ host, still_listed_as }, action) => {
+  const onDone = ({ host, still_listed_as }, { action, blurImages }) => {
     const listed = still_listed_as && options?.categories.find(c => c.slug === still_listed_as);
     setNotice(action === 'block' ? `${host} is blocked. Student devices pick it up within about two minutes.`
       : listed ? `${host} is allowed here, but a downloaded list also has it under ${listed.name}, so it’s still blocked. Change it under Categories.`
+      : blurImages === false ? `${host} is allowed, and its pictures won’t be blurred. Student devices pick it up within about two minutes.`
       : `${host} is allowed. Student devices pick it up within about two minutes.`);
     if (data?.results.length === 1 && page > 1) setPage(page - 1);
     qc.invalidateQueries({ queryKey: ['site-reviews'] });
@@ -153,7 +188,7 @@ export default function SiteReviewPage() {
     <div className="p-6 max-w-4xl mx-auto">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Site Review</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Websites that weren’t on any list when a student opened them.</p>
+        <p className="text-slate-500 text-sm mt-0.5">Unknown websites students opened, and any site where ClassGuard blurred a picture as likely pornography.</p>
       </div>
 
       {options && <Settings settings={options.settings} canEdit={canEdit} />}
@@ -175,7 +210,7 @@ export default function SiteReviewPage() {
         : data.results.length === 0 ? <div className="card p-10 text-center text-slate-500">{tab.empty}</div>
         : (
           <ul className="space-y-3">
-            {data.results.map(s => <Site key={`${s.id}-${s.status}-${s.category}`} site={s} categories={options.categories} canEdit={canEdit} onDone={onDone} />)}
+            {data.results.map(s => <Site key={`${s.id}-${s.status}-${s.category}`} site={s} categories={options.categories} canEdit={canEdit} canExcept={can('picture_exceptions.edit')} onDone={onDone} />)}
           </ul>
         )}
 

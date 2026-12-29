@@ -12,6 +12,48 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.41.0] - 2026-12-29
+
+### Added
+
+- **Unblurred Pictures**, a page under Policies & Safety. Choose a class, a group or a student who should see pictures ClassGuard would blur, such as anatomy photos for a medical class, on one site or on every site. Everyone else keeps the blurring, and blocked sites stay blocked. An exception for a class stops when the class ends.
+- **Students can ask for a site's pictures.** A note appears in the corner of a page where a picture was blurred, unless requests are off or limited to staff.
+- **Teachers can ask for their class**, from **Blurred pictures** on the class page, and see there what is allowed and what is waiting.
+- These requests arrive in **Unblock Requests**. The person approving chooses whether the student, the whole class or someone else sees the pictures.
+- Permission "Unblurred Pictures". Admins get it with the update. Teachers don't have it, so they can ask but not approve.
+
+### Upgrade notes
+
+- It needs Chrome extension 0.0.32. With an older extension, pictures stay blurred for everyone.
+- In screenshots, ClassGuard still covers the pictures on sites it unblurred for someone.
+
+## [0.40.0] - 2026-12-29
+
+### Added
+
+- **Pornographic pictures are blurred on any website.** The Chrome extension checks larger pictures and video covers as they come on screen, and blurs the ones that look like pornography. It applies to students whose policy blocks Adult Content.
+- **Any site with a blurred picture goes to Site Review**, even if it already has a category. The list shows how many pictures were blurred, the strongest match and the first page. The site isn't blocked until someone decides.
+- A switch and a strictness setting (Careful, Balanced or Strict) for blurring, separate from the unknown website check.
+- **Allow and stop blurring**, for a site where ordinary pictures are blurred.
+
+### Changed
+
+- Before ClassGuard saves a screenshot, it covers larger pictures on the page that haven't been checked. Sites with a blurred picture never get a Site Review screenshot.
+- Allowing a site in Site Review no longer removes a category someone gave it by hand, unless that category was what blocked it.
+
+### Upgrade notes
+
+- Blurring is on, set to Balanced, after this update. Change it under **Site Review**.
+- Dry Run Mode turns blurring off, and adds nothing to Site Review, while it's on.
+- Pictures are checked on the student's device and never leave it. No outside service is used. ClassGuard stores only the site, the page address without its query, a count and a score.
+- It makes mistakes both ways, so keep SafeSearch and category blocking on. Playing video, animations after their first frame and very small pictures aren't checked, and a picture can show for a moment before it is blurred.
+- Search engines and services schools rely on, such as Google, still get blurring but aren't listed in Site Review. Your own domain isn't checked.
+- It needs Chrome extension 0.0.31, which is about 5 MB larger. While pictures are being checked it uses roughly 230 MB of memory, and it frees that after five minutes without any.
+- The existing "Site Review" permission covers this: View shows the list, and Edit makes decisions and changes the settings. The first page also needs "Screenshots".
+- Migration 152 adds the picture details; 153 updates the help article.
+
+---
+
 ## [0.39.1] - 2026-12-29
 
 ### Fixed
