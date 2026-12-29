@@ -75,7 +75,8 @@ final class ServerClient {
             osVersion: "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)",
             appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             screenRecording: screenRecording(),
-            hasProfile: Config.hasProfile))
+            hasProfile: Config.hasProfile,
+            updateError: UpdateStatus.load()?.error))
 
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
