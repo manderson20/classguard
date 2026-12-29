@@ -46,6 +46,7 @@ export const PAGE_ACCESS = {
   '/admin/groups':              'groups.view',
   '/admin/blocklists':          'blocklists.view',
   '/admin/categories':          'categories.view',
+  '/admin/import-websites':     'category_import.view',
   '/admin/screenshots':         'screenshots.view',
   '/admin/browser-history':     'browser_history.view',
   '/admin/chat':                'chat_audit.view',
