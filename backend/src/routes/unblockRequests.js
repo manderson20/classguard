@@ -1,10 +1,12 @@
 const express  = require('express');
 const router   = express.Router();
 const { pool } = require('../db');
-const { authenticate }   = require('../middleware/auth');
-const { requirePermission } = require('../middleware/permissions');
+const { authenticate, loadUser } = require('../middleware/auth');
+const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const zammad   = require('../services/zammad');
 const { grantApprovedPenaltyRequest } = require('../services/penaltyGrants');
+const { can } = require('../services/permissions');
+const pictureExceptions = require('../services/pictureExceptions');
 
 // Authenticated admin middleware
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
@@ -14,9 +16,12 @@ const adminAuth = [authenticate, requirePermission('unblock_requests')];
 // Submit a request to unblock a domain. Accepts both authenticated requests
 // (from the extension, with a student JWT) and unauthenticated (from the DNS
 // block page, with email + name as identifier).
+// kind 'pictures' asks for a site's blurred pictures to be shown instead. That
+// needs a signed-in student, or a teacher asking for one of their classes.
 // ---------------------------------------------------------------------------
 router.post('/', async (req, res) => {
-  const { domain, reason, requester_email, requester_name } = req.body;
+  const { reason, requester_email, requester_name, kind = 'site', class_id: classId = null } = req.body;
+  let { domain } = req.body;
 
   if (!domain || domain.length > 255) {
     return res.status(400).json({ error: 'domain is required' });
@@ -24,12 +29,13 @@ router.post('/', async (req, res) => {
 
   // Try to parse JWT if present (extension requests)
   let studentId = null;
+  let claims = null;
   try {
     const authHeader = req.headers.authorization;
     if (authHeader?.startsWith('Bearer ')) {
       const jwt = require('jsonwebtoken');
-      const payload = jwt.verify(authHeader.slice(7), process.env.JWT_SECRET);
-      studentId = payload.userId || null;
+      claims = jwt.verify(authHeader.slice(7), process.env.JWT_SECRET);
+      studentId = claims.userId || null;
     }
   } catch {}
 
@@ -52,6 +58,20 @@ router.post('/', async (req, res) => {
     }
   }
 
+  const pictures = kind === 'pictures';
+  if (!pictures && (kind !== 'site' || classId)) return res.status(400).json({ error: 'Unknown kind of request' });
+  if (pictures) {
+    if (!studentId) return res.status(401).json({ error: 'Sign in to ask for this' });
+    try {
+      domain = pictureExceptions.siteOf(domain);
+      if (!String(reason || '').trim()) throw Object.assign(new Error('Say what the pictures are for'), { status: 400 });
+      await checkPictureRequester(req, claims, classId);
+    } catch (err) {
+      if (!err.status) throw err;
+      return res.status(err.status).json({ error: err.message });
+    }
+  }
+
   // For unauthenticated requests, email is required
   if (!studentId && !requester_email) {
     return res.status(400).json({ error: 'requester_email is required for anonymous requests' });
@@ -62,8 +82,8 @@ router.post('/', async (req, res) => {
   try {
     const { rows: [request] } = await pool.query(
       `INSERT INTO unblock_requests
-         (domain, student_id, requester_email, requester_name, reason, source_ip)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (domain, student_id, requester_email, requester_name, reason, source_ip, kind, class_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING id, domain, status, requested_at`,
       [
         domain.toLowerCase().trim(),
@@ -72,12 +92,14 @@ router.post('/', async (req, res) => {
         requester_name?.trim() || null,
         reason?.trim() || null,
         sourceIp || null,
+        kind,
+        classId,
       ]
     );
     const requesterDisplay = requester_name || requester_email || `user #${studentId}`;
     zammad.createTicketForEvent('unblock_request', {
-      title:         `Unblock Request — ${domain} — ${requesterDisplay}`,
-      body:          `A site unblock request was submitted.\n\nDomain: ${domain}\nRequester: ${requesterDisplay}\nReason: ${reason?.trim() || 'Not provided'}\nRequest ID: ${request.id}`,
+      title:         `${pictures ? 'Blurred Pictures Request' : 'Unblock Request'} — ${domain} — ${requesterDisplay}`,
+      body:          `${pictures ? 'Someone asked for blurred pictures on a site to be shown' : 'A site unblock request was submitted'}.\n\nDomain: ${domain}\nRequester: ${requesterDisplay}\nReason: ${reason?.trim() || 'Not provided'}\nRequest ID: ${request.id}`,
       customerEmail: requester_email || '',
     }).catch(err => console.error('[zammad/unblock-request]', err.message));
 
@@ -90,6 +112,20 @@ router.post('/', async (req, res) => {
     res.status(500).json({ error: 'Failed to submit request' });
   }
 });
+
+// A student asks for themselves. Staff ask for a class they may change.
+async function checkPictureRequester(req, claims, classId) {
+  const user = await loadUser(claims);
+  const refuse = (status, message) => { throw Object.assign(new Error(message), { status }); };
+  if (!user) refuse(401, 'Account is no longer active');
+  if (user.role === 'student') {
+    if (classId) refuse(400, 'Only a teacher can ask for a class');
+    return;
+  }
+  if (!can(user, 'my_classes.edit')) refuse(403, 'Insufficient permissions');
+  const { rows: [cls] } = await pool.query('SELECT teacher_id FROM classes WHERE id::text = $1', [String(classId)]);
+  if (!cls || (ownClassesOnly({ user, method: req.method }) && cls.teacher_id !== user.userId)) refuse(404, 'Choose one of your classes');
+}
 
 // ---------------------------------------------------------------------------
 // GET /api/v1/unblock-requests  — admin list with optional status filter
@@ -106,10 +142,18 @@ router.get('/', ...adminAuth, async (req, res) => {
          u.full_name  AS student_name,
          u.email      AS student_email,
          u.google_ou  AS student_ou,
-         r.full_name  AS reviewer_name
+         u.role       AS requester_role,
+         r.full_name  AS reviewer_name,
+         c.name       AS class_name,
+         -- Classes a student's request for pictures could be approved for
+         CASE WHEN ur.kind = 'pictures' AND ur.class_id IS NULL AND ur.status = 'pending' THEN
+           (SELECT json_agg(json_build_object('id', mc.id, 'name', mc.name) ORDER BY mc.name)
+            FROM class_members cm JOIN classes mc ON mc.id = cm.class_id
+            WHERE cm.student_id = ur.student_id AND mc.is_active) END AS student_classes
        FROM unblock_requests ur
        LEFT JOIN users u ON u.id = ur.student_id
        LEFT JOIN users r ON r.id = ur.reviewed_by
+       LEFT JOIN classes c ON c.id = ur.class_id
        ${status ? 'WHERE ur.status = $3' : ''}
        ORDER BY
          CASE ur.status WHEN 'pending' THEN 0 ELSE 1 END,
@@ -154,6 +198,16 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
   }
 
   try {
+    const { rows: [found] } = await pool.query('SELECT kind FROM unblock_requests WHERE id::text = $1', [req.params.id]);
+    if (!found) return res.status(404).json({ error: 'Request not found' });
+    if (found.kind === 'pictures' && status === 'approved') {
+      if (!can(req.user, 'picture_exceptions.edit')) {
+        return res.status(403).json({ error: 'You need the "Unblurred Pictures" permission (Edit) to approve this' });
+      }
+      const { target, target_id: targetId, everywhere } = req.body;
+      return res.json(await pictureExceptions.approve(req.params.id, { target, targetId, everywhere, userId: req.user.userId }));
+    }
+
     const { rows: [request] } = await pool.query(
       `UPDATE unblock_requests
          SET status = $1, reviewed_by = $2, reviewed_at = NOW(), review_note = $3
@@ -169,6 +223,7 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
     const granted = status === 'approved' ? await grantApprovedPenaltyRequest(request) : false;
     res.json({ ...request, granted });
   } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
     console.error('[unblock-requests] PATCH error:', err);
     res.status(500).json({ error: 'Failed to update request' });
   }

@@ -9,7 +9,7 @@ import { applyLockdownState, dropExpiredLockdown, registerLockdownListeners } fr
 import { classifyPublicIpLiteral } from '../lib/directIp.js';
 import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { handleSiteReply }        from '../lib/siteCheck.js';
-import { checkImage, sendHits, withImagesCovered } from '../lib/imageCheck.js';
+import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/imageCheck.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
@@ -885,6 +885,9 @@ async function handleMessage(msg, sender) {
 
     case 'CG_CHECK_IMAGE':
       return await checkImage(msg, sender, await getCachedPolicy());
+
+    case 'CG_ASK_PICTURES':
+      return await askForPictures(msg, sender);
 
     case 'CG_AI_CHAT':
       await queueAiTurn(msg.turn);

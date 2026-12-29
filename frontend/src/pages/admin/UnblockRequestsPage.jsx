@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
+import PictureTarget from '../../components/admin/PictureTarget';
 
 const STATUS_STYLES = {
   pending:  'bg-amber-100  text-amber-800  border border-amber-200',
@@ -125,7 +127,67 @@ function DenyModal({ request, onClose }) {
   );
 }
 
+// A request to show blurred pictures. The person approving chooses who sees them.
+function PicturesModal({ request, onClose }) {
+  const qc = useQueryClient();
+  const suggestions = [
+    ...(request.class_id ? [{ target: 'class', id: request.class_id, label: `The whole class: ${request.class_name}` }] : []),
+    ...(request.requester_role === 'student' ? [{ target: 'student', id: request.student_id, label: `Only ${request.student_name || request.student_email}` }] : []),
+    ...(request.student_classes || []).map(c => ({ target: 'class', id: c.id, label: `The whole class: ${c.name}` })),
+  ];
+  const [choice, setChoice] = useState(suggestions.length ? '0' : 'other');
+  const [other, setOther]   = useState(null);
+  const [everywhere, setEverywhere] = useState(false);
+  const picked = choice === 'other' ? other : suggestions[choice];
+
+  const approve = useMutation({
+    mutationFn: () => api.patch(`/unblock-requests/${request.id}`, { status: 'approved', target: picked.target, target_id: picked.id, everywhere }),
+    onSuccess:  () => {
+      qc.invalidateQueries({ queryKey: ['unblock-requests'] });
+      qc.invalidateQueries({ queryKey: ['unblock-pending-count'] });
+      onClose();
+    },
+  });
+
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="pictures-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+        <h2 id="pictures-title" className="text-lg font-bold text-slate-900 mb-1">Show blurred pictures</h2>
+        <p className="text-sm text-slate-500 mb-4">
+          Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. ClassGuard
+          won’t blur any picture there for the people you choose.
+        </p>
+        {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
+        <fieldset className="space-y-2 mb-4">
+          <legend className="text-sm font-medium text-slate-700 mb-1">Who sees them</legend>
+          {suggestions.map((s, i) => (
+            <label key={`${s.target}-${s.id}`} className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="radio" name="who" checked={choice === String(i)} onChange={() => setChoice(String(i))} /> {s.label}
+            </label>
+          ))}
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input type="radio" name="who" checked={choice === 'other'} onChange={() => setChoice('other')} /> Another class, group or student
+          </label>
+          {choice === 'other' && <div className="pl-6"><PictureTarget value={other} onChange={setOther} /></div>}
+        </fieldset>
+        <label className="flex items-start gap-2 text-sm text-slate-700">
+          <input type="checkbox" className="mt-0.5" checked={everywhere} onChange={e => setEverywhere(e.target.checked)} />
+          <span>On every site, not only this one. They then have no blurring at all.</span>
+        </label>
+        {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
+        <div className="flex gap-3 mt-5">
+          <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!picked || approve.isPending}>
+            {approve.isPending ? 'Approving…' : 'Approve'}
+          </button>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function UnblockRequestsPage() {
+  const { can } = useAuth();
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('pending');
   const [modal, setModal] = useState(null); // { type: 'override'|'deny', request }
@@ -149,7 +211,7 @@ export default function UnblockRequestsPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Unblock Requests</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Students and staff can request access to blocked sites from the block page.
+          Requests from the block page for blocked sites, and requests to show pictures ClassGuard blurred.
         </p>
       </div>
 
@@ -196,6 +258,13 @@ export default function UnblockRequestsPage() {
                 <tr key={r.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3">
                     <span className="font-mono text-slate-800 font-medium">{r.domain}</span>
+                    {r.kind === 'pictures' && (
+                      <div className="mt-0.5">
+                        <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-medium">
+                          Blurred pictures{r.class_name && ` for ${r.class_name}`}
+                        </span>
+                      </div>
+                    )}
                     {r.penalty_box_id && (
                       <div className="mt-0.5">
                         <span className="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-medium"
@@ -240,19 +309,22 @@ export default function UnblockRequestsPage() {
                       <div className="flex gap-2 justify-end">
                         <button
                           className="text-xs px-2.5 py-1.5 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 disabled:opacity-40"
-                          onClick={() => approve.mutate(r.id)}
-                          disabled={approve.isPending}
-                          title={r.penalty_box_id ? 'Approve: the student can reach this site until released from Penalty Box' : 'Mark approved (no code)'}
+                          onClick={() => (r.kind === 'pictures' ? setModal({ type: 'pictures', request: r }) : approve.mutate(r.id))}
+                          disabled={approve.isPending || (r.kind === 'pictures' && !can('picture_exceptions.edit'))}
+                          title={r.kind === 'pictures' ? (can('picture_exceptions.edit') ? 'Choose who sees the pictures' : 'Needs the "Unblurred Pictures" permission (Edit)')
+                            : r.penalty_box_id ? 'Approve: the student can reach this site until released from Penalty Box' : 'Mark approved (no code)'}
                         >
                           Approve
                         </button>
-                        <button
-                          className="text-xs px-2.5 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700"
-                          onClick={() => setModal({ type: 'override', request: r })}
-                          title="Generate a temporary override code"
-                        >
-                          + Code
-                        </button>
+                        {r.kind !== 'pictures' && (
+                          <button
+                            className="text-xs px-2.5 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700"
+                            onClick={() => setModal({ type: 'override', request: r })}
+                            title="Generate a temporary override code"
+                          >
+                            + Code
+                          </button>
+                        )}
                         <button
                           className="text-xs px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 font-medium hover:bg-red-50"
                           onClick={() => setModal({ type: 'deny', request: r })}
@@ -277,6 +349,9 @@ export default function UnblockRequestsPage() {
       {/* Modals */}
       {modal?.type === 'override' && (
         <OverrideCodeModal request={modal.request} onClose={() => setModal(null)} />
+      )}
+      {modal?.type === 'pictures' && (
+        <PicturesModal request={modal.request} onClose={() => setModal(null)} />
       )}
       {modal?.type === 'deny' && (
         <DenyModal request={modal.request} onClose={() => setModal(null)} />
