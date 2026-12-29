@@ -1,4 +1,4 @@
--- Help for Site Review (v0.37.0).
+-- Help for Site Review (v0.36.0).
 INSERT INTO kb_articles (slug, title, category, content, page_paths, content_version) VALUES (
   'site-review', 'Site Review', 'Policies & Safety',
   $kb$Checks websites that aren't in any category yet. When a student opens one, ClassGuard blocks it if the evidence is strong. If there are warning signs but not enough to be sure, it takes a screenshot of the student's browser and adds the site here for you to decide.
@@ -24,8 +24,8 @@ It only looks for categories the student's own policy blocks, so changing a poli
 
 Student devices pick up a decision within about two minutes. Blocking gives the site a category, so on your network it is also blocked for anyone else whose filtering blocks that category, including staff.
 
-**How strict.** **Careful** blocks only near-certain sites, **Balanced** blocks clear cases, and **Strict** blocks on less evidence and makes more mistakes. You can also turn the check off. Unknown sites then load, with a screenshot each time, as they did before version 0.37.0.
+**How strict.** **Careful** blocks only near-certain sites, **Balanced** blocks clear cases, and **Strict** blocks on less evidence and makes more mistakes. You can also turn the check off. Unknown sites then load, with a screenshot each time, as they did before version 0.36.0.
 
 **Permission:** "Site Review" under Roles & Permissions. View shows the list, and Edit makes decisions and changes the settings. Seeing the student's name and the screenshot also needs "Screenshots".$kb$,
-  ARRAY['/admin/site-review'], '0.37.0'
+  ARRAY['/admin/site-review'], '0.36.0'
 ) ON CONFLICT (slug) DO NOTHING;

@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.37.0] - 2026-12-29
+## [0.36.0] - 2026-12-29
 
 ### Added
 
@@ -37,6 +37,21 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - Super admins and the built-in Admin role get the new permission. Extra roles need it ticked under **Roles & Permissions**.
 - Decisions made in Site Review aren't in configuration backups, except that sites you block there keep their category.
 - Migration 140 adds the review list; 141 adds a help article.
+
+---
+
+## [0.35.0] - 2026-12-29
+
+### Added
+
+- **Your own account types.** On **Users**, click **Account types** to add names such as "Paraprofessional" or "Substitute" beside the built-in Student, Staff, Teacher, Admin and Super Admin. For each one you choose whether ClassGuard treats its people as staff, teachers or students. You can assign them to a person, filter the Users list by them, and rename or delete them.
+- **Staff and your own types in the Google OU rules.** Under **Integrations > Google Workspace**, an OU can now give its accounts the **Staff** type or one of yours. Before, only student, teacher and admin were offered.
+
+### Upgrade notes
+
+- How a type is treated can't change after it's added, so an edit can never turn students into staff by accident. Deleting a type leaves its people with the built-in type it was based on.
+- New permission: **Account types** (View, Edit, Delete). The built-in Admin role gets it automatically; add it to extra roles yourself. Giving someone a type still takes a super admin.
+- Migration 129 adds the `account_types` table; 130 updates the Users and Roles & Permissions help articles.
 
 ---
 

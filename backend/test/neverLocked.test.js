@@ -106,6 +106,9 @@ test('locks and restrictions refuse staff, also in a group', options, async () =
 });
 
 test('a Google OU can be set to never lock, and the most specific OU decides', options, async () => {
+  // Test files run side by side, and accountTypes.test.js changes this setting too.
+  const turn = await pool.connect();
+  await turn.query(`SELECT pg_advisory_lock(hashtext('test:google_ou_role_rules'))`);
   const { rows: [before] } = await pool.query(`SELECT value FROM settings WHERE key = 'google_ou_role_rules'`);
   const { id } = people.student;
   const lock = async (ou) => {
@@ -132,5 +135,7 @@ test('a Google OU can be set to never lock, and the most specific OU decides', o
   } finally {
     if (before) await pool.query(`UPDATE settings SET value = $1 WHERE key = 'google_ou_role_rules'`, [before.value]);
     else await pool.query(`DELETE FROM settings WHERE key = 'google_ou_role_rules'`);
+    await turn.query('SELECT pg_advisory_unlock_all()');
+    turn.release();
   }
 });

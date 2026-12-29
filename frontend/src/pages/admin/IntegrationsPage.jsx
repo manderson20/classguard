@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import AccountTypeOptions from '../../components/admin/AccountTypeOptions';
+import { ACCOUNT_TYPES, fromValue, toValue, useAccountTypes } from '../../lib/accountTypes';
 
 // ---------------------------------------------------------------------------
 // Shared
@@ -821,7 +823,7 @@ function GoogleSsoSection() {
   );
 }
 
-const ROLE_OPTIONS = ['student', 'teacher', 'admin'];
+const OU_ROLES = ACCOUNT_TYPES.filter(t => t.value !== 'superadmin');
 
 // Lets an admin decide which role new users get based on their Google OU,
 // instead of every synced/SSO-created account defaulting to 'student' (which
@@ -829,6 +831,8 @@ const ROLE_OPTIONS = ['student', 'teacher', 'admin'];
 // needs at least 'teacher'). Longest-matching-OU-prefix wins; an explicit
 // manual role change via the Users page is never overwritten by this.
 function OuRoleRulesSection() {
+  const accountTypes = useAccountTypes();
+  const typeIdOf = (rule) => accountTypes.find(t => t.id === rule.typeId)?.id || null; // null once deleted
   const qc = useQueryClient();
   const [rules, setRules]   = useState([]);
   const [saving, setSaving] = useState(false);
@@ -862,6 +866,15 @@ function OuRoleRulesSection() {
 
   const updateRule = (i, field, value) =>
     setRules(rs => rs.map((r, idx) => idx === i ? { ...r, [field]: value } : r));
+  const updateType = (i, value) =>
+    setRules(rs => rs.map((r, idx) => {
+      if (idx !== i) return r;
+      const next = { ...r, ...fromValue(value, accountTypes) };
+      // A staff rule is saved as never locked. That mustn't carry over when the
+      // OU becomes a student one.
+      if (r.role !== 'student' && next.role === 'student') next.canLock = true;
+      return next;
+    }));
   const removeRule = (i) => setRules(rs => rs.filter((_, idx) => idx !== i));
   const addRule = (prefill = {}) => setRules(rs => [...rs, { ouPrefix: '', role: 'teacher', ...prefill }]);
 
@@ -872,7 +885,10 @@ function OuRoleRulesSection() {
     setSaving(true);
     setSaveError(null);
     try {
-      const clean = rules.filter(r => r.ouPrefix?.trim()).map(r => ({ ouPrefix: r.ouPrefix.trim(), role: r.role, canLock: r.role === 'student' && r.canLock !== false }));
+      const clean = rules.filter(r => r.ouPrefix?.trim()).map(r => ({
+        ouPrefix: r.ouPrefix.trim(), role: r.role, typeId: r.typeId || null,
+        canLock: r.role === 'student' && r.canLock !== false,
+      }));
       await api.put('/settings', { google_ou_role_rules: JSON.stringify(clean) });
       qc.invalidateQueries({ queryKey: ['app-settings'] });
       setSaved(true);
@@ -905,7 +921,7 @@ function OuRoleRulesSection() {
         <p className="text-xs text-slate-500 mt-0.5">
           New users from directory sync or first Google sign-in are given a role based on the longest
           matching OU prefix below (falls back to "student" if nothing matches). Roles changed manually
-          on the Users page are never overwritten by this.
+          on the Users page are never overwritten by this. Add your own account types on the Users page.
         </p>
         <p className="text-xs text-slate-500 mt-1">
           <strong>Lock screens</strong> decides whether ClassGuard may lock or restrict people in that OU: screen locks,
@@ -919,8 +935,8 @@ function OuRoleRulesSection() {
           <div key={i} className="flex items-center gap-2">
             <input className={INPUT} style={{ flex: '1 1 0', minWidth: 0 }} list="ou-role-datalist" placeholder="/Employees"
               value={r.ouPrefix} onChange={e => updateRule(i, 'ouPrefix', e.target.value)}/>
-            <select className={INPUT} style={{ flex: '0 0 8rem' }} aria-label="Role" value={r.role} onChange={e => updateRule(i, 'role', e.target.value)}>
-              {ROLE_OPTIONS.map(role => <option key={role} value={role}>{role}</option>)}
+            <select className={INPUT} style={{ flex: '0 0 12rem' }} aria-label="Account type" value={toValue(r.role, typeIdOf(r))} onChange={e => updateType(i, e.target.value)}>
+              <AccountTypeOptions builtin={OU_ROLES} types={accountTypes} />
             </select>
             <select className={INPUT + ' disabled:bg-slate-100 disabled:text-slate-500'} style={{ flex: '0 0 13rem' }} aria-label="Lock screens" disabled={r.role !== 'student'}
               value={r.role === 'student' && r.canLock !== false ? 'yes' : 'no'}

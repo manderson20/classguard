@@ -1,4 +1,4 @@
--- Automatic check of websites nobody has categorized (v0.37.0).
+-- Automatic check of websites nobody has categorized (v0.36.0).
 -- One row per site. "clear" rows only stop the same site from being checked
 -- again for a while: they hold no student and are removed after 30 days.
 CREATE TABLE IF NOT EXISTS site_reviews (

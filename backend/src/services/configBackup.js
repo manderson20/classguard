@@ -43,7 +43,7 @@ const TAG_LEN  = 16;
 const TABLES = [
   'settings',
   'custom_roles', 'custom_role_permissions', 'permission_keys_seen',
-  'users', 'user_roles',
+  'account_types', 'users', 'user_roles',
   'api_tokens',
   'schools', 'user_schools',
   'groups', 'group_members',
