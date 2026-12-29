@@ -82,6 +82,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - The profile allows the extension and turns the filter on (`com.apple.system-extension-policy` and `com.apple.webcontent-filter`). The app still has to ask macOS to load it (`SiteFilterInstaller.swift`). Installed by hand, macOS asks an administrator.
 - To see what it does: `log stream --predicate 'subsystem == "org.classguard.mac.filter"'`, and `systemextensionsctl list`.
 - `uninstall.sh` unloads the filter too. Run it before removing the profile, because macOS asks an administrator otherwise.
+- `packaging/test-setup.sh` tries the setup screen with a person: turning on the real permissions, and turning one off again. It uses a signed build, and works like `test-filter.sh` below. The test profile needs `GateEnabled` and `GateLocation` on.
 - GitHub's Mac can't load a system extension. `packaging/test-filter.sh` tries the signed app on a real Mac, against a stand-in server on that Mac. If an MDM manages that Mac, first push a copy of the profile with `http://localhost:8444` as `ServerURL`, `GateEnabled` off and the site filter on, and remove it from the MDM afterwards.
 
 ## How the pop-up behaves
