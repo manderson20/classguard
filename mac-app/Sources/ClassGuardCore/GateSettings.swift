@@ -5,9 +5,9 @@ public struct ServerSettings: Codable, Equatable {
     public var gateEnabled: Bool
     public var organizationName: String
     public var unlockCodeHash: String?
-    // Missing from servers older than 0.31.0.
-    public var gateLocation: Bool?
     // Missing from servers older than 0.32.0.
+    public var gateLocation: Bool?
+    // Missing from servers older than 0.33.0.
     public var gateAdministrators: Bool?
     /// Seconds between location reports. nil: this Mac isn't asked for any.
     public var locationEvery: Double?

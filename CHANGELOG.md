@@ -43,7 +43,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Upgrade notes
 
-- Migrations 121 and 122 add the location tables and update the Lost Mode and Mac App help articles.
+- Migrations 122 and 123 add the location tables and update the Lost Mode and Mac App help articles.
 
 ---
 
