@@ -160,6 +160,7 @@ app.use('/api/v1/network-tools', require('./routes/networkTools'));
 app.use('/api/v1/lookup',        require('./routes/lookup'));
 app.use('/api/v1/api-tokens',    require('./routes/apiTokens'));
 app.use('/api/v1/mac-app',       require('./routes/macApp'));
+app.use('/api/v1/mac-location',  require('./routes/macLocation'));
 app.use('/metrics',              require('./routes/metrics'));
 
 // Health check — used by Docker, load balancers, and the HA node registry

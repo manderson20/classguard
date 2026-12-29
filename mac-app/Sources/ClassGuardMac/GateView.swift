@@ -1,21 +1,23 @@
 import AppKit
+import ClassGuardCore
 
 /// The pop-up's contents.
 @MainActor
 final class GateView: NSView {
-    var onOpenSettings: (() -> Void)?
+    var onContinue: (() -> Void)?
     var onUnlock: ((String) -> Bool)?
 
     private let codeField = NSSecureTextField()
     private let codeRow = NSStackView()
     private let codeMessage = NSTextField(labelWithString: "")
 
-    init(frame: NSRect, organization: String, needsAdministrator: Bool) {
+    init(frame: NSRect, step: SetupStep, organization: String, needsAdministrator: Bool, alwaysReporting: Bool) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor(srgbRed: 0.06, green: 0.10, blue: 0.18, alpha: 1).cgColor
         appearance = NSAppearance(named: .darkAqua)
-        build(organization: organization, needsAdministrator: needsAdministrator)
+        build(SetupText(step: step, organization: organization, needsAdministrator: needsAdministrator,
+                        alwaysReporting: alwaysReporting))
     }
 
     @available(*, unavailable)
@@ -31,39 +33,29 @@ final class GateView: NSView {
         return field
     }
 
-    private func build(organization: String, needsAdministrator: Bool) {
+    private func build(_ text: SetupText) {
         let title = label("Finish setting up this Mac", size: 34, weight: .bold)
-        let why = label("\(organization) needs Screen Recording turned on for ClassGuard, so teachers can see "
-                        + "this screen during class. You can use this Mac as soon as it is on.",
-                        size: 17, color: NSColor(white: 0.85, alpha: 1))
+        let why = label(text.why, size: 17, color: NSColor(white: 0.85, alpha: 1))
 
-        // Without the profile, macOS wants an administrator to approve this.
-        let last = needsAdministrator
-            ? "If the Mac asks for an administrator, get help from your school's tech staff."
-            : "If the Mac asks, choose Quit & Reopen."
         let example = label("When you're done, it should look like this:", size: 14, color: NSColor(white: 0.7, alpha: 1))
         let picture = NSStackView(views: [example, SwitchPicture()])
         picture.orientation = .vertical
         picture.alignment = .leading
         picture.spacing = 8
+        picture.isHidden = !text.showsSwitch
 
-        let steps = NSStackView(views: [
-            step(1, "Click Open System Settings below."),
-            step(2, "Find ClassGuard in the list."),
-            step(3, "Turn on the switch next to it."),
-            step(4, last),
-        ])
+        let steps = NSStackView(views: text.steps.enumerated().map { step($0.offset + 1, $0.element) })
         steps.orientation = .vertical
         steps.alignment = .leading
         steps.spacing = 14
 
-        let open = NSButton(title: "Open System Settings", target: self, action: #selector(openSettings))
+        let open = NSButton(title: text.button, target: self, action: #selector(pressContinue))
         open.bezelStyle = .rounded
         open.controlSize = .large
         open.font = .systemFont(ofSize: 17, weight: .semibold)
         open.keyEquivalent = "\r"
 
-        let done = label("This message goes away by itself a few seconds after the switch is on.",
+        let done = label("This message goes away by itself a few seconds after you finish.",
                          size: 14, color: NSColor(white: 0.7, alpha: 1))
 
         let staff = NSButton(title: "Staff unlock", target: self, action: #selector(showCode))
@@ -105,7 +97,7 @@ final class GateView: NSView {
         return row
     }
 
-    @objc private func openSettings() { onOpenSettings?() }
+    @objc private func pressContinue() { onContinue?() }
 
     @objc private func showCode() {
         codeRow.isHidden.toggle()
@@ -118,6 +110,43 @@ final class GateView: NSView {
         codeField.stringValue = ""
         codeMessage.stringValue = accepted ? "" : "That code is not right."
         codeMessage.isHidden = accepted
+    }
+}
+
+/// The words for each step.
+private struct SetupText {
+    let why: String
+    let steps: [String]
+    let button: String
+    var showsSwitch = true
+
+    init(step: SetupStep, organization: String, needsAdministrator: Bool, alwaysReporting: Bool) {
+        let askStaff = "If the Mac asks for an administrator, get help from your school's tech staff."
+        let useSettings = ["Click Open System Settings below.", "Find ClassGuard in the list.", "Turn on the switch next to it."]
+        // Students are told plainly which of the two their school chose.
+        let whyLocation = "\(organization) needs Location turned on for ClassGuard, "
+            + (alwaysReporting ? "so the school can see where this Mac is and find it if it is lost. "
+                               : "so the school can find this Mac if it is marked lost. ")
+            + "You can use this Mac as soon as it is on."
+
+        switch step {
+        case .screenRecording:
+            why = "\(organization) needs Screen Recording turned on for ClassGuard, so teachers can see "
+                + "this screen during class. You can use this Mac as soon as it is on."
+            // Without the profile, macOS wants an administrator to approve this.
+            steps = useSettings + [needsAdministrator ? askStaff : "If the Mac asks, choose Quit & Reopen."]
+            button = "Open System Settings"
+        case .askLocation:
+            why = whyLocation
+            steps = ["Click Turn On Location below.", "When the Mac asks about your location, click Allow.",
+                     "If nothing happens, click Turn On Location again. In System Settings, turn on the switch next to ClassGuard."]
+            button = "Turn On Location"
+            showsSwitch = false
+        case .turnOnLocation:
+            why = whyLocation
+            steps = useSettings + [askStaff]
+            button = "Open System Settings"
+        }
     }
 }
 

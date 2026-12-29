@@ -28,6 +28,7 @@ const { syncController } = require('../routes/network');
 const { pool } = require('../db');
 const { syncAppleOsVersions } = require('./appleOsSync');
 const fleetSync = require('./fleetSync');
+const macLocation = require('./macLocation');
 
 // ---------------------------------------------------------------------------
 // DNS log drain  — every 30 seconds
@@ -717,6 +718,11 @@ function startScheduler() {
     } catch (err) {
       console.error('[scheduler] classpulse-response-purge error:', err.message);
     }
+  });
+
+  // Found Macs — daily 3:40am. Deletes where they were while lost.
+  cron.schedule('40 3 * * *', () => {
+    macLocation.pruneTrails().catch(err => console.error('[scheduler] mac-location prune error:', err.message));
   });
 
   // Prune old internet-health rows — daily 5:30am.

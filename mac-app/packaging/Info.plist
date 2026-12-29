@@ -7,10 +7,13 @@
   <key>CFBundleDisplayName</key><string>ClassGuard</string>
   <key>CFBundleExecutable</key><string>ClassGuardMac</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.3.0</string>
-  <key>CFBundleVersion</key><string>3</string>
+  <key>CFBundleShortVersionString</key><string>0.4.0</string>
+  <key>CFBundleVersion</key><string>4</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSScreenCaptureUsageDescription</key><string>ClassGuard lets teachers see this screen during class.</string>
+  <key>NSLocationUsageDescription</key><string>Your school uses this to find this Mac if it is lost.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>Your school uses this to find this Mac if it is lost.</string>
+  <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>Your school uses this to find this Mac if it is lost.</string>
 </dict>
 </plist>

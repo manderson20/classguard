@@ -83,9 +83,10 @@ async function getImpersonatedAuth(scopes, subjectEmail) {
 // Configurable rather than hardcoded to this district's "/Students" vs
 // "/Employees" convention — other schools' Workspace OU trees use different
 // top-level names. Stored as Integrations > Google Workspace > Device &
-// Directory Sync > "Role Mapping by OU". Longest matching prefix wins so a
+// Directory Sync > "Rules by OU". Longest matching prefix wins so a
 // more specific rule (e.g. "/Employees/Substitute Teachers" -> student-ish
 // restricted access) can override a broader one ("/Employees" -> teacher).
+// A rule can also carry canLock: false, read by services/neverLocked.js.
 const DEFAULT_OU_ROLE_RULES = [
   { ouPrefix: '/Students',  role: 'student' },
   { ouPrefix: '/Employees', role: 'teacher' },

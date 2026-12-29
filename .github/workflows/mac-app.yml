@@ -41,8 +41,11 @@ jobs:
               organization_name: "Example School", gate_enabled: true, unlock_code_hash: "",
             } }));
           ' > dist/profile.mobileconfig
-          plutil -lint packaging/*.plist dist/profile.mobileconfig
+          plutil -lint packaging/*.plist packaging/ClassGuard.entitlements dist/profile.mobileconfig
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup.png"
+          dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-location.png" location
+          dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-location-settings.png" location-settings
+          codesign -d --entitlements - dist/ClassGuard.app 2>/dev/null | grep -q personal-information.location
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --check-permission
       - name: Install and update the signed package
         run: packaging/test-update.sh
@@ -51,4 +54,4 @@ jobs:
           name: classguard-mac-test
           path: |
             mac-app/dist/ClassGuard.pkg
-            mac-app/dist/popup.png
+            mac-app/dist/popup*.png
