@@ -1,4 +1,4 @@
--- Help for unblurred pictures (v0.44.0). The two updates only replace text that ClassGuard shipped.
+-- Help for unblurred pictures (v0.41.0). The two updates only replace text that ClassGuard shipped.
 INSERT INTO kb_articles (slug, title, category, content, page_paths, content_version) VALUES (
   'unblurred-pictures', 'Unblurred Pictures', 'Policies & Safety',
   $kb$Lets chosen students see pictures ClassGuard would blur, such as anatomy photos for a medical class. Everyone else still gets the blurring. See **Site Review** for how pictures are checked.
@@ -22,10 +22,10 @@ Student devices pick up a change within about two minutes. **Blur again** remove
 Requests go to **Unblock Requests**. The setting for who can send unblock requests applies here too: if it is staff only, students don't see the note.
 
 **Permission:** "Unblurred Pictures" under Roles & Permissions. View shows the list, Edit adds to it and is needed to approve a request, and Delete removes from it. Teachers don't have it unless you give it to them.$kb$,
-  ARRAY['/admin/unblurred-pictures'], '0.44.0'
+  ARRAY['/admin/unblurred-pictures'], '0.41.0'
 ) ON CONFLICT (slug) DO NOTHING;
 
-UPDATE kb_articles SET content_version = '0.44.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.41.0', updated_at = NOW(), content =
   $kb$Checks websites that aren't in any category yet, and blurs pornographic pictures on any website. When a student opens one, ClassGuard blocks it if the evidence is strong. If there are warning signs but not enough to be sure, it takes a screenshot of the student's browser and adds the site here for you to decide.
 
 **What it looks at**
@@ -62,7 +62,7 @@ Student devices pick up a decision within about two minutes. Blocking gives the 
 **Permission:** "Site Review" under Roles & Permissions. View shows the list, and Edit makes decisions and changes the settings. Seeing the student's name, the page and the screenshot also needs "Screenshots".$kb$
 WHERE slug = 'site-review' AND md5(content) = '256d5078d2fd3d1b542dca1c5c8d57b1';
 
-UPDATE kb_articles SET content_version = '0.44.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.41.0', updated_at = NOW(), content =
   $kb$Students and staff can request access to a blocked site directly from the block page. This is the admin queue for approving or denying those requests.
 
 Approving a request here typically means adding an exception to the relevant policy or category — it isn't just a ticket-tracking dismissal.

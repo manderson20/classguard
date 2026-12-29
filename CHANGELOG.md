@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.44.0] - 2026-12-29
+## [0.41.0] - 2026-12-29
 
 ### Added
 
