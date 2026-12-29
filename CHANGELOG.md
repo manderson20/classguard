@@ -12,6 +12,14 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.28.1] - 2026-12-29
+
+### Changed
+
+- The sign-in list on the **RADIUS / NAC** overview now shows the date as well as the time, and is called **Recent Authenticated Activity**.
+
+---
+
 ## [0.28.0] - 2026-12-29
 
 ### Added
