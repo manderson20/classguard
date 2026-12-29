@@ -1,31 +1,27 @@
 #!/bin/bash
 # Tries the site filter of a signed build on this Mac, against a stand-in for
 # the ClassGuard server that runs on this Mac too. Then removes everything.
-#   bash packaging/test-filter.sh ADMIN
-# ADMIN is the account name of an administrator, which may be another account
-# than the one that is signed in. Results are also saved in filter-test.txt.
+#   bash packaging/test-filter.sh
+# macOS asks for an administrator in its own window, so it also works from an
+# account that isn't one. Results are also saved in filter-test.txt.
 # macOS asks you to allow the filter once, unless an MDM already did.
 set -uo pipefail
 if [ "$(id -u)" -ne 0 ]; then
-  admin=${1:-}
-  if [ -z "$admin" ] || ! id -Gn "$admin" 2>/dev/null | tr ' ' '\n' | grep -x admin >/dev/null; then
-    echo "Add the account name of an administrator of this Mac: bash packaging/test-filter.sh NAME"
-    echo "Its administrators: $(dscl . -read /Groups/admin GroupMembership 2>/dev/null | sed 's/^GroupMembership: //')"
-    exit 1
-  fi
   # Another account can't open this one's folders, so it gets a copy.
   here=$(cd "$(dirname "$0")/.." && pwd)
   copy=$(mktemp -d /Users/Shared/classguard-filter.XXXXXX) || exit 1
-  trap 'rm -rf "$copy"' EXIT
-  cp -R "$here/dist" "$here/packaging" "$copy/" && chmod -R a+rX "$copy" && cd "$copy" || exit 1
-  if [ "$admin" = "$(id -un)" ]; then
-    echo "Enter your password."
-    sudo bash "$copy/packaging/test-filter.sh"
-  else
-    echo "Enter the password of $admin, twice: for the account, then for sudo."
-    su "$admin" -c "sudo bash '$copy/packaging/test-filter.sh'"
-  fi 2>&1 | tee "$here/filter-test.txt"
-  exit "${PIPESTATUS[0]}"
+  : > "$copy/log"
+  tail -f "$copy/log" > >(tee "$here/filter-test.txt") & follow=$!
+  trap 'kill "$follow" 2>/dev/null; rm -rf "$copy"' EXIT
+  cp -R "$here/dist" "$here/packaging" "$copy/" && chmod -R a+rX "$copy" || exit 1
+  osascript - "$copy/packaging/test-filter.sh" "$copy/log" <<'APPLESCRIPT'
+on run {script_file, log_file}
+  do shell script "bash " & quoted form of script_file & " > " & quoted form of log_file & " 2>&1" with prompt "ClassGuard wants to test its site filter on this Mac." with administrator privileges
+end run
+APPLESCRIPT
+  status=$?
+  sleep 2
+  exit "$status"
 fi
 cd "$(dirname "$0")/.."
 bundle=/Applications/ClassGuard.app
@@ -117,10 +113,14 @@ finish() {
   bash packaging/uninstall.sh
   kill "$server" 2>/dev/null
   rm -rf "$work"
+  for left in "$bundle" "$prefs.plist" /Library/ClassGuard /Library/LaunchAgents/org.classguard.mac.agent.plist; do
+    [ ! -e "$left" ] || echo "  STILL THERE: $left"
+  done
+  systemextensionsctl list 2>/dev/null | grep org.classguard | sed 's/^/  macOS still lists the filter: /'
 }
 start_server
 trap finish EXIT
-trap 'exit 1' INT TERM
+trap 'exit 1' INT TERM HUP
 defaults write "$prefs" ServerURL http://localhost:8444
 defaults write "$prefs" EnrollmentKey test-key
 defaults write "$prefs" SiteFilter -bool true
