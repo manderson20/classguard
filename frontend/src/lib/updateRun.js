@@ -71,7 +71,7 @@ function describe(node, age) {
   }
 
   const index = STEP_KEYS.indexOf(step);
-  // A server that was on 0.29 or older when it started doesn't report steps.
+  // A server that was on 0.30 or older when it started doesn't report steps.
   const silent = node.last_report_seconds === null;
   return {
     ...node,

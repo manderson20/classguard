@@ -1401,8 +1401,8 @@ router.get('/update-history', ...auth, async (req, res) => {
   }
 });
 
-// GET /api/v1/ha/update-schedule — used by the admin UI before 0.30.0. Tabs
-// left open during the update to 0.30.0 keep calling it, so it stays.
+// GET /api/v1/ha/update-schedule — used by the admin UI before 0.31.0. Tabs
+// left open during the update to 0.31.0 keep calling it, so it stays.
 router.get('/update-schedule', ...auth, async (req, res) => {
   try {
     const { rows } = await pool.query(

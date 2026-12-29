@@ -1,8 +1,8 @@
--- Help article for live progress and history pages on System Updates (v0.30.0).
+-- Help article for live progress and history pages on System Updates (v0.31.0).
 -- As in migration 107, only updated while it still has its shipped text, so a
 -- school's edits are kept.
 
-UPDATE kb_articles SET content_version = '0.30.0', updated_at = NOW(), content = replace(replace(content,
+UPDATE kb_articles SET content_version = '0.31.0', updated_at = NOW(), content = replace(replace(content,
   $kb$- When it's done, reload the page to get the new version of the admin site.$kb$,
   $kb$- When it's done, click **Reload to use it** to get the new version of the admin site.
 
