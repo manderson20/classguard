@@ -12,6 +12,21 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.31.0] - 2026-12-29
+
+### Added
+
+- **Live update progress.** While an update runs, a bar at the top of every page shows how far each server is. It stays while ClassGuard restarts, reconnects by itself, and offers a reload when the update is done. **System Updates** shows each server's current step and time.
+- The update history on **System Updates** now has pages, and shows when each update finished.
+
+### Upgrade notes
+
+- The update to this version still runs without step-by-step progress. It starts with the next one.
+- Anyone who can view **HA Cluster & System Updates** sees the progress. There are no new permissions to assign.
+- Migration 119 adds progress columns to `update_schedule`; 120 updates the System Updates help article.
+
+---
+
 ## [0.30.0] - 2026-12-29
 
 ### Added
