@@ -84,6 +84,8 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /radius/accounting',
   'GET /lookup',
   'GET /metrics',
+  'GET /metrics/system',
+  'GET /metrics/zabbix-system-template',
   'GET /metrics/cluster',
   'GET /metrics/history',
   'GET /metrics/zabbix-template',

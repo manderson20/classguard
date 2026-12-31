@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.44.0] - 2026-12-29
+## [0.44.0] - 2026-12-31
 
 ### Added
 
@@ -29,6 +29,29 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - **Choose your time zone after the update,** under Settings > Time Zone. Until then, times stay as they were.
 - If you set a backup time or active hours with the server's clock in mind, set them to school time.
+
+---
+
+## [0.43.0] - 2026-12-29
+
+### Added
+
+- **One Zabbix template for the whole system.** "ClassGuard system by HTTP" covers DNS queries and blocks, blocklist sizes, sites waiting for review, DHCP leases for each subnet, RADIUS, network devices, VPN, internet and time servers, every ClassGuard server, the shared address, syncs, backups, storage, the web certificate and security findings. It finds servers, DHCP subnets and syncs by itself.
+- It has its own four-page dashboard, and alerts for things that are broken: a server offline, a failover, the shared address held by no server or by two, a nearly full DHCP pool, a failing sync, an overdue backup and others.
+- `/metrics/system`, which the template reads with one request a minute. It gives counts, ages and on/off values, never student names or browsing history.
+- A test that fails when a new feature is neither monitored nor listed as not worth monitoring, or when the template in the repository is out of date.
+
+### Changed
+
+- **Integrations ▸ Zabbix** starts with this template. The per-server hosts and the agent template still work the same.
+
+### Upgrade notes
+
+- To use it, download the template from **Integrations ▸ Zabbix**, import it in Zabbix 7.0 or later, add it to one host and set the metrics token. The steps are on that page. It is also in the repository at `infrastructure/zabbix/templates/classguard_system_by_http.yaml`.
+- If you also use the per-server hosts or the agent template, some problems, such as a full disk, will alert twice. Turn off the triggers you don't want.
+- DHCP and backup numbers come from the server that answers, so they stop while a standby server holds the shared address.
+- `/metrics/system` needs the same metrics token as `/metrics`. There are no new pages, so no new permissions: the Integrations permission covers the settings.
+- No migration.
 
 ---
 

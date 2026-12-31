@@ -8,6 +8,7 @@
     "dev": "node --watch src/index.js",
     "migrate": "node src/scripts/migrate.js",
     "lint": "eslint src/",
+    "zabbix-template": "node src/scripts/write-zabbix-template.js",
     "test": "node --test --test-force-exit"
   },
   "dependencies": {
