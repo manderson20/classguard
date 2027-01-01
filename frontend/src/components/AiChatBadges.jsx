@@ -3,10 +3,10 @@ const LEVELS = {
   review: ['Review', 'bg-amber-100 text-amber-800'],
 };
 const STATUSES = {
-  new:        ['Waiting for review', 'bg-blue-100 text-blue-700'],
-  follow_up:  ['Following up', 'bg-purple-100 text-purple-700'],
+  new:        ['Waiting for Review', 'bg-blue-100 text-blue-700'],
+  follow_up:  ['Following Up', 'bg-purple-100 text-purple-700'],
   resolved:   ['Resolved', 'bg-green-100 text-green-700'],
-  no_concern: ['No concern', 'bg-slate-100 text-slate-600'],
+  no_concern: ['No Concern', 'bg-slate-100 text-slate-600'],
 };
 
 function Badge({ entry }) {

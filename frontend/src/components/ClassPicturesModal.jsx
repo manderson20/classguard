@@ -21,7 +21,7 @@ export default function ClassPicturesModal({ classId, className, onClose }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="class-pictures-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-full overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h2 id="class-pictures-title" className="font-semibold text-slate-900 text-lg">Blurred pictures</h2>
+          <h2 id="class-pictures-title" className="font-semibold text-slate-900 text-lg">Blurred Pictures</h2>
           <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
         </div>
         <form className="p-6 space-y-4" onSubmit={(e) => { e.preventDefault(); ask.mutate(); }}>
@@ -33,10 +33,10 @@ export default function ClassPicturesModal({ classId, className, onClose }) {
             <input id="pictures-site" className="input text-sm" placeholder="anatomy.example.org" required value={site} onChange={e => setSite(e.target.value)} />
           </div>
           <div>
-            <label htmlFor="pictures-reason" className="block text-sm font-medium text-slate-700 mb-1">What the pictures are for</label>
+            <label htmlFor="pictures-reason" className="block text-sm font-medium text-slate-700 mb-1">What the Pictures Are For</label>
             <textarea id="pictures-reason" className="input text-sm resize-none" rows={2} maxLength={500} required value={reason} onChange={e => setReason(e.target.value)} />
           </div>
-          <button className="btn-primary text-sm disabled:opacity-50" disabled={ask.isPending}>Send request</button>
+          <button className="btn-primary text-sm disabled:opacity-50" disabled={ask.isPending}>Send Request</button>
           {ask.error && <p role="alert" className="text-sm text-red-600">{ask.error.message}</p>}
           {ask.isSuccess && <p role="status" className="text-sm text-green-700">Sent. The site shows below once it’s approved.</p>}
 

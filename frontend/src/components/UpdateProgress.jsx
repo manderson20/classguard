@@ -60,7 +60,7 @@ export function UpdateStatusBar() {
           </span>
           {details}
         </div>
-        <Bar percent={percent} color="bg-white" track="bg-white/25" label="Update progress" />
+        <Bar percent={percent} color="bg-white" track="bg-white/25" label="Update Progress" />
       </div>
     );
   }
@@ -82,7 +82,7 @@ export function UpdateStatusBar() {
             className="bg-white text-slate-800 text-xs font-semibold px-3 py-1 rounded hover:bg-slate-100"
             onClick={() => window.location.reload()}
           >
-            Reload now
+            Reload Now
           </button>
         )}
         <button className="text-white/80 hover:text-white text-xs" onClick={() => setDismissed(true)}>Dismiss</button>
@@ -102,7 +102,7 @@ export function UpdateServers({ run, onCancel, cancelling }) {
   return (
     <div className="mb-5">
       <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
-        {run.running ? 'Update in progress' : 'Latest update'}
+        {run.running ? 'Update in Progress' : 'Latest Update'}
       </h3>
       {note && (
         <p role="status" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded p-2 mb-2">{note}</p>
@@ -125,7 +125,7 @@ export function UpdateServers({ run, onCancel, cancelling }) {
             </div>
             {(n.running || n.status === 'completed') && (
               <Bar
-                percent={n.percent} label={`${n.hostname} progress`} track="bg-slate-100"
+                percent={n.percent} label={`${n.hostname} Progress`} track="bg-slate-100"
                 color={n.status === 'completed' ? 'bg-green-500' : 'bg-blue-600'}
               />
             )}

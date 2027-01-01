@@ -33,7 +33,7 @@ export default function OldRadiusSecretNotice() {
         {used ? `It was last used on ${used.toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}.` : 'It has not been used since the update.'}
       </p>
       <ol className="list-decimal pl-5 space-y-1">
-        <li>With <b>Fail over if FreeRADIUS stops responding</b> turned on under HA Cluster, every server sets up the new secret by itself within a few minutes of the update.</li>
+        <li>With <b>Fail over if FreeRADIUS stops responding</b> turned on under High Availability, every server sets up the new secret by itself within a few minutes of the update.</li>
         <li>If you installed FreeRADIUS by hand, turn that setting on. ClassGuard then replaces the setup on each server.</li>
         <li>Sign in to Wi-Fi once. If the time above stays the same for an hour, stop accepting the old secret.</li>
       </ol>
@@ -41,11 +41,11 @@ export default function OldRadiusSecretNotice() {
       {confirming ? (
         <div className="flex flex-wrap items-center gap-2">
           <span>{recent ? 'It was used in the last hour, so Wi-Fi sign-in may stop working.' : 'A FreeRADIUS that still uses it can no longer sign anyone in.'} This can't be undone.</span>
-          <button type="button" className="btn-danger btn-sm" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop accepting it</button>
+          <button type="button" className="btn-danger btn-sm" disabled={stop.isPending} onClick={() => stop.mutate()}>Stop Accepting It</button>
           <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirming(false)}>Cancel</button>
         </div>
       ) : (
-        <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirming(true)}>Stop accepting the old secret</button>
+        <button type="button" className="btn-secondary btn-sm" onClick={() => setConfirming(true)}>Stop Accepting the Old Secret</button>
       )}
     </div>
   );

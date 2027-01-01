@@ -39,7 +39,7 @@ export default function PulseTab({ onLaunch, launching, classId, mayLaunch }) {
       {!isLoading && lessons.length === 0 && (
         <div className="text-center py-6">
           <p className="text-sm text-slate-400 mb-3">No published lessons yet.</p>
-          <Link to="/classpulse/lessons/new" className="btn btn-sm btn-primary">Build a lesson</Link>
+          <Link to="/classpulse/lessons/new" className="btn btn-sm btn-primary">Build a Lesson</Link>
         </div>
       )}
       {lessons.map(l => (

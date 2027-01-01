@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import InstructionsLink from '../../components/InstructionsLink';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import Avatar from '../../components/Avatar';
@@ -94,32 +94,31 @@ export default function StaffAnalyticsPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Staff Analytics</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Teacher usage and classroom activity — last 30 days. "Device activity" measures how much of each
-          teacher's scheduled periods their students actually spent active on a device, independent of
-          whether a lesson was started — configure periods on the <Link to="/admin/bell-schedule" className="text-primary-600 hover:underline">Bell Schedule</Link> page.
+          Classroom activity in the last 30 days. Device Activity is how much of their scheduled periods students
+          were active on a device. <InstructionsLink to="staff-analytics" />
         </p>
       </div>
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <StatCard label="Total teachers"        value={summary.total_teachers}    sub="with teacher role" />
-        <StatCard label="Active this week"       value={summary.active_this_week}  sub="logged in ≤ 7 days" />
-        <StatCard label="Lessons started (30d)"  value={summary.total_lessons_30d} sub="across all classes" />
-        <StatCard label="Average class size"         value={summary.avg_class_size}    sub="enrolled students" />
+        <StatCard label="Total Teachers"        value={summary.total_teachers}    sub="with teacher role" />
+        <StatCard label="Active This Week"       value={summary.active_this_week}  sub="logged in ≤ 7 days" />
+        <StatCard label="Lessons Started (30d)"  value={summary.total_lessons_30d} sub="across all classes" />
+        <StatCard label="Average Class Size"         value={summary.avg_class_size}    sub="enrolled students" />
       </div>
 
       {/* Teacher table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-800">Teacher activity</h2>
+          <h2 className="text-sm font-semibold text-slate-800">Teacher Activity</h2>
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <span>Sort by</span>
             {[
-              { key: 'last_login', label: 'Last login'  },
+              { key: 'last_login', label: 'Last Login'  },
               { key: 'lessons',    label: 'Lessons'     },
               { key: 'students',   label: 'Students'    },
-              { key: 'penalty',    label: 'Penalty box' },
-              { key: 'utilization', label: 'Device activity' },
+              { key: 'penalty',    label: 'Penalty Box' },
+              { key: 'utilization', label: 'Device Activity' },
             ].map(opt => (
               <button
                 key={opt.key}
@@ -148,12 +147,12 @@ export default function StaffAnalyticsPage() {
             <thead className="bg-slate-50 border-b border-slate-100">
               <tr>
                 <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Teacher</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Last login</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Last Login</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Classes</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Students</th>
                 <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-40">Lessons (30d)</th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-40">Penalty box (30d)</th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-44">Device activity (scheduled periods)</th>
+                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-40">Penalty Box (30d)</th>
+                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-44">Device Activity (Scheduled Periods)</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">OU</th>
               </tr>
             </thead>

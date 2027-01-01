@@ -25,7 +25,7 @@ export default function FailoverPriorityList() {
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <label className="text-xs font-medium text-slate-600">Failover order</label>
+        <label className="text-xs font-medium text-slate-600">Failover Order</label>
         <span className="text-xs text-slate-400">The primary holds the shared address whenever it works. If it stops, the highest number takes over.</span>
       </div>
       <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">

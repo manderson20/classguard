@@ -5,7 +5,7 @@ import { useSocket } from '../../contexts/SocketContext';
 import api from '../../lib/api';
 import AuthedImage from '../../components/AuthedImage';
 
-// Projector view ("Show to Class") — a clean, anonymous, full-screen results
+// Classroom display screen view ("Show to Class") — a clean, anonymous, full-screen results
 // display the teacher puts on the board while students answer on their own
 // devices. Mentimeter-style: big join code, the current slide/question, and
 // live aggregates (bars for choices, a word cloud for free text). Never shows
@@ -137,7 +137,7 @@ export default function PresentSession() {
   if (dashboard && session?.status === 'ended') {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-        <p className="text-3xl font-bold text-slate-300">Session ended</p>
+        <p className="text-3xl font-bold text-slate-300">Session Ended</p>
       </div>
     );
   }
@@ -153,7 +153,7 @@ export default function PresentSession() {
         </div>
         <div className="flex items-center gap-6 flex-shrink-0">
           <div className="text-right">
-            <p className="text-indigo-200 text-xs uppercase tracking-widest">Join at {window.location.host}/pulse</p>
+            <p className="text-indigo-200 text-xs uppercase tracking-widest">Join at {window.location.host}/Pulse</p>
             <p className="font-mono font-black text-4xl tracking-[0.3em]">{joinCode}</p>
           </div>
           <div className="text-center bg-indigo-500/60 rounded-xl px-4 py-2">

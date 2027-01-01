@@ -16,7 +16,7 @@ export default function AddCategory({ onAdded }) {
       onAdded?.(c);
     },
   });
-  if (!open) return <button type="button" className="btn-secondary text-sm" onClick={() => { add.reset(); setOpen(true); }}>Add a category</button>;
+  if (!open) return <button type="button" className="btn-secondary text-sm" onClick={() => { add.reset(); setOpen(true); }}>Add a Category</button>;
   return (
     <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); if (name.trim()) add.mutate(); }}>
       <input autoFocus className="input !w-56" maxLength={60} placeholder="Category name" aria-label="Category name" value={name} onChange={e => setName(e.target.value)} />

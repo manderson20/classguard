@@ -14,7 +14,7 @@ function Choice({ value, blocked, none, label, onChange }) {
       <select className={SELECT} aria-label={label} value={value || ''} onChange={e => onChange(e.target.value)}>
         <option value="">{none}</option>
         <option value="block">Block</option>
-        <option value="allow">Don’t block</option>
+        <option value="allow">Don’t Block</option>
       </select>
       <span className="sr-only">{blocked ? 'Will be blocked' : 'Will not be blocked'}</span>
     </div>

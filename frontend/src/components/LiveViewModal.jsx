@@ -39,7 +39,7 @@ export default function LiveViewModal({
         onClick={e => e.stopPropagation()}>
         <div className="bg-amber-50 border-b border-amber-200 px-5 py-2.5 flex items-center justify-between flex-shrink-0">
           <p className="text-xs text-amber-800">
-            <strong>Live View</strong> — viewing {student.full_name || student.email}'s {frame?.source === 'mac' ? 'whole screen' : 'browser'}. This session is
+            <strong>Live View</strong>: you are viewing {student.full_name || student.email}'s {frame?.source === 'mac' ? 'whole screen' : 'browser'}. This session is
             logged with your identity and cannot be deleted.
           </p>
           <button onClick={onClose} className="text-amber-700 hover:text-amber-900 text-sm font-medium ml-4 flex-shrink-0">
@@ -62,11 +62,11 @@ export default function LiveViewModal({
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
                   <div className="truncate">
-                    <span className="font-medium text-slate-700">{frame.title || (frame.source === 'mac' ? 'Computer screen' : 'Untitled')}</span>
+                    <span className="font-medium text-slate-700">{frame.title || (frame.source === 'mac' ? 'Computer Screen' : 'Untitled')}</span>
                     {frame.url && <span className="font-mono text-slate-400 ml-2">{frame.url}</span>}
                   </div>
                   <span className={isStale ? 'text-amber-600 flex-shrink-0 ml-3' : 'text-slate-400 flex-shrink-0 ml-3'}>
-                    {isStale ? 'No recent response — device may be offline' : `Updated ${new Date(frame.capturedAt).toLocaleTimeString()}`}
+                    {isStale ? 'No recent response. The device may be offline.' : `Updated ${new Date(frame.capturedAt).toLocaleTimeString()}`}
                   </span>
                 </div>
               </>
@@ -130,7 +130,7 @@ export default function LiveViewModal({
 
             {history && (
               <section>
-                <h3 className="text-xs font-semibold text-slate-700 mb-1.5">History this class</h3>
+                <h3 className="text-xs font-semibold text-slate-700 mb-1.5">History This Class</h3>
                 {history}
               </section>
             )}

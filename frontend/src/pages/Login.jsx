@@ -109,7 +109,7 @@ export default function Login() {
         {oauthError && (
           <div className="mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-center">
             {oauthError === 'insufficient_role' ? 'Your account does not have access.'
-              : oauthError === 'session_expired' ? 'Your session has expired — please sign in again. Anything you were in the middle of saving was not saved.'
+              : oauthError === 'session_expired' ? 'Your session has expired. Please sign in again. Anything you were in the middle of saving was not saved.'
               : oauthError}
           </div>
         )}
@@ -147,7 +147,7 @@ export default function Login() {
             className="w-full py-2.5 rounded-lg bg-primary-600 text-white text-sm font-semibold
                        hover:bg-primary-700 disabled:opacity-50 transition-colors"
           >
-            {loading ? 'Signing in…' : 'Sign in'}
+            {loading ? 'Signing In…' : 'Sign In'}
           </button>
         </form>
 

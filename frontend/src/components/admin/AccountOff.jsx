@@ -13,7 +13,7 @@ const REASONS = {
     long:  'This account was made in ClassGuard. Before version 0.56.6, the Google sync turned off accounts like this by mistake. It doesn\'t any more, so the account stays on once you turn it on.',
   },
   unknown: {
-    short: 'Reason not recorded',
+    short: 'Reason Not Recorded',
     long:  'ClassGuard didn\'t record why this account is off. It stays on once you turn it on.',
   },
 };
@@ -43,7 +43,7 @@ export default function AccountOff({ user, compact = false }) {
     <button onClick={ask} disabled={turnOn.isPending}
       aria-label={`Turn on the account of ${user.full_name || user.email}`}
       className={compact ? 'text-xs text-primary-600 hover:underline disabled:opacity-60' : 'btn-secondary text-sm w-full disabled:opacity-60'}>
-      {turnOn.isPending ? 'Turning on…' : 'Turn on'}
+      {turnOn.isPending ? 'Turning On…' : 'Turn On'}
     </button>
   );
 

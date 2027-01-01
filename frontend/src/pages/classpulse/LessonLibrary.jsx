@@ -62,7 +62,7 @@ function ShareLessonModal({ lesson, onClose }) {
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[80vh] flex flex-col">
         <div className="px-6 py-5 border-b border-slate-100">
-          <h2 className="text-lg font-bold text-slate-800">Share lesson</h2>
+          <h2 className="text-lg font-bold text-slate-800">Share Lesson</h2>
           <p className="text-sm text-slate-500 mt-0.5 truncate">{lesson.title}</p>
         </div>
 
@@ -76,7 +76,7 @@ function ShareLessonModal({ lesson, onClose }) {
               className="w-4 h-4 text-indigo-600 rounded"
             />
             <div>
-              <p className="text-sm font-medium text-slate-700">Share with all staff</p>
+              <p className="text-sm font-medium text-slate-700">Share with All Staff</p>
               <p className="text-xs text-slate-400">Every teacher sees this lesson in their library (read/duplicate)</p>
             </div>
           </label>
@@ -157,12 +157,12 @@ function MoveToFolderModal({ lesson, folders, onMove, moving, onClose }) {
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6">
-        <h2 className="text-lg font-bold text-slate-800 mb-1">Move to folder</h2>
+        <h2 className="text-lg font-bold text-slate-800 mb-1">Move to Folder</h2>
         <p className="text-sm text-slate-500 mb-4 truncate">{lesson.title}</p>
         <input
           className="input w-full text-sm"
           list="cp-folder-options"
-          placeholder="Folder name — leave empty for no folder"
+          placeholder="Folder name (empty for no folder)"
           value={name}
           onChange={e => setName(e.target.value)}
           autoFocus
@@ -263,20 +263,20 @@ export default function LessonLibrary() {
           className="input flex-1 min-w-48"
         />
         <select value={filterStatus} onChange={e => setStatus(e.target.value)} className="input w-40">
-          <option value="">All statuses</option>
+          <option value="">All Statuses</option>
           <option value="draft">Draft</option>
           <option value="published">Published</option>
           <option value="archived">Archived</option>
         </select>
         {allFolders.length > 0 && (
           <select value={filterFolder} onChange={e => setFolder(e.target.value)} className="input w-40">
-            <option value="">All folders</option>
+            <option value="">All Folders</option>
             {allFolders.map(fo => <option key={fo} value={fo}>📁 {fo}</option>)}
           </select>
         )}
         {allTags.length > 0 && (
           <select value={filterTag} onChange={e => setTag(e.target.value)} className="input w-40">
-            <option value="">All tags</option>
+            <option value="">All Tags</option>
             {allTags.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
         )}
@@ -382,7 +382,7 @@ export default function LessonLibrary() {
                             className="text-xs text-slate-500 hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-100"
                             title="Move to folder"
                           >
-                            📁
+                            Move
                           </button>
                         </>
                       )}

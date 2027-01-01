@@ -157,7 +157,7 @@ function ExitTicketQuestion({ question, onSubmit, submitted }) {
         })}
         className="w-full py-3 rounded-xl bg-indigo-600 text-white font-semibold disabled:opacity-40 hover:bg-indigo-700 transition-colors"
       >
-        Submit exit ticket
+        Submit Exit Ticket
       </button>
     </div>
   );

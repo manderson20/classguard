@@ -7,7 +7,7 @@ export default function NoAccess() {
       <p className="text-sm text-slate-600 mt-2">
         None of your roles include it. If you need it, ask a super admin to add the permission to one of your roles.
       </p>
-      <Link to="/" className="btn-primary inline-flex mt-5">Go to your start page</Link>
+      <Link to="/" className="btn-primary inline-flex mt-5">Go to Your Start Page</Link>
     </div>
   );
 }

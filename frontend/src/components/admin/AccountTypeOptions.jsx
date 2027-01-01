@@ -5,7 +5,7 @@ export default function AccountTypeOptions({ builtin, types }) {
     <>
       {builtin.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
       {types.length > 0 && (
-        <optgroup label="Your account types">
+        <optgroup label="Your Account Types">
           {types.map(t => <option key={t.id} value={`type:${t.id}`}>{t.name}</option>)}
         </optgroup>
       )}

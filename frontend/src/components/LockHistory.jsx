@@ -76,7 +76,7 @@ export default function LockHistory({ studentId }) {
       <div className="px-5 py-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-semibold text-slate-900">Lock and override history</h2>
+            <h2 className="font-semibold text-slate-900">Lock and Override History</h2>
             <p className="text-sm text-slate-500">
               Every time {studentId ? 'this student\'s' : 'a student\'s'} screen was locked, and every override code that was typed. Nobody can change or delete an entry. Kept for a year.
             </p>
@@ -95,7 +95,7 @@ export default function LockHistory({ studentId }) {
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
-              {['When', ...(studentId ? [] : ['Student']), 'What happened', 'Device', 'How it ended'].map(c => (
+              {['When', ...(studentId ? [] : ['Student']), 'What Happened', 'Device', 'How It Ended'].map(c => (
                 <th key={c} className="px-5 py-2 font-medium whitespace-nowrap">{c}</th>
               ))}
             </tr>
