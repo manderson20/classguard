@@ -6,8 +6,10 @@ const KEA_URL = () => config.kea.controlAgentUrl;
 // ---------------------------------------------------------------------------
 // Core Kea Control Agent request
 // ---------------------------------------------------------------------------
-async function keaCommand(command, service, args = {}) {
-  const body = { command, service: [service], arguments: args };
+// Leave `args` out for "everything": Kea reads an empty list of subnets as
+// "no subnets".
+async function keaCommand(command, service, args) {
+  const body = { command, service: [service], ...(args ? { arguments: args } : {}) };
 
   let data;
   try {
@@ -34,9 +36,15 @@ async function keaCommand(command, service, args = {}) {
   return response;
 }
 
+// A device told to use 127.0.0.1 or ::1 for DNS asks itself and gets nowhere.
+const withoutLoopback = (addresses) =>
+  (addresses || []).map(String).filter(a => !/^127\./.test(a) && !/^::1(\/|$)/.test(a));
+
 // ---------------------------------------------------------------------------
 // Convert a dhcp_subnets DB row (+ its reservations) to a Kea subnet4 object.
 // options: array of dhcp_options rows (global merged with per-subnet)
+// server:  this server's own address and the DNS servers to hand out when none
+//          are set, from services/serverAddresses.js
 //
 // Deliberately NOT using subnet4-add/-update/-del or reservation-add/-del —
 // those require the subnet_cmds/host_cmds hook libraries, which are ISC
@@ -46,7 +54,7 @@ async function keaCommand(command, service, args = {}) {
 // (reservations embedded per-subnet) gets rebuilt and pushed via config-set
 // instead, which is a core command available without any hooks.
 // ---------------------------------------------------------------------------
-function dbRowToKeaSubnet(row, options = [], reservations = []) {
+function dbRowToKeaSubnet(row, options = [], reservations = [], server = {}) {
   const subnet4 = {
     id:               row.kea_subnet_id,
     subnet:           row.subnet,
@@ -59,11 +67,9 @@ function dbRowToKeaSubnet(row, options = [], reservations = []) {
   if (row.gateway) {
     subnet4['option-data'].push({ name: 'routers', data: String(row.gateway) });
   }
-  if (row.dns_servers && row.dns_servers.length) {
-    subnet4['option-data'].push({
-      name: 'domain-name-servers',
-      data: row.dns_servers.join(', '),
-    });
+  const dnsServers = withoutLoopback(row.dns_servers);
+  if (dnsServers.length) {
+    subnet4['option-data'].push({ name: 'domain-name-servers', data: dnsServers.join(', ') });
   }
   if (row.domain_name) {
     subnet4['option-data'].push({ name: 'domain-name', data: row.domain_name });
@@ -76,6 +82,14 @@ function dbRowToKeaSubnet(row, options = [], reservations = []) {
     if (seen.has(opt.option_name)) continue; // first-class fields take priority
     subnet4['option-data'].push({ name: opt.option_name, data: opt.option_data });
     seen.add(opt.option_name);
+  }
+
+  if (server.dnsServers?.length && !seen.has('domain-name-servers')) {
+    subnet4['option-data'].push({ name: 'domain-name-servers', data: server.dnsServers.join(', ') });
+  }
+  // Kea would name its address inside Docker, which no device can reach to renew.
+  if (server.address && !seen.has('dhcp-server-identifier')) {
+    subnet4['option-data'].push({ name: 'dhcp-server-identifier', data: server.address });
   }
 
   if (reservations.length) {
@@ -113,12 +127,21 @@ async function applySubnets(subnet4) {
 // ---------------------------------------------------------------------------
 // Leases
 // ---------------------------------------------------------------------------
-async function getLeases() {
-  // lease4-get-all requires the 'subnets' key to be present to mean "all
-  // subnets" — omitting it entirely (the previous behavior here) errors with
-  // "'subnets' parameter not specified" instead of defaulting to all.
-  const res = await keaCommand('lease4-get-all', 'dhcp4', { subnets: [] });
-  return res.arguments?.leases ?? [];
+// Kea says when a lease was last renewed and how long it lasts; callers want to
+// know when it ends. 'hw-addr' is the name the DHCP pages use.
+function readLease(lease) {
+  return {
+    ...lease,
+    ...(lease['hw-address'] ? { 'hw-addr': lease['hw-address'] } : {}),
+    ...(Number.isFinite(lease.cltt) && Number.isFinite(lease['valid-lft'])
+      ? { expire: lease.cltt + lease['valid-lft'] } : {}),
+  };
+}
+
+// keaSubnetId: only that subnet's leases.
+async function getLeases(keaSubnetId) {
+  const res = await keaCommand('lease4-get-all', 'dhcp4', keaSubnetId ? { subnets: [keaSubnetId] } : undefined);
+  return (res.arguments?.leases ?? []).map(readLease);
 }
 
 async function getLease(ip) {
@@ -130,7 +153,7 @@ async function getLease(ip) {
 }
 
 async function deleteLease(ip) {
-  await keaCommand('lease4-del', 'dhcp4', { ip });
+  await keaCommand('lease4-del', 'dhcp4', { 'ip-address': ip });
 }
 
 // ---------------------------------------------------------------------------
@@ -205,11 +228,9 @@ function dbRowToKeaSubnet6(row, options = [], reservations = []) {
     'option-data':        [],
   };
 
-  if (row.dns_servers && row.dns_servers.length) {
-    subnet6['option-data'].push({
-      name: 'dns-servers',
-      data: row.dns_servers.join(', '),
-    });
+  const dnsServers = withoutLoopback(row.dns_servers);
+  if (dnsServers.length) {
+    subnet6['option-data'].push({ name: 'dns-servers', data: dnsServers.join(', ') });
   }
   if (row.domain_name) {
     subnet6['option-data'].push({ name: 'domain-search', data: row.domain_name });
@@ -246,8 +267,8 @@ async function applySubnets6(subnet6) {
 }
 
 async function getLeases6() {
-  const res = await keaCommand('lease6-get-all', 'dhcp6', { subnets: [] });
-  return res.arguments?.leases ?? [];
+  const res = await keaCommand('lease6-get-all', 'dhcp6');
+  return (res.arguments?.leases ?? []).map(readLease);
 }
 
 async function getLease6(ip) {
@@ -258,7 +279,7 @@ async function getLease6(ip) {
 }
 
 async function deleteLease6(ip) {
-  await keaCommand('lease6-del', 'dhcp6', { ip });
+  await keaCommand('lease6-del', 'dhcp6', { 'ip-address': ip });
 }
 
 async function getStats6() {

@@ -9,6 +9,7 @@ const dhcpKeaSync = require('../services/dhcpKeaSync');
 const dhcpIpamSync = require('../services/dhcpIpamSync');
 const dhcpReservations = require('../services/dhcpReservations');
 const dhcpLeaseIpamSync = require('../services/dhcpLeaseIpamSync');
+const serverAddresses = require('../services/serverAddresses');
 
 const auth  = [authenticate, requirePermission('dhcp')];
 
@@ -54,8 +55,11 @@ router.get('/subnets', ...auth, async (req, res) => {
       }
     } catch { /* Kea offline */ }
 
+    const defaultDns = await serverAddresses.dnsServers();
     const result = rows.map(s => ({
       ...s,
+      // What devices get when the subnet has no DNS servers of its own
+      default_dns_servers: defaultDns,
       kea_stats: statsMap[s.kea_subnet_id] ?? null,
     }));
 
@@ -83,7 +87,7 @@ router.post('/subnets', ...auth, async (req, res) => {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11)
        RETURNING *`,
       [kea_subnet_id, subnet, label, pool_start, pool_end, gateway ?? null,
-       dns_servers ?? ['127.0.0.1'], domain_name ?? null,
+       dns_servers?.length ? dns_servers : null, domain_name ?? null,
        lease_time_seconds ?? 86400, notes ?? null, req.user.id]
     );
 
@@ -118,11 +122,14 @@ router.get('/subnets/:id', ...auth, async (req, res) => {
 router.put('/subnets/:id', ...auth, async (req, res) => {
   const allowed = ['label','pool_start','pool_end','gateway','dns_servers',
                    'domain_name','lease_time_seconds','valid_lifetime_seconds','notes','is_active'];
-  const fields  = Object.keys(req.body).filter(k => allowed.includes(k));
-  if (!fields.length) return res.status(400).json({ error: 'No updatable fields provided' });
+  const changes = Object.fromEntries(Object.entries(req.body).filter(([k]) => allowed.includes(k)));
+  if (!Object.keys(changes).length) return res.status(400).json({ error: 'No updatable fields provided' });
+  // Kea is sent valid_lifetime_seconds, and the page only edits the lease time.
+  if (changes.lease_time_seconds) changes.valid_lifetime_seconds ??= changes.lease_time_seconds;
+  const fields = Object.keys(changes);
 
   const sets   = fields.map((f, i) => `"${f}" = $${i + 2}`).join(', ');
-  const values = fields.map(f => req.body[f]);
+  const values = Object.values(changes);
 
   try {
     const { rows } = await pool.query(

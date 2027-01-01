@@ -8,7 +8,7 @@ const axios      = require('axios');
 const { query, withTransaction } = require('../db');
 const { authenticate }    = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
-const config              = require('../config');
+const kea                  = require('../services/kea');
 const dhcpKeaSync          = require('../services/dhcpKeaSync');
 const { syncNetworkClientsToIpam } = require('../services/ipamSync');
 const { lookupVendor }    = require('../services/macVendor');
@@ -53,12 +53,7 @@ async function findOverlap(subnet, vrfId, excludeId = null) {
 // ---------------------------------------------------------------------------
 async function keaLeases(subnetId) {
   try {
-    const res = await axios.post(config.kea.controlAgentUrl, {
-      command: 'lease4-get-all',
-      service: ['dhcp4'],
-      arguments: { subnets: [subnetId] },
-    }, { timeout: 5000 });
-    return res.data?.[0]?.arguments?.leases || [];
+    return await kea.getLeases(subnetId);
   } catch {
     return []; // Kea unavailable — degrade gracefully
   }
@@ -665,11 +660,12 @@ async function syncDhcpScope(ipamSubnet, userId) {
     // Disable DHCP scope if it was previously enabled
     if (ipamSubnet.dhcp_subnet_id) {
       await query('UPDATE dhcp_subnets SET is_active=false WHERE id=$1', [ipamSubnet.dhcp_subnet_id]);
+      dhcpKeaSync.run().catch(e => console.warn('[ipam] Kea sync:', e.message));
     }
     return;
   }
 
-  const dnsArr = ipamSubnet.dns_servers?.length ? ipamSubnet.dns_servers : ['127.0.0.1'];
+  const dnsArr = ipamSubnet.dns_servers?.length ? ipamSubnet.dns_servers : null;
 
   if (ipamSubnet.dhcp_subnet_id) {
     // Update existing DHCP scope
