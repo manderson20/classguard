@@ -28,6 +28,8 @@ let replacedBy = null; // { node_id, api_url }
 let replaces   = [];   // old primaries that are on, and that this server took over from
 let conflict   = false; // another server is a primary too
 
+const clusterOf = (systemId) => crypto.createHash('sha256').update(`classguard:${systemId}`).digest('hex').slice(0, 32);
+
 // { cluster, timeline }, or null on a standby and when the database doesn't answer.
 async function identity() {
   try {
@@ -37,7 +39,7 @@ async function identity() {
        WHERE NOT pg_is_in_recovery()`
     );
     if (!row) return null;
-    return { cluster: crypto.createHash('sha256').update(`classguard:${row.id}`).digest('hex').slice(0, 32), timeline: row.timeline };
+    return { cluster: clusterOf(row.id), timeline: row.timeline };
   } catch {
     return null;
   }
@@ -109,7 +111,7 @@ function whyNot() {
 }
 
 module.exports = {
-  start, check, identity, compare, getState, mayServeDhcp, whyNot,
+  start, check, identity, clusterOf, compare, getState, mayServeDhcp, whyNot,
   getReplacedBy: () => replacedBy,
   getReplaces: () => replaces,
   hasConflict: () => conflict,
