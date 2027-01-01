@@ -139,7 +139,53 @@ function useWho(request) {
   return { suggestions, choice, setChoice, other, setOther, picked: choice === 'other' ? other : suggestions[choice] };
 }
 
-function WhoChoice({ who, legend, source }) {
+// How many students the choice reaches, before it's approved.
+function Reach({ target, ids }) {
+  const ready = target === 'district' || ids.length > 0;
+  const { data, error } = useQuery({
+    queryKey: ['unblock-reach', target, ids.join(',')],
+    queryFn:  () => api.get(`/unblock-requests/reach?${new URLSearchParams({ target, ids: ids.join(',') })}`),
+    enabled:  ready,
+  });
+  if (!ready || error) return null;
+  return (
+    <p className="text-sm bg-slate-50 rounded-lg px-3 py-2 mb-4 text-slate-700" aria-live="polite">
+      {!data ? 'Counting students…' : <>Opens it for <b>{data.students.toLocaleString()} {data.students === 1 ? 'student' : 'students'}</b>
+        {target === 'district' && ', and for staff and every other device that uses ClassGuard for DNS'}.</>}
+    </p>
+  );
+}
+
+// One or more policies, the ones of whoever asked first.
+function PolicyChoice({ request, picked, onChange }) {
+  const { data = [], isLoading, error } = useQuery({
+    queryKey: ['unblock-policies', request.id], queryFn: () => api.get(`/unblock-requests/${request.id}/policies`),
+  });
+  if (isLoading) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (error) return <p role="alert" className="text-sm text-red-600">{error.message}</p>;
+  if (!data.length) return <p className="text-sm text-slate-500">There are no policies yet.</p>;
+  return (
+    <ul className="max-h-52 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
+      {data.map(p => (
+        <li key={p.id}>
+          <label className="flex items-start gap-2 px-3 py-2 text-sm hover:bg-slate-50">
+            <input type="checkbox" className="mt-0.5" checked={picked.includes(p.id)}
+              onChange={e => onChange(e.target.checked ? [...picked, p.id] : picked.filter(id => id !== p.id))} />
+            <span className="min-w-0">
+              <span className="text-slate-900">{p.name}</span>
+              <span className="text-slate-500"> · {p.students.toLocaleString()} {p.students === 1 ? 'student' : 'students'}</span>
+              {p.suggested && <span className="block text-xs text-primary-700">Used by {request.class_name || request.student_name || 'whoever asked'}</span>}
+              {p.network && <span className="block text-xs text-slate-500">Also decides what DNS blocks for every device on the school network</span>}
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// children: more choices, under the same radio buttons.
+function WhoChoice({ who, legend, source, children }) {
   const { suggestions, choice, setChoice, other, setOther } = who;
   return (
     <fieldset className="space-y-2 mb-4">
@@ -153,6 +199,7 @@ function WhoChoice({ who, legend, source }) {
         <input type="radio" name="who" checked={choice === 'other'} onChange={() => setChoice('other')} /> Another class, group or student
       </label>
       {choice === 'other' && <div className="pl-6"><PictureTarget value={other} onChange={setOther} source={source} /></div>}
+      {children}
     </fieldset>
   );
 }
@@ -177,26 +224,48 @@ const DURATIONS = [
 // A request for a blocked site. Approving it opens the site for the people chosen.
 function OpenSiteModal({ request, onClose }) {
   const who = useWho(request);
+  const { can } = useAuth();
   const [duration, setDuration] = useState('4h');
-  const approve = useApprove(request, { target: who.picked?.target, target_id: who.picked?.id, duration }, onClose);
+  const [policies, setPolicies] = useState([]);
+  const [reason, setReason]     = useState('');
+  const wide   = ['policy', 'district'].includes(who.choice);
+  const target = wide ? who.choice : who.picked?.target;
+  const ids    = who.choice === 'policy' ? policies : who.choice === 'district' || !who.picked ? [] : [who.picked.id];
+  const ready  = (who.choice === 'district' || ids.length > 0) && (!wide || reason.trim());
+  const approve = useApprove(request, { target, target_ids: ids, duration, reason }, onClose);
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="open-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+      <div role="dialog" aria-modal="true" aria-labelledby="open-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
         <h2 id="open-title" className="text-lg font-bold text-slate-900 mb-1">Open this site</h2>
         <p className="text-sm text-slate-500 mb-4">
           Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. The people you
           choose can use it within about a minute, except in a Focus lesson, the Penalty Box or a lockdown test.
         </p>
         {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
-        <WhoChoice who={who} legend="Who can open it" source="/unblock-requests/targets" />
+        <WhoChoice who={who} legend="Who can open it" source="/unblock-requests/targets">
+          {can('policies.edit') && <>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="radio" name="who" checked={who.choice === 'policy'} onChange={() => who.setChoice('policy')} /> Everyone on one or more policies
+            </label>
+            {who.choice === 'policy' && <div className="pl-6"><PolicyChoice request={request} picked={policies} onChange={setPolicies} /></div>}
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="radio" name="who" checked={who.choice === 'district'} onChange={() => who.setChoice('district')} /> The whole district
+            </label>
+          </>}
+        </WhoChoice>
+        {target && <Reach target={target} ids={ids} />}
         <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="open-duration">For how long</label>
         <select id="open-duration" className="input text-sm" value={duration} onChange={e => setDuration(e.target.value)}>
           {DURATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
+        <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="open-reason">
+          Why {!wide && <span className="text-slate-500 font-normal">(optional)</span>}
+        </label>
+        <input id="open-reason" className="input text-sm" maxLength={500} placeholder="Kept with the request" value={reason} onChange={e => setReason(e.target.value)} />
         {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
         <div className="flex gap-3 mt-5">
-          <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!who.picked || approve.isPending}>
+          <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!ready || approve.isPending}>
             {approve.isPending ? 'Opening…' : 'Approve and open'}
           </button>
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
@@ -239,7 +308,10 @@ function PicturesModal({ request, onClose }) {
 }
 
 // Sites open now because a request was approved.
-function OpenSites({ canClose }) {
+const OPEN_FOR = { district: 'The whole district' };
+
+// canCloseWide: for a policy or the whole district.
+function OpenSites({ canClose, canCloseWide }) {
   const qc = useQueryClient();
   const { data = [], isLoading, error } = useQuery({ queryKey: ['unblock-open'], queryFn: () => api.get('/unblock-requests/open') });
   const close = useMutation({
@@ -265,13 +337,16 @@ function OpenSites({ canClose }) {
           {data.map(s => (
             <tr key={s.id}>
               <td className="px-4 py-3 font-mono font-medium text-slate-800 break-all">{s.host}</td>
-              <td className="px-4 py-3 text-slate-700">{s.name} <span className="text-slate-500">({s.target})</span></td>
+              <td className="px-4 py-3 text-slate-700">
+                {OPEN_FOR[s.target] || <>{s.name} <span className="text-slate-500">({s.target})</span></>}
+                {s.reason && <span className="block text-xs text-slate-500 break-words">{s.reason}</span>}
+              </td>
               <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{s.expires_at ? new Date(s.expires_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Someone closes it'}</td>
               <td className="px-4 py-3 text-slate-600">{s.created_by_name || '—'}</td>
               <td className="px-4 py-3 text-right">
-                {canClose && (
+                {canClose && (canCloseWide || !['policy', 'district'].includes(s.target)) && (
                   <button className="text-xs px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 font-medium hover:bg-red-50 disabled:opacity-40"
-                    onClick={() => close.mutate(s.id)} disabled={close.isPending} aria-label={`Close ${s.host} for ${s.name}`}>
+                    onClick={() => close.mutate(s.id)} disabled={close.isPending} aria-label={`Close ${s.host} for ${OPEN_FOR[s.target] || s.name}`}>
                     Close
                   </button>
                 )}
@@ -330,7 +405,7 @@ export default function UnblockRequestsPage() {
         ))}
       </div>
 
-      {statusFilter === 'open' ? <OpenSites canClose={can('unblock_requests.edit')} /> : isLoading ? (
+      {statusFilter === 'open' ? <OpenSites canClose={can('unblock_requests.edit')} canCloseWide={can('policies.edit')} /> : isLoading ? (
         <div className="text-slate-400 text-sm">Loading…</div>
       ) : requests.length === 0 ? (
         <div className="card p-12 text-center text-slate-400">
