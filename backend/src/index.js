@@ -13,6 +13,7 @@ const config          = require('./config');
 const { localOnly }   = require('./middleware/permissions');
 const setupSockets    = require('./sockets');
 const { studentLimit } = require('./services/fairUse');
+const { mayAsk } = require('./services/lessonSignIns');
 const { startScheduler } = require('./services/scheduler');
 const { startHeartbeat } = require('./routes/ha');
 const radiusSecret = require('./services/radiusSecret');
@@ -71,6 +72,8 @@ app.use('/api/', (req, res, next) => {
     const json = res.json.bind(res);
     res.json = (body) => json(res.statusCode === 500 && body?.error ? { error: 'Something went wrong. Please try again.' } : body);
   }
+  // Signed in on the My Lesson page, which only opens ClassPulse lessons.
+  if (!mayAsk(req.claims, req.method, req.path)) return res.status(403).json({ error: 'This sign-in only opens ClassPulse lessons.' });
   studentLimit(req.claims, req, res, next);
 });
 
@@ -189,6 +192,8 @@ app.use('/api/v1/security',      require('./routes/security'));
 app.use('/api/v1/parent-report', require('./routes/parentReport'));
 app.use('/api/v1/reports',       require('./routes/reports'));
 app.use('/api/v1/classpulse',    require('./routes/classpulse'));
+app.use('/api/v1/my-lesson',     require('./routes/myLesson'));
+app.use('/api/v1/student-cards', require('./routes/studentCards'));
 app.use('/api/v1/lost-mode',     require('./routes/lostMode'));
 app.use('/api/v1/filter-bypass', require('./routes/filterBypass'));
 app.use('/api/v1/kb',            require('./routes/knowledgeBase'));

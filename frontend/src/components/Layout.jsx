@@ -59,7 +59,7 @@ import {
   mdiCalendarClock,
   mdiMonitor,
   mdiShieldCheckOutline,
-  mdiPresentationPlay,
+  mdiPresentationPlay, mdiCardAccountDetailsOutline,
   mdiBookOpenOutline,
   mdiChevronRight,
   mdiDockLeft,
@@ -547,6 +547,7 @@ const ADMIN_SECTIONS = [
         { to: '/admin/infoseciq/campaigns',    label: 'Campaigns'    },
       ]},
       { to: '/admin/classpulse', group: 'Lessons & Training', icon: mdiPresentationPlay, label: 'ClassPulse' },
+      { to: '/admin/student-cards', group: 'Lessons & Training', icon: mdiCardAccountDetailsOutline, label: 'Student Cards' },
     ],
   },
   {

@@ -57,7 +57,7 @@ const PAGES = {
   '/admin/browser-history': 'Browser History', '/admin/chat': 'Chat Audit', '/admin/ai-chats': 'AI Chats', '/admin/device-view-audit': 'Device View Audit',
   '/admin/impersonation-audit': 'Impersonation Audit', '/admin/ai': 'AI Classifier', '/admin/safety-alerts': 'Safety Alerts',
   '/admin/filter-bypass': 'Filter Bypass Alerts', '/admin/school-filters': 'School Filters', '/admin/unblock-requests': 'Unblock Requests',
-  '/admin/infoseciq': 'Infosec IQ', '/admin/classpulse': 'ClassPulse Admin',
+  '/admin/infoseciq': 'Infosec IQ', '/admin/classpulse': 'ClassPulse Admin', '/admin/student-cards': 'Student Cards',
   '/admin/dns/logs': 'DNS Logs', '/admin/dns/stats': 'DNS Statistics', '/admin/dns/records': 'DNS Records', '/admin/radius': 'Network Access (RADIUS)',
   '/admin/ipam': 'IP Address Management', '/admin/dhcp': 'DHCP', '/admin/dhcpv6': 'DHCPv6', '/admin/windows-import': 'Windows Import',
   '/admin/network': 'Network Infrastructure', '/admin/network-tools': 'Network Tools', '/admin/phones': 'Phone System',

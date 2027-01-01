@@ -301,6 +301,26 @@ const SECTIONS = [
     },
   },
   {
+    id: 'student_cards', name: 'Student cards', areas: ['student_cards'],
+    metrics: {
+      student_cards:          { name: 'Student cards that work' },
+      card_sign_ins_1h:       { name: 'Sign-ins with a student card, last hour' },
+      card_sign_ins_24h:      { name: 'Sign-ins with a student card, last 24 hours' },
+      card_old_tries_1h: {
+        name: 'Tries with an old or replaced student card, last hour', description: 'Who it was is in ClassGuard, under Policies & Safety > Student Cards.',
+        trigger: { expression: 'last({item})>{$CLASSGUARD.OLD.CARDS}', name: 'Many tries with old or replaced student cards', priority: PAGE.warning },
+      },
+      card_old_tries_24h:     { name: 'Tries with an old or replaced student card, last 24 hours' },
+    },
+    collect: () => one(
+      `SELECT (SELECT COUNT(*) FROM student_cards WHERE replaced_at IS NULL AND ends_on >= CURRENT_DATE)::int AS student_cards,
+              COUNT(*) FILTER (WHERE result = 'ok' AND at > NOW() - INTERVAL '1 hour')::int AS card_sign_ins_1h,
+              COUNT(*) FILTER (WHERE result = 'ok')::int AS card_sign_ins_24h,
+              COUNT(*) FILTER (WHERE result IN ('replaced', 'ended') AND at > NOW() - INTERVAL '1 hour')::int AS card_old_tries_1h,
+              COUNT(*) FILTER (WHERE result IN ('replaced', 'ended'))::int AS card_old_tries_24h
+       FROM lesson_sign_in_log WHERE method = 'card' AND at > NOW() - INTERVAL '24 hours'`),
+  },
+  {
     id: 'devices', name: 'Devices', areas: ['device_fleet', 'device_protection', 'mac_app', 'mac_location', 'pc_app'],
     metrics: {
       chromebooks_total:   { name: 'Chromebooks' },
@@ -570,7 +590,7 @@ const LISTS = {
 // can tell a decision from something forgotten.
 const NOT_MONITORED = {
   class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
-  class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', penalty_box_ask: 'counted under penalty_box_requests', penalty_box_release: 'access only', penalty_box_place: 'access only', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', pc_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
+  class_unblock: 'counted under unblock_requests', class_cards: 'counted under student_cards', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', penalty_box_ask: 'counted under penalty_box_requests', penalty_box_release: 'access only', penalty_box_place: 'access only', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', pc_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
   my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',

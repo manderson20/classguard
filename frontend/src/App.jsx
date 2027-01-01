@@ -95,8 +95,10 @@ import SessionResults     from './pages/classpulse/SessionResults';
 import PracticeSession    from './pages/classpulse/PracticeSession';
 import JoinWithCode       from './pages/classpulse/JoinWithCode';
 import PresentSession     from './pages/classpulse/PresentSession';
+import MyLesson           from './pages/classpulse/MyLesson';
 import StudentJoin        from './pages/classpulse/StudentJoin';
 import ClassPulseAdminPage from './pages/admin/ClassPulseAdminPage';
+import StudentCardsPage from './pages/admin/StudentCardsPage';
 
 // Fleet pages
 import FleetOverview    from './pages/fleet/FleetOverview';
@@ -280,6 +282,7 @@ export default function App() {
         <Route path="/admin/backup"                 element={<BackupPage />} />
         <Route path="/admin/security-scan"          element={<SecurityScanPage />} />
         <Route path="/admin/classpulse"             element={<ClassPulseAdminPage />} />
+        <Route path="/admin/student-cards"          element={<StudentCardsPage />} />
         <Route path="/admin/reports"                element={<ReportsPage />} />
         <Route path="/admin/lost-mode"               element={<LostModePage />} />
         <Route path="/admin/filter-bypass"           element={<FilterBypassPage />} />
@@ -320,6 +323,7 @@ export default function App() {
       </Route>
 
       {/* Public student join page — outside RequireAuth, works on any Chromebook */}
+      <Route path="/my-lesson" element={<MyLesson />} />
       <Route path="/pulse" element={<JoinWithCode />} />
       <Route path="/pulse/:code" element={<StudentJoin />} />
 

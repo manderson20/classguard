@@ -24,7 +24,9 @@ async function apiFetch(path, options = {}) {
   const isCredentialSubmit = path.startsWith('/auth/login') || path.startsWith('/auth/google');
   if (res.status === 401 && !isCredentialSubmit) {
     localStorage.removeItem('cg_token');
-    if (window.location.pathname !== '/login') {
+    if (window.location.pathname === '/my-lesson') {
+      window.location.replace('/my-lesson?ended=1');
+    } else if (window.location.pathname !== '/login') {
       window.location.replace('/login?error=session_expired');
     }
     throw new Error('Session expired');

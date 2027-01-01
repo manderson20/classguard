@@ -12,6 +12,26 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.84.0] - 2027-01-02
+
+Young students join ClassPulse lessons on an iPad without typing.
+
+### Added
+
+- **My Lesson**: a page for an icon on students' iPads. A student signs in with Google or a printed card, and the class's lesson opens by itself. The child's first name is large at the top of it.
+- A student's own iPad stays signed in all school year. A shared iPad signs out when the lesson ends, or after 10 minutes without a touch.
+- **Student Cards** in a class prints a card for each student, eight on a page. The student holds it up to the camera. A card only opens ClassPulse lessons.
+- A card stays the same until the end of the school year, on a day you choose. **Replace Card** makes a new one at any time: the old one stops right away, and iPads that are signed in with it are signed out.
+- **Policies & Safety > Student Cards**: every sign-in on an iPad, every try with an old or replaced card, and a download of the list. Entries are kept for a year.
+- Zabbix: counts of sign-ins with cards and of tries with old cards, and a warning above 20 such tries in an hour. Change that with `{$CLASSGUARD.OLD.CARDS}`.
+
+### Upgrade notes
+
+- One migration (365), which also adds a help article, **Student Cards and iPads**, with the steps for the icon.
+- Two new permissions. **Student cards of their classes** is on for teachers. **Student Cards** covers every student, the school year and the list of sign-ins.
+- Import the Zabbix template again to get the new counts.
+- If you run your own nginx from `infrastructure/nginx/classguard.conf`, its `Permissions-Policy` line has to allow the camera: `camera=(self)`.
+
 ## [0.83.0] - 2027-01-02
 
 Flashcards in ClassPulse: make a set, practice it with your class, and see who knows which card.

@@ -67,7 +67,9 @@ const setupSockets = (io) => {
     // Anyone signed in can send anything here, and an error nobody catches
     // stops the server for the whole school. So every event goes through this.
     let ignored = 0;
+    const onlyLessons = !!socket.user.lessonSignIn; // from My Lesson on an iPad
     const on = (event, handler) => socket.on(event, async (...args) => {
+      if (onlyLessons && event !== 'disconnect' && !event.startsWith('classpulse:')) return;
       if (event !== 'disconnect' && !messages.take(userId)) {
         ignored += 1;
         if (ignored === 1) console.warn(`[socket] ${userId} sends too much, so some of it is ignored`);
@@ -86,14 +88,16 @@ const setupSockets = (io) => {
     // for each room instead of trusting what was true when it connected.
     const currentUser = () => loadUser(socket.user).catch(() => null);
 
-    // Every student joins their own private room so we can push policy updates
-    socket.join(`student:${userId}`);
+    // Every student joins their own private room so we can push policy updates.
+    // My Lesson only hears when there is something to look at again.
+    if (onlyLessons) socket.join([`my-lesson:${userId}`, `lesson-sign-in:${socket.user.lessonSignIn}`]);
+    else socket.join(`student:${userId}`);
 
     // Every staff member joins this room, for notices such as an internet outage.
     if (role && role !== 'student') {
       socket.join('role:staff');
       socket.join(`account:${socket.user.impersonatedBy?.id || userId}`);
-    } else {
+    } else if (!onlyLessons) {
       // In case the screen was unlocked while this device was offline.
       wasUnlocked(userId).then(async (yes) => {
         if (yes) return socket.emit('lock:release');
@@ -251,14 +255,16 @@ const setupSockets = (io) => {
   events.on('policy:updated', ({ studentId }) => {
     if (studentId) {
       io.to(`student:${studentId}`).emit('policy:updated', { studentId });
+      io.to(`my-lesson:${studentId}`).emit('my_lesson:changed');
     }
   });
+  events.on('lesson:signed_out', ({ ids }) => io.in(ids.map(id => `lesson-sign-in:${id}`)).disconnectSockets(true));
 
   // A change that can reach every student. Each signed-in student's policy is
   // worked out again when their device hears about it, a few at a time: a
   // thousand take about 20 seconds. Changes made meanwhile get one next round.
   const BATCH = 10, EVERY_MS = 200;
-  const signedIn = () => [...io.sockets.sockets.values()].filter(s => s.user?.role === 'student');
+  const signedIn = () => [...io.sockets.sockets.values()].filter(s => s.user?.role === 'student' && !s.user.lessonSignIn);
   setSignedIn(() => signedIn().map(s => s.user.userId));
   let telling = false, changedAgain = false;
   events.on('policies:changed', async () => {

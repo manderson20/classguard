@@ -70,6 +70,7 @@ export const PAGE_ACCESS = {
   '/admin/infoseciq/campaigns/:id': 'infoseciq.view',
   '/admin/infoseciq/grade-cards':   'infoseciq.view',
   '/admin/classpulse':          'classpulse.view',
+  '/admin/student-cards':       'student_cards.view',
 
   // DNS & Network
   '/admin/dns/logs':               'dns_logs.view',
