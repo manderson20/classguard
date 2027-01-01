@@ -84,6 +84,7 @@ async function runNightly() {
   if (synced.has('last_google_sync')) {
     await recordOutcome('google', () => require('./google').syncAll(null));
   }
+  await require('./bookmarks').syncIfUsed().catch(err => console.error('[sync] bookmarks:', err.message));
   if (synced.has('last_classroom_sync')) await syncClassroom(null);
   else await recordOutcome('classroom', () => require('./googleClassroom').syncImported());
 

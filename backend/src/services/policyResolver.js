@@ -50,7 +50,7 @@ let signedIn = () => [];
 const setSignedIn = (fn) => { signedIn = fn; };
 async function invalidateAllPolicies() {
   policyLevels.forget();
-  await redis.del(NETWORK_POLICY_KEY, DEFAULT_PASSTHROUGH_KEY, 'classguard:dns:network-policy', 'classguard:dns:subnet-policies');
+  await redis.del(NETWORK_POLICY_KEY, DEFAULT_PASSTHROUGH_KEY, 'classguard:dns:network-policy', 'classguard:dns:subnet-policies', 'classguard:district-allow-list');
   const online = new Set(signedIn());
   const { rows } = await query(`SELECT id FROM users WHERE role = 'student' AND is_active`);
   await forget(rows.map(r => r.id).filter(id => !online.has(id)));
@@ -257,7 +257,8 @@ async function workOutPolicy(studentId, location, isCurrent) {
     ? await policyLevels.policyFor(await policyLevels.levelsOf(studentId, location))
     : await closestPolicy(studentId, location);
   const result = inherit
-    ? { ...policy, mode: mode || policy.mode, resolvedAllowDomains: [...resolvedAllowDomains, ...policy.resolvedAllowDomains] }
+    // The Penalty Box and a locked test open only their own websites.
+    ? { ...policy, mode: mode || policy.mode, resolvedAllowDomains: mode ? resolvedAllowDomains : policy.resolvedAllowDomains }
     : await buildResolvedPolicy(policy, mode, resolvedAllowDomains, resolvedDenyDomains);
   if (!inherit) await withChromeSites(result);
   // "Block by default" still opens what the school opens for everyone, and the
@@ -341,8 +342,8 @@ async function blockedBySchool(hosts, policy) {
 //   block: the policy stays as it is, and more is blocked, apart from sites the
 //          teacher let through (lessonAllowDomains).
 //   focus: only the teacher's sites open, and of those only what the school
-//          doesn't block. Google sign-in and the Global Allowlist stay open, but
-//          not the policy's own allow list.
+//          doesn't block. Google sign-in stays open, and what the District Allow
+//          List marks with "Stays Open in Lessons", but not what policies allow.
 async function applyLesson(policy, lesson) {
   if (lesson.max_tabs) policy.lessonMaxTabs = lesson.max_tabs;
   if (lesson.open_urls.length) policy.lessonOpenUrls = lesson.open_urls;
@@ -353,7 +354,7 @@ async function applyLesson(policy, lesson) {
     return;
   }
   const listed  = lesson.allowed_domains;
-  const [blocked, { rows }] = await Promise.all([blockedBySchool(listed, policy), query('SELECT domain FROM allowlist_overrides')]);
+  const [blocked, { rows }] = await Promise.all([blockedBySchool(listed, policy), query('SELECT domain FROM allowlist_overrides WHERE in_lessons')]);
   const always = [...GOOGLE_SIGN_IN, ...rows.map(r => r.domain)];
   // What the policy itself allows, or an unblock request opened, only opens here
   // if the class does. It then wins over the policy's own blocks, as usual.
@@ -456,13 +457,6 @@ async function buildResolvedPolicy(policy, mode = null, baseAllowDomains = [], b
   };
 }
 
-// A policy for the network filter, which doesn't know levels. It only follows the
-// District policy's blocklists too.
-async function forNetwork(policy) {
-  const [resolved, lists] = await Promise.all([buildResolvedPolicy(policy), policyLevels.networkBlocklists(policy?.id)]);
-  return lists ? { ...resolved, blocklistIds: lists } : resolved;
-}
-
 // The policy that reaches each student while policies don't inherit, at school and
 // elsewhere: [{ student_id, place, policy_id }]
 const closestPolicies = async () => (await query(CLOSEST_POLICY)).rows;
@@ -504,7 +498,8 @@ async function defaultPassthrough() {
   const cached = await redis.get(DEFAULT_PASSTHROUGH_KEY).catch(() => null);
   if (cached) { try { return JSON.parse(cached); } catch {} }
 
-  const result = await forNetwork(null);
+  const [result, inherit] = await Promise.all([buildResolvedPolicy(null), policyLevels.isOn()]);
+  if (inherit) result.blocklistIds = []; // lists belong to policies then
   await redis.set(DEFAULT_PASSTHROUGH_KEY, JSON.stringify(result), 'EX', DEFAULT_PASSTHROUGH_TTL)
     .catch(() => {});
   return result;
@@ -632,19 +627,40 @@ async function explainPolicyChain(studentId, location = 'any') {
 const NETWORK_POLICY_KEY = 'classguard:policy:network-floor';
 const NETWORK_POLICY_TTL = 60;
 
-async function resolveNetworkPolicy() {
+// address: a device's, or a subnet. It only matters once policies inherit:
+// subnets then add to the policy for all networks (policyLevels.js).
+async function resolveNetworkPolicy(address = null) {
+  if (address && await policyLevels.isOn()) return forNetwork(await policyLevels.networkLevels(String(address).replace(/^::ffff:/, '')));
   const cached = await redis.get(NETWORK_POLICY_KEY).catch(() => null);
   if (cached) { try { return JSON.parse(cached); } catch {} }
 
-  const { rows } = await query('SELECT * FROM policies WHERE is_network_policy = true LIMIT 1');
-  const policy = rows[0] || null;
-
-  const result = await forNetwork(policy);
-  // Opened for this policy or the whole district by approving an unblock request.
-  result.siteAccess = await openForPolicy(policy?.id);
+  let result;
+  if (await policyLevels.isOn()) result = await forNetwork(await policyLevels.networkLevels());
+  else {
+    const { rows } = await query('SELECT * FROM policies WHERE is_network_policy = true LIMIT 1');
+    result = await buildResolvedPolicy(rows[0] || null);
+    // Opened for this policy or the whole district by approving an unblock request.
+    result.siteAccess = await openForPolicy(rows[0]?.id);
+  }
   await redis.set(NETWORK_POLICY_KEY, JSON.stringify(result), 'EX', NETWORK_POLICY_TTL)
     .catch(() => {});
   return result;
+}
+
+const forNetwork = async levels => ({
+  ...await policyLevels.networkPolicyFor(levels), siteAccess: await openFor(null, levels.map(l => l.policy_id)),
+});
+
+// Each subnet with a policy, for the DNS filter: [{ subnet, policy }]
+async function subnetPolicies() {
+  if (await policyLevels.isOn()) {
+    const all = (await policyLevels.everyNetwork()).filter(n => n.subnet);
+    return Promise.all(all.map(async ({ subnet, levels }) => ({ subnet, policy: await forNetwork(levels) })));
+  }
+  const { rows } = await query(
+    `SELECT DISTINCT a.target_subnet::text AS subnet, p.* FROM policy_assignments a JOIN policies p ON p.id = a.policy_id
+     WHERE a.target_type = 'subnet' AND a.target_subnet IS NOT NULL ORDER BY subnet`);
+  return Promise.all(rows.map(async ({ subnet, ...policy }) => ({ subnet, policy: { ...await buildResolvedPolicy(policy), siteAccess: await openForPolicy(policy.id) } })));
 }
 
 async function invalidateNetworkPolicy() {
@@ -654,6 +670,6 @@ async function invalidateNetworkPolicy() {
 module.exports = {
   blockedBySchool,
   resolvePolicy, invalidatePolicy, invalidateAllPolicies, setSignedIn, forget, policyKeys, invalidatePoliciesForClass,
-  resolveNetworkPolicy, invalidateNetworkPolicy,
-  buildResolvedPolicy, forNetwork, withChromeSites, closestPolicies, explainPolicyChain, studentsPerPolicy, getActiveLessonSessionId,
+  resolveNetworkPolicy, subnetPolicies, invalidateNetworkPolicy,
+  buildResolvedPolicy, withChromeSites, closestPolicies, explainPolicyChain, studentsPerPolicy, getActiveLessonSessionId,
 };

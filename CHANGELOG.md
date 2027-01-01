@@ -34,6 +34,72 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - In **IPAM**, **Add IP** opened with a wrong address filled in.
 - **Phone System** remembers how you sorted the phones.
 
+---
+
+## [0.72.0] - 2027-01-01
+
+All filtering is set in policies: build a policy, then apply it to networks, Google OUs, groups or students.
+
+### Added
+
+- **Networks inherit too.** With Policy Inheritance on, every device on the school network, staff and guests included, gets the District policy, then the policy for **All School Networks**, then the one for its own network. Students' own policies still apply in Chrome on top of that.
+- **Google Managed Bookmarks** in a policy's Websites tab: a switch that opens the websites you bookmark for students in Google Admin. Each student gets the bookmarks of their own OU. ClassGuard reads them again with every Google sync, or with **Sync Now**. District blocks, limited lessons and Penalty Box still win.
+- **Policy Map** has an **Everything** tab with networks and OUs side by side, and a **Networks** tab. **Check** can test a website for a device's address.
+- **Policy Map > Inheritance** previews what would change on each network, and for students on it. **Check** for a student at school also lists the networks where the answer is different.
+
+### Changed
+
+- **The Global Allowlist is now the District Allow List**, in the District policy's Websites tab. It left the AI Classifier page. Its websites moved along and keep working as before.
+- **Stays Open in Lessons** is set for each website on that list. It is on for the websites that were there, and off for new ones. With Policy Inheritance on, a website without it stays closed in Penalty Box too.
+- The policy editor's **Websites** tab shows everything that blocks or allows websites in one place: blocklists, bookmarks, the District Allow List and your own. Type or paste many websites at once. **Blocklists** is no longer a separate tab.
+- **Assignments** is now **Applied To**, and the **DNS Network Policy** setting is the choice **All School Networks** there.
+
+### Upgrade notes
+
+- Migrations 283 and 284. Nothing changes in what opens until you turn Policy Inheritance on.
+- Blocks in the District policy will reach staff and guest devices at school. Put blocks for students only in the policy of the Students OU. The preview shows the difference.
+- The District Allow List needs **Policies** (Edit) instead of **AI Classifier**. No change to the Zabbix template.
+- Bookmarks need the Google scope and the Chrome Policy API from 0.68.5. Bookmarks set for a Google group are not read.
+
+---
+
+## [0.71.1] - 2027-01-01
+
+Saving an integration no longer erases its saved address and token.
+
+### Fixed
+
+- **Integrations > Snipe-IT:** the settings show the saved address, and saving changes only what you typed. Before, choosing the MAC address fields and saving erased the address, the token and the OAuth client.
+- **Integrations > Zammad > Connection** and **AI Classifier > AI Settings** had the same fault. A blank key or token now keeps the saved one.
+- **AI Classifier:** choosing another provider clears the old one's key, model and address, so they never go to the new one.
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same.
+- If an address or token was erased before this update, enter it once more.
+
+---
+
+## [0.71.0] - 2027-01-01
+
+A map shows every filtering policy on your Google OU tree.
+
+### Added
+
+- **Policy Map** (Policies & Safety): the Google OU tree with the District policy on top, the policy at each OU and what it changes. Choose an OU to see everything its students get and which policy each part comes from. Groups and single students with a policy have their own tab.
+- **Move Down** on the map takes a category, website or blocklist out of the District policy and blocks it in another policy, where lower levels can allow it.
+- **The policy editor shows inheritance.** Settings, categories, blocklists and YouTube categories each have **Inherit**, show which policy they come from, and mark what is looser than the level above. Inherited websites and videos are listed too. New policies start with everything on **Inherit**.
+- The **Policy** column in Users and the **Policy** card on a student's page are filled in. They were always empty.
+
+### Changed
+
+- **Check a Student** on the Policy Map replaces the Filter Simulator. It shows what each level says about a website and which one decides, at school or away from school. Old links still work.
+- Policy Inheritance, with its preview, is now the **Inheritance** tab of the Policy Map.
+- Anyone who can edit policies can change a policy's categories. That needed the Categories permission as well.
+- The **Monitor only** choice for a category is gone. It never did anything.
+
+---
+
 ## [0.70.0] - 2027-01-01
 
 Filtering policies can inherit from each other, like settings in Google Admin. This arrives switched off.

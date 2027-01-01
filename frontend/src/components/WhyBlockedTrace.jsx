@@ -4,7 +4,7 @@ import { blockReason } from '../lib/blockReason';
 
 const STEP_LABELS = {
   policy_resolved:  'Policy in effect',
-  global_allowlist: 'Global allowlist (managed bookmarks)',
+  global_allowlist: 'District allow list',
   lesson_mode:      'Lesson mode',
   penalty_box:      'Penalty box',
   allow_list:       "Policy's allow list",
@@ -51,11 +51,20 @@ export function TraceContent({ studentId, domain }) {
 
   return (
     <div className="space-y-3">
+      <p className="text-slate-500">
+        Decision trace for <span className="font-mono">{domain}</span>
+        {!studentId && ' — no student identified, network floor applies to everyone'}:
+      </p>
+      <Trace data={data} />
+    </div>
+  );
+}
+
+// The answer of POST /policies/simulate, step by step.
+export function Trace({ data, showChain = true }) {
+  return (
+    <div className="space-y-3">
       <div>
-        <p className="text-slate-500 mb-1.5">
-          Decision trace for <span className="font-mono">{domain}</span>
-          {!studentId && ' — no student identified, network floor applies to everyone'}:
-        </p>
         <ol className="space-y-1">
           {data.trace.map((step, i) => (
             <li key={i} className="flex items-center gap-2">
@@ -64,7 +73,7 @@ export function TraceContent({ studentId, domain }) {
               {step.policy_name && <span className="text-slate-400">({step.policy_name})</span>}
               {step.result && (
                 <span className={RESULT_COLOR[step.result] || 'text-slate-400'}>
-                  {step.result}
+                  {step.result.replace(/_/g, ' ')}
                   {step.matched ? ` — ${step.matched}` : ''}
                   {step.category ? ` — ${step.category}` : ''}
                   {step.step === 'chrome' && step.reason ? ` — ${blockReason(step.reason)}` : ''}
@@ -75,7 +84,7 @@ export function TraceContent({ studentId, domain }) {
         </ol>
       </div>
 
-      {data.policy_chain && (
+      {showChain && data.policy_chain && (
         <div className="border-t border-slate-200 pt-2">
           <p className="text-slate-500 mb-1.5">{data.policy_chain.inherited_levels ? 'This student’s policies, from the top down. Each adds to the ones above it:' : 'This student\'s policy precedence chain:'}</p>
           <ol className="space-y-1">

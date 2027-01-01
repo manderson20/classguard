@@ -15,6 +15,7 @@ router.post('/google', authenticate, requirePermission('integrations'), async (r
   res.json({ status: 'started', message: 'Google Workspace sync initiated' });
 
   recordOutcome('google', () => syncAll(req.user.id));
+  require('../services/bookmarks').syncIfUsed().catch(err => console.error('[sync] bookmarks:', err.message));
 });
 
 // ---------------------------------------------------------------------------

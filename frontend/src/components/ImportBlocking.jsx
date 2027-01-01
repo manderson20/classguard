@@ -82,7 +82,7 @@ export default function ImportBlocking({ rows, categories, policies, policyIds, 
         <p className="text-sm text-slate-600 max-w-3xl">
           Your {sites(rows.length)} have categories. Now decide which ones to really block, separately for each policy.
           Nothing is saved or blocked until you confirm in the last step.
-          Only student accounts are filtered in Chrome. Staff are filtered only by the DNS Network Policy, so to block something for students and not staff, set it in a student policy.
+          Only student accounts are filtered in Chrome. Staff are filtered only by the network they use, so to block something for students and not staff, set it in a student policy.
         </p>
         <div className="flex gap-2 ml-auto">
           <button className="btn-secondary text-sm" onClick={onBack}>Back</button>
