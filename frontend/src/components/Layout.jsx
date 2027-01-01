@@ -79,7 +79,6 @@ import { PAGE_ACCESS, hasAccess } from '../lib/access';
 import useSmallScreen from '../lib/useSmallScreen';
 import { version } from '../../package.json';
 
-const VERSION = '0.72.1';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
