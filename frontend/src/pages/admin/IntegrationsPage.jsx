@@ -1105,11 +1105,14 @@ https://www.googleapis.com/auth/admin.directory.group.readonly
 https://www.googleapis.com/auth/admin.directory.orgunit.readonly
 https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly
 https://www.googleapis.com/auth/presentations.readonly
-https://www.googleapis.com/auth/drive.readonly`}</pre>
+https://www.googleapis.com/auth/drive.readonly
+https://www.googleapis.com/auth/chrome.management.policy.readonly`}</pre>
           <p className="mt-1 text-slate-500">
-            The last two power ClassPulse's "Import from Google Slides" (each teacher's own decks,
-            read-only) — they also require the <strong>Google Slides API</strong> and{' '}
+            The presentations and drive scopes power ClassPulse's "Import from Google Slides" (each teacher's own
+            decks, read-only). They also require the <strong>Google Slides API</strong> and{' '}
             <strong>Google Drive API</strong> to be enabled on the service account's Cloud project.
+            The last one reads the bookmarks you manage in Google Admin, and requires the{' '}
+            <strong>Chrome Policy API</strong>.
           </p>
         </li>
         <li>Set the Superadmin Email below to a Workspace super-admin address — the service account impersonates them to call the Admin SDK.</li>

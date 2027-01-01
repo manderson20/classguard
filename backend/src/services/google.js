@@ -21,6 +21,9 @@
  *          the requesting teacher rather than the superadmin)
  *        https://www.googleapis.com/auth/drive.readonly   (lists the teacher's own
  *          Slides decks for the import picker; same per-teacher impersonation)
+ *        https://www.googleapis.com/auth/chrome.management.policy.readonly   (reads the
+ *          bookmarks set in Google Admin; also needs the Chrome Policy API
+ *          enabled on the service account's GCP project)
  *      The Slides + Drive scopes also need the Google Slides API and Google
  *      Drive API enabled on the service account's GCP project.
  *   3. Set the Superadmin Email (same admin UI section) to a Google Workspace
