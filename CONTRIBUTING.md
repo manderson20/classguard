@@ -25,6 +25,11 @@ that couldn't otherwise afford this kind of tooling.
 6. If the change affects a page an admin or teacher uses, update its help
    article too. See `scripts/wiki/README.md`.
 
+One of the GitHub checks, `tests/server/run.sh`, installs the stable version on
+a fresh machine, updates it to your code and opens every page in `App.jsx`, so a
+new page is included by itself. A page about one thing, with an id in its
+address, needs an example in `tests/server/seed.js`.
+
 ## Branches and Version Numbers
 
 **For now, everything goes to `main`** with normal version numbers: the middle

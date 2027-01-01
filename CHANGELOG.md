@@ -12,6 +12,19 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.54.2] - 2027-01-01
+
+### Added
+
+- Every change on GitHub is now tried on a full server before it's merged. The check installs the stable version with sample data, updates it to the new code, and makes sure that no data is lost and that sign-in, DNS and the Chrome extension download still work.
+- The same check opens every page of the website in a browser, clicks every link in the menu as an admin and as a teacher, and starts and ends a class.
+
+### Upgrade notes
+
+- Nothing changes on your servers. No migrations.
+
+---
+
 ## [0.54.1] - 2027-01-01
 
 ### Fixed
