@@ -25,6 +25,11 @@ const SOURCES = [
 const ErrorNote = ({ error }) => (error
   ? <p role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-2.5 text-sm">{error.message}</p> : null);
 
+// Every policy that would have blocked a site, for any of the students who tried it.
+const BlockedBy = ({ policies }) => (policies.length
+  ? <ul className="space-y-0.5">{policies.map(p => <li key={p}>{p}</li>)}</ul>
+  : <span className="text-slate-600">Not recorded</span>);
+
 const Where = ({ anywhere }) => (
   <span className="whitespace-nowrap text-slate-600">{anywhere ? 'School and home' : 'School network only'}</span>
 );
@@ -213,35 +218,45 @@ function Results({ days, setDays, canClear }) {
   const qc = useQueryClient();
   const [source, setSource] = useState('chrome');
   const [search, setSearch] = useState('');
+  const [policy, setPolicy] = useState('');
   const [stopped, setStopped] = useState(false);
   const [page, setPage] = useState(1);
   const [clearing, setClearing] = useState(false);
   const change = (set) => (value) => { set(value); setPage(1); };
   const pages = source === 'chrome';
 
-  const params = new URLSearchParams({ source, days, search, page, stopped: pages && stopped });
+  const params = new URLSearchParams({ source, days, search, policy, page, stopped: pages && stopped });
   const { data, error } = useQuery({
     queryKey: ['passive-results', String(params)], queryFn: () => api.get(`/passive-mode/results?${params}`),
     placeholderData: keepPreviousData, refetchInterval: 60_000,
   });
-  const download = useMutation({ mutationFn: () => downloadFile(`/passive-mode/results.csv?source=${source}&days=${days}`, `classguard-would-block-${source}.csv`) });
+  const download = useMutation({ mutationFn: () => downloadFile(`/passive-mode/results.csv?source=${source}&days=${days}&policy=${policy}`, `classguard-would-block-${source}.csv`) });
   const clear = useMutation({
     mutationFn: () => api.delete('/passive-mode/results'),
     onSuccess: () => { setClearing(false); qc.invalidateQueries({ queryKey: ['passive-results'] }); },
   });
+  // The chosen one stays listed when a shorter period has no results for it.
+  const found = data?.policies || [];
+  const options = policy && !found.some(p => p.id === policy) ? [...found, { id: policy, name: 'No results in this period' }] : found;
   const last = data ? Math.max(1, Math.ceil(data.total.sites / data.pageSize)) : 1;
 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <label className="block"><span className="label">What to show</span>
-          <select className="input w-auto" value={source} onChange={e => change(setSource)(e.target.value)}>
+          <select className="input w-auto" value={source} onChange={e => { setPolicy(''); change(setSource)(e.target.value); }}>
             {SOURCES.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </label>
         <label className="block"><span className="label">Period</span>
           <select className="input w-auto" value={days} onChange={e => change(setDays)(Number(e.target.value))}>
             {PERIODS.map(([d, label]) => <option key={d} value={d}>{label}</option>)}
+          </select>
+        </label>
+        <label className="block"><span className="label">Blocked by</span>
+          <select className="input w-auto max-w-xs" value={policy} onChange={e => change(setPolicy)(e.target.value)}>
+            <option value="">Any policy</option>
+            {options.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
         <label className="block"><span className="label">Find a site</span>
@@ -273,11 +288,15 @@ function Results({ days, setDays, canClear }) {
           <p className="text-sm font-medium text-slate-800">
             {sites(data.total.sites)}, {n(data.total.tried)} {pages ? `tries, ${n(data.total.opened)} opened` : source === 'mac' ? 'connections' : 'lookups'}
           </p>
+          {data.policies.some(p => p.id === 'unknown') && (
+            <p className="text-sm text-slate-600 max-w-3xl">Results from before this was added don’t say which policy. They show as “Not recorded”, unless the same site has newer results too.</p>
+          )}
           <div className="card overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-slate-600 border-b border-slate-200">
                 <th className="px-4 py-2.5 font-medium">Site</th>
                 <th className="px-4 py-2.5 font-medium">Why</th>
+                <th className="px-4 py-2.5 font-medium">Blocked by</th>
                 {pages && <th className="px-4 py-2.5 font-medium">Where it would be blocked</th>}
                 <th className="px-4 py-2.5 font-medium text-right">{pages ? 'Tried' : 'Times'}</th>
                 {pages && <th className="px-4 py-2.5 font-medium text-right">Opened</th>}
@@ -288,6 +307,7 @@ function Results({ days, setDays, canClear }) {
                   <tr key={r.host} className="border-b border-slate-100 last:border-0">
                     <td className="px-4 py-2.5"><SiteLink host={r.host} /></td>
                     <td className="px-4 py-2.5">{r.reasons.join(', ')}</td>
+                    <td className="px-4 py-2.5"><BlockedBy policies={r.policies} /></td>
                     {pages && <td className="px-4 py-2.5"><Where anywhere={r.anywhere} /></td>}
                     <td className="px-4 py-2.5 text-right tabular-nums">{n(r.tried)}</td>
                     {pages && <td className="px-4 py-2.5 text-right tabular-nums">{n(r.opened)}</td>}
@@ -421,6 +441,7 @@ function Compare({ days, setDays, policies, on }) {
                 <thead><tr className="text-left text-slate-600 border-b border-slate-200">
                   <th className="px-4 py-2.5 font-medium">Site</th>
                   <th className="px-4 py-2.5 font-medium">{group === 'only_theirs' ? 'ClassGuard category' : 'Why ClassGuard blocks it'}</th>
+                  {group !== 'only_theirs' && <th className="px-4 py-2.5 font-medium">Blocked by</th>}
                   {group !== 'only_theirs' && <th className="px-4 py-2.5 font-medium">Where</th>}
                   <th className="px-4 py-2.5 font-medium text-right">{group === 'only_ours' ? 'Opened' : 'Block count'}</th>
                 </tr></thead>
@@ -429,6 +450,7 @@ function Compare({ days, setDays, policies, on }) {
                     <tr key={r.site} className="border-b border-slate-100 last:border-0">
                       <td className="px-4 py-2.5"><SiteLink host={r.site} /></td>
                       <td className="px-4 py-2.5">{group === 'only_theirs' ? r.category || 'None' : r.reason}</td>
+                      {group !== 'only_theirs' && <td className="px-4 py-2.5"><BlockedBy policies={r.policies} /></td>}
                       {group !== 'only_theirs' && <td className="px-4 py-2.5"><Where anywhere={r.scope === 'anywhere'} /></td>}
                       <td className="px-4 py-2.5 text-right tabular-nums">{n(r.count)}</td>
                     </tr>

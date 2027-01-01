@@ -90,18 +90,25 @@ async function networkReason(host, policy, allowed, lookup) {
   return category && (policy.blockedCategories || []).includes(category) ? `category:${category}` : null;
 }
 
-// { reason, scope } or null. scope 'school' means only the DNS Network Policy
-// blocks it, so it would open at home.
+// Who blocks it: a policy's id, or one of these.
+const BLOCKLISTS = 'blocklists'; // on for every device, whatever its policy
+const NO_POLICY  = 'none';       // no policy chosen, so only the always-blocked categories
+const blocker = (reason, policyId) => (reason === 'blocklist' ? BLOCKLISTS : policyId || NO_POLICY);
+
+// { reason, scope, policies } or null. policies lists everything that blocks it,
+// while reason is the first, since Chrome stops a page before the network does.
+// scope 'school' means only the network blocks it, so it would open at home.
 async function wouldBlock(address, { policy, network, allowed }, lookup = LOOKUP) {
   let url;
   try { url = new URL(address); } catch { return null; }
   if (!/^https?:$/.test(url.protocol)) return null;
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   const inChrome = await chromeReason(url.href, host, policy, lookup);
-  if (inChrome) return { reason: inChrome, scope: 'anywhere' };
   // Sites opened for this student by an unblock request open on the network too.
   const onNetwork = await networkReason(host, network, [...allowed, ...(policy.siteAccess || []).map(s => s.host)], lookup);
-  return onNetwork ? { reason: onNetwork, scope: 'school' } : null;
+  if (!inChrome && !onNetwork) return null;
+  const policies = [inChrome && blocker(inChrome, policy.id), onNetwork && blocker(onNetwork, network.id)].filter(Boolean);
+  return { reason: inChrome || onNetwork, scope: inChrome ? 'anywhere' : 'school', policies: [...new Set(policies)].sort() };
 }
 
 let shared = { at: 0, value: null };
@@ -129,9 +136,9 @@ async function checkVisit(studentId, url) {
 // ---------------------------------------------------------------------------
 async function add(source, entries) {
   const totals = new Map();
-  for (const { at, host, reason, scope, tried = 0, opened = 0 } of entries) {
+  for (const { at, host, reason, scope, policies = '', tried = 0, opened = 0 } of entries) {
     const time = new Date(Number(at) || Date.now());
-    const key = JSON.stringify([time.toISOString().slice(0, 10), host.slice(0, 253), reason, scope]);
+    const key = JSON.stringify([time.toISOString().slice(0, 10), host.slice(0, 253), reason, scope, policies]);
     const sum = totals.get(key) || { tried: 0, opened: 0, last: time };
     sum.tried += tried;
     sum.opened += opened;
@@ -142,14 +149,14 @@ async function add(source, entries) {
   // In a fixed order, so two servers' batches can't wait on each other.
   const rows = [...totals].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, sum]) => [...JSON.parse(key), sum]);
   await query(
-    `INSERT INTO passive_results AS p (day, source, host, reason, scope, tried, opened, last_seen_at)
-     SELECT day, $1, host, reason, scope, tried, opened, last
-     FROM unnest($2::date[], $3::text[], $4::text[], $5::text[], $6::int[], $7::int[], $8::timestamptz[])
-       AS t(day, host, reason, scope, tried, opened, last)
-     ON CONFLICT (day, source, host, reason, scope) DO UPDATE SET
+    `INSERT INTO passive_results AS p (day, source, host, reason, scope, policies, tried, opened, last_seen_at)
+     SELECT day, $1, host, reason, scope, policies, tried, opened, last
+     FROM unnest($2::date[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int[], $8::int[], $9::timestamptz[])
+       AS t(day, host, reason, scope, policies, tried, opened, last)
+     ON CONFLICT (day, source, host, reason, scope, policies) DO UPDATE SET
        tried = p.tried + EXCLUDED.tried, opened = p.opened + EXCLUDED.opened,
        last_seen_at = GREATEST(p.last_seen_at, EXCLUDED.last_seen_at)`,
-    [source, ...[0, 1, 2, 3].map(i => rows.map(r => r[i])), rows.map(r => r[4].tried), rows.map(r => r[4].opened), rows.map(r => r[4].last)]);
+    [source, ...[0, 1, 2, 3, 4].map(i => rows.map(r => r[i])), ...['tried', 'opened', 'last'].map(k => rows.map(r => r[5][k]))]);
 }
 
 const quietly = (work) => work.catch(err => console.error('[passive-mode]', err.message));
@@ -159,7 +166,7 @@ async function recordVisits(records) {
   await quietly(add('chrome', records.filter(r => r.would_block).flatMap((r) => {
     let host;
     try { host = new URL(r.url).hostname.replace(/^www\./, ''); } catch { return []; }
-    return [{ at: r.ts, host, reason: r.would_block, scope: r.would_scope, [r.event === 'attempt' ? 'tried' : 'opened']: 1 }];
+    return [{ at: r.ts, host, reason: r.would_block, scope: r.would_scope, policies: r.would_policies, [r.event === 'attempt' ? 'tried' : 'opened']: 1 }];
   })));
 }
 
@@ -169,7 +176,11 @@ const NOT_FILTERING = ['lesson_mode', 'penalty_box', 'lockdown', 'private_relay'
 // Records from the classguard:dns-log stream.
 async function recordLookups(records) {
   const wanted = records.filter(r => r.dryRun === 'true' && r.domain && r.blockReason && !NOT_FILTERING.includes(r.blockReason));
-  const entry = scope => r => ({ at: r.timestamp, host: r.domain.replace(/^www\./, ''), reason: r.blockReason, scope, tried: 1 });
+  const entry = scope => r => ({
+    at: r.timestamp, host: r.domain.replace(/^www\./, ''), reason: r.blockReason, scope, tried: 1,
+    // Empty from a DNS engine that hasn't been updated yet.
+    policies: r.blockReason === 'blocklist' ? BLOCKLISTS : r.wouldPolicyId || '',
+  });
   await quietly(add('network', wanted.filter(r => r.via !== 'mac').map(entry('school'))));
   await quietly(add('mac', wanted.filter(r => r.via === 'mac').map(entry('anywhere'))));
 }
@@ -187,42 +198,65 @@ async function labeller() {
   return reason => LABELS[reason] || (reason.startsWith('category:') ? names.get(reason.slice(9)) || 'Category' : reason);
 }
 
+const NO_POLICY_NAMES = { [BLOCKLISTS]: 'Blocklists (every device)', [NO_POLICY]: 'No policy (always-blocked categories)' };
+async function policyNames() {
+  const { rows } = await query('SELECT id, name, is_network_policy FROM policies');
+  const names = new Map(rows.map(r => [r.id, r.is_network_policy ? `${r.name} (DNS Network Policy)` : r.name]));
+  return id => NO_POLICY_NAMES[id] || names.get(id) || 'Deleted policy';
+}
+
 const cleanDays = v => Math.min(Math.max(parseInt(v, 10) || 30, 1), KEEP_DAYS);
+
+// Results from before 0.56.2, when policies started being recorded.
+const UNKNOWN = 'unknown';
+const NOT_RECORDED = 'Not recorded';
 
 // How often a site was tried. An extension that hasn't updated yet only reports
 // the pages that opened.
 const TRIED = 'GREATEST(SUM(tried), SUM(opened))::int';
 
-async function list({ source = 'chrome', days, search = '', stopped = false, page = 1, limit = PAGE_SIZE }) {
+async function list({ source = 'chrome', days, search = '', policy = '', stopped = false, page = 1, limit = PAGE_SIZE }) {
   if (!SOURCES.includes(source)) throw fail(400, 'Choose pages, network or Macs');
-  const values = [source, cleanDays(days), String(search).trim().toLowerCase()];
+  const values = [source, cleanDays(days), String(search).trim().toLowerCase(), String(policy)];
   const sites = `
     SELECT host, ${TRIED} AS tried, SUM(opened)::int AS opened, MAX(last_seen_at) AS last_seen_at,
-           array_agg(DISTINCT reason) AS reasons, BOOL_OR(scope = 'anywhere') AS anywhere
+           array_agg(DISTINCT reason) AS reasons, array_agg(DISTINCT policies) AS policies, BOOL_OR(scope = 'anywhere') AS anywhere
     FROM passive_results
     WHERE source = $1 AND day > CURRENT_DATE - $2::int AND ($3 = '' OR strpos(host, $3) > 0)
+      AND ($4 = '' OR $4 = ANY(string_to_array(policies, ',')) OR ($4 = '${UNKNOWN}' AND policies = ''))
     GROUP BY host ${stopped ? 'HAVING SUM(opened) = 0' : ''}`;
   const from = (Math.max(parseInt(page, 10) || 1, 1) - 1) * limit;
-  const [{ rows }, { rows: [total] }, label] = await Promise.all([
+  const [{ rows }, { rows: [total] }, { rows: found }, label, nameOf] = await Promise.all([
     query(`${sites} ORDER BY tried DESC, host LIMIT ${Number(limit)} OFFSET ${from}`, values),
     query(`SELECT COUNT(*)::int AS sites, COALESCE(SUM(tried), 0)::int AS tried, COALESCE(SUM(opened), 0)::int AS opened FROM (${sites}) s`, values),
+    query('SELECT DISTINCT policies FROM passive_results WHERE source = $1 AND day > CURRENT_DATE - $2::int', values.slice(0, 2)),
     labeller(),
+    policyNames(),
   ]);
+  const split = lists => [...new Set(lists.flatMap(p => p.split(',')).filter(Boolean))];
+  const byName = (a, b) => a.name.localeCompare(b.name);
   return {
-    results: rows.map(({ reasons, ...r }) => ({ ...r, reasons: [...new Set(reasons.map(label))] })),
+    results: rows.map(({ reasons, policies, ...r }) => ({
+      ...r, reasons: [...new Set(reasons.map(label))], policies: [...new Set(split(policies).map(nameOf))].sort(),
+    })),
+    // What these results can be narrowed to.
+    policies: [
+      ...split(found.map(r => r.policies)).map(id => ({ id, name: nameOf(id) })).sort(byName),
+      ...(found.some(r => !r.policies) ? [{ id: UNKNOWN, name: NOT_RECORDED }] : []),
+    ],
     total, pageSize: PAGE_SIZE,
   };
 }
 
 // The first three columns match GoGuardian's "top blocked websites" export.
-async function csv({ source, days }) {
-  const { results } = await list({ source, days, limit: 50_000 });
+async function csv({ source, days, policy }) {
+  const { results } = await list({ source, days, policy, limit: 50_000 });
   // A site name is typed by a student, and a spreadsheet would run "=...".
   const cell = v => `"${String(v).replace(/^[=+\-@\t]/, "'$&").replace(/"/g, '""')}"`;
   const pages = source === 'chrome';
   return [
-    ['#', 'URL', 'Block count', ...(pages ? ['Opened', 'Where'] : []), 'Reason'],
-    ...results.map((r, i) => [i + 1, r.host, r.tried, ...(pages ? [r.opened, r.anywhere ? 'School and home' : 'School network only'] : []), r.reasons.join(', ')]),
+    ['#', 'URL', 'Block count', ...(pages ? ['Opened', 'Where'] : []), 'Reason', 'Blocked by'],
+    ...results.map((r, i) => [i + 1, r.host, r.tried, ...(pages ? [r.opened, r.anywhere ? 'School and home' : 'School network only'] : []), r.reasons.join(', '), r.policies.join(', ') || NOT_RECORDED]),
   ].map(row => row.map(cell).join(',')).join('\r\n');
 }
 
@@ -252,13 +286,13 @@ async function compare({ sites, policyId, days }) {
   }
 
   const rules = { policy: await buildResolvedPolicy(row), ...await sharedRules() };
-  const label = await labeller();
+  const [label, nameOf] = await Promise.all([labeller(), policyNames()]);
   const both = [], onlyTheirs = [];
   const all = [...merged.values()].sort((a, b) => b.count - a.count || a.site.localeCompare(b.site));
   for (let i = 0; i < all.length; i += 200) {
     await Promise.all(all.slice(i, i + 200).map(async (entry) => {
       const hit = await wouldBlock(`https://${entry.site}`, rules);
-      if (hit) Object.assign(entry, { reason: label(hit.reason), scope: hit.scope });
+      if (hit) Object.assign(entry, { reason: label(hit.reason), scope: hit.scope, policies: hit.policies.map(nameOf) });
       else {
         const category = await getCategoryForDomain(entry.host);
         entry.category = category ? label(`category:${category}`) : null;
@@ -272,7 +306,7 @@ async function compare({ sites, policyId, days }) {
   const { results } = await list({ source: 'chrome', days, limit: 50_000 });
   const onlyOurs = results.filter(r => r.opened > 0 && !withParents(r.host).some(d => theirs.has(d)))
     .sort((a, b) => b.opened - a.opened || a.host.localeCompare(b.host))
-    .map(r => ({ site: r.host, count: r.opened, reason: r.reasons.join(', '), scope: r.anywhere ? 'anywhere' : 'school' }));
+    .map(r => ({ site: r.host, count: r.opened, reason: r.reasons.join(', '), policies: r.policies, scope: r.anywhere ? 'anywhere' : 'school' }));
   return { both, only_theirs: onlyTheirs, only_ours: onlyOurs, invalid };
 }
 

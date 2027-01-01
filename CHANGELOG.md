@@ -12,6 +12,21 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.2] - 2027-01-01
+
+### Added
+
+- **Passive Mode shows which policies would block each site.** A new **Blocked by** column lists every policy that would have blocked it for the students who tried it, and the DNS Network Policy if it would too. Blocklists apply to every device, so they're listed by themselves.
+- You can show the results of one policy only. The CSV and the comparison with another filter name the policies too.
+
+### Upgrade notes
+
+- Results from before this update don't say which policy, and show **Not recorded**.
+- Two migrations: one adds the policies to the results, without changing any counts, and one updates the help article.
+- No new permissions: "Passive Mode results" covers this. Results still hold no student names.
+
+---
+
 ## [0.56.1] - 2027-01-01
 
 ### Removed
