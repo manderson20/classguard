@@ -21,3 +21,8 @@ UPDATE kb_articles SET content_version = '0.48.0', updated_at = NOW(), content =
   $kb$It's 90 days unless someone changes it on the server, and the page shows how.
   - **Screen Time and App Use:** how long both are kept, from 90 days to forever. It's one year unless you change it. Anything older is deleted each night and can't be brought back.$kb$)
 WHERE slug = 'settings' AND strpos(content, $kb$It's 90 days unless someone changes it on the server, and the page shows how.$kb$) > 0;
+
+UPDATE kb_articles SET content_version = '0.48.0', updated_at = NOW(), content = replace(content,
+  $kb$**Screen Time** counts time in Chrome, on Chromebooks too, so the two can differ.$kb$,
+  $kb$**Screen Time** adds up every type of device, and time on two at once counts once, so the two can differ.$kb$)
+WHERE slug = 'mac-app-use' AND strpos(content, $kb$**Screen Time** counts time in Chrome, on Chromebooks too, so the two can differ.$kb$) > 0;
