@@ -72,6 +72,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import PassiveModeBanner from './PassiveModeBanner';
 import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
@@ -294,7 +295,7 @@ function InternetHealthBanner({ socket, navigate }) {
   if (!alert) return null;
 
   return (
-    <div className="bg-amber-500 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-yellow-200 text-slate-900 px-4 py-2 flex items-center gap-3 flex-wrap">
       <span className="font-semibold text-sm">
         {alert.kind === 'down' ? '⚠ Internet Issue:' : '✓ Internet Back:'}
       </span>
@@ -304,13 +305,13 @@ function InternetHealthBanner({ socket, navigate }) {
           : `${alert.what} is back up.`}
       </span>
       <button
-        className="ml-auto bg-white text-amber-700 text-xs font-semibold px-3 py-1 rounded hover:bg-amber-50"
+        className="ml-auto bg-white text-slate-900 text-xs font-semibold px-3 py-1 rounded hover:bg-slate-50"
         onClick={() => { setAlert(null); navigate('/admin'); }}
       >
         View Dashboard
       </button>
       <button
-        className="text-white/80 hover:text-white text-xs"
+        className="text-slate-700 hover:text-slate-900 text-xs"
         onClick={() => setAlert(null)}
       >
         Dismiss
@@ -800,30 +801,6 @@ function FlyoutPanel({ section, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// PassiveModeBanner — visible to all admins while passive mode is on. It can
-// stay on for months, so it's calm, and has no button that would start blocking.
-// ---------------------------------------------------------------------------
-function PassiveModeBanner({ navigate, can }) {
-  const { data } = useQuery({
-    queryKey: ['passive-mode', 'status'],
-    queryFn:  () => api.get('/passive-mode/status'),
-    refetchInterval: 30_000,
-  });
-  if (!data?.on) return null;
-
-  return (
-    <div className="bg-sky-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-      <MdiIcon path={mdiEyeOutline} size="1.1em" />
-      <span className="font-semibold text-sm">Passive Mode is on: ClassGuard isn’t blocking websites{data.test_classes > 0 && `, except for ${data.test_classes} test class${data.test_classes === 1 ? '' : 'es'}`}</span>
-      {data.ends_at && <span className="text-sm">Ends at {new Date(data.ends_at).toLocaleTimeString([], { timeStyle: 'short' })}</span>}
-      {can('passive_results.view') && (
-        <button className="ml-auto text-white text-xs underline" onClick={() => navigate('/admin/passive-mode')}>Details</button>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Layout
 // ---------------------------------------------------------------------------
 export default function Layout() {
@@ -1107,6 +1084,7 @@ export default function Layout() {
 
       {/* Main content */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden" inert={isDrawer}>
+        <PassiveModeBanner />
         <ImpersonationBanner user={user} navigate={navigate} />
         {can('ha_monitoring.view') && <UpdateStatusBar />}
         <UrgentAlertBanner socket={socket} navigate={navigate} />
@@ -1115,9 +1093,8 @@ export default function Layout() {
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
-        {can('dry_run.view') && <PassiveModeBanner navigate={navigate} can={can} />}
         {(can('my_classes.view') || can('classes.view')) && <ClassStrip />}
-        <main className="peer flex-1 overflow-auto bg-slate-100 pb-20">
+        <main className="peer relative flex-1 overflow-auto bg-slate-100 pb-20">
           <PageAccess user={user} />
         </main>
         <DeniedNotice />

@@ -106,6 +106,7 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - **DNS Records** has **Add Zone** at the top, shows the first zone right away, and its buttons to edit, export or delete a zone are together under **Zone**.
 - **Network Infrastructure** lists your controllers in a table, with the result of the last test or sync.
 - Questions such as "Delete this subnet?" appear in ClassGuard's own window instead of the browser's. Removing a network controller or a DNS forward zone now asks first too.
+- The **Passive Mode** bar is orange now, and is the first thing on every staff page while Passive Mode is on. It stays in view while you scroll and can't be closed. The bar about an internet problem is yellow, so the two don't look alike.
 - These pages work on a phone: bigger buttons to tap, and wide tables scroll inside their own box while the **⋯** menu stays in view. On a computer nothing gets bigger.
 
 ### Fixed
@@ -114,7 +115,9 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - In **IPAM**, **Add IP** opened with a wrong address filled in.
 - **Phone System** remembers how you sorted the phones.
 
-## [0.72.2] - 2027-01-01
+---
+
+## [0.72.1] - 2027-01-01
 
 A new server joins a cluster with one click. Nothing has to be typed in Terminal.
 
@@ -138,6 +141,8 @@ A new server joins a cluster with one click. Nothing has to be typed in Terminal
 
 - One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
 - Servers that are already in a cluster stay as they are.
+
+---
 
 ## [0.72.0] - 2027-01-01
 
@@ -279,6 +284,9 @@ Student computers with Windows or Linux get their own ClassGuard app.
 - Students must not be administrators of the computer. An administrator is never locked.
 - Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
 - The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
+
+---
+
 ## [0.68.8] - 2027-01-01
 
 Google Workspace settings have a page for each job.
