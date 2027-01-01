@@ -693,6 +693,9 @@ router.post('/ipam-subnets/:id/addresses', async (req, res) => {
     description, notes, is_gateway = false,
   } = req.body;
   if (!ip) return res.status(400).json({ error: 'ip required' });
+  const { rows: [subnet] } = await query('SELECT subnet, $2::inet <<= subnet AS inside FROM ipam_subnets WHERE id = $1', [req.params.id, ip]);
+  if (!subnet) return res.status(404).json({ error: 'Subnet not found' });
+  if (!subnet.inside) return res.status(400).json({ error: `${ip} isn't in ${subnet.subnet}` });
   try {
     const { rows } = await query(
       `INSERT INTO ip_addresses
@@ -848,14 +851,16 @@ router.get('/ipam-subnets/:id/next-free', async (req, res) => {
   if (subs[0].ip_version !== 4) return res.json({ ip: null });
 
   const { rows } = await query(
-    `WITH used_ips AS (SELECT ip FROM ip_addresses WHERE ipam_subnet_id = $1)
-     SELECT host((s.subnet + g.n)::inet) AS ip
+    // host(): "10.0.0.5/24" and "10.0.0.5" are different addresses to Postgres.
+    `SELECT host(a.ip) AS ip
      FROM ipam_subnets s
      CROSS JOIN generate_series(1, LEAST(65534, (2^(32 - masklen(s.subnet)) - 2)::int)) AS g(n)
+     CROSS JOIN LATERAL (SELECT host(network(s.subnet) + g.n)::inet AS ip) a
      WHERE s.id = $1
-       AND (s.subnet + g.n)::inet NOT IN (SELECT ip FROM used_ips)
-       AND g.n < (2^(32 - masklen(s.subnet)) - 1)::int
-     ORDER BY (s.subnet + g.n)::inet LIMIT 1`,
+       AND a.ip NOT IN (SELECT ip FROM ip_addresses WHERE ipam_subnet_id = $1)
+       AND host(a.ip) IS DISTINCT FROM host(s.gateway)
+       AND NOT (s.dhcp_enabled AND COALESCE(a.ip BETWEEN s.dhcp_pool_start AND s.dhcp_pool_end, false))
+     ORDER BY a.ip LIMIT 1`,
     [req.params.id]
   );
   res.json({ ip: rows[0]?.ip ?? null });
@@ -1057,8 +1062,9 @@ router.post('/import/addresses', async (req, res) => {
 function csvRow(vals) {
   return vals.map(v => {
     if (v == null) return '';
-    const s = Array.isArray(v) ? v.join(';') : String(v);
-    return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
+    // A device picks its own hostname, and a spreadsheet would run "=...".
+    const s = (Array.isArray(v) ? v.join(';') : String(v)).replace(/^[=+\-@\t\r]/, "'$&");
+    return s.includes(',') || s.includes('"') || /[\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }).join(',');
 }
 

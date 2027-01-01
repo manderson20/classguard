@@ -193,8 +193,11 @@ app.get('/health', healthLimiter, async (req, res) => {
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Global error handler
+const NOT_READABLE = new Set(['22P02', '22003', '22007', '22008']);
 app.use((err, req, res, _next) => {
   console.error(err.stack);
+  // The database couldn't read an id, address, date or number: the request is wrong, not the server.
+  if (NOT_READABLE.has(err.code)) return res.status(400).json({ error: "Something you entered isn't valid. Check the addresses, dates and numbers." });
   res.status(500).json({ error: 'Internal server error' });
 });
 

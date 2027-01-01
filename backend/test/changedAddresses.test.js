@@ -203,7 +203,7 @@ test('OneRoster: turns off deleted students, but never staff, Google accounts, h
     await run(`UPDATE users SET is_active = false WHERE role = 'student' AND oneroster_sourced_id IS NOT NULL AND oneroster_sourced_id NOT LIKE $1`, [`${tag}-%`]);
     await oneRoster.syncOneRoster(source);
     assert.equal(await active('many3'), true);
-    assert.match((await run('SELECT last_error FROM oneroster_sources WHERE id = $1', [source])).rows[0].last_error, /^30 of \d+ students are marked as deleted|30 of \d+ students are marked as deleted/);
+    assert.match((await run('SELECT last_error FROM oneroster_sources WHERE id = $1', [source])).rows[0].last_error, /30 of \d+ students are marked as deleted/);
   } finally { Object.assign(axios, real); }
 });
 
