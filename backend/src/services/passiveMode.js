@@ -16,7 +16,8 @@ const { resolvePolicy, resolveNetworkPolicy, buildResolvedPolicy } = require('./
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { manualBlockedSites } = require('./manualSites');
 const { blockedSites } = require('./blockedSites');
-const { syncTestStudents } = require('./dryRun');
+const { syncTestStudents, isOn } = require('./dryRun');
+const { locationOf } = require('./studentLocation');
 const { normalizeSite, withParents } = require('./siteSuggest');
 
 const KEEP_DAYS   = 400;
@@ -64,8 +65,9 @@ function chromeSites(categories = []) {
 }
 const LOOKUP = { chromeSites, isBlocklisted, category: getCategoryForDomain };
 
-// The same order as buildRules() in chrome-extension/src/lib/rules.js.
-async function chromeReason(url, host, policy, lookup) {
+// The same order as buildRules() in chrome-extension/src/lib/rules.js, and then
+// the downloaded lists, which Chrome asks about as a page opens (mayOpen).
+async function chromeReason(url, host, policy, allowed, lookup) {
   if (policy.mode !== 'standard') return null;
   const rules = policy.resolvedUrlRules || [];
   if (rules.some(r => r.rule_type !== 'deny' && matchesFilter(url, r.pattern))) return null;
@@ -78,7 +80,11 @@ async function chromeReason(url, host, policy, lookup) {
   if (allowOnly) return allowOnly;
   const sites = await lookup.chromeSites(policy.blockedCategories);
   const site = withParents(host).find(d => sites.has(d));
-  return site ? `category:${await lookup.category(site) || 'other'}` : null;
+  if (site) return `category:${await lookup.category(site) || 'other'}`;
+  if (inList(host, allowed)) return null;
+  if (await lookup.isBlocklisted(host)) return 'blocklist';
+  const category = await lookup.category(host);
+  return category && (policy.blockedCategories || []).includes(category) ? `category:${category}` : null;
 }
 
 // The same order as resolveQuery() in dns-engine/src/resolver.js.
@@ -99,7 +105,7 @@ async function wouldBlock(address, { policy, network, allowed }, lookup = LOOKUP
   try { url = new URL(address); } catch { return null; }
   if (!/^https?:$/.test(url.protocol)) return null;
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
-  const inChrome = await chromeReason(url.href, host, policy, lookup);
+  const inChrome = await chromeReason(url.href, host, policy, allowed, lookup);
   if (inChrome) return { reason: inChrome, scope: 'anywhere' };
   // Sites opened for this student by an unblock request open on the network too.
   const onNetwork = await networkReason(host, network, [...allowed, ...(policy.siteAccess || []).map(s => s.host)], lookup);
@@ -118,17 +124,27 @@ function sharedRules() {
 
 // Lessons, Penalty Box and tests still apply in Chrome, so there is nothing to
 // compare while a student is in one.
-async function checkVisit(studentId, url) {
-  const policy = await resolvePolicy(studentId);
+async function checkVisit(studentId, url, ip) {
+  const policy = await resolvePolicy(studentId, await locationOf(ip));
   if (['lesson', 'penalty_box', 'lockdown'].includes(policy.mode)) return null;
   return wouldBlock(url, { policy, ...await sharedRules() });
 }
 
 // Which rule made Chrome stop a page, for the history. null if the policy
 // changed since.
-async function whyChromeBlocked(studentId, address) {
+async function whyChromeBlocked(studentId, address, ip) {
   const { href, hostname } = new URL(address);
-  return chromeReason(href, hostname.toLowerCase().replace(/\.$/, ''), await resolvePolicy(studentId), LOOKUP);
+  const [policy, { allowed }] = await Promise.all([locationOf(ip).then(place => resolvePolicy(studentId, place)), sharedRules()]);
+  return chromeReason(href, hostname.toLowerCase().replace(/\.$/, ''), policy, allowed, LOOKUP);
+}
+
+// A student's Chrome asks this as a page starts to open: the lists are far too
+// long to download. seconds: how long it may go without asking again.
+const REMEMBER_OPEN_S = 300;
+async function mayOpen(studentId, address, ip) {
+  if (await isOn(studentId)) return { blocked: false, seconds: 0 };
+  const reason = await whyChromeBlocked(studentId, address, ip);
+  return { blocked: !!reason, seconds: reason ? 0 : REMEMBER_OPEN_S };
 }
 
 // ---------------------------------------------------------------------------
@@ -319,4 +335,4 @@ async function setTestClass(classId, testing, userId) {
 const clear = () => query('DELETE FROM passive_results');
 const prune = () => query('DELETE FROM passive_results WHERE day < CURRENT_DATE - $1::int', [KEEP_DAYS]);
 
-module.exports = { matchesFilter, wouldBlock, checkVisit, whyChromeBlocked, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };
+module.exports = { matchesFilter, wouldBlock, checkVisit, whyChromeBlocked, mayOpen, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };

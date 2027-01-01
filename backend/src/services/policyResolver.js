@@ -344,23 +344,24 @@ async function buildResolvedPolicy(policy, mode = null, baseAllowDomains = [], b
 }
 
 // How many students get each policy, by the same order as resolvePolicy().
-// Lessons and restrictions of the moment don't count. { [policyId]: number }
+// Lessons and restrictions of the moment don't count. A student with one policy
+// at school and another at home counts for both. { [policyId]: number }
 async function studentsPerPolicy() {
   const { rows } = await query(`
-    SELECT COALESCE(s.policy_id, g.policy_id, o.policy_id, d.id) AS policy_id, COUNT(*)::int AS students
-    FROM users u
+    SELECT COALESCE(s.policy_id, g.policy_id, o.policy_id, d.id) AS policy_id, COUNT(DISTINCT u.id)::int AS students
+    FROM users u CROSS JOIN (VALUES ('on_campus'), ('off_campus')) AS place(name)
     LEFT JOIN LATERAL (
       SELECT policy_id FROM policy_assignments
-      WHERE target_type = 'student' AND target_id = u.id AND location = 'any'
-      ORDER BY priority DESC LIMIT 1) s ON true
+      WHERE target_type = 'student' AND target_id = u.id AND location IN (place.name, 'any')
+      ORDER BY (location = place.name) DESC, priority DESC LIMIT 1) s ON true
     LEFT JOIN LATERAL (
       SELECT pa.policy_id FROM policy_assignments pa JOIN group_members gm ON gm.group_id = pa.target_id
-      WHERE pa.target_type = 'group' AND gm.user_id = u.id AND pa.location = 'any'
-      ORDER BY pa.priority DESC LIMIT 1) g ON true
+      WHERE pa.target_type = 'group' AND gm.user_id = u.id AND pa.location IN (place.name, 'any')
+      ORDER BY (pa.location = place.name) DESC, pa.priority DESC LIMIT 1) g ON true
     LEFT JOIN LATERAL (
       SELECT policy_id FROM policy_assignments
-      WHERE target_type = 'ou' AND u.google_ou LIKE target_ou || '%' AND location = 'any'
-      ORDER BY LENGTH(target_ou) DESC LIMIT 1) o ON true
+      WHERE target_type = 'ou' AND u.google_ou LIKE target_ou || '%' AND location IN (place.name, 'any')
+      ORDER BY LENGTH(target_ou) DESC, (location = place.name) DESC LIMIT 1) o ON true
     LEFT JOIN policies d ON d.id::text = (SELECT value FROM settings WHERE key = 'default_policy_id')
     WHERE u.role = 'student' AND u.is_active IS NOT FALSE
     GROUP BY 1`);

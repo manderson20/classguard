@@ -17,6 +17,7 @@ const { resolvePolicy } = require('./policyResolver');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { notify } = require('./macControl');
 const { isOn } = require('./dryRun');
+const { locationOf } = require('./studentLocation');
 
 const KEEP_ALLOWED_S = 300;
 const KEEP_BLOCKED_S = 60;
@@ -74,12 +75,12 @@ async function blockReason(host, app, { policy, allowed }, lookup) {
 
 const OFF = { on: false };
 
-async function loadContext(serial) {
+async function loadContext(serial, ip) {
   const { rows: [mac] } = await query('SELECT never_cover FROM mac_app_devices WHERE serial_number = $1', [serial]);
   const user = await assignedUser(serial);
   if (!user || user.role !== 'student' || mac?.never_cover || await includesNeverLocked([user.id])) return OFF;
   const [policy, { rows: overrides }, dryRun] = await Promise.all([
-    resolvePolicy(user.id), query('SELECT domain FROM allowlist_overrides ORDER BY domain'), isOn(user.id),
+    locationOf(ip).then(place => resolvePolicy(user.id, place)), query('SELECT domain FROM allowlist_overrides ORDER BY domain'), isOn(user.id),
   ]);
   const context = { on: true, studentId: user.id, policy, allowed: overrides.map(r => r.domain), dryRun };
   const { mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains } = policy;
@@ -91,11 +92,11 @@ async function loadContext(serial) {
 
 // A page can ask about dozens of names at once, so they share one look-up.
 const contexts = new Map();
-function contextOf(serial) {
+function contextOf(serial, ip) {
   const known = contexts.get(serial);
   if (known && Date.now() - known.at < CONTEXT_MS) return known.value;
   if (contexts.size > 5000) contexts.clear();
-  const value = loadContext(serial);
+  const value = loadContext(serial, ip);
   contexts.set(serial, { at: Date.now(), value });
   value.catch(() => contexts.delete(serial));
   return value;
@@ -130,7 +131,7 @@ async function answer({ serial, host: name, app, ip, config }) {
          AND (site_filter_seen_at IS NULL OR site_filter_seen_at < NOW() - INTERVAL '50 seconds')`, [serial]
     );
   }
-  const context = config.site_filter ? await contextOf(serial) : OFF;
+  const context = config.site_filter ? await contextOf(serial, ip) : OFF;
   if (!context.on) return OFF;
   const base = { on: true, administrators: config.gate_administrators, rev: context.rev };
   if (!name) return base;

@@ -36,9 +36,10 @@ test('works out what Chrome and the network filter would block', async () => {
   assert.equal(await check('https://m.video.test/watch?v=1&t=2'), 'url_rule anywhere');
   assert.equal(await check('https://video.test/watch?v=12'), null);
   assert.equal(await check('https://play.mygames.test/'), 'category:games anywhere');
-  assert.equal(await check('https://games.test/'), 'category:games school', 'a downloaded category only blocks through DNS');
+  assert.equal(await check('https://games.test/'), 'category:games anywhere', 'downloaded lists count away from school too');
+  assert.equal(await check('https://games.test/', { blockedCategories: [] }), 'category:games school');
   assert.equal(await check('https://schoolonly.test/'), 'deny_list school');
-  assert.equal(await check('https://malware.test/'), 'blocklist school');
+  assert.equal(await check('https://malware.test/'), 'blocklist anywhere');
   assert.equal(await check('https://ok.test/', {}, { defaultAction: 'block' }), 'default_deny school', 'a student policy can’t loosen the network');
   assert.equal(await check('https://always.test/', {}, { defaultAction: 'block' }), null);
   assert.equal(await check('https://other.test/', { defaultAction: 'block' }), 'default_deny anywhere');
