@@ -1,0 +1,151 @@
+// People whose email address changed, in each sync and when a Chromebook signs
+// in, against the real database. Everything is rolled back at the end.
+const { test, before, after, beforeEach, afterEach } = require('node:test');
+const assert  = require('node:assert/strict');
+const HAS_DB  = !!process.env.DATABASE_URL;
+const options = { skip: !HAS_DB && 'needs DATABASE_URL' };
+process.env.JWT_SECRET ||= 'test-secret';
+process.env.DB_WATCHDOG = 'off';
+
+const tag = `ca${Date.now()}`;
+const at  = name => `${name}.${tag}@example.test`;
+let pool, google, classroom, oneRoster, client, realQuery, source;
+
+// Each statement gets a savepoint, so that a refused one doesn't end the
+// transaction, as in the real thing.
+async function run(...args) {
+  await client.query('SAVEPOINT s');
+  try { return await client.query(...args); } catch (err) { await client.query('ROLLBACK TO SAVEPOINT s'); throw err; }
+}
+
+before(async () => {
+  if (!HAS_DB) return;
+  ({ pool } = require('../src/db'));
+  google = require('../src/services/google');
+  google.getServiceAccountAuth = async () => ({});
+  classroom = require('../src/services/googleClassroom');
+  oneRoster = require('../src/services/oneRoster');
+});
+beforeEach(async () => {
+  if (!HAS_DB) return;
+  client = await pool.connect();
+  realQuery = pool.query;
+  await client.query('BEGIN');
+  pool.query = run;
+});
+afterEach(async () => {
+  if (!HAS_DB) return;
+  pool.query = realQuery;
+  await client.query('ROLLBACK');
+  client.release();
+});
+after(() => HAS_DB && pool.end());
+
+const add = async (name, ids = {}) => (await run(
+  `INSERT INTO users (email, full_name, role, google_id, oneroster_sourced_id) VALUES ($1, $2, 'student', $3, $4) RETURNING id`,
+  [at(name), name, ids.google ?? null, ids.roster ?? null])).rows[0].id;
+const get = async id => (await run('SELECT email, google_id, oneroster_sourced_id AS roster, is_active FROM users WHERE id = $1', [id])).rows[0];
+const idOf = async email => (await run('SELECT id FROM users WHERE email = $1', [email])).rows[0]?.id;
+const syncGoogle = people => google.syncUsers(
+  { users: { list: async () => ({ data: { users: people.map(([id, name]) => ({ id: `${tag}-${id}`, primaryEmail: at(name), name: { fullName: name }, orgUnitPath: '/' })) } }) } }, null);
+
+test('Google: the account follows the person, also when two swap addresses', options, async () => {
+  const [ann, bea, cal] = [await add('ann', { google: `${tag}-1` }), await add('bea', { google: `${tag}-2` }), await add('cal', { google: `${tag}-3` })];
+  assert.equal((await syncGoogle([[1, 'ann.new'], [2, 'cal'], [3, 'bea']])).problem, null);
+  assert.equal((await get(ann)).email, at('ann.new'));
+  assert.equal((await get(bea)).email, at('cal'));
+  assert.equal((await get(cal)).email, at('bea'));
+});
+
+test('Google: someone new with an old address gets their own account', options, async () => {
+  const old = await add('sam', { google: `${tag}-old` });
+  assert.equal((await syncGoogle([['new', 'sam']])).problem, null);
+  const was = await get(old);
+  assert.deepEqual([was.email, was.google_id, was.is_active], [`former-${old.slice(0, 8)}.${at('sam')}`, `${tag}-old`, false]);
+  assert.equal((await get(await idOf(at('sam')))).google_id, `${tag}-new`);
+  const { rows } = await run('SELECT action, details FROM audit_log WHERE target_id = $1', [old]);
+  assert.deepEqual(rows, [{ action: 'account_address_given_up', details: { address: at('sam'), now_used_by_google_id: `${tag}-new` } }]);
+});
+
+test('Google: only accounts never linked to Google stay on when they are not in Google', options, async () => {
+  const [left, linked, made] = [await add('left', { google: `${tag}-1` }), await add('linked', { google: `local:${tag}-a` }), await add('made', { google: `local:${tag}-b` })];
+  await run(`UPDATE users SET password_hash = 'x' WHERE id = ANY($1)`, [[left, linked, made]]);
+  await syncGoogle([[2, 'linked']]);
+  assert.deepEqual([(await get(left)).is_active, (await get(linked)).google_id, (await get(made)).is_active], [false, `${tag}-2`, true]);
+  await syncGoogle([[3, 'else']]);
+  assert.deepEqual([(await get(linked)).is_active, (await get(made)).is_active], [false, true]);
+});
+
+test('Google: an address another account here has is reported, and the rest still syncs', options, async () => {
+  const [ann, made, oneRosterOnly] = [await add('ann', { google: `${tag}-1` }), await add('taken', { google: `local:${tag}` }), await add('kim')];
+  const { problem } = await syncGoogle([[1, 'taken'], [2, 'x'.repeat(300)], [3, 'kim'], [4, 'zoe']]);
+  assert.match(problem, /^Everyone else is up to date, but 2 people need a look\./);
+  assert.match(problem, new RegExp(`ann\\.${tag}@example\\.test is now taken\\.${tag}@example\\.test in Google, but another ClassGuard account \\(taken\\)`));
+  assert.match(problem, /was skipped: value too long/);
+  assert.equal((await get(ann)).email, at('ann'));
+  assert.deepEqual([(await get(made)).google_id, (await get(made)).is_active], [`local:${tag}`, true], 'an account made here stays on');
+  assert.equal((await get(oneRosterOnly)).google_id, `${tag}-3`);
+  assert.ok(await idOf(at('zoe')));
+  const { rows } = await run(`SELECT 1 FROM audit_log WHERE action = 'sync_person_problem' AND details->>'problem' LIKE $1`, [`%${tag}%`]);
+  assert.equal(rows.length, 2);
+});
+
+test('Google Classroom: a changed address keeps the account, and a bad one only skips that person', options, async () => {
+  const ann = await add('ann', { google: `${tag}-1` });
+  const student = (id, name) => ({ profile: { id: `${tag}-${id}`, emailAddress: at(name), name: { fullName: name } } });
+  require('googleapis').google.classroom = () => ({ courses: {
+    list: async () => ({ data: { courses: [{ id: tag, name: 'Art' }] } }),
+    teachers: { list: async () => ({ data: {} }) },
+    students: { list: async () => ({ data: { students: [student(2, 'x'.repeat(300)), student(1, 'ann.new'), student(3, 'ben')] } }) },
+  } });
+  await assert.rejects(classroom.syncClassroom(null), /1 person needs a look/);
+  assert.equal((await get(ann)).email, at('ann.new'));
+  const { rows } = await run('SELECT u.email FROM class_members m JOIN users u ON u.id = m.student_id JOIN classes c ON c.id = m.class_id WHERE c.google_classroom_id = $1 ORDER BY 1', [tag]);
+  assert.deepEqual(rows.map(r => r.email), [at('ann.new'), at('ben')]);
+});
+
+test('OneRoster: follows the person, leaves Google addresses alone, and keeps siblings apart', options, async () => {
+  const axios = require('axios');
+  const real = { get: axios.get, post: axios.post };
+  const person = (id, name) => ({ sourcedId: `${tag}-${id}`, email: name && at(name), givenName: id, role: 'student' });
+  const users = [person('ann', 'ann.new'), person('bea', 'bea.other'), person('sib1', 'family'), person('sib2', 'family'), person('none', null), person('cal', 'cal')];
+  axios.post = async () => ({ data: { access_token: 't' } });
+  axios.get  = async url => ({ data: url.endsWith('/users') ? { users } : { orgs: [] } });
+  try {
+    source = (await run(`INSERT INTO oneroster_sources (name, base_url, client_id, client_secret) VALUES ($1, 'https://sis.example.test', 'a', 'b') RETURNING id`, [tag])).rows[0].id;
+    const ann = await add('ann', { roster: `${tag}-ann` });
+    const bea = await add('bea', { roster: `${tag}-bea`, google: `${tag}-2` });
+    const cal = await add('cal', { google: `${tag}-3` });
+    await oneRoster.syncOneRoster(source);
+    assert.equal((await get(ann)).email, at('ann.new'));
+    assert.equal((await get(bea)).email, at('bea'));
+    assert.equal((await get(cal)).roster, `${tag}-cal`);
+    assert.equal((await get(await idOf(at('family')))).roster, `${tag}-sib1`);
+    const { rows: [{ last_error }] } = await run('SELECT last_error FROM oneroster_sources WHERE id = $1', [source]);
+    assert.match(last_error, /2 people need a look.*belongs to more than one person.*sib2 was skipped.*none has no email/);
+  } finally { Object.assign(axios, real); }
+});
+
+test('a Chromebook whose student has a new address still signs in', options, async () => {
+  const [ann, kim] = [await add('ann', { google: `${tag}-1` }), await add('kim')];
+  const realFetch = globalThis.fetch;
+  let who;
+  const app = require('express')();
+  app.use(require('express').json());
+  // The route keeps the query function it was loaded with, which asks pool.query.
+  app.use(require('../src/routes/extension'));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(done => server.once('listening', done));
+  globalThis.fetch = async (url, ...rest) => (String(url).startsWith('https://www.googleapis.com')
+    ? { ok: true, json: async () => ({ sub: who[0], email: at(who[1]), name: who[1] }) } : realFetch(url, ...rest));
+  const signIn = async (...w) => {
+    who = w;
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/auth`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"access_token":"t"}' });
+    return (await res.json()).user?.id;
+  };
+  try {
+    assert.equal(await signIn(`${tag}-1`, 'ann.new'), ann);
+    assert.equal(await signIn(`${tag}-9`, 'kim'), kim);
+    assert.equal((await get(ann)).email, at('ann.new'));
+  } finally { globalThis.fetch = realFetch; server.close(); }
+});

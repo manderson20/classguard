@@ -33,6 +33,7 @@
 
 const { google }  = require('googleapis');
 const { pool }    = require('../db');
+const { googleAddress, savePerson, report } = require('./peopleSync');
 
 async function getSetting(key) {
   const { rows } = await pool.query('SELECT value FROM settings WHERE key = $1', [key]);
@@ -223,6 +224,7 @@ async function syncUsers(admin, actorId, { unattended = false } = {}) {
 
   const rules     = await getOuRoleRules();
   const googleIds = new Set();
+  const people    = [];
 
   for (const gu of googleUsers) {
     googleIds.add(gu.id);
@@ -240,42 +242,47 @@ async function syncUsers(admin, actorId, { unattended = false } = {}) {
     // set it via PUT /users/:id/role) — otherwise it's re-derived from the
     // OU rules every sync, so a student moved to a staff OU picks up the
     // right role on the next run without anyone having to fix it by hand.
-    await pool.query(
-      `INSERT INTO users
-         (google_id, email, full_name, given_name, photo_url, google_ou, role, account_type_id, role_source, last_synced_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::varchar,${ACCOUNT_TYPE_SQL('$8', '$7')},'auto',NOW(),NOW())
-       ON CONFLICT (email) DO UPDATE SET
-         google_id      = EXCLUDED.google_id,
-         full_name      = EXCLUDED.full_name,
-         given_name     = EXCLUDED.given_name,
-         photo_url      = EXCLUDED.photo_url,
-         google_ou      = EXCLUDED.google_ou,
-         role           = CASE WHEN users.role_source = 'manual' THEN users.role ELSE EXCLUDED.role END,
-         account_type_id = CASE WHEN users.role_source = 'manual' THEN users.account_type_id ELSE EXCLUDED.account_type_id END,
-         is_active      = true,
-         last_synced_at = NOW(),
-         updated_at     = NOW()`,
-      [
-        gu.id,
-        gu.primaryEmail,
-        gu.name?.fullName    ?? null,
-        gu.name?.givenName   ?? null,
-        gu.thumbnailPhotoUrl ?? null,
-        gu.orgUnitPath       ?? null,
-        role,
-        typeId,
-      ]
-    );
+    await savePerson(people, gu.primaryEmail, async () => {
+      const { email, problem: moved } = await googleAddress(gu.id, gu.primaryEmail);
+      if (moved) people.push(moved);
+      await pool.query(
+        `INSERT INTO users
+           (google_id, email, full_name, given_name, photo_url, google_ou, role, account_type_id, role_source, last_synced_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::varchar,${ACCOUNT_TYPE_SQL('$8', '$7')},'auto',NOW(),NOW())
+         ON CONFLICT (email) DO UPDATE SET
+           google_id      = EXCLUDED.google_id,
+           full_name      = EXCLUDED.full_name,
+           given_name     = EXCLUDED.given_name,
+           photo_url      = EXCLUDED.photo_url,
+           google_ou      = EXCLUDED.google_ou,
+           role           = CASE WHEN users.role_source = 'manual' THEN users.role ELSE EXCLUDED.role END,
+           account_type_id = CASE WHEN users.role_source = 'manual' THEN users.account_type_id ELSE EXCLUDED.account_type_id END,
+           is_active      = true,
+           last_synced_at = NOW(),
+           updated_at     = NOW()`,
+        [
+          gu.id,
+          email,
+          gu.name?.fullName    ?? null,
+          gu.name?.givenName   ?? null,
+          gu.thumbnailPhotoUrl ?? null,
+          gu.orgUnitPath       ?? null,
+          role,
+          typeId,
+        ]
+      );
+    });
   }
 
-  // Deactivate users no longer in Google. Nobody is watching the nightly run,
-  // so it leaves everyone alone when a big part of the school seems to be gone:
-  // more likely a changed customer ID or permission than real.
+  // Deactivate users no longer in Google, but not the ones made in ClassGuard,
+  // which are there for when Google sign-in doesn't work. Nobody is watching the
+  // nightly run, so it leaves everyone alone when a big part of the school seems
+  // to be gone: more likely a changed customer ID or permission than real.
   let problem = null;
   const idList = [...googleIds];
   const { rows: [{ gone, total }] } = await pool.query(
     `SELECT COUNT(*) FILTER (WHERE google_id != ALL($1::text[]))::int AS gone, COUNT(*)::int AS total
-     FROM users WHERE google_id IS NOT NULL AND is_active = true`,
+     FROM users WHERE google_id NOT LIKE 'local:%' AND is_active = true`,
     [idList]
   );
   if (unattended && gone > Math.max(20, total * 0.25)) {
@@ -283,13 +290,13 @@ async function syncUsers(admin, actorId, { unattended = false } = {}) {
   } else if (googleIds.size > 0) {
     await pool.query(
       `UPDATE users SET is_active = false, updated_at = NOW()
-       WHERE google_id != ALL($1::text[]) AND is_active = true`,
+       WHERE google_id != ALL($1::text[]) AND google_id NOT LIKE 'local:%' AND is_active = true`,
       [idList]
     );
   }
 
   await _auditLog(actorId, 'google_sync_users', { count: googleUsers.length });
-  return { count: googleUsers.length, problem };
+  return { count: googleUsers.length, problem: [problem, await report(people)].filter(Boolean).join(' ') || null };
 }
 
 // ---------------------------------------------------------------------------

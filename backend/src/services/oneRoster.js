@@ -17,6 +17,7 @@
 
 const { pool } = require('../db');
 const { dropMissingStudents } = require('./rosterSync');
+const { rosterAddress, savePerson, report } = require('./peopleSync');
 
 // ---------------------------------------------------------------------------
 // OAuth2 client credentials token fetch
@@ -106,8 +107,8 @@ function mapRole(orRole) {
 // ---------------------------------------------------------------------------
 // Upsert a user from OneRoster data
 // ---------------------------------------------------------------------------
-async function upsertUser(orUser, sourceId) {
-  const email      = (orUser.email || orUser.username || '').toLowerCase();
+async function upsertUser(orUser, sourcedIds, problems) {
+  const address    = (orUser.email || orUser.username || '').toLowerCase();
   const sourcedId  = orUser.sourcedId;
   const role       = mapRole(orUser.role);
   const fullName   = [orUser.givenName, orUser.familyName].filter(Boolean).join(' ');
@@ -115,37 +116,33 @@ async function upsertUser(orUser, sourceId) {
   const studentNum = orUser.identifier || orUser.localId || null;
   const grade      = orUser.grades?.[0] || null;
 
-  if (!email && !sourcedId) return null;
+  if (!sourcedId) return null;
 
-  const { rows } = await pool.query(
-    `INSERT INTO users
-       (google_id, email, full_name, given_name, role,
-        oneroster_sourced_id, oneroster_username, student_number, grade_level,
-        sync_source, is_active, last_synced_at)
-     VALUES
-       (NULL, $1, $2, $3, $4, $5, $6, $7, $8, 'oneroster', true, NOW())
-     ON CONFLICT (email) DO UPDATE SET
-       full_name            = COALESCE(EXCLUDED.full_name, users.full_name),
-       given_name           = COALESCE(EXCLUDED.given_name, users.given_name),
-       oneroster_sourced_id = COALESCE(EXCLUDED.oneroster_sourced_id, users.oneroster_sourced_id),
-       student_number       = COALESCE(EXCLUDED.student_number, users.student_number),
-       grade_level          = COALESCE(EXCLUDED.grade_level, users.grade_level),
-       is_active            = true,
-       last_synced_at       = NOW()
-     RETURNING id`,
-    [email || null, fullName || null, givenName, role,
-     sourcedId, orUser.username || null, studentNum, grade]
-  ).catch(async () => {
-    // If email conflict on google_id UNIQUE (rare), fall back to sourcedId match
-    if (sourcedId) {
-      return pool.query(
-        `SELECT id FROM users WHERE oneroster_sourced_id = $1`, [sourcedId]
-      );
-    }
-    return { rows: [] };
+  return savePerson(problems, address || sourcedId, async () => {
+    const { email, problem } = await rosterAddress(sourcedId, address, sourcedIds);
+    if (problem) problems.push(problem);
+    if (!email) return null;
+    const { rows } = await pool.query(
+      `INSERT INTO users
+         (google_id, email, full_name, given_name, role,
+          oneroster_sourced_id, oneroster_username, student_number, grade_level,
+          sync_source, is_active, last_synced_at)
+       VALUES
+         (NULL, $1, $2, $3, $4, $5, $6, $7, $8, 'oneroster', true, NOW())
+       ON CONFLICT (email) DO UPDATE SET
+         full_name            = COALESCE(EXCLUDED.full_name, users.full_name),
+         given_name           = COALESCE(EXCLUDED.given_name, users.given_name),
+         oneroster_sourced_id = COALESCE(EXCLUDED.oneroster_sourced_id, users.oneroster_sourced_id),
+         student_number       = COALESCE(EXCLUDED.student_number, users.student_number),
+         grade_level          = COALESCE(EXCLUDED.grade_level, users.grade_level),
+         is_active            = true,
+         last_synced_at       = NOW()
+       RETURNING id`,
+      [email, fullName || null, givenName, role,
+       sourcedId, orUser.username || null, studentNum, grade]
+    );
+    return rows[0]?.id || null;
   });
-
-  return rows[0]?.id || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -209,9 +206,11 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
   onProgress(`Found ${orUsers.length} users`);
 
   const userMap = new Map(); // sourcedId → ClassGuard user id
+  const sourcedIds = new Set(orUsers.map(u => u.sourcedId));
+  const problems = [];
   let usersUpserted = 0;
   for (const u of orUsers) {
-    const uid = await upsertUser(u, sourceId);
+    const uid = await upsertUser(u, sourcedIds, problems);
     if (uid) { userMap.set(u.sourcedId, uid); usersUpserted++; }
   }
   onProgress(`Upserted ${usersUpserted} users`);
@@ -352,8 +351,8 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
 
   // 6. Update sync status
   await pool.query(
-    'UPDATE oneroster_sources SET last_sync = NOW(), last_error = NULL WHERE id = $1',
-    [sourceId]
+    'UPDATE oneroster_sources SET last_sync = NOW(), last_error = $2 WHERE id = $1',
+    [sourceId, await report(problems)]
   );
 
   const summary = { usersUpserted, classesSynced, enrollCount };
