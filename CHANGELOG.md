@@ -34,7 +34,7 @@ The System pages have the new design too, and work on a phone.
 
 ---
 
-## [0.74.1] - 2027-01-01
+## [0.74.3] - 2027-01-01
 
 Names on most pages are now written in Title Case, and long explanations are shorter.
 
@@ -45,10 +45,6 @@ Names on most pages are now written in Title Case, and long explanations are sho
 - **Show to Class** in ClassPulse now says it is for the classroom display screen.
 - The notices about a server taking over as the primary are in plain words.
 - The help articles use the new names, and **Users** has steps for adding someone by hand, and **Device Fleet** has steps for Apple's push certificate.
-- The policy editor, **DNS & Network** and **System** follow in later versions.
-
----
-
 - **DNS & Network** and **System** follow in later versions.
 
 ### Developer notes
@@ -58,9 +54,6 @@ Names on most pages are now written in Title Case, and long explanations are sho
 ### Upgrade notes
 
 - Nothing to do.
-
-
----
 
 ---
 
@@ -115,9 +108,6 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - **DNS Records** has **Add Zone** at the top, shows the first zone right away, and its buttons to edit, export or delete a zone are together under **Zone**.
 - **Network Infrastructure** lists your controllers in a table, with the result of the last test or sync.
 - Questions such as "Delete this subnet?" appear in ClassGuard's own window instead of the browser's. Removing a network controller or a DNS forward zone now asks first too.
-
----
-
 - The **Passive Mode** bar is orange now, and is the first thing on every staff page while Passive Mode is on. It stays in view while you scroll and can't be closed. The bar about an internet problem is yellow, so the two don't look alike.
 - These pages work on a phone: bigger buttons to tap, and wide tables scroll inside their own box while the **⋯** menu stays in view. On a computer nothing gets bigger.
 
@@ -126,10 +116,6 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - In **RADIUS / NAC**, the form to add a device lost the cursor after every letter.
 - In **IPAM**, **Add IP** opened with a wrong address filled in.
 - **Phone System** remembers how you sorted the phones.
-
-## [0.72.2] - 2027-01-01
-
----
 
 ---
 
@@ -278,9 +264,6 @@ A new server joins a cluster with one click. Nothing has to be typed in Terminal
 
 ---
 
----
-
-
 ## [0.72.0] - 2027-01-01
 
 All filtering is set in policies: build a policy, then apply it to networks, Google OUs, groups or students.
@@ -419,9 +402,6 @@ Student computers with Windows or Linux get their own ClassGuard app.
 - Students must not be administrators of the computer. An administrator is never locked.
 - Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
 - The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
-
----
-
 
 ---
 
