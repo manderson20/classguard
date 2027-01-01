@@ -252,7 +252,7 @@ class StatusHandler(http.server.BaseHTTPRequestHandler):
 
 def main():
     threading.Thread(
-        target=lambda: http.server.HTTPServer(("0.0.0.0", 9999), StatusHandler).serve_forever(),
+        target=lambda: http.server.HTTPServer(("127.0.0.1", 9999), StatusHandler).serve_forever(),
         daemon=True,
     ).start()
     poll_loop()

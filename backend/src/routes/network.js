@@ -5,6 +5,7 @@ const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { getAdapter, VENDORS } = require('../services/network');
+const { normaliseMac } = require('../services/radiusSync');
 
 const auth = [authenticate, requirePermission('network')];
 
@@ -160,7 +161,8 @@ router.get('/clients', ...auth, async (req, res) => {
 // GET /api/v1/network/clients/lookup/:mac  — find a specific device by MAC
 // Returns client record, plus matching DHCP reservation, integration device, and DNS logs
 router.get('/clients/lookup/:mac', ...auth, async (req, res) => {
-  const mac = req.params.mac.toLowerCase().replace(/[^0-9a-f]/g, ':');
+  const mac = normaliseMac(req.params.mac)?.toLowerCase();
+  if (!mac) return res.status(400).json({ error: "That isn't a MAC address" });
   try {
     const [{ rows: clients }, { rows: dhcp }] = await Promise.all([
       pool.query(

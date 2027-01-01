@@ -40,6 +40,8 @@ const TAG_LEN  = 16;
 // Settings that belong to this server and that a restore leaves as they are:
 // whether sites are really being blocked, and which versions it gets.
 const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only'];
+// The secret the servers use with each other, and the database's copying account.
+const CLUSTER_KEYS = ['internal_secret', 'cluster_secret', 'replicator_password'];
 // Proof that has to be kept for years. A restore adds what's missing and deletes nothing.
 const ADDED_TO = ['filtering_reports'];
 
@@ -264,6 +266,8 @@ async function createBackup(passphrase, { includeEnvIdentity = false } = {}) {
   // table data a delegate already gets is district config; this is the keys
   // to ClassGuard itself.
   const envIdentity = {};
+  // These two open everything as well, and a restore keeps or makes its own.
+  if (!includeEnvIdentity) data.settings = (data.settings || []).filter(r => !CLUSTER_KEYS.includes(r.key));
   if (includeEnvIdentity) {
     for (const k of ENV_IDENTITY_KEYS) if (process.env[k]) envIdentity[k] = process.env[k];
   }
@@ -309,15 +313,7 @@ function previewBackup(buffer) {
   return header;
 }
 
-async function restoreBackup(buffer, passphrase) {
-  const { header, rest } = parseHeader(buffer);
-  // Older formats restore fine (missing sections just mean "nothing to
-  // restore there"); a NEWER format than this code knows may carry
-  // sections with semantics we'd silently drop, so refuse those.
-  if (header.formatVersion > FORMAT_VERSION) {
-    throw new Error(`This backup is format v${header.formatVersion}; this server only understands up to v${FORMAT_VERSION} — update ClassGuard first`);
-  }
-
+function openPayload(rest, passphrase) {
   const salt       = rest.subarray(0, SALT_LEN);
   const iv         = rest.subarray(SALT_LEN, SALT_LEN + IV_LEN);
   const tag        = rest.subarray(SALT_LEN + IV_LEN, SALT_LEN + IV_LEN + TAG_LEN);
@@ -329,8 +325,19 @@ async function restoreBackup(buffer, passphrase) {
   } catch {
     throw new Error('Wrong passphrase, or this backup file is corrupted');
   }
+  return JSON.parse(zlib.gunzipSync(payload).toString());
+}
 
-  const { insertOrder, data, manualCategories = [], files = [], envIdentity = {} } = JSON.parse(zlib.gunzipSync(payload).toString());
+async function restoreBackup(buffer, passphrase) {
+  const { header, rest } = parseHeader(buffer);
+  // Older formats restore fine (missing sections just mean "nothing to
+  // restore there"); a NEWER format than this code knows may carry
+  // sections with semantics we'd silently drop, so refuse those.
+  if (header.formatVersion > FORMAT_VERSION) {
+    throw new Error(`This backup is format v${header.formatVersion}; this server only understands up to v${FORMAT_VERSION} — update ClassGuard first`);
+  }
+
+  const { insertOrder, data, manualCategories = [], files = [], envIdentity = {} } = openPayload(rest, passphrase);
 
   // Only restore tables that exist in THIS server's current schema --
   // an older/newer backup may list a table that's since been renamed or
@@ -359,7 +366,10 @@ async function restoreBackup(buffer, passphrase) {
     // insert -- both directions of the same dependency order.
     for (const table of [...toRestore].reverse()) {
       try {
-        if (table === 'settings') await client.query(`DELETE FROM settings WHERE key <> ALL($1)`, [KEPT_SETTINGS]);
+        if (table === 'settings') {
+          const missing = CLUSTER_KEYS.filter(key => !(data.settings || []).some(r => r.key === key));
+          await client.query(`DELETE FROM settings WHERE key <> ALL($1)`, [[...KEPT_SETTINGS, ...missing]]);
+        }
         else if (!ADDED_TO.includes(table)) await client.query(`DELETE FROM ${table}`);
       } catch (err) {
         if (err.code === '23503') {
@@ -445,4 +455,4 @@ async function restoreBackup(buffer, passphrase) {
   };
 }
 
-module.exports = { TABLES, NOT_BACKED_UP, createBackup, previewBackup, restoreBackup, parseHeader };
+module.exports = { TABLES, NOT_BACKED_UP, createBackup, previewBackup, restoreBackup, parseHeader, openPayload };

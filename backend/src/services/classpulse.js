@@ -1,3 +1,4 @@
+const { randomInt } = require('crypto');
 const { query } = require('../db');
 
 // ---------------------------------------------------------------------------
@@ -10,7 +11,7 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function generateJoinCode() {
   let code = '';
   for (let i = 0; i < 6; i++) {
-    code += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+    code += CODE_CHARS[randomInt(CODE_CHARS.length)];
   }
   return code;
 }

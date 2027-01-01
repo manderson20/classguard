@@ -898,6 +898,14 @@ async function handleMessage(msg, sender) {
       return { url: (await chrome.storage.session.get(key))[key] || null };
     }
 
+    // The page waited, because too many websites opened at once (lib/siteLists.js).
+    case 'CG_OPEN_AGAIN': {
+      const key = `cg_address_${sender?.tab?.id}`;
+      const url = (await chrome.storage.session.get(key))[key];
+      if (url) await chrome.tabs.update(sender.tab.id, { url });
+      return { ok: !!url };
+    }
+
     // Student requests a blocked domain be unblocked
     case 'CG_REQUEST_UNBLOCK': {
       const { domain, reason } = msg;
