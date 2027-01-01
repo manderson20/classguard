@@ -1,27 +1,41 @@
 import AppKit
+import ClassGuardCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let server = ServerClient()
     private let location = LocationReporter()
-    private lazy var gate = GateController(server: server, location: location)
+    private lazy var gate = GateController(server: server, location: location, siteFilter: siteFilter, overrides: overrides)
+    private let overrides = OverrideReporter()
     private let blocker = AppBlocker()
+    private let appUse = AppUseRecorder()
+    private let siteFilter = SiteFilterInstaller()
+    private lazy var live = LiveControl(server: server, gate: gate, blocker: blocker)
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.title = "CG Test"
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
         statusItem = item
+        showIcon()
+        blocker.isExempt = { [weak self] in self?.gate.isExempt ?? true }
         blocker.start()
+        live.onViewed = { [weak self] in
+            self?.showIcon()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 16) { MainActor.assumeIsolated { self?.showIcon() } }
+        }
         server.screenRecording = { [weak self] in self?.gate.permissionGranted }
         server.location = location
+        server.appUse = appUse
+        server.siteFilter = siteFilter
+        appUse.start()
         server.onSettings = { [weak self] in
             guard let self else { return }
             location.apply(every: server.settings?.locationEvery)
             gate.apply()
+            overrides.send()
         }
         location.onStatus = { [weak self] in
             self?.gate.apply()
@@ -29,16 +43,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         location.onLocation = { [weak self] in self?.server.checkIn() }
         gate.onChange = { [weak self] in self?.server.checkIn() }
+        siteFilter.onChange = { [weak self] in self?.gate.apply() }
         gate.start()
         server.start()
+        live.start()
+    }
+
+    /// An eye while someone is looking at this screen, so it is never a secret.
+    private func showIcon() {
+        let viewed = live.isBeingViewed
+        let image = NSImage(systemSymbolName: viewed ? "eye.fill" : "shield.lefthalf.filled",
+                            accessibilityDescription: viewed ? "ClassGuard: your school is viewing this screen" : "ClassGuard")
+        image?.isTemplate = true
+        statusItem?.button?.image = image
+        // In case the symbol is missing, the menu must still be reachable.
+        statusItem?.button?.title = image == nil ? "ClassGuard" : ""
     }
 
     // Rebuilt each time it opens, so it always shows the current state.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let permission = gate.permissionGranted.map { $0 ? "On" : "Off" } ?? "Checking"
-        menu.addItem(withTitle: "Screen Recording: \(permission)", action: nil, keyEquivalent: "")
-        menu.addItem(withTitle: "Location: \(locationStatus)", action: nil, keyEquivalent: "")
+        addCheck("Screen Recording: \(permission)", isOn: gate.permissionGranted, turnOn: .screenRecording, to: menu)
+        addCheck("Location: \(locationStatus)", isOn: location.status.map { $0 == .granted },
+                 turnOn: location.status == .notAsked ? .askLocation : .turnOnLocation, to: menu)
+        if let isLoaded = siteFilter.isLoaded {
+            addCheck("Website filter: \(isLoaded ? "On" : "Not allowed yet")", isOn: isLoaded, turnOn: .allowFilter, to: menu)
+        }
+        if siteFilter.needsRestart {
+            menu.addItem(withTitle: "Restart this Mac when it suits you, to finish updating the website filter", action: nil, keyEquivalent: "")
+        }
         // Never report where someone is without saying so.
         if server.settings?.locationEvery != nil {
             let school = server.effectiveSettings.organizationName
@@ -46,27 +80,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                          ? "Marked lost: \(school) can see where this Mac is"
                          : "\(school) can see where this Mac is", action: nil, keyEquivalent: "")
         }
+        if appUse.isOn {
+            menu.addItem(withTitle: "\(server.effectiveSettings.organizationName) can see which apps are open and used, and when",
+                         action: nil, keyEquivalent: "")
+        }
         let settings = server.effectiveSettings
-        menu.addItem(withTitle: "Pop-up: \(settings.gateEnabled || settings.gateLocation ? "On" : "Off")",
+        menu.addItem(withTitle: "Setup screen: \(settings.gateEnabled || settings.gateLocation ? "On" : "Off")",
                      action: nil, keyEquivalent: "")
         menu.addItem(withTitle: "Server: \(serverStatus)", action: nil, keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Take test capture", action: #selector(capture), keyEquivalent: "").target = self
-
-        let blockItem = NSMenuItem(title: "Block an app for 5 minutes", action: nil, keyEquivalent: "")
-        let apps = NSMenu()
-        for app in blocker.blockableApps() {
-            let entry = NSMenuItem(title: app.localizedName ?? "Unknown app", action: #selector(block(_:)), keyEquivalent: "")
-            entry.target = self
-            entry.representedObject = app
-            apps.addItem(entry)
+        if live.isBeingViewed {
+            menu.addItem(withTitle: "\(settings.organizationName) is viewing this screen now", action: nil, keyEquivalent: "")
         }
-        if apps.items.isEmpty { apps.addItem(withTitle: "Open an app first", action: nil, keyEquivalent: "") }
-        blockItem.submenu = apps
-        menu.addItem(blockItem)
         if blocker.hasActiveBlocks {
-            menu.addItem(withTitle: "Unblock all apps", action: #selector(unblock), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Your teacher has blocked some apps", action: nil, keyEquivalent: "")
         }
+    }
+
+    /// A green check mark, or an item that opens the setting.
+    private func addCheck(_ title: String, isOn: Bool?, turnOn step: SetupStep, to menu: NSMenu) {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        if isOn == true {
+            item.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: "Done")?
+                .withSymbolConfiguration(.init(paletteColors: [.white, .systemGreen]))
+        } else if isOn == false {
+            item.title += " (open settings)"
+            item.image = NSImage(systemSymbolName: "circle", accessibilityDescription: "Not done yet")
+            item.action = #selector(openSetting)
+            item.target = self
+            item.representedObject = step
+        }
+        menu.addItem(item)
+    }
+
+    @objc private func openSetting(_ sender: NSMenuItem) {
+        if let step = sender.representedObject as? SetupStep { gate.open(step) }
     }
 
     private var locationStatus: String {
@@ -86,26 +133,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .failed(let reason): return reason
         }
     }
-
-    @objc private func capture() {
-        Task { @MainActor in
-            do {
-                let files = try await ScreenCapture.captureAll()
-                NSWorkspace.shared.activateFileViewerSelecting(files)
-            } catch {
-                let alert = NSAlert()
-                alert.messageText = "The test capture did not work"
-                alert.informativeText = error.localizedDescription
-                NSApp.activate(ignoringOtherApps: true)
-                alert.runModal()
-            }
-        }
-    }
-
-    @objc private func block(_ sender: NSMenuItem) {
-        guard let app = sender.representedObject as? NSRunningApplication else { return }
-        blocker.block(app, minutes: 5)
-    }
-
-    @objc private func unblock() { blocker.unblockAll() }
 }

@@ -55,7 +55,7 @@ main() {
   new_version=$(git show "$target:VERSION" | tr -d '[:space:]')
   [[ -n "$new_version" ]] || error "The $branch branch has no version number. Nothing was changed."
 
-  # To sort -V, "~" comes before nothing, so 0.51.0-dev.3 is lower than 0.51.0.
+  # To sort -V, "~" comes before nothing, so 0.54.0-dev.3 is lower than 0.54.0.
   if [[ "$new_version" != "$head_version" && "$(printf '%s\n' "${new_version/-/\~}" "${head_version/-/\~}" | sort -V | tail -1)" == "${head_version/-/\~}" ]]; then
     # The downloaded code can be newer than what runs, after an update that failed.
     # It may have changed the database already, so don't carry on with either.

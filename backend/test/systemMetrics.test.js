@@ -96,7 +96,8 @@ test('every total can be read, and is in the template', options, async () => {
     for (const row of m[list]) assert.deepEqual(Object.keys(row).filter(k => !['id', 'name'].includes(k) && !(k in def.metrics)), []);
   }
   assert.ok(m.dns_queries_5m >= 3 && m.dns_blocked_5m >= 1 && m.dns_would_block_5m >= 1);
-  assert.ok(m.dns_blocked_24h >= 2 && m.dns_blocked_sites_24h >= 1);
+  assert.ok(m.dns_blocked_24h >= 2 && m.dns_blocked_sites_24h >= 1 && m.dns_would_block_sites_24h >= 1);
+  assert.ok(m.syncs.some(x => x.id === 'category-ut1' && x.overdue === 0));
   assert.equal(m.servers.length, m.servers_total);
 });
 
@@ -104,8 +105,10 @@ test('needs the token, and gives no names or visited sites', options, async () =
   const outside = { 'x-forwarded-for': '203.0.113.9' };
   assert.equal((await fetch(`${base}/system`, { headers: outside })).status, 401);
   assert.equal((await fetch(`${base}/system`, { headers: { ...outside, 'x-metrics-token': 'wrong' } })).status, 401);
-  assert.equal((await fetch(`${base}/zabbix-system-template`, { headers: outside })).status, 401);
+  const { get } = require('../src/services/zabbixStatus');
+  assert.ok(get().refused_at && !get().read_at);
   const res = await fetch(`${base}/system`, { headers: { ...outside, 'x-metrics-token': tag } });
+  assert.ok(get().read_at);
   assert.equal(res.status, 200);
   assert.ok(!(await res.text()).includes(tag));
 });

@@ -97,7 +97,7 @@
 
   "web_accessible_resources": [
     {
-      "resources": ["blocked.html", "blocked.bundle.js"],
+      "resources": ["blocked.html", "blocked.bundle.js", "lock.html"],
       "matches":   ["<all_urls>"]
     }
   ],

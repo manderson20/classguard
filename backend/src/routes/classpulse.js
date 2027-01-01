@@ -4,6 +4,7 @@ const { authenticate } = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { generateUniqueJoinCode, calcPulseScore, aggregateResponses, buildSessionReport } = require('../services/classpulse');
 const events = require('../events');
+const { lockerName } = require('../services/screenLock');
 const fs = require('fs');
 const multer = require('multer');
 const googleSlides = require('../services/googleSlides');
@@ -84,7 +85,7 @@ router.post('/join/:code', authenticate, async (req, res) => {
   const { userId } = req.user;
 
   const { rows: [session] } = await query(
-    `SELECT id, class_id, current_page_id, join_code, classroom_lock_enabled
+    `SELECT id, teacher_id, class_id, current_page_id, join_code, classroom_lock_enabled
      FROM classpulse_sessions
      WHERE join_code = $1 AND status = 'active'`,
     [code.toUpperCase()]
@@ -116,6 +117,9 @@ router.post('/join/:code', authenticate, async (req, res) => {
   if (session.classroom_lock_enabled) {
     events.emit('teacher:lock_request', {
       studentId:  userId,
+      lockedBy:   await lockerName(session.teacher_id),
+      staffId:    session.teacher_id,
+      classId:    session.class_id,
       message:    `ClassPulse session in progress — code: ${session.join_code}`,
       targetPath: `/pulse/${session.join_code}`,
       allowPulse: true,
@@ -1326,7 +1330,7 @@ router.post('/sessions/:id/end', async (req, res) => {
       targets = [...new Set([...targets, ...roster.map(r => r.student_id)])];
     }
     for (const student_id of targets) {
-      events.emit('teacher:unlock_request', { studentId: student_id });
+      events.emit('teacher:unlock_request', { studentId: student_id, how: 'classpulse', staffId: userId, adminId: req.user.impersonatedBy?.id });
     }
   }
 
@@ -1392,9 +1396,14 @@ router.post('/sessions/:id/lock', async (req, res) => {
     targets = [...new Set([...targets, ...roster.map(r => r.student_id)])];
   }
 
+  const lockedBy = await lockerName(userId);
   for (const student_id of targets) {
     events.emit('teacher:lock_request', {
       studentId:  student_id,
+      lockedBy,
+      staffId:    userId,
+      adminId:    req.user.impersonatedBy?.id,
+      classId:    session.class_id,
       message:    `ClassPulse session in progress — code: ${session.join_code}`,
       targetPath: `/pulse/${session.join_code}`,
       allowPulse: true,
@@ -1435,7 +1444,7 @@ router.post('/sessions/:id/unlock', async (req, res) => {
   }
 
   for (const student_id of targets) {
-    events.emit('teacher:unlock_request', { studentId: student_id });
+    events.emit('teacher:unlock_request', { studentId: student_id, how: 'classpulse', staffId: userId, adminId: req.user.impersonatedBy?.id });
   }
 
   events.emit('classpulse:lock_changed', { sessionId, locked: false });

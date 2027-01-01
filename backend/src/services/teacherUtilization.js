@@ -1,5 +1,6 @@
 const { pool } = require('../db');
 const schoolTime = require('./schoolTime');
+const { END } = require('./screenTime');
 
 // Reconciles student device activity against each teacher's SCHEDULED
 // periods (bell_schedule_periods x classes.period x class_members), entirely
@@ -11,11 +12,6 @@ const schoolTime = require('./schoolTime');
 // queried live — reconciling this for an entire district on every page
 // load would be expensive, and the data doesn't need to be real-time.
 async function computeTeacherUtilization(fromDate, toDate) {
-  // GREATEST/LEAST in Postgres ignore NULL arguments instead of
-  // propagating them — same pitfall as screenTime.js's summary query. A
-  // LEFT JOIN with no matching interval must be explicitly zeroed via the
-  // CASE, or every enrolled student with literally no device activity
-  // would otherwise be counted as active for the period's ENTIRE duration.
   await pool.query(
     `
     WITH dates AS (
@@ -67,20 +63,24 @@ async function computeTeacherUtilization(fromDate, toDate) {
       WHERE EXTRACT(DOW FROM d.school_date)::int = ANY(bsp.days_of_week)
         AND c.is_active = true
         AND c.teacher_id IS NOT NULL
+        AND bsp.end_time > bsp.start_time
+    ),
+    -- Two devices in use at once count once, as in screenTime.js.
+    in_use AS (
+      SELECT s.student_id, unnest(range_agg(tstzrange(s.started_at, ${END}))) AS span
+      FROM screen_time_intervals s
+      WHERE s.started_at < $2::date + 2 AND ${END} > $1::date - 1 AND ${END} > s.started_at
+      GROUP BY s.student_id
     ),
     overlap_rows AS (
       SELECT
         e.class_id, e.teacher_id, e.period_label, e.school_date, e.period_seconds, e.student_id,
-        CASE WHEN sti.id IS NULL THEN 0 ELSE
-          GREATEST(0, EXTRACT(EPOCH FROM (
-            LEAST(COALESCE(sti.ended_at, NOW()), e.window_end) - GREATEST(sti.started_at, e.window_start)
-          )))
-        END AS overlap_seconds
+        COALESCE(EXTRACT(EPOCH FROM LEAST(upper(i.span), e.window_end) - GREATEST(lower(i.span), e.window_start))
+          -- LEAST and GREATEST skip NULLs, so no use must not become the whole period.
+          * (i.span IS NOT NULL)::int, 0) AS overlap_seconds
       FROM period_windows e
-      LEFT JOIN screen_time_intervals sti
-        ON sti.student_id = e.student_id
-        AND sti.started_at < e.window_end
-        AND COALESCE(sti.ended_at, NOW()) > e.window_start
+      LEFT JOIN in_use i
+        ON i.student_id = e.student_id AND i.span && tstzrange(e.window_start, e.window_end)
     )
     INSERT INTO teacher_period_utilization
       (teacher_id, class_id, period_label, school_date, enrolled_count, active_student_count, active_student_seconds, period_seconds, computed_at)

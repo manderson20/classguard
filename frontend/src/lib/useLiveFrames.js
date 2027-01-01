@@ -33,6 +33,22 @@ function leaveRoom(socket, id) {
 // (e.g. the other view of the same student was closed) — reopen it rather
 // than going dark. `now` ticks so callers can age frames ("offline?") even
 // when a device stops sending.
+//
+// A Mac with the ClassGuard app sends its whole screen (source 'mac'), next to
+// the browser's own frames. The Mac's picture is shown as long as it is recent;
+// the page and the list of tabs always come from the browser.
+const MAC_FRESH_MS = 10_000;
+
+function mergeFrame(old, data) {
+  if (data.source === 'mac') {
+    return { ...data, url: old?.url ?? null, title: old?.title ?? null, tabs: old?.tabs ?? null, macAt: Date.now() };
+  }
+  if (old?.macAt && Date.now() - old.macAt < MAC_FRESH_MS) {
+    return { ...old, url: data.url, title: data.title, tabs: data.tabs };
+  }
+  return data;
+}
+
 export default function useLiveFrames(studentIds, { intervalMs, size = 'full' }) {
   const { socket } = useSocket();
   const [frames, setFrames] = useState({}); // studentId -> frame
@@ -49,7 +65,7 @@ export default function useLiveFrames(studentIds, { intervalMs, size = 'full' })
     const handler = (data) => {
       if (stopped || !ids.includes(data.studentId)) return;
       if (size === 'full' && data.size === 'thumb') return;
-      setFrames(prev => ({ ...prev, [data.studentId]: data }));
+      setFrames(prev => ({ ...prev, [data.studentId]: mergeFrame(prev[data.studentId], data) }));
     };
     socket?.on('liveview:frame', handler);
     // A reconnected socket has lost its rooms.

@@ -31,6 +31,9 @@ const { syncAppleOsVersions } = require('./appleOsSync');
 const fleetSync = require('./fleetSync');
 const aiChats = require('./aiChats');
 const macLocation = require('./macLocation');
+const macControl = require('./macControl');
+const staffCodes = require('./staffCodes');
+const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
 
 // ---------------------------------------------------------------------------
@@ -451,8 +454,9 @@ async function endScheduledLessons() {
     const studentIds = await invalidatePoliciesForClass(class_id);
     for (const sid of studentIds) {
       events.emit('policy:updated', { studentId: sid });
-      events.emit('teacher:unlock_request', { studentId: sid });
+      events.emit('teacher:unlock_request', { studentId: sid, how: 'class_ended' });
     }
+    await macControl.unblockApps({ classId: class_id });
   }
   console.log(`[scheduler] ended ${rows.length} class session(s) at their scheduled end`);
 }
@@ -659,10 +663,15 @@ function startScheduler() {
     syncAppleOsVersions().catch(err => console.error('[scheduler] apple-os-sync error:', err.message));
   });
 
-  // Category list sync — weekly Sunday 3am (UT1 + Shallalist)
+  // Category list sync — weekly Sunday 3am
   nightly('03:00', { day: 0 }, () => {
     console.log('[scheduler] starting weekly category list sync');
     syncCategories().catch(err => console.error('[scheduler] category sync error:', err.message));
+  });
+
+  // A list that failed is tried again every night instead of a week later
+  nightly('03:10', () => {
+    syncCategories({ failedOnly: true }).catch(err => console.error('[scheduler] category retry error:', err.message));
   });
 
   // Keyword classifier — daily 4am, processes uncategorized domains from DNS logs
@@ -794,6 +803,14 @@ function startScheduler() {
   // Found Macs — daily 3:40am. Deletes where they were while lost.
   nightly('03:40', () => {
     macLocation.pruneTrails().catch(err => console.error('[scheduler] mac-location prune error:', err.message));
+  });
+
+  // Screen time, app use and uses of override codes — daily 3:45am.
+  nightly('03:45', () => {
+    require('./usageRetention').prune().catch(err => console.error('[scheduler] screen time and app use prune error:', err.message));
+    macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
+    staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));
+    lockHistory.prune().catch(err => console.error('[scheduler] lock-history prune error:', err.message));
   });
 
   // Passive mode results older than 400 days — daily 5:35am.

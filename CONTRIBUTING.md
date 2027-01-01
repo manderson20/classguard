@@ -30,12 +30,12 @@ that couldn't otherwise afford this kind of tooling.
 ## Branches and Version Numbers
 
 - **`dev`** takes all new work. Number each version after the release it leads
-  up to: `0.51.0-dev.1`, `0.51.0-dev.2` and so on.
-- **`main`** holds the stable version, such as `0.51.0`. A pull request to `dev`
+  up to: `0.54.0-dev.1`, `0.54.0-dev.2` and so on.
+- **`main`** holds the stable version, such as `0.54.0`. A pull request to `dev`
   sets that final number first, a test server runs it, and then
   `scripts/make-stable.sh` prepares the pull request to `main`. Merge that one
   with a merge commit, not squashed.
-- **An urgent fix** to the stable version goes straight to `main` as `0.51.1`.
+- **An urgent fix** to the stable version goes straight to `main` as `0.54.1`.
   Merge `main` into `dev` right after.
 - The first number becomes 1 when ClassGuard is ready for general use.
 

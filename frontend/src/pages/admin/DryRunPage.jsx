@@ -97,9 +97,11 @@ export default function DryRunPage() {
           <li>Content category filters</li>
           <li>Every policy’s block rules, for sites and web addresses</li>
           <li>Blurring of pornographic pictures</li>
+          <li>The Mac app’s site filter and Chrome-only switch</li>
         </ul>
         <p className="text-xs text-orange-600 mt-2">
           Lessons, Penalty Box and lockdown tests are bypassed on the network, but Chrome still enforces them.
+          Teachers’ locks and app blocks on Macs stay too.
           Safe search, YouTube settings and the Google account limit also stay on in Chrome.
           Chrome follows a change within about a minute.
         </p>

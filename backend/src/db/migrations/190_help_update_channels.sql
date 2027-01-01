@@ -1,6 +1,6 @@
--- Help text for choosing between stable and development versions (v0.50.0).
+-- Help text for choosing between stable and development versions (v0.53.0).
 -- Only while the article still has the text ClassGuard shipped.
-UPDATE kb_articles SET content_version = '0.50.0', updated_at = NOW(), content = replace(content,
+UPDATE kb_articles SET content_version = '0.53.0', updated_at = NOW(), content = replace(content,
   $kb$**What happens.**$kb$,
   $kb$**Choose which versions you get.** Under **Versions this server gets**, a super admin picks one:
 

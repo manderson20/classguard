@@ -405,6 +405,7 @@ async function importPlainList(sourceSlug) {
 
   const domains = parsePlainList(tmpFile);
   fs.unlinkSync(tmpFile);
+  if (!domains.length) throw new Error('The download had no websites in it');
 
   const pairs = domains.map(domain => ({ domain, slug: src.default_category_slug }));
 
@@ -413,7 +414,7 @@ async function importPlainList(sourceSlug) {
   const inserted = await upsertDomains(pairs, sourceSlug);
 
   await query(
-    `UPDATE category_sources SET last_synced_at = NOW(), domain_count = $1 WHERE slug = $2`,
+    `UPDATE category_sources SET last_synced_at = NOW(), last_error = NULL, domain_count = $1 WHERE slug = $2`,
     [inserted, sourceSlug]
   );
 
@@ -464,12 +465,14 @@ async function importSource(sourceSlug) {
     }
   }
 
+  if (!pairs.length) throw new Error('The download had no websites in it');
+
   await setSourceStatus(sourceSlug, { phase: 'importing', pairs: pairs.length });
   console.log(`[category-import] ${pairs.length} domain-category pairs parsed, upserting...`);
   const inserted = await upsertDomains(pairs, sourceSlug);
 
   await query(
-    `UPDATE category_sources SET last_synced_at = NOW(), domain_count = $1 WHERE slug = $2`,
+    `UPDATE category_sources SET last_synced_at = NOW(), last_error = NULL, domain_count = $1 WHERE slug = $2`,
     [inserted, sourceSlug]
   );
   fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -482,10 +485,20 @@ async function importSource(sourceSlug) {
 // ---------------------------------------------------------------------------
 // Full sync: import all active sources then rebuild Redis
 // ---------------------------------------------------------------------------
-async function syncAll() {
+// Only one list (slug), or only the lists that need another try (failedOnly):
+// the last download failed, or it was never downloaded or missed its week.
+async function syncAll({ slug: only = null, failedOnly = false } = {}) {
+  if (failedOnly && (await getStatus())?.running) return { sources: {} }; // the weekly one is still busy
   const { rows: sources } = await query(
-    'SELECT slug FROM category_sources WHERE is_active = true'
+    `SELECT slug FROM category_sources
+     WHERE is_active = true AND ($1::text IS NULL OR slug = $1)
+       AND (NOT $2 OR last_error IS NOT NULL OR last_synced_at IS NULL OR last_synced_at < NOW() - INTERVAL '8 days')`,
+    [only, failedOnly]
   );
+  if (!sources.length) {
+    if (only) throw new Error(`Source "${only}" not found or inactive`);
+    return { sources: {} };
+  }
 
   await setStatus({
     running: true,
@@ -503,6 +516,8 @@ async function syncAll() {
       results[slug] = await importSource(slug);
     } catch (e) {
       console.error(`[category-import] ${slug} failed:`, e.message);
+      await query('UPDATE category_sources SET last_error = $1, last_failed_at = NOW() WHERE slug = $2', [e.message.slice(0, 500), slug])
+        .catch(err => console.error(`[category-import] could not record the ${slug} failure:`, err.message));
       results[slug] = { error: e.message };
       await setSourceStatus(slug, { phase: 'error', error: e.message });
     }

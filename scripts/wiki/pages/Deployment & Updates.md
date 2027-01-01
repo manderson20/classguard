@@ -36,7 +36,7 @@ ClassGuard uses `MAJOR.MINOR.PATCH`:
 
 The version lives in `VERSION`, the backend and frontend `package.json`, the UI footer, and `CHANGELOG.md` — all bumped together per release.
 
-Work towards 0.51.0 is numbered `0.51.0-dev.1`, `0.51.0-dev.2` and so on. That leaves `0.50.1` free for an urgent fix to the stable version.
+Work towards 0.54.0 is numbered `0.54.0-dev.1`, `0.54.0-dev.2` and so on. That leaves `0.53.1` free for an urgent fix to the stable version.
 
 The **Chrome extension** has its own version (`chrome-extension/package.json`), bumped only when extension code changes. On update, an extension-builder container packs and signs the new `.crx` and publishes it with an `update.xml` manifest under `/downloads/`; managed Chrome devices pick it up through Chrome's normal extension auto-update, usually within a few hours.
 
@@ -46,13 +46,13 @@ The **Chrome extension** has its own version (`chrome-extension/package.json`), 
 
 1. In the pull request to `dev`, bump the version and add its section to `CHANGELOG.md`.
 2. Merge it (CI has to be green). This publishes a [GitHub release](https://github.com/manderson20/classguard/releases) marked as a pre-release, and test servers can install it.
-3. When `dev` is ready for daily use, merge one more pull request to `dev` that only sets the final number, such as 0.51.0, and turns the changelog sections of its development versions into one. Install it on the test server and try it.
-4. Run `scripts/make-stable.sh 0.51.0`, push the branch it makes, and open a pull request from it to `main`. It holds exactly the files that were tested. Merge it with a merge commit. The release becomes the latest one and this wiki is published.
+3. When `dev` is ready for daily use, merge one more pull request to `dev` that only sets the final number, such as 0.54.0, and turns the changelog sections of its development versions into one. Install it on the test server and try it.
+4. Run `scripts/make-stable.sh 0.54.0`, push the branch it makes, and open a pull request from it to `main`. It holds exactly the files that were tested. Merge it with a merge commit. The release becomes the latest one and this wiki is published.
 5. Schedule the update for all nodes under **System Updates**.
 6. Watch the rollout in the progress bar; the virtual IP should stay put (a graceful reload keeps VRRP state).
 7. Verify the change live: each node's `/health` reports the new version, and for an extension release `/downloads/update.xml` lists the new extension version.
 
-**An urgent fix to the stable version** goes in a pull request straight to `main` with the next patch number, such as 0.50.1. Merge `main` into `dev` afterwards. `make-stable.sh` refuses a version that lacks such a fix.
+**An urgent fix to the stable version** goes in a pull request straight to `main` with the next patch number, such as 0.53.1. Merge `main` into `dev` afterwards. `make-stable.sh` refuses a version that lacks such a fix.
 
 ## High availability during updates
 

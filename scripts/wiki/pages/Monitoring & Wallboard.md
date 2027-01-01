@@ -19,13 +19,11 @@ The primary samples every node's metrics once a minute into a short-retention hi
 
 `/metrics` returns a JSON snapshot (uptime, RADIUS/DNS counters, device counts, certificate days remaining, replication lag, HA state, and OS resource usage). It is protected by a metrics token set in Integrations; localhost and cluster-internal callers are also trusted.
 
-It also reports **data-growth metrics** — total database size, DNS-log storage size, and the age of the oldest DNS-log entry. The last one doubles as a retention check for the DNS log specifically: it should track at or below the configured retention window, and a value climbing past it means the nightly retention job isn't pruning `dns_logs`. Note these are DNS-log measurements only — the retention job also prunes `browser_history`, but that table's growth and pruning health are not reflected in these metrics. They flow into the generated Zabbix template automatically.
+It also reports **data-growth metrics** — total database size, DNS-log storage size, and the age of the oldest DNS-log entry. The last one doubles as a retention check for the DNS log specifically: it should track at or below the configured retention window, and a value climbing past it means the nightly retention job isn't pruning `dns_logs`. Note these are DNS-log measurements only — the retention job also prunes `browser_history`, but that table's growth and pruning health are not reflected in these metrics. The Zabbix template includes them.
 
 `/metrics/system` returns totals for the whole system instead of one server. It uses the same token and holds counts, ages and on/off values only: no names, devices or visited sites.
 
 ## Zabbix integration
-
-### Whole system (start here)
 
 The template **ClassGuard system by HTTP** watches everything from one Zabbix host, with no agent. It needs Zabbix 7.0 or later.
 
@@ -40,23 +38,21 @@ The template **ClassGuard system by HTTP** watches everything from one Zabbix ho
 
 To set it up:
 
-1. Set a metrics token under **Integrations ▸ Zabbix**, save, and choose **Download system template**.
-2. In Zabbix, go to **Data collection ▸ Templates ▸ Import** and choose the file.
-3. Create one host with that template and no interfaces. On its **Macros** tab, set `{$CLASSGUARD.TOKEN}` to the token, as secret text. Check that `{$CLASSGUARD.URL}` is an address the Zabbix server can reach. With two servers, use the shared address.
-4. Open the host's **Dashboards** under **Monitoring ▸ Hosts**.
+1. Under **Integrations ▸ Zabbix**, choose **Generate** to make a token. **Show** and **Copy** are beside it, for people who can change settings.
+2. Choose **Download template**. In Zabbix, go to **Data collection ▸ Templates ▸ Import** and choose the file. The token is not in the file.
+3. Create one host with the template **ClassGuard system by HTTP** and no interfaces. One host covers all your ClassGuard servers.
+4. On the host's **Macros** tab, add `{$CLASSGUARD.TOKEN}` and paste the token, as secret text. Check that `{$CLASSGUARD.URL}` is the address shown in ClassGuard.
+5. Within two minutes, **Integrations ▸ Zabbix** says that Zabbix is connected. The dashboard is under **Monitoring ▸ Hosts ▸ Dashboards**.
+
+If Zabbix shows no data, **Integrations ▸ Zabbix** says whether a request was turned away for a wrong token. In Zabbix, look at the host's item **ClassGuard: system totals (raw)**, which shows the error.
+
+In Passive Mode or Dry Run Mode nothing is blocked, so the dashboard also shows what would have been blocked.
 
 It alerts on what is broken, not on ordinary use. Limits such as disk or DHCP pool use are macros you can change. DHCP and backup numbers come from the server that answers, so they stop while a standby server holds the shared address.
 
 ### More detail for each server
 
-Two more layers, both optional. With them, some problems alert twice, so turn off the triggers you don't want.
-
-1. **Agent template** — a Zabbix agent 2 on each node covers OS, container, and service state. The agent auto-installs when a Zabbix server address is set.
-2. **HTTP-agent template** — a downloadable template that creates one Zabbix host per node **plus** one for the virtual IP, with cluster-level triggers (failover, split-brain, certificate expiry) that a single-host template can't express. HTTP-agent hosts need no host interface — the server polls the URL directly.
-
-**Dashboards:**
-- **Zabbix 7.0** — global dashboards can only be created through the API. Use the `create-dashboard.py` script in `infrastructure/zabbix/`.
-- **Zabbix 8.0+** — global-dashboard import is supported. Download the ready dashboard file from Integrations ▸ Zabbix (**Download Dashboard**) and import it (import the host template first — objects are matched by name).
+This is optional. The Zabbix agent also watches containers and services on each server. Open **Optional: more detail from each server** under **Integrations ▸ Zabbix** and enter your Zabbix server's address, and each ClassGuard server installs the agent. Then follow `infrastructure/zabbix/README.md`. Some problems alert twice with both, so turn off the triggers you don't want.
 
 ## Import tip
 
