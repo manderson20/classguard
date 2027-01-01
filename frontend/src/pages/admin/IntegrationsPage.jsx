@@ -2619,14 +2619,17 @@ function ZabbixSection() {
             <p>
               Go to <b>Data collection ▸ Hosts ▸ Create host</b>. Name it ClassGuard, choose the
               template <b>ClassGuard system by HTTP</b>, pick any host group, and leave the interfaces empty.
-              One host covers all your ClassGuard servers.
+              One host covers all your ClassGuard servers. If you already have a host for the shared address,
+              add the template to that one. Don't add it to a host for each server too, or every alert comes
+              more than once.
             </p>
           </li>
           <li>
             <p className="font-medium text-slate-800">Paste the token into the host</p>
             <p>
               On the host's <b>Macros</b> tab, add <code className={code}>{'{$CLASSGUARD.TOKEN}'}</code> and
-              paste the token as its value. Set its type to secret text.
+              paste the token as its value. Set its type to secret text. Don't put it on the template, because
+              importing a newer template clears it there.
             </p>
             {status?.address && (
               <p className="mt-1">

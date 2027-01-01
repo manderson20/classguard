@@ -21,7 +21,7 @@ router.get('/', ...adminOnly, async (req, res) => {
   try {
     const { rows } = await query(
       `SELECT id, name, url, format, category, is_active,
-              sync_schedule, last_synced_at, domain_count, created_at
+              sync_schedule, last_synced_at, last_error, domain_count, created_at
        FROM blocklist_sources
        ORDER BY name`
     );
