@@ -31,6 +31,26 @@ Old screenshots and chat files are deleted after a year, signing out covers ever
 
 ---
 
+## [0.71.0] - 2027-01-01
+
+A map shows every filtering policy on your Google OU tree.
+
+### Added
+
+- **Policy Map** (Policies & Safety): the Google OU tree with the District policy on top, the policy at each OU and what it changes. Choose an OU to see everything its students get and which policy each part comes from. Groups and single students with a policy have their own tab.
+- **Move Down** on the map takes a category, website or blocklist out of the District policy and blocks it in another policy, where lower levels can allow it.
+- **The policy editor shows inheritance.** Settings, categories, blocklists and YouTube categories each have **Inherit**, show which policy they come from, and mark what is looser than the level above. Inherited websites and videos are listed too. New policies start with everything on **Inherit**.
+- The **Policy** column in Users and the **Policy** card on a student's page are filled in. They were always empty.
+
+### Changed
+
+- **Check a Student** on the Policy Map replaces the Filter Simulator. It shows what each level says about a website and which one decides, at school or away from school. Old links still work.
+- Policy Inheritance, with its preview, is now the **Inheritance** tab of the Policy Map.
+- Anyone who can edit policies can change a policy's categories. That needed the Categories permission as well.
+- The **Monitor only** choice for a category is gone. It never did anything.
+
+---
+
 ## [0.70.0] - 2027-01-01
 
 Filtering policies can inherit from each other, like settings in Google Admin. This arrives switched off.
