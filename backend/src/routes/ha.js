@@ -2,7 +2,6 @@ const express  = require('express');
 const router   = express.Router();
 const axios    = require('axios');
 const crypto   = require('crypto');
-const fs       = require('fs');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
@@ -17,6 +16,8 @@ const restorePoints = require('../services/restorePoints');
 const screenshotCopies = require('../services/screenshotCopies');
 const { findPrimary } = require('../services/primaryNode');
 const clusterLink = require('../services/clusterLink');
+const copyAccess = require('../services/copyAccess');
+const { hostOf } = copyAccess;
 const replaced = require('../services/replaced');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
@@ -65,73 +66,6 @@ function ecdhDecrypt(enc, myEcdh) {
   decipher.setAuthTag(Buffer.from(enc.tag, 'base64'));
   const pt = Buffer.concat([decipher.update(Buffer.from(enc.data, 'base64')), decipher.final()]);
   return JSON.parse(pt.toString('utf8'));
-}
-
-// ---------------------------------------------------------------------------
-// pg_hba replication entry management — called by the join and delete
-// handlers so standby IPs are always reflected in pg_hba.conf and Postgres
-// is reloaded automatically.  No manual pg_hba edits ever needed.
-//
-// The file has two logical sections separated by the CLASSGUARD marker:
-//   1. Static base rules (auth for localhost, app connections) — never touched
-//   2. Dynamic replication entries — one hostssl line per standby IP
-//
-// The API rewrites only the replication section; the base never changes.
-// PostgreSQL 15 doesn't support include_if_exists in pg_hba.conf (added in
-// 16), so both sections live in one file managed here.
-// ---------------------------------------------------------------------------
-const PG_HBA_FILE   = process.env.PG_HBA_FILE || '/app/pg_hba.conf';
-const PG_HBA_MARKER = '# --- CLASSGUARD REPLICATION ENTRIES (auto-managed, do not edit below) ---';
-
-const PG_HBA_BASE = `# ClassGuard PostgreSQL client authentication
-# Managed by ClassGuard — the replication entries at the bottom are
-# updated automatically by the API on node join/delete.
-
-# Unix socket — trust for local tools (pg_isready, psql from containers)
-local   all             all                                     trust
-
-# IPv4/IPv6 localhost — trust (same-host API and migration containers)
-host    all             all             127.0.0.1/32            trust
-host    all             all             ::1/128                 trust
-
-# Local replication — trust (pg_basebackup running on the same host)
-local   replication     all                                     trust
-host    replication     all             127.0.0.1/32            trust
-host    replication     all             ::1/128                 trust
-
-# All other TCP connections require scram-sha-256
-host    all             all             all                     scram-sha-256
-
-${PG_HBA_MARKER}
-`;
-
-function pgHbaUpdateReplication(ip, action) {
-  // Read the current replication lines (below the marker)
-  let existingEntries = [];
-  try {
-    const content  = fs.readFileSync(PG_HBA_FILE, 'utf8');
-    const markerIdx = content.indexOf(PG_HBA_MARKER);
-    if (markerIdx !== -1) {
-      existingEntries = content.slice(markerIdx + PG_HBA_MARKER.length)
-        .split('\n')
-        .filter(l => l.match(/^hostssl\s+replication\s+replicator\s+/));
-    }
-  } catch (_) {}
-
-  // Apply add/remove
-  const entry    = `hostssl replication replicator ${ip}/32 scram-sha-256`;
-  const filtered = existingEntries.filter(l => !l.includes(`replicator ${ip}/32`));
-  const updated  = action === 'add' ? [...filtered, entry] : filtered;
-
-  fs.writeFileSync(PG_HBA_FILE, PG_HBA_BASE + updated.join('\n') + (updated.length ? '\n' : ''));
-}
-
-async function pgHbaReload() {
-  try {
-    await pool.query('SELECT pg_reload_conf()');
-  } catch (err) {
-    console.warn('[ha] pg_reload_conf failed:', err.message);
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -330,6 +264,7 @@ function startHeartbeat() {
   setInterval(async () => {
     const { rows: [{ in_recovery }] } = await pool.query('SELECT pg_is_in_recovery() AS in_recovery')
       .catch(() => ({ rows: [{ in_recovery: false }] }));
+    copyAccess.keepUp().catch(err => console.warn('[ha] checking who may copy the database failed:', err.message));
 
     if (in_recovery) {
       await relayToPrimary({ node_id: config.node.id, version: config.version, copy_problem: restorePoints.copyProblem(),
@@ -459,8 +394,6 @@ router.get('/can-reach-primary', async (req, res) => {
 // appears in this list -- it has no authentication and nothing outside
 // this host needs to reach it directly.
 // ---------------------------------------------------------------------------
-const hostOf = (url) => { try { return new URL(url).hostname; } catch { return null; } };
-
 // Every other server, whatever its role or state right now: these may reach this
 // one's database (infrastructure/firewall/sync-db-access.sh). A server's own web
 // address is usually its IP address. Servers that copy this database are also in
@@ -477,10 +410,7 @@ async function databasePeers() {
   const own    = hostOf(config.appUrl);
   const others = nodes.filter(n => n.node_id !== config.node.id).map(n => hostOf(n.api_url)).filter(Boolean);
   if (new Set(others).size < others.length || others.includes(own) || others.includes(vip?.address)) return null;
-  let hba = '';
-  try { hba = fs.readFileSync(PG_HBA_FILE, 'utf8'); } catch { /* not there on a server without Docker */ }
-  const copying = [...hba.matchAll(/^hostssl\s+replication\s+replicator\s+([\d.]+)\/32/gm)].map(m => m[1]);
-  return [...new Set([...others, ...copying, ...connected.map(c => c.address)])];
+  return [...new Set([...others, ...copyAccess.copiers(), ...connected.map(c => c.address)])];
 }
 
 router.get('/firewall-rules', localOnly, async (req, res) => {
@@ -758,9 +688,8 @@ router.delete('/nodes/:nodeId', ...superauth, async (req, res) => {
     const deletedApiUrl = rows[0].api_url;
     if (deletedApiUrl) {
       try {
-        const ip = new URL(deletedApiUrl).hostname;
-        pgHbaUpdateReplication(ip, 'remove');
-        await pgHbaReload();
+        await copyAccess.remove(deletedApiUrl);
+        await copyAccess.reload();
       } catch (_) {}
     }
 
@@ -948,20 +877,16 @@ router.post('/join', async (req, res) => {
 
       // Add pg_hba entry for this standby so pg_basebackup and ongoing
       // streaming replication are allowed through.
-      let joiningIp = null;
-      try { joiningIp = new URL(api_url).hostname; } catch (_) {}
-      if (joiningIp) {
-        pgHbaUpdateReplication(joiningIp, 'add');
-        // Reload happens after COMMIT so the role/slot exist before any
-        // connection attempt from the joining node.
-      }
+      // Reload happens after COMMIT so the role/slot exist before any
+      // connection attempt from the joining node.
+      await copyAccess.allow(api_url).catch(err => console.warn('[ha] no address for the joining server:', err.message));
     }
 
     await client.query('COMMIT');
 
     // Reload pg_hba outside the transaction — the replicator role and slot
     // must be committed before Postgres evaluates the new hba rule.
-    if (replication) await pgHbaReload();
+    if (replication) await copyAccess.reload();
     // Every node independently generates its own JWT_SECRET at install time
     // (see install.sh) — with no sync step, a session minted on this primary
     // was never actually valid on the joining node, so the moment VRRP fails

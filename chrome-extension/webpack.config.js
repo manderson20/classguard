@@ -21,8 +21,8 @@ if (!GOOGLE_CLIENT) {
     'silently, with no error visible wherever it was force-installed from.\n\n' +
     'Create an OAuth client in Google Cloud Console: APIs & Services >\n' +
     'Credentials > Create Credentials > OAuth client ID > Application type:\n' +
-    'Chrome Extension > Item ID: ihgnpfhfldlkkdhplcnojgoinbdpnbmd\n' +
-    '(or whatever extension-id.txt currently reports). Then set\n' +
+    'Chrome Extension > Item ID: the one in extension-id.txt.\n' +
+    'Then set\n' +
     'GOOGLE_CLIENT_ID=<that client id> in .env and rebuild.\n' +
     '='.repeat(78) + '\n'
   );

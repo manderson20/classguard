@@ -43,7 +43,7 @@ CREATE INDEX IF NOT EXISTS idx_phones_building     ON phones(building);
 CREATE INDEX IF NOT EXISTS idx_phones_display_name ON phones(display_name);
 
 -- Outbound caller-ID identities tied to a building/department's main line —
--- "BSD Transport. <660-258-5135>" style templates are derived at use time
+-- "Transportation <555-555-0100>" style templates are derived at use time
 -- from caller_id_name + phone_number rather than stored redundantly.
 CREATE TABLE IF NOT EXISTS phone_caller_id_profiles (
   id                   UUID         PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -76,8 +76,8 @@ router.post('/import', upload.single('file'), async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // Generic template — a clean, reusable import format for any district (as
-// opposed to /import above, which only understands this district's
-// hand-built one-off "Phone System.xlsx" layout).
+// opposed to /import above, which only understands one
+// hand-built "Phone System.xlsx" layout).
 // ---------------------------------------------------------------------------
 router.get('/template.xlsx', async (req, res) => {
   const buffer = await phoneTemplateImport.buildTemplate();
