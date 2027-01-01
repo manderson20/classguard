@@ -16,6 +16,7 @@ const { resolvePolicy, resolveNetworkPolicy, buildResolvedPolicy } = require('./
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { manualBlockedSites } = require('./manualSites');
 const { blockedSites } = require('./blockedSites');
+const { stillOpen } = require('./siteAccess');
 const { syncTestStudents } = require('./dryRun');
 const { normalizeSite, withParents } = require('./siteSuggest');
 
@@ -106,8 +107,8 @@ async function wouldBlock(address, { policy, network, allowed }, lookup = LOOKUP
   if (!/^https?:$/.test(url.protocol)) return null;
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   const inChrome = await chromeReason(url.href, host, policy, lookup);
-  // Sites opened for this student by an unblock request open on the network too.
-  const onNetwork = await networkReason(host, network, [...allowed, ...(policy.siteAccess || []).map(s => s.host)], lookup);
+  // Sites opened by an unblock request open on the network too.
+  const onNetwork = await networkReason(host, network, [...allowed, ...stillOpen(policy.siteAccess), ...stillOpen(network?.siteAccess)], lookup);
   if (!inChrome && !onNetwork) return null;
   const policies = [inChrome && blocker(inChrome, policy.id), onNetwork && blocker(onNetwork, network.id)].filter(Boolean);
   return { reason: inChrome || onNetwork, scope: inChrome ? 'anywhere' : 'school', policies: [...new Set(policies)].sort() };
