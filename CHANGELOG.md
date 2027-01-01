@@ -68,6 +68,21 @@ Repairs for DHCP and DNS, found while trying them out for a school that wants Cl
 
 ---
 
+## [0.56.8] - 2027-01-01
+
+### Added
+
+- **Turn an account back on.** The Users page now shows which accounts are off and why, and can list only those. **Turn on** lets the person sign in again, there and on the person's own page. Each use goes in the audit log.
+- An account that is off because the person isn't in Google is turned off again at the next sync if they still aren't there. The page says so.
+- A new permission, **Turn accounts back on**, for people who aren't super admins. Nobody can turn on an account that is allowed to do more than their own.
+
+### Upgrade notes
+
+- Only super admins have the new permission at first. Add it to a role under Roles & Permissions.
+- Migration 227 updates two help articles.
+
+---
+
 ## [0.56.7] - 2027-01-01
 
 ### Fixed
