@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 import { useUpdateRun } from '../../lib/updateRun';
 import { UpdateServers } from '../../components/UpdateProgress';
 
@@ -17,7 +18,7 @@ function Field({ label, hint, children }) {
 }
 
 // ---------------------------------------------------------------------------
-// Checks the installed version against GitHub's main branch, and lets an
+// Checks the installed version against the chosen update channel, and lets an
 // admin schedule a maintenance window instead of running anything by hand.
 // The API lives under /ha because scheduling cascades to every registered node
 // (see /schedule-update), each picking up its own row via its host-level
@@ -123,9 +124,14 @@ export default function SystemUpdatesPage() {
           <div className="text-sm mb-3">
             <p className="text-slate-600">
               Installed: <strong>{check.current_version}</strong> &nbsp;·&nbsp;
-              Latest on GitHub: <strong>{check.latest_version}</strong>
+              Latest {CHANNELS[check.channel].label}: <strong>{check.latest_version}</strong>
             </p>
-            {!check.update_available && (
+            {check.installed_is_newer ? (
+              <p className="text-amber-700 text-xs mt-1">
+                The installed version is newer than the latest {CHANNELS[check.channel].label} version. It stays as it
+                is until {CHANNELS[check.channel].label} has a newer one.
+              </p>
+            ) : !check.update_available && (
               <p className="text-green-600 text-xs mt-1">Up to date.</p>
             )}
           </div>
@@ -201,11 +207,78 @@ export default function SystemUpdatesPage() {
           <p className={`text-sm mb-3 ${result.ok ? 'text-green-600' : 'text-red-600'}`}>{result.message}</p>
         )}
 
+        <UpdateChannel locked={hasActive} />
+
         <UpdateServers run={run} onCancel={nodeId => cancelUpdate.mutate(nodeId)} cancelling={cancelUpdate.isPending} />
 
         <UpdateHistory />
       </div>
     </div>
+  );
+}
+
+const CHANNELS = {
+  stable:      { label: 'Stable', text: 'Versions that were tried on a development server first. Use this for servers your school depends on.' },
+  development: { label: 'Development', text: 'Every new version as soon as it exists. Use this for a test server, because things can break.' },
+};
+
+function UpdateChannel({ locked }) {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const [choice, setChoice] = useState(null);
+  const { data } = useQuery({ queryKey: ['ha-update-channel'], queryFn: () => api.get('/ha/update-channel') });
+
+  const save = useMutation({
+    mutationFn: () => api.put('/ha/update-channel', { channel: choice }),
+    onSuccess: saved => {
+      setChoice(null);
+      qc.setQueryData(['ha-update-channel'], saved);
+      qc.invalidateQueries({ queryKey: ['ha-check-update'] });
+    },
+  });
+
+  if (!data) return null;
+  const selected = choice ?? data.channel;
+  const canChange = user?.role === 'superadmin';
+
+  return (
+    <fieldset className="border-t border-slate-200 pt-4 mb-5" disabled={!canChange || locked || save.isPending}>
+      <legend className="sr-only">Versions this server gets</legend>
+      <h3 className="text-sm font-semibold text-slate-800">Versions this server gets</h3>
+      <p className="text-xs text-slate-500 mt-0.5 mb-3">
+        The same for every server in the cluster.
+        {!canChange && ' Only a super admin can change it.'}
+        {canChange && locked && ' You can change it when no update is scheduled or running.'}
+      </p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        {Object.entries(CHANNELS).map(([key, { label, text }]) => (
+          <label key={key} className={`flex gap-2.5 border rounded-lg p-3 ${selected === key ? 'border-primary-500 bg-primary-50' : 'border-slate-200'}`}>
+            <input type="radio" name="update-channel" className="mt-0.5" checked={selected === key}
+              onChange={() => { save.reset(); setChoice(key === data.channel ? null : key); }} />
+            <span>
+              <span className="block text-sm font-medium text-slate-800">{label}</span>
+              <span className="block text-xs text-slate-500 mt-0.5">{text}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {choice && (
+        <div className="mt-3">
+          <p className="text-sm text-slate-600 mb-3">
+            {choice === 'development'
+              ? 'You can switch back later, but the servers then keep the version they have until Stable has a newer one.'
+              : 'Nothing is installed right away. If these servers already have a newer version than Stable, they keep it until Stable has a newer one.'}
+          </p>
+          <div className="flex items-center gap-3">
+            <button onClick={() => save.mutate()} className="btn-primary text-sm">
+              {save.isPending ? 'Saving…' : `Switch to ${CHANNELS[choice].label}`}
+            </button>
+            <button onClick={() => { save.reset(); setChoice(null); }} className="text-sm text-slate-500 hover:underline">Cancel</button>
+          </div>
+        </div>
+      )}
+      {save.error && <p className="text-sm text-red-600 mt-2">{save.error.message}</p>}
+    </fieldset>
   );
 }
 

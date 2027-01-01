@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, develop, 'feature/**']
+    branches: [main, dev, 'feature/**']
   pull_request:
-    branches: [main, develop]
+    branches: [main, dev]
 
 permissions:
   contents: read
@@ -78,6 +78,14 @@ jobs:
           REDIS_URL: redis://localhost:6379
           JWT_SECRET: ci-test-secret-not-for-production
         run: npm test --if-present
+
+  update-channels:
+    name: Update channels — download and make stable
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash infrastructure/update-watcher/test.sh
 
   restore-points:
     name: Restore points — backup, restore, standby

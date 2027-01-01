@@ -2,9 +2,9 @@ name: Security
 
 on:
   push:
-    branches: [main, develop, 'feature/**']
+    branches: [main, dev, 'feature/**']
   pull_request:
-    branches: [main, develop]
+    branches: [main, dev]
   schedule:
     - cron: "0 7 * * 1"
 

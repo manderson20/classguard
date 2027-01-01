@@ -56,50 +56,24 @@ if [[ -d .git ]]; then
   # update-watcher service runs root with no $HOME set, so a --global
   # write to ~/.gitconfig would be unreadable to git anyway.
   git config --system --add safe.directory "$REPO_DIR"
-  if [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then
-    warn "Uncommitted local changes in $REPO_DIR — skipping git pull. Commit/stash them and re-run to update."
-  else
-    section "Step 0 — Pull latest"
-    BEFORE_REV=$(git rev-parse HEAD)
-    # A plain fast-forward pull correctly refuses if the remote history
-    # ever gets rewritten (force-pushed) out from under this clone --
-    # there's no uncommitted local work to lose at this point (checked
-    # above), so recover by resetting to whatever origin actually has
-    # rather than leaving this node permanently stuck unable to update.
-    # Use the upstream tracking ref (not the local branch name) so this
-    # works even when a fresh git-init defaulted to 'master' locally but
-    # the remote uses 'main'.
-    UPSTREAM=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo "origin/main")
-    # Fetch first, then attempt a fast-forward merge. Using fetch + merge
-    # separately avoids the 'if ! git pull' / set -e interaction where git's
-    # fatal: exit causes errexit to fire before the if-condition can suppress
-    # it on some bash versions. If fast-forward fails (diverged history, e.g.
-    # a force-push on the remote), reset hard — no local work to lose since
-    # we checked for uncommitted changes above.
-    git fetch origin
-    git merge --ff-only "$UPSTREAM" 2>/dev/null || {
-      warn "Fast-forward merge failed (history diverged) — resetting hard to $UPSTREAM"
-      git reset --hard "$UPSTREAM"
-    }
-    AFTER_REV=$(git rev-parse HEAD)
-    if [[ "$BEFORE_REV" == "$AFTER_REV" ]]; then
-      info "Already up to date ($AFTER_REV)"
-    else
-      info "Updated $BEFORE_REV -> $AFTER_REV"
-      # The pull just changed install.sh itself (this very file) on disk
-      # out from under the running process. Bash doesn't re-read a script
-      # file as it executes one -- it keeps reading from wherever its own
-      # buffered position in the OLD file content left off, which after a
-      # pull that changes the file's size/content corresponds to
-      # arbitrary, wrong bytes in the NEW file. Concretely: this is exactly
-      # what silently skipped every step after "Health check" on classguard2
-      # the first time this ran post-pull -- it landed on the new file's
-      # old byte offset instead of actually continuing in order. Re-exec
-      # fresh so every step after this point is guaranteed to come from
-      # the file that's actually on disk now, read from the start.
-      info "install.sh changed -- re-executing the updated version"
-      exec bash "$REPO_DIR/install.sh" "$@"
-    fi
+  section "Step 0 — Pull latest"
+  BEFORE_REV=$(git rev-parse HEAD)
+  # From the update channel chosen under System Updates. Says itself why it failed.
+  bash "$REPO_DIR/infrastructure/update-watcher/download.sh" || exit 1
+  if [[ "$BEFORE_REV" != "$(git rev-parse HEAD)" ]]; then
+    # The download may have changed install.sh itself (this very file) on disk
+    # out from under the running process. Bash doesn't re-read a script
+    # file as it executes one -- it keeps reading from wherever its own
+    # buffered position in the OLD file content left off, which after a
+    # pull that changes the file's size/content corresponds to
+    # arbitrary, wrong bytes in the NEW file. Concretely: this is exactly
+    # what silently skipped every step after "Health check" on classguard2
+    # the first time this ran post-pull -- it landed on the new file's
+    # old byte offset instead of actually continuing in order. Re-exec
+    # fresh so every step after this point is guaranteed to come from
+    # the file that's actually on disk now, read from the start.
+    info "Re-executing the updated install.sh"
+    exec bash "$REPO_DIR/install.sh" "$@"
   fi
 fi
 
@@ -420,6 +394,14 @@ else
   # A standby that hasn't followed an earlier restore yet should now follow this
   # update instead.
   timeout 30 docker exec classguard-postgres psql -q -U classguard classguard -c "DELETE FROM settings WHERE key = 'restored_code'" || true
+  # A new server starts on the channel it was cloned from, and the page shows it.
+  case "$(git rev-parse --abbrev-ref '@{u}' 2>/dev/null || true)" in
+    origin/main)    CHANNEL=stable ;;
+    origin/dev) CHANNEL=development ;;
+    *)              CHANNEL="" ;;
+  esac
+  [[ -z "$CHANNEL" ]] || timeout 30 docker exec classguard-postgres psql -q -U classguard classguard -c \
+    "INSERT INTO settings (key, value) VALUES ('update_channel', '$CHANNEL') ON CONFLICT (key) DO NOTHING" || true
   info "Migrations step finished"
 fi
 

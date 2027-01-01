@@ -95,7 +95,7 @@ const PERMISSION_CATALOG = [
   { key: 'bell_schedule',     label: 'Bell Schedule',        section: 'System', actions: ALL },
   { key: 'integrations',      label: 'Integrations',         section: 'System', actions: VIEW_EDIT },
   { key: 'api_tokens',        label: 'API Tokens',           section: 'System', actions: ALL, sensitive: true },
-  { key: 'ha_monitoring',     label: 'High Availability & System Updates', section: 'System', actions: ALL, hint: 'Edit changes node settings. Failover and updates stay with super admins.' },
+  { key: 'ha_monitoring',     label: 'High Availability & System Updates', section: 'System', actions: ALL, hint: 'Edit changes node settings. Failover, updates and choosing between stable and development versions stay with super admins.' },
   { key: 'vpn_config',        label: 'VPN',                  section: 'System', actions: ALL },
   { key: 'ntp_monitoring',    label: 'NTP',                  section: 'System', actions: ALL },
   { key: 'system_health',     label: 'System Health',        section: 'System', actions: VIEW },

@@ -129,7 +129,7 @@ See `.env.example` for the full list.
 
 See the [Contributing Guide](https://github.com/manderson20/classguard/wiki/Contributing) on the wiki for the full guide. Short version:
 
-1. Fork the repository and create a feature branch from `main`.
+1. Fork the repository and create a feature branch from `dev`.
 2. Write tests for new backend services and routes.
 3. Open a pull request — CI will run lint and tests automatically.
 4. Update `CHANGELOG.md` under `[Unreleased]` with a description of your change.

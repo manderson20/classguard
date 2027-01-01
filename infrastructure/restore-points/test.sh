@@ -100,7 +100,7 @@ equal "only root can read the copy" "$(stat -c %a "$W/one/points/$V1.dump")" 600
 sleep 1; script one before-update; equal "a retry replaces the copy while the database is unchanged" "$(points)" 1
 V1=$(newest)
 db one "CREATE TABLE new_in_two (x int); INSERT INTO schema_migrations (filename) VALUES ('999_two.sql');
-        UPDATE settings SET value = 'new' WHERE key = 'probe'; INSERT INTO settings (key, value) VALUES ('dry_run_state', '${PASSIVE//\'/\'\'}'); UPDATE update_schedule SET status = 'completed'"
+        UPDATE settings SET value = 'new' WHERE key = 'probe'; INSERT INTO settings (key, value) VALUES ('dry_run_state', '${PASSIVE//\'/\'\'}'), ('update_channel', 'development'); UPDATE update_schedule SET status = 'completed'"
 sleep 1; script one before-update; equal "a retry after the database changed keeps the good copy" "$(newest)" "$V1"
 up one; git rev-parse HEAD > "$W/one/state/installed-commit"
 equal "running version 2" "$(version one)" 2.0.0
@@ -137,6 +137,7 @@ equal "and its history"      "$(db one 'SELECT count(*) FROM dns_logs')" 5000
 equal "without the newer tables" "$(db one "SELECT to_regclass('new_in_two') IS NULL")" t
 equal "the interrupted update doesn't start again" "$(db one "SELECT count(*) FROM update_schedule WHERE status IN ('pending','in_progress')")" 0
 equal "Passive Mode stays on" "$(db one "SELECT value FROM settings WHERE key = 'dry_run_state'")" "$PASSIVE"
+equal "the update channel stays" "$(db one "SELECT value FROM settings WHERE key = 'update_channel'")" development
 equal "the standby that joined later is still known" "$(db one "SELECT ha_role FROM nodes WHERE node_id = 'two'")" standby
 equal "the page can show the result" "$(task)" "restore completed"
 equal "replication entries are kept" "$(tail -1 infrastructure/postgres/pg_hba.conf)" '# standby entry'

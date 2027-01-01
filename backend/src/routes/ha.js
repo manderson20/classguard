@@ -11,6 +11,7 @@ const config     = require('../config');
 const keepalived = require('../services/keepalived');
 const vipStatus  = require('../services/vipStatus');
 const updateRun = require('../services/updateRun');
+const updateChannel = require('../services/updateChannel');
 const restorePoints = require('../services/restorePoints');
 const { findPrimary } = require('../services/primaryNode');
 const events     = require('../events');
@@ -1188,8 +1189,8 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
 
 // ---------------------------------------------------------------------------
 // GET /api/v1/ha/check-update — compares this node's version against the
-// VERSION file on GitHub's main branch, and surfaces the relevant
-// CHANGELOG.md section if an update is available. Pure read, no relay
+// VERSION file on the GitHub branch of the chosen update channel, and surfaces
+// the relevant CHANGELOG.md section if an update is available. Pure read, no relay
 // needed — every node can check this independently.
 // ---------------------------------------------------------------------------
 const GITHUB_REPO = 'manderson20/classguard';
@@ -1209,47 +1210,110 @@ async function githubGetWithRetry(url, opts, attempts = 2) {
   }
 }
 
-router.get('/check-update', ...auth, async (req, res) => {
-  try {
-    const { rows: [tokenRow] } = await pool.query(`SELECT value FROM settings WHERE key = 'github_update_token'`);
-    // OPTIONAL token. While the repo is public this works unauthenticated.
-    // It matters only if the repo is made private — a private repo's Contents
-    // API returns a plain 404 unauthenticated (same as "doesn't exist"), which
-    // would silently break this check; a token with read access fixes that.
-    // Also lifts the GitHub rate limit (60 -> 5000 req/hr), irrelevant here.
-    const githubHeaders = tokenRow?.value
-      ? { Authorization: `Bearer ${tokenRow.value}` }
-      : {};
+// A file as it is on a branch. The token is OPTIONAL: while the repo is public
+// this works without one. If the repo is made private, GitHub answers a plain
+// 404 without a token (same as "doesn't exist"), and a token with read access
+// fixes that. It also lifts the rate limit from 60 to 5000 requests an hour.
+async function githubFile(file, branch) {
+  const { rows: [tokenRow] } = await pool.query(`SELECT value FROM settings WHERE key = 'github_update_token'`);
+  const { data } = await githubGetWithRetry(
+    `https://api.github.com/repos/${GITHUB_REPO}/contents/${file}?ref=${branch}`,
+    {
+      headers: {
+        Accept: 'application/vnd.github.raw',
+        ...(tokenRow?.value && { Authorization: `Bearer ${tokenRow.value}` }),
+      },
+      timeout: 8000,
+    }
+  );
+  return String(data).trim();
+}
 
-    const { data: latestVersionRaw } = await githubGetWithRetry(
-      `https://api.github.com/repos/${GITHUB_REPO}/contents/VERSION?ref=main`,
-      { headers: { Accept: 'application/vnd.github.raw', ...githubHeaders }, timeout: 8000 }
-    );
-    const latestVersion = String(latestVersionRaw).trim();
+function githubError(err) {
+  const isAuthError = err.response?.status === 404 || err.response?.status === 401;
+  const hint = isAuthError
+    ? '. The version wasn\'t found there. If the ClassGuard repository is private, add a GitHub token with read access to it below.'
+    : '';
+  return { error: `Failed to check GitHub: ${err.message}${hint}`, needs_token: isAuthError };
+}
+
+router.get('/check-update', ...auth, async (req, res) => {
+  const channel = await updateChannel.current();
+  const branch = updateChannel.BRANCHES[channel];
+  try {
+    const latestVersion = await githubFile('VERSION', branch);
+    const available = updateChannel.isNewer(latestVersion, config.version);
 
     let changelog = null;
-    try {
-      const { data: changelogRaw } = await githubGetWithRetry(
-        `https://api.github.com/repos/${GITHUB_REPO}/contents/CHANGELOG.md?ref=main`,
-        { headers: { Accept: 'application/vnd.github.raw', ...githubHeaders }, timeout: 8000 }
-      );
-      const escaped = latestVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const match = String(changelogRaw).match(new RegExp(`## \\[${escaped}\\][^]*?(?=\\n## \\[|$)`));
-      changelog = match ? match[0].trim() : null;
-    } catch { /* changelog is a nice-to-have, not fatal if GitHub rate-limits this second call */ }
+    if (available) {
+      try {
+        const escaped = latestVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const match = (await githubFile('CHANGELOG.md', branch)).match(new RegExp(`## \\[${escaped}\\][^]*?(?=\\n## \\[|$)`));
+        changelog = match ? match[0].trim() : null;
+      } catch { /* changelog is a nice-to-have, not fatal if GitHub rate-limits this second call */ }
+    }
 
     res.json({
+      channel,
       current_version: config.version,
       latest_version: latestVersion,
-      update_available: latestVersion !== config.version,
+      update_available: available,
+      installed_is_newer: updateChannel.isNewer(config.version, latestVersion),
       changelog,
     });
   } catch (err) {
-    const isAuthError = err.response?.status === 404 || err.response?.status === 401;
-    const hint = isAuthError
-      ? ' — the classguard repo is private; add a GitHub token with read access to it below.'
-      : '';
-    res.status(502).json({ error: `Failed to check GitHub: ${err.message}${hint}`, needs_token: isAuthError });
+    res.status(502).json(githubError(err));
+  }
+});
+
+// GET /api/v1/ha/update-channel — separate from check-update, so the choice
+// still shows when GitHub can't be reached
+router.get('/update-channel', ...auth, async (req, res) => {
+  res.json({ channel: await updateChannel.current() });
+});
+
+// PUT /api/v1/ha/update-channel { channel } — for every server in the cluster,
+// so it's written on the primary, with the same relay as schedule-update below
+router.put('/update-channel', ...superauth, async (req, res) => {
+  const { channel } = req.body;
+  if (!updateChannel.isChannel(channel)) return res.status(400).json({ error: 'channel must be stable or development' });
+  try {
+    await githubFile('VERSION', updateChannel.BRANCHES[channel]);
+  } catch (err) {
+    return res.status(502).json(err.response?.status === 404
+      ? { error: 'There are no versions on that channel yet, so nothing was changed.' }
+      : githubError(err));
+  }
+  try {
+    if (config.node.role === 'primary') {
+      await updateChannel.change(channel, req.user.userId);
+      return res.json({ channel });
+    }
+    const primary = await findPrimary();
+    if (!primary) {
+      return res.status(503).json({ error: 'Primary node not found in replicated data yet — try again shortly.' });
+    }
+    const { data } = await axios.put(`${primary.apiUrl}/api/v1/ha/update-channel-for`,
+      { channel, requested_by: req.user.userId },
+      { headers: { 'x-internal-secret': primary.secret }, timeout: 10000 }
+    );
+    res.json(data);
+  } catch (err) {
+    if (err.response) return res.status(err.response.status).json(err.response.data);
+    res.status(err instanceof updateChannel.Refused ? 409 : 500).json({ error: err.message });
+  }
+});
+
+// PUT /api/v1/ha/update-channel-for — internal-secret only, the primary-side
+// target of the relay above
+router.put('/update-channel-for', authenticate, requireSuperadmin, async (req, res) => {
+  const { channel, requested_by } = req.body;
+  if (!updateChannel.isChannel(channel)) return res.status(400).json({ error: 'channel must be stable or development' });
+  try {
+    await updateChannel.change(channel, requested_by);
+    res.json({ channel });
+  } catch (err) {
+    res.status(err instanceof updateChannel.Refused ? 409 : 500).json({ error: err.message });
   }
 });
 

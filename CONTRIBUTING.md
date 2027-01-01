@@ -12,18 +12,34 @@ that couldn't otherwise afford this kind of tooling.
    usually fine to just submit, but a new feature or behavior change is
    easier to review (and less likely to be rejected after you've already
    written it) if discussed first.
-2. Fork the repository and create a feature branch from `main`.
+2. Fork the repository and create a feature branch from `dev`. Work goes
+   there first; `main` holds the stable version.
 3. Make your change, with tests where practical for backend services
    and routes.
-4. Open a pull request against `main`. CI will run lint and tests
+4. Open a pull request against `dev`. CI will run lint and tests
    automatically.
 5. In the same pull request, add a `CHANGELOG.md` section for a new version
    and set that version in `VERSION`, `backend/package.json`,
    `frontend/package.json` (and both lockfiles) and `Layout.jsx`. Servers
    are only offered an update when `VERSION` changes. Merging then publishes
-   the GitHub release and the wiki.
+   the GitHub release, marked as a pre-release. The wiki follows when a version
+   becomes stable.
 6. If the change affects a page an admin or teacher uses, update its help
    article too. See `scripts/wiki/README.md`.
+
+## Branches and Version Numbers
+
+- **`dev`** takes all new work. Number each version after the release it leads
+  up to: `0.51.0-dev.1`, `0.51.0-dev.2` and so on.
+- **`main`** holds the stable version, such as `0.51.0`. A pull request to `dev`
+  sets that final number first, a test server runs it, and then
+  `scripts/make-stable.sh` prepares the pull request to `main`. Merge that one
+  with a merge commit, not squashed.
+- **An urgent fix** to the stable version goes straight to `main` as `0.51.1`.
+  Merge `main` into `dev` right after.
+- The first number becomes 1 when ClassGuard is ready for general use.
+
+The full order of a release is in `scripts/wiki/pages/Deployment & Updates.md`.
 
 ## Pull Request Expectations
 

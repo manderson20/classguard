@@ -74,10 +74,16 @@ cd /opt/classguard
 sudo bash install.sh
 ```
 
-It pulls the latest code (skipped with a warning if you've hand-edited
+It pulls the latest code of this server's update channel (skipped with a warning if you've hand-edited
 anything in `/opt/classguard` — commit or stash those changes first), then
 rebuilds and restarts whatever changed. `.env` is never touched on a
 re-run. No separate `git pull`/`docker compose build` steps needed.
+
+A server gets stable versions (the `main` branch) unless a super admin chooses
+Development (the `dev` branch) under **Admin > System Updates**. For a new test
+server, clone with `-b dev` in step 1 above and it starts on Development.
+Don't join a test server to the cluster your school uses: the servers of a cluster
+share one database and always run the same version.
 
 ### If this server has more than one network interface
 
