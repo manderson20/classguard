@@ -27,8 +27,6 @@ final class GateController {
     /// The step whose button was pressed, for the card beside System Settings.
     private var openedStep: SetupStep?
     private let guide = GuideCard()
-    private var schoolLogo: NSImage?
-    private var logoLoadedAt = Date.distantPast
     /// Every check mark stays in view for a moment after the last one.
     private var finishedUntil: Date?
     private var pausedUntil: Date?
@@ -191,28 +189,13 @@ final class GateController {
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             window.title = "ClassGuard"
-            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), text: text, schoolLogo: schoolLogo)
+            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), text: text)
             view.onTurnOn = { [weak self] in self?.start($0) }
             view.onUnlock = { [weak self] in self?.unlock($0) ?? false }
             window.contentView = view
             window.setFrame(screen.frame, display: true)
             window.orderFrontRegardless()
             windows.append(window)
-        }
-    }
-
-    /// Once a day is enough: schools rarely change it.
-    func loadLogo() {
-        guard server.status == .connected, Date().timeIntervalSince(logoLoadedAt) > 86_400 else { return }
-        logoLoadedAt = Date()
-        Task { @MainActor in
-            guard let branding = try? await Server.branding() else { logoLoadedAt = .distantPast; return }
-            let logo = branding.logoData.flatMap(NSImage.init(data:)).flatMap { $0.isValid && $0.size.height > 0 ? $0 : nil }
-            guard logo != nil || schoolLogo != nil else { return }
-            schoolLogo = logo
-            guard !windows.isEmpty, state == .covering else { return }
-            closeWindows()
-            apply()
         }
     }
 

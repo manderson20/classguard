@@ -26,10 +26,8 @@ MainActor.assumeIsolated {
             items: [screen, place, SetupItem(.siteFilter, missing: nil)], organization: "Example School",
             needsAdministrator: false, alwaysReporting: false, isFinished: isLast("done"))
         let size = isLast("small") ? NSSize(width: 1024, height: 665) : NSSize(width: 1440, height: 900)
-        let school = isLast("location-settings") ? NSImage(systemSymbolName: "graduationcap.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 60, weight: .regular).applying(.init(paletteColors: [.systemRed]))) : nil
         let view = isLast("card") ? GuideCard.view(for: text.rows[0])
-            : GateView(frame: NSRect(origin: .zero, size: size), text: text, schoolLogo: school)
+            : GateView(frame: NSRect(origin: .zero, size: size), text: text)
         if isLast("card") { view.frame.size = view.fittingSize }
         let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = view

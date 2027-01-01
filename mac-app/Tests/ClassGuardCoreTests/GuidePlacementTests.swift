@@ -1,21 +1,7 @@
 import XCTest
 @testable import ClassGuardCore
 
-final class BrandingTests: XCTestCase {
-    private func logo(_ value: String) throws -> Data? {
-        try JSONDecoder().decode(Branding.self, from: JSONEncoder().encode(["logo": value])).logoData
-    }
-
-    func testOnlyReadsPicturesThatAreInTheAnswer() throws {
-        XCTAssertEqual(try logo("data:image/png;base64,QUJD"), Data("ABC".utf8))
-        XCTAssertEqual(try logo("data:image/svg+xml;base64,QUJD"), Data("ABC".utf8))
-        for other in ["", "https://example.org/logo.png", "data:text/html;base64,QUJD", "data:image/png,ABC",
-                      "data:image/png;base64,***", "data:image/png;base64," + String(repeating: "A", count: 1_000_000)] {
-            XCTAssertNil(try logo(other), String(other.prefix(40)))
-        }
-        XCTAssertNil(try JSONDecoder().decode(Branding.self, from: Data(#"{"version":null}"#.utf8)).logoData)
-    }
-
+final class GuidePlacementTests: XCTestCase {
     func testTheStepsStayBesideSystemSettings() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 870), card = CGSize(width: 340, height: 300)
         func place(_ settings: CGRect?) -> CGRect {

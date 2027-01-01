@@ -1,18 +1,4 @@
 import CoreGraphics
-import Foundation
-
-/// The school's own logo, as set under Settings > Branding on the server.
-public struct Branding: Decodable {
-    public var logo: String?
-
-    /// The picture in a "data:image/png;base64,…" address. Any other kind of
-    /// address is ignored, so a Mac never loads a picture from somewhere else.
-    public var logoData: Data? {
-        guard let logo, logo.utf8.count < 1_000_000, logo.hasPrefix("data:image/"),
-              let marker = logo.range(of: ";base64,") else { return nil }
-        return Data(base64Encoded: String(logo[marker.upperBound...]))
-    }
-}
 
 public enum GuidePlacement {
     /// Where the card with the steps goes: beside System Settings, on the side

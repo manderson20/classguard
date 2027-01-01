@@ -3,7 +3,7 @@
 UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
   replace(replace(replace(replace(replace(replace(replace(content,
     $kb$Screen Recording permission, then goes away by itself. This is off by default.$kb$,
-    $kb$Screen Recording permission, then goes away by itself. This is off by default. From version 0.5.0 it's a checklist: each thing your school asks for gets a green check mark when it's on, or has a button that opens the right setting, with numbered steps. It also shows your school's logo from **Settings > Branding**. ClassGuard's menu in the menu bar shows the same.$kb$),
+    $kb$Screen Recording permission, then goes away by itself. This is off by default. From version 0.5.0 it's a checklist: each thing your school asks for gets a green check mark when it's on, or has a button that opens the right setting, with numbered steps. ClassGuard's menu in the menu bar shows the same.$kb$),
     $kb$- Updates itself to match your server.
 
 It doesn't send screens or app use to the server yet.$kb$,

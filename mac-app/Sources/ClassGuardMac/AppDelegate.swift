@@ -34,7 +34,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             location.apply(every: server.settings?.locationEvery)
             gate.apply()
-            gate.loadLogo()
         }
         location.onStatus = { [weak self] in
             self?.gate.apply()

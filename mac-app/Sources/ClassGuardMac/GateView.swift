@@ -13,10 +13,7 @@ final class GateView: NSView {
     private let codeRow = NSStackView()
     private let codeMessage = NSTextField(labelWithString: "")
 
-    private let schoolLogo: NSImage?
-
-    init(frame: NSRect, text: CoverText, schoolLogo: NSImage? = nil) {
-        self.schoolLogo = schoolLogo
+    init(frame: NSRect, text: CoverText) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor(srgbRed: 0.06, green: 0.10, blue: 0.18, alpha: 1).cgColor
@@ -41,10 +38,7 @@ final class GateView: NSView {
         let title = label(text.title, size: 34, weight: .bold)
         let why = label(text.why, size: 17, color: NSColor(white: 0.85, alpha: 1))
 
-        // ClassGuard's logo is in the app, so it also shows without a connection.
-        let logos = NSStackView(views: [NSImage(named: "logo"), schoolLogo].compactMap { $0 }.map(plate))
-        logos.spacing = 14
-        logos.isHidden = logos.arrangedSubviews.isEmpty
+        let logo = NSImage(named: "logo").map(plate) ?? NSView()
 
         let checklist = NSStackView(views: text.rows.map(row))
         checklist.orientation = .vertical
@@ -73,7 +67,7 @@ final class GateView: NSView {
         codeMessage.textColor = .systemOrange
         codeMessage.isHidden = true
 
-        let stack = NSStackView(views: [logos, title, why, checklist, done, staff, codeRow, codeMessage])
+        let stack = NSStackView(views: [logo, title, why, checklist, done, staff, codeRow, codeMessage])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 22
@@ -84,11 +78,11 @@ final class GateView: NSView {
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             stack.widthAnchor.constraint(equalToConstant: 620),
         ])
-        // A small or zoomed display: first do without the picture, then without the logos.
-        for extra in pictures + [logos] where stack.fittingSize.height > bounds.height - 48 { extra.isHidden = true }
+        // A small or zoomed display: first do without the picture, then without the logo.
+        for extra in pictures + [logo] where stack.fittingSize.height > bounds.height - 48 { extra.isHidden = true }
     }
 
-    /// Logos are made for a light background.
+    /// The logo is made for a light background.
     private func plate(_ logo: NSImage) -> NSView {
         let picture = NSImageView(image: logo)
         picture.imageScaling = .scaleProportionallyUpOrDown
@@ -102,7 +96,7 @@ final class GateView: NSView {
         let height: CGFloat = 52
         NSLayoutConstraint.activate([
             picture.heightAnchor.constraint(equalToConstant: height),
-            picture.widthAnchor.constraint(equalToConstant: min(260, height * logo.size.width / max(1, logo.size.height))),
+            picture.widthAnchor.constraint(equalToConstant: height * logo.size.width / logo.size.height),
             picture.centerXAnchor.constraint(equalTo: plate.centerXAnchor),
             picture.centerYAnchor.constraint(equalTo: plate.centerYAnchor),
             plate.widthAnchor.constraint(equalTo: picture.widthAnchor, constant: 20),
