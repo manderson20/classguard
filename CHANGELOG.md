@@ -12,6 +12,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.57.2] - 2027-01-01
+
+### Fixed
+
+- **Pages that Chrome blocks are now recorded.** Only blocks by the school's DNS filter showed up before. A page that Chrome stopped left no trace in Browser History, in a class's history or in the live class. Now each try shows there as blocked, with the reason, at school and at home. It's saved like any other visit: the address, the time and the student.
+- Reasons for a block are written in words, such as "not on the allow list", instead of `default_deny`.
+
+### Added
+
+- The **DNS Filtering Report** has a section with the pages blocked in students' Chrome, and the sites blocked most often there.
+
+### Upgrade notes
+
+- Migration 201 updates two help articles. No new permissions. Blocked pages from before this update can't be added afterwards.
+- Students' Chrome needs version 0.0.37 of the extension, which updates by itself.
+
+---
+
 ## [0.57.1] - 2027-01-01
 
 ### Changed
