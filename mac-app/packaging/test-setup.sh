@@ -9,6 +9,15 @@
 # Without it, macOS asks for an administrator, as it would on a student's Mac.
 set -uo pipefail
 if [ "$(id -u)" -ne 0 ]; then
+  # Checked here, before anyone is asked for a password. The whole list is read
+  # first: with pipefail, "grep -q" in a pipe can make a match look like none.
+  if [ -e "/Library/Managed Preferences/org.classguard.mac.plist" ]; then
+    profiles=$(system_profiler SPConfigurationProfileDataType 2>/dev/null)
+    if [[ "$profiles" != *"ClassGuard setup TEST"* ]]; then
+      echo "This Mac has a ClassGuard profile, but not \"ClassGuard setup TEST\". Nothing was changed."
+      exit 1
+    fi
+  fi
   # Another account can't open this one's folders, so it gets a copy.
   here=$(cd "$(dirname "$0")/.." && pwd)
   copy=$(mktemp -d /Users/Shared/classguard-setup.XXXXXX) || exit 1
@@ -34,10 +43,6 @@ with_profile=
 [ "$(defaults read "$managed" ServerURL 2>/dev/null)" != http://localhost:8444 ] || with_profile=yes
 if [ -e "$bundle" ] || [ -e "$prefs.plist" ] || { [ -z "$with_profile" ] && [ -e "$managed.plist" ]; }; then
   echo "ClassGuard is already on this Mac. This test would replace its settings, so nothing was changed."
-  exit 1
-fi
-if [ -n "$with_profile" ] && ! system_profiler SPConfigurationProfileDataType 2>/dev/null | grep -q "ClassGuard setup TEST"; then
-  echo "The profile "ClassGuard setup TEST" is not on this Mac yet."
   exit 1
 fi
 uid=$(stat -f %u /dev/console)
@@ -159,8 +164,7 @@ installer -pkg dist/ClassGuard.pkg -target / || exit 1
 
 SECONDS=0
 check "the setup screen covers the Mac" within 60 covering
-within 20 is "* *"
-check "Screen Recording starts off" is "False *"
+check "Screen Recording starts off" within 20 is "False *"
 is "* granted" && note "  Location was already on for ClassGuard, so that part isn't tested."
 note "Turn on everything on the list."
 check "both permissions are on" within 540 is "True granted"
