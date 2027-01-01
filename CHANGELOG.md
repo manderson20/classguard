@@ -24,6 +24,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **Websites can't read the chat with the teacher.** The chat window in Chrome is now out of their reach, and they can't press **Raise Hand**.
 - Names in exported spreadsheets can't run as formulas.
 - Only real pictures are saved as screenshots.
+- A student who opens hundreds of websites within a minute waits a few seconds until each one is checked.
 - An administrator who views ClassGuard as a teacher can't open that teacher's Google Slides.
 - Students see a short general message instead of details when something goes wrong on the server.
 - The Chrome extension is now 0.0.46.
