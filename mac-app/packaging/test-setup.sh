@@ -1,6 +1,6 @@
 #!/bin/bash
-# Tries the setup screen of a signed build with a person at this Mac: turning
-# on the real permissions, and turning one off again. A stand-in for the
+# Tries the screens of a signed build with a person at this Mac: turning on the
+# real permissions, turning one off again, and a teacher's lock. A stand-in for the
 # ClassGuard server runs on this Mac too. Removes everything afterwards.
 #   bash packaging/test-setup.sh
 # The setup screen covers this Mac during the test. It ends by itself after
@@ -96,8 +96,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             os.replace(work + '/state.new', work + '/state')
             return self.answer({**settings, 'staff_codes': staff_codes(body['serial_number'])})
         if what == 'live':
-            time.sleep(0 if not body.get('rev') else 25)
-            return self.answer({'rev': '1', 'lock': None, 'blocked_apps': [], 'chrome_only': False, 'send_screen': None, 'send_apps': False})
+            # The file holds how many seconds the lock lasts. None: no lock.
+            until = time.time() + 25
+            while True:
+                try: lock = open(work + '/lock').read().strip()
+                except OSError: lock = ''
+                if 'rev' + lock != body.get('rev') or time.time() > until: break
+                time.sleep(0.2)
+            return self.answer({'rev': 'rev' + lock, 'lock': {'message': None, 'seconds': int(lock)} if lock else None,
+                                'blocked_apps': [], 'chrome_only': False, 'send_screen': None, 'send_apps': False})
+        if what == 'override':
+            open(work + ('/override-ok' if body.get('ok') and body.get('proof') else '/override-wrong'), 'w').close()
         if what == 'site-filter': return self.answer({'on': False, 'administrators': True, 'rev': '1'})
         self.answer({'ok': True})
     def answer(self, value):
@@ -183,6 +192,20 @@ if [ "$failures" -eq 0 ]; then
   note "Turn it on again."
   check "the app sees that it is on again" within 180 is "True *"
   check "the setup screen goes away again" within 15 uncovered
+fi
+if [ "$failures" -eq 0 ]; then
+  says "Now a teacher's lock. In a few seconds this Mac is locked. Click Teacher Override, type setup-test-code and press Return."
+  sleep 8
+  echo 600 > "$work/lock"
+  check "a teacher's lock covers the Mac" within 15 covering
+  check "the override code unlocks it" within 120 uncovered
+  check "the server hears that the code was right" within 15 test -e "$work/override-ok"
+  sleep 3
+  check "it stays unlocked" uncovered
+  echo 700 > "$work/lock"
+  check "the teacher can lock it again" within 15 covering
+  : > "$work/lock"
+  check "the teacher's Unlock works" within 15 uncovered
 fi
 check "only one ClassGuard runs" test "$(pgrep -x ClassGuardMac | wc -l | tr -d ' ')" -eq 1
 echo
