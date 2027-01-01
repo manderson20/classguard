@@ -954,7 +954,7 @@ function GoogleLdapSection() {
       <p className="text-sm text-slate-500 max-w-3xl">
         Lets ClassGuard verify a Workspace user's password against Google's directory (search-then-bind, so it
         works across every domain/OU in this Workspace org, not just one) — used today for FreeRADIUS's
-        EAP-TTLS/PAP authentication on a BYOD SSID (see <a href="/admin/radius" className="text-primary-600 underline">RADIUS / NAC</a>).
+        EAP-TTLS/PAP authentication on a BYOD SSID (see <a href="/admin/radius" className="text-primary-600 underline">Network Access (RADIUS)</a>).
         This connects <em>outbound only</em> to Google — no public domain or port-forwarding needed.
       </p>
 

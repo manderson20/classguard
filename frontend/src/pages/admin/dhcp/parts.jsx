@@ -137,7 +137,7 @@ function OptionsSection({ common, title, note, fetchFn, queryKey, createFn, upda
             ))}
             {!options.length && (
               <tr><td colSpan={6} className="text-center text-slate-500">
-                No options configured — pick a common one above, or click Add Option
+                No options yet. Pick a common one above, or click Add Option.
               </td></tr>
             )}
           </tbody>
