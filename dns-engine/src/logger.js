@@ -43,7 +43,8 @@ const DRAIN_BATCH = 5_000;
 const STREAM_MAX  = '2000000';
 
 async function flushToRedis() {
-  if (drainRunning) return;
+  // While Redis is away the entries wait here, the newest 100,000 of them.
+  if (drainRunning || redis.status !== 'ready') return;
   drainRunning = true;
   try {
     const items = dequeueAll();

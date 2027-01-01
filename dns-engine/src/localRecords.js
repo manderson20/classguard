@@ -11,9 +11,22 @@ const TYPE_NAMES = {
   12: 'PTR', 15: 'MX', 16: 'TXT', 28: 'AAAA', 33: 'SRV',
 };
 
+// A copy for when Redis is away, so printers and servers keep their names.
+const COPY_EVERY_MS = 60_000;
+let copy = { zones: [], records: {} };
+
+async function takeCopy() {
+  const [zones, records] = await Promise.all([redis.smembers(ZONES_KEY), redis.hgetall(RECORDS_KEY)]);
+  copy = { zones, records };
+}
+redis.on('ready', () => takeCopy().catch(() => {}));
+setInterval(() => takeCopy().catch(() => {}), COPY_EVERY_MS).unref();
+
+const getRecord = (field) => redis.hget(RECORDS_KEY, field).catch(() => copy.records[field] || null);
+
 // Check if we're authoritative for any zone that covers this domain
 async function isLocalZone(domain) {
-  const zones = await redis.smembers(ZONES_KEY).catch(() => []);
+  const zones = await redis.smembers(ZONES_KEY).catch(() => copy.zones);
   return zones.some(z => domain === z || domain.endsWith(`.${z}`));
 }
 
@@ -29,21 +42,21 @@ async function lookupLocal(domain, typeNum) {
   if (!authoritative) return null;
 
   // Check exact match for the requested type
-  const raw = await redis.hget(RECORDS_KEY, `${typeName}:${domain}`).catch(() => null);
+  const raw = await getRecord(`${typeName}:${domain}`);
   if (raw) {
     try { return JSON.parse(raw); } catch {}
   }
 
   // For A queries: check if we have a CNAME and optionally chase it locally
   if (typeNum === 1) {
-    const cnameRaw = await redis.hget(RECORDS_KEY, `CNAME:${domain}`).catch(() => null);
+    const cnameRaw = await getRecord(`CNAME:${domain}`);
     if (cnameRaw) {
       try {
         const cnameAnswers = JSON.parse(cnameRaw);
         const target = cnameAnswers[0]?.domain;
         if (target) {
           // Try to resolve the CNAME target locally as well
-          const targetRaw = await redis.hget(RECORDS_KEY, `A:${target}`).catch(() => null);
+          const targetRaw = await getRecord(`A:${target}`);
           const targetAnswers = targetRaw ? JSON.parse(targetRaw) : [];
           return [...cnameAnswers, ...targetAnswers];
         }

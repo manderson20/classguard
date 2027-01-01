@@ -53,7 +53,7 @@ async function restoreIfEmpty() {
   const { rows: [{ active }] } = await pool.query('SELECT COUNT(*)::int AS active FROM dhcp_subnets WHERE is_active = true');
   if (!active) return false;
   const running = await kea.getRunningConfig();
-  if (running.Dhcp4.subnet4?.length) return false;
+  if (running.Dhcp4.subnet4?.length && kea.isListening(running.Dhcp4)) return false;
   await run();
   return true;
 }

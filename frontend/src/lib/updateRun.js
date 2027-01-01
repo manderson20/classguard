@@ -62,6 +62,7 @@ function describe(node, age) {
   const elapsed = node.elapsed_seconds + age;
   if (status === 'pending') {
     if (!running) return { ...node, percent: 0, text: `Scheduled for ${new Date(node.scheduled_at).toLocaleString()}` };
+    if (node.waiting_for) return { ...node, percent: 0, elapsed: 0, text: `Waiting for ${node.waiting_for} to finish` };
     return {
       ...node,
       percent: 0,

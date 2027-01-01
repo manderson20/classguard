@@ -31,6 +31,32 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.59.0] - 2027-01-01
+
+Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an update.
+
+### Changed
+
+- **With more than one server, updates go one server at a time**, the primary first. The next server starts when the one before it has finished and answers DNS again. Before, all servers restarted at about the same moment.
+- **If the update fails on one server, the rest don't start** and keep their version. System Updates then shows which servers are behind, with a button to update just those.
+- An update only counts as successful when DNS works on that server again.
+- Automatic Database Promotion waits for a primary that is being updated, for up to 20 minutes. If it then takes over, the old primary's unfinished update is marked as failed, so it doesn't hold up later updates.
+
+### Fixed
+
+- When the backend or the database is down, such as during an update, DNS keeps using the last policies it received, for as long as it takes. Before, it went back to an empty policy after about a minute. A student's own policy is kept for an hour.
+- When Redis, which holds the website lists, is down or stuck, DNS keeps answering from memory: your own DNS records, your allowed and blocked sites, and every site that was looked up in the last day. For any other site it answers "server failed", so devices ask their next DNS server.
+- A server that has never received a policy answers the same way, until the backend is up for the first time. Your own DNS records and forward zones still work, and Passive Mode still blocks nothing.
+- For a few seconds after the DHCP server restarted, such as during an update, it refused devices that renewed their address, and those had to connect again. Now it only answers once it has its networks back, so a device keeps its address and renews a little later.
+- After a restart, the DHCP server has its networks back within about 5 seconds instead of 15.
+
+### Upgrade notes
+
+- Migration 256. No new permissions.
+- The update to this version still runs on all servers at once. It works one at a time from the next version on.
+
+---
+
 ## [0.58.5] - 2027-01-01
 
 ### Fixed
