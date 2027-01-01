@@ -63,7 +63,7 @@ function Summary({ filter, categories, shut }) {
           </p>
         )}
         {allow
-          ? 'Sites your school blocks stay blocked, even if they are on this list. Sites your school always allows stay open.'
+          ? 'Sites your school blocks stay blocked, even if they are on this list. Google sign-in and the sites your district always allows stay open.'
           : 'Everything your school blocks stays blocked too.'}
       </div>
     </aside>

@@ -115,9 +115,10 @@ test('filters: saving, sharing, copying and using them in a class', { skip: !HAS
     // --- In a class. The school blocks one site by name and one by category.
     const { rows: [policy] } = await query('INSERT INTO policies (name) VALUES ($1) RETURNING id', [`Policy ${tag}`]);
     await query(`INSERT INTO policy_assignments (policy_id, target_type, target_id, location) VALUES ($1, 'student', $2, 'any')`, [policy.id, kid.id]);
-    await query(`INSERT INTO policy_domain_rules (policy_id, domain, rule_type) VALUES ($1, $2, 'deny'), ($1, $3, 'allow')`, [policy.id, site('bad'), site('always')]);
+    await query(`INSERT INTO policy_domain_rules (policy_id, domain, rule_type) VALUES ($1, $2, 'deny'), ($1, $3, 'allow'), ($1, $4, 'allow')`, [policy.id, site('bad'), site('always'), `lab.${site('good')}`]);
     await query(`INSERT INTO policy_category_rules (policy_id, category_id, action) SELECT $1, id, 'block' FROM website_categories WHERE slug = 'gaming'`, [policy.id]);
     await redis.hset('classguard:domain:category', site('games'), 'gaming', site('video'), 'streaming');
+    await query('INSERT INTO allowlist_overrides (domain) VALUES ($1)', [site('district')]);
     const { rows: [cls] } = await query('INSERT INTO classes (name, teacher_id) VALUES ($1, $2) RETURNING id', [`Class ${tag}`, ann.id]);
     await query('INSERT INTO class_members (class_id, student_id) VALUES ($1, $2)', [cls.id, kid.id]);
 
@@ -125,7 +126,9 @@ test('filters: saving, sharing, copying and using them in a class', { skip: !HAS
     assert.deepEqual([lesson.restriction_mode, lesson.filter_name, lesson.max_tabs], ['focus', `School ${tag}`, 4]);
     let now = await resolvePolicy(kid.id);
     assert.equal(now.mode, 'lesson');
-    assert.deepEqual(now.resolvedAllowDomains, [site('good'), site('start'), site('always')]);
+    for (const host of [site('good'), site('start'), site('district'), 'accounts.google.com']) assert.ok(now.resolvedAllowDomains.includes(host), host);
+    assert.ok(!now.resolvedAllowDomains.includes(site('always')), 'the policy allows it, but the teacher does not list it');
+    assert.deepEqual(now.schoolAllowDomains, [`lab.${site('good')}`], 'a part of a listed site the policy allows');
     assert.deepEqual(now.lessonSchoolBlocked, [site('bad'), site('games')]);
     assert.deepEqual([now.lessonMaxTabs, now.lessonOpenUrls], [4, mine.open_urls]);
     const { rows: apps } = await query('SELECT app_id FROM mac_app_blocks WHERE student_id = $1', [kid.id]);
@@ -133,7 +136,7 @@ test('filters: saving, sharing, copying and using them in a class', { skip: !HAS
 
     const onMac = (host, appId = 'com.apple.Safari') => blockReason(host, appId, { policy: now, allowed: [] }, {
       hasOverride: async () => false, isBlocklisted: async () => false, category: async h => redis.hget('classguard:domain:category', h) });
-    assert.deepEqual([await onMac(site('good')), await onMac(site('always')), await onMac(site('other')), await onMac(site('other'), 'com.example.word')], [null, null, 'lesson_mode', null]);
+    assert.deepEqual([await onMac(site('good')), await onMac(site('always')), await onMac(site('other')), await onMac(site('other'), 'com.example.word')], [null, 'lesson_mode', 'lesson_mode', null]);
     assert.deepEqual([await onMac(site('bad')), await onMac(site('bad'), 'com.example.word'), await onMac(site('games'), 'com.example.word')], ['lesson_mode', 'deny_list', 'deny_list']);
 
     // What Chrome hears as a page opens: open, or who blocks it
@@ -143,13 +146,13 @@ test('filters: saving, sharing, copying and using them in a class', { skip: !HAS
     };
     const askAll = async (...hosts) => { const out = []; for (const h of hosts) out.push(await asked(h)); return out; };
     const part = name => `${name}.${site('good')}`;
-    await redis.hset('classguard:domain:category', part('play'), 'gaming', part('tv'), 'streaming');
+    await redis.hset('classguard:domain:category', part('play'), 'gaming', part('lab'), 'gaming', part('tv'), 'streaming');
     await redis.sadd('classguard:blocklist', part('listed'), site('listed'));
-    const inFocus = [site('good'), part('docs'), part('play'), part('listed'), site('games'), site('bad'), site('always'), site('other')];
-    assert.deepEqual(await askAll(...inFocus), ['open', 'open', 'school', 'school', 'school', 'school', 'open', 'teacher'], 'the school\'s lists also close a part of a listed site');
+    const inFocus = [site('good'), part('docs'), part('lab'), site('district'), 'accounts.google.com', part('play'), part('listed'), site('games'), site('bad'), site('always'), site('other')];
+    assert.deepEqual(await askAll(...inFocus), ['open', 'open', 'open', 'open', 'open', 'school', 'school', 'school', 'school', 'teacher', 'teacher'], 'the school\'s lists also close a part of a listed site');
     assert.equal(await whyChromeBlocked(kid.id, `https://${part('play')}/`), 'category:gaming');
     passive = true;
-    assert.deepEqual(await askAll(...inFocus), ['open', 'open', 'open', 'open', 'open', 'open', 'open', 'teacher'], 'Passive Mode only keeps the teacher\'s limits');
+    assert.deepEqual(await askAll(...inFocus), ['open', 'open', 'open', 'open', 'open', 'open', 'open', 'open', 'open', 'teacher', 'teacher'], 'Passive Mode only keeps the teacher\'s limits');
     passive = false;
 
     // The same class under a policy that blocks by default
@@ -158,7 +161,7 @@ test('filters: saving, sharing, copying and using them in a class', { skip: !HAS
     now = await resolvePolicy(kid.id);
     assert.deepEqual(now.lessonAllowDomains, [], 'nothing on the teacher\'s list is on the school\'s');
     assert.ok(now.resolvedAllowDomains.some(d => d === 'accounts.google.com'), 'signing in still works');
-    assert.deepEqual(await askAll(site('good'), site('always'), site('other')), ['school', 'open', 'teacher']);
+    assert.deepEqual(await askAll(site('good'), part('lab'), site('always'), site('district'), 'accounts.google.com', site('other')), ['school', 'open', 'teacher', 'open', 'open', 'teacher']);
     await query(`UPDATE policies SET default_action = 'allow' WHERE id = $1`, [policy.id]);
 
     // The school opens one: it opens in class because the teacher lists it, and a site the teacher doesn't list stays closed.
@@ -194,7 +197,8 @@ test('filters: saving, sharing, copying and using them in a class', { skip: !HAS
     await ok(ann, 'DELETE', `/classes/${cls.id}/lessons/${lesson.id}`);
   } finally {
     server.close();
-    await redis.hdel('classguard:domain:category', site('games'), site('video'), `play.${site('good')}`, `tv.${site('good')}`);
+    await query('DELETE FROM allowlist_overrides WHERE domain = $1', [site('district')]);
+    await redis.hdel('classguard:domain:category', site('games'), site('video'), `play.${site('good')}`, `lab.${site('good')}`, `tv.${site('good')}`);
     await redis.srem('classguard:blocklist', `listed.${site('good')}`, site('listed'));
     await query('DELETE FROM lesson_sessions WHERE teacher_id = ANY($1)', [ids]);
     await query('DELETE FROM classes WHERE teacher_id = ANY($1)', [ids]);

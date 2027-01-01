@@ -317,8 +317,9 @@ async function blockedBySchool(hosts, policy) {
 // own policy.
 //   block: the policy stays as it is, and more is blocked, apart from sites the
 //          teacher let through (lessonAllowDomains).
-//   focus: only the teacher's sites open, apart from the school's always-allowed
-//          ones, and of the teacher's only what the school doesn't block.
+//   focus: only the teacher's sites open, and of those only what the school
+//          doesn't block. Google sign-in and the Global Allowlist stay open, but
+//          not the policy's own allow list.
 async function applyLesson(policy, lesson) {
   if (lesson.max_tabs) policy.lessonMaxTabs = lesson.max_tabs;
   if (lesson.open_urls.length) policy.lessonOpenUrls = lesson.open_urls;
@@ -329,17 +330,19 @@ async function applyLesson(policy, lesson) {
     return;
   }
   const listed  = lesson.allowed_domains;
-  const opened  = (policy.siteAccess || []).map(s => s.host);
-  const blocked = await blockedBySchool(listed, policy);
-  // Sites opened by an unblock request only open here if the teacher lists them.
-  const openedHere = [...opened.filter(h => under(h, listed)), ...listed.filter(h => under(h, opened))];
-  const always = policy.resolvedAllowDomains.filter(h => !opened.includes(h));
+  const [blocked, { rows }] = await Promise.all([blockedBySchool(listed, policy), query('SELECT domain FROM allowlist_overrides')]);
+  const always = [...GOOGLE_SIGN_IN, ...rows.map(r => r.domain)];
+  // What the policy itself allows, or an unblock request opened, only opens here
+  // if the class does. It then wins over the policy's own blocks, as usual.
+  const inClass = [...listed, ...always];
+  const allowed = policy.resolvedAllowDomains;
+  const both = [...allowed.filter(h => under(h, inClass)), ...inClass.filter(h => under(h, allowed))];
   if (policy.mode === 'open') Object.assign(policy, { schoolOpen: true, resolvedDenyDomains: [], resolvedUrlRules: [], blockedCategories: [] });
   policy.mode = 'lesson';
   policy.lessonAllowDomains   = listed.filter(h => !blocked.includes(h));
   policy.lessonSchoolBlocked  = blocked;
-  policy.schoolAllowDomains   = [...new Set([...always, ...openedHere])];
-  policy.resolvedAllowDomains = [...new Set([...policy.lessonAllowDomains, ...policy.schoolAllowDomains])];
+  policy.schoolAllowDomains   = [...new Set(both)];
+  policy.resolvedAllowDomains = [...new Set([...policy.lessonAllowDomains, ...always, ...both])];
 }
 
 // ---------------------------------------------------------------------------
