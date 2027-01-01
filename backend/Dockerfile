@@ -1,5 +1,5 @@
-# Pinned to the exact Node version currently deployed - :20-alpine floats to
-# whatever's newest in the 20.x line on every rebuild with no diff to review.
+# Pinned to the exact Node version currently deployed - :26-alpine floats to
+# whatever's newest in the 26.x line on every rebuild with no diff to review.
 FROM node:26.15.1-alpine
 
 RUN apk add --no-cache fping iputils traceroute

@@ -37,7 +37,7 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 10
 
-  # Docker base images (node:20-alpine, nginx, etc. pinned in each Dockerfile)
+  # Docker base images (Node, nginx, etc. pinned in each Dockerfile)
   - package-ecosystem: "docker"
     directory: "/backend"
     target-branch: "dev"

@@ -37,6 +37,20 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.52.1] - 2027-01-01
+
+### Changed
+
+- GitHub's checks now run on Node 26, the same version the servers already use. Until now they ran on Node 20, so a problem that only shows up on the servers' version could pass them. Node 26 gets long-term support until April 2029.
+- The tools that build and sign the Chrome extension are up to date: crx 6, webpack-cli 8 and webpack 5.114.5. The extension keeps its ID, and devices that have it keep getting updates.
+- New test: a signed extension package must keep the ID that belongs to its signing key.
+
+### Removed
+
+- The patch that kept crx 5 working. crx 6 doesn't need it.
+
+---
+
 ## [0.52.0] - 2027-01-01
 
 ### Changed
