@@ -12,6 +12,23 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.71.1] - 2027-01-01
+
+Saving an integration no longer erases its saved address and token.
+
+### Fixed
+
+- **Integrations > Snipe-IT:** the settings show the saved address, and saving changes only what you typed. Before, choosing the MAC address fields and saving erased the address, the token and the OAuth client.
+- **Integrations > Zammad > Connection** and **AI Classifier > AI Settings** had the same fault. A blank key or token now keeps the saved one.
+- **AI Classifier:** choosing another provider clears the old one's key, model and address, so they never go to the new one.
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same.
+- If an address or token was erased before this update, enter it once more.
+
+---
+
 ## [0.71.0] - 2027-01-01
 
 A map shows every filtering policy on your Google OU tree.
