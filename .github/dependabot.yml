@@ -37,6 +37,13 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 10
 
+  # The browser that .github/workflows/ci.yml opens the website with
+  - package-ecosystem: "npm"
+    directory: "/tests/server"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+
   # Docker base images (Node, nginx, etc. pinned in each Dockerfile)
   - package-ecosystem: "docker"
     directory: "/backend"

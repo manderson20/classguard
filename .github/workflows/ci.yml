@@ -108,6 +108,34 @@ jobs:
       - name: Run against real database servers
         run: sudo env "PATH=$PATH" bash infrastructure/restore-points/test.sh
 
+  server:
+    name: Full server — update it, then open every page
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # it installs the stable version from main first
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+          cache-dependency-path: tests/server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: tests/server
+
+      # On main itself, the version before this one.
+      - name: Install the stable version, update it and check everything
+        run: sudo env "PATH=$PATH" bash tests/server/run.sh ${{ github.ref == 'refs/heads/main' && 'HEAD^1' || 'origin/main' }}
+
+      - name: Show the server's logs
+        if: failure()
+        run: for c in $(sudo docker ps -a --filter name=classguard- --format '{{.Names}}'); do echo "::group::$c"; sudo docker logs --tail 200 "$c" 2>&1; echo "::endgroup::"; done
+
   dns-engine:
     name: DNS Engine — lint & test
     runs-on: ubuntu-latest
