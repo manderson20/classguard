@@ -21,7 +21,8 @@ async function getCategoryForDomain(domain) {
 
   const results = await pipeline.exec();
   for (const [err, val] of results) {
-    if (!err && val) return val;
+    if (err) throw err; // not the same as "no category"
+    if (val) return val;
   }
   return null;
 }

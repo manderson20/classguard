@@ -1,6 +1,6 @@
 const redis  = require('./redis');
-const axios  = require('axios');
 const config = require('./config');
+const { api, keep, recent } = require('./memory');
 
 const POLICY_TTL         = 60;   // seconds
 const DEVICE_TTL         = 300;
@@ -11,6 +11,14 @@ const ALLOWLIST_KEY      = 'classguard:global-allowlist';
 const SUBNET_POLICIES_KEY = 'classguard:dns:subnet-policies';
 const NETWORK_POLICY_KEY  = 'classguard:dns:network-policy';
 const DEFAULT_POLICY = { mode: 'standard', resolvedAllowDomains: [], resolvedDenyDomains: [], activeBloclistIds: [], blockedCategories: [], allowedCategories: [] };
+
+// For when Redis is away: who was on an address a moment ago, and which students
+// were in a lesson or a penalty box. Everyone else follows the network's policy.
+const recentDevices   = recent(20_000, 10 * 60_000);
+const restrictedStudents = recent(5_000, 60 * 60_000);
+// For when the backend is away. Not longer, or a lesson would never end.
+const LAST_POLICY_TTL = 3600;
+const RETRY_TTL       = 15;
 
 function policyKey(studentId, location) { return `student:policy:${studentId}:${location}`; }
 function deviceKey(ip)        { return `device:${ip}`; }
@@ -31,7 +39,11 @@ function deviceKey(ip)        { return `device:${ip}`; }
  * rather than failing the read.
  */
 async function getDevice(ip) {
-  const raw = await redis.get(deviceKey(ip));
+  let raw;
+  try {
+    raw = await redis.get(deviceKey(ip));
+    if (raw) recentDevices.set(ip, raw); else recentDevices.delete(ip);
+  } catch { raw = recentDevices.get(ip); }
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
@@ -55,7 +67,7 @@ async function setDevice(ip, studentId, deviceId = null) {
  * off-campus is classified from sourceIp against documented school subnets,
  * so a student's OU/group/student-level assignment can differ by location
  * (e.g. a more restrictive policy while physically at school).
- * Tries Redis cache first; falls back to the backend API.
+ * Tries Redis first, then the backend, then the last known policy, for an hour.
  * Returns the default pass-through policy if the student is unknown.
  */
 async function getPolicy(studentId, sourceIp) {
@@ -64,26 +76,33 @@ async function getPolicy(studentId, sourceIp) {
   const location = await resolveLocation(sourceIp);
   const key = policyKey(studentId, location);
 
-  const raw = await redis.get(key);
+  const note = (policy) => {
+    if (policy?.lastKnown) return policy; // from below, so not news
+    if (['lesson', 'penalty_box'].includes(policy?.mode)) restrictedStudents.set(key, policy);
+    else restrictedStudents.delete(key);
+    return policy;
+  };
+
+  let raw;
+  try { raw = await redis.get(key); } catch { return restrictedStudents.get(key) || DEFAULT_POLICY; }
   if (raw) {
-    try { return JSON.parse(raw); } catch {}
+    try { return note(JSON.parse(raw)); } catch {}
   }
 
-  // Cache miss — fetch from backend API
   try {
-    const { data } = await axios.get(
-      `${config.backend.url}/api/v1/users/${studentId}/effective-policy`,
-      {
-        params:  { location },
-        headers: { 'x-internal-secret': config.backend.internalSecret },
-        timeout: 2000,
-      }
-    );
-    await redis.set(key, JSON.stringify(data), 'EX', POLICY_TTL);
-    return data;
+    const data = await api(`/users/${studentId}/effective-policy`, { location });
+    const json = JSON.stringify(data);
+    await Promise.all([
+      redis.set(key, json, 'EX', POLICY_TTL), redis.set(`${key}:last`, json, 'EX', LAST_POLICY_TTL),
+    ]).catch(() => {});
+    return note(data);
   } catch {
-    // Backend unreachable — default to standard (don't block everything)
-    return DEFAULT_POLICY;
+    let last = null;
+    try { last = JSON.parse(await redis.get(`${key}:last`)); } catch {}
+    last ||= restrictedStudents.get(key) || DEFAULT_POLICY;
+    // So the next lookups don't each wait for the backend.
+    await redis.set(key, JSON.stringify({ ...last, lastKnown: true }), 'EX', RETRY_TTL).catch(() => {});
+    return last;
   }
 }
 
@@ -101,24 +120,10 @@ async function invalidatePolicy(studentId) {
  * Applied BEFORE any policy block — if a domain is here it's always allowed.
  */
 async function getGlobalAllowlist() {
-  const raw = await redis.get(ALLOWLIST_KEY).catch(() => null);
-  if (raw) {
-    try { return JSON.parse(raw); } catch {}
-  }
-  try {
-    const { data } = await axios.get(
-      `${config.backend.url}/api/v1/ai/allowlist`,
-      {
-        headers: { 'x-internal-secret': config.backend.internalSecret },
-        timeout: 2000,
-      }
-    );
-    const domains = Array.isArray(data) ? data.map(r => r.domain) : [];
-    await redis.set(ALLOWLIST_KEY, JSON.stringify(domains), 'EX', ALLOWLIST_TTL);
-    return domains;
-  } catch {
-    return [];
-  }
+  return await keep(ALLOWLIST_KEY, ALLOWLIST_TTL, async () => {
+    const data = await api('/ai/allowlist');
+    return Array.isArray(data) ? data.map(r => r.domain) : [];
+  }) || [];
 }
 
 async function invalidateGlobalAllowlist() {
@@ -129,55 +134,16 @@ async function invalidateGlobalAllowlist() {
 // Conditional forwarding zones — loaded from backend, cached 5 minutes.
 // Returns array of { domain, forwardTo: [servers, in order] } for matching against query names.
 // ---------------------------------------------------------------------------
-// The newest answer the backend gave, kept without an expiry and used while the
-// backend can't be reached, so internal names and the school's own upstream
-// servers keep working. Retried every FALLBACK_TTL seconds.
-const FALLBACK_TTL = 15;
-const lastKnown = new Map();
-
-async function remember(key, ttl, value) {
-  const json = JSON.stringify(value);
-  lastKnown.set(key, value);
-  await Promise.all([
-    redis.set(key, json, 'EX', ttl), redis.set(`${key}:last`, json),
-  ]).catch(() => {});
-  return value;
-}
-
-// → the last known value, or null when there has never been one.
-async function recall(key) {
-  let value = lastKnown.get(key) ?? null;
-  if (!value) {
-    const raw = await redis.get(`${key}:last`).catch(() => null);
-    try { value = raw && JSON.parse(raw); } catch {}
-  }
-  if (value) await redis.set(key, JSON.stringify(value), 'EX', FALLBACK_TTL).catch(() => {});
-  return value || null;
-}
-
 const FORWARD_ZONES_KEY = 'classguard:forward-zones';
 const FORWARD_ZONES_TTL = 300;
 
 async function getForwardZones() {
-  const raw = await redis.get(FORWARD_ZONES_KEY).catch(() => null);
-  if (raw) {
-    try { return JSON.parse(raw); } catch {}
-  }
-  try {
-    const { data } = await axios.get(
-      `${config.backend.url}/api/v1/network/dns-forward-zones`,
-      {
-        headers: { 'x-internal-secret': config.backend.internalSecret },
-        timeout: 2000,
-      }
-    );
-    const zones = (Array.isArray(data) ? data : [])
+  return await keep(FORWARD_ZONES_KEY, FORWARD_ZONES_TTL, async () => {
+    const data = await api('/network/dns-forward-zones');
+    return (Array.isArray(data) ? data : [])
       .filter(z => z.is_active)
       .map(z => ({ domain: z.domain.toLowerCase(), forwardTo: [z.forward_to, ...(z.forward_to_backup || [])] }));
-    return await remember(FORWARD_ZONES_KEY, FORWARD_ZONES_TTL, zones);
-  } catch {
-    return await recall(FORWARD_ZONES_KEY) || [];
-  }
+  }) || [];
 }
 
 // ---------------------------------------------------------------------------
@@ -195,27 +161,11 @@ const DNS_SETTINGS_KEY = 'classguard:dns-engine-settings';
 const DNS_SETTINGS_TTL = 60;
 
 async function getDnsEngineSettings() {
-  const raw = await redis.get(DNS_SETTINGS_KEY).catch(() => null);
-  if (raw) {
-    try { return JSON.parse(raw); } catch {}
-  }
-  let fetched = null;
-  try {
-    const { data } = await axios.get(
-      `${config.backend.url}/api/v1/dns/settings`,
-      {
-        headers: { 'x-internal-secret': config.backend.internalSecret },
-        timeout: 2000,
-      }
-    );
-    fetched = data || {};
-  } catch {
-    const last = await recall(DNS_SETTINGS_KEY);
-    if (last) return last;
-  }
-  const isKnown = !!fetched;
-  fetched ??= {};
+  return await keep(DNS_SETTINGS_KEY, DNS_SETTINGS_TTL, async () => engineSettings(await api('/dns/settings') || {}))
+    || engineSettings({});
+}
 
+function engineSettings(fetched) {
   // upstream_ipv4/upstream_ipv6 are comma-separated lists — as many resolvers
   // as an admin wants to configure for each, tried in order. Nobody's
   // required to fill more than one; this is just an option for districts
@@ -226,16 +176,13 @@ async function getDnsEngineSettings() {
   const upstreamIpv4 = parseList(fetched.upstream_ipv4);
   const upstreamIpv6 = parseList(fetched.upstream_ipv6);
 
-  const settings = {
+  return {
     upstreamIpv4: upstreamIpv4.length ? upstreamIpv4 : [config.dns.upstreamPrimary, config.dns.upstreamSecondary].filter(Boolean),
     upstreamIpv6,
     blockPageIp:   fetched.block_page_ip   || config.dns.blockPageIp,
     blockPageIpv6: fetched.block_page_ipv6 || config.dns.blockPageIpv6,
     cacheTtl:      parseInt(fetched.cache_ttl, 10) || config.cache.ttl,
   };
-  if (isKnown) return remember(DNS_SETTINGS_KEY, DNS_SETTINGS_TTL, settings);
-  await redis.set(DNS_SETTINGS_KEY, JSON.stringify(settings), 'EX', FALLBACK_TTL).catch(() => {});
-  return settings;
 }
 
 // ---------------------------------------------------------------------------
@@ -270,25 +217,13 @@ function ipInSubnet(ip, cidr) {
 const ONCAMPUS_SUBNETS_KEY = 'classguard:dns:oncampus-subnets';
 const ONCAMPUS_SUBNETS_TTL = 300; // 5 minutes
 
+const list = (path) => async () => {
+  const data = await api(path);
+  return Array.isArray(data) ? data : [];
+};
+
 async function getOnCampusSubnets() {
-  const raw = await redis.get(ONCAMPUS_SUBNETS_KEY).catch(() => null);
-  if (raw) {
-    try { return JSON.parse(raw); } catch {}
-  }
-  try {
-    const { data } = await axios.get(
-      `${config.backend.url}/api/v1/policies/oncampus-subnets`,
-      {
-        headers: { 'x-internal-secret': config.backend.internalSecret },
-        timeout: 2000,
-      }
-    );
-    const subnets = Array.isArray(data) ? data : [];
-    await redis.set(ONCAMPUS_SUBNETS_KEY, JSON.stringify(subnets), 'EX', ONCAMPUS_SUBNETS_TTL);
-    return subnets;
-  } catch {
-    return [];
-  }
+  return await keep(ONCAMPUS_SUBNETS_KEY, ONCAMPUS_SUBNETS_TTL, list('/policies/oncampus-subnets')) || [];
 }
 
 async function resolveLocation(ip) {
@@ -298,27 +233,7 @@ async function resolveLocation(ip) {
 }
 
 async function getSubnetPolicy(ip) {
-  let assignments;
-  const raw = await redis.get(SUBNET_POLICIES_KEY).catch(() => null);
-  if (raw) {
-    try { assignments = JSON.parse(raw); } catch {}
-  }
-
-  if (!assignments) {
-    try {
-      const { data } = await axios.get(
-        `${config.backend.url}/api/v1/policies/subnet-assignments`,
-        {
-          headers: { 'x-internal-secret': config.backend.internalSecret },
-          timeout: 2000,
-        }
-      );
-      assignments = Array.isArray(data) ? data : [];
-      await redis.set(SUBNET_POLICIES_KEY, JSON.stringify(assignments), 'EX', SUBNET_POLICY_TTL);
-    } catch {
-      return null;
-    }
-  }
+  const assignments = await keep(SUBNET_POLICIES_KEY, SUBNET_POLICY_TTL, list('/policies/subnet-assignments')) || [];
 
   // Most-specific (longest prefix) subnet wins
   let match = null;
@@ -343,36 +258,10 @@ async function invalidateSubnetPolicies() {
 // identity. The per-student/OU chain (getPolicy above) is extension-only now;
 // DNS only ever applies this floor (plus lesson/penalty_box mode overrides).
 // ---------------------------------------------------------------------------
-// The floor is read on every query and is tens of KB of JSON (resolved allow
-// domains), but only changes when an admin edits it — reuse the parsed object
-// while the cached string is unchanged. Callers treat it as read-only.
-let lastNetworkPolicyRaw    = null;
-let lastNetworkPolicyParsed = null;
-
+// → null only when no policy was ever received, such as on a new server whose
+// backend hasn't started yet. The resolver then answers "can't say".
 async function getNetworkPolicy() {
-  const raw = await redis.get(NETWORK_POLICY_KEY).catch(() => null);
-  if (raw) {
-    if (raw === lastNetworkPolicyRaw) return lastNetworkPolicyParsed;
-    try {
-      const parsed = JSON.parse(raw);
-      lastNetworkPolicyRaw    = raw;
-      lastNetworkPolicyParsed = parsed;
-      return parsed;
-    } catch {}
-  }
-  try {
-    const { data } = await axios.get(
-      `${config.backend.url}/api/v1/policies/network-policy`,
-      {
-        headers: { 'x-internal-secret': config.backend.internalSecret },
-        timeout: 2000,
-      }
-    );
-    await redis.set(NETWORK_POLICY_KEY, JSON.stringify(data), 'EX', NETWORK_POLICY_TTL);
-    return data;
-  } catch {
-    return DEFAULT_POLICY;
-  }
+  return keep(NETWORK_POLICY_KEY, NETWORK_POLICY_TTL, () => api('/policies/network-policy'));
 }
 
 // ---------------------------------------------------------------------------

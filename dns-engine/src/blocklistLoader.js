@@ -32,7 +32,9 @@ async function isBlocked(domain) {
   }
 
   const results = await pipeline.exec();
-  return results.some(([err, hit]) => !err && hit === 1);
+  const failed = results.find(([err]) => err);
+  if (failed) throw failed[0]; // not the same as "not on the list"
+  return results.some(([, hit]) => hit === 1);
 }
 
 /**
