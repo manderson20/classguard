@@ -12,6 +12,28 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.68.1] - 2027-01-01
+
+The primary server always holds the shared address.
+
+### Changed
+
+- **The primary takes the shared address back by itself** once it has worked for about 10 seconds, also after all servers restart. Before, the address could stay on a standby, where nothing can be saved.
+- Under **Failover order**, the primary always comes first. The numbers decide which standby takes over.
+
+### Fixed
+
+- With numbers far apart, the address stayed on a server whose ClassGuard had stopped.
+
+### Upgrade notes
+
+- Migration 263. No new permissions, and no change to the Zabbix template.
+- The address is away for a few seconds each time it moves. While the primary is updated, it goes to a standby and back.
+- An old primary that another server took over from doesn't take the address back.
+- This needs **Fail over if the ClassGuard API stops responding** to stay on, which it is unless you turned it off.
+
+---
+
 ## [0.68.0] - 2027-01-01
 
 DHCP keeps working when one of two servers is off.

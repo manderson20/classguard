@@ -10,6 +10,7 @@ const { createAdapter } = require('@socket.io/redis-adapter');
 const Redis = require('ioredis');
 
 const config          = require('./config');
+const { localOnly }   = require('./middleware/permissions');
 const setupSockets    = require('./sockets');
 const { studentLimit } = require('./services/fairUse');
 const { startScheduler } = require('./services/scheduler');
@@ -201,6 +202,18 @@ app.get('/health', healthLimiter, async (req, res) => {
     res.json({ status: 'ok', node: config.node.id, version: config.version });
   } catch {
     res.status(503).json({ status: 'error', node: config.node.id, detail: 'database unreachable' });
+  }
+});
+
+// keepalived's check on this server (services/keepalived.js): may it hold the
+// shared address? Not while it's unknown whether another server took over.
+app.get('/health/shared-address', localOnly, async (req, res) => {
+  if (require('./services/replaced').getState() !== 'current') return res.status(503).json({ status: 'replaced or unknown' });
+  try {
+    await require('./db').pool.query('SELECT 1');
+    res.json({ status: 'ok' });
+  } catch {
+    res.status(503).json({ status: 'database unreachable' });
   }
 });
 
