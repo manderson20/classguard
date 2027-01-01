@@ -1,6 +1,7 @@
 const cron   = require('node-cron');
 const redis  = require('../redis');
 const { query } = require('../db');
+const { ouWithin } = require('./ouMatch');
 const { recordVisits, recordLookups } = require('./passiveMode');
 const config = require('../config');
 const { syncAll, reconcileRedis: reconcileBlocklistRedis } = require('./blocklistSync');
@@ -358,7 +359,7 @@ async function autoStartLessons(at = new Date()) {
         COALESCE(
           CASE WHEN mm.mode = 'ou' THEN (
             SELECT ba.schedule_id FROM bell_schedule_assignments ba
-            WHERE ba.target_type = 'ou' AND u.google_ou LIKE ba.target_ou || '%'
+            WHERE ba.target_type = 'ou' AND ${ouWithin('u.google_ou', 'ba.target_ou')}
             ORDER BY LENGTH(ba.target_ou) DESC LIMIT 1
           ) END,
           CASE WHEN mm.mode = 'grade_level' THEN (

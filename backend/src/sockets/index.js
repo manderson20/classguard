@@ -188,27 +188,24 @@ const setupSockets = (io) => {
     }
   });
 
+  // The ids of a student's classes. Kept for a minute, so that opening
+  // pages doesn't ask the database each time, and a new student shows up soon.
+  async function classesOf(studentId) {
+    const cacheKey = `student:classes:${studentId}`;
+    const cached = await redis.get(cacheKey);
+    if (cached) return JSON.parse(cached);
+    const { rows } = await query('SELECT class_id FROM class_members WHERE student_id = $1', [studentId]);
+    const classIds = rows.map(r => r.class_id);
+    await redis.set(cacheKey, JSON.stringify(classIds), 'EX', 60);
+    return classIds;
+  }
+
   // Student tab activity: forward to all class rooms the student belongs to
-  // Uses a Redis-cached class membership list (TTL 5 min) to avoid a DB query
-  // on every browser navigation.
   events.on('student:activity', async ({ studentId, url, title, ts, event, action, block_reason }) => {
     if (!studentId) return;
 
     try {
-      const cacheKey = `student:classes:${studentId}`;
-      let classIds;
-
-      const cached = await redis.get(cacheKey);
-      if (cached) {
-        classIds = JSON.parse(cached);
-      } else {
-        const { rows } = await query(
-          'SELECT class_id FROM class_members WHERE student_id = $1',
-          [studentId]
-        );
-        classIds = rows.map(r => r.class_id);
-        await redis.set(cacheKey, JSON.stringify(classIds), 'EX', 300);
-      }
+      const classIds = await classesOf(studentId);
 
       const payload = { studentId, url, title, ts, event, action, block_reason };
       for (const classId of classIds) {
@@ -259,14 +256,12 @@ const setupSockets = (io) => {
   events.on('student:screenshot', async ({ studentId, screenshotId, url, trigger, created_at }) => {
     if (!studentId) return;
     try {
-      const cacheKey = `student:classes:${studentId}`;
-      const cached   = await redis.get(cacheKey);
-      const classIds = cached ? JSON.parse(cached) : [];
+      const classIds = await classesOf(studentId);
       const payload  = { studentId, screenshotId, url, trigger, created_at };
       for (const classId of classIds) {
         io.to(`class:${classId}`).emit('student:screenshot', payload);
       }
-    } catch {}
+    } catch (err) { console.error('[socket] student:screenshot forwarding error:', err.message); }
   });
 
   // Raise hand: same class-room fanout as student:screenshot above. Ephemeral
@@ -275,14 +270,12 @@ const setupSockets = (io) => {
   events.on('student:raise_hand', async ({ studentId, ts }) => {
     if (!studentId) return;
     try {
-      const cacheKey = `student:classes:${studentId}`;
-      const cached   = await redis.get(cacheKey);
-      const classIds = cached ? JSON.parse(cached) : [];
+      const classIds = await classesOf(studentId);
       const payload  = { studentId, ts };
       for (const classId of classIds) {
         io.to(`class:${classId}`).emit('student:raise_hand', payload);
       }
-    } catch {}
+    } catch (err) { console.error('[socket] student:raise_hand forwarding error:', err.message); }
   });
 
   // High-severity safety event (risk_score >= 85). Goes right away to everyone

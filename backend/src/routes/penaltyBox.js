@@ -72,6 +72,7 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const { student_id, reason = null, expires_at = null } = req.body;
   if (!student_id) return res.status(400).json({ error: 'student_id required' });
+  if (expires_at !== null && Number.isNaN(Date.parse(expires_at))) return res.status(400).json({ error: 'expires_at must be a date and time' });
   if (await forbidUnlessOwnStudent(req, res, student_id)) return;
   if (await includesNeverLocked([student_id])) return res.status(400).json({ error: NEVER_LOCKED_ERROR });
 

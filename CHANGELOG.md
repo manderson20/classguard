@@ -12,6 +12,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.58.3] - 2027-01-01
+
+### Fixed
+
+- **A policy for one organizational unit no longer reaches another with a similar name.** One for `/Students/Grade 1` also applied to `/Students/Grade 10`. It now applies to that unit and the ones below it. Bell schedules, student counts and the blocking check on the Categories page had the same mistake.
+- **Raise Hand always reaches the class page.** It was lost when the student had opened no page for 5 minutes, and so were new safety pictures. A student added to a class now shows up in the live class within a minute instead of 5.
+- **Codes from staff open the site in Chrome.** They only opened it in DNS, so a site blocked by the student's policy stayed blocked, and Chrome's block page had no box for a code.
+  - The block page in Chrome now has one, unless codes are turned off under **Settings**.
+  - The site opens for the student who typed the code, until the time is up, on both servers. It is listed under **Open now** on **Unblock Requests**, where it can be closed early.
+  - A code also works on pages under the site, such as `www.example.org` for `example.org`.
+  - A code never opens anything in a class that only allows some sites, in the Penalty Box or during a locked test.
+  - A code made for one student is refused when ClassGuard can't tell who is typing it.
+- A wrong end time for the Penalty Box or a wrong length for a locked test gives a clear message instead of a server error.
+- **Restoring a backup file over 10 MB works.** It was refused before it reached ClassGuard. Files up to 100 MB are accepted now, and only there.
+
+### Changed
+
+- The Chrome extension is now 0.0.40.
+
+---
+
 ## [0.58.2] - 2027-01-01
 
 ### Security
@@ -30,6 +51,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - A server that joins a cluster now gets the Chrome extension's signing key when its settings file had no line for it. A server that joined earlier without the key needs the `EXTENSION_SIGNING_KEY` line copied from the primary's `.env` by hand.
 - The result of an update is delivered later when the primary can't be reached at the moment it finishes.
+
+---
 
 ## [0.58.1] - 2027-01-01
 

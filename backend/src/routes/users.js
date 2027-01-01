@@ -7,6 +7,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { resolvePolicy } = require('../services/policyResolver');
 const { imageCheckFor } = require('../services/siteReview');
 const { forChrome } = require('../services/dryRun');
+const { ouWithin } = require('../services/ouMatch');
 const { locationOf } = require('../services/studentLocation');
 const { ACCOUNT_TYPES, can, getAccess, invalidateAccess } = require('../services/permissions');
 const { hashPassword } = require('../services/passwordHash');
@@ -123,8 +124,8 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
     values.push(`%${search}%`);
   }
   if (google_ou) {
-    conditions.push(`u.google_ou LIKE $${values.length + 1}`);
-    values.push(`${google_ou}%`);
+    conditions.push(ouWithin('u.google_ou', `$${values.length + 1}::text`));
+    values.push(google_ou);
   }
   if (filterRole) {
     conditions.push(`u.role = $${values.length + 1}`);
