@@ -12,6 +12,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.74.4] - 2027-01-01
+
+The DNS & Network pages use Title Case names, full names instead of abbreviations, and shorter text.
+
+### Changed
+
+- **IPAM** is now called **IP Address Management**, and **RADIUS / NAC** is called **Network Access (RADIUS)**, in the menu, on the pages, in the permissions and in the help articles. The addresses of the pages stay the same.
+- Titles, buttons, labels and choices on the **DNS & Network** pages are written in the same style as the other pages.
+- Long notes on these pages are now one line. The steps are in the help articles: setting up your router for DHCPv6, using ClassGuard with Active Directory, writing a Wi-Fi policy, and setting up switches, access points and UniFi.
+- The pages say "server" and "shared address" instead of "node" and "virtual IP".
+- The **IPAM Subnet Utilization** report is now called **Subnet Utilization**.
+
+### Upgrade notes
+
+- Nothing to do.
+
+---
+
 ## [0.74.3] - 2027-01-01
 
 Names on most pages are now written in Title Case, and long explanations are shorter.

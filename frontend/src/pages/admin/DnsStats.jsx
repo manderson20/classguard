@@ -58,7 +58,7 @@ export default function DnsStats() {
       <PageHeader
         title="DNS Statistics"
         actions={
-          <Choice label="Time period" options={PRESETS.map(p => [p.label, p.label])}
+          <Choice label="Time Period" options={PRESETS.map(p => [p.label, p.label])}
             value={preset.label} onChange={label => setPreset(PRESETS.find(p => p.label === label))} />
         }
       >

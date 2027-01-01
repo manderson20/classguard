@@ -641,7 +641,7 @@ function VrrpSection() {
             <input type="checkbox" className="w-4 h-4 rounded"
               checked={cfg.track_freeradius === true}
               onChange={e => set('track_freeradius', e.target.checked)} />
-            Fail over if FreeRADIUS stops responding <span className="text-slate-400">(only if you use RADIUS / NAC)</span>
+            Fail over if FreeRADIUS stops responding <span className="text-slate-400">(only if you use Network Access (RADIUS))</span>
           </label>
         </div>
         <div className="flex justify-end mt-4">
