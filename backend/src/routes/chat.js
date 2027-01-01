@@ -2,11 +2,13 @@ const { Router }          = require('express');
 const fs                  = require('fs');
 const path                = require('path');
 const multer              = require('multer');
+const crypto              = require('crypto');
 const { query }           = require('../db');
 const { authenticate }    = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { can }             = require('../services/permissions');
+const { roomOnDisk }      = require('../services/fairUse');
 const events              = require('../events');
 
 const router = Router();
@@ -266,6 +268,10 @@ router.post('/threads/:id/messages/attachment', upload.single('file'), async (re
   const body = (req.body.body || '').trim() || null;
   if (body && body.length > MAX_BODY_LENGTH) return res.status(400).json({ error: 'caption too long' });
 
+  if (req.user.role === 'student' && !await roomOnDisk(req.user.userId, req.file.size).catch(() => true)) {
+    return res.status(429).json({ error: 'You\'ve sent a lot of files today. Try again tomorrow, or ask your teacher.' });
+  }
+
   // Date-sharded directory, same layout as extension.js's screenshot storage.
   const now     = new Date();
   const dateDir = path.join(CHAT_FILES_DIR,
@@ -276,7 +282,7 @@ router.post('/threads/:id/messages/attachment', upload.single('file'), async (re
   fs.mkdirSync(dateDir, { recursive: true });
 
   const safeExt  = path.extname(req.file.originalname).replace(/[^a-zA-Z0-9.]/g, '').slice(0, 10);
-  const filename = `${Date.now()}-${req.user.userId.slice(0, 8)}${safeExt}`;
+  const filename = `${Date.now()}-${req.user.userId.slice(0, 8)}-${crypto.randomBytes(3).toString('hex')}${safeExt}`;
   const filePath = path.join(dateDir, filename);
   const relPath  = path.relative(CHAT_FILES_DIR, filePath);
   fs.writeFileSync(filePath, req.file.buffer);

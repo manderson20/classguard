@@ -11,6 +11,7 @@ const Redis = require('ioredis');
 
 const config          = require('./config');
 const setupSockets    = require('./sockets');
+const { studentLimit } = require('./services/fairUse');
 const { startScheduler } = require('./services/scheduler');
 const { startHeartbeat } = require('./routes/ha');
 
@@ -47,16 +48,20 @@ app.use(cors({
 // own separate, much stricter limiter since that's the actual brute-force
 // surface (see routes/auth.js) and by definition has no token yet.
 // ---------------------------------------------------------------------------
-function hasValidToken(req) {
+function claimsOf(req) {
   const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return false;
+  if (!header?.startsWith('Bearer ')) return null;
   try {
-    jwt.verify(header.slice(7), config.jwt.secret);
-    return true;
+    return jwt.verify(header.slice(7), config.jwt.secret);
   } catch {
-    return false;
+    return null;
   }
 }
+// Students have their own limit, per account. Before the body is read.
+app.use('/api/', (req, res, next) => {
+  req.claims = claimsOf(req);
+  studentLimit(req.claims, req, res, next);
+});
 
 app.use('/api/', rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -65,7 +70,7 @@ app.use('/api/', rateLimit({
   legacyHeaders: false,
   // Every student Mac checks in all day, often from behind one shared address.
   // Those routes have their own limits (see routes/macApp.js).
-  skip: (req) => ['/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || hasValidToken(req),
+  skip: (req) => ['/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || !!req.claims,
 }));
 
 // ---------------------------------------------------------------------------
@@ -197,6 +202,7 @@ app.use((err, req, res, _next) => {
 // ---------------------------------------------------------------------------
 const io = new Server(server, {
   cors: { origin: config.frontendUrl, methods: ['GET', 'POST'] },
+  maxHttpBufferSize: 100_000, // what browsers send here is small; pictures go over HTTP
 });
 
 (async () => {

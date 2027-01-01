@@ -8,6 +8,7 @@ const { grantApprovedPenaltyRequest } = require('../services/penaltyGrants');
 const { can } = require('../services/permissions');
 const pictureExceptions = require('../services/pictureExceptions');
 const siteAccess = require('../services/siteAccess');
+const { Allowance } = require('../services/fairUse');
 
 // Authenticated admin middleware
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
@@ -20,11 +21,18 @@ const adminAuth = [authenticate, requirePermission('unblock_requests')];
 // kind 'pictures' asks for a site's blurred pictures to be shown instead. That
 // needs a signed-in student, or a teacher asking for one of their classes.
 // ---------------------------------------------------------------------------
+// For one person, and for one address when nobody is signed in: the page that DNS
+// shows can't say who it is, and a whole school may share an address.
+const perPerson  = new Allowance({ burst: 20, perSecond: 1 / 60 });
+const perAddress = new Allowance({ burst: 150, perSecond: 0.25 });
+const words = (value, most) => (typeof value === 'string' && value.trim().slice(0, most)) || null;
+
 router.post('/', async (req, res) => {
-  const { reason, requester_email, requester_name, kind = 'site', class_id: classId = null } = req.body;
+  const { kind = 'site', class_id: classId = null } = req.body;
+  const reason = words(req.body.reason, 2000), requester_name = words(req.body.requester_name, 200), requester_email = words(req.body.requester_email, 254);
   let { domain } = req.body;
 
-  if (!domain || domain.length > 255) {
+  if (typeof domain !== 'string' || !domain || domain.length > 255) {
     return res.status(400).json({ error: 'domain is required' });
   }
 
@@ -76,6 +84,10 @@ router.post('/', async (req, res) => {
   // For unauthenticated requests, email is required
   if (!studentId && !requester_email) {
     return res.status(400).json({ error: 'requester_email is required for anonymous requests' });
+  }
+
+  if (!(studentId ? perPerson.take(studentId) : perAddress.take(req.ip))) {
+    return res.status(429).json({ error: 'That\'s a lot of requests in a short time. Wait a few minutes, then try again.' });
   }
 
   const sourceIp = req.headers['x-real-ip'] || req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress;

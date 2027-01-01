@@ -12,6 +12,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.58.4] - 2027-01-01
+
+### Changed
+
+- **Pages that are already open follow the class too.** When a class with a filter or the Penalty Box starts, an open page that isn't allowed is covered by the usual message and muted. Nothing on it is lost, and it comes back when it's allowed again. The same goes for websites saved for offline use. Local web pages and `data:` addresses get the block page while only chosen websites are open.
+- **The lock screen stays in front of everything in Chrome**, including full-screen video and games, pop-ups of the website, new tabs and Chrome's own pages. **Teacher Override** works as before.
+- A code from staff no longer opens a website that the teacher blocks for the class.
+- Blocked websites can't be shown inside another page in any form.
+- **Repeated urgent alerts are one alert.** If the same student has the same category again within ten minutes, **Screenshots** counts it on the first alert instead of sending another email, ticket and banner. After that alert is resolved or dismissed, the next one alerts again.
+- **Limits for each student** on messages to the server, pictures, files, unblock requests and wrong codes, so that one device can't slow ClassGuard down for everyone. They are far above normal use, and count per account, so a school behind one address isn't affected. Unblock requests from people who aren't signed in have a wider limit for each address.
+- The Chrome extension is now 0.0.41.
+
+### Upgrade notes
+
+- Chromebooks get the new extension by themselves within a few hours. A page that is open at that moment is covered or locked as well.
+
+---
+
 ## [0.58.3] - 2027-01-01
 
 ### Fixed

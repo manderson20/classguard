@@ -3,6 +3,7 @@
 const { Router }          = require('express');
 const jwt                 = require('jsonwebtoken');
 const rateLimit           = require('express-rate-limit');
+const crypto              = require('crypto');
 const fs                  = require('fs');
 const path                = require('path');
 const config              = require('../config');
@@ -11,6 +12,7 @@ const redis               = require('../redis');
 const { authenticate }    = require('../middleware/auth');
 const { requireSuperadmin }  = require('../middleware/roles');
 const { can } = require('../services/permissions');
+const { Allowance, roomOnDisk, firstAlert, forgetAlert } = require('../services/fairUse');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
@@ -561,8 +563,10 @@ router.post('/image-hit', authenticate, async (req, res) => {
 // No-ops (still 200) if the student isn't actually in an active lesson right
 // now, so a stale client can't spam a request that goes nowhere.
 // ---------------------------------------------------------------------------
+const hands = new Allowance({ burst: 5, perSecond: 0.1 });
 router.post('/raise-hand', authenticate, async (req, res) => {
   const studentId = req.user.userId;
+  if (!hands.take(studentId)) return res.json({ ok: true }); // the teacher already knows
   const lessonSessionId = await getActiveLessonSessionId(studentId).catch(() => null);
   if (lessonSessionId) {
     events.emit('student:raise_hand', { studentId, ts: Date.now() });
@@ -801,10 +805,13 @@ router.delete('/keywords/:id', authenticate, requirePermission('safety_alerts'),
 // Body: { data_url, url, title, trigger, trigger_detail, site_review? }
 // site_review is the host, when the picture is for the Site Review page.
 // ---------------------------------------------------------------------------
+// About what a page with flagged words on every visit causes in a busy hour.
+const pictures = new Allowance({ burst: 40, perSecond: 0.05 });
+
 router.post('/screenshot', authenticate, async (req, res) => {
   const { data_url, url, title, trigger = 'manual', trigger_detail, site_review } = req.body;
 
-  if (!data_url || !url) return res.status(400).json({ error: 'data_url and url required' });
+  if (typeof data_url !== 'string' || typeof url !== 'string' || !data_url || !url) return res.status(400).json({ error: 'data_url and url required' });
 
   // Strip the data URL header and decode
   const matches = data_url.match(/^data:image\/(png|jpeg|webp);base64,(.+)$/);
@@ -827,11 +834,9 @@ router.post('/screenshot', authenticate, async (req, res) => {
   );
   fs.mkdirSync(dateDir, { recursive: true });
 
-  const filename  = `${Date.now()}-${req.user.userId.slice(0, 8)}.${ext}`;
+  const filename  = `${Date.now()}-${req.user.userId.slice(0, 8)}-${crypto.randomBytes(3).toString('hex')}.${ext}`;
   const filePath  = path.join(dateDir, filename);
   const relPath   = path.relative(SCREENSHOT_DIR, filePath);
-
-  fs.writeFileSync(filePath, buffer);
 
   // Rule-based risk score — works with zero AI configured. content_violation's
   // category is embedded in trigger_detail as "keyword:foo (category)";
@@ -849,13 +854,41 @@ router.post('/screenshot', authenticate, async (req, res) => {
     if (site_review) riskScore = Math.min(riskScore, 84);
   }
 
+  // An urgent alert always gets through. The same again soon after is counted on
+  // that alert. Anything else has to fit in what one student can send.
+  // If staff already dealt with that one, this is a new alert.
+  const urgent = riskScore >= 85;
+  let subject = riskCategory;
+  let alert = urgent && await firstAlert(req.user.userId, subject);
+  if (urgent && !alert) {
+    const { rows: [last] } = await query(
+      `SELECT id, status FROM screenshots
+       WHERE student_id = $1 AND risk_category IS NOT DISTINCT FROM $2 AND alerted_at IS NOT NULL
+       ORDER BY created_at DESC LIMIT 1`, [req.user.userId, riskCategory]);
+    if (['resolved', 'dismissed'].includes(last?.status)) {
+      subject = `${riskCategory}:${last.id}`;
+      alert = await firstAlert(req.user.userId, subject);
+    } else if (last) {
+      await query('UPDATE screenshots SET repeats = repeats + 1, last_repeat_at = NOW() WHERE id = $1', [last.id]);
+    }
+  }
+  if (!alert) {
+    const fits = pictures.take(req.user.userId) && await roomOnDisk(req.user.userId, buffer.length).catch(() => true);
+    if (!fits) return res.json({ ok: true, id: null, kept: false });
+  }
+
+  await fs.promises.writeFile(filePath, buffer);
   const { rows } = await query(
     `INSERT INTO screenshots
-       (student_id, url, page_title, trigger, trigger_detail, file_path, file_size, risk_score, risk_category)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, created_at`,
+       (student_id, url, page_title, trigger, trigger_detail, file_path, file_size, risk_score, risk_category, alerted_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $10 THEN NOW() END) RETURNING id, created_at`,
     [req.user.userId, url.substring(0, 2000), title?.substring(0, 500) || null,
-     trigger, trigger_detail || null, relPath, buffer.length, riskScore, riskCategory]
-  );
+     trigger, trigger_detail || null, relPath, buffer.length, riskScore, riskCategory, alert]
+  ).catch(async (err) => {
+    // So that the next try alerts.
+    if (alert) await forgetAlert(req.user.userId, subject);
+    throw err;
+  });
 
   const screenshot = rows[0];
   if (site_review) {
@@ -863,8 +896,7 @@ router.post('/screenshot', authenticate, async (req, res) => {
       .catch(err => console.error('[site-review/screenshot]', err.message));
   }
 
-  if (riskScore >= 85) {
-    query(`UPDATE screenshots SET alerted_at = NOW() WHERE id = $1`, [screenshot.id]).catch(() => {});
+  if (alert) {
     query(`SELECT full_name, email FROM users WHERE id = $1`, [req.user.userId]).then(({ rows: u }) => {
       const studentName = u[0]?.full_name || 'Unknown student';
       const studentEmail = u[0]?.email || '';
