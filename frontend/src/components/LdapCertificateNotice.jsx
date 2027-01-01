@@ -24,7 +24,7 @@ export default function LdapCertificateNotice({ always = false }) {
       <strong>{days < 0 ? `Google's certificate for Wi-Fi sign-in expired on ${date}.` : `Google's certificate for Wi-Fi sign-in expires on ${date}.`}</strong>{' '}
       {days < 0 ? 'Nobody can join Wi-Fi with a Google account until it is replaced.' : 'After that, nobody can join Wi-Fi with a Google account.'}{' '}
       Make a new one in Google Admin and upload it under{' '}
-      <a href="/admin/integrations" className="underline font-medium">Integrations → Google Workspace → Secure LDAP</a>.
+      <a href="/admin/integrations/google/secure-ldap" className="underline font-medium">Integrations → Google Workspace → Secure LDAP</a>.
     </div>
   );
 }

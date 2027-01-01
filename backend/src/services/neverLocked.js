@@ -1,6 +1,6 @@
 // Whose screens ClassGuard never locks, covers or restricts: every staff
 // account, and any account in a Google OU that a super admin set to "Never"
-// under Integrations > Google Workspace > Rules by OU. Staff must never be
+// under Integrations > Google Workspace > Account Type Rules. Staff must never be
 // able to lock each other, or themselves, out by mistake.
 const { query } = require('../db');
 const { getOuRoleRules } = require('./google');
