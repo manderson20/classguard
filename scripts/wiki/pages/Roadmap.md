@@ -2,7 +2,7 @@
 
 Where active work stands and what's next. The live, itemized backlog lives in the [issue tracker](https://github.com/manderson20/classguard/issues) and the project board; this page is the narrative overview. Work is grouped by area (matching the issue labels).
 
-## 🌐 RADIUS / NAC
+## 🌐 Network Access (RADIUS)
 
 The network access control layer — BYOD Wi-Fi (Google-credential auth gated by OU), corporate MAC-auth device onboarding, and manual add/block. Core flows are in production.
 
@@ -10,7 +10,7 @@ The network access control layer — BYOD Wi-Fi (Google-credential auth gated by
 - Migrate remaining building Wi-Fi networks onto the ClassGuard RADIUS profile
 - Classroom pilot planning
 - ~~Disconnect a device from the Sessions list~~ — shipped in v0.21.0
-- ~~EAP-TLS device-certificate auth~~ — shipped in v0.26.0 ([[RADIUS / NAC|RADIUS NAC]])
+- ~~EAP-TLS device-certificate auth~~ — shipped in v0.26.0 ([[Network Access (RADIUS)]])
 
 ## 📈 Monitoring
 

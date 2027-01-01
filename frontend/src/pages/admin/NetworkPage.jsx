@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { ask, tell } from '../../lib/ask';
 import Modal from '../../components/Modal';
+import InstructionsLink from '../../components/InstructionsLink';
 import PageActions from '../../components/page/PageActions';
 import PageHeader from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
@@ -39,7 +40,7 @@ function ControllerForm({ initial, onSave, onCancel, isPending }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <Field label="Name (your label for this controller)">
+      <Field label="Name (Your Label for This Controller)">
         <input className={INPUT} value={form.name} onChange={e=>f('name',e.target.value)} placeholder="School Main UniFi"/>
       </Field>
       <Field label="Vendor">
@@ -54,7 +55,7 @@ function ControllerForm({ initial, onSave, onCancel, isPending }) {
         </Field>
       )}
       {needsSite && (
-        <Field label={form.vendor==='unifi'?'Site name (default = "default")':'Meraki Network ID (L_xxxx)'}>
+        <Field label={form.vendor==='unifi'?'Site Name (Default = "Default")':'Meraki Network ID (L_xxxx)'}>
           <input className={INPUT} value={form.site_id} onChange={e=>f('site_id',e.target.value)}
             placeholder={form.vendor==='unifi'?'default':'L_123456789012345'}/>
         </Field>
@@ -78,18 +79,18 @@ function ControllerForm({ initial, onSave, onCancel, isPending }) {
         <Field label="Mode">
           <select className={INPUT} value={form.extra_config?.mode||'controller'}
             onChange={e=>f('extra_config',{...(form.extra_config||{}),mode:e.target.value})}>
-            <option value="controller">Aruba Controller (on-prem)</option>
-            <option value="central">Aruba Central (cloud)</option>
+            <option value="controller">Aruba Controller (On-Prem)</option>
+            <option value="central">Aruba Central (Cloud)</option>
           </select>
         </Field>
       )}
       {needsUrl && (
-        <Field label="Check the certificate">
+        <Field label="Check the Certificate">
           <select className={INPUT} value={String(form.extra_config?.verify_ssl ?? '')}
             onChange={e=>f('extra_config',{...(form.extra_config||{}),verify_ssl:e.target.value===''?null:e.target.value==='true'})}>
-            <option value="">Automatic (from the first time it has a real one)</option>
+            <option value="">Automatic (From the First Time It Has a Real One)</option>
             <option value="true">Always</option>
-            <option value="false">Never (it made its own certificate)</option>
+            <option value="false">Never (It Made Its Own Certificate)</option>
           </select>
         </Field>
       )}
@@ -110,7 +111,7 @@ function ControllerStatus({ controller, testing, test }) {
     test                   ? [test.ok ? 'good' : 'bad', test.ok ? 'Connected' : 'Failed', test.detail] :
     !controller.is_active  ? ['off', 'Disabled'] :
     controller.last_error  ? ['bad', 'Error', controller.last_error] :
-    controller.last_sync   ? ['good', 'Synced'] : ['wait', 'Not synced yet'];
+    controller.last_sync   ? ['good', 'Synced'] : ['wait', 'Not Synced Yet'];
   return (
     <>
       <Status kind={kind}>{word}</Status>
@@ -273,14 +274,14 @@ function ClientsTab() {
           className="input bg-white flex-1 min-w-48"/>
         <select value={ctrlFilter} onChange={e=>setCtrl(e.target.value)}
           className="input bg-white w-auto max-w-full">
-          <option value="">All controllers</option>
+          <option value="">All Controllers</option>
           {controllers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <select value={typeFilter} onChange={e=>setType(e.target.value)}
           className="input bg-white w-auto max-w-full">
           <option value="">Wired + Wireless</option>
-          <option value="wireless">Wireless only</option>
-          <option value="wired">Wired only</option>
+          <option value="wireless">Wireless Only</option>
+          <option value="wired">Wired Only</option>
         </select>
         <span className="text-sm text-slate-500 self-center">{resp?.total||0} clients</span>
       </div>
@@ -358,7 +359,7 @@ function ApsTab() {
             </tr>
           ))}
           {isLoading && <tr><td colSpan={7} className="text-center text-slate-500">Loading…</td></tr>}
-          {!isLoading && !aps.length && <tr><td colSpan={7} className="text-center text-slate-500">No AP data — sync a controller first</td></tr>}
+          {!isLoading && !aps.length && <tr><td colSpan={7} className="text-center text-slate-500">No access points yet. Sync a controller first.</td></tr>}
         </tbody>
       </table>
     </div>
@@ -396,10 +397,8 @@ function ForwardZonesTab() {
   return (
     <div className="flex flex-col gap-4">
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-        <strong>Windows Active Directory DNS</strong> — Add your AD internal domain here (e.g. <code className="bg-amber-100 px-1 rounded font-mono text-xs">school.local</code>
-        ) and point it at your domain controllers' addresses. ClassGuard will forward all AD DNS queries directly to them without filtering.
-        Windows PCs can then use ClassGuard as their primary DNS server and still receive Group Policy, Kerberos tickets, and SYSVOL access normally.
-        <div className="mt-2 font-semibold">PC DNS setting: ClassGuard IP → AD queries auto-forwarded to DC transparently.</div>
+        <strong>Windows Active Directory:</strong> add your internal domain (such as <code className="bg-amber-100 px-1 rounded font-mono text-xs">school.local</code>)
+        with your domain controllers' addresses. These lookups aren't filtered. <InstructionsLink to="network-infra" />
       </div>
       <PageActions>
         <button onClick={()=>setShow(true)} className="btn-primary">Add Forward Zone</button>
@@ -416,10 +415,10 @@ function ForwardZonesTab() {
             <Field label="Internal Domain (e.g. school.local)">
               <input className={INPUT} value={form.domain} onChange={e=>setForm(f=>({...f,domain:e.target.value}))} placeholder="school.local"/>
             </Field>
-            <Field label="DNS servers (tried in this order)">
+            <Field label="DNS Servers (Tried in This Order)">
               <input className={INPUT} value={form.forward_to} onChange={e=>setForm(f=>({...f,forward_to:e.target.value}))} placeholder="10.0.0.10, 10.0.0.11"/>
             </Field>
-            <Field label="Description (optional)">
+            <Field label="Description (Optional)">
               <input className={INPUT} value={form.description} onChange={e=>setForm(f=>({...f,description:e.target.value}))} placeholder="Main AD domain controller"/>
             </Field>
           </div>
@@ -452,7 +451,7 @@ function ForwardZonesTab() {
             ))}
             {!zones.length && (
               <tr><td colSpan={5} className="text-center text-slate-500">
-                No forward zones — add your AD domain above
+                No forward zones yet. Add your internal domain above.
               </td></tr>
             )}
           </tbody>

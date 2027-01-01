@@ -20,14 +20,13 @@ function PublicIpCard() {
   return (
     <div className="card p-5">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="font-semibold text-slate-900">Public IP Address (per node)</h2>
+        <h2 className="font-semibold text-slate-900">Public IP Address (Per Server)</h2>
         <button className="btn-secondary" disabled={isFetching} onClick={() => refetch()}>
           {isFetching ? 'Checking…' : 'Refresh'}
         </button>
       </div>
       <p className="text-xs text-slate-500 mb-3">
-        What outbound traffic from each ClassGuard node actually shows up as on the public internet — useful for
-        confirming what to allowlist on a vendor's end, or that failover didn't silently change the apparent source IP.
+        The address each ClassGuard server shows to the internet. Give it to a vendor who has to allow your server.
       </p>
       {isLoading ? (
         <p className="text-sm text-slate-500">Loading…</p>
@@ -87,7 +86,7 @@ function TracerouteCard() {
   return (
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-3">Traceroute</h2>
-      <p className="text-xs text-slate-500 mb-3">Up to 20 hops, 1 probe per hop, 2s timeout — can take a few seconds.</p>
+      <p className="text-xs text-slate-500 mb-3">Up to 20 steps. It can take a few seconds.</p>
       <div className="flex gap-2 mb-3">
         <input
           className="input text-sm flex-1"

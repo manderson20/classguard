@@ -6,7 +6,7 @@ import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
 import VlanInfoModal from '../../components/VlanInfoModal';
 
-const ACTIONS = { allowed: ['good', 'Allowed'], blocked: ['bad', 'Blocked'], dry_run_blocked: ['warn', 'Would block'] };
+const ACTIONS = { allowed: ['good', 'Allowed'], blocked: ['bad', 'Blocked'], dry_run_blocked: ['warn', 'Would Block'] };
 
 function Row({ label, value }) {
   return (
@@ -82,8 +82,8 @@ export default function NetworkDeviceDetail() {
                 <Row label="OS"              value={network.os_type} />
                 <Row label="Vendor (OUI)"    value={network.vendor_oui} />
                 <Row label="Controller"      value={network.controller_name} />
-                <Row label="First seen"      value={network.first_seen ? new Date(network.first_seen).toLocaleString() : null} />
-                <Row label="Last seen"       value={network.last_seen ? new Date(network.last_seen).toLocaleString() : null} />
+                <Row label="First Seen"      value={network.first_seen ? new Date(network.first_seen).toLocaleString() : null} />
+                <Row label="Last Seen"       value={network.last_seen ? new Date(network.last_seen).toLocaleString() : null} />
               </div>
             ) : (
               <div className="text-slate-500 text-sm">Not currently seen by any network controller</div>
@@ -98,11 +98,11 @@ export default function NetworkDeviceDetail() {
                 <Row label="Name"      value={device.device_name} />
                 <Row label="Model"     value={device.device_model} />
                 <Row label="OS"        value={device.os_type ? `${device.os_type} ${device.os_version || ''}`.trim() : null} />
-                <Row label="Assigned to" value={device.assigned_user || device.assigned_email} />
+                <Row label="Assigned To" value={device.assigned_user || device.assigned_email} />
                 <Row label="Source"    value={device.source} />
                 <Row label="Serial"    value={device.serial_number} />
                 <Row label="Status"    value={device.status} />
-                <Row label="Last seen" value={device.last_seen ? new Date(device.last_seen).toLocaleString() : null} />
+                <Row label="Last Seen" value={device.last_seen ? new Date(device.last_seen).toLocaleString() : null} />
               </div>
             ) : (
               <div className="text-slate-500 text-sm">No matching device in Mosyle/Snipe-IT/Google Admin</div>
@@ -122,7 +122,7 @@ export default function NetworkDeviceDetail() {
 
           {/* Recent DNS activity */}
           <div className="lg:col-span-2 min-w-0">
-            <h2 className="font-semibold text-slate-900 mb-3">Recent DNS Activity (last hour)</h2>
+            <h2 className="font-semibold text-slate-900 mb-3">Recent DNS Activity (Last Hour)</h2>
             {dns.length === 0 ? (
               <div className="card p-5 text-slate-500 text-sm text-center">
                 No DNS activity in the last hour for this device's current IP
