@@ -157,7 +157,7 @@ test('filters: saving, sharing, copying and using them in a class', { skip: !HAS
     await invalidatePolicy(kid.id);
     now = await resolvePolicy(kid.id);
     assert.deepEqual(now.lessonAllowDomains, [], 'nothing on the teacher\'s list is on the school\'s');
-    assert.ok(now.resolvedAllowDomains.includes('accounts.google.com'), 'signing in still works');
+    assert.ok(now.resolvedAllowDomains.some(d => d === 'accounts.google.com'), 'signing in still works');
     assert.deepEqual(await askAll(site('good'), site('always'), site('other')), ['school', 'open', 'teacher']);
     await query(`UPDATE policies SET default_action = 'allow' WHERE id = $1`, [policy.id]);
 
