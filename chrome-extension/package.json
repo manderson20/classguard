@@ -7,8 +7,10 @@
     "build": "webpack --mode production",
     "dev": "webpack --mode development --watch",
     "lint": "eslint src/",
-    "test": "node --test",
-    "postinstall": "patch-package"
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=26.0.0"
   },
   "devDependencies": {
     "@babel/core": "^8.1.9",
@@ -18,31 +20,16 @@
     "@tensorflow/tfjs-core": "4.22.0",
     "babel-loader": "^10.1.1",
     "copy-webpack-plugin": "^14.0.0",
-    "crx": "5.0.1",
+    "crx": "^6.0.0",
     "css-loader": "^7.1.5",
     "dotenv": "^18.0.10",
     "mini-css-extract-plugin": "^2.9.0",
     "nsfwjs": "4.4.0",
-    "patch-package": "^8.0.1",
     "style-loader": "^4.0.0",
-    "webpack": "^5.114.4",
-    "webpack-cli": "^7.3.3"
+    "webpack": "^5.114.5",
+    "webpack-cli": "^8.0.0"
   },
   "dependencies": {
     "socket.io-client": "^4.8.4"
-  },
-  "overrides": {
-    "crx": {
-      "archiver": {
-        ".": "^8.0.0",
-        "readdir-glob": "^4.0.1"
-      }
-    },
-    "pretty-error": {
-      "renderkid": {
-        "css-select": "^7.0.0",
-        "htmlparser2": "^12.0.0"
-      }
-    }
   }
 }
