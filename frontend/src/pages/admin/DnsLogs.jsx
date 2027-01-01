@@ -2,7 +2,12 @@ import { useState, Fragment } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import api from '../../lib/api';
+import Modal from '../../components/Modal';
 import WhyBlockedTrace from '../../components/WhyBlockedTrace';
+import PageHeader from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
 
 function AllowDomainModal({ domain, onClose }) {
   const { data: policies = [], isLoading } = useQuery({
@@ -25,62 +30,52 @@ function AllowDomainModal({ domain, onClose }) {
     onSuccess: () => setDone(true),
   });
 
+  if (done) {
+    return (
+      <Modal title="Done" onClose={onClose} footer={<button className="btn-primary" onClick={onClose}>Close</button>}>
+        <p className="text-sm text-slate-600">
+          <span className="font-mono">{domain}</span> added to the allow list for {selected.size} polic{selected.size === 1 ? 'y' : 'ies'}.
+        </p>
+      </Modal>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <div className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
-        {done ? (
-          <>
-            <h2 className="font-semibold text-slate-900 mb-2">Done</h2>
-            <p className="text-sm text-slate-500 mb-5">
-              <span className="font-mono">{domain}</span> added to the allow list for {selected.size} polic{selected.size === 1 ? 'y' : 'ies'}.
-            </p>
-            <div className="flex justify-end">
-              <button className="btn-primary" onClick={onClose}>Close</button>
-            </div>
-          </>
-        ) : (
-          <>
-            <h2 className="font-semibold text-slate-900 mb-1">Allow this domain</h2>
-            <p className="text-sm text-slate-500 mb-4 font-mono break-all">{domain}</p>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Apply to</p>
-            {isLoading ? (
-              <p className="text-sm text-slate-400">Loading policies…</p>
-            ) : (
-              <div className="max-h-60 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100 mb-4">
-                {policies.map(p => (
-                  <label key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50">
-                    <input type="checkbox" className="w-4 h-4 rounded" checked={selected.has(p.id)} onChange={() => toggle(p.id)} />
-                    <span className="flex-1 truncate">{p.name}</span>
-                    {p.is_default && <span className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">default</span>}
-                    {p.is_network_policy && <span className="text-xs bg-blue-100 text-blue-600 px-1.5 py-0.5 rounded">network floor</span>}
-                  </label>
-                ))}
-                {policies.length === 0 && (
-                  <p className="text-sm text-slate-400 px-3 py-4 text-center">No policies found</p>
-                )}
-              </div>
-            )}
-            {apply.isError && (
-              <p className="text-sm text-red-600 mb-3">{apply.error.message}</p>
-            )}
-            <div className="flex gap-3 justify-end">
-              <button className="btn-secondary" onClick={onClose}>Cancel</button>
-              <button
-                className="btn-primary"
-                onClick={() => apply.mutate()}
-                disabled={selected.size === 0 || apply.isPending}
-              >
-                {apply.isPending ? 'Adding…' : `Add to ${selected.size || ''} polic${selected.size === 1 ? 'y' : 'ies'}`}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+    <Modal
+      title="Allow this domain"
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary" onClick={() => apply.mutate()} disabled={selected.size === 0 || apply.isPending}>
+            {apply.isPending ? 'Adding…' : `Add to ${selected.size || ''} polic${selected.size === 1 ? 'y' : 'ies'}`}
+          </button>
+        </>
+      }
+    >
+      <p className="text-sm text-slate-600 mb-4 font-mono break-all">{domain}</p>
+      <p className="text-sm font-semibold text-slate-700 mb-2">Apply to</p>
+      {isLoading ? (
+        <p className="text-sm text-slate-500">Loading policies…</p>
+      ) : (
+        <div className="max-h-60 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
+          {policies.map(p => (
+            <label key={p.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-slate-50">
+              <input type="checkbox" className="w-4 h-4 rounded" checked={selected.has(p.id)} onChange={() => toggle(p.id)} />
+              <span className="flex-1 truncate">{p.name}</span>
+              {p.is_default && <span className="text-xs text-slate-500">default</span>}
+              {p.is_network_policy && <span className="text-xs text-slate-500">network floor</span>}
+            </label>
+          ))}
+          {policies.length === 0 && <p className="text-sm text-slate-500 px-3 py-4 text-center">No policies found</p>}
+        </div>
+      )}
+      {apply.isError && <p className="text-sm text-red-700 mt-3">{apply.error.message}</p>}
+    </Modal>
   );
 }
 
-function ResolveRow({ domain, colSpan = 5 }) {
+function ResolveRow({ domain, colSpan }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ['dns-resolve', domain],
     queryFn:  () => api.get(`/dns/resolve?domain=${encodeURIComponent(domain)}`),
@@ -111,11 +106,11 @@ function ResolveRow({ domain, colSpan = 5 }) {
   );
 }
 
-const ACTION_COLORS = {
-  allowed: 'badge-green',
-  blocked: 'badge-red',
-  unknown: 'badge-slate',
-  dry_run_blocked: 'badge-yellow',
+const ACTIONS = {
+  allowed:         ['good', 'Allowed'],
+  blocked:         ['bad',  'Blocked'],
+  unknown:         ['off',  'Unknown'],
+  dry_run_blocked: ['warn', 'Would block'],
 };
 
 function toLocalInput(date) {
@@ -181,29 +176,10 @@ export default function DnsLogs() {
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-5 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">DNS Query Logs</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Powered by TimescaleDB — up to 4M+ queries/day</p>
-        </div>
-        <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
-          <button
-            onClick={() => handleViewChange('list')}
-            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors
-              ${view === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-          >
-            All queries
-          </button>
-          <button
-            onClick={() => handleViewChange('unique')}
-            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors
-              ${view === 'unique' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-          >
-            Unique blocked domains
-          </button>
-        </div>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="DNS Query Logs">Every website lookup, and whether it was blocked.</PageHeader>
+
+      <Tabs tabs={[['list', 'All queries'], ['unique', 'Unique blocked domains']]} value={view} onChange={handleViewChange} />
 
       {/* Filters */}
       <div className="card p-4 mb-5">
@@ -254,8 +230,8 @@ export default function DnsLogs() {
           {total > 0 && ` · page ${page} of ${totalPages}`}
         </span>
         <div className="flex gap-2">
-          <button className="btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Prev</button>
-          <button className="btn-secondary btn-sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next →</button>
+          <button className="btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button>
+          <button className="btn-secondary btn-sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next</button>
         </div>
       </div>
 
@@ -263,23 +239,23 @@ export default function DnsLogs() {
 
       {/* Table */}
       {view === 'unique' ? (
-      <div className="card overflow-hidden">
-        <table className="w-full text-left text-sm">
+      <div className="table-card">
+        <table>
           <thead>
-            <tr className="bg-slate-50 border-b border-slate-200">
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Domain</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Blocked count</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">First seen</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Last seen</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Last reason</th>
-              <th className="px-4 py-3" />
+            <tr>
+              <th>Domain</th>
+              <th>Blocked count</th>
+              <th>First seen</th>
+              <th>Last seen</th>
+              <th>Last reason</th>
+              <th />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {results.map((row) => (
               <Fragment key={row.domain}>
-                <tr className="hover:bg-slate-50">
-                  <td className="px-4 py-2.5 font-mono text-xs text-slate-700 max-w-xs truncate">
+                <tr>
+                  <td className="font-mono text-xs text-slate-700 max-w-xs truncate">
                     <button
                       onClick={() => setLookupKey(lookupKey === row.domain ? null : row.domain)}
                       className="hover:underline hover:text-primary-600"
@@ -288,19 +264,19 @@ export default function DnsLogs() {
                       {row.domain}
                     </button>
                   </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-600 font-semibold">{parseInt(row.count, 10).toLocaleString()}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">{new Date(row.first_seen).toLocaleString()}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">{new Date(row.last_seen).toLocaleString()}</td>
-                  <td className="px-4 py-2.5 text-xs text-slate-400 max-w-[160px] truncate" title={row.last_block_reason || ''}>
+                  <td className="font-semibold">{parseInt(row.count, 10).toLocaleString()}</td>
+                  <td className="font-mono text-xs text-slate-500 whitespace-nowrap">{new Date(row.first_seen).toLocaleString()}</td>
+                  <td className="font-mono text-xs text-slate-500 whitespace-nowrap">{new Date(row.last_seen).toLocaleString()}</td>
+                  <td className="text-slate-500 max-w-[160px] truncate" title={row.last_block_reason || ''}>
                     {row.last_block_reason || '—'}
                   </td>
-                  <td className="px-4 py-2.5 text-right">
+                  <td className="text-right">
                     <button
-                      className="text-xs text-primary-600 hover:underline whitespace-nowrap"
+                      className="font-medium text-primary-700 hover:underline"
                       onClick={() => setAllowDomain(row.domain)}
                       title="Add this domain to the allow list on one or more policies"
                     >
-                      + Allow
+                      Allow
                     </button>
                   </td>
                 </tr>
@@ -309,7 +285,7 @@ export default function DnsLogs() {
             ))}
             {!isLoading && results.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-slate-400 text-sm">
+                <td colSpan={6} className="text-center text-slate-500">
                   No blocked domains match your filters
                 </td>
               </tr>
@@ -318,27 +294,28 @@ export default function DnsLogs() {
         </table>
       </div>
       ) : (
-      <div className="card overflow-hidden">
-        <table className="w-full text-left text-sm">
+      <div className="table-card">
+        <table>
           <thead>
-            <tr className="bg-slate-50 border-b border-slate-200">
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Time</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">User / Device</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Domain</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Type</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Action</th>
+            <tr>
+              <th>Time</th>
+              <th>User / Device</th>
+              <th>Domain</th>
+              <th>Type</th>
+              <th>Action</th>
+              <th />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {results.map((row, i) => {
               const key = row.id ?? i;
               return (
               <Fragment key={key}>
-                <tr className="hover:bg-slate-50">
-                  <td className="px-4 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">
+                <tr>
+                  <td className="font-mono text-xs text-slate-500 whitespace-nowrap">
                     {new Date(row.queried_at).toLocaleString()}
                   </td>
-                  <td className="px-4 py-2.5 max-w-[160px]">
+                  <td className="max-w-[160px]">
                     {row.user_id ? (
                       <>
                         <div className="text-xs truncate">{row.student_name || row.user_id.slice(0, 8)}</div>
@@ -351,7 +328,7 @@ export default function DnsLogs() {
                       </>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-slate-700 max-w-xs truncate">
+                  <td className="font-mono text-xs text-slate-700 max-w-xs truncate">
                     <button
                       onClick={() => setLookupKey(lookupKey === key ? null : key)}
                       className="hover:underline hover:text-primary-600"
@@ -360,39 +337,27 @@ export default function DnsLogs() {
                       {row.domain}
                     </button>
                   </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-400">{row.query_type || 'A'}</td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center gap-2">
-                      <span className={ACTION_COLORS[row.action] || 'badge-slate'}>{row.action === 'dry_run_blocked' ? 'would block' : row.action}</span>
-                      {row.action === 'blocked' && (
-                        <>
-                          <button
-                            className="text-xs text-slate-500 hover:underline whitespace-nowrap"
-                            onClick={() => setWhyKey(whyKey === key ? null : key)}
-                            title="Show why this was blocked"
-                          >
-                            Why?
-                          </button>
-                          <button
-                            className="text-xs text-primary-600 hover:underline whitespace-nowrap"
-                            onClick={() => setAllowDomain(row.domain)}
-                            title="Add this domain to the allow list on one or more policies"
-                          >
-                            + Allow
-                          </button>
-                        </>
-                      )}
-                    </div>
+                  <td className="text-slate-500">{row.query_type || 'A'}</td>
+                  <td>
+                    <Status kind={(ACTIONS[row.action] || ACTIONS.unknown)[0]}>{ACTIONS[row.action]?.[1] || row.action}</Status>
+                  </td>
+                  <td className="text-right">
+                    {row.action === 'blocked' && (
+                      <RowMenu label={row.domain} items={[
+                        { label: 'Show why it was blocked', onClick: () => setWhyKey(whyKey === key ? null : key) },
+                        { label: 'Allow this domain', onClick: () => setAllowDomain(row.domain) },
+                      ]} />
+                    )}
                   </td>
                 </tr>
-                {lookupKey === key && <ResolveRow domain={row.domain} />}
-                {whyKey === key && <WhyBlockedTrace studentId={row.user_id} domain={row.domain} colSpan={5} />}
+                {lookupKey === key && <ResolveRow domain={row.domain} colSpan={6} />}
+                {whyKey === key && <WhyBlockedTrace studentId={row.user_id} domain={row.domain} colSpan={6} />}
               </Fragment>
               );
             })}
             {!isLoading && results.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-slate-400 text-sm">
+                <td colSpan={6} className="text-center text-slate-500">
                   No log entries match your filters
                 </td>
               </tr>

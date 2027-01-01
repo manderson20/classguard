@@ -39,7 +39,9 @@ async function lookupAuth(req, res, next) {
       `SELECT id, token FROM api_tokens WHERE name = 'printops_lookup' AND is_active = true`
     );
     if (!same(token, saved?.token)) return res.status(401).json({ detail: 'Unauthorized' });
-    await pool.query('UPDATE api_tokens SET last_used_at = NOW() WHERE id = $1', [saved.id]);
+    // A standby can't write this down, and answers all the same.
+    await pool.query('UPDATE api_tokens SET last_used_at = NOW() WHERE id = $1', [saved.id])
+      .catch(err => { if (err.code !== '25006') throw err; });
     next();
   } catch {
     res.status(500).json({ detail: 'Auth check failed' });

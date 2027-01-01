@@ -2,6 +2,8 @@
 // own school hear first. The district list hears after a wait, and only if
 // nobody has started on the alert by then. Without people for that school, the
 // district list hears right away.
+// The same people can get the emails about Penalty Box requests, which are sent
+// by services/penaltyRequests.js and have no wait.
 const { query } = require('../db');
 const mailer = require('./mailer');
 const emailList = require('./emailList');
@@ -28,7 +30,9 @@ const KINDS = {
     started: "SELECT 1 FROM filter_bypass_alerts WHERE id = $1 AND status <> 'open'",
     exists: 'SELECT 1 FROM filter_bypass_alerts WHERE id = $1',
   },
+  penalty_box: { page: 'penalty_box_requests.view' }, // not sent from here
 };
+const NAMES = Object.keys(KINDS);
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
@@ -64,7 +68,7 @@ const wait = (kind, refId, recipients, mail, reason, minutes) => query(
 
 // mail is { subject, text }. district is a list of addresses.
 async function deliver({ kind, studentId, refId, district, mail }) {
-  if (!Object.hasOwn(KINDS, kind)) throw new Error(`unknown alert kind ${kind}`);
+  if (!KINDS[kind]?.started) throw new Error(`unknown alert kind ${kind}`);
   const all = async to => to.length ? mailer.sendMail({ to: to.join(','), ...mail }) : { sent: false, reason: 'no recipients' };
 
   // Whatever goes wrong with the schools, the district list still has to hear.
@@ -136,9 +140,9 @@ async function overview() {
       || inPlaces(access.limits?.[key], schools.find(s => s.id === p.school_id) || { ou_prefixes: [] }));
     return {
       school_id: p.school_id, email: p.email, name: p.full_name || null,
-      safety: p.safety, ai_chats: p.ai_chats, filter_bypass: p.filter_bypass,
+      ...Object.fromEntries(NAMES.map(k => [k, p[k]])),
       // Alerts they get by email without being able to open the page behind them.
-      cannot_open: Object.keys(KINDS).filter(k => p[k] && !open(KINDS[k].page)),
+      cannot_open: NAMES.filter(k => p[k] && !open(KINDS[k].page)),
     };
   }));
   return {
@@ -147,25 +151,35 @@ async function overview() {
   };
 }
 
+// How many of the schools have someone for this kind.
+async function coverage(kind) {
+  const { rows: [n] } = await query(
+    `SELECT COUNT(*)::int AS schools, COUNT(*) FILTER (WHERE EXISTS
+       (SELECT 1 FROM school_alert_people p WHERE p.school_id = s.id AND p.${kind}))::int AS schools_with_people
+     FROM schools s WHERE s.is_active`);
+  return n;
+}
+
 async function setPeople(schoolId, people) {
   if (!Array.isArray(people)) throw fail('people must be a list');
   const emails = emailList.clean(people.map(p => p?.email || ''));
   if (emails.length !== people.length) throw fail('Each person needs a different email address');
   if (emails.some((e, i) => emails.findIndex(x => same(x, e)) !== i)) throw fail('Each person needs a different email address');
-  const none = people.find(p => !p.safety && !p.ai_chats && !p.filter_bypass);
+  const none = people.find(p => !NAMES.some(k => p[k]));
   if (none) throw fail(`Choose at least one kind of alert for ${none.email}`);
   const { rowCount } = await query('SELECT 1 FROM schools WHERE id::text = $1 AND is_active', [schoolId]);
   if (!rowCount) throw fail('School not found', 404);
   const on = key => people.map(p => p[key] === true);
   // One statement, so an alert never meets a half-saved list.
   await query(
-    `WITH sent AS (SELECT * FROM unnest($2::text[], $3::bool[], $4::bool[], $5::bool[]) AS t(email, safety, ai_chats, filter_bypass)),
+    `WITH sent AS (SELECT * FROM unnest($2::text[], $3::bool[], $4::bool[], $5::bool[], $6::bool[]) AS t(email, safety, ai_chats, filter_bypass, penalty_box)),
      gone AS (DELETE FROM school_alert_people WHERE school_id = $1 AND lower(email) NOT IN (SELECT lower(email) FROM sent))
-     INSERT INTO school_alert_people (school_id, email, safety, ai_chats, filter_bypass)
-     SELECT $1, email, safety, ai_chats, filter_bypass FROM sent
+     INSERT INTO school_alert_people (school_id, email, safety, ai_chats, filter_bypass, penalty_box)
+     SELECT $1, email, safety, ai_chats, filter_bypass, penalty_box FROM sent
      ON CONFLICT (school_id, lower(email)) DO UPDATE SET
-       email = EXCLUDED.email, safety = EXCLUDED.safety, ai_chats = EXCLUDED.ai_chats, filter_bypass = EXCLUDED.filter_bypass`,
-    [schoolId, emails, on('safety'), on('ai_chats'), on('filter_bypass')]);
+       email = EXCLUDED.email, safety = EXCLUDED.safety, ai_chats = EXCLUDED.ai_chats, filter_bypass = EXCLUDED.filter_bypass,
+       penalty_box = EXCLUDED.penalty_box`,
+    [schoolId, emails, on('safety'), on('ai_chats'), on('filter_bypass'), on('penalty_box')]);
 }
 
 async function sendTest(schoolId) {
@@ -176,10 +190,10 @@ async function sendTest(schoolId) {
   const to = rows.map(r => r.email);
   const result = await mailer.sendMail({
     to: to.join(','), subject: `[ClassGuard] Test safety alert for ${rows[0].name}`,
-    text: `This is a test. ClassGuard will email you here about urgent safety alerts for students of ${rows[0].name}.`,
+    text: `This is a test. ClassGuard will email you here about students of ${rows[0].name}.`,
   });
   if (!result.sent) throw fail(result.reason);
   return to;
 }
 
-module.exports = { deliver, sendWaiting, districtList, overview, setPeople, setDelay, sendTest, KINDS };
+module.exports = { schoolPeople, coverage, deliver, sendWaiting, districtList, overview, setPeople, setDelay, sendTest, KINDS };

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import EmailAlerts from '../../components/admin/EmailAlerts';
 import PictureTarget from '../../components/admin/PictureTarget';
 
 const STATUS_STYLES = {
@@ -328,47 +329,6 @@ function PicturesModal({ request, onClose }) {
   );
 }
 
-// Who gets an email when a request comes in.
-function EmailAlerts() {
-  const { can } = useAuth();
-  const qc = useQueryClient();
-  const [typed, setTyped] = useState(null); // null: closed
-  const { data, error } = useQuery({ queryKey: ['unblock-notices'], queryFn: () => api.get('/unblock-requests/notices') });
-  const save = useMutation({
-    mutationFn: () => api.put('/unblock-requests/notices', { emails: typed.split(',').map(e => e.trim()).filter(Boolean) }),
-    onSuccess:  saved => { qc.setQueryData(['unblock-notices'], saved); setTyped(null); },
-  });
-  if (error) return <p role="alert" className="text-sm text-red-600">Email alerts couldn’t be loaded: {error.message}</p>;
-  if (!data) return null;
-  const { emails } = data;
-  return (
-    <div className="text-sm sm:text-right">
-      <button className="btn-secondary text-sm" disabled={!can('unblock_requests.edit')} onClick={() => { save.reset(); setTyped(emails.join(', ')); }}>Email Alerts</button>
-      <p className="text-xs text-slate-500 mt-1">{emails.length ? `New requests go to ${emails.length === 1 ? emails[0] : `${emails.length} addresses`}` : 'Nobody is emailed about new requests'}</p>
-      {data.error && <p role="alert" className="text-xs text-red-600 mt-1">The last email couldn’t be sent: {data.error}</p>}
-      {typed !== null && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 text-left">
-          <form role="dialog" aria-modal="true" aria-labelledby="alerts-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"
-            onSubmit={e => { e.preventDefault(); save.mutate(); }}>
-            <h2 id="alerts-title" className="text-lg font-bold text-slate-900 mb-1">Email Alerts</h2>
-            <p className="text-sm text-slate-500 mb-4">
-              ClassGuard emails new requests within about a minute. When more follow, it collects them for 10 minutes and sends
-              one email. It names the person who asked, so only add people who may know that.
-            </p>
-            <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="alert-emails">Send to (separate addresses with commas)</label>
-            <input id="alert-emails" autoFocus className="input text-sm" placeholder="Nobody: email alerts are off" value={typed} onChange={e => setTyped(e.target.value)} />
-            {save.error && <p role="alert" className="text-red-600 text-sm mt-3">{save.error.message}</p>}
-            <div className="flex gap-3 mt-5">
-              <button className="btn-primary flex-1 justify-center" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>
-              <button type="button" className="btn-secondary" onClick={() => setTyped(null)}>Cancel</button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // Sites open now because a request was approved.
 const OPEN_FOR = { district: 'The whole district' };
 
@@ -451,7 +411,7 @@ export default function UnblockRequestsPage() {
             Requests from the block page for blocked sites, and requests to show pictures ClassGuard blurred.
           </p>
         </div>
-        <EmailAlerts />
+        <EmailAlerts url="/unblock-requests/notices" permission="unblock_requests.edit">It names the person who asked, so only add people who may know that.</EmailAlerts>
       </div>
 
       {/* Filter tabs */}

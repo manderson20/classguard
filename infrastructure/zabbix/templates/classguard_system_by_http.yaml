@@ -1614,6 +1614,31 @@ zabbix_export:
               recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[screenshots_backup_failed])=1)"
               name: "ClassGuard: The screenshots could not be backed up"
               priority: "WARNING"
+        - uuid: "78da3b6683ec41eaa8caad42ee5b2fdf"
+          name: "ClassGuard: Backups not reaching the SFTP server"
+          type: "DEPENDENT"
+          key: "classguard.system[sftp_backup_failed]"
+          delay: "0"
+          description: "The reason is under Backup & Restore in ClassGuard. It tries again every hour."
+          valuemap:
+            name: "No / Yes"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.sftp_backup_failed"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "90f25633aa814907b91624988ea5d4d2"
+              expression: "(last(/ClassGuard system by HTTP/classguard.system[sftp_backup_failed])=1) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[sftp_backup_failed])=1)"
+              name: "ClassGuard: Backups are not reaching the SFTP server"
+              priority: "AVERAGE"
         - uuid: "e09c241a8d4b4334abcc5cf558c4fdf3"
           name: "ClassGuard: Monthly filtering reports not emailed"
           type: "DEPENDENT"

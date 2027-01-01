@@ -145,7 +145,7 @@ function PromoteSection() {
 // back to this node's own judgment alone, which is meaningfully less safe
 // (a network partition that isolates just the standby looks identical, from
 // the standby's side, to the primary actually being dead). See ha.js's
-// isPrimaryReachableByQuorum for the exact logic.
+// services/primaryVote.js for the exact logic.
 // ---------------------------------------------------------------------------
 function AutoPromoteSection() {
   const qc = useQueryClient();

@@ -2,12 +2,11 @@ import { useState } from 'react';
 import { useParams, Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
+import PageHeader from '../../components/page/PageHeader';
+import Status from '../../components/page/Status';
 import VlanInfoModal from '../../components/VlanInfoModal';
 
-const ACTION_COLORS = {
-  allowed: 'text-green-600',
-  blocked: 'text-red-600',
-};
+const ACTIONS = { allowed: ['good', 'Allowed'], blocked: ['bad', 'Blocked'], dry_run_blocked: ['warn', 'Would block'] };
 
 function Row({ label, value }) {
   return (
@@ -28,7 +27,7 @@ export default function NetworkDeviceDetail() {
   });
 
   if (isLoading) {
-    return <div className="p-6 text-slate-400 text-sm">Loading…</div>;
+    return <div className="p-6 text-slate-500 text-sm">Loading…</div>;
   }
 
   const network = data?.network || null;
@@ -37,16 +36,14 @@ export default function NetworkDeviceDetail() {
   const dns     = data?.recent_dns || [];
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="flex items-center gap-2 mb-5 text-sm text-slate-400">
-        <Link to="/admin/network" className="hover:text-primary-600">Network Infrastructure</Link>
-        <span>›</span>
-        <span className="text-slate-700 font-mono">{mac}</span>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <Link to="/admin/network" className="inline-block mb-2 text-sm font-medium text-primary-700 hover:underline">Back to Network Infrastructure</Link>
+      <PageHeader title={network?.hostname || device?.device_name || dhcp?.hostname || mac}>
+        <span className="font-mono">{mac}</span>
+      </PageHeader>
 
       {!network && !dhcp && !device ? (
-        <div className="card p-12 text-center text-slate-400">
-          <div className="text-3xl mb-3">📡</div>
+        <div className="card p-12 text-center text-slate-500">
           <div className="font-medium">No data found for this MAC address</div>
           <div className="text-xs mt-1">It may have aged out of the network controller's client list.</div>
         </div>
@@ -54,7 +51,7 @@ export default function NetworkDeviceDetail() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Network activity */}
           <div className="card p-5">
-            <h2 className="text-sm font-semibold text-slate-700 mb-3">Network Activity</h2>
+            <h2 className="font-semibold text-slate-900 mb-3">Network Activity</h2>
             {network ? (
               <div className="space-y-2 text-sm">
                 <Row label="IP Address"      value={network.ip_address} />
@@ -89,13 +86,13 @@ export default function NetworkDeviceDetail() {
                 <Row label="Last seen"       value={network.last_seen ? new Date(network.last_seen).toLocaleString() : null} />
               </div>
             ) : (
-              <div className="text-slate-400 text-sm">Not currently seen by any network controller</div>
+              <div className="text-slate-500 text-sm">Not currently seen by any network controller</div>
             )}
           </div>
 
           {/* Assigned device (MDM/inventory) */}
           <div className="card p-5">
-            <h2 className="text-sm font-semibold text-slate-700 mb-3">Assigned Device</h2>
+            <h2 className="font-semibold text-slate-900 mb-3">Assigned Device</h2>
             {device ? (
               <div className="space-y-2 text-sm">
                 <Row label="Name"      value={device.device_name} />
@@ -108,10 +105,10 @@ export default function NetworkDeviceDetail() {
                 <Row label="Last seen" value={device.last_seen ? new Date(device.last_seen).toLocaleString() : null} />
               </div>
             ) : (
-              <div className="text-slate-400 text-sm">No matching device in Mosyle/Snipe-IT/Google Admin</div>
+              <div className="text-slate-500 text-sm">No matching device in Mosyle/Snipe-IT/Google Admin</div>
             )}
 
-            <h2 className="text-sm font-semibold text-slate-700 mb-3 mt-5 pt-4 border-t border-slate-100">DHCP Reservation</h2>
+            <h2 className="font-semibold text-slate-900 mb-3 mt-5 pt-4 border-t border-slate-100">DHCP Reservation</h2>
             {dhcp ? (
               <div className="space-y-2 text-sm">
                 <Row label="Reserved IP" value={dhcp.ip_address} />
@@ -119,36 +116,36 @@ export default function NetworkDeviceDetail() {
                 <Row label="Hostname"    value={dhcp.hostname} />
               </div>
             ) : (
-              <div className="text-slate-400 text-sm">No DHCP reservation for this MAC</div>
+              <div className="text-slate-500 text-sm">No DHCP reservation for this MAC</div>
             )}
           </div>
 
           {/* Recent DNS activity */}
-          <div className="card p-5 lg:col-span-2">
-            <h2 className="text-sm font-semibold text-slate-700 mb-3">Recent DNS Activity (last hour)</h2>
+          <div className="lg:col-span-2 min-w-0">
+            <h2 className="font-semibold text-slate-900 mb-3">Recent DNS Activity (last hour)</h2>
             {dns.length === 0 ? (
-              <div className="text-slate-400 text-sm py-2 text-center">
+              <div className="card p-5 text-slate-500 text-sm text-center">
                 No DNS activity in the last hour for this device's current IP
               </div>
             ) : (
-              <div className="overflow-x-auto max-h-72 overflow-y-auto">
-                <table className="w-full text-left text-xs">
+              <div className="table-card">
+                <table>
                   <thead>
-                    <tr className="border-b border-slate-100">
-                      <th className="pb-2 text-slate-500 font-semibold">Time</th>
-                      <th className="pb-2 text-slate-500 font-semibold">Domain</th>
-                      <th className="pb-2 text-slate-500 font-semibold">Action</th>
+                    <tr>
+                      <th>Time</th>
+                      <th>Domain</th>
+                      <th>Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-50">
+                  <tbody>
                     {dns.map((row, i) => (
-                      <tr key={i} className="hover:bg-slate-50">
-                        <td className="py-1.5 pr-3 font-mono text-slate-400 whitespace-nowrap">
+                      <tr key={i}>
+                        <td className="font-mono text-slate-500 whitespace-nowrap">
                           {new Date(row.queried_at).toLocaleTimeString()}
                         </td>
-                        <td className="py-1.5 pr-3 font-mono text-slate-700">{row.domain}</td>
-                        <td className={`py-1.5 font-semibold ${ACTION_COLORS[row.action] || 'text-slate-400'}`}>
-                          {row.action}
+                        <td className="font-mono text-slate-700">{row.domain}</td>
+                        <td>
+                          <Status kind={ACTIONS[row.action]?.[0] || 'off'}>{ACTIONS[row.action]?.[1] || row.action}</Status>
                         </td>
                       </tr>
                     ))}

@@ -3,11 +3,16 @@
 const { query, withTransaction } = require('../db');
 const { invalidatePolicy } = require('./policyResolver');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('./neverLocked');
+const { requestEmails } = require('./requestEmails');
+const { siteAddress } = require('./siteAddress');
+const recipients = require('./safetyRecipients');
+const schoolTime = require('./schoolTime');
 const events = require('../events');
 const { personIn, andReach } = require('./places');
 
 const KEEP_DAYS = 7; // how long a teacher sees an answer
 const MOST = 100;    // students in one request
+const IN_EMAIL = 30;
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const isIn = `pb.released_at IS NULL AND (pb.expires_at IS NULL OR pb.expires_at > NOW())`;
@@ -124,4 +129,31 @@ async function cancel({ id, userId }) {
   events.emit('penalty:answered', { id });
 }
 
-module.exports = { place, ask, studentOf, list, waiting, answer, cancel };
+// The people chosen for the student's building get the email (services/safetyRecipients.js).
+// The addresses chosen on the Penalty Box page get the others.
+// Neither the student nor the reason is in it: the reader signs in for that.
+const emails = requestEmails({
+  name: 'penalty-requests', emailsKey: 'penalty_request_emails', errorKey: 'penalty_request_email_error',
+  waitKey: 'classguard:penalty-requests:wait', table: 'penalty_box_requests',
+  peopleFor: async r => (await recipients.schoolPeople('penalty_box', r.student_id)).emails,
+  waiting: async () => (await query(
+    `${DETAILS} WHERE r.status = 'pending' AND r.emailed_at IS NULL AND r.requested_at > NOW() - INTERVAL '1 day' ORDER BY r.requested_at`)).rows,
+  async compose(rows) {
+    const one = rows.length === 1;
+    return {
+      subject: one ? '[ClassGuard] Penalty Box request' : `[ClassGuard] ${rows.length} Penalty Box requests`,
+      text: [
+        one ? 'A teacher asked to put a student in the Penalty Box.' : `Teachers asked to put ${rows.length} students in the Penalty Box.`, '',
+        ...rows.slice(0, IN_EMAIL).map(r => `- ${r.requested_by_name || 'A teacher'}${r.class_name ? `, ${r.class_name}` : ''}, ${schoolTime.formatDateTime(r.requested_at)}`),
+        ...(rows.length > IN_EMAIL ? [`And ${rows.length - IN_EMAIL} more.`] : []),
+        '', 'Sign in to see who it is about and why, and to approve or decline:', `${await siteAddress()}/penalty-box`,
+      ].join('\n'),
+    };
+  },
+});
+
+const notices = async settings => ({ ...settings, ...await recipients.coverage('penalty_box') });
+const getNotices = async () => notices(await emails.getSettings());
+const setEmails = async list => notices(await emails.setEmails(list));
+
+module.exports = { place, ask, studentOf, list, waiting, answer, cancel, emailNew: emails.emailNew, getNotices, setEmails };

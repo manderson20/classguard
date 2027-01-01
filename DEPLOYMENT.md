@@ -396,7 +396,8 @@ only a server with the same `JWT_SECRET` in `.env` can read them. With another o
 Screenshots and chat files are in Docker volumes and aren't in the dump. Standby
 servers copy the screenshots by themselves, and each scheduled backup on the
 **Backup & Restore** page also makes an encrypted file with them
-(`classguard-screenshots-….cgshots`). Chat files have no copy.
+(`classguard-screenshots-….cgshots`). That page can send both to an SFTP server.
+Chat files have no copy.
 
 ### Restore the database
 
@@ -448,13 +449,13 @@ identity keys, but not activity history.
    newer. Finish the setup page with a temporary admin account.
 3. Restore the `.cgbk` file under **Backup & Restore** before you add or sync
    anything. The backup's accounts replace the temporary one, so sign in with
-   your own account afterwards.
-4. Run the `.env` commands the page shows. They put back the keys that keep
-   people signed in and Chromebooks connected to the server.
-5. Check that the domain name points to the new server. Issue a new certificate
+   your own account afterwards. The server takes over the keys that keep people
+   signed in and Chromebooks connected, and restarts once. The page says when it's
+   done, and warns you when the backup doesn't have those keys.
+4. Check that the domain name points to the new server. Issue a new certificate
    under **Settings > TLS** if there isn't one yet.
-6. Run the Google, OneRoster and device syncs, and the category update.
-7. For a pair, add the second server from **High Availability** as a new standby. A
+5. Run the Google, OneRoster and device syncs, and the category update.
+6. For a pair, add the second server from **High Availability** as a new standby. A
    backup doesn't include the old pairing.
 
 ### The old primary comes back after another server took over

@@ -108,6 +108,12 @@ router.get('/requests', requirePermission('penalty_box_requests.view', 'penalty_
 router.get('/requests/pending-count', requirePermission('penalty_box_requests.view', { places: true }), handle(async (req, res) =>
   res.json({ count: await penaltyRequests.waiting(req.user) })));
 
+// Who gets an email about new requests.
+router.get('/requests/notices', requirePermission('penalty_box_requests.view'), handle(async (req, res) =>
+  res.json(await penaltyRequests.getNotices())));
+router.put('/requests/notices', requirePermission('penalty_box_requests.edit'), handle(async (req, res) =>
+  res.json(await penaltyRequests.setEmails(req.body.emails))));
+
 // body: { student_ids, reason, class_id? }
 router.post('/requests', requirePermission('penalty_box_ask.edit'), handle(async (req, res) => {
   const { student_ids: studentIds, class_id: classId = null } = req.body;
