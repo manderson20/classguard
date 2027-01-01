@@ -12,6 +12,21 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.5] - 2027-01-01
+
+### Fixed
+
+- The Google Classroom sync stopped with an error at the first course, so it never brought in any classes. It now works, and can be repeated.
+- The InfoSec IQ sync didn't save who finished each training campaign. The next sync fills that in, and any problem is now in the server's log.
+- Assigning a policy through the `/assignments` endpoint always failed. The website doesn't use that endpoint, so assigning policies there wasn't affected.
+
+### Upgrade notes
+
+- Migration 214 makes each Google Classroom id belong to one class. If several classes share an id, the oldest keeps it. The others stay, with their students.
+- To start the Google Classroom sync, click **Sync Now** for it on the Roster Sync page once. After that it also runs every night.
+
+---
+
 ## [0.56.4] - 2027-01-01
 
 ### Fixed
