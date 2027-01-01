@@ -127,9 +127,8 @@ function DenyModal({ request, onClose }) {
   );
 }
 
-// A request to show blurred pictures. The person approving chooses who sees them.
-function PicturesModal({ request, onClose }) {
-  const qc = useQueryClient();
+// Who a request is approved for: the people it is most likely about, or anyone else.
+function useWho(request) {
   const suggestions = [
     ...(request.class_id ? [{ target: 'class', id: request.class_id, label: `The whole class: ${request.class_name}` }] : []),
     ...(request.requester_role === 'student' ? [{ target: 'student', id: request.student_id, label: `Only ${request.student_name || request.student_email}` }] : []),
@@ -137,17 +136,81 @@ function PicturesModal({ request, onClose }) {
   ];
   const [choice, setChoice] = useState(suggestions.length ? '0' : 'other');
   const [other, setOther]   = useState(null);
-  const [everywhere, setEverywhere] = useState(false);
-  const picked = choice === 'other' ? other : suggestions[choice];
+  return { suggestions, choice, setChoice, other, setOther, picked: choice === 'other' ? other : suggestions[choice] };
+}
 
-  const approve = useMutation({
-    mutationFn: () => api.patch(`/unblock-requests/${request.id}`, { status: 'approved', target: picked.target, target_id: picked.id, everywhere }),
+function WhoChoice({ who, legend, source }) {
+  const { suggestions, choice, setChoice, other, setOther } = who;
+  return (
+    <fieldset className="space-y-2 mb-4">
+      <legend className="text-sm font-medium text-slate-700 mb-1">{legend}</legend>
+      {suggestions.map((s, i) => (
+        <label key={`${s.target}-${s.id}`} className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="radio" name="who" checked={choice === String(i)} onChange={() => setChoice(String(i))} /> {s.label}
+        </label>
+      ))}
+      <label className="flex items-center gap-2 text-sm text-slate-700">
+        <input type="radio" name="who" checked={choice === 'other'} onChange={() => setChoice('other')} /> Another class, group or student
+      </label>
+      {choice === 'other' && <div className="pl-6"><PictureTarget value={other} onChange={setOther} source={source} /></div>}
+    </fieldset>
+  );
+}
+
+function useApprove(request, body, onClose) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.patch(`/unblock-requests/${request.id}`, { status: 'approved', ...body }),
     onSuccess:  () => {
       qc.invalidateQueries({ queryKey: ['unblock-requests'] });
       qc.invalidateQueries({ queryKey: ['unblock-pending-count'] });
+      qc.invalidateQueries({ queryKey: ['unblock-open'] });
       onClose();
     },
   });
+}
+
+const DURATIONS = [
+  ['1h', '1 hour'], ['4h', '4 hours'], ['today', 'The rest of today'], ['7d', '7 days'], ['forever', 'Until someone closes it'],
+];
+
+// A request for a blocked site. Approving it opens the site for the people chosen.
+function OpenSiteModal({ request, onClose }) {
+  const who = useWho(request);
+  const [duration, setDuration] = useState('4h');
+  const approve = useApprove(request, { target: who.picked?.target, target_id: who.picked?.id, duration }, onClose);
+
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="open-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
+        <h2 id="open-title" className="text-lg font-bold text-slate-900 mb-1">Open this site</h2>
+        <p className="text-sm text-slate-500 mb-4">
+          Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. The people you
+          choose can use it within about a minute, except in a Focus lesson, the Penalty Box or a lockdown test.
+        </p>
+        {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
+        <WhoChoice who={who} legend="Who can open it" source="/unblock-requests/targets" />
+        <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="open-duration">For how long</label>
+        <select id="open-duration" className="input text-sm" value={duration} onChange={e => setDuration(e.target.value)}>
+          {DURATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
+        <div className="flex gap-3 mt-5">
+          <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!who.picked || approve.isPending}>
+            {approve.isPending ? 'Opening…' : 'Approve and open'}
+          </button>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// A request to show blurred pictures. The person approving chooses who sees them.
+function PicturesModal({ request, onClose }) {
+  const who = useWho(request);
+  const [everywhere, setEverywhere] = useState(false);
+  const approve = useApprove(request, { target: who.picked?.target, target_id: who.picked?.id, everywhere }, onClose);
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
@@ -158,25 +221,14 @@ function PicturesModal({ request, onClose }) {
           won’t blur any picture there for the people you choose.
         </p>
         {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
-        <fieldset className="space-y-2 mb-4">
-          <legend className="text-sm font-medium text-slate-700 mb-1">Who sees them</legend>
-          {suggestions.map((s, i) => (
-            <label key={`${s.target}-${s.id}`} className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="radio" name="who" checked={choice === String(i)} onChange={() => setChoice(String(i))} /> {s.label}
-            </label>
-          ))}
-          <label className="flex items-center gap-2 text-sm text-slate-700">
-            <input type="radio" name="who" checked={choice === 'other'} onChange={() => setChoice('other')} /> Another class, group or student
-          </label>
-          {choice === 'other' && <div className="pl-6"><PictureTarget value={other} onChange={setOther} /></div>}
-        </fieldset>
+        <WhoChoice who={who} legend="Who sees them" source="/picture-exceptions/targets" />
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" className="mt-0.5" checked={everywhere} onChange={e => setEverywhere(e.target.checked)} />
           <span>On every site, not only this one. They then have no blurring at all.</span>
         </label>
         {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
         <div className="flex gap-3 mt-5">
-          <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!picked || approve.isPending}>
+          <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!who.picked || approve.isPending}>
             {approve.isPending ? 'Approving…' : 'Approve'}
           </button>
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
@@ -186,15 +238,62 @@ function PicturesModal({ request, onClose }) {
   );
 }
 
+// Sites open now because a request was approved.
+function OpenSites({ canClose }) {
+  const qc = useQueryClient();
+  const { data = [], isLoading, error } = useQuery({ queryKey: ['unblock-open'], queryFn: () => api.get('/unblock-requests/open') });
+  const close = useMutation({
+    mutationFn: id => api.delete(`/unblock-requests/open/${id}`),
+    onSettled:  () => qc.invalidateQueries({ queryKey: ['unblock-open'] }),
+  });
+  if (isLoading) return <div className="text-slate-500 text-sm">Loading…</div>;
+  if (error) return <p role="alert" className="text-red-600 text-sm">{error.message}</p>;
+  if (!data.length) return <div className="card p-12 text-center text-slate-500">No site is open because of a request</div>;
+  return (
+    <div className="card overflow-x-auto">
+      {close.error && <p role="alert" className="text-red-600 text-sm px-4 pt-3">{close.error.message}</p>}
+      <table className="w-full text-sm">
+        <thead className="bg-slate-50 border-b border-slate-100">
+          <tr>
+            {['Site', 'Open for', 'Until', 'Opened by'].map(h => (
+              <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
+            ))}
+            <th className="px-4 py-3" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-50">
+          {data.map(s => (
+            <tr key={s.id}>
+              <td className="px-4 py-3 font-mono font-medium text-slate-800 break-all">{s.host}</td>
+              <td className="px-4 py-3 text-slate-700">{s.name} <span className="text-slate-500">({s.target})</span></td>
+              <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{s.expires_at ? new Date(s.expires_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Someone closes it'}</td>
+              <td className="px-4 py-3 text-slate-600">{s.created_by_name || '—'}</td>
+              <td className="px-4 py-3 text-right">
+                {canClose && (
+                  <button className="text-xs px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 font-medium hover:bg-red-50 disabled:opacity-40"
+                    onClick={() => close.mutate(s.id)} disabled={close.isPending} aria-label={`Close ${s.host} for ${s.name}`}>
+                    Close
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function UnblockRequestsPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('pending');
-  const [modal, setModal] = useState(null); // { type: 'override'|'deny', request }
+  const [modal, setModal] = useState(null); // { type: 'open'|'pictures'|'override'|'deny', request }
 
   const { data, isLoading } = useQuery({
     queryKey: ['unblock-requests', statusFilter],
     queryFn:  () => api.get(`/unblock-requests?status=${statusFilter}`),
+    enabled:  statusFilter !== 'open',
     refetchInterval: statusFilter === 'pending' ? 30_000 : false,
   });
 
@@ -217,21 +316,21 @@ export default function UnblockRequestsPage() {
 
       {/* Filter tabs */}
       <div className="flex gap-2 mb-5">
-        {['pending', 'approved', 'denied'].map(s => (
+        {[['pending', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['open', 'Open now']].map(([s, label]) => (
           <button key={s}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-colors capitalize ${
+            className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-colors ${
               statusFilter === s
                 ? 'bg-primary-600 text-white border-primary-600'
                 : 'border-slate-200 text-slate-600 hover:bg-slate-50'
             }`}
             onClick={() => setStatusFilter(s)}
           >
-            {s}
+            {label}
           </button>
         ))}
       </div>
 
-      {isLoading ? (
+      {statusFilter === 'open' ? <OpenSites canClose={can('unblock_requests.edit')} /> : isLoading ? (
         <div className="text-slate-400 text-sm">Loading…</div>
       ) : requests.length === 0 ? (
         <div className="card p-12 text-center text-slate-400">
@@ -309,10 +408,10 @@ export default function UnblockRequestsPage() {
                       <div className="flex gap-2 justify-end">
                         <button
                           className="text-xs px-2.5 py-1.5 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 disabled:opacity-40"
-                          onClick={() => (r.kind === 'pictures' ? setModal({ type: 'pictures', request: r }) : approve.mutate(r.id))}
+                          onClick={() => (r.penalty_box_id ? approve.mutate(r.id) : setModal({ type: r.kind === 'pictures' ? 'pictures' : 'open', request: r }))}
                           disabled={approve.isPending || (r.kind === 'pictures' && !can('picture_exceptions.edit'))}
                           title={r.kind === 'pictures' ? (can('picture_exceptions.edit') ? 'Choose who sees the pictures' : 'Needs the "Unblurred Pictures" permission (Edit)')
-                            : r.penalty_box_id ? 'Approve: the student can reach this site until released from Penalty Box' : 'Mark approved (no code)'}
+                            : r.penalty_box_id ? 'Approve: the student can reach this site until released from Penalty Box' : 'Choose who can open the site and for how long'}
                         >
                           Approve
                         </button>
@@ -349,6 +448,9 @@ export default function UnblockRequestsPage() {
       {/* Modals */}
       {modal?.type === 'override' && (
         <OverrideCodeModal request={modal.request} onClose={() => setModal(null)} />
+      )}
+      {modal?.type === 'open' && (
+        <OpenSiteModal request={modal.request} onClose={() => setModal(null)} />
       )}
       {modal?.type === 'pictures' && (
         <PicturesModal request={modal.request} onClose={() => setModal(null)} />

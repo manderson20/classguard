@@ -1,5 +1,6 @@
 const express = require('express');
 const router  = express.Router();
+const { recordOutcome: recordSyncOutcome } = require('../services/rosterSync');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
@@ -169,41 +170,23 @@ router.get('/snipeit/custom-fields', ...auth, async (req, res) => {
 // whether a sync actually succeeded is by checking GET /status afterward —
 // previously a failure only went to console.error and was invisible in the
 // UI (it looked identical to "succeeded with 0 devices"). recordSyncOutcome
-// persists a last_<key>_error setting on failure and clears it on success,
-// which GET /status now returns as lastError per integration.
+// (services/rosterSync.js) persists a last_<key>_error setting on failure and
+// clears it on success, which GET /status now returns as lastError per integration.
 // ---------------------------------------------------------------------------
-
-async function recordSyncOutcome(key, promise) {
-  try {
-    await promise;
-    await pool.query(
-      `INSERT INTO settings (key, value, updated_at) VALUES ($1,'',NOW())
-       ON CONFLICT (key) DO UPDATE SET value='', updated_at=NOW()`,
-      [`last_${key}_error`]
-    );
-  } catch (err) {
-    console.error(`[integrations] ${key} sync:`, err.message);
-    await pool.query(
-      `INSERT INTO settings (key, value, updated_at) VALUES ($1,$2,NOW())
-       ON CONFLICT (key) DO UPDATE SET value=$2, updated_at=NOW()`,
-      [`last_${key}_error`, err.message]
-    ).catch(() => {});
-  }
-}
 
 router.post('/sync/mosyle', ...auth, async (req, res) => {
   res.json({ status: 'started' });
-  recordSyncOutcome('mosyle', mosyle.syncDevices());
+  recordSyncOutcome('mosyle', () => mosyle.syncDevices());
 });
 
 router.post('/sync/snipeit', ...auth, async (req, res) => {
   res.json({ status: 'started' });
-  recordSyncOutcome('snipeit', snipeit.syncAssets());
+  recordSyncOutcome('snipeit', () => snipeit.syncAssets());
 });
 
 router.post('/sync/google', ...auth, async (req, res) => {
   res.json({ status: 'started' });
-  recordSyncOutcome('google', google.syncAll(req.user.id));
+  recordSyncOutcome('google', () => google.syncAll(req.user.id));
 });
 
 // GET /api/v1/integrations/google/ou-role-preview — every distinct OU
@@ -249,7 +232,7 @@ router.post('/google/backfill-roles', ...auth, async (req, res) => {
 // sharing one key made the status UI show a stale/unrelated error.
 router.post('/sync/google-devices', ...auth, async (req, res) => {
   res.json({ status: 'started' });
-  recordSyncOutcome('google_devices', google.syncDevices(req.user.id));
+  recordSyncOutcome('google_devices', () => google.syncDevices(req.user.id));
 });
 
 // ---------------------------------------------------------------------------
@@ -326,7 +309,7 @@ router.post('/tickets/:id/note', ...auth, async (req, res) => {
 
 router.post('/sync/tickets', ...auth, async (req, res) => {
   res.json({ status: 'started' });
-  recordSyncOutcome('zammad', zammad.syncTickets().then(count => pool.query(
+  recordSyncOutcome('zammad', () => zammad.syncTickets().then(count => pool.query(
     `INSERT INTO settings (key,value,updated_at) VALUES ('last_zammad_sync',$1,NOW())
      ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()`,
     [new Date().toISOString()]

@@ -3,6 +3,7 @@ const router  = express.Router();
 const { authenticate }    = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { syncAll }         = require('../services/google');
+const { recordOutcome }   = require('../services/rosterSync');
 const { pool }            = require('../db');
 
 // ---------------------------------------------------------------------------
@@ -13,9 +14,7 @@ router.post('/google', authenticate, requirePermission('integrations'), async (r
   // Respond immediately — sync can take tens of seconds for large directories
   res.json({ status: 'started', message: 'Google Workspace sync initiated' });
 
-  syncAll(req.user.id).catch(err => {
-    console.error('[sync] Google Workspace sync failed:', err.message);
-  });
+  recordOutcome('google', () => syncAll(req.user.id));
 });
 
 // ---------------------------------------------------------------------------

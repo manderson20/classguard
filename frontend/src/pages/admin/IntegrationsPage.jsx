@@ -1050,6 +1050,7 @@ function GoogleSyncSection({ status }) {
           {status?.google?.lastSync && <span className="text-xs text-slate-400">Last sync: {new Date(status.google.lastSync).toLocaleString()}</span>}
           {configured && <div className="ml-auto"><SyncButton label="Sync users/groups" endpoint="/integrations/sync/google"/></div>}
         </div>
+        {configured && <p className="text-xs text-slate-500">{status?.google?.lastSync ? 'Updates every night at 1:00 in the school\'s time zone.' : 'Sync once with the button. After that it updates every night.'}</p>}
         <ErrorBanner message={status?.google?.lastError}/>
       </div>
 

@@ -24,6 +24,11 @@ const check = async (url, change = {}, net = {}) => {
   return r && `${r.reason} ${r.scope}`;
 };
 
+test('a site opened by an unblock request is not one that would be blocked', async () => {
+  assert.equal(await check('https://schoolonly.test/'), 'deny_list school');
+  assert.equal(await check('https://www.schoolonly.test/', { siteAccess: [{ host: 'schoolonly.test', until: null }], resolvedAllowDomains: ['schoolonly.test'] }), null);
+});
+
 test('works out what Chrome and the network filter would block', async () => {
   assert.equal(await check('https://www.bad.test/x'), 'deny_list anywhere');
   assert.equal(await check('https://bad.test/fine'), null);

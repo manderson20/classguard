@@ -3,7 +3,7 @@ const router  = express.Router();
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
-const classroom  = require('../services/googleClassroom');
+const rosterSync = require('../services/rosterSync');
 const oneRoster  = require('../services/oneRoster');
 
 const auth = [authenticate, requirePermission('roster')];
@@ -15,15 +15,14 @@ const auth = [authenticate, requirePermission('roster')];
 // POST /api/v1/roster/sync/classroom  — async, returns immediately
 router.post('/sync/classroom', ...auth, async (req, res) => {
   res.json({ status: 'started' });
-  classroom.syncClassroom(req.user.id, msg => console.log('[classroom]', msg))
-    .catch(err => console.error('[classroom] sync error:', err.message));
+  rosterSync.syncClassroom(req.user.id);
 });
 
 // GET /api/v1/roster/classroom/status
 router.get('/classroom/status', ...auth, async (req, res) => {
   try {
     const { rows: settings } = await pool.query(
-      `SELECT key, value FROM settings WHERE key IN ('last_classroom_sync')`
+      `SELECT key, value FROM settings WHERE key IN ('last_classroom_sync','last_classroom_error','google_service_account_json')`
     );
     const cfg = Object.fromEntries(settings.map(r => [r.key, r.value]));
 
@@ -42,8 +41,9 @@ router.get('/classroom/status', ...auth, async (req, res) => {
     );
 
     res.json({
-      configured:   !!(process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH),
+      configured:   !!(cfg.google_service_account_json || process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH),
       last_sync:    cfg.last_classroom_sync || null,
+      last_error:   cfg.last_classroom_error || null,
       counts:       counts[0],
       mapped_courses: mapped,
     });
@@ -118,24 +118,14 @@ router.post('/oneroster/sources/:id/test', ...auth, async (req, res) => {
 // POST /api/v1/roster/sync/oneroster/:id  — async sync for one source
 router.post('/sync/oneroster/:id', ...auth, async (req, res) => {
   res.json({ status: 'started' });
-  oneRoster.syncOneRoster(req.params.id, msg => console.log('[oneroster]', msg))
-    .catch(async err => {
-      console.error('[oneroster] sync error:', err.message);
-      await pool.query(
-        'UPDATE oneroster_sources SET last_error = $1 WHERE id = $2',
-        [err.message, req.params.id]
-      ).catch(() => {});
-    });
+  rosterSync.syncOneRoster(req.params.id);
 });
 
 // POST /api/v1/roster/sync/oneroster-all  — sync all active sources
 router.post('/sync/oneroster-all', ...auth, async (req, res) => {
   const { rows } = await pool.query('SELECT id FROM oneroster_sources WHERE is_active = true');
   res.json({ status: 'started', count: rows.length });
-  for (const { id } of rows) {
-    oneRoster.syncOneRoster(id, msg => console.log('[oneroster]', msg))
-      .catch(err => console.error(`[oneroster] sync ${id}:`, err.message));
-  }
+  for (const { id } of rows) rosterSync.syncOneRoster(id);
 });
 
 // ---------------------------------------------------------------------------
@@ -145,7 +135,7 @@ router.post('/sync/oneroster-all', ...auth, async (req, res) => {
 router.get('/status', ...auth, async (req, res) => {
   try {
     const [{ rows: settings }, { rows: counts }, { rows: orSources }] = await Promise.all([
-      pool.query(`SELECT key, value FROM settings WHERE key IN ('last_classroom_sync','last_google_sync')`),
+      pool.query(`SELECT key, value FROM settings WHERE key IN ('last_classroom_sync','last_classroom_error','google_service_account_json')`),
       pool.query(`
         SELECT
           (SELECT COUNT(*) FROM classes WHERE sync_source = 'google_classroom') AS classroom_classes,
@@ -162,8 +152,9 @@ router.get('/status', ...auth, async (req, res) => {
     const cfg = Object.fromEntries(settings.map(r => [r.key, r.value]));
     res.json({
       classroom: {
-        configured: !!(process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH),
+        configured: !!(cfg.google_service_account_json || process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH),
         last_sync:  cfg.last_classroom_sync || null,
+        last_error:   cfg.last_classroom_error || null,
       },
       oneroster:  { sources: orSources },
       counts:     counts[0],
