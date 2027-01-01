@@ -35,7 +35,7 @@ export default function MacAppUseMode({ info }) {
         <legend className="sr-only">When Macs record app use</legend>
         {option('always', 'All the time', 'On and off campus, including evenings and weekends.')}
         {option('school_hours', 'School hours only', 'From the first to the last period of the student\'s bell schedule, by the Mac\'s own clock.')}
-        {option('off', 'Off', 'Nothing is recorded. What was already saved stays until it is a year old.')}
+        {option('off', 'Off', 'Nothing is recorded. What was already saved stays as long as Settings > DNS & Retention says.')}
       </fieldset>
       {mode === 'school_hours' && !info.has_school_hours && (
         <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">

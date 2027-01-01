@@ -6,6 +6,7 @@
 // out the raw evidence itself.
 const PDFDocument = require('pdfkit');
 const { query } = require('../db');
+const screenTime = require('./screenTime');
 const { getTimeZone, formatDate, formatDateTime } = require('./schoolTime');
 
 const RISK_TIER = (score) => {
@@ -36,18 +37,6 @@ async function getStudent(studentId) {
   return rows[0];
 }
 
-async function getScreenTimeByDay(studentId, from, to, zone) {
-  const { rows } = await query(
-    `SELECT (started_at AT TIME ZONE $4)::date::text AS day,
-            SUM(EXTRACT(EPOCH FROM (COALESCE(ended_at, NOW()) - started_at)))::int AS active_seconds
-     FROM screen_time_intervals
-     WHERE student_id = $1 AND source = 'chrome' AND started_at >= $2 AND started_at < $3
-     GROUP BY day ORDER BY day`,
-    [studentId, from, to, zone]
-  );
-  return rows;
-}
-
 async function getSafetyEvents(studentId, from, to) {
   const { rows } = await query(
     `SELECT created_at, risk_category, risk_score, status
@@ -65,7 +54,7 @@ async function generateParentReport(studentId, { from, to }) {
   const [schoolName, student, screenTimeDays, safetyEvents] = await Promise.all([
     getSchoolName(),
     getStudent(studentId),
-    getScreenTimeByDay(studentId, from, to, zone),
+    screenTime.byDay(studentId, from, to, zone),
     getSafetyEvents(studentId, from, to),
   ]);
 

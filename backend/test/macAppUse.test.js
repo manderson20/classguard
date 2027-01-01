@@ -10,7 +10,7 @@ process.env.JWT_SECRET ||= 'test-secret';
 process.env.DATABASE_URL ||= 'postgresql://nobody@127.0.0.1:1/none';
 process.env.DB_WATCHDOG = 'off';
 
-const { parseBatch, hashDeviceKey, joinSessions, prune } = require('../src/services/macAppUse');
+const { parseBatch, hashDeviceKey, joinSessions } = require('../src/services/macAppUse');
 const { pool } = require('../src/db');
 
 const tag    = `U${Date.now()}`;
@@ -242,11 +242,4 @@ test('the school sets how long without a touch counts', options, async () => {
     await pool.query(`DELETE FROM settings WHERE key = 'screen_time_idle_minutes'`);
     if (saved) await pool.query(`INSERT INTO settings (key, value) VALUES ('screen_time_idle_minutes', $1)`, [saved.value]);
   }
-});
-
-test('app use is deleted after a year', options, async () => {
-  await pool.query(`INSERT INTO app_use (day, serial_number, console_user, app_id, app_name, seconds)
-    VALUES (CURRENT_DATE - 366, $1, 'kid', 'old', 'old', 1), (CURRENT_DATE - 364, $1, 'kid', 'kept', 'kept', 1)`, [`${tag}-OLD`]);
-  await prune();
-  assert.deepEqual((await stored('OLD')).map(r => r.app_id), ['kept']);
 });

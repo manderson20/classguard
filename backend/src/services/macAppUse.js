@@ -12,7 +12,6 @@ const { getIdleMinutes, WATCHING_MINUTES } = require('./screenTimeIdle');
 const { clock, getTimeZone } = require('./schoolTime');
 
 const MODES         = ['always', 'school_hours', 'off'];
-const KEEP_DAYS     = 365;
 const MAX_ENTRIES   = 200;
 const MAX_AGE_DAYS  = 31;
 const DAY_S         = 86_400;
@@ -199,9 +198,4 @@ async function setMode(mode, user) {
   });
 }
 
-async function prune() {
-  await query('DELETE FROM app_use WHERE day < CURRENT_DATE - $1::int', [KEEP_DAYS]);
-  await query(`DELETE FROM screen_time_intervals WHERE source = 'mac' AND started_at < NOW() - make_interval(days => $1)`, [KEEP_DAYS]);
-}
-
-module.exports = { MODES, KEEP_DAYS, hashDeviceKey, parseBatch, joinSessions, assignedUser, schoolHours, isSchoolTime, handleCheckIn, setMode, prune };
+module.exports = { MODES, hashDeviceKey, parseBatch, joinSessions, assignedUser, schoolHours, isSchoolTime, handleCheckIn, setMode };
