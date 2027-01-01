@@ -2658,8 +2658,8 @@ function ZabbixSection() {
       <Card title="Zabbix wall dashboard" icon="📺" subtitle="One ClassGuard screen in Zabbix, for a wall monitor">
         <p className="text-sm text-slate-600">
           Shows whether everything works, the main numbers and the open problems, large enough to read
-          from across a room. It includes DHCP if you have DHCP subnets here, so download it again after you set
-          those up. It needs Zabbix 8.0, and the steps above have to be done first.
+          from across a room. It includes DHCP and Wi-Fi sign-ins if you use them here, so download it again
+          after you start. It needs Zabbix 8.0, and the steps above have to be done first.
         </p>
         <ol className="mt-3 list-decimal pl-5 space-y-4 text-sm text-slate-600 marker:font-semibold marker:text-slate-800">
           <li>

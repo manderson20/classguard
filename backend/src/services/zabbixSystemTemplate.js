@@ -130,22 +130,25 @@ const place = (x, y, width, height) => ({ x: String(x), y: String(y), width: Str
 // Zabbix has no thousands separators and shows a state as "Running (1)". Its
 // description text can be reworked, so a tile shows the value as that.
 const COMMAS = ['(\\d)(?=(\\d{3})+$)', '\\1,'];
+const rewrite = (pairs) => `{{ITEM.LASTVALUE}.regrepl(${pairs.map(p => `"${p}"`).join(',')})}`;
 function pretty(key) {
   const { states } = SECTIONS.map(s => s.metrics[key]).find(Boolean);
   const pairs = states ? states.flatMap((text, value) => [`^${value}$`, text]) : COMMAS;
-  return `{{ITEM.LASTVALUE}.regrepl(${pairs.map(p => `"${p}"`).join(',')})}`;
+  return rewrite(pairs);
 }
+// passive_mode_would_block: "Off", or "On" with the number on the lines below.
+const passive = (before, after) => rewrite([...COMMAS, '^([\\d,]+)$', `${before}On\n\\1 ${after}`, '^-1$', `${before.trim()}${before && '\n'}Off`]);
 
 // plain: the value as Zabbix formats it, for ages, sizes and anything that can
 // be missing ("No data").
-function tile(x, y, key, label, { thresholds = [], plain = false } = {}) {
+function tile(x, y, key, label, { thresholds = [], plain = false, width = 12, text = pretty(key), size = 45 } = {}) {
   return {
-    type: 'item', name: label, ...place(x, y, 12, 2),
+    type: 'item', name: label, ...place(x, y, width, 2),
     fields: [
       item('itemid.0', key),
       ...(plain
         ? [int('show.0', 2), int('value_size', 45), int('decimal_places', 0)] // 2: only the value
-        : [int('show.0', 1), str('description', pretty(key)), int('desc_v_pos', 1), int('desc_size', 45), int('desc_bold', 1)]), // 1: only the description
+        : [int('show.0', 1), str('description', text), int('desc_v_pos', 1), int('desc_size', size), int('desc_bold', 1)]), // 1: only the description
       ...thresholds.flatMap(([at, color], i) => [str(`thresholds.${i}.color`, color), str(`thresholds.${i}.threshold`, at)]),
     ],
   };
@@ -181,7 +184,7 @@ const problems = (x, y, width, height) => ({
 const ALERT = { thresholds: [['1', AMBER]] };
 const STATE = { thresholds: [['0', RED], ['1', GREEN], ['2', GREY]] }; // 2: not used
 const CERTIFICATE = { thresholds: [['0', RED], ['14', AMBER], ['30', GREEN]] };
-const MODE  = { thresholds: [['0', GREEN], ['1', RED]] }; // red while nothing is blocked
+const MODE  = { thresholds: [['-1', GREEN], ['0', RED]] }; // passive_mode_would_block: -1 is off
 
 function dashboard() {
   return {
@@ -193,10 +196,9 @@ function dashboard() {
       { name: 'Overview', widgets: [
         tile(0, 0, 'dns_queries_24h', 'DNS Queries, 24 Hours'),
         tile(12, 0, 'dns_blocked_24h', 'Blocked, 24 Hours'),
-        tile(24, 0, 'dns_would_block_24h', 'Would Have Been Blocked'),
-        tile(36, 0, 'students_active_15m', 'Students Browsing'),
-        tile(48, 0, 'dhcp_leases_active', 'DHCP Leases'),
-        tile(60, 0, 'passive_mode_on', 'Passive Mode', MODE),
+        tile(24, 0, 'students_active_15m', 'Students Browsing'),
+        tile(36, 0, 'dhcp_leases_active', 'DHCP Leases'),
+        tile(48, 0, 'passive_mode_would_block', 'Passive Mode', { ...MODE, width: 24, size: 28, text: passive('', 'Would Have Been Blocked') }),
         graph(0, 2, 36, 'DNS Queries, per 5 Minutes', [['dns_queries_5m', BLUE, 'All'], ['dns_blocked_5m', ORANGE, 'Blocked'], ['dns_would_block_5m', YELLOW, 'Would Have Been Blocked']], 'DNSQB'),
         problems(36, 2, 36, 6),
         tile(0, 8, 'servers_offline', 'Servers', { thresholds: [['0', GREEN], ['1', RED]] }),
@@ -274,9 +276,9 @@ const wallValue = (x, y, width, height, key, label, { color, thresholds } = {}) 
 
 // The same for a state. Zabbix shows no unit beside those, so both share the
 // description and its size.
-const wallState = (x, key, label, { thresholds }) => wallTile(x, 0, 12, 3, [
+const wallState = (x, key, label, { thresholds, width = 11, text = `${label}\n${pretty(key)}` }) => wallTile(x, 0, width, 3, [
   item('itemid.0', key),
-  int('show.0', 1), str('description', `${label}\n${pretty(key)}`), int('desc_v_pos', 1), int('desc_size', 25), int('desc_bold', 1),
+  int('show.0', 1), str('description', text), int('desc_v_pos', 1), int('desc_size', 22), int('desc_bold', 1),
 ], thresholds);
 
 // The value as Zabbix writes it, for ages and anything that can be missing.
@@ -286,31 +288,69 @@ const wallPlain = (x, y, width, height, key, label, { thresholds, size = 34 }) =
   int('show.1', 2), int('value_v_pos', 1), int('value_size', size), int('decimal_places', 0),
 ], thresholds);
 
-// dhcp: whether ClassGuard hands out addresses. Without it, two other tiles take
-// the place of the DHCP ones.
-function wallDashboard(host, { dhcp = true } = {}) {
+// dhcp and radius: whether the school uses them. Without one, other tiles take
+// the place of its tiles.
+function wallDashboard(host, { dhcp = true, radius = true } = {}) {
   const hostField = { type: 'HOST', name: 'hostids.0', value: { host } };
   const count = { color: SLATE };
   const waiting = { color: SLATE, thresholds: [['1', AMBER]] };
   const lastDay = [str('time_period.from', 'now-24h'), str('time_period.to', 'now')];
-  const wallGraph = (x, width, ...rest) => {
-    const g = graph(x, 7, width, ...rest);
-    return { ...g, height: '5', fields: [...g.fields.map(f => (f.value === '1m' ? { ...f, value: '10m' } : f)), ...lastDay] };
+  // Zabbix's own titles are small, so a graph gets a title tile. Every tile needs
+  // an item, and this one never shows its value.
+  const title = (x, width, text) => wallTile(x, 7, width, 1, [
+    item('itemid.0', 'servers_total'), int('show.0', 1), str('description', text), int('desc_v_pos', 1), int('desc_size', 62), int('desc_bold', 1),
+  ]);
+  const wallGraph = (x, width, text, lines, ref) => {
+    const g = graph(x, 8, width, '', lines, ref);
+    return [title(x, width, text), {
+      ...g, height: '4', hide_header: 'YES',
+      fields: [...g.fields.map(f => (f.value === '1m' ? { ...f, value: '10m' } : f)), ...lastDay],
+    }];
   };
+  // One number and one line for each server. The names are patterns, so a new
+  // server shows up by itself.
+  const perServer = (text, use, ref) => [
+    title(0, 44, text),
+    {
+      type: 'honeycomb', ...place(0, 8, 18, 4), hide_header: 'YES',
+      fields: [
+        str('reference', `${ref}H`), hostField, str('items.0', `ClassGuard: * ${use}`),
+        str('primary_label', `{{ITEM.NAME}.regrepl("^ClassGuard: (.*) ${use}$","\\1")}`), int('primary_label_size_type', 1), int('primary_label_size', 19),
+        int('secondary_label_type', 1), int('secondary_label_decimal_places', 0), int('secondary_label_size_type', 1), int('secondary_label_size', 34),
+        ...[['0', GREEN], ['80', AMBER], ['90', RED]].flatMap(([at, color], i) => [str(`thresholds.${i}.color`, color), str(`thresholds.${i}.threshold`, at)]),
+      ],
+    },
+    {
+      type: 'svggraph', ...place(18, 8, 26, 4), hide_header: 'YES',
+      fields: [
+        str('reference', `${ref}G`), str('ds.0.hosts.0', host), str('ds.0.items.0', `ClassGuard: * ${use}`), int('ds.0.color_palette', 0),
+        int('ds.0.fill', 0), int('ds.0.width', 3), str('lefty_min', '0'), str('lefty_max', '100'), ...lastDay,
+      ],
+    },
+  ];
+  // Zabbix can't change one tile by itself, but it can go through the pages of a
+  // dashboard. These pages differ only in this spot, so only this spot changes.
+  const slides = [
+    [
+      ...wallGraph(0, 26, 'DNS Queries', [['dns_queries_5m', BLUE, 'All'], ['dns_blocked_5m', ORANGE, 'Blocked'], ['dns_would_block_5m', YELLOW, 'Would Have Been Blocked']], 'DNSQ'),
+      ...wallGraph(26, 18, 'Students Browsing', [['students_active_15m', GREEN, 'Students']], 'STUD'),
+    ],
+    perServer('CPU Use', 'CPU use', 'CPU'),
+    perServer('Memory Use', 'memory use', 'MEM'),
+    perServer('Disk Use', 'disk use', 'DSK'),
+    ...(radius ? [wallGraph(0, 44, 'Wi-Fi Sign-Ins', [['radius_accepts_5m', BLUE, 'Accepted'], ['radius_rejects_5m', RED, 'Rejected']], 'WIFI')] : []),
+  ];
   const widgets = [
     wallState(0, 'servers_offline', 'Servers', { thresholds: [['0', GREEN], ['1', RED]] }),
-    wallState(12, 'dns_engine_up', 'DNS Filter', STATE),
-    wallState(24, 'internet_up', 'Internet', STATE),
-    wallState(36, 'internet_dns_up', 'Upstream DNS', STATE),
-    dhcp ? wallState(48, 'dhcp_up', 'DHCP Server', STATE)
-      : wallPlain(48, 0, 12, 3, 'certificate_days_left', 'Certificate Days Left', CERTIFICATE),
-    wallState(60, 'passive_mode_on', 'Passive Mode', MODE),
-    wallValue(0, 3, 18, 4, 'students_active_15m', 'Students Browsing Now', count),
-    wallValue(18, 3, 18, 4, 'dns_queries_24h', 'DNS Queries, 24 Hours', count),
-    wallValue(36, 3, 18, 4, 'dns_blocked_24h', 'Blocked, 24 Hours', count),
-    wallValue(54, 3, 18, 4, 'dns_would_block_24h', 'Would Have Been Blocked', count),
-    wallGraph(0, 26, 'DNS Queries, Last 24 Hours', [['dns_queries_5m', BLUE, 'All'], ['dns_blocked_5m', ORANGE, 'Blocked'], ['dns_would_block_5m', YELLOW, 'Would Have Been Blocked']], 'WDNSQ'),
-    wallGraph(26, 18, 'Students Browsing, Last 24 Hours', [['students_active_15m', GREEN, 'Students']], 'WSTUD'),
+    wallState(11, 'dns_engine_up', 'DNS Filter', STATE),
+    wallState(22, 'internet_up', 'Internet', STATE),
+    wallState(33, 'internet_dns_up', 'Upstream DNS', STATE),
+    dhcp ? wallState(44, 'dhcp_up', 'DHCP Server', STATE)
+      : wallPlain(44, 0, 11, 3, 'certificate_days_left', 'Certificate Days Left', CERTIFICATE),
+    wallState(55, 'passive_mode_would_block', 'Passive Mode', { ...MODE, width: 17, text: passive('Passive Mode ', 'Would Have\nBeen Blocked') }),
+    wallValue(0, 3, 24, 4, 'students_active_15m', 'Students Browsing Now', count),
+    wallValue(24, 3, 24, 4, 'dns_queries_24h', 'DNS Queries, 24 Hours', count),
+    wallValue(48, 3, 24, 4, 'dns_blocked_24h', 'Blocked, 24 Hours', count),
     { type: 'problems', name: 'Open Problems', ...place(44, 7, 28, 5),
       fields: [str('reference', 'WPRBL'), hostField, int('show', 3), int('show_timeline', 0)] },
     wallValue(0, 12, 12, 3, 'lessons_active', 'Lessons Running', count),
@@ -327,8 +367,11 @@ function wallDashboard(host, { dhcp = true } = {}) {
     zabbix_export: {
       version: '8.0',
       dashboards: [{
-        name: WALL, display_period: '60', auto_start: 'YES',
-        pages: [{ widgets: widgets.map(w => ({ ...w, fields: w.fields.map(onHost) })) }],
+        name: WALL, display_period: '10', auto_start: 'YES',
+        pages: slides.map((slide, page) => ({
+          // A reference is five letters and has to differ between pages.
+          widgets: [...widgets, ...slide].map(w => ({ ...w, fields: w.fields.map(onHost).map(f => (f.name === 'reference' ? { ...f, value: `${f.value.slice(0, 4)}${'ABCDE'[page]}` } : f)) })),
+        })),
       }],
     },
   };

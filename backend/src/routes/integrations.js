@@ -48,10 +48,13 @@ router.get('/zabbix/wall', ...auth, async (req, res) => {
   if (!/^[\w. -]{1,128}$/.test(host)) {
     return res.status(400).json({ error: 'Enter the host name as it is in Zabbix. Host names there only hold letters, numbers, spaces, dots, dashes and underscores.' });
   }
-  const { rows: [{ dhcp }] } = await pool.query('SELECT EXISTS (SELECT 1 FROM dhcp_subnets WHERE is_active) AS dhcp');
+  const { rows: [uses] } = await pool.query(
+    `SELECT EXISTS (SELECT 1 FROM dhcp_subnets WHERE is_active) AS dhcp,
+            EXISTS (SELECT 1 FROM radius_sessions WHERE is_active)
+              OR EXISTS (SELECT 1 FROM radius_auth_log WHERE result = 'accepted' AND logged_at > NOW() - INTERVAL '30 days') AS radius`);
   res.set('Content-Type', 'application/yaml');
   res.set('Content-Disposition', 'attachment; filename="classguard_wall_dashboard.yaml"');
-  res.send(wallYaml(host, { dhcp }));
+  res.send(wallYaml(host, uses));
 });
 
 // ---------------------------------------------------------------------------

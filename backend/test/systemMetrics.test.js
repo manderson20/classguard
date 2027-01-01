@@ -46,19 +46,25 @@ test('ids and keys are unique, and the dashboard only uses items that exist', ()
 
 test('the wall dashboard only uses items that exist, on the host it is given', () => {
   const keys = new Set(buildTemplate().zabbix_export.templates[0].items.map(i => i.key));
-  for (const dhcp of [true, false]) {
-    const [dashboard] = wallDashboard('My host', { dhcp }).zabbix_export.dashboards;
-    const widgets = dashboard.pages[0].widgets;
-    assert.equal(JSON.stringify(widgets).includes('DHCP'), dhcp);
-    for (const { value } of widgets.flatMap(w => w.fields).filter(f => f.type === 'ITEM')) {
-      assert.ok(keys.has(value.key), value.key);
-      assert.equal(value.host, 'My host');
-    }
+  for (const used of [true, false]) {
+    const [dashboard] = wallDashboard('My host', { dhcp: used, radius: used }).zabbix_export.dashboards;
+    assert.equal(dashboard.pages.length, used ? 5 : 4);
     assert.ok(!JSON.stringify(dashboard).includes(TEMPLATE));
-    // Each tile has its own place.
-    const cells = widgets.flatMap(w => Array.from({ length: w.width * w.height }, (_, i) => `${+w.x + (i % w.width)},${+w.y + Math.floor(i / w.width)}`));
-    assert.equal(new Set(cells).size, cells.length);
-    assert.equal(cells.length, 72 * 15);
+    assert.equal(JSON.stringify(dashboard).includes('DHCP'), used);
+    assert.equal(JSON.stringify(dashboard).includes('radius'), used);
+    const references = dashboard.pages.flatMap(p => p.widgets).flatMap(w => w.fields).filter(f => f.name === 'reference').map(f => f.value);
+    assert.equal(new Set(references).size, references.length);
+    for (const r of references) assert.match(r, /^[A-Z]{5}$/);
+    for (const { widgets } of dashboard.pages) {
+      for (const { value } of widgets.flatMap(w => w.fields).filter(f => f.type === 'ITEM')) {
+        assert.ok(keys.has(value.key), value.key);
+        assert.equal(value.host, 'My host');
+      }
+      // Each tile has its own place.
+      const cells = widgets.flatMap(w => Array.from({ length: w.width * w.height }, (_, i) => `${+w.x + (i % w.width)},${+w.y + Math.floor(i / w.width)}`));
+      assert.equal(new Set(cells).size, cells.length);
+      assert.equal(cells.length, 72 * 15);
+    }
   }
 });
 
@@ -117,6 +123,7 @@ test('every total can be read, and is in the template', options, async () => {
   assert.ok(m.dns_blocked_24h >= 2 && m.dns_blocked_sites_24h >= 1 && m.dns_would_block_sites_24h >= 1);
   assert.ok(m.syncs.some(x => x.id === 'category-ut1' && x.overdue === 0));
   assert.equal(m.servers.length, m.servers_total);
+  assert.equal(m.passive_mode_would_block, m.passive_mode_on ? m.dns_would_block_24h : -1);
 });
 
 test('needs the token, and gives no names or visited sites', options, async () => {

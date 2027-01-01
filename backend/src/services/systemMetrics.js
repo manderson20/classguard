@@ -104,6 +104,9 @@ const SECTIONS = [
       sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
       // No alert: a school can run it for months on purpose.
       passive_mode_on: { name: 'Passive Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.' },
+      // A Zabbix tile reads one item, so this holds both. Zabbix's whole
+      // numbers can't be negative, so it is a decimal one. Set in collect() below.
+      passive_mode_would_block: { name: 'Passive Mode: DNS queries that would have been blocked, last 24 hours', float: true, description: '-1 while Passive Mode is off.' },
     },
     async collect() {
       const [r, state] = await Promise.all([
@@ -157,7 +160,7 @@ const SECTIONS = [
       dhcp_subnets:        { name: 'DHCP subnets in use' },
       dhcp_reservations:   { name: 'DHCP reservations' },
       dhcp_up: {
-        name: 'DHCP server running', states: ['Stopped', 'Running', 'Not used'], description: 'On the server that answered. "Not used" when no DHCP subnets are set up.',
+        name: 'DHCP server running', states: ['Stopped', 'Running', 'Not Used'], description: 'On the server that answered. "Not Used" when no DHCP subnets are set up.',
         trigger: { expression: 'max({item},5m)=0', name: 'DHCP server is not answering', priority: PAGE.high },
       },
       dhcp_leases_active:  { name: 'DHCP leases in use' },
@@ -536,6 +539,8 @@ async function collect() {
       console.error(`[system-metrics] ${section.id}:`, err.message);
     }
   }));
+  if (out.passive_mode_on === 0) out.passive_mode_would_block = -1;
+  else if (out.passive_mode_on === 1 && 'dns_would_block_24h' in out) out.passive_mode_would_block = out.dns_would_block_24h;
   return out;
 }
 
