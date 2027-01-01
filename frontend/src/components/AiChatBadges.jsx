@@ -1,18 +1,17 @@
+import Status from './page/Status';
+
 const LEVELS = {
-  urgent: ['Urgent', 'bg-red-100 text-red-700'],
-  review: ['Review', 'bg-amber-100 text-amber-800'],
+  urgent: ['bad', 'Urgent'],
+  review: ['warn', 'Review'],
 };
 const STATUSES = {
-  new:        ['Waiting for Review', 'bg-blue-100 text-blue-700'],
-  follow_up:  ['Following Up', 'bg-purple-100 text-purple-700'],
-  resolved:   ['Resolved', 'bg-green-100 text-green-700'],
-  no_concern: ['No Concern', 'bg-slate-100 text-slate-600'],
+  new:        ['wait', 'Waiting for Review'],
+  follow_up:  ['info', 'Following Up'],
+  resolved:   ['good', 'Resolved'],
+  no_concern: ['off', 'No Concern'],
 };
 
-function Badge({ entry }) {
-  if (!entry) return null;
-  return <span className={`inline-flex px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap ${entry[1]}`}>{entry[0]}</span>;
-}
+const show = entry => entry && <Status kind={entry[0]}>{entry[1]}</Status>;
 
-export const LevelBadge  = ({ level })  => <Badge entry={LEVELS[level]} />;
-export const StatusBadge = ({ status }) => <Badge entry={STATUSES[status]} />;
+export const LevelBadge  = ({ level })  => show(LEVELS[level]) || null;
+export const StatusBadge = ({ status }) => show(STATUSES[status]) || null;

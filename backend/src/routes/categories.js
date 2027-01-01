@@ -277,8 +277,8 @@ router.put('/policy-rules', ...policyEditor, async (req, res) => {
   if (!policy_id || !category_slug || !action) {
     return res.status(400).json({ error: 'policy_id, category_slug, action are required' });
   }
-  if (!['block','allow','monitor'].includes(action)) {
-    return res.status(400).json({ error: 'action must be block, allow, or monitor' });
+  if (!['block', 'allow'].includes(action)) {
+    return res.status(400).json({ error: 'action must be block or allow' });
   }
 
   const { rows: [cat] } = await query(

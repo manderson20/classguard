@@ -7,7 +7,7 @@ import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
 import Status from '../../components/page/Status';
 import { ask } from '../../lib/ask';
-import { EmptyRow } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
 
 const when = iso => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 

@@ -1,355 +1,154 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { csvCell } from '../../../lib/spreadsheet';
+import { tell } from '../../../lib/ask';
 import api from '../../../lib/api';
+import EmptyRow from '../../../components/page/EmptyRow';
+import PageHeader from '../../../components/page/PageHeader';
+import Pager from '../../../components/page/Pager';
+import Status from '../../../components/page/Status';
+import { Progress, Risk, SortHeader, fmtDate } from './parts';
 
-function riskColor(score) {
-  if (score > 60) return 'bg-red-100 text-red-700';
-  if (score > 30) return 'bg-yellow-100 text-yellow-700';
-  return 'bg-green-100 text-green-700';
-}
+const PAGE = 50;
 
-function fmtDate(iso) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleDateString();
-}
-
-function fmtDateTime(iso) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString();
-}
-
-function ProgressBar({ pct }) {
-  const clamped = Math.min(100, Math.max(0, pct || 0));
-  const color = clamped >= 80 ? 'bg-green-500' : clamped >= 40 ? 'bg-yellow-400' : 'bg-red-400';
+function PhishingHistory({ email }) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['infoseciq-learner', email],
+    queryFn: () => api.get(`/infoseciq/learners/by-email/${encodeURIComponent(email)}`),
+  });
+  const history = data?.phishing_history || [];
+  if (error) return <p role="alert" className="text-sm text-red-600">{error.message}</p>;
+  if (!history.length) return <p className="text-sm text-slate-500">{isLoading ? 'Loading…' : 'No phishing campaign history found.'}</p>;
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden min-w-[60px]">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${clamped}%` }} />
-      </div>
-      <span className="text-xs text-slate-600 w-8 text-right">{Math.round(clamped)}%</span>
-    </div>
+    <ul className="space-y-1.5">
+      {history.map((h, i) => (
+        <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-0.5">
+          <span className="font-medium text-slate-900">{h.campaign_name || '—'}</span>
+          <span>Sent {fmtDate(h.sent_at)}</span>
+          {h.opened_at && <span>Opened {fmtDate(h.opened_at)}</span>}
+          {h.clicked_at && <Status kind="bad">Clicked {fmtDate(h.clicked_at)}</Status>}
+          {h.reported_at && <Status kind="good">Reported {fmtDate(h.reported_at)}</Status>}
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function PhishingHistoryRow({ learner }) {
-  const [history, setHistory]   = useState(null);
-  const [loading, setLoading]   = useState(true);
-  const [error, setError]       = useState(null);
+const SORTS = [
+  ['risk_score', 'Risk Score'],
+  ['training_completion_pct', 'Completion %'],
+  ['last_name', 'Name'],
+  ['phishing_susceptibility', 'Phish Susceptibility'],
+];
+const COLUMNS = [
+  ['last_name', 'Name / Email'], ['department', 'Department'], ['training_completion_pct', 'Completion'],
+  ['risk_score', 'Risk Score'], ['phishing_susceptibility', 'Phish Susceptibility'], ['last_activity_at', 'Last Activity'],
+];
 
-  useEffect(() => {
-    api.get(`/infoseciq/learners/by-email/${encodeURIComponent(learner.email)}`)
-      .then(d => setHistory(d?.phishing_history || []))
-      .catch(e => setError(e.message || 'Failed to load'))
-      .finally(() => setLoading(false));
-  }, [learner.email]);
-
-  if (loading) {
-    return <div className="text-xs text-slate-400 py-3 px-4">Loading phishing history…</div>;
-  }
-  if (error) {
-    return <div className="text-xs text-red-500 py-3 px-4">{error}</div>;
-  }
-  if (!history || history.length === 0) {
-    return <div className="text-xs text-slate-400 py-3 px-4">No phishing campaign history found.</div>;
-  }
-
-  return (
-    <table className="w-full text-xs">
-      <thead>
-        <tr className="text-slate-500 uppercase tracking-wide text-[10px] border-b border-slate-100">
-          <th className="pb-1.5 text-left font-semibold px-4">Campaign</th>
-          <th className="pb-1.5 text-left font-semibold">Sent</th>
-          <th className="pb-1.5 text-left font-semibold">Opened</th>
-          <th className="pb-1.5 text-left font-semibold">Clicked</th>
-          <th className="pb-1.5 text-left font-semibold">Reported</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-slate-50">
-        {history.map((h, i) => (
-          <tr key={i}>
-            <td className="py-1.5 px-4 text-slate-700">{h.campaign_name || '—'}</td>
-            <td className="py-1.5 text-slate-500">{fmtDate(h.sent_at)}</td>
-            <td className="py-1.5 text-slate-500">{h.opened_at ? fmtDate(h.opened_at) : <span className="text-slate-300">—</span>}</td>
-            <td className="py-1.5">
-              {h.clicked_at
-                ? <span className="text-red-600 font-medium">{fmtDate(h.clicked_at)}</span>
-                : <span className="text-green-600">—</span>}
-            </td>
-            <td className="py-1.5">
-              {h.reported_at
-                ? <span className="text-green-600 font-medium">{fmtDate(h.reported_at)}</span>
-                : <span className="text-slate-300">—</span>}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-const SORT_OPTIONS = [
-  { value: 'risk_score',             label: 'Risk Score' },
-  { value: 'training_completion_pct', label: 'Completion %' },
-  { value: 'last_name',              label: 'Name' },
-  { value: 'phishing_susceptibility', label: 'Phish Susceptibility' },
+const CSV = [
+  ['Email', l => l.email], ['First Name', l => l.first_name], ['Last Name', l => l.last_name], ['Department', l => l.department],
+  ['Completion %', l => l.training_completion_pct], ['Risk Score', l => l.risk_score], ['Phish Susceptibility %', l => l.phishing_susceptibility],
+  ['Courses Assigned', l => l.courses_assigned], ['Courses Completed', l => l.courses_completed],
+  ['Last Activity', l => l.last_activity_at && new Date(l.last_activity_at).toISOString()],
 ];
 
 export default function InfosecIqLearners() {
-  const [learners, setLearners]   = useState([]);
-  const [departments, setDepts]   = useState([]);
-  const [total, setTotal]         = useState(0);
-  const [loading, setLoading]     = useState(true);
-  const [error, setError]         = useState(null);
-  const [expandedId, setExpandedId] = useState(null);
-
-  // Filters / sort / pagination
-  const [q, setQ]               = useState('');
-  const [dept, setDept]         = useState('');
-  const [sort, setSort]         = useState('risk_score');
-  const [order, setOrder]       = useState('desc');
-  const [page, setPage]         = useState(1);
-  const PAGE_SIZE = 50;
-
-  // Debounced search
-  const debounceTimer = useRef(null);
-  const [debouncedQ, setDebouncedQ] = useState('');
+  const [typed, setTyped]   = useState('');
+  const [q, setQ]           = useState('');
+  const [dept, setDept]     = useState('');
+  const [sort, setSort]     = useState('risk_score');
+  const [order, setOrder]   = useState('desc');
+  const [page, setPage]     = useState(1);
+  const [openId, setOpenId] = useState(null);
 
   useEffect(() => {
-    if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    debounceTimer.current = setTimeout(() => {
-      setDebouncedQ(q);
-      setPage(1);
-    }, 350);
-    return () => clearTimeout(debounceTimer.current);
-  }, [q]);
+    const timer = setTimeout(() => { setQ(typed); setPage(1); }, 350);
+    return () => clearTimeout(timer);
+  }, [typed]);
 
-  const fetchLearners = useCallback(() => {
-    setLoading(true);
-    const params = new URLSearchParams({ sort, order, page, limit: PAGE_SIZE });
-    if (debouncedQ) params.set('q', debouncedQ);
-    if (dept)       params.set('dept', dept);
-    api.get(`/infoseciq/learners?${params}`)
-      .then(d => {
-        setLearners(d.learners || []);
-        setTotal(d.total || 0);
-        if (d.departments) setDepts(d.departments);
-      })
-      .catch(e => setError(e.message || 'Failed to load'))
-      .finally(() => setLoading(false));
-  }, [debouncedQ, dept, sort, order, page]);
+  const filters = { sort, order, ...(q && { q }), ...(dept && { dept }) };
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['infoseciq-learners', filters, page],
+    queryFn: () => api.get(`/infoseciq/learners?${new URLSearchParams({ ...filters, limit: PAGE, offset: (page - 1) * PAGE })}`),
+    placeholderData: keepPreviousData,
+  });
+  const learners = data?.learners || [];
+  const total    = data?.total || 0;
 
-  useEffect(() => { fetchLearners(); }, [fetchLearners]);
+  const sortBy = (field, direction) => { setSort(field); setOrder(direction); setPage(1); };
+  const header = { sort, order, onSort: f => sortBy(f, sort === f && order === 'desc' ? 'asc' : 'desc') };
 
-  const handleSort = (field) => {
-    if (sort === field) {
-      setOrder(o => o === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSort(field);
-      setOrder('desc');
+  const exportCsv = async () => {
+    try {
+      const all = await api.get(`/infoseciq/learners?${new URLSearchParams({ ...filters, limit: 9999 })}`);
+      const lines = [CSV.map(([name]) => name), ...all.learners.map(l => CSV.map(([, value]) => csvCell(value(l) ?? '')))];
+      const url  = URL.createObjectURL(new Blob([lines.map(l => l.join(',')).join('\n')], { type: 'text/csv' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'infoseciq-learners.csv';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      tell('The export didn’t work', err.message);
     }
-    setPage(1);
   };
-
-  const handleExportCsv = async () => {
-    const params = new URLSearchParams({ sort, order, limit: 9999 });
-    if (debouncedQ) params.set('q', debouncedQ);
-    if (dept)       params.set('dept', dept);
-    const token = localStorage.getItem('cg_token');
-    const res = await fetch(`/api/v1/infoseciq/learners?${params}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    const rows = data.learners || [];
-    const headers = ['Email', 'First Name', 'Last Name', 'Department', 'Completion %', 'Risk Score', 'Phish Susceptibility %', 'Courses Assigned', 'Courses Completed', 'Last Activity'];
-    const csv = [
-      headers.join(','),
-      ...rows.map(l => [
-        l.email,
-        l.first_name,
-        l.last_name,
-        l.department || '',
-        l.training_completion_pct ?? '',
-        l.risk_score ?? '',
-        l.phishing_susceptibility ?? '',
-        l.courses_assigned ?? '',
-        l.courses_completed ?? '',
-        l.last_activity_at ? new Date(l.last_activity_at).toISOString() : '',
-      ].map(csvCell).join(',')),
-    ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    a.href     = url;
-    a.download = 'infoseciq-learners.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  function SortHeader({ field, label }) {
-    const active = sort === field;
-    return (
-      <th
-        className="pb-2 text-left font-semibold cursor-pointer select-none hover:text-slate-700"
-        onClick={() => handleSort(field)}
-      >
-        {label}
-        {active && <span className="ml-1">{order === 'asc' ? '↑' : '↓'}</span>}
-      </th>
-    );
-  }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <h1 className="text-2xl font-bold text-slate-900">Infosec IQ: Learners</h1>
-        <button
-          onClick={handleExportCsv}
-          className="btn-secondary text-sm"
-        >
-          Export CSV
-        </button>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Infosec IQ: Learners" actions={<button type="button" className="btn-secondary" onClick={exportCsv}>Export CSV</button>}>
+        Select someone to see their phishing tests.
+      </PageHeader>
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 mb-4">
-        <input
-          value={q}
-          onChange={e => setQ(e.target.value)}
-          placeholder="Search name or email…"
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 flex-1 min-w-[200px] max-w-sm"
-        />
-        <select
-          value={dept}
-          onChange={e => { setDept(e.target.value); setPage(1); }}
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500"
-        >
+      <div className="grid sm:flex sm:flex-wrap items-center gap-2 sm:gap-3 mb-4">
+        <input type="search" className="input sm:w-72!" value={typed} onChange={e => setTyped(e.target.value)} placeholder="Search Name or Email…" aria-label="Search name or email" />
+        <select className="input sm:w-52!" aria-label="Department" value={dept} onChange={e => { setDept(e.target.value); setPage(1); }}>
           <option value="">All Departments</option>
-          {departments.map(d => (
-            <option key={d} value={d}>{d}</option>
-          ))}
+          {(data?.departments || []).map(d => <option key={d}>{d}</option>)}
         </select>
-        <select
-          value={`${sort}:${order}`}
-          onChange={e => {
-            const [s, o] = e.target.value.split(':');
-            setSort(s);
-            setOrder(o);
-            setPage(1);
-          }}
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500"
-        >
-          {SORT_OPTIONS.map(o => (
-            <option key={`${o.value}:desc`} value={`${o.value}:desc`}>{o.label} (High First)</option>
-          ))}
-          {SORT_OPTIONS.map(o => (
-            <option key={`${o.value}:asc`} value={`${o.value}:asc`}>{o.label} (Low First)</option>
-          ))}
+        <select className="input md:hidden" aria-label="Sort" value={`${sort}:${order}`} onChange={e => sortBy(...e.target.value.split(':'))}>
+          {[['desc', 'High First'], ['asc', 'Low First']].map(([dir, text]) => SORTS.map(([field, name]) => (
+            <option key={field + dir} value={`${field}:${dir}`}>{name} ({text})</option>
+          )))}
         </select>
+        {data && <span className="text-sm text-slate-500">{total.toLocaleString()} learner{total === 1 ? '' : 's'}</span>}
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700 mb-4">
-          {error}
-        </div>
-      )}
-
-      <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 text-slate-500 text-xs uppercase tracking-wide">
-                <SortHeader field="last_name"              label="Name / Email" />
-                <SortHeader field="department"             label="Department" />
-                <SortHeader field="training_completion_pct" label="Completion" />
-                <SortHeader field="risk_score"             label="Risk Score" />
-                <SortHeader field="phishing_susceptibility" label="Phish Susceptibility" />
-                <SortHeader field="last_activity_at"       label="Last Activity" />
-              </tr>
-            </thead>
-            <tbody>
-              {loading && (
-                <tr>
-                  <td colSpan={6} className="text-center text-slate-400 py-10 text-sm">Loading…</td>
-                </tr>
-              )}
-              {!loading && learners.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="text-center text-slate-400 py-10 text-sm">No learners found</td>
-                </tr>
-              )}
-              {!loading && learners.map(l => (
-                <>
-                  <tr
-                    key={l.id}
-                    className="border-b border-slate-50 hover:bg-slate-50 cursor-pointer"
-                    onClick={() => setExpandedId(expandedId === l.id ? null : l.id)}
-                  >
-                    <td className="py-2.5 pr-4">
-                      <div className="text-xs font-medium text-slate-800">{l.first_name} {l.last_name}</div>
-                      <div className="text-xs text-slate-400">{l.email}</div>
+      {error && <p role="alert" className="text-sm text-red-600 mb-3">{error.message}</p>}
+      <div className="table-card table-stack">
+        <table>
+          <thead><tr>{COLUMNS.map(([field, name]) => <SortHeader key={field} field={field} {...header}>{name}</SortHeader>)}</tr></thead>
+          <tbody>
+            {!learners.length && !error && <EmptyRow loading={isLoading} columns={6}>No learners found.</EmptyRow>}
+            {learners.map(l => {
+              const open = openId === l.id;
+              return (
+                <Fragment key={l.id}>
+                  <tr className="cursor-pointer" onClick={() => setOpenId(open ? null : l.id)}>
+                    <td>
+                      <button type="button" aria-expanded={open} className="font-semibold text-primary-700 hover:underline text-left">{l.first_name} {l.last_name}</button>
+                      <span className="block text-xs text-slate-500 break-all">{l.email}</span>
                     </td>
-                    <td className="py-2.5 pr-4 text-xs text-slate-500">{l.department || '—'}</td>
-                    <td className="py-2.5 pr-4 min-w-[120px]">
-                      <ProgressBar pct={l.training_completion_pct} />
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${riskColor(l.risk_score ?? 0)}`}>
-                        {l.risk_score ?? '—'}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-4 text-xs text-slate-600">
-                      {l.phishing_susceptibility != null ? `${l.phishing_susceptibility}%` : '—'}
-                    </td>
-                    <td className="py-2.5 text-xs text-slate-400">
-                      {fmtDateTime(l.last_activity_at)}
-                    </td>
+                    <td>{l.department}</td>
+                    <td><Progress value={l.training_completion_pct} /></td>
+                    <td data-label="Risk Score"><Risk score={l.risk_score} /></td>
+                    <td data-label="Phish Susceptibility">{l.phishing_susceptibility != null ? `${l.phishing_susceptibility}%` : '—'}</td>
+                    <td className="whitespace-nowrap" data-label="Last Activity">{l.last_activity_at ? new Date(l.last_activity_at).toLocaleString() : '—'}</td>
                   </tr>
-                  {expandedId === l.id && (
-                    <tr key={`${l.id}-detail`} className="bg-slate-50 border-b border-slate-100">
-                      <td colSpan={6} className="py-3">
-                        <div className="px-4 pb-1">
-                          <div className="text-xs font-semibold text-slate-600 mb-2">
-                            Phishing Campaign History: {l.first_name} {l.last_name}
-                          </div>
-                          <PhishingHistoryRow learner={l} />
-                        </div>
+                  {open && (
+                    <tr className="bg-slate-50">
+                      <td colSpan={6}>
+                        <p className="font-semibold text-slate-900 mb-2">Phishing Campaign History</p>
+                        <PhishingHistory email={l.email} />
                       </td>
                     </tr>
                   )}
-                </>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-
-      {/* Pagination */}
-      {total > 0 && (
-        <div className="flex items-center justify-between mt-4 text-xs text-slate-500">
-          <span>
-            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} of {total}
-          </span>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="px-3 py-1 rounded border border-slate-300 disabled:opacity-40 hover:bg-slate-50"
-            >
-              ← Prev
-            </button>
-            <span className="px-2 py-1">Page {page} of {totalPages}</span>
-            <button
-              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="px-3 py-1 rounded border border-slate-300 disabled:opacity-40 hover:bg-slate-50"
-            >
-              Next →
-            </button>
-          </div>
-        </div>
-      )}
+      <Pager page={page} pages={Math.ceil(total / PAGE)} onChange={setPage} />
     </div>
   );
 }

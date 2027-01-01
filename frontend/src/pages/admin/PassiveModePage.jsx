@@ -7,6 +7,12 @@ import { useAuth } from '../../contexts/AuthContext';
 import SiteLink from '../../components/SiteLink';
 import { decodeFile, parseTable, findHeaderRow, detectColumns, toCount } from '../../lib/siteList';
 import InstructionsLink from '../../components/InstructionsLink';
+import Modal from '../../components/Modal';
+import Choice from '../../components/page/Choice';
+import PageHeader from '../../components/page/PageHeader';
+import Pager from '../../components/page/Pager';
+import Tabs from '../../components/page/Tabs';
+import { ask } from '../../lib/ask';
 
 const n = v => v.toLocaleString();
 const sites = v => `${n(v)} site${v === 1 ? '' : 's'}`;
@@ -53,41 +59,39 @@ function Confirm({ turnOn, state, onClose }) {
   const [title, button] = !turnOn ? ['Turn Off Passive Mode', 'Turn Off']
     : state.on ? ['Change When Passive Mode Ends', 'Save'] : ['Turn On Passive Mode', 'Turn On'];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onKeyDown={e => e.key === 'Escape' && onClose()}>
-      <form role="dialog" aria-modal="true" aria-labelledby="passive-title" className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6"
-        onSubmit={e => { e.preventDefault(); save.mutate(); }}>
-        <h2 id="passive-title" className="text-lg font-bold text-slate-900">{title}</h2>
-        <p className="text-sm text-slate-600 mt-2 mb-4">
+    <Modal title={title} onClose={onClose} footer={(
+      <>
+        <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+        <button form="passive-form" className="btn-primary" disabled={text !== 'CONFIRM' || save.isPending}>{save.isPending ? 'Saving…' : button}</button>
+      </>
+    )}>
+      <form id="passive-form" className="space-y-4" onSubmit={e => { e.preventDefault(); if (text === 'CONFIRM') save.mutate(); }}>
+        <p className="text-sm text-slate-600">
           {turnOn
             ? 'ClassGuard doesn’t block websites for anyone except your test classes. Safe search and its other limits are off too. Without another filter, such as GoGuardian, students can open anything, so choose a short time if you’re only troubleshooting.'
             : 'ClassGuard starts blocking websites within about two minutes, for every student and for every device that uses its DNS. If another filter is still running, both will block.'}
         </p>
         {turnOn && (
-          <label className="block mb-4"><span className="label">How Long</span>
-            <select className="input w-full" value={minutes} onChange={e => setMinutes(e.target.value)}>
+          <label className="block"><span className="label">How Long</span>
+            <select className="input" value={minutes} onChange={e => setMinutes(e.target.value)}>
               {LENGTHS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
             </select>
             {minutes && <span className="block text-sm text-slate-600 mt-1">Counted from now. Blocking starts by itself when the time is up.</span>}
           </label>
         )}
-        <label htmlFor="passive-confirm" className="label">Type CONFIRM to Continue</label>
-        <input id="passive-confirm" className="input w-full" autoFocus autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
-        <div className="mt-3"><ErrorNote error={save.error} /></div>
-        <div className="flex justify-end gap-2 mt-4">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary disabled:opacity-50" disabled={text !== 'CONFIRM' || save.isPending}>
-            {save.isPending ? 'Saving…' : button}
-          </button>
-        </div>
+        <label className="block"><span className="label">Type CONFIRM to Continue</span>
+          <input className="input" autoFocus autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
+        </label>
+        <ErrorNote error={save.error} />
       </form>
-    </div>
+    </Modal>
   );
 }
 
 function Status({ state, canSwitch }) {
   const [asking, setAsking] = useState(null); // 'on', 'off' or null
   return (
-    <section className={`rounded-xl border p-5 mb-6 ${state.on ? 'bg-sky-50 border-sky-200' : 'bg-white border-slate-200'}`}>
+    <section className={`rounded-xl border p-5 mb-6 ${state.on ? 'bg-orange-50 border-orange-300' : 'bg-white border-slate-200'}`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl min-w-0 break-words">
           <h2 className="font-semibold text-slate-900">
@@ -184,7 +188,7 @@ function TestClasses({ state, canEdit }) {
       {adding && (
         <div className="mt-4 border-t border-slate-200 pt-4">
           <label className="block"><span className="label">Find a Class or Teacher</span>
-            <input type="search" className="input w-full max-w-sm" autoFocus value={search} onChange={e => setSearch(e.target.value)} />
+            <input type="search" className="input max-w-sm" autoFocus value={search} onChange={e => setSearch(e.target.value)} />
           </label>
           <ul className="mt-2 divide-y divide-slate-100">
             {found.map(c => (
@@ -222,7 +226,6 @@ function Results({ days, setDays, canClear }) {
   const [policy, setPolicy] = useState('');
   const [stopped, setStopped] = useState(false);
   const [page, setPage] = useState(1);
-  const [clearing, setClearing] = useState(false);
   const change = (set) => (value) => { set(value); setPage(1); };
   const pages = source === 'chrome';
 
@@ -234,7 +237,7 @@ function Results({ days, setDays, canClear }) {
   const download = useMutation({ mutationFn: () => downloadFile(`/passive-mode/results.csv?source=${source}&days=${days}&policy=${policy}`, `classguard-would-block-${source}.csv`) });
   const clear = useMutation({
     mutationFn: () => api.delete('/passive-mode/results'),
-    onSuccess: () => { setClearing(false); qc.invalidateQueries({ queryKey: ['passive-results'] }); },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['passive-results'] }),
   });
   // The chosen one stays listed when a shorter period has no results for it.
   const found = data?.policies || [];
@@ -243,39 +246,38 @@ function Results({ days, setDays, canClear }) {
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-2 sm:gap-3">
         <label className="block"><span className="label">What to show</span>
-          <select className="input w-auto" value={source} onChange={e => { setPolicy(''); change(setSource)(e.target.value); }}>
+          <select className="input sm:w-auto!" value={source} onChange={e => { setPolicy(''); change(setSource)(e.target.value); }}>
             {SOURCES.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </label>
         <label className="block"><span className="label">Period</span>
-          <select className="input w-auto" value={days} onChange={e => change(setDays)(Number(e.target.value))}>
+          <select className="input sm:w-auto!" value={days} onChange={e => change(setDays)(Number(e.target.value))}>
             {PERIODS.map(([d, label]) => <option key={d} value={d}>{label}</option>)}
           </select>
         </label>
         <label className="block"><span className="label">Blocked by</span>
-          <select className="input w-auto max-w-xs" value={policy} onChange={e => change(setPolicy)(e.target.value)}>
+          <select className="input sm:w-auto! sm:max-w-xs" value={policy} onChange={e => change(setPolicy)(e.target.value)}>
             <option value="">Any Policy</option>
             {options.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
         <label className="block"><span className="label">Find a site</span>
-          <input type="search" className="input w-56" value={search} onChange={e => change(setSearch)(e.target.value)} />
+          <input type="search" className="input sm:w-56!" value={search} onChange={e => change(setSearch)(e.target.value)} />
         </label>
-        <div className="ml-auto flex gap-2">
+        <div className="max-sm:col-span-2 sm:ml-auto flex gap-2">
           <button className="btn-secondary" disabled={!data?.total.sites || download.isPending} onClick={() => download.mutate()}>Download CSV</button>
-          {canClear && (clearing
-            ? <>
-                <button className="btn-danger" disabled={clear.isPending} onClick={() => clear.mutate()}>Delete All Results</button>
-                <button className="btn-secondary" onClick={() => setClearing(false)}>Cancel</button>
-              </>
-            : <button className="btn-secondary" onClick={() => setClearing(true)}>Clear…</button>)}
+          {canClear && (
+            <button className="btn-secondary" disabled={clear.isPending} onClick={async () => {
+              if (await ask({ title: 'Delete All Results?', text: 'This deletes what Passive Mode recorded for every period and source.', action: 'Delete All Results' })) clear.mutate();
+            }}>Clear…</button>
+          )}
         </div>
       </div>
       <p className="text-sm text-slate-600 max-w-3xl">{SOURCES.find(s => s.key === source).help} No student names are kept.</p>
       {pages && (
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2 text-sm text-slate-700 pointer-coarse:min-h-11">
           <input type="checkbox" checked={stopped} onChange={e => change(setStopped)(e.target.checked)} />
           Only sites that never opened. Usually the other filter blocked these as well.
         </label>
@@ -292,39 +294,33 @@ function Results({ days, setDays, canClear }) {
           {data.policies.some(p => p.id === 'unknown') && (
             <p className="text-sm text-slate-600 max-w-3xl">Results from before this was added don’t say which policy. They show as “Not recorded”, unless the same site has newer results too.</p>
           )}
-          <div className="card overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="text-left text-slate-600 border-b border-slate-200">
-                <th className="px-4 py-2.5 font-medium">Site</th>
-                <th className="px-4 py-2.5 font-medium">Why</th>
-                <th className="px-4 py-2.5 font-medium">Blocked By</th>
-                {pages && <th className="px-4 py-2.5 font-medium">Where It Would Be Blocked</th>}
-                <th className="px-4 py-2.5 font-medium text-right">{pages ? 'Tried' : 'Times'}</th>
-                {pages && <th className="px-4 py-2.5 font-medium text-right">Opened</th>}
-                <th className="px-4 py-2.5 font-medium">Last</th>
+          <div className="table-card table-stack">
+            <table>
+              <thead><tr>
+                <th>Site</th>
+                <th>Why</th>
+                <th>Blocked By</th>
+                {pages && <th>Where It Would Be Blocked</th>}
+                <th className="text-right">{pages ? 'Tried' : 'Times'}</th>
+                {pages && <th className="text-right">Opened</th>}
+                <th>Last</th>
               </tr></thead>
               <tbody>
                 {data.results.map(r => (
-                  <tr key={r.host} className="border-b border-slate-100 last:border-0">
-                    <td className="px-4 py-2.5"><SiteLink host={r.host} /></td>
-                    <td className="px-4 py-2.5">{r.reasons.join(', ')}</td>
-                    <td className="px-4 py-2.5"><BlockedBy policies={r.policies} /></td>
-                    {pages && <td className="px-4 py-2.5"><Where anywhere={r.anywhere} /></td>}
-                    <td className="px-4 py-2.5 text-right tabular-nums">{n(r.tried)}</td>
-                    {pages && <td className="px-4 py-2.5 text-right tabular-nums">{n(r.opened)}</td>}
-                    <td className="px-4 py-2.5 whitespace-nowrap text-slate-600">{date(r.last_seen_at)}</td>
+                  <tr key={r.host}>
+                    <td><SiteLink host={r.host} /></td>
+                    <td data-label="Why">{r.reasons.join(', ')}</td>
+                    <td data-label="Blocked By"><BlockedBy policies={r.policies} /></td>
+                    {pages && <td data-label="Where"><Where anywhere={r.anywhere} /></td>}
+                    <td className="md:text-right tabular-nums" data-label={pages ? 'Tried' : 'Times'}>{n(r.tried)}</td>
+                    {pages && <td className="md:text-right tabular-nums" data-label="Opened">{n(r.opened)}</td>}
+                    <td className="whitespace-nowrap text-slate-600" data-label="Last">{date(r.last_seen_at)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {last > 1 && (
-            <div className="flex items-center gap-3 text-sm">
-              <button className="btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Previous</button>
-              <span>Page {page} of {last}</span>
-              <button className="btn-secondary btn-sm" disabled={page >= last} onClick={() => setPage(p => p + 1)}>Next</button>
-            </div>
-          )}
+          <Pager page={page} pages={last} onChange={setPage} />
         </>
       ))}
     </section>
@@ -377,7 +373,7 @@ function Compare({ days, setDays, policies, on }) {
   const shown = all ? rows : rows.slice(0, SHOWN);
   const column = (label, value, key, none) => (
     <label className="block"><span className="label">{label}</span>
-      <select className="input w-auto max-w-xs" value={value} onChange={e => pick(v => setPicked(p => ({ ...p, [key]: v })))(Number(e.target.value))}>
+      <select className="input sm:w-auto! sm:max-w-xs" value={value} onChange={e => pick(v => setPicked(p => ({ ...p, [key]: v })))(Number(e.target.value))}>
         <option value={-1}>{none}</option>
         {guess.headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
       </select>
@@ -403,57 +399,51 @@ function Compare({ days, setDays, policies, on }) {
           {column('Column with the websites', site, 'site', 'Choose a column')}
           {column('Column with the block count', count, 'count', 'None')}
           <label className="block"><span className="label">Students with this policy</span>
-            <select className="input w-auto max-w-xs" value={policy} onChange={e => pick(setPolicyId)(e.target.value)}>
+            <select className="input sm:w-auto! sm:max-w-xs" value={policy} onChange={e => pick(setPolicyId)(e.target.value)}>
               {policies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
           <label className="block"><span className="label">ClassGuard results from</span>
-            <select className="input w-auto" value={days} onChange={e => pick(setDays)(Number(e.target.value))}>
+            <select className="input sm:w-auto!" value={days} onChange={e => pick(setDays)(Number(e.target.value))}>
               {PERIODS.map(([d, label]) => <option key={d} value={d}>{label}</option>)}
             </select>
           </label>
-          <button className="btn-primary disabled:opacity-50" disabled={site < 0 || !policy || compare.isPending} onClick={() => compare.mutate()}>
+          <button className="btn-primary" disabled={site < 0 || !policy || compare.isPending} onClick={() => compare.mutate()}>
             {compare.isPending ? 'Comparing…' : 'Compare'}
           </button>
-          {!policies.length && <p className="text-sm text-slate-600 w-full">Add a policy for students first, under <Link className="text-primary-700 underline" to="/admin/policies">Policies</Link>.</p>}
+          {!policies.length && <p className="text-sm text-slate-600 w-full">Add a policy for students first, under <Link className="text-primary-700 hover:underline" to="/admin/policies">Policies</Link>.</p>}
         </div>
       )}
       <ErrorNote error={compare.error} />
 
       {compare.data && (
         <>
-          <div role="tablist" aria-label="Comparison" className="flex flex-wrap gap-2">
-            {GROUPS.map(g => (
-              <button key={g.key} role="tab" aria-selected={group === g.key} onClick={() => { setGroup(g.key); setAll(false); }}
-                className={`px-4 py-2 rounded-lg border text-sm font-medium ${group === g.key ? 'bg-primary-600 border-primary-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'}`}>
-                {g.label} ({n(compare.data[g.key].length)})
-              </button>
-            ))}
-          </div>
+          <Choice label="Comparison" value={group} onChange={(key) => { setGroup(key); setAll(false); }}
+            options={GROUPS.map(g => [g.key, `${g.label} (${n(compare.data[g.key].length)})`])} />
           <p className="text-sm text-slate-600 max-w-3xl">
             {GROUPS.find(g => g.key === group).help}
-            {group === 'only_theirs' && <> To block them here too, use <Link className="text-primary-700 underline" to="/admin/import-websites">Import Website List</Link> with the same file.</>}
+            {group === 'only_theirs' && <> To block them here too, use <Link className="text-primary-700 hover:underline" to="/admin/import-websites">Import Website List</Link> with the same file.</>}
             {group === 'only_ours' && !on && ' This list only grows while Passive Mode is on.'}
           </p>
           {compare.data.invalid > 0 && <p className="text-sm text-slate-600">{n(compare.data.invalid)} row{compare.data.invalid === 1 ? ' wasn’t a website and was' : 's weren’t websites and were'} left out.</p>}
           {rows.length === 0 ? <p className="card p-8 text-center text-slate-600">No sites in this group.</p> : (
-            <div className="card overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr className="text-left text-slate-600 border-b border-slate-200">
-                  <th className="px-4 py-2.5 font-medium">Site</th>
-                  <th className="px-4 py-2.5 font-medium">{group === 'only_theirs' ? 'ClassGuard Category' : 'Why ClassGuard Blocks It'}</th>
-                  {group !== 'only_theirs' && <th className="px-4 py-2.5 font-medium">Blocked By</th>}
-                  {group !== 'only_theirs' && <th className="px-4 py-2.5 font-medium">Where</th>}
-                  <th className="px-4 py-2.5 font-medium text-right">{group === 'only_ours' ? 'Opened' : 'Block Count'}</th>
+            <div className="table-card table-stack">
+              <table>
+                <thead><tr>
+                  <th>Site</th>
+                  <th>{group === 'only_theirs' ? 'ClassGuard Category' : 'Why ClassGuard Blocks It'}</th>
+                  {group !== 'only_theirs' && <th>Blocked By</th>}
+                  {group !== 'only_theirs' && <th>Where</th>}
+                  <th className="text-right">{group === 'only_ours' ? 'Opened' : 'Block Count'}</th>
                 </tr></thead>
                 <tbody>
                   {shown.map(r => (
-                    <tr key={r.site} className="border-b border-slate-100 last:border-0">
-                      <td className="px-4 py-2.5"><SiteLink host={r.site} /></td>
-                      <td className="px-4 py-2.5">{group === 'only_theirs' ? r.category || 'None' : r.reason}</td>
-                      {group !== 'only_theirs' && <td className="px-4 py-2.5"><BlockedBy policies={r.policies} /></td>}
-                      {group !== 'only_theirs' && <td className="px-4 py-2.5"><Where anywhere={r.scope === 'anywhere'} /></td>}
-                      <td className="px-4 py-2.5 text-right tabular-nums">{n(r.count)}</td>
+                    <tr key={r.site}>
+                      <td><SiteLink host={r.site} /></td>
+                      <td data-label={group === 'only_theirs' ? 'Category' : 'Why'}>{group === 'only_theirs' ? r.category || 'None' : r.reason}</td>
+                      {group !== 'only_theirs' && <td data-label="Blocked By"><BlockedBy policies={r.policies} /></td>}
+                      {group !== 'only_theirs' && <td data-label="Where"><Where anywhere={r.scope === 'anywhere'} /></td>}
+                      <td className="md:text-right tabular-nums" data-label={group === 'only_ours' ? 'Opened' : 'Block Count'}>{n(r.count)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -476,24 +466,14 @@ export default function PassiveModePage() {
   const { data: state, error } = useQuery({ queryKey: ['passive-mode'], queryFn: () => api.get('/passive-mode'), refetchInterval: 30_000 });
 
   return (
-    <div className="p-6 max-w-6xl">
-      <h1 className="text-2xl font-bold text-slate-900">Passive Mode</h1>
-      <p className="text-sm text-slate-600 mt-1 mb-6 max-w-3xl">
-        Records what ClassGuard would have blocked, without blocking it.
-      </p>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Passive Mode">Records what ClassGuard would have blocked, without blocking it.</PageHeader>
       <ErrorNote error={error} />
       {state && (
         <>
           <Status state={state} canSwitch={user?.role === 'superadmin'} />
           <TestClasses state={state} canEdit={can('passive_classes.edit')} />
-          <div role="tablist" aria-label="Passive Mode" className="flex gap-6 border-b border-slate-200 mb-5">
-            {TABS.map(([key, label]) => (
-              <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
-                className={`pb-2.5 -mb-px border-b-2 text-sm font-medium ${tab === key ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
+          <Tabs tabs={TABS} value={tab} onChange={setTab} />
           {tab === 'results'
             ? <Results days={days} setDays={setDays} canClear={can('passive_results.delete')} />
             : <Compare days={days} setDays={setDays} policies={state.policies} on={state.on} />}

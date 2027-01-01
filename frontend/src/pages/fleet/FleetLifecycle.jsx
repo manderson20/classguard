@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
-import { AupStatus, DeviceName, EmptyRow, fmtDate } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
+import { AupStatus, DeviceName, fmtDate } from './parts';
 
 const WARRANTY = { ok: ['good', 'Covered'], expired: ['bad', 'Expired'], none: ['off', 'No Data'] };
 
