@@ -3,10 +3,10 @@
 const crypto = require('crypto');
 const { query, withTransaction } = require('../db');
 const levelsService = require('./policyLevels');
-const { SETTING, SETTINGS, setting, everyonesLevels, load, merge, settle, blame } = levelsService;
+const { SETTING, SETTINGS, setting, everyonesLevels, everyNetwork, networkPolicyFor, load, merge, settle, blame } = levelsService;
 const { siteRule, districtBlock } = require('./siteRules');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
-const { buildResolvedPolicy, invalidateAllPolicies, closestPolicies, withChromeSites, resolveNetworkPolicy } = require('./policyResolver');
+const { buildResolvedPolicy, invalidateAllPolicies, closestPolicies, withChromeSites } = require('./policyResolver');
 const { chromeReason, networkReason } = require('./passiveMode');
 
 const LOOKUP = { isBlocklisted, category: getCategoryForDomain };
@@ -53,11 +53,17 @@ async function rules() {
 
 const distinct = (next, district) => [...new Map([...next.values()].map(l => [JSON.stringify(l), l])).values()].filter(l => l[0]?.policy_id === district);
 
+// Every set of levels in use, for students and for networks.
+const allLevels = async (district) => {
+  const [people, networks] = await Promise.all([everyonesLevels(), everyNetwork()]);
+  return distinct(new Map([...people, ...networks.map(n => [n.subnet, n.levels])]), district);
+};
+
 // The policies as they are, or while it is off as switching it on would make them.
 async function asInherited() {
   const r = await rules();
   if (r.now !== 'on' && r.district) {
-    for (const [id, names] of matching(distinct(await everyonesLevels(), r.district.id), r.data, r.district.id)) r.data.policies.get(id).inherits = names;
+    for (const [id, names] of matching(await allLevels(r.district.id), r.data, r.district.id)) r.data.policies.get(id).inherits = names;
   }
   return r;
 }
@@ -80,10 +86,11 @@ const show = (name, values) => {
   return String(v).replace(/^./, c => c.toUpperCase());
 };
 
-// What is different for students between two sets of rules.
+// What is different between two sets of rules. network: what the DNS filter will
+// use, or null to compare that itself, which only knows whole websites.
 async function compare(before, after, { data, network, global, categoryNames, listNames }) {
   const levelName = at => after.levels[at]?.name ?? null;
-  const settings = Object.entries(SETTINGS).map(([name, { columns, label }]) => {
+  const settings = Object.entries(SETTINGS).filter(([name]) => network || ['mode', 'default_action'].includes(name)).map(([name, { columns, label }]) => {
     const [a, b] = [before, after].map(p => show(name, columns.map(c => (c === 'default_action' ? p.defaultAction : p[c]))));
     return { label, before: a, after: b, from: levelName(after.from.settings[name]) };
   }).filter(s => s.before !== s.after);
@@ -117,17 +124,18 @@ async function compare(before, after, { data, network, global, categoryNames, li
   // opens that the DNS Network Policy still blocks at school.
   const overruled = [], stillBlocked = [];
   for (const { id, kind, name } of after.levels) {
+    if (!network) break;
     if (kind === 'district') continue;
     for (const [host, allow] of data.policies.get(id).sites) {
       if (!allow) continue;
       if (await districtBlock(host, after, LOOKUP)) overruled.push({ host, from: name });
-      else if (siteRule(host, after) === 'allow' && await networkReason(host, network, global, LOOKUP)) stillBlocked.push({ host, from: name });
+      else if (siteRule(host, after) === 'allow' && await networkReason(host, network, [], LOOKUP)) stillBlocked.push({ host, from: name });
     }
   }
 
   const pagesOf = p => new Map(p.resolvedUrlRules.map(r => [r.pattern, r.rule_type]));
   const [oldPages, newPages] = [pagesOf(before), pagesOf(after)];
-  const pages = [...new Set([...oldPages.keys(), ...newPages.keys()])].filter(p => oldPages.get(p) !== newPages.get(p))
+  const pages = (network ? [...new Set([...oldPages.keys(), ...newPages.keys()])] : []).filter(p => oldPages.get(p) !== newPages.get(p))
     .map(pattern => ({ pattern, before: oldPages.get(pattern) || null, after: newPages.get(pattern) || null, from: levelName(after.from.pages[pattern]) }));
 
   const lists = after.mode === 'open' ? [] : before.blocklistIds.filter(id => !after.blocklistIds.includes(id)).map(id => listNames.get(id));
@@ -144,10 +152,10 @@ const isSame = c => !c.settings.length && !c.categories_blocked.length && !c.cat
 
 // studentId: only what this student has.
 async function preview(studentId = null) {
-  const [all, r, network, { rows: categories }, { rows: lists }] = await Promise.all([groups(), rules(), resolveNetworkPolicy(),
+  const [all, r, networks, { rows: categories }, { rows: lists }] = await Promise.all([groups(), rules(), everyNetwork(),
     query('SELECT slug, name FROM website_categories'), query('SELECT id, name FROM blocklist_sources WHERE is_active')]);
   const context = {
-    data: r.data, network, global: r.data.global, allLists: lists.map(l => l.id),
+    data: r.data, network: merge(networks[0].levels, r.data), global: r.data.global, allLists: lists.map(l => l.id),
     categoryNames: new Map(categories.map(c => [c.slug, c.name])), listNames: new Map(lists.map(l => [l.id, l.name])),
   };
   const nameOf = id => r.data.policies.get(id)?.name || null;
@@ -160,7 +168,20 @@ async function preview(studentId = null) {
       levels: after.levels.map(({ kind, id, name, target }) => ({ kind, id, name, target })), same: isSame(changes), changes,
     });
   }
-  return { on: r.now === 'on', district: r.district, lists: r.attach.map(l => l.name), groups: found };
+  const onNetworks = [];
+  let school; // the policy students at school get from any network today
+  for (const { subnet, levels } of studentId ? [] : networks) {
+    const now = [...levels].reverse().find(l => l.kind !== 'district');
+    const after = merge(levels, r.data);
+    const isNetworkToo = !now && levels[0] && (await query('SELECT 1 FROM policies WHERE id = $1 AND is_network_policy', [levels[0].policy_id])).rows[0];
+    const policyId = now?.policy_id || (isNetworkToo ? levels[0].policy_id : null);
+    const changes = await compare(await today(policyId, context), after, { ...context, network: null });
+    if (!subnet) school = policyId;
+    // Today a subnet's policy is not for students, so for them more can change.
+    const forStudents = subnet && policyId !== school ? await compare(await today(school, context), after, { ...context, network: null }) : null;
+    onNetworks.push({ subnet, policy: nameOf(policyId), levels: after.levels.map(({ kind, id, name, target }) => ({ kind, id, name, target })), same: isSame(changes) && (!forStudents || isSame(forStudents)), changes, students: forStudents });
+  }
+  return { on: r.now === 'on', district: r.district, lists: r.attach.map(l => l.name), groups: found, networks: onNetworks };
 }
 
 // Sites this group opened in the last 30 days that would open or close. Counts
@@ -221,7 +242,7 @@ async function turn(on, userId) {
   if (on && !district) throw fail(400, 'Choose the District policy first: open a policy and turn on "District default policy".');
   const before = await setting();
   if ((before === 'on') === on) return { on };
-  const next = on ? await everyonesLevels() : null;
+  const next = on ? await allLevels(district.id) : null;
   await withTransaction(async (client) => {
     if (on) {
       for (const { id } of await listsToAttach(before === null, client)) {
@@ -229,7 +250,7 @@ async function turn(on, userId) {
       }
       const { rows } = await client.query('SELECT id FROM policies');
       const data = await load(rows.map(r => r.id));
-      for (const [id, names] of matching(distinct(next, district.id), data, district.id)) await client.query('UPDATE policies SET inherits = $2 WHERE id = $1', [id, names]);
+      for (const [id, names] of matching(next, data, district.id)) await client.query('UPDATE policies SET inherits = $2 WHERE id = $1', [id, names]);
     }
     await client.query(`INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [SETTING, on ? 'on' : 'off']);
     await client.query(`INSERT INTO audit_log (actor_id, action, target_type, details) VALUES ($1, 'policy_inheritance', 'policy', $2)`, [userId, JSON.stringify({ on })]);

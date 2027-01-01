@@ -8,6 +8,7 @@ const upstream       = require('./upstream');
 const policyCache    = require('./policyCache');
 const { logQuery }   = require('./logger');
 const { recent }     = require('./memory');
+const { siteRule, districtRule } = require('./siteRules');
 
 function isInAllowList(domain, allowList) {
   if (!allowList || allowList.length === 0) return false;
@@ -126,7 +127,9 @@ async function resolveQuery(name, typeNum, sourceIp) {
     } else {
       // A class adds its own limits. What it lets through still has to pass
       // the network's rules, like any other lookup.
-      policy = networkPolicy;
+      // Subnets add to those rules once policies inherit. Until then, a subnet's
+      // policy is only for devices without a student.
+      policy = networkPolicy?.closest ? subnetPolicy || networkPolicy : networkPolicy;
       lesson = ouPolicy;
       openForPerson = ouPolicy?.siteAccess || [];
     }
@@ -138,8 +141,15 @@ async function resolveQuery(name, typeNum, sourceIp) {
     .filter(s => !s.until || new Date(s.until) > new Date()).map(s => s.host));
   const mode   = policy?.mode || 'standard';
 
+  // Policies that inherit by level: the closest level's rule counts, except that
+  // nothing opens what the District policy blocks (siteRules.js).
+  const byLevel = !!policy?.closest && mode !== 'penalty_box';
+  const alwaysOpen = isInAllowList(domain, globalAllowList.filter(s => s.inLessons).map(s => s.domain));
+
   const allowList = [
     ...(policy?.resolvedAllowDomains || []),
+    // What the district allows, apart from classes and the Penalty Box. One of the levels when policies inherit.
+    ...(mode === 'penalty_box' || byLevel ? [] : globalAllowList.map(s => s.domain)),
   ];
 
   // --- 3.5. Passive mode check (once called dry run) ----------------------
@@ -150,14 +160,15 @@ async function resolveQuery(name, typeNum, sourceIp) {
   const isDryRun = dryRunState.active
     && !await policyCache.isTestDevice(device).catch(() => false);
 
-  // --- 4. Global whitelist override (managed bookmarks / admin allowlist) --
-  // This runs before ANY policy block including lesson/penalty_box mode.
-  if (isInAllowList(domain, globalAllowList)) {
+  // --- 4. District Allow List, where marked "Stays Open in Lessons" --------
+  // This runs before ANY policy block including lesson/penalty_box mode. With
+  // policies that inherit, a level below the district may still block the site.
+  if (alwaysOpen && !byLevel) {
     return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
   }
 
   // --- 4.5. The class a student is in -------------------------------------
-  const closedInClass = lesson && (lesson.mode === 'lesson'
+  const closedInClass = lesson && !alwaysOpen && (lesson.mode === 'lesson'
     ? !isInAllowList(domain, lesson.resolvedAllowDomains || [])
     : !isInAllowList(domain, lesson.lessonAllowDomains || [])
       && (isInAllowList(domain, lesson.lessonDenyDomains || [])
@@ -172,7 +183,25 @@ async function resolveQuery(name, typeNum, sourceIp) {
   }
 
   // --- 5. Explicit allow-list check (per-policy) --------------------------
-  if (isInAllowList(domain, allowList)) {
+  if (byLevel && mode === 'standard' && !hasOverride && !isOpened && siteRule(domain, policy.resolvedAllowDomains, policy.resolvedDenyDomains) === 'allow') {
+    let reason = districtRule(domain, policy.final);
+    if (reason === undefined) {
+      if (!lists && !isDryRun) return unavailable({ domain, sourceIp, studentId, deviceId, policyId, lessonSessionId });
+      const { blocklists = [], categories = [] } = policy.final || {};
+      if (lists?.isBlocked && blocklists.length && await onPolicyLists(domain, { blocklistIds: blocklists })) reason = 'blocklist';
+      else if (lists?.category && categories.includes(lists.category)) reason = `category:${lists.category}`;
+    }
+    if (reason && isDryRun) {
+      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: reason, dryRun: true, wouldPolicyId: policy.levels?.[0]?.id || 'none' });
+      return dryRunForward(domain, typeNum);
+    }
+    if (reason) {
+      logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: reason });
+      return { action: 'blocked', answers: [], blockReason: reason };
+    }
+    return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
+  }
+  if (!byLevel && isInAllowList(domain, allowList)) {
     return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
   }
 

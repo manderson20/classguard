@@ -81,7 +81,7 @@ export default function PoliciesPage() {
                   <div className="text-sm text-amber-700 mt-1">
                     Every site that isn’t allowed in this policy is blocked in Chrome for{' '}
                     {p.student_count === 1 ? '1 student' : `${p.student_count} students`}, unless Passive Mode is on.
-                    {p.is_network_policy && ' It is also the DNS Network Policy, so this counts for every device on the school network.'}
+                    {p.is_network_policy && ' It is also applied to All School Networks, so this counts for every device there.'}
                   </div>
                 )}
               </div>
