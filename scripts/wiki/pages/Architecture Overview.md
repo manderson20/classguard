@@ -25,7 +25,7 @@ Neither is redundant; each closes the other's blind spots.
 
 ## High availability
 
-Nodes form an active/standby cluster with a floating virtual IP. Keepalived (VRRP) holds the VIP on the healthy primary and fails it over if a tracked service (the API, FreeRADIUS) goes unhealthy. Postgres replicates primary→standby; the standby's database is read-only, so write-path jobs (schedulers, samplers) run only where the DB is writable. [[High Availability]] shows which node holds the VIP and whether every node runs the same VRRP settings.
+Nodes form an active/standby cluster with a floating virtual IP. Keepalived (VRRP) holds the VIP on the healthy primary and fails it over if a tracked service (the API, FreeRADIUS) goes unhealthy. The primary takes it back once it works again: VRRP priorities are worked out from the roles, primary first, then by failover priority (`withVrrpPriority` in `services/keepalived.js`). Postgres replicates primary→standby; the standby's database is read-only, so write-path jobs (schedulers, samplers) run only where the DB is writable. [[High Availability]] shows which node holds the VIP and whether every node runs the same VRRP settings.
 
 Calls between nodes that carry data use HTTPS with a certificate that each node makes for itself, separate from the website's. A node sends nothing until the other side shows exactly the certificate it knows. A standby learns it through the database copy, and a new node from the invite. Health checks carry no data and stay separate, so a certificate problem can't cause a failover.
 

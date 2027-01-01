@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { byFailover } from '../../lib/failoverOrder';
 import FailoverPriorityList from '../../components/FailoverPriorityList';
 import SharedAddressStatus from '../../components/SharedAddressStatus';
 
@@ -672,7 +673,7 @@ function VrrpSection() {
             <input type="checkbox" className="w-4 h-4 rounded"
               checked={cfg.track_classguard_api !== false}
               onChange={e => set('track_classguard_api', e.target.checked)} />
-            Fail over if the ClassGuard API stops responding
+            Fail over if the ClassGuard API stops responding <span className="text-slate-400">(needed for the primary to take the address back by itself)</span>
           </label>
           <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
             <input type="checkbox" className="w-4 h-4 rounded"
@@ -1084,7 +1085,7 @@ export default function HaPage() {
       {isLoading && <p className="text-sm text-slate-400">Loading nodes…</p>}
 
       <div className="flex flex-col gap-3 mb-8">
-        {[...nodes].sort((a, b) => (b.failover_priority ?? 100) - (a.failover_priority ?? 100)).map((n, i) => (
+        {[...nodes].sort(byFailover).map((n, i) => (
           <div key={n.id}
             className={`bg-white border rounded-xl p-5 shadow-sm ${n.healthy ? 'border-slate-200' : 'border-red-200 bg-red-50/30'}`}>
             <div className="flex items-start gap-4">
@@ -1100,7 +1101,7 @@ export default function HaPage() {
                 <div className="mt-1 text-xs text-slate-500 font-mono">{n.api_url || <span className="text-amber-500">No API URL — health probing disabled</span>}</div>
                 <div className="mt-2 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs text-slate-500">
                   <div><span className="font-medium">Node ID:</span> {n.node_id || n.id.slice(0, 8)}</div>
-                  <div><span className="font-medium">Failover priority:</span> {n.failover_priority ?? 100}</div>
+                  <div><span className="font-medium">Failover priority:</span> {n.ha_role === 'primary' ? 'Primary, always first' : n.failover_priority ?? 100}</div>
                   <div><span className="font-medium">Last seen:</span> {n.seconds_since_seen == null ? 'Never' : n.seconds_since_seen < 60 ? 'Just now' : `${Math.round(n.seconds_since_seen / 60)}m ago`}</div>
                   <div><span className="font-medium">Database lag:</span> {n.db_lag_bytes != null ? `${n.db_lag_bytes}B` : '—'}</div>
                 </div>
