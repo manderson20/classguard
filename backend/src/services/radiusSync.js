@@ -274,7 +274,9 @@ async function syncGoogleAdmin() {
 // with one secret gets applied to every AP/switch in the site, rather than a
 // secret per device. Existing rows never have their shared_secret touched by
 // a sync — only an admin edit (or first creation) sets it, so a manually
-// customised secret on a given NAS is never silently overwritten.
+// customised secret on a given NAS is never silently overwritten. The same goes
+// for is_active: a device that is offline during a sync stays allowed, or its
+// sign-ins would be refused once it is back.
 // ---------------------------------------------------------------------------
 const crypto = require('crypto');
 
@@ -323,14 +325,13 @@ async function syncNasFromControllers() {
       const label      = NAS_TYPE_LABEL[d.type] || d.type;
       await pool.query(
         `INSERT INTO radius_nas (name, shortname, ip_address, shared_secret, vendor, description, is_active)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         VALUES ($1,$2,$3,$4,$5,$6,true)
          ON CONFLICT (ip_address) DO UPDATE SET
            name        = EXCLUDED.name,
            description = EXCLUDED.description,
-           is_active   = EXCLUDED.is_active,
            updated_at  = NOW()`,
         [d.name, shortname, d.ip, secret, controller.vendor,
-         `Auto-discovered ${label}${d.model ? ` (${d.model})` : ''} from ${controller.name}`, d.isOnline]
+         `Auto-discovered ${label}${d.model ? ` (${d.model})` : ''} from ${controller.name}`]
       );
       synced++;
     }

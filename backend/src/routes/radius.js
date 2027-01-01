@@ -15,7 +15,8 @@ const ca         = require('../services/ca');
 const radiusCerts = require('../services/radiusCertificates');
 const nasSecrets = require('../services/nasSecrets');
 const { hasControl } = require('../services/hostConfig');
-const { same } = require('../services/clusterLink');
+const { record, write: writeRecords } = require('../services/radiusRecords');
+const radiusSecret = require('../services/radiusSecret');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 } });
 const CERT_DIR = process.env.TLS_CERT_DIR || '/app/certs';
@@ -23,18 +24,6 @@ const CERT_DIR = process.env.TLS_CERT_DIR || '/app/certs';
 const auth      = [authenticate, requirePermission('radius')];
 const superauth = [authenticate, requireSuperadmin];
 const secretsAuth = [authenticate, requirePermission('radius_secrets.edit')];
-
-// Internal-secret middleware for FreeRADIUS rlm_rest calls
-async function radiusSecret(req, res, next) {
-  if (!process.env.INTERNAL_SECRET) return next(); // not configured → allow (dev mode)
-  // FreeRADIUS installed from the downloaded setup calls this server's address, so
-  // it comes in through nginx with this server's own secret. That stays allowed here.
-  if (same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET)) return next();
-  // Also allow requests from localhost without secret (useful in testing)
-  const ip = req.ip || req.socket?.remoteAddress || '';
-  if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return next();
-  return res.status(401).json({ error: 'unauthorized' });
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -161,7 +150,7 @@ async function evaluateUserPolicy(username, ssid) {
 
 // POST /api/v1/radius/authorize
 // Called for every auth request. Handles both MAB and EAP-TTLS user auth.
-router.post('/authorize', radiusSecret, async (req, res) => {
+router.post('/authorize', radiusSecret.requireRadiusSecret, async (req, res) => {
   try {
     const username    = attr(req.body, 'User-Name');
     const callingId   = attr(req.body, 'Calling-Station-Id'); // MAC in MAB
@@ -180,35 +169,19 @@ router.post('/authorize', radiusSecret, async (req, res) => {
 
       let result, vlan, rejectReason;
 
-      if (!rows.length) {
-        // First time we've seen this device — add as pending
-        await pool.query(
-          `INSERT INTO radius_devices (mac_address, source, status, last_seen, last_auth_at, last_auth_result)
-           VALUES ($1, 'radius_seen', 'pending', NOW(), NOW(), 'rejected')
-           ON CONFLICT (mac_address) DO UPDATE SET
-             last_seen = NOW(), last_auth_at = NOW(), last_auth_result = 'rejected'`,
-          [mac]
-        );
+      const device = rows[0];
+      if (!device) {
         result = 'rejected';
         rejectReason = 'unknown device — pending admin review';
+      } else if (device.status === 'blocked') {
+        result = 'rejected';
+        rejectReason = 'device is blocked';
+      } else if (device.status === 'approved') {
+        result = 'accepted';
+        vlan   = device.assigned_vlan;
       } else {
-        const device = rows[0];
-        if (device.status === 'blocked') {
-          result = 'rejected';
-          rejectReason = 'device is blocked';
-        } else if (device.status === 'approved') {
-          result = 'accepted';
-          vlan   = device.assigned_vlan;
-        } else {
-          result = 'rejected';
-          rejectReason = 'device pending approval';
-        }
-
-        await pool.query(
-          `UPDATE radius_devices SET last_seen = NOW(), last_auth_at = NOW(),
-             last_auth_result = $1 WHERE mac_address = $2`,
-          [result, mac]
-        );
+        result = 'rejected';
+        rejectReason = 'device pending approval';
       }
 
       // A device without its own VLAN falls back to the NAS's default_vlan
@@ -219,13 +192,10 @@ router.post('/authorize', radiusSecret, async (req, res) => {
       // WLAN's own network, which on a per-building WLAN achieves the same.
       if (result === 'accepted' && !vlan) vlan = await nasDefaultVlan(nasIp);
 
-      // Log it
-      await pool.query(
-        `INSERT INTO radius_auth_log
-           (username, mac_address, nas_ip, ssid, result, reject_reason, auth_type, vlan_assigned)
-         VALUES ($1,$2,$3,$4,$5,$6,'mab',$7)`,
-        [mac, mac, nasIp, ssid, result, rejectReason || null, vlan || null]
-      );
+      record('signIn', {
+        username: mac, mac, nasIp, ssid, result, reason: rejectReason, authType: 'mab', vlan,
+        deviceId: device?.id, newDevice: !device,
+      });
 
       return res.json(result === 'accepted' ? radiusAccept(vlan) : radiusReject(rejectReason));
     }
@@ -234,21 +204,18 @@ router.post('/authorize', radiusSecret, async (req, res) => {
     if (username && !isMab) {
       const resolved = await resolveBareUsername(username);
       const authUser = resolved.username;
-      const logReject = (reason) => pool.query(
-        `INSERT INTO radius_auth_log
-           (username, mac_address, nas_ip, ssid, result, reject_reason, auth_type)
-         VALUES ($1,$2,$3,$4,'rejected',$5,'eap-ttls')`,
-        [authUser, parseMac(callingId), nasIp, ssid, reason]
-      ).catch(() => {}); // logging failure shouldn't block the reject response
+      const logReject = (reason) => record('signIn', {
+        username: authUser, mac: parseMac(callingId), nasIp, ssid, result: 'rejected', reason, authType: 'eap-ttls',
+      });
 
       if (resolved.ambiguous) {
-        await logReject('ambiguous username — use the full email address');
+        logReject('ambiguous username — use the full email address');
         return res.json(radiusReject('ambiguous username — use the full email address'));
       }
 
       const policy = await evaluateUserPolicy(authUser, ssid);
       if (!policy.allowed) {
-        await logReject(policy.reason);
+        logReject(policy.reason);
         return res.json(radiusReject(policy.reason));
       }
 
@@ -268,7 +235,7 @@ router.post('/authorize', radiusSecret, async (req, res) => {
 
 // POST /api/v1/radius/authenticate
 // Called for EAP-TTLS/PAP — receives cleartext password inside TLS tunnel.
-router.post('/authenticate', radiusSecret, async (req, res) => {
+router.post('/authenticate', radiusSecret.requireRadiusSecret, async (req, res) => {
   try {
     const username = attr(req.body, 'User-Name');
     const password = attr(req.body, 'User-Password');
@@ -292,15 +259,10 @@ router.post('/authenticate', radiusSecret, async (req, res) => {
       : { ok: false, reason: policy.reason };
     const vlan = result.ok ? (policy.vlan ?? vlanHint ?? null) : null;
 
-    await pool.query(
-      `INSERT INTO radius_auth_log
-         (username, mac_address, nas_ip, ssid, result, reject_reason, auth_type, vlan_assigned)
-       VALUES ($1,$2,$3,$4,$5,$6,'eap-ttls',$7)`,
-      [authUser, mac, nasIp, ssid,
-       result.ok ? 'accepted' : 'rejected',
-       result.ok ? null : result.reason,
-       vlan]
-    );
+    record('signIn', {
+      username: authUser, mac, nasIp, ssid, result: result.ok ? 'accepted' : 'rejected',
+      reason: result.ok ? null : result.reason, authType: 'eap-ttls', vlan,
+    });
 
     if (result.ok) {
       return res.json(radiusAccept(vlan));
@@ -317,7 +279,7 @@ router.post('/authenticate', radiusSecret, async (req, res) => {
 // Called once FreeRADIUS has verified a device certificate against the Wi-Fi
 // CA. The certificate names the device by serial number, and the Devices / NAC
 // list decides: blocking a device there is how its certificate is revoked.
-router.post('/authorize-cert', radiusSecret, async (req, res) => {
+router.post('/authorize-cert', radiusSecret.requireRadiusSecret, async (req, res) => {
   try {
     const serial   = radiusCerts.normaliseSerial(attr(req.body, 'TLS-Client-Cert-Common-Name'));
     const nasIp    = attr(req.body, 'NAS-IP-Address');
@@ -327,18 +289,10 @@ router.post('/authorize-cert', radiusSecret, async (req, res) => {
     const accepted = !reason;
     const vlan     = accepted ? device.assigned_vlan || await nasDefaultVlan(nasIp) : null;
 
-    await pool.query(
-      `INSERT INTO radius_auth_log
-         (username, mac_address, nas_ip, ssid, result, reject_reason, auth_type, vlan_assigned)
-       VALUES ($1,$2,$3,$4,$5,$6,'eap-tls',$7)`,
-      [serial, mac, nasIp, ssid, accepted ? 'accepted' : 'rejected', reason || null, vlan]
-    );
-    if (device) {
-      await pool.query(
-        `UPDATE radius_devices SET last_seen = NOW(), last_auth_at = NOW(), last_auth_result = $1 WHERE id = $2`,
-        [accepted ? 'accepted' : 'rejected', device.id]
-      );
-    }
+    record('signIn', {
+      username: serial, mac, nasIp, ssid, result: accepted ? 'accepted' : 'rejected',
+      reason, authType: 'eap-tls', vlan, deviceId: device?.id,
+    });
     res.json(accepted ? radiusAccept(vlan) : radiusReject(reason));
   } catch (err) {
     console.error('[radius/authorize-cert]', err.message);
@@ -348,7 +302,7 @@ router.post('/authorize-cert', radiusSecret, async (req, res) => {
 
 // POST /api/v1/radius/accounting
 // Session tracking — Start, Alive (Interim-Update), Stop.
-router.post('/accounting', radiusSecret, async (req, res) => {
+router.post('/accounting', radiusSecret.requireRadiusSecret, async (req, res) => {
   try {
     const statusType = attr(req.body, 'Acct-Status-Type'); // Start, Stop, Interim-Update
     const sessionId  = attr(req.body, 'Acct-Session-Id');
@@ -365,43 +319,27 @@ router.post('/accounting', radiusSecret, async (req, res) => {
 
     if (!sessionId) return res.json({ success: true });
 
-    if (statusType === 'Start') {
-      await pool.query(
-        `INSERT INTO radius_sessions
-           (acct_session_id, username, mac_address, ip_address, nas_ip, nas_id,
-            ssid, ap_mac, bytes_in, bytes_out, is_active)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true)
-         ON CONFLICT (acct_session_id) DO UPDATE SET
-           last_update = NOW(), is_active = true`,
-        [sessionId, username, mac, framedIp, nasIp, nasId, ssid, apMac, bytesIn, bytesOut]
-      );
-    } else if (statusType === 'Interim-Update') {
-      await pool.query(
-        `UPDATE radius_sessions SET last_update = NOW(), bytes_in = $2, bytes_out = $3,
-           ip_address = COALESCE($4, ip_address)
-         WHERE acct_session_id = $1`,
-        [sessionId, bytesIn, bytesOut, framedIp]
-      );
-    } else if (statusType === 'Stop') {
-      await pool.query(
-        `UPDATE radius_sessions SET is_active = false, last_update = NOW(),
-           bytes_in = $2, bytes_out = $3
-         WHERE acct_session_id = $1`,
-        [sessionId, bytesIn, bytesOut]
-      );
-    }
-
-    // Update device last_seen
-    if (mac) {
-      await pool.query(
-        'UPDATE radius_devices SET last_seen = NOW() WHERE mac_address = $1', [mac]
-      );
-    }
-
+    record('session', {
+      status: statusType, sessionId, username, mac, framedIp, nasIp, nasId, ssid, apMac, bytesIn, bytesOut,
+    });
     res.json({ success: true });
   } catch (err) {
     console.error('[radius/accounting]', err.message);
     res.status(500).json({ success: false });
+  }
+});
+
+// A standby server sends the records of its own sign-ins here, with the
+// internal secret (see services/radiusRecords.js).
+router.post('/internal/records', authenticate, requireSuperadmin, async (req, res) => {
+  const { records } = req.body;
+  if (!Array.isArray(records)) return res.status(400).json({ error: 'records must be a list' });
+  try {
+    await writeRecords(records);
+    res.json({ saved: records.length });
+  } catch (err) {
+    console.error('[radius/records]', err.message);
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -1063,6 +1001,19 @@ router.put('/ha', ...superauth, async (req, res) => {
   res.json(keepalived.redactHaConfig(rows[0]));
 });
 
+// Whether FreeRADIUS may still show the server's own secret, as it did before
+// 0.61.0 (see services/radiusSecret.js).
+router.get('/old-secret', ...superauth, async (req, res) => {
+  try { res.json(await radiusSecret.oldSecret()); } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+router.post('/old-secret/stop', ...superauth, async (req, res) => {
+  try {
+    await radiusSecret.stopAcceptingOld();
+    res.json(await radiusSecret.oldSecret());
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // GET /radius/config-bundle — returns all FreeRADIUS + Keepalived config files
 router.get('/config-bundle', ...superauth, async (req, res) => {
   try {
@@ -1091,10 +1042,13 @@ router.get('/freeradius-sync', localOnly, async (req, res) => {
     const cfg = await keepalived.getHaConfig();
     if (!cfg.track_freeradius) return res.json({ enabled: false });
 
+    // Without it, leave FreeRADIUS as it is and try again next minute.
+    const secret = await radiusSecret.current();
+    if (!secret) return res.status(503).json({ error: 'The secret has not arrived from the primary server yet' });
+
     const { rows: nasRows } = await pool.query(
       'SELECT * FROM radius_nas WHERE is_active = true ORDER BY shortname'
     );
-    const internalSecret = process.env.INTERNAL_SECRET || '';
 
     // The ACME (Let's Encrypt) cert issued for the web UI doubles as the
     // EAP server cert: BYOD Android/Windows can then validate RADIUS
@@ -1116,7 +1070,7 @@ router.get('/freeradius-sync', localOnly, async (req, res) => {
       enabled:      true,
       clients_conf: keepalived.generateFreeRadiusClients(nasRows),
       rest_conf:    keepalived.generateFreeRadiusRestMod('http://localhost:3001'),
-      classguard_conf: keepalived.generateFreeRadiusVirtualServer(internalSecret, { certAuth }),
+      classguard_conf: keepalived.generateFreeRadiusVirtualServer(secret, { certAuth }),
       eap_conf:     keepalived.generateEapMod({ certAuth }),
       wifi_ca_cert: wifiCa,
       eap_tls_cert: tls?.cert_pem    || null,
@@ -1233,6 +1187,14 @@ router.post('/certificates/verify-request', ...superauth,
     }
   });
 
+// When the certificate Google gave us for Secure LDAP runs out. Nobody can sign
+// in to Wi-Fi with a Google account after that.
+router.get('/ldap/certificate', ...auth, async (req, res) => {
+  try {
+    res.json({ expires_at: await radiusLdap.certExpiry() });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 // POST /radius/ldap/test — test Google Secure LDAP connection
 router.post('/ldap/test', ...superauth, async (req, res) => {
   try {
@@ -1259,9 +1221,7 @@ router.post('/ldap/test-user', ...superauth, async (req, res) => {
 });
 
 // POST /radius/ldap/upload — accepts the cert/key files downloaded from
-// Google Admin's LDAP client setup and stores them in the shared certs
-// volume (same one TLS uses), then saves the resulting paths + base_dn/domain
-// as settings. Splitting this from /ldap/test lets the wizard upload once
+// Google Admin's LDAP client setup and saves them with the base_dn/domain. Splitting this from /ldap/test lets the wizard upload once
 // and re-test repeatedly without re-uploading.
 router.post('/ldap/upload', ...superauth, upload.fields([{ name: 'cert', maxCount: 1 }, { name: 'key', maxCount: 1 }]), async (req, res) => {
   const certFile = req.files?.cert?.[0];
@@ -1271,12 +1231,20 @@ router.post('/ldap/upload', ...superauth, upload.fields([{ name: 'cert', maxCoun
   if (!certFile || !keyFile) return res.status(400).json({ error: 'cert and key files are both required' });
   if (!base_dn) return res.status(400).json({ error: 'base_dn is required' });
 
+  const cert = certFile.buffer.toString();
+  const key  = keyFile.buffer.toString();
+  const problem = radiusLdap.checkPair(cert, key);
+  if (problem) return res.status(400).json({ error: problem });
+
   try {
+    // Every server reads the encrypted copy in the database. The files are for
+    // restoring a backup from another server.
+    await radiusLdap.storeClientCert(cert, key);
     fs.mkdirSync(CERT_DIR, { recursive: true });
     const certPath = path.join(CERT_DIR, 'ldap-client.crt');
     const keyPath  = path.join(CERT_DIR, 'ldap-client.key');
-    fs.writeFileSync(certPath, certFile.buffer, { mode: 0o600 });
-    fs.writeFileSync(keyPath, keyFile.buffer, { mode: 0o600 });
+    fs.writeFileSync(certPath, cert, { mode: 0o600 });
+    fs.writeFileSync(keyPath, key, { mode: 0o600 });
 
     const settings = {
       ldap_client_cert_path: certPath,
@@ -1292,7 +1260,7 @@ router.post('/ldap/upload', ...superauth, upload.fields([{ name: 'cert', maxCoun
       );
     }
     radiusLdap.invalidateSettingsCache();
-    res.json({ saved: true, certPath, keyPath });
+    res.json({ saved: true });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
