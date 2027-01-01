@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -179,9 +179,10 @@ const KINDS = [
   { key: 'safety',        label: 'Flagged Pages', page: 'Screenshots' },
   { key: 'ai_chats',      label: 'AI Chats',      page: 'AI Chats' },
   { key: 'filter_bypass', label: 'Filter Bypass', page: 'Filter Bypass Alerts' },
+  { key: 'penalty_box',   label: 'Penalty Box Requests', page: 'Penalty Box requests' },
 ];
-const NEW_PERSON = { email: '', safety: true, ai_chats: true, filter_bypass: false, cannot_open: [] };
-const fields = list => JSON.stringify(list.map(p => [p.email.trim(), p.safety, p.ai_chats, p.filter_bypass]));
+const NEW_PERSON = { email: '', safety: true, ai_chats: true, filter_bypass: false, penalty_box: false, cannot_open: [] };
+const fields = list => JSON.stringify(list.map(p => [p.email.trim(), ...KINDS.map(k => p[k.key])]));
 
 function SchoolPeople({ school, mayEdit }) {
   const qc = useQueryClient();
@@ -192,7 +193,7 @@ function SchoolPeople({ school, mayEdit }) {
 
   const save = useMutation({
     mutationFn: () => api.put(`/safety-recipients/schools/${school.id}`, {
-      people: people.filter(p => p.email.trim()).map(({ email, safety, ai_chats, filter_bypass }) => ({ email: email.trim(), safety, ai_chats, filter_bypass })),
+      people: people.filter(p => p.email.trim()).map(p => ({ email: p.email.trim(), ...Object.fromEntries(KINDS.map(k => [k.key, p[k.key]])) })),
     }),
     onSuccess: data => { qc.setQueryData(['safety-recipients'], data); setDraft(null); },
   });
@@ -208,7 +209,7 @@ function SchoolPeople({ school, mayEdit }) {
       {people.map((p, i) => (
         <div key={i} className="py-1.5">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <input className="input flex-1 min-w-[14rem]" type="email" value={p.email} readOnly={!mayEdit} placeholder="counselor@example.org"
+            <input className="input flex-1 min-w-[12rem]" type="email" value={p.email} readOnly={!mayEdit} placeholder="counselor@example.org"
               aria-label="Email address" onChange={e => edit(i, { email: e.target.value, name: null, cannot_open: [] })} />
             {KINDS.map(k => (
               <label key={k.key} className="flex items-center gap-1.5 text-sm text-slate-700 whitespace-nowrap">
@@ -256,6 +257,7 @@ function SchoolAlerts() {
     <Section title="By School">
       <p className="text-sm text-slate-600 mb-4">
         Add the counselor and principal of each school. They get the email first when one of their own students sets off an urgent alert.
+        Penalty Box requests go to them alone.
       </p>
       {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}
       {data && <>
@@ -282,10 +284,10 @@ function SchoolAlerts() {
 const TABS = ['Flagged Keywords', 'Alerting'];
 
 export default function SafetyAlertsPage() {
-  const [tab, setTab] = useState('Flagged Keywords');
+  const [tab, setTab] = useState(useSearchParams()[0].get('tab') === 'alerting' ? 'Alerting' : 'Flagged Keywords');
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-6 max-w-4xl mx-auto">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Safety Alerts</h1>
         <p className="text-slate-500 text-sm mt-0.5">Which words are flagged, and who hears about urgent alerts</p>
