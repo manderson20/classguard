@@ -12,6 +12,28 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.68.5] - 2027-01-01
+
+Reading the bookmarks you manage in Google Admin works.
+
+### Changed
+
+- **AI Classifier > Global Allowlist:** **Sync Google Managed Bookmarks** is now **Show Google Managed Bookmarks**. It lists the websites for each organizational unit and no longer puts them on the allowlist, which opens a website for everyone.
+
+### Fixed
+
+- Reading bookmarks uses the Google connection saved under **Integrations**, and asks Google for the right setting.
+- Bookmarks set on lower organizational units and inside folders are found.
+- If Google refuses, the page lists what to turn on.
+
+### Upgrade notes
+
+- Migration 268 (help article). No new permissions: it needs **AI Classifier**, view. No change to the Zabbix template.
+- In Google, add the scope `https://www.googleapis.com/auth/chrome.management.policy.readonly` to ClassGuard's entry under domain-wide delegation, and turn on the Chrome Policy API.
+- Bookmarks set for a Google group are not read.
+
+---
+
 ## [0.68.4] - 2027-01-01
 
 Removing a server from the cluster also ends its copy of the database, and the page shows how far copies are behind.
