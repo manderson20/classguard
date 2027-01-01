@@ -12,6 +12,18 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.67.0] - 2027-01-01
+
+### Added
+
+- **Screenshots are copied to every server.** Until now the pictures were only on the server that received them, so losing it meant losing them. Each standby server now copies them within a minute or two, and catches up by itself after it was off. **Backup & Restore** shows how many each server has. If a picture is missing on the primary after a switch, it gets it back from the other server.
+- **A deleted screenshot is deleted everywhere.** When ClassGuard deletes one, for example together with a test account, every server also removes the picture. It used to stay on the disk.
+- **Screenshots are backed up.** Each scheduled backup now also makes a second encrypted file with the screenshots, using the same passphrase. Only the newest two are kept. Pictures of blocked pages that nobody started to review are left out.
+- **Restore Screenshots**, for super admins. It only adds what is missing, so it's safe on a server in use.
+- **Two totals in Zabbix**, each with a warning: screenshots that a server is still missing after an hour, and screenshots that could not be backed up.
+
+---
+
 ## [0.66.0] - 2027-01-01
 
 ### Added

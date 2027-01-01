@@ -14,6 +14,7 @@ const vipStatus  = require('../services/vipStatus');
 const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
 const restorePoints = require('../services/restorePoints');
+const screenshotCopies = require('../services/screenshotCopies');
 const { findPrimary } = require('../services/primaryNode');
 const clusterLink = require('../services/clusterLink');
 const replaced = require('../services/replaced');
@@ -331,7 +332,8 @@ function startHeartbeat() {
       .catch(() => ({ rows: [{ in_recovery: false }] }));
 
     if (in_recovery) {
-      await relayToPrimary({ node_id: config.node.id, version: config.version, copy_problem: restorePoints.copyProblem() });
+      await relayToPrimary({ node_id: config.node.id, version: config.version, copy_problem: restorePoints.copyProblem(),
+        screenshots: await screenshotCopies.status().catch(() => null) });
       await deliverUpdateResult().catch(() => {}); // tried again with the next heartbeat
       clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
       return maybeAutoPromote();
@@ -1177,7 +1179,7 @@ router.post('/vrrp-local', localOnly, async (req, res) => {
 // clobbers hostname/ha_role/api_url with nulls.
 // ---------------------------------------------------------------------------
 router.post('/self-report', authenticate, requireSuperadmin, async (req, res) => {
-  const { node_id, hostname, ha_role, api_url, version, copy_problem } = req.body;
+  const { node_id, hostname, ha_role, api_url, version, copy_problem, screenshots } = req.body;
   if (!node_id) return res.status(400).json({ error: 'node_id is required' });
   try {
     const { rows } = await pool.query(
@@ -1195,6 +1197,7 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
     if (!rows.length) return res.status(404).json({ error: 'Node not found' });
     if (req.fromCluster) await clusterLink.rememberCert(node_id, req.body.tls_cert);
     if (copy_problem) await restorePoints.noteCopyProblem(node_id, copy_problem);
+    if (screenshots) await screenshotCopies.noteStatus(node_id, screenshots);
     res.json({ updated: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

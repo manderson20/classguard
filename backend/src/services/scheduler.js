@@ -523,6 +523,12 @@ function startScheduler() {
   syncPassiveMode();
   cron.schedule('*/15 * * * * *', syncPassiveMode);
 
+  // Pictures of screenshots this server doesn't have — every node, each from
+  // another one. See services/screenshotCopies.js.
+  cron.schedule('* * * * *', () => {
+    require('./screenshotCopies').copyMissing().catch(err => console.error('[scheduler] screenshot copies error:', err.message));
+  });
+
   // DNS filtering caches — every node, regardless of RUN_CRON_JOBS. Each
   // node's DNS engine reads its OWN local Redis, but the jobs that fill it
   // (category import, blocklist sync, local-record edits) only run on the

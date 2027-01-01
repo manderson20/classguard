@@ -43,8 +43,10 @@ async function copies() {
     `SELECT n.node_id, COALESCE(n.hostname, n.node_id) AS name, c.state, c.point_id, c.copied_bytes::float AS copied_bytes,
             c.error, c.updated_at, n.ha_role AS role, n.last_seen,
             COALESCE(n.last_seen < NOW() - INTERVAL '5 minutes', TRUE) AS offline, COALESCE(c.points, '[]') AS points,
-            COALESCE(c.updated_at < NOW() - INTERVAL '10 minutes', FALSE) AS stale
+            COALESCE(c.updated_at < NOW() - INTERVAL '10 minutes', FALSE) AS stale,
+            CASE WHEN s.node_id IS NOT NULL THEN json_build_object('total', s.total, 'missing', s.missing, 'gone', s.gone, 'problem', s.problem) END AS screenshots
      FROM nodes n LEFT JOIN restore_point_copies c ON c.node_id = n.node_id
+                  LEFT JOIN screenshot_copies s ON s.node_id = n.node_id
      WHERE n.node_id <> $1 AND n.is_active ORDER BY name`,
     [config.node.id]
   );

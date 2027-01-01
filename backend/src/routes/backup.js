@@ -12,10 +12,15 @@ const { requireSuperadmin }    = require('../middleware/roles');
 const configBackup    = require('../services/configBackup');
 const scheduledBackup = require('../services/scheduledBackup');
 const restorePoints   = require('../services/restorePoints');
+const screenshotBackup = require('../services/screenshotBackup');
+const screenshotFiles  = require('../services/screenshotFiles');
+const { query }        = require('../db');
+const fs               = require('fs');
 const { findPrimary } = require('../services/primaryNode');
 const config          = require('../config');
 
 const router = express.Router();
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
 
 router.post('/export', authenticate, requirePermission('backup_export'), async (req, res) => {
@@ -65,6 +70,50 @@ router.post('/restore', authenticate, requireSuperadmin, upload.single('file'), 
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+// --- Screenshots --------------------------------------------------------------
+// These files can be gigabytes, so an upload goes to the backups disk and not
+// into memory. Signing in is checked before the upload starts.
+const bigUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, done) => fs.mkdir(scheduledBackup.BACKUP_DIR, { recursive: true }, err => done(err, scheduledBackup.BACKUP_DIR)),
+    filename: (req, file, done) => done(null, `upload-${process.pid}-${Date.now()}.tmp`),
+  }),
+  limits: { fileSize: 50 * 1024 ** 3, files: 1 },
+});
+let restoringScreenshots = false;
+router.post('/screenshots/restore', authenticate, requireSuperadmin, (req, res, next) => {
+  if (restoringScreenshots) return res.status(409).json({ error: 'Screenshots are already being restored' });
+  restoringScreenshots = true;
+  res.once('close', () => { restoringScreenshots = false; });
+  next();
+}, bigUpload.single('file'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  try {
+    if (!req.body.passphrase) return res.status(400).json({ error: 'Passphrase is required' });
+    res.json(await screenshotBackup.restore(req.file.path, req.body.passphrase));
+  } catch (err) {
+    console.error('[backup] screenshots restore error:', err.message);
+    res.status(400).json({ error: err.message });
+  } finally {
+    fs.rm(req.file.path, { force: true }, () => {});
+  }
+});
+
+// Only for the other ClassGuard servers, which keep copies of the pictures.
+// People open them through Screenshots, where every look is recorded.
+router.get('/screenshot-files/:id', authenticate, requireSuperadmin, async (req, res) => {
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for other ClassGuard servers' });
+  try {
+    const { rows: [row] } = UUID.test(req.params.id)
+      ? await query('SELECT file_path, file_size FROM screenshots WHERE id = $1', [req.params.id]) : { rows: [] };
+    if (!row || !(await screenshotFiles.has(row))) return res.status(404).json({ error: 'This server doesn\'t have that picture', missing: true });
+    res.type('application/octet-stream').sendFile(screenshotFiles.fullPath(row.file_path));
+  } catch (err) {
+    console.error('[backup] screenshot file error:', err.message);
+    res.status(500).json({ error: 'The picture could not be read' });
   }
 });
 
@@ -152,6 +201,8 @@ router.get('/scheduled', ...scheduledAuth, async (req, res) => {
     const settings = await scheduledBackup.getScheduleSettings();
     res.json({
       files: scheduledBackup.listBackupFiles(),
+      screenshotFiles: scheduledBackup.listScreenshotFiles(),
+      screenshotsProblem: scheduledBackup.screenshotsProblem(),
       passphraseSet: Boolean(settings.passphrase),
       schedule: {
         schedule:  settings.schedule,
