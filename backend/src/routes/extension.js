@@ -12,6 +12,7 @@ const { authenticate }    = require('../middleware/auth');
 const { requireSuperadmin }  = require('../middleware/roles');
 const { can } = require('../services/permissions');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const unblockNotices = require('../services/unblockNotices');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const liveClass = require('../services/liveClass');
@@ -224,6 +225,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   const recordAiChats = await aiChats.isRecording(req.user.role).catch(() => false);
   res.json({
     ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime,
+    unblock_answers: await unblockNotices.answersFor(studentId).catch(() => []),
     // Left out when it couldn't be read: Chrome goes on with what it had.
     screen_time_idle_minutes: await screenTimeIdle.getIdleMinutes().catch(() => undefined),
   });

@@ -13,6 +13,7 @@ import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/
 import { checkOpening, forgetBlocked, forgetIfChanged, rememberBlocked } from '../lib/siteLists.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
 import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
+import { showUnblockAnswers } from '../lib/unblockAnswers.js';
 import { limitTabs, openClassPages, openTab as createTab } from '../lib/classTools.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
@@ -722,6 +723,7 @@ async function sendHeartbeat() {
     });
     await screenTimeSent(screenTime, reply);
     await setAiChatRecording(reply?.record_ai_chats === true);
+    await showUnblockAnswers(reply?.unblock_answers);
   } catch {}
 }
 

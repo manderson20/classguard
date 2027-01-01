@@ -12,6 +12,22 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.64.0] - 2027-01-01
+
+### Added
+
+- **Staff hear about unblock requests right away.** People who may answer them see a line at the top of ClassGuard, on any page, as soon as a request comes in. It goes away when someone answers.
+- **Email alerts for unblock requests.** Choose the addresses with **Email Alerts** on the **Unblock Requests** page. The first request is emailed within about a minute, and later ones are collected for 10 minutes.
+- **The person who asked gets an answer.** It appears in Chrome within about half a minute, or the next time they use Chrome, for up to 7 days. Staff also get it by email. You can add a message when you approve or deny.
+
+### Changed
+
+- The note on a denied request is now labeled as a note for staff. What the student reads is a separate message.
+- A request can only be answered once. A second answer used to replace the first.
+- The Chrome extension is now 0.0.43.
+
+---
+
 ## [0.63.0] - 2027-01-01
 
 ### Added

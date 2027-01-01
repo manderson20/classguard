@@ -74,7 +74,7 @@ import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.63.0';
+const VERSION = '0.64.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -155,6 +155,48 @@ function AiChatBanner({ socket, navigate }) {
         Review now
       </button>
       <button className="text-white/80 hover:text-white text-xs" onClick={() => setAlerts([])}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
+// New unblock requests. The server only sends them to people who may answer.
+// Blue, because nothing is wrong: someone is waiting for an answer.
+function UnblockRequestBanner({ socket, navigate }) {
+  const qc = useQueryClient();
+  const [requests, setRequests] = useState([]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const refresh = () => {
+      qc.invalidateQueries({ queryKey: ['unblock-requests'] });
+      qc.invalidateQueries({ queryKey: ['unblock-pending-count'] });
+    };
+    const onNew  = (r) => { setRequests(list => [...list.filter(x => x.id !== r.id), r]); refresh(); };
+    const onDone = ({ id }) => { setRequests(list => list.filter(x => x.id !== id)); refresh(); };
+    socket.on('unblock:requested', onNew);
+    socket.on('unblock:done', onDone);
+    return () => { socket.off('unblock:requested', onNew); socket.off('unblock:done', onDone); };
+  }, [socket, qc]);
+
+  if (!requests.length) return null;
+  const latest = requests.at(-1);
+
+  return (
+    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+      <span className="font-semibold text-sm">{requests.length > 1 ? `${requests.length} new unblock requests` : 'New unblock request'}:</span>
+      <span className="text-sm min-w-0 break-words">
+        {latest.name}{latest.className && `, for ${latest.className},`} asks {latest.kind === 'pictures' ? 'to see the pictures on' : 'for'} {latest.domain}
+        {requests.length > 1 && `, and ${requests.length - 1} more`}
+      </span>
+      <button
+        className="ml-auto bg-white text-blue-800 text-xs font-semibold px-3 py-1 rounded hover:bg-blue-50"
+        onClick={() => { setRequests([]); navigate('/admin/unblock-requests'); }}
+      >
+        Answer
+      </button>
+      <button className="text-white hover:underline text-xs" onClick={() => setRequests([])}>
         Dismiss
       </button>
     </div>
@@ -1006,6 +1048,7 @@ export default function Layout() {
         {can('ha_monitoring.view') && <UpdateStatusBar />}
         <UrgentAlertBanner socket={socket} navigate={navigate} />
         {canReadAiChats && <AiChatBanner socket={socket} navigate={navigate} />}
+        <UnblockRequestBanner socket={socket} navigate={navigate} />
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}

@@ -10,6 +10,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { siteOf } = require('../services/pictureExceptions');
 const { mustStayBlocked, openWithCode } = require('../services/siteAccess');
+const unblockNotices = require('../services/unblockNotices');
 
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
 
@@ -80,12 +81,14 @@ router.post('/', ...adminAuth, async (req, res) => {
       const { rows: [request] } = await pool.query(
         `UPDATE unblock_requests
            SET status = 'approved', reviewed_by = $1, reviewed_at = NOW(),
-               review_note = 'Approved with temporary override code'
+               review_note = 'Approved with temporary override code',
+               answer_message = 'You''ll get a code to type on the blocked page.'
          WHERE id = $2 AND kind = 'site'
          RETURNING *`,
         [req.user.userId, unblock_request_id]
       );
       granted = await grantApprovedPenaltyRequest(request);
+      if (request) unblockNotices.answered(request.id);
     } catch (err) {
       console.error('[override-codes] approving linked request failed:', err.message);
     }

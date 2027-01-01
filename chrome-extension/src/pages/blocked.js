@@ -1,3 +1,5 @@
+import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
+
 const params       = new URLSearchParams(window.location.search);
 const reason       = params.get('reason') || 'policy';
 
@@ -80,6 +82,17 @@ domainReady.then(() => {
   el.style.display = 'inline-block';
 });
 
+// The answer to a request, when this is the page the student is looking at.
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  if (msg.type !== 'CG_UNBLOCK_ANSWERS') return;
+  chrome.tabs.getCurrent((tab) => {
+    if (tab?.id !== msg.tabId) return;
+    drawUnblockAnswers(msg.answers);
+    respond({ shown: true });
+  });
+  return true;
+});
+
 // Toggle the reason textarea visible when button is clicked
 // Listeners, because Chrome ignores onclick in an extension's page.
 document.getElementById('unblock-btn').addEventListener('click', () => {
@@ -105,7 +118,7 @@ document.getElementById('submit-req').addEventListener('click', () => {
       resultEl.className = 'err';
       resultEl.style.display = 'block';
     } else {
-      resultEl.textContent = 'Request submitted — IT will review it shortly.';
+      resultEl.textContent = 'Request sent. You\'ll see the answer here in Chrome.';
       resultEl.className = 'ok';
       resultEl.style.display = 'block';
       btn.disabled = true;
