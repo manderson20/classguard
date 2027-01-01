@@ -20,17 +20,17 @@ export default function PictureTarget({ value, onChange, source = '/picture-exce
     return (
       <div className="flex items-center gap-3 text-sm">
         <span className="font-medium text-slate-900">{value.label}</span>
-        <button type="button" className="text-primary-700 hover:underline" onClick={() => onChange(null)}>Change</button>
+        <button type="button" className="text-primary-700 hover:underline pointer-coarse:min-h-11 px-1" onClick={() => onChange(null)}>Change</button>
       </div>
     );
   }
   return (
     <div>
       <div className="flex gap-2">
-        <select aria-label="Class, group or student" className="input text-sm w-auto" value={target} onChange={e => { setTarget(e.target.value); setSearch(''); }}>
+        <select aria-label="Class, group or student" className="input w-auto!" value={target} onChange={e => { setTarget(e.target.value); setSearch(''); }}>
           {KINDS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
-        <input aria-label="Search by name" className="input text-sm flex-1 min-w-0" placeholder={target === 'class' ? 'Class or teacher name' : target === 'student' ? 'Name or email' : 'Group name'}
+        <input aria-label="Search by name" className="input flex-1 min-w-0" placeholder={target === 'class' ? 'Class or teacher name' : target === 'student' ? 'Name or email' : 'Group name'}
           value={search} onChange={e => setSearch(e.target.value)} />
       </div>
       {error ? <p role="alert" className="text-sm text-red-600 mt-2">{error.message}</p> : ready && (
@@ -38,7 +38,7 @@ export default function PictureTarget({ value, onChange, source = '/picture-exce
           {data.map(t => (
             <li key={t.id}>
               <button type="button" className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onClick={() => onChange({ target, id: t.id, label: t.name })}>
-                <span className="text-slate-900">{t.name}</span>{t.detail && <span className="text-slate-500"> · {t.detail}</span>}
+                <span className="text-slate-900">{t.name}</span>{t.detail && <span className="text-slate-500">, {t.detail}</span>}
               </button>
             </li>
           ))}

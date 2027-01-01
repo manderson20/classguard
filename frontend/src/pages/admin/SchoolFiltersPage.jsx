@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Icon } from '@mdi/react';
-import { mdiCheck, mdiClose, mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js';
+import { mdiCheck, mdiClose, mdiDeleteOutline, mdiPencilOutline } from '@mdi/js';
 import api from '../../lib/api';
+import { ask } from '../../lib/ask';
 import { useAuth } from '../../contexts/AuthContext';
+import PageHeader from '../../components/page/PageHeader';
 import FilterCard from '../../components/filters/FilterCard';
 import FilterEditor from '../../components/filters/FilterEditor';
 
@@ -30,21 +31,17 @@ export default function SchoolFiltersPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">School Filters</h1>
-          <p className="text-sm text-slate-500">Every teacher can use and copy these in their classes. They never open a site the school blocks.</p>
-        </div>
-        {mayEdit && <button type="button" className="btn-primary" onClick={() => setEditing({})}><Icon path={mdiPlus} size={0.7} />New Filter</button>}
-      </div>
-      {failed && <p role="alert" className="text-sm text-rose-700">{failed.message}</p>}
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+      <PageHeader title="School Filters" actions={mayEdit && <button type="button" className="btn-primary" onClick={() => setEditing({})}>New Filter</button>}>
+        Every teacher can use and copy these in their classes. They never open a site the school blocks.
+      </PageHeader>
+      {failed && <p role="alert" className="text-sm text-red-600">{failed.message}</p>}
       {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
 
       {data?.suggested.length > 0 && (
         <section>
           <h2 className="text-sm font-semibold text-slate-800 mb-3">Suggested by Teachers</h2>
-          <div className="grid md:grid-cols-2 gap-5">
+          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
             {data.suggested.map(f => (
               <FilterCard key={f.id} filter={f} footer={<>From {f.owner_name}</>} actions={mayEdit ? [
                 [mdiCheck, 'Add for Every Teacher', () => answer.mutate({ id: f.id, accept: true })],
@@ -59,11 +56,11 @@ export default function SchoolFiltersPage() {
         <section>
           {data.suggested.length > 0 && <h2 className="text-sm font-semibold text-slate-800 mb-3">In Use</h2>}
           {data.filters.length === 0 && <p className="card p-10 text-center text-sm text-slate-500">No school filters yet. Make one here, or add one a teacher suggests.</p>}
-          <div className="grid md:grid-cols-2 gap-5">
+          <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-5">
             {data.filters.map(f => (
               <FilterCard key={f.id} filter={f} actions={mayEdit ? [
                 [mdiPencilOutline, 'Edit', () => setEditing(f)],
-                [mdiDeleteOutline, 'Delete', () => { if (window.confirm(`Delete “${f.name}” for every teacher? Copies teachers made stay.`)) remove.mutate(f.id); }, true],
+                [mdiDeleteOutline, 'Delete', async () => { if (await ask({ title: `Delete “${f.name}” for every teacher?`, text: 'Copies teachers made stay.' })) remove.mutate(f.id); }, true],
               ] : []} />
             ))}
           </div>

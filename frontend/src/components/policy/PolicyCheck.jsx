@@ -16,7 +16,7 @@ function Levels({ data }) {
   const { site } = data;
   return (
     <section>
-      <h2 className="text-sm font-semibold text-slate-700 mb-2">Levels, From the Top Down</h2>
+      <h2 className="font-semibold text-slate-900 mb-2">Levels, From the Top Down</h2>
       <ol className="card divide-y divide-slate-100 overflow-hidden">
         {data.levels.map((l, i) => {
           const rule = site?.levels[i];
@@ -77,14 +77,14 @@ export default function PolicyCheck({ on }) {
   const name = who === 'student' ? student?.name : who === 'policy' ? policies.find(p => p.id === policy)?.name : address ? `a device at ${address}` : 'any device on the school network';
   return (
     <div className="space-y-5">
-      <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); if (text.trim()) { if (text.trim() === asked) answer.refetch(); setAsked(text.trim()); } }}>
+      <form className="grid sm:flex sm:flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); if (text.trim()) { if (text.trim() === asked) answer.refetch(); setAsked(text.trim()); } }}>
         <div>
           <label htmlFor="check-who" className="label">Check For</label>
           <select id="check-who" className="input" value={who} onChange={e => setWho(e.target.value)}>
             <option value="student">A Student</option><option value="policy">One Policy</option><option value="network">School Network</option>
           </select>
         </div>
-        {who === 'student' && <StudentPicker label="Student" className="w-72" student={studentId ? student || { name: 'Loading…' } : null} onChoose={choose} />}
+        {who === 'student' && <StudentPicker label="Student" className="sm:w-72" student={studentId ? student || { name: 'Loading…' } : null} onChoose={choose} />}
         {who === 'student' && (
           <div>
             <label htmlFor="check-place" className="label">Location</label>
@@ -96,22 +96,22 @@ export default function PolicyCheck({ on }) {
         {who === 'network' && (
           <div>
             <label htmlFor="check-address" className="label">Address or Network (Optional)</label>
-            <input id="check-address" className="input w-56" placeholder="10.0.20.15" autoComplete="off" value={address} onChange={(e) => { setAddress(e.target.value.trim()); setAsked(null); }} />
+            <input id="check-address" className="input sm:w-56!" placeholder="10.0.20.15" autoComplete="off" value={address} onChange={(e) => { setAddress(e.target.value.trim()); setAsked(null); }} />
           </div>
         )}
         {who === 'policy' && (
           <div>
             <label htmlFor="check-policy" className="label">Policy</label>
-            <select id="check-policy" className="input w-72" value={policy} onChange={e => setPolicy(e.target.value)}>
+            <select id="check-policy" className="input sm:w-72!" value={policy} onChange={e => setPolicy(e.target.value)}>
               <option value="">Choose a Policy</option>{policies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
         )}
         <div>
           <label htmlFor="check-site" className="label">Website</label>
-          <input id="check-site" className="input w-72" placeholder="example.com" autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
+          <input id="check-site" className="input sm:w-72!" placeholder="example.com" autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
         </div>
-        <button className="btn-primary disabled:opacity-50" disabled={!ready || !text.trim() || answer.isFetching}>{answer.isFetching ? 'Checking…' : 'Check'}</button>
+        <button className="btn-primary justify-center" disabled={!ready || !text.trim() || answer.isFetching}>{answer.isFetching ? 'Checking…' : 'Check'}</button>
       </form>
       {(levels.error || answer.error) && note((levels.error || answer.error).message)}
 

@@ -3,19 +3,14 @@ import { useParams, Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { mdiAlertOutline, mdiChevronRight } from '@mdi/js';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 import { Choice, From, Icon, PLACES, Verdict, count, isLooser } from '../../components/policy/levels';
+import EmptyRow from '../../components/page/EmptyRow';
+import PageHeader from '../../components/page/PageHeader';
+import PageChoice from '../../components/page/Choice';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
 import PolicyWebsites from '../../components/policy/PolicyWebsites';
-
-// ---------------------------------------------------------------------------
-// Shared styles
-// ---------------------------------------------------------------------------
-const INPUT  = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
-const SELECT = INPUT + ' bg-white';
-const BTN_P  = 'px-3 py-1.5 rounded-lg text-sm font-medium bg-primary-600 text-white hover:bg-primary-700 transition-colors disabled:opacity-40';
-const BTN_S  = 'px-3 py-1.5 rounded-lg text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-40';
-const BTN_D  = 'px-3 py-1.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 border border-red-200 transition-colors';
-
-const TABS = ['Settings', 'Websites', 'Categories', 'YouTube', 'Applied To'];
 
 // The policy itself, and what each level gives it (the Policy Map shows the same).
 function refresh(qc, policyId) {
@@ -29,7 +24,7 @@ function Setting({ name, label, inherit, col2, children }) {
   return (
     <div className={col2 ? 'sm:col-span-2' : ''}>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-        <span className="text-xs font-semibold text-slate-600 uppercase tracking-wide">{label}</span>
+        <span className="text-sm font-medium text-slate-700">{label}</span>
         {on && <Choice label={label} value={inherited ? 'inherit' : 'here'} options={[['inherit', 'Inherit'], ['here', 'Set Here']]} onChange={choose} />}
       </div>
       <fieldset disabled={on && inherited} className={on && inherited ? 'opacity-60' : ''}>{children}</fieldset>
@@ -71,9 +66,9 @@ const FORM_SETTINGS = ['mode', 'default_action', 'safe_search', 'youtube_restric
 function Field({ label, children, hint, col2 }) {
   return (
     <div className={col2 ? 'sm:col-span-2' : ''}>
-      <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wide">{label}</label>
+      <span className="label">{label}</span>
       {children}
-      {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
+      {hint && <p className="text-xs text-slate-500 mt-0.5">{hint}</p>}
     </div>
   );
 }
@@ -113,12 +108,12 @@ function GoogleAccountsField({ on, domains, onChange }) {
 
   return (
     <div>
-      <label className="flex items-center gap-2 cursor-pointer">
+      <label className="flex items-center gap-2 cursor-pointer pointer-coarse:min-h-11">
         <input type="checkbox" checked={on} onChange={e => toggle(e.target.checked)}
           className="w-4 h-4 rounded text-primary-600 accent-primary-600" />
         <span className="text-sm text-slate-700">Only Allow School Google Accounts</span>
       </label>
-      <p className="text-xs text-slate-400 mt-1 ml-6">
+      <p className="text-xs text-slate-500 mt-1 ml-6">
         Students can't sign in to Gmail, Drive and Google's other sites with a personal account or another school's account.
         Staff aren't affected.
       </p>
@@ -137,27 +132,27 @@ function GoogleAccountsField({ on, domains, onChange }) {
             {domains.length === 0 && <span className="text-sm text-red-600">Add at least one domain.</span>}
           </div>
           <div className="flex gap-2 max-w-md">
-            <input className={INPUT} placeholder="students.school.org" aria-label="Domain to allow" value={draft}
+            <input className="input" placeholder="students.school.org" aria-label="Domain to allow" value={draft}
               onChange={e => setDraft(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(draft); } }} />
-            <button type="button" className={BTN_S} disabled={!draft.trim()} onClick={() => add(draft)}>Add</button>
+            <button type="button" className="btn-secondary" disabled={!draft.trim()} onClick={() => add(draft)}>Add</button>
           </div>
           {unused.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
               Also used at your school:
               {unused.map(k => (
-                <button key={k.domain} type="button" className="text-primary-600 hover:underline" onClick={() => add(k.domain)}>
+                <button key={k.domain} type="button" className="text-primary-700 hover:underline" onClick={() => add(k.domain)}>
                   + {k.domain}{k.students > 0 && ` (${k.students} student${k.students === 1 ? '' : 's'})`}
                 </button>
               ))}
             </div>
           )}
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             List each domain by itself, including subdomains. A student's own school domain always works, even if it isn't listed.
           </p>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             Enforced by the browser extension. Guest windows, other Chrome profiles and accounts added to a Chromebook
-            have to be turned off in Google Admin: <Link to="/help/policies" className="text-primary-600 hover:underline">see the steps</Link>.
+            have to be turned off in Google Admin: <Link to="/help/policies" className="text-primary-700 hover:underline">see the steps</Link>.
           </p>
         </div>
       )}
@@ -168,7 +163,7 @@ function GoogleAccountsField({ on, domains, onChange }) {
 // ---------------------------------------------------------------------------
 // Settings tab
 // ---------------------------------------------------------------------------
-function SettingsTab({ policy, policyId, map }) {
+function SettingsTab({ policy, policyId, map, mayEdit }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({
     name:               policy.name               || '',
@@ -191,7 +186,7 @@ function SettingsTab({ policy, policyId, map }) {
   const { on, shown, inherit, toSave } = useInherit(policy, map, form, setForm);
   const check = (name, text, hint) => (
     <>
-      <label className="flex items-center gap-2 cursor-pointer">
+      <label className="flex items-center gap-2 cursor-pointer pointer-coarse:min-h-11">
         <input type="checkbox" checked={!!shown[name]} onChange={e => f({ [name]: e.target.checked })} className="w-4 h-4 rounded accent-primary-600" />
         <span className="text-sm text-slate-700">{text}</span>
       </label>
@@ -211,41 +206,42 @@ function SettingsTab({ policy, policyId, map }) {
 
   return (
     <div className="space-y-6">
+      <fieldset disabled={!mayEdit} className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Field label="Policy Name">
-          <input className={INPUT} aria-label="Policy Name" value={form.name} onChange={e => f({ name: e.target.value })} />
+          <input className="input" aria-label="Policy Name" value={form.name} onChange={e => f({ name: e.target.value })} />
         </Field>
         <Field label="Description">
-          <input className={INPUT} aria-label="Description" value={form.description} onChange={e => f({ description: e.target.value })} />
+          <input className="input" aria-label="Description" value={form.description} onChange={e => f({ description: e.target.value })} />
         </Field>
       </div>
 
       <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
-        <h3 className="text-sm font-semibold text-slate-900 sm:col-span-2">Filtering</h3>
+        <h3 className="font-semibold text-slate-900 sm:col-span-2">Filtering</h3>
         <Setting name="mode" label="Mode" inherit={inherit}>
-          <select className={SELECT} aria-label="Mode" value={shown.mode} onChange={e => f({ mode: e.target.value })}>
+          <select className="input" aria-label="Mode" value={shown.mode} onChange={e => f({ mode: e.target.value })}>
             <option value="standard">Standard (Filtered)</option>
             <option value="open">Open (No Filtering)</option>
           </select>
         </Setting>
         <Setting name="default_action" label="Websites Without a Rule" inherit={inherit}>
-          <select className={SELECT} aria-label="Websites Without a Rule" value={shown.default_action} disabled={shown.mode === 'open'} onChange={e => f({ default_action: e.target.value })}>
+          <select className="input" aria-label="Websites Without a Rule" value={shown.default_action} disabled={shown.mode === 'open'} onChange={e => f({ default_action: e.target.value })}>
             <option value="allow">Allow by Default</option>
             <option value="block">Block by Default</option>
           </select>
           {shown.default_action === 'block' && shown.mode !== 'open' && <p className="text-xs text-amber-800 mt-1">Only websites allowed on the Websites tab open.</p>}
         </Setting>
         <Setting name="block_page_message" label="Block Page Message" inherit={inherit} col2>
-          <textarea className={INPUT} rows={2} aria-label="Block Page Message" placeholder="This website has been blocked by your school's content filter."
+          <textarea className="input" rows={2} aria-label="Block Page Message" placeholder="This website has been blocked by your school's content filter."
             value={shown.block_page_message || ''} onChange={e => f({ block_page_message: e.target.value })} />
         </Setting>
       </div>
 
       <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
-        <h3 className="text-sm font-semibold text-slate-900 sm:col-span-2">Safety Options</h3>
+        <h3 className="font-semibold text-slate-900 sm:col-span-2">Safety Options</h3>
         <Setting name="safe_search" label="Safe Search" inherit={inherit}>{check('safe_search', 'Force Safe Search on Google and Bing')}</Setting>
         <Setting name="youtube_restricted" label="YouTube Restricted Mode" inherit={inherit}>
-          <select className={SELECT} aria-label="YouTube Restricted Mode" value={shown.youtube_restricted} onChange={e => f({ youtube_restricted: e.target.value })}>
+          <select className="input" aria-label="YouTube Restricted Mode" value={shown.youtube_restricted} onChange={e => f({ youtube_restricted: e.target.value })}>
             <option value="off">Off</option>
             <option value="moderate">Moderate</option>
             <option value="strict">Strict</option>
@@ -256,34 +252,33 @@ function SettingsTab({ policy, policyId, map }) {
         <Setting name="google_accounts" label="Google Accounts" inherit={inherit} col2>
           <GoogleAccountsField on={shown.limit_google_accounts} domains={shown.google_account_domains || []} onChange={f} />
         </Setting>
-        <p className="text-xs text-slate-600 sm:col-span-2">The Chrome extension enforces these. <Link to="/help/policies" className="text-primary-600 hover:underline">Learn More</Link></p>
+        <p className="text-xs text-slate-600 sm:col-span-2">The Chrome extension enforces these. <Link to="/help/policies" className="text-primary-700 hover:underline">Learn More</Link></p>
       </div>
 
       <div className="card p-4 space-y-4">
-        <h3 className="text-sm font-semibold text-slate-900">Where It Applies</h3>
+        <h3 className="font-semibold text-slate-900">Where It Applies</h3>
         <div>
           {check('is_default', 'District Default Policy', on || map?.district ? 'The top level, for every network and every student. What it blocks stays blocked at every level.' : 'For every student with no other policy.')}
         </div>
       </div>
 
+      </fieldset>
+
       {save.error && <p role="alert" className="text-red-700 text-sm">{save.error.message}</p>}
-      <div className="flex items-center gap-3">
-        <button className={BTN_P} onClick={() => save.mutate()} disabled={!form.name || save.isPending}>
+      {mayEdit && <div className="flex items-center gap-3">
+        <button className="btn-primary" onClick={() => save.mutate()} disabled={!form.name || save.isPending}>
           {save.isPending ? 'Saving…' : 'Save Settings'}
         </button>
-        {saved && <span className="text-green-700 text-sm font-medium">✓ Saved</span>}
-      </div>
+        {saved && <span className="text-green-700 text-sm font-medium"><Status kind="good">Saved</Status></span>}
+      </div>}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Allow / Block tab
-// ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
 // Categories tab
 // ---------------------------------------------------------------------------
-function CategoriesTab({ policy, policyId, map }) {
+function CategoriesTab({ policy, policyId, map, mayEdit }) {
   const qc = useQueryClient();
   const rules = Object.fromEntries((policy.categoryRules || []).filter(r => r.action !== 'monitor').map(r => [r.slug, r]));
   const change = useMutation({
@@ -305,28 +300,28 @@ function CategoriesTab({ policy, policyId, map }) {
         </p>
       )}
       {change.error && <p role="alert" className="text-red-700 text-sm">{change.error.message}</p>}
-      <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wide text-left">
-            <tr><th className="px-4 py-2.5">Category</th><th className="px-4 py-2.5">This Policy</th>{on && <><th className="px-4 py-2.5">Result</th><th className="px-4 py-2.5">Comes From</th></>}</tr>
+      <div className="table-card table-stack">
+        <table>
+          <thead>
+            <tr><th>Category</th><th>This Policy</th>{on && <><th>Result</th><th>Comes From</th></>}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {map.categories.map((c) => {
               const value = locked(c) ? 'inherit' : rules[c.slug]?.action || 'inherit';
               return (
                 <tr key={c.slug} className={on && !district && value !== 'inherit' ? 'bg-blue-50/60' : ''}>
-                  <td className="px-4 py-2.5 font-medium text-slate-800">{c.name}
+                  <td className="font-medium text-slate-900">{c.name}
                     {c.always && <span className="block text-xs font-normal text-slate-600">Always Blocked</span>}
                     {on && c.above && value !== 'inherit' && c.above.from !== null && c.above.blocked !== c.blocked && (
                       <span className="block text-xs font-normal text-slate-600">{map.levels[c.above.from].name} {c.above.blocked ? 'blocks' : 'allows'} it</span>)}
                   </td>
-                  <td className="px-4 py-2.5">
-                    <Choice label={c.name} value={value} disabled={locked(c) || change.isPending} options={[['inherit', none], ['block', 'Block'], ['allow', 'Allow']]}
+                  <td>
+                    <Choice label={c.name} value={value} disabled={!mayEdit || locked(c) || change.isPending} options={[['inherit', none], ['block', 'Block'], ['allow', 'Allow']]}
                       onChange={action => change.mutate({ slug: c.slug, action })} />
                   </td>
                   {on && <>
-                    <td className="px-4 py-2.5"><Verdict blocked={c.blocked} /></td>
-                    <td className="px-4 py-2.5"><From data={map} at={c.from} final={c.final} />{locked(c) && <span className="block text-xs text-slate-600">Can’t Be Changed Here</span>}</td>
+                    <td data-label="Result"><Verdict blocked={c.blocked} /></td>
+                    <td data-label="Comes From"><From data={map} at={c.from} final={c.final} />{locked(c) && <span className="block text-xs text-slate-600">Can’t Be Changed Here</span>}</td>
                   </>}
                 </tr>
               );
@@ -342,24 +337,24 @@ function CategoriesTab({ policy, policyId, map }) {
 // YouTube tab
 // ---------------------------------------------------------------------------
 const YT_CATEGORIES = [
-  { id: 'film_animation',      label: 'Film & Animation',      emoji: '🎬', edu: false },
-  { id: 'music',               label: 'Music',                  emoji: '🎵', edu: false },
-  { id: 'sports',              label: 'Sports',                 emoji: '⚽', edu: false },
-  { id: 'gaming',              label: 'Gaming',                 emoji: '🎮', edu: false },
-  { id: 'entertainment',       label: 'Entertainment',          emoji: '🎭', edu: false },
-  { id: 'comedy',              label: 'Comedy',                 emoji: '😂', edu: false },
-  { id: 'people_blogs',        label: 'People & Blogs',         emoji: '👤', edu: false },
-  { id: 'autos_vehicles',      label: 'Autos & Vehicles',       emoji: '🚗', edu: false },
-  { id: 'pets_animals',        label: 'Pets & Animals',         emoji: '🐾', edu: false },
-  { id: 'travel_events',       label: 'Travel & Events',        emoji: '✈️', edu: false },
-  { id: 'howto_style',         label: 'How-to & Style',         emoji: '✂️', edu: false },
-  { id: 'news_politics',       label: 'News & Politics',        emoji: '📰', edu: false },
-  { id: 'education',           label: 'Education',              emoji: '📚', edu: true  },
-  { id: 'science_technology',  label: 'Science & Technology',   emoji: '🔬', edu: true  },
-  { id: 'nonprofits_activism', label: 'Nonprofits & Activism',  emoji: '🤝', edu: true  },
+  { id: 'film_animation',      label: 'Film & Animation', edu: false },
+  { id: 'music',               label: 'Music', edu: false },
+  { id: 'sports',              label: 'Sports', edu: false },
+  { id: 'gaming',              label: 'Gaming', edu: false },
+  { id: 'entertainment',       label: 'Entertainment', edu: false },
+  { id: 'comedy',              label: 'Comedy', edu: false },
+  { id: 'people_blogs',        label: 'People & Blogs', edu: false },
+  { id: 'autos_vehicles',      label: 'Autos & Vehicles', edu: false },
+  { id: 'pets_animals',        label: 'Pets & Animals', edu: false },
+  { id: 'travel_events',       label: 'Travel & Events', edu: false },
+  { id: 'howto_style',         label: 'How-to & Style', edu: false },
+  { id: 'news_politics',       label: 'News & Politics', edu: false },
+  { id: 'education',           label: 'Education', edu: true  },
+  { id: 'science_technology',  label: 'Science & Technology', edu: true  },
+  { id: 'nonprofits_activism', label: 'Nonprofits & Activism', edu: true  },
 ];
 
-function YouTubeTab({ policy, policyId, map }) {
+function YouTubeTab({ policy, policyId, map, mayEdit }) {
   const qc = useQueryClient();
   const above = map?.on && !map.district ? map.settings.find(x => x.name === 'youtube_categories')?.above : null;
   const [inherits, setInherits] = useState(!!above && (policy.inherits || []).includes('youtube_categories'));
@@ -405,14 +400,14 @@ function YouTubeTab({ policy, policyId, map }) {
     <div className="space-y-6">
       {above && (
         <div className="flex flex-wrap items-center gap-3">
-          <Choice label="YouTube Categories" value={inherits ? 'inherit' : 'here'} options={[['inherit', 'Inherit'], ['here', 'Set Here']]} onChange={choose} />
+          <Choice label="YouTube Categories" value={inherits ? 'inherit' : 'here'} options={[['inherit', 'Inherit'], ['here', 'Set Here']]} disabled={!mayEdit} onChange={choose} />
           <span className="text-xs text-slate-600">{inherits ? `From ${map.levels[above.from].name}` : isLooser('youtube_categories', { youtube_categories: { mode } }, above.values) && `Looser Than ${map.levels[above.from].name}`}</span>
         </div>
       )}
-      <fieldset disabled={inherits} className={`space-y-6 ${inherits ? 'opacity-60' : ''}`}>
+      <fieldset disabled={inherits || !mayEdit} className={`space-y-6 ${inherits ? 'opacity-60' : ''}`}>
       {/* Mode */}
-      <div className="bg-white rounded-xl border border-slate-200 p-5">
-        <h3 className="text-sm font-semibold text-slate-700 mb-3">YouTube Filtering Mode</h3>
+      <div className="card p-4 sm:p-5">
+        <h3 className="font-semibold text-slate-900 mb-3">YouTube Filtering Mode</h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {[
             { id: 'off',       label: 'Off',             desc: 'No YouTube category restrictions' },
@@ -435,12 +430,12 @@ function YouTubeTab({ policy, policyId, map }) {
 
       {/* Category grid — show when blocklist or allowlist mode */}
       {(isBlocklist || isAllowlist) && (
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
+        <div className="card p-4 sm:p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-slate-700">
+            <h3 className="font-semibold text-slate-900">
               {isBlocklist ? 'Blocked Categories' : 'Allowed Categories'}
             </h3>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-500">
               {isBlocklist
                 ? `${blocked_.size} blocked`
                 : `${allowed_.size} allowed`}
@@ -455,7 +450,7 @@ function YouTubeTab({ policy, policyId, map }) {
           {/* Educational note */}
           {isAllowlist && (
             <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700">
-              📚 <strong>Tip:</strong> Education and Science &amp; Technology are marked as educational — consider keeping them allowed.
+              <strong>Tip:</strong> Education and Science &amp; Technology are marked as educational — consider keeping them allowed.
             </div>
           )}
 
@@ -474,15 +469,14 @@ function YouTubeTab({ policy, policyId, map }) {
                         : 'border-green-400 bg-green-50'
                       : 'border-slate-200 hover:border-slate-300 bg-white'
                   }`}>
-                  <span className="text-lg flex-shrink-0">{cat.emoji}</span>
                   <div className="min-w-0">
-                    <div className={`text-xs font-medium leading-tight ${
+                    <div className={`text-sm font-medium leading-tight ${
                       active ? (isBlocklist ? 'text-red-700' : 'text-green-700') : 'text-slate-700'
                     }`}>
                       {cat.label}
                     </div>
                     {cat.edu && (
-                      <div className="text-xs text-blue-500">Educational</div>
+                      <div className="text-xs text-slate-500">Educational</div>
                     )}
                   </div>
                   <div className="ml-auto flex-shrink-0">
@@ -509,15 +503,15 @@ function YouTubeTab({ policy, policyId, map }) {
       )}
 
       {save.error && <p className="text-red-600 text-sm">{save.error.message}</p>}
-      <div className="flex items-center gap-3">
-        <button className={BTN_P} onClick={() => save.mutate()} disabled={save.isPending}>
+      {mayEdit && <div className="flex items-center gap-3">
+        <button className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>
           {save.isPending ? 'Saving…' : 'Save YouTube Settings'}
         </button>
-        {saved && <span className="text-green-600 text-sm font-medium">✓ Saved</span>}
-      </div>
+        {saved && <span className="text-green-600 text-sm font-medium"><Status kind="good">Saved</Status></span>}
+      </div>}
 
       {/* Individual video rules */}
-      <VideoRulesPanel policy={policy} policyId={policyId} />
+      <VideoRulesPanel policy={policy} policyId={policyId} mayEdit={mayEdit} />
       <InheritedVideos map={map} />
     </div>
   );
@@ -528,12 +522,12 @@ function InheritedVideos({ map }) {
   if (!rows.length) return null;
   return (
     <section>
-      <h3 className="text-sm font-semibold text-slate-700 mb-2">Inherited Videos ({rows.length})</h3>
+      <h3 className="font-semibold text-slate-900 mb-2">Inherited Videos ({rows.length})</h3>
       <ul className="card divide-y divide-slate-100 max-h-80 overflow-y-auto">
         {rows.map(v => (
-          <li key={v.id} className="flex items-center gap-3 px-4 py-2">
-            <span className="flex-1 min-w-0 text-sm text-slate-800 break-words">{v.title || v.id}</span>
-            <Verdict blocked={!v.allow} /><span className="w-44"><From data={map} at={v.from} /></span>
+          <li key={v.id} className="flex flex-wrap items-center gap-x-3 px-4 py-2">
+            <span className="flex-1 min-w-48 text-sm text-slate-800 break-words">{v.title || v.id}</span>
+            <Verdict blocked={!v.allow} /><span className="sm:w-44"><From data={map} at={v.from} /></span>
           </li>
         ))}
       </ul>
@@ -544,7 +538,7 @@ function InheritedVideos({ map }) {
 // ---------------------------------------------------------------------------
 // Individual YouTube video allow/block rules
 // ---------------------------------------------------------------------------
-function VideoRulesPanel({ policy, policyId }) {
+function VideoRulesPanel({ policy, policyId, mayEdit }) {
   const qc = useQueryClient();
   const [input,      setInput]      = useState('');
   const [addAction,  setAddAction]  = useState('block');
@@ -608,32 +602,32 @@ function VideoRulesPanel({ policy, policyId }) {
   return (
     <div className="space-y-4 pt-2">
       <div className="border-t border-slate-200 pt-6">
-        <h3 className="text-sm font-semibold text-slate-700 mb-1">Individual Video Rules</h3>
+        <h3 className="font-semibold text-slate-900 mb-1">Individual Video Rules</h3>
         <p className="text-xs text-slate-500 mb-4">
           Explicitly allow or block specific videos by URL or ID. These rules take priority over category settings.
           Video title and category are fetched from YouTube's API and cached for 24 hours.
         </p>
 
         {/* Search / lookup */}
-        <div className="flex gap-2 mb-3">
-          <select className={SELECT + ' w-24'} value={addAction} onChange={e => setAddAction(e.target.value)}>
+        {mayEdit && <div className="flex flex-wrap sm:flex-nowrap gap-2 mb-3">
+          <select className="input w-28! flex-shrink-0" aria-label="Rule" value={addAction} onChange={e => setAddAction(e.target.value)}>
             <option value="block">Block</option>
             <option value="allow">Allow</option>
           </select>
-          <input className={INPUT} placeholder="Paste YouTube URL or video ID"
+          <input className="input" aria-label="Video" placeholder="Paste YouTube URL or video ID"
             value={input} onChange={e => { setInput(e.target.value); setLookupData(null); setLookupErr(''); }}
             onKeyDown={e => e.key === 'Enter' && handleLookup()} />
-          <button className={BTN_S + ' whitespace-nowrap'} onClick={handleLookup}
+          <button className="btn-secondary flex-shrink-0" onClick={handleLookup}
             disabled={looking || !input.trim()}>
             {looking ? 'Looking up…' : 'Look Up'}
           </button>
-        </div>
+        </div>}
 
         {lookupErr && <p className="text-red-600 text-sm mb-3">{lookupErr}</p>}
 
         {/* Video preview card */}
         {lookupData && (
-          <div className="flex items-center gap-3 p-3 border border-slate-200 rounded-xl bg-slate-50 mb-3">
+          <div className="card flex flex-wrap sm:flex-nowrap items-center gap-3 p-3 mb-3">
             {lookupData.thumbnailUrl && (
               <img src={lookupData.thumbnailUrl} alt="" className="w-20 h-14 object-cover rounded flex-shrink-0" />
             )}
@@ -646,53 +640,49 @@ function VideoRulesPanel({ policy, policyId }) {
                 </span>
               )}
             </div>
-            <button className={addAction === 'block' ? BTN_D : BTN_P}
+            <button className="btn-primary"
               onClick={() => addRule.mutate(lookupData)}
               disabled={addRule.isPending}>
-              {addAction === 'block' ? '🚫 Block' : '✅ Allow'} this video
+              {addAction === 'block' ? 'Block' : 'Allow'} This Video
             </button>
           </div>
         )}
 
         {/* Current rules */}
         {rules.length > 0 ? (
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+          <div className="table-card table-stack">
+            <table>
+              <thead>
                 <tr>
-                  <th className="px-3 py-2 text-left w-8"></th>
-                  <th className="px-3 py-2 text-left">Video</th>
-                  <th className="px-3 py-2 text-left">Category</th>
-                  <th className="px-3 py-2 text-left">Rule</th>
-                  <th className="px-3 py-2"></th>
+                  <th className="w-8"></th>
+                  <th>Video</th>
+                  <th>Category</th>
+                  <th>Rule</th>
+                  <th></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {rules.map(r => (
-                  <tr key={r.video_id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2">
+                  <tr key={r.video_id}>
+                    <td>
                       {r.thumbnail_url
                         ? <img src={r.thumbnail_url} alt="" className="w-12 h-9 object-cover rounded" />
                         : <div className="w-12 h-9 bg-slate-200 rounded flex items-center justify-center text-slate-400 text-xs">YT</div>
                       }
                     </td>
-                    <td className="px-3 py-2">
-                      <div className="font-medium text-slate-800 text-xs truncate max-w-xs">
+                    <td>
+                      <div className="font-medium text-slate-900 md:truncate max-w-xs">
                         {r.title || r.video_id}
                       </div>
-                      <div className="text-xs text-slate-400">{r.channel_title}</div>
+                      <div className="text-xs text-slate-500">{r.channel_title}</div>
                     </td>
-                    <td className="px-3 py-2 text-xs text-slate-500">{r.category_name || '—'}</td>
-                    <td className="px-3 py-2">
-                      <span className={`text-xs px-2 py-0.5 rounded font-semibold ${
-                        r.action === 'block' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
-                      }`}>
-                        {r.action}
-                      </span>
+                    <td data-label="Category">{r.category_name || '—'}</td>
+                    <td>
+                      <Verdict blocked={r.action === 'block'} />
                     </td>
-                    <td className="px-3 py-2 text-right">
-                      <button onClick={() => removeRule.mutate(r.video_id)}
-                        className="text-xs text-red-500 hover:underline">Remove</button>
+                    <td className="text-right">
+                      {mayEdit && <button type="button" aria-label={`Remove ${r.title || r.video_id}`} disabled={removeRule.isPending} onClick={() => removeRule.mutate(r.video_id)}
+                        className="font-medium text-slate-600 hover:text-red-700 hover:underline">Remove</button>}
                     </td>
                   </tr>
                 ))}
@@ -700,7 +690,7 @@ function VideoRulesPanel({ policy, policyId }) {
             </table>
           </div>
         ) : (
-          <div className="text-center py-6 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl">
+          <div className="card p-8 text-center text-sm text-slate-500">
             No individual video rules yet. Look up a video above to add one.
           </div>
         )}
@@ -719,15 +709,8 @@ const ASSIGN_TYPE_LABEL = {
   network: 'All School Networks',
   subnet:  'One Network',
 };
-const ASSIGN_TYPE_COLOR = {
-  student: 'bg-blue-100 text-blue-700 border border-blue-200',
-  group:   'bg-purple-100 text-purple-700 border border-purple-200',
-  ou:      'bg-amber-100 text-amber-700 border border-amber-200',
-  subnet:  'bg-teal-100 text-teal-700 border border-teal-200',
-  network: 'bg-teal-100 text-teal-700 border border-teal-200',
-};
 
-function AssignmentsTab({ policy, policyId, map }) {
+function AssignmentsTab({ policy, policyId, map, mayEdit }) {
   const qc          = useQueryClient();
   const assignments = policy.assignments || [];
 
@@ -802,23 +785,19 @@ function AssignmentsTab({ policy, policyId, map }) {
 
   const LocationPicker = () => (
     <div className="space-y-1">
-      <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide">Where It Applies</label>
-      <div className="flex gap-2 flex-wrap">
-        {Object.entries(LOCATION_LABEL).map(([loc, label]) => (
-          <button key={loc} onClick={() => setLocation(loc)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-              location === loc ? 'border-primary-500 bg-primary-50 text-primary-700' : 'border-slate-200 text-slate-600 hover:border-slate-300'
-            }`}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <label className="label">Where It Applies</label>
+      <div><PageChoice label="Where It Applies" value={location} onChange={setLocation} options={Object.entries(LOCATION_LABEL)} /></div>
       {location !== 'any' && (
-        <p className="text-xs text-slate-400">
-          On campus means an address listed under IP Address Management. <Link to="/help/policies" className="text-primary-600 hover:underline">Learn More</Link>
+        <p className="text-xs text-slate-500">
+          On campus means an address listed under IP Address Management. <Link to="/help/policies" className="text-primary-700 hover:underline">Learn More</Link>
         </p>
       )}
     </div>
+  );
+
+  const places = assignments.length + (policy.is_network_policy ? 1 : 0);
+  const remove = (name, busy, run) => mayEdit && (
+    <button type="button" aria-label={`Remove ${name}`} disabled={busy} onClick={run} className="font-medium text-slate-600 hover:text-red-700 hover:underline">Remove</button>
   );
 
   // Build OU tree for display (prefix-sorted = hierarchical order)
@@ -828,35 +807,28 @@ function AssignmentsTab({ policy, policyId, map }) {
     <div className="space-y-6">
       <p className="text-sm text-slate-600">
         {map?.on ? 'Students: District, then OUs, groups and the student. Networks: District, then all networks and each network. The closest level wins.' : 'The closest policy wins: student, then group, then OU, then the District default.'}{' '}
-        <Link to="/help/policies" className="text-primary-600 hover:underline">Learn More</Link>
+        <Link to="/help/policies" className="text-primary-700 hover:underline">Learn More</Link>
       </p>
       {/* Add new assignment panel */}
-      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-slate-700">Apply To</h3>
+      {mayEdit && <div className="card p-4 sm:p-5 space-y-4">
+        <h3 className="font-semibold text-slate-900">Apply To</h3>
 
         {/* Type selector */}
-        <div className="flex gap-2 flex-wrap">
-          {Object.entries(ASSIGN_TYPE_LABEL).map(([type, label]) => (
-            <button key={type} onClick={() => { setAddType(type); setAddError(''); }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                addType === type
-                  ? 'border-primary-500 bg-primary-50 text-primary-700'
-                  : 'border-slate-200 text-slate-600 hover:border-slate-300'
-              }`}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <label className="block sm:max-w-sm"><span className="sr-only">Type</span>
+          <select className="input" value={addType} onChange={e => { setAddType(e.target.value); setAddError(''); }}>
+            {Object.entries(ASSIGN_TYPE_LABEL).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+          </select>
+        </label>
 
         {/* OU input */}
         {addType === 'ou' && (
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide">
+            <label className="label">
               OU Path
             </label>
             <div className="flex gap-2">
               <div className="flex-1 relative">
-                <input className={INPUT} placeholder="/Students/9th Grade"
+                <input className="input" placeholder="/Students/9th Grade"
                   list="ou-datalist"
                   value={ouPath} onChange={e => setOuPath(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleAdd()} />
@@ -864,15 +836,15 @@ function AssignmentsTab({ policy, policyId, map }) {
                   {ouTree.map(p => <option key={p} value={p} />)}
                 </datalist>
               </div>
-              <button className={BTN_P + ' whitespace-nowrap'} onClick={handleAdd}
+              <button className="btn-primary flex-shrink-0" onClick={handleAdd}
                 disabled={addAssignment.isPending}>
-                + Assign
+                Assign
               </button>
             </div>
             <LocationPicker/>
             {ouTree.length > 0 ? (
               <div className="border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-3 py-1.5 bg-slate-50 text-xs font-semibold text-slate-500 uppercase tracking-wide">
+                <div className="px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-500">
                   Known OUs {ouTree.length > 0 && `(${ouTree.length})`}
                 </div>
                 <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
@@ -882,23 +854,23 @@ function AssignmentsTab({ policy, policyId, map }) {
                     return (
                       <button key={p} disabled={already}
                         onClick={() => { setOuPath(p); }}
-                        className={`w-full text-left px-3 py-2 text-xs transition-colors flex items-center gap-1 ${
-                          already ? 'text-slate-300 cursor-default' : 'hover:bg-primary-50 text-slate-700'
+                        className={`w-full text-left px-3 py-2 text-sm transition-colors flex flex-wrap items-center gap-1 ${
+                          already ? 'text-slate-500 cursor-default' : 'hover:bg-primary-50 text-slate-700'
                         }`}>
                         <span className="text-slate-300 select-none" style={{ marginLeft: depth * 12 }}>
                           {depth > 0 ? '└ ' : ''}
                         </span>
-                        <span className="font-mono">{p.split('/').pop()}</span>
-                        <span className="text-slate-400 ml-1 font-normal">{p}</span>
-                        {already && <span className="ml-auto text-xs text-slate-300">already assigned for this location</span>}
+                        <span>{p.split('/').pop()}</span>
+                        <span className="text-slate-500 ml-1 break-all">{p}</span>
+                        {already && <span className="ml-auto text-xs text-slate-500">already assigned for this location</span>}
                       </button>
                     );
                   })}
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-slate-400">
-                No OUs synced yet — enter a path manually, e.g. <code className="bg-slate-100 px-1 rounded">/Students</code> or <code className="bg-slate-100 px-1 rounded">/Students/Grade 9</code>
+              <p className="text-xs text-slate-500">
+                No OUs synced yet. Enter a path manually, e.g. <code className="bg-slate-100 px-1 rounded">/Students</code> or <code className="bg-slate-100 px-1 rounded">/Students/Grade 9</code>
               </p>
             )}
           </div>
@@ -907,27 +879,27 @@ function AssignmentsTab({ policy, policyId, map }) {
         {/* Subnet input */}
         {addType === 'subnet' && (
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide">
+            <label className="label">
               Network
             </label>
             <div className="flex gap-2">
-              <input className={INPUT} placeholder="10.0.20.0/24" aria-label="Network"
+              <input className="input" placeholder="10.0.20.0/24" aria-label="Network"
                 value={subnet} onChange={e => setSubnet(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleAdd()} />
-              <button className={BTN_P + ' whitespace-nowrap'} onClick={handleAdd}
+              <button className="btn-primary flex-shrink-0" onClick={handleAdd}
                 disabled={addAssignment.isPending}>
-                + Assign
+                Assign
               </button>
             </div>
             {whole?.subnets.length > 0 && (
               <div className="border border-slate-200 rounded-lg overflow-hidden">
-                <div className="px-3 py-1.5 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wide">Networks in IP Address Management</div>
+                <div className="px-3 py-2 bg-slate-50 text-xs font-semibold text-slate-500">Networks in IP Address Management</div>
                 <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
                   {whole.subnets.map(n => (
                     <button key={n.subnet} type="button" onClick={() => setSubnet(n.subnet)} style={{ paddingLeft: 12 + n.depth * 16 }}
                       className={`w-full text-left pr-3 py-2 text-sm hover:bg-primary-50 flex flex-wrap gap-x-3 ${subnet === n.subnet ? 'bg-primary-50' : ''}`}>
                       <span className="font-medium text-slate-800">{n.name || 'No Name'}</span>
-                      <span className="font-mono text-slate-600">{n.subnet}</span>
+                      <span className="text-slate-600">{n.subnet}</span>
                       {n.policies.length > 0 && <span className="ml-auto text-xs text-slate-600">{n.policies.map(p => p.name).join(', ')}</span>}
                     </button>
                   ))}
@@ -944,19 +916,19 @@ function AssignmentsTab({ policy, policyId, map }) {
               For every device that uses the school's DNS, staff and guests included. Only one policy can have this place.
               {others && ` This replaces ${others.name}.`}
             </p>
-            <button className={BTN_P} disabled={policy.is_network_policy || setNetwork.isPending} onClick={() => setNetwork.mutate(true)}>+ Assign</button>
+            <button className="btn-primary" disabled={policy.is_network_policy || setNetwork.isPending} onClick={() => setNetwork.mutate(true)}>Assign</button>
           </div>
         )}
 
         {/* Student picker */}
         {addType === 'student' && (
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide">
+            <label className="label">
               Student
             </label>
             <div className="flex gap-2">
-              <select className={SELECT} value={studentId} onChange={e => setStudentId(e.target.value)}>
-                <option value="">— Select student —</option>
+              <select className="input" value={studentId} onChange={e => setStudentId(e.target.value)}>
+                <option value="">Select student</option>
                 {users.map(u => (
                   <option key={u.id} value={u.id}>
                     {u.full_name || u.email}
@@ -964,9 +936,9 @@ function AssignmentsTab({ policy, policyId, map }) {
                   </option>
                 ))}
               </select>
-              <button className={BTN_P + ' whitespace-nowrap'} onClick={handleAdd}
+              <button className="btn-primary flex-shrink-0" onClick={handleAdd}
                 disabled={addAssignment.isPending}>
-                + Assign
+                Assign
               </button>
             </div>
             <LocationPicker/>
@@ -976,19 +948,19 @@ function AssignmentsTab({ policy, policyId, map }) {
         {/* Group picker */}
         {addType === 'group' && (
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide">
+            <label className="label">
               Group
             </label>
             <div className="flex gap-2">
-              <select className={SELECT} value={groupId} onChange={e => setGroupId(e.target.value)}>
-                <option value="">— Select group —</option>
+              <select className="input" value={groupId} onChange={e => setGroupId(e.target.value)}>
+                <option value="">Select group</option>
                 {groups.map(g => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
               </select>
-              <button className={BTN_P + ' whitespace-nowrap'} onClick={handleAdd}
+              <button className="btn-primary flex-shrink-0" onClick={handleAdd}
                 disabled={addAssignment.isPending}>
-                + Assign
+                Assign
               </button>
             </div>
             <LocationPicker/>
@@ -996,94 +968,47 @@ function AssignmentsTab({ policy, policyId, map }) {
         )}
 
         {addError && <p className="text-red-600 text-sm">{addError}</p>}
-      </div>
+      </div>}
 
       {/* Current assignments */}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-700">Applied To</h3>
-          <span className="text-xs text-slate-400">{count(assignments.length + (policy.is_network_policy ? 1 : 0), 'place')}</span>
-        </div>
-        {assignments.length === 0 && !policy.is_network_policy ? (
-          <div className="text-center py-10 text-slate-400 text-sm">
-            {map?.district ? 'Every Network and Every Student' : 'Not Applied Yet'}
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="text-xs font-semibold text-slate-500 uppercase bg-slate-50">
-              <tr>
-                <th className="px-4 py-2 text-left">Type</th>
-                <th className="px-4 py-2 text-left">Target</th>
-                <th className="px-4 py-2 text-left">Location</th>
-                <th className="px-4 py-2 text-left">Assigned</th>
-                <th className="px-4 py-2"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
+      <section>
+        <h3 className="font-semibold text-slate-900 mb-3">Applied To ({places.toLocaleString()})</h3>
+        {(removeAssignment.error || setNetwork.error) && <p role="alert" className="text-red-600 text-sm mb-3">{(removeAssignment.error || setNetwork.error).message}</p>}
+        <div className="table-card table-stack">
+          <table>
+            <thead><tr><th>Target</th><th>Type</th><th>Location</th><th>Assigned</th><th /></tr></thead>
+            <tbody>
+              {!places && <EmptyRow columns={5}>{map?.district ? 'Every Network and Every Student' : 'Not Applied Yet'}</EmptyRow>}
               {policy.is_network_policy && (
-                <tr className="hover:bg-slate-50">
-                  <td className="px-4 py-3"><span className={`text-xs px-2 py-0.5 rounded font-semibold ${ASSIGN_TYPE_COLOR.network}`}>Network</span></td>
-                  <td className="px-4 py-3 font-medium text-slate-800">All School Networks</td>
-                  <td className="px-4 py-3"><span className="text-xs px-2 py-0.5 rounded font-semibold bg-amber-100 text-amber-700">On-Campus</span></td>
-                  <td className="px-4 py-3" />
-                  <td className="px-4 py-3 text-right">
-                    <button onClick={() => setNetwork.mutate(false)} disabled={setNetwork.isPending} className="text-xs text-red-600 hover:underline disabled:opacity-40">Remove</button>
-                  </td>
+                <tr>
+                  <td className="font-medium text-slate-900">All School Networks</td>
+                  <td data-label="Type">Network</td>
+                  <td data-label="Location">On-Campus</td>
+                  <td />
+                  <td className="text-right">{remove('All School Networks', setNetwork.isPending, () => setNetwork.mutate(false))}</td>
                 </tr>
               )}
-              {assignments.map(a => (
-                <tr key={a.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <span className={`text-xs px-2 py-0.5 rounded font-semibold ${ASSIGN_TYPE_COLOR[a.target_type] || 'bg-slate-100 text-slate-600'}`}>
-                      {ASSIGN_TYPE_LABEL[a.target_type] || a.target_type}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {a.target_type === 'ou' ? (
-                      <div>
-                        <div className="font-mono text-xs text-slate-700">{a.target_ou}</div>
-                        <div className="text-xs text-slate-400 mt-0.5">
-                          Applies to this OU and all sub-OUs below it
-                        </div>
-                      </div>
-                    ) : a.target_type === 'subnet' ? (
-                      <div>
-                        <div className="font-mono text-xs text-slate-700">{a.target_subnet_str || a.target_name}</div>
-                        <div className="text-xs text-slate-400 mt-0.5">
-                          {whole?.subnets.find(n => n.subnet === (a.target_subnet_str || a.target_name))?.name || 'Filtered by DNS, for every device'}
-                        </div>
-                      </div>
-                    ) : (
-                      <span className="font-medium text-slate-800">
-                        {a.target_name || a.target_ou || a.target_id}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    {a.location === 'on_campus' || a.target_type === 'subnet' ? (
-                      <span className="text-xs px-2 py-0.5 rounded font-semibold bg-amber-100 text-amber-700">On-Campus</span>
-                    ) : a.location === 'off_campus' ? (
-                      <span className="text-xs px-2 py-0.5 rounded font-semibold bg-sky-100 text-sky-700">Off-Campus</span>
-                    ) : (
-                      <span className="text-xs px-2 py-0.5 rounded font-medium bg-slate-100 text-slate-500">Any</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-400">
-                    {a.assigned_at ? new Date(a.assigned_at).toLocaleDateString() : '—'}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <button onClick={() => removeAssignment.mutate(a.id)}
-                      disabled={removeAssignment.isPending}
-                      className="text-xs text-red-500 hover:underline disabled:opacity-40">
-                      Remove
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {assignments.map((a) => {
+                const subnet = a.target_type === 'subnet' && (a.target_subnet_str || a.target_name);
+                const name = subnet || (a.target_type === 'ou' && a.target_ou) || a.target_name || a.target_ou || a.target_id;
+                return (
+                  <tr key={a.id}>
+                    <td>
+                      <span className="font-medium text-slate-900 break-words">{name}</span>
+                      {a.target_type === 'ou' && <span className="block text-slate-500">Applies to this OU and all sub-OUs below it</span>}
+                      {subnet && <span className="block text-slate-500">{whole?.subnets.find(n => n.subnet === subnet)?.name || 'Filtered by DNS, for every device'}</span>}
+                    </td>
+                    <td data-label="Type">{ASSIGN_TYPE_LABEL[a.target_type] || a.target_type}</td>
+                    <td data-label="Location">{subnet || a.location === 'on_campus' ? 'On-Campus' : a.location === 'off_campus' ? 'Off-Campus' : 'Any'}</td>
+                    <td data-label="Assigned">{a.assigned_at ? new Date(a.assigned_at).toLocaleDateString() : '—'}</td>
+                    <td className="text-right">{remove(name, removeAssignment.isPending, () => removeAssignment.mutate(a.id))}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
-        )}
-      </div>
+        </div>
+      </section>
     </div>
   );
 }
@@ -1093,7 +1018,9 @@ function AssignmentsTab({ policy, policyId, map }) {
 // ---------------------------------------------------------------------------
 export default function PolicyEditor() {
   const { policyId } = useParams();
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState('Settings');
+  const mayEdit = useAuth().can('policies.edit');
+  const number = n => (n ? ` (${n})` : '');
   const [assignment, setAssignment] = useState('');
 
   const { data: policy, isLoading, error } = useQuery({
@@ -1107,84 +1034,56 @@ export default function PolicyEditor() {
     queryFn:  () => api.get(`/policies/map/policy/${policyId}${assignment ? `?assignment=${assignment}` : ''}`),
   });
 
-  if (isLoading || mapLoading) return <div className="p-8 text-slate-600 text-sm">Loading policy…</div>;
-  if (error)     return <div className="p-8 text-red-600 text-sm">Policy not found.</div>;
+  if (isLoading || mapLoading) return <div className="p-4 sm:p-6 text-slate-500 text-sm">Loading policy…</div>;
+  if (error)     return <div className="p-4 sm:p-6 text-red-600 text-sm">Policy not found.</div>;
   const place = map?.assignments.find(a => a.id === map.assignment);
   const places = (policy.assignments?.length || 0) + (policy.is_network_policy ? 1 : 0);
 
   return (
-    <div className="flex flex-col h-screen">
-      {/* Header */}
-      <div className="px-6 pt-4 pb-3 bg-white">
-        <p className="text-sm text-slate-600"><Link to="/admin/policies" className="hover:text-primary-600 font-medium">Policies</Link> › {policy.name}</p>
-        <div className="flex flex-wrap items-center gap-2 mt-1">
-          <h1 className="text-2xl font-bold text-slate-900">{policy.name}</h1>
-          {policy.is_default && <span className="badge-blue text-xs">District</span>}
-          {policy.is_network_policy && <span className="badge-yellow text-xs">All School Networks</span>}
-          <span className="ml-auto flex gap-4 text-sm font-medium">
-            <Link to="/admin/policy-map?tab=check" className="text-primary-600 hover:underline">Check a Website</Link>
-            <Link to={`/admin/policy-map${place?.kind === 'ou' ? `?tab=units&ou=${encodeURIComponent(place.name)}` : ['network', 'subnet'].includes(place?.kind) ? `?tab=networks&network=${encodeURIComponent(place.id)}` : ''}`} className="text-primary-600 hover:underline">Show on the Map</Link>
-          </span>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <p className="text-sm mb-1"><Link to="/admin/policies" className="inline-flex items-center pointer-coarse:min-h-11 text-primary-700 hover:underline">All Policies</Link></p>
+      <PageHeader title={(
+        <span className="flex flex-wrap items-center gap-2">
+          {policy.name}
+          {policy.is_default && <span className="badge-blue">District</span>}
+          {policy.is_network_policy && <span className="badge-slate">All School Networks</span>}
+        </span>
+      )} actions={(
+        <>
+          <Link to="/admin/policy-map?tab=check" className="btn-secondary">Check a Website</Link>
+          <Link to={`/admin/policy-map${place?.kind === 'ou' ? `?tab=units&ou=${encodeURIComponent(place.name)}` : ['network', 'subnet'].includes(place?.kind) ? `?tab=networks&network=${encodeURIComponent(place.id)}` : ''}`} className="btn-secondary">Show on the Map</Link>
+        </>
+      )}>{policy.description}</PageHeader>
+      {map && (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 mb-5 -mt-2">
+          {map.on && map.start > 0 && (<>
+            Inherits From
+            {map.levels.slice(0, map.start).map((l, i) => (
+              <span key={i} className="flex items-center gap-2">
+                {i > 0 && <Icon path={mdiChevronRight} size={0.6} />}<Link to={`/admin/policies/${l.id}`} className="badge-slate hover:underline">{l.name}</Link>
+              </span>
+            ))}
+          </>)}
+          {map.on && map.assignments.length > 1 && !map.district && (
+            <select aria-label="Show Levels For" className="input w-auto!" value={map.assignment} onChange={e => setAssignment(e.target.value)}>
+              {map.assignments.map(a => <option key={a.id} value={a.id}>{a.name}{a.place !== 'any' ? ` (${PLACES[a.place]})` : ''}</option>)}
+            </select>
+          )}
+          {map.on && !['network', 'subnet'].includes(place?.kind) && <span>Reaches {count(map.students, 'student')}</span>}
         </div>
-        {map && (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 mt-2">
-            {map.on && map.start > 0 && (<>
-              Inherits From
-              {map.levels.slice(0, map.start).map((l, i) => (
-                <span key={i} className="flex items-center gap-2">
-                  {i > 0 && <Icon path={mdiChevronRight} size={0.6} />}<Link to={`/admin/policies/${l.id}`} className="badge-slate hover:underline">{l.name}</Link>
-                </span>
-              ))}
-            </>)}
-            {map.on && map.assignments.length > 1 && !map.district && (
-              <select aria-label="Show Levels For" className="input text-xs py-1 w-auto" value={map.assignment} onChange={e => setAssignment(e.target.value)}>
-                {map.assignments.map(a => <option key={a.id} value={a.id}>{a.name}{a.place !== 'any' ? ` (${PLACES[a.place]})` : ''}</option>)}
-              </select>
-            )}
-            {map.on && !['network', 'subnet'].includes(place?.kind) && <span>Reaches {count(map.students, 'student')}</span>}
-          </div>
-        )}
-        {mapError && <p role="alert" className="text-sm text-red-700 mt-2">The levels above couldn’t be loaded: {mapError.message}</p>}
-      </div>
+      )}
+      {mapError && <p role="alert" className="text-sm text-red-600 mb-4">The levels above couldn’t be loaded: {mapError.message}</p>}
 
-      {/* Tabs */}
-      <div className="px-6 border-b border-slate-200 bg-white flex flex-wrap gap-x-1">
-        {TABS.map((t, i) => (
-          <button key={t} onClick={() => setTab(i)}
-            className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
-              tab === i
-                ? 'border-primary-600 text-primary-700'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}>
-            {t}
-            {t === 'Websites' && policy.domainRules?.length > 0 && (
-              <span className="ml-1.5 text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">
-                {policy.domainRules.length}
-              </span>
-            )}
-            {t === 'Categories' && policy.categoryRules?.length > 0 && (
-              <span className="ml-1.5 text-xs bg-primary-100 text-primary-600 px-1.5 py-0.5 rounded-full">
-                {policy.categoryRules.length}
-              </span>
-            )}
-            {t === 'Applied To' && places > 0 && (
-              <span className="ml-1.5 text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">
-                {places}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab content */}
-      <div className="flex-1 overflow-auto bg-slate-50">
-        <div className="max-w-4xl mx-auto px-6 py-6">
-          {tab === 0 && <SettingsTab key={policyId} policy={policy} policyId={policyId} map={map} />}
-          {tab === 1 && <PolicyWebsites key={policyId} policy={policy} policyId={policyId} map={map} />}
-          {tab === 2 && <CategoriesTab key={policyId} policy={policy} policyId={policyId} map={map} />}
-          {tab === 3 && <YouTubeTab key={policyId} policy={policy} policyId={policyId} map={map} />}
-          {tab === 4 && <AssignmentsTab key={policyId} policy={policy} policyId={policyId} map={map} />}
-        </div>
+      <Tabs value={tab} onChange={setTab} tabs={[
+        'Settings', ['Websites', `Websites${number(policy.domainRules?.length)}`], ['Categories', `Categories${number(policy.categoryRules?.length)}`],
+        'YouTube', ['Applied To', `Applied To${number(places)}`],
+      ]} />
+      <div className="max-w-5xl">
+        {tab === 'Settings' && <SettingsTab key={policyId} policy={policy} policyId={policyId} map={map} mayEdit={mayEdit} />}
+        {tab === 'Websites' && <PolicyWebsites key={policyId} policy={policy} policyId={policyId} map={map} />}
+        {tab === 'Categories' && <CategoriesTab key={policyId} policy={policy} policyId={policyId} map={map} mayEdit={mayEdit} />}
+        {tab === 'YouTube' && <YouTubeTab key={policyId} policy={policy} policyId={policyId} map={map} mayEdit={mayEdit} />}
+        {tab === 'Applied To' && <AssignmentsTab key={policyId} policy={policy} policyId={policyId} map={map} mayEdit={mayEdit} />}
       </div>
     </div>
   );

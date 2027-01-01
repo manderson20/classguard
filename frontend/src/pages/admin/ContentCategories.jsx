@@ -113,7 +113,7 @@ function CategoriesTab({ categories }) {
                 </td>
                 <td><Risk level={c.risk_level} /></td>
                 <td data-label="Domains">{(c.domain_count || 0).toLocaleString()}</td>
-                <td>{c.is_blocked_default && <Status kind="bad">Default Block</Status>}</td>
+                <td>{c.is_blocked_default && <span className="font-medium text-slate-900">Default Block</span>}</td>
               </tr>
             ))}
           </tbody>
