@@ -49,11 +49,15 @@ test('a missing or odd key is named and not used', (t) => on(t, {}, async () => 
 }));
 
 test('only the ticket shows how far it is, and the keys are gone afterwards', (t) => on(t, {}, async (sql) => {
-  const file = path.join(certs, 'restored-keys.json');
+  const look = () => {
+    const file = fs.openSync(path.join(certs, 'restored-keys.json'));
+    try { return { mode: fs.fstatSync(file).mode & 0o777, text: fs.readFileSync(file, 'utf8') }; } finally { fs.closeSync(file); }
+  };
   for (const [outcome, expected] of [[{ done: true }, { state: 'done' }], [{ error: 'No' }, { state: 'failed', error: 'No' }]]) {
     const ticket = keys.begin(BACKUP);
-    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-    assert.ok(!fs.readFileSync(file, 'utf8').includes(ticket));
+    const file = look();
+    assert.equal(file.mode, 0o600);
+    assert.ok(!file.text.includes(ticket));
     assert.deepEqual(keys.plan(), BACKUP);
     assert.deepEqual(keys.status(ticket), { state: 'working' });
     for (const wrong of ['x', undefined, { a: 1 }]) assert.equal(keys.status(wrong), null);
@@ -61,7 +65,7 @@ test('only the ticket shows how far it is, and the keys are gone afterwards', (t
     assert.ok(keys.inProgress());
     await keys.report(outcome);
     assert.deepEqual([keys.status(ticket), keys.plan(), keys.inProgress()], [expected, null, false]);
-    assert.ok(!/jjj|KKK/.test(fs.readFileSync(file, 'utf8')));
+    assert.ok(!/jjj|KKK/.test(look().text));
   }
   // Passwords may be scrambled again with the key that stays.
   assert.deepEqual(sql.map(([text, args]) => [text.slice(0, 6), args]), [['DELETE', ['scramble_next']]]);
