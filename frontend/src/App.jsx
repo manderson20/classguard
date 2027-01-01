@@ -248,6 +248,12 @@ export default function App() {
         <Route path="/admin/integrations/google/chrome-extension" element={<IntegrationsPage google="chrome-extension" />} />
         <Route path="/admin/integrations/google/youtube-key" element={<IntegrationsPage google="youtube-key" />} />
         <Route path="/admin/ha"                     element={<HaPage />} />
+        <Route path="/admin/ha/join" element={<HaPage page="join" />} />
+        <Route path="/admin/ha/shared-address" element={<HaPage page="shared-address" />} />
+        <Route path="/admin/ha/automatic-promotion" element={<HaPage page="automatic-promotion" />} />
+        <Route path="/admin/ha/replication" element={<HaPage page="replication" />} />
+        <Route path="/admin/ha/certificate" element={<HaPage page="certificate" />} />
+        <Route path="/admin/ha/firewall" element={<HaPage page="firewall" />} />
         <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />
         <Route path="/admin/ntp"                    element={<NtpPage />} />
         <Route path="/admin/ai"                     element={<AiPage />} />
