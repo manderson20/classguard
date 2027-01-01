@@ -155,7 +155,9 @@ test('needs the token, and gives no names or visited sites', options, async () =
   const { get } = require('../src/services/zabbixStatus');
   assert.ok(get().refused_at && !get().read_at);
   const res = await fetch(`${base}/system`, { headers: { ...outside, 'x-metrics-token': tag } });
-  assert.ok(get().read_at);
   assert.equal(res.status, 200);
   assert.ok(!(await res.text()).includes(tag));
+  // Noted once the whole answer is sent, which can be just after it arrives here.
+  for (let i = 0; i < 40 && !get().read_at; i++) await new Promise(done => setTimeout(done, 50));
+  assert.ok(get().read_at);
 });

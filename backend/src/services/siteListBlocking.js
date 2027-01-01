@@ -11,7 +11,7 @@ const { query } = require('../db');
 const { ouWithin } = require('./ouMatch');
 const redis = require('../redis');
 const { withParents } = require('./siteSuggest');
-const { invalidateNetworkPolicy } = require('./policyResolver');
+const { invalidateAllPolicies } = require('./policyResolver');
 const { forgetManualSites } = require('./manualSites');
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -189,11 +189,9 @@ async function revertChoices(client, importId, changes) {
   return { undone: revert.length, kept: changes.length - revert.length };
 }
 
-// Student policies are cached for a minute and refresh by themselves.
 async function refreshPolicies() {
   forgetManualSites();
-  await invalidateNetworkPolicy();
-  await redis.del('classguard:dns:network-policy', 'classguard:dns:subnet-policies');
+  await invalidateAllPolicies();
 }
 
 module.exports = { policiesFor, checkChoices, hasChoice, applyChoices, revertChoices, refreshPolicies };

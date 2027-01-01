@@ -3,6 +3,7 @@ const { query } = require('../db');
 const redis    = require('../redis');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
+const { invalidateAllPolicies } = require('../services/policyResolver');
 const { classify }       = require('../services/domainClassifier');
 const { syncAll, rebuildRedisCache, classifyRecentDomains, getStatus, refreshCachedDomains } = require('../services/categoryImport');
 
@@ -290,19 +291,7 @@ router.put('/policy-rules', ...adminOnly, async (req, res) => {
     RETURNING *
   `, [policy_id, cat.id, action]);
 
-  // Invalidate Redis policy cache for all users on this policy
-  const { rows: users } = await query(
-    `SELECT pa.target_id AS student_id FROM policy_assignments pa WHERE pa.policy_id = $1 AND pa.target_type = 'student'`,
-    [policy_id]
-  );
-  if (users.length) {
-    const pipeline = redis.pipeline();
-    for (const { student_id } of users) {
-      pipeline.del(`student:policy:${student_id}`);
-    }
-    await pipeline.exec();
-  }
-
+  await invalidateAllPolicies();
   res.json(row);
 });
 
@@ -315,6 +304,7 @@ router.delete('/policy-rules/:id', ...adminOnly, async (req, res) => {
     [req.params.id]
   );
   if (!row) return res.status(404).json({ error: 'Not found' });
+  await invalidateAllPolicies();
   res.json({ deleted: row });
 });
 
