@@ -19,13 +19,13 @@ function AddForm({ initialSite, onAdded }) {
   return (
     <form className="card p-4 mb-6 space-y-4" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
       <div>
-        <h2 className="text-sm font-medium text-slate-700 mb-1">Who sees the pictures</h2>
+        <h2 className="text-sm font-medium text-slate-700 mb-1">Who Sees the Pictures</h2>
         <PictureTarget value={picked} onChange={setPicked} />
       </div>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-slate-700 mb-1">Where</legend>
         <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-          <label className="flex items-center gap-2"><input type="radio" name="where" checked={!everywhere} onChange={() => setEverywhere(false)} /> On one site</label>
+          <label className="flex items-center gap-2"><input type="radio" name="where" checked={!everywhere} onChange={() => setEverywhere(false)} /> On One Site</label>
           <input aria-label="Site" className="input text-sm flex-1 min-w-48" placeholder="anatomy.example.org" value={site} disabled={everywhere} onChange={e => setSite(e.target.value)} />
         </div>
         <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -33,10 +33,10 @@ function AddForm({ initialSite, onAdded }) {
         </label>
       </fieldset>
       <div>
-        <label htmlFor="picture-reason" className="block text-sm font-medium text-slate-700 mb-1">Reason (optional)</label>
+        <label htmlFor="picture-reason" className="block text-sm font-medium text-slate-700 mb-1">Reason (Optional)</label>
         <input id="picture-reason" className="input text-sm" maxLength={500} value={reason} onChange={e => setReason(e.target.value)} />
       </div>
-      <button className="btn-primary text-sm disabled:opacity-50" disabled={!picked || (!everywhere && !site.trim()) || add.isPending}>Stop blurring</button>
+      <button className="btn-primary text-sm disabled:opacity-50" disabled={!picked || (!everywhere && !site.trim()) || add.isPending}>Stop Blurring</button>
       {add.error && <p role="alert" className="text-sm text-red-600">{add.error.message}</p>}
     </form>
   );
@@ -86,7 +86,7 @@ export default function UnblurredPicturesPage() {
                   <p className="text-xs text-slate-500 mt-1">Added by {e.created_by_name || 'a removed account'} on {new Date(e.created_at).toLocaleDateString([], { dateStyle: 'medium' })}</p>
                 </div>
                 {can('picture_exceptions.delete') && (
-                  <button className="btn-secondary text-sm" disabled={remove.isPending} aria-label={`Blur pictures again for ${e.name}`} onClick={() => remove.mutate(e.id)}>Blur again</button>
+                  <button className="btn-secondary text-sm" disabled={remove.isPending} aria-label={`Blur pictures again for ${e.name}`} onClick={() => remove.mutate(e.id)}>Blur Again</button>
                 )}
               </li>
             ))}

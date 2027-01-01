@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
+import InstructionsLink from '../../components/InstructionsLink';
 
 function StatCard({ label, value, accent }) {
   return (
@@ -12,9 +13,9 @@ function StatCard({ label, value, accent }) {
 }
 
 const ACTION_LABELS = {
-  started: { label: 'Session started', color: 'bg-purple-100 text-purple-700' },
-  ended:   { label: 'Session ended',   color: 'bg-slate-100 text-slate-600' },
-  request: { label: 'Change made',     color: 'bg-amber-100 text-amber-700' },
+  started: { label: 'Session Started', color: 'bg-purple-100 text-purple-700' },
+  ended:   { label: 'Session Ended',   color: 'bg-slate-100 text-slate-600' },
+  request: { label: 'Change Made',     color: 'bg-amber-100 text-amber-700' },
 };
 
 function ActionBadge({ action }) {
@@ -51,16 +52,14 @@ export default function ImpersonationAuditPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Impersonation Audit</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Every "View as this teacher" session — who started it, every change made while it was active, and
-          when it ended. This log is append-only — there is no way to edit or delete an entry from anywhere
-          in ClassGuard, including direct database access (see the impersonation_audit migration for exactly
-          what that guarantee does and doesn't cover).
+          Every time someone used View as This Teacher, with each change they made. Entries can't be edited or deleted.{' '}
+          <InstructionsLink to="impersonation-audit" />
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 mb-6 max-w-md">
-        <StatCard label="Entries shown" value={total} />
-        <StatCard label="Sessions started (shown)" value={sessionCount} accent="text-purple-700" />
+        <StatCard label="Entries Shown" value={total} />
+        <StatCard label="Sessions Started (Shown)" value={sessionCount} accent="text-purple-700" />
       </div>
 
       <div className="flex gap-3 mb-4">
@@ -81,7 +80,7 @@ export default function ImpersonationAuditPage() {
           value={filters.action}
           onChange={e => setFilters(f => ({ ...f, action: e.target.value }))}
         >
-          <option value="">All actions</option>
+          <option value="">All Actions</option>
           {Object.entries(ACTION_LABELS).map(([k, v]) => (
             <option key={k} value={k}>{v.label}</option>
           ))}
@@ -101,7 +100,7 @@ export default function ImpersonationAuditPage() {
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Time</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Admin</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Viewing as</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Viewing As</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Action</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Detail</th>
               </tr>

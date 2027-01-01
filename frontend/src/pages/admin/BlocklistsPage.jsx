@@ -4,9 +4,9 @@ import api from '../../lib/api';
 
 const FORMATS = [
   { value: 'domain_list', name: 'Plain domain list', hint: 'one domain per line' },
-  { value: 'hosts',       name: 'Hosts file',        hint: '0.0.0.0 example.com' },
+  { value: 'hosts',       name: 'Hosts File',        hint: '0.0.0.0 example.com' },
   { value: 'dnsmasq',     name: 'Dnsmasq',           hint: 'address=/example.com/' },
-  { value: 'url_list',    name: 'URL patterns',      hint: '*.example.com/ — path-specific entries are skipped' },
+  { value: 'url_list',    name: 'URL Patterns',      hint: '*.example.com/ (entries for single pages are skipped)' },
 ];
 const FORMAT_NAMES = Object.fromEntries(FORMATS.map(f => [f.value, f.name]));
 
@@ -163,7 +163,7 @@ export default function BlocklistsPage() {
                   onChange={e => setForm(f => ({ ...f, url: e.target.value }))} />
               </div>
               <div>
-                <label className="label">List format</label>
+                <label className="label">List Format</label>
                 <select className="input"
                   value={form.format}
                   onChange={e => setForm(f => ({ ...f, format: e.target.value }))}>

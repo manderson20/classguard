@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import SiteLink from './SiteLink';
 import { EMPTY, categoryBlocked, siteBlocked, reach } from '../lib/importBlocking';
+import InstructionsLink from './InstructionsLink';
 
 const SELECT = 'border border-slate-300 rounded-lg px-2 py-1 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary-500';
 const SHOWN = 50;
@@ -80,9 +81,7 @@ export default function ImportBlocking({ rows, categories, policies, policyIds, 
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="text-sm text-slate-600 max-w-3xl">
-          Your {sites(rows.length)} have categories. Now decide which ones to really block, separately for each policy.
-          Nothing is saved or blocked until you confirm in the last step.
-          Only student accounts are filtered in Chrome. Staff are filtered only by the DNS Network Policy, so to block something for students and not staff, set it in a student policy.
+          Choose what to block for each policy. Nothing is saved or blocked until the last step. <InstructionsLink to="import-websites" />
         </p>
         <div className="flex gap-2 ml-auto">
           <button className="btn-secondary text-sm" onClick={onBack}>Back</button>
@@ -150,8 +149,8 @@ export default function ImportBlocking({ rows, categories, policies, policyIds, 
       ) : policies.length > 0 && <p className="text-sm text-slate-500">Pick a policy above to set what it blocks, or continue to leave every policy as it is.</p>}
 
       <div className="text-sm text-slate-600 space-y-1">
-        <p><strong>Block</strong> on a category blocks every site in it, including ones added later. Open a category to choose for a single site.</p>
-        <p><strong>Don’t block</strong> opens only the sites in this list. The category’s other sites stay as they are, so opening one site never opens a whole category.</p>
+        <p><strong>Block</strong> applies to the whole category, including sites added to it later. Open a category to choose for one site.</p>
+        <p><strong>Don’t Block</strong> opens only the sites in this list, not the rest of the category.</p>
         <p>A site a policy already allows stays open unless you choose <strong>Block</strong> for that site.</p>
       </div>
     </div>

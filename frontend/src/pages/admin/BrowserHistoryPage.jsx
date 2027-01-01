@@ -77,7 +77,7 @@ export default function BrowserHistoryPage() {
               onChange={e => handleFilter('to', e.target.value)} />
           </div>
           <div>
-            <label className="label">URL contains</label>
+            <label className="label">URL Contains</label>
             <input className="input" placeholder="facebook.com" value={filters.url}
               onChange={e => handleFilter('url', e.target.value)} />
           </div>

@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import InstructionsLink from '../../components/InstructionsLink';
 
 function Section({ title, children }) {
   return (
@@ -57,9 +58,8 @@ function FlaggedKeywordsTab() {
   return (
     <Section title="Flagged Keywords">
       <p className="text-sm text-slate-600 mb-4">
-        The Chrome extension scans visible page text for these terms entirely on-device (never sends page
-        content to the server) — a match captures a screenshot for review. Add region- or context-specific
-        terms here; this list lives only in your own database, not in the public ClassGuard source.
+        The extension checks page text on the device. A match takes a screenshot for review. Your list stays on your own
+        server.
       </p>
 
       <div className="flex items-center gap-2 mb-4">
@@ -148,10 +148,8 @@ function AlertingTab() {
   return (
     <Section title="District List">
       <p className="text-sm text-slate-600 mb-4">
-        These people hear about urgent flagged pages (a risk score of 85 or more) and filter bypass: right away for
-        students whose school has nobody above, and after the wait for the others. They also hear about internet outages.
-        Less serious matches only appear under Screenshots. Email needs a mail server under
-        Settings &gt; Communications.
+        These people get the urgent alerts (risk score 85 or more) and filter bypass alerts. Email needs a mail server
+        under Settings &gt; Communications. <InstructionsLink to="safety-alerts" />
       </p>
       {recipientsLoading ? <div className="text-slate-400 text-sm">Loading…</div> : (
         <>
@@ -162,7 +160,7 @@ function AlertingTab() {
           <div className="flex items-center gap-3 mt-4">
             <button className="btn-primary" onClick={() => save.mutate()}>Save</button>
             <button className="btn-secondary" disabled={sendTest.isPending} onClick={() => { setTestResult(null); sendTest.mutate(); }}>
-              {sendTest.isPending ? 'Sending…' : 'Send test alert'}
+              {sendTest.isPending ? 'Sending…' : 'Send Test Alert'}
             </button>
             {saved && <span className="text-green-600 text-sm font-medium">Saved!</span>}
             {testResult && (
@@ -260,7 +258,7 @@ function SchoolAlerts() {
       {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}
       {data && <>
         <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700 mb-2">
-          The district list hears
+          The District List Hears
           <select className="input w-auto" value={data.delay_minutes} disabled={!mayEdit || delay.isPending} onChange={e => delay.mutate(Number(e.target.value))}>
             {data.delays.map(m => <option key={m} value={m}>{m ? `${m} minutes later, if nobody has started on it` : 'at the same time'}</option>)}
           </select>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const INPUT = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
 
@@ -57,23 +58,21 @@ function AiSettings() {
     <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col gap-4">
       <h3 className="font-semibold text-slate-800">AI Provider Configuration</h3>
       <p className="text-xs text-slate-500">
-        To classify a website, only its domain name is sent to the provider. Results are saved, so each
-        domain is classified once.
+        Only the website's domain name is sent to the provider. Each domain is classified once.
       </p>
       <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
-        <strong>Claude and OpenAI also receive some student screenshots.</strong> When either one is set up here,
-        screenshots taken because of a flagged keyword or a blocked page are sent to it for a second opinion. They can
-        show a student&apos;s name and what was on their screen. Ollama never receives screenshots.
+        The AI platform(s) also receive flagged student screenshots, which can show a student's name and screen.{' '}
+        <InstructionsLink to="ai-classifier" />
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Provider">
           <select className={INPUT} value={form.ai_provider} onChange={e=>setForm(f=>({...f,ai_provider:e.target.value}))}>
             <option value="claude">Claude (Anthropic)</option>
             <option value="openai">OpenAI / Compatible</option>
-            <option value="ollama">Ollama (local)</option>
+            <option value="ollama">Ollama (Local)</option>
           </select>
         </Field>
-        <Field label="Model (leave blank for default)">
+        <Field label="Model (Leave Blank for Default)">
           <input className={INPUT} value={form.ai_model} onChange={e=>setForm(f=>({...f,ai_model:e.target.value}))}
             placeholder={form.ai_provider==='claude'?'claude-haiku-4-5-20251001':form.ai_provider==='openai'?'gpt-4o-mini':'llama3.2'}/>
         </Field>
@@ -83,7 +82,7 @@ function AiSettings() {
           </Field>
         )}
         {(form.ai_provider === 'ollama' || form.ai_provider === 'openai') && (
-          <Field label={form.ai_provider==='ollama'?'Ollama URL':'API Base URL (for OpenAI-compatible)'}
+          <Field label={form.ai_provider==='ollama'?'Ollama URL':'API Base URL (For OpenAI-Compatible)'}
 >            <input className={INPUT} value={form.ai_base_url} onChange={e=>setForm(f=>({...f,ai_base_url:e.target.value}))}
               placeholder={form.ai_provider==='ollama'?'http://localhost:11434':'https://api.openai.com'}/>
           </Field>
@@ -152,7 +151,7 @@ function ClassificationsTab() {
 
       {/* Classify on demand */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-        <div className="text-sm font-semibold text-slate-800 mb-3">Classify a domain</div>
+        <div className="text-sm font-semibold text-slate-800 mb-3">Classify a Domain</div>
         <div className="flex gap-2">
           <input value={domain} onChange={e=>setDomain(e.target.value)}
             onKeyDown={e=>e.key==='Enter'&&classify()}
@@ -178,7 +177,7 @@ function ClassificationsTab() {
       <div className="flex items-center gap-3">
         <select value={catFilter} onChange={e=>setCatFilter(e.target.value)}
           className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none">
-          <option value="">All categories</option>
+          <option value="">All Categories</option>
           {['education','reference','productivity','news','social_media','gaming','streaming','shopping','adult','advertising','security','unknown'].map(c=>(
             <option key={c} value={c}>{c}</option>
           ))}
@@ -296,8 +295,7 @@ function AllowlistTab() {
   return (
     <div className="flex flex-col gap-4">
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
-        <strong>Global allowlist overrides ALL blocks</strong> — including lesson mode and penalty box.
-        Use this for admin-approved domains that must always be accessible.
+        These sites are never blocked, even in a class filter or the Penalty Box.
       </div>
       <div className="flex gap-2">
         <button onClick={()=>find.mutate()} disabled={find.isPending}
@@ -340,7 +338,7 @@ function AllowlistTab() {
             <Field label="Domain (e.g. khanacademy.org)">
               <input className={INPUT} value={form.domain} onChange={e=>setForm(f=>({...f,domain:e.target.value}))}/>
             </Field>
-            <Field label="Notes (optional)">
+            <Field label="Notes (Optional)">
               <input className={INPUT} value={form.notes} onChange={e=>setForm(f=>({...f,notes:e.target.value}))}/>
             </Field>
           </div>
@@ -369,8 +367,8 @@ export default function AiPage() {
       <div className="mb-5">
         <h1 className="text-2xl font-bold text-slate-900">AI Content Classification</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Classify websites as educational, time-wasting, or productive.
-          With Claude or OpenAI, flagged student screenshots are sent to that provider too. See AI Settings.
+          Sorts websites into educational, time-wasting and productive. The AI platform(s) also receive flagged student
+          screenshots.
         </p>
       </div>
 

@@ -6,7 +6,7 @@ const SMALL = new Set('a an the and or but nor for yet of in on to by at as from
 // Written in lowercase by their makers, or units.
 const KEEP  = new Set(['macOS', 'iOS', 'iPadOS', 'tvOS', 'nginx', 'keepalived', 'chrony', 'phpIPAM', 'https', 'bps', 'hr', 'min', 'd', 'h', 's']);
 // Read as an answer or a message, not as a name.
-const SENTENCE = new Set(['When I end it', 'You have no other class', "You don't have access to this page", 'Focus students on this session']);
+const SENTENCE = new Set(['When I end it', 'at the same time', 'You have no other class', "You don't have access to this page", 'Focus students on this session']);
 
 const nameOf = el => el.openingElement.name.name || el.openingElement.name.property?.name;
 
