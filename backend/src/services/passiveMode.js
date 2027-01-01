@@ -124,6 +124,13 @@ async function checkVisit(studentId, url) {
   return wouldBlock(url, { policy, ...await sharedRules() });
 }
 
+// Which rule made Chrome stop a page, for the history. null if the policy
+// changed since.
+async function whyChromeBlocked(studentId, address) {
+  const { href, hostname } = new URL(address);
+  return chromeReason(href, hostname.toLowerCase().replace(/\.$/, ''), await resolvePolicy(studentId), LOOKUP);
+}
+
 // ---------------------------------------------------------------------------
 // Recording. Called where history is saved, so a standby's visits and lookups
 // are counted on the primary like the rest. Never throws: the history is
@@ -312,4 +319,4 @@ async function setTestClass(classId, testing, userId) {
 const clear = () => query('DELETE FROM passive_results');
 const prune = () => query('DELETE FROM passive_results WHERE day < CURRENT_DATE - $1::int', [KEEP_DAYS]);
 
-module.exports = { matchesFilter, wouldBlock, checkVisit, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };
+module.exports = { matchesFilter, wouldBlock, checkVisit, whyChromeBlocked, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };

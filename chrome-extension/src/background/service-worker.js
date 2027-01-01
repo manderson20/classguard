@@ -824,6 +824,13 @@ async function handleMessage(msg, sender) {
       }
     }
 
+    case 'CG_BLOCKED_VISIT':
+      if (!sender?.url?.startsWith(chrome.runtime.getURL('/blocked.html'))) return { ok: false };
+      return apiFetch('/extension/tab-event', {
+        method: 'POST',
+        body: { url: String(msg.url).slice(0, 2000), blocked: true, block_reason: msg.reason },
+      });
+
     case 'CG_BLOCKED_ADDRESS': {
       const key = `cg_address_${sender?.tab?.id}`;
       return { url: (await chrome.storage.session.get(key))[key] || null };

@@ -5,9 +5,19 @@ const reason       = params.get('reason') || 'policy';
 // Most rules put it after the # (see rules.js), and the service worker knows
 // the rest. site is set when the page was already open and the extension left it.
 const hostOf = (url) => { try { return new URL(url).hostname || null; } catch { return null; } };
-let domain = params.get('site') || hostOf(window.location.hash.slice(1));
+let address = params.get('site') ? `https://${params.get('site')}/` : window.location.hash.slice(1);
+let domain = hostOf(address);
 const domainReady = domain ? Promise.resolve() : chrome.runtime.sendMessage({ type: 'CG_BLOCKED_ADDRESS' })
-  .then((reply) => { domain = hostOf(reply?.url); }).catch(() => {});
+  .then((reply) => { address = reply?.url; domain = hostOf(address); }).catch(() => {});
+
+// The page never opened, so nothing else can report it. Once per try: not when
+// the student reloads this page or comes back to it. Addresses made of numbers
+// are already reported as they're opened.
+domainReady.then(() => {
+  const [visit] = performance.getEntriesByType('navigation');
+  if (!domain || reason === 'direct-ip' || window.top !== window || visit?.type !== 'navigate') return;
+  chrome.runtime.sendMessage({ type: 'CG_BLOCKED_VISIT', url: address, reason }).catch(() => {});
+});
 
 const CONFIGS = {
   lesson: {

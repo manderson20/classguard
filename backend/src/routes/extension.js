@@ -332,7 +332,10 @@ router.post('/lockdown/:sessionId/event', authenticate, async (req, res) => {
 // POST /api/v1/extension/tab-event
 // Reports a student's browser navigation to the backend.
 // Teachers can see this in real-time via the dashboard (Phase 6).
-// Body: { url, title, is_direct_ip?, blocked? }
+// Body: { url, title, is_direct_ip?, blocked?, block_reason? }
+//
+// blocked with a block_reason comes from the block page (pages/blocked.js):
+// Chrome stopped the page itself, so it never opened and DNS never saw it.
 //
 // is_direct_ip/blocked come from the extension's own webNavigation listener
 // (chrome-extension/src/lib/directIp.js) for navigations straight to a
@@ -342,8 +345,9 @@ router.post('/lockdown/:sessionId/event', authenticate, async (req, res) => {
 // since it computed that from the exact same cached policy DNR enforcement
 // uses, so it's passed through directly instead of re-derived here.
 // ---------------------------------------------------------------------------
+const BLOCK_PAGE_REASONS = { lesson: 'lesson_mode', penalty: 'penalty_box', lockdown: 'lockdown', 'google-lens': 'google_lens' };
 router.post('/tab-event', authenticate, async (req, res) => {
-  const { url, title = '', event = 'navigation', is_direct_ip = false, blocked = false } = req.body;
+  const { url, title = '', event = 'navigation', is_direct_ip = false, blocked = false, block_reason: chromeReason } = req.body;
   if (!url) return res.status(400).json({ error: 'url required' });
 
   const studentId = req.user.userId;
@@ -369,6 +373,10 @@ router.post('/tab-event', authenticate, async (req, res) => {
   if (is_direct_ip) {
     action       = blocked ? 'blocked' : 'allowed';
     block_reason = blocked ? 'direct_ip' : null;
+  } else if (blocked === true && event === 'navigation') {
+    action       = 'blocked';
+    block_reason = BLOCK_PAGE_REASONS[chromeReason]
+      || await passiveMode.whyChromeBlocked(studentId, url).catch(() => null) || 'policy';
   } else if (event === 'navigation') {
     // For an actual navigation (not a tab-closed report), look up the most
     // recent matching dns_logs row so both the teacher's live view AND the
@@ -421,7 +429,7 @@ router.post('/tab-event', authenticate, async (req, res) => {
   }
 
   // Passive mode: this page opened, but would ClassGuard have blocked it?
-  const would = event === 'navigation' && !is_direct_ip && req.user.role === 'student' && await isOn(studentId)
+  const would = event === 'navigation' && !is_direct_ip && blocked !== true && req.user.role === 'student' && await isOn(studentId)
     ? await passiveMode.checkVisit(studentId, url).catch(() => null) : null;
 
   // Write to Redis stream — drained to browser_history by
