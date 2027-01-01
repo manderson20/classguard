@@ -4,6 +4,7 @@ const config = require('../config');
 const events = require('../events');
 const { query } = require('../db');
 const redis  = require('../redis');
+const liveClass = require('../services/liveClass');
 const { calcPulseScore } = require('../services/classpulse');
 const { loadUser } = require('../middleware/auth');
 const { setSignedIn, forget } = require('../services/policyResolver');
@@ -233,7 +234,8 @@ const setupSockets = (io) => {
     try {
       const classIds = await classesOf(studentId);
 
-      const payload = { studentId, url, title, ts, event, action, block_reason };
+      const offTaskSince = await liveClass.saw({ studentId, url, title, ts, event, action, block_reason }).catch(() => null);
+      const payload = { studentId, url, title, ts, event, action, block_reason, off_task_since: offTaskSince };
       for (const classId of classIds) {
         io.to(`class:${classId}`).emit('student:activity', payload);
       }
@@ -393,6 +395,11 @@ const setupSockets = (io) => {
 
   events.on('teacher:close_tab_request', ({ studentId, tabId }) => {
     if (studentId) io.to(`student:${studentId}`).emit('tab:close', tabId != null ? { tabId } : undefined);
+  });
+
+  // An unblock request was answered: tell whoever asked, on any page they have open.
+  events.on('unblock:answered', ({ userId, ...request }) => {
+    if (userId) io.to(`student:${userId}`).emit('unblock:answered', request);
   });
 
   // Chat — every authenticated socket (student or staff) already joins its

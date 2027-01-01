@@ -52,7 +52,7 @@ export async function forgetBlocked(host) {
 
 // Other rules may give other answers.
 const rulesOf = p => JSON.stringify(p && [p.id, p.mode, p.dryRun, p.blockedCategories, p.resolvedAllowDomains, p.resolvedUrlRules,
-  p.lessonSessionId, p.lessonBlockedCategories]);
+  p.lessonSessionId, p.lessonBlockedCategories, p.lessonAllowDomains]);
 export async function forgetIfChanged(before, after) {
   if (rulesOf(before) === rulesOf(after)) return;
   await chrome.storage.session.remove(OPEN_KEY);

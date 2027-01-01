@@ -46,7 +46,7 @@ function decide(policy, url) {
   const { hostname } = new URL(url);
   const on = list => list.some(d => hostname === d || hostname.endsWith(`.${d}`));
   const hits = buildRules(policy).filter(({ condition: c }) => c.resourceTypes.includes('main_frame') && !c.initiatorDomains
-    && (c.requestDomains ? on(c.requestDomains) : (c.regexFilter && !c.requestDomains) || c.urlFilter === '|http' || (c.urlFilter && url.includes(c.urlFilter.replace('||', '')))));
+    && !on(c.excludedRequestDomains || []) && (c.requestDomains ? on(c.requestDomains) : (c.regexFilter && !c.requestDomains) || c.urlFilter === '|http' || (c.urlFilter && url.includes(c.urlFilter.replace('||', '')))));
   hits.sort((a, b) => b.priority - a.priority || (a.action.type === 'allow' ? -1 : 1));
   const { action } = hits[0] || { action: { type: 'allow' } };
   return action.type === 'allow' ? 'open' : (action.redirect.extensionPath || action.redirect.regexSubstitution).match(/reason=([a-z-]+)/)[1];
@@ -106,4 +106,10 @@ test('a code opens what the policy blocks, but nothing in a lesson, the Penalty 
   }
   const rules = buildRules(policies.standard, ['example.org']);
   assert.ok(rules.every(r => !r.condition.requestDomains?.some(d => d === 'example.org') || r.id === 20000 || r.priority < 20));
+});
+
+test('a site the teacher let through opens in a class that blocks, unless the school blocks it', () => {
+  const policy = { mode: 'standard', lessonDenyDomains: ['video.example'], lessonAllowDomains: ['lab.video.example', 'bad.example'], resolvedAllowDomains: [], resolvedDenyDomains: ['bad.example'] };
+  const expected = { 'https://lab.video.example/': 'open', 'https://video.example/': 'lesson', 'https://bad.example/': 'policy' };
+  for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
 });

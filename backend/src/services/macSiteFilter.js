@@ -56,8 +56,9 @@ async function blockReason(host, app, { policy, allowed }, lookup) {
   if (inList(host, allowed) || (policy.mode === 'open' && !policy.lessonDenyDomains)) return null;
   if (inList(host, PRIVATE_RELAY)) return 'private_relay';
   if (policy.mode === 'standard' && await lookup.hasOverride(host)) return null;
-  if (inList(host, policy.lessonDenyDomains)) return 'lesson_mode';
-  if (policy.lessonBlockedCategories?.length && policy.lessonBlockedCategories.includes(await lookup.category(host))) return 'lesson_mode';
+  const letThrough = policy.lessonDenyDomains && inList(host, policy.lessonAllowDomains);
+  if (!letThrough && inList(host, policy.lessonDenyDomains)) return 'lesson_mode';
+  if (!letThrough && policy.lessonBlockedCategories?.length && policy.lessonBlockedCategories.includes(await lookup.category(host))) return 'lesson_mode';
   const listedOnly = policy.mode === 'lesson' ? 'lesson_mode'
     : policy.mode !== 'standard' ? policy.mode
     : policy.defaultAction === 'block' ? 'default_deny' : null;
@@ -92,10 +93,10 @@ async function loadContext(serial, ip) {
   ]);
   const context = { on: true, studentId: user.id, policy, allowed: overrides.map(r => r.domain), dryRun };
   const { mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains,
-    lessonDenyDomains, lessonBlockedCategories, schoolAllowDomains, lessonSchoolBlocked } = policy;
+    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked } = policy;
   context.rev = crypto.createHash('sha256').update(JSON.stringify([
     user.id, mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains, context.allowed, context.dryRun,
-    lessonDenyDomains, lessonBlockedCategories, schoolAllowDomains, lessonSchoolBlocked,
+    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked,
   ])).digest('hex').slice(0, 16);
   return context;
 }

@@ -105,12 +105,14 @@ function allowRule(id, domains) {
 
 // Blocks sites with their subdomains: pages get the blocked page, parts of other
 // pages just don't load. Two rules for each hundred sites, numbered from id.
-function denyRules(id, domains, priority, reason = 'policy') {
-  return chunk(domains, 100).flatMap((batch, i) => [redirectRule(id + i * 2, { requestDomains: batch }, reason, priority), {
+// `except`: sites under those that open anyway.
+function denyRules(id, domains, priority, reason = 'policy', except = []) {
+  const but = except.length ? { excludedRequestDomains: except } : {};
+  return chunk(domains, 100).flatMap((batch, i) => [redirectRule(id + i * 2, { requestDomains: batch, ...but }, reason, priority), {
     id:        id + i * 2 + 1,
     priority,
     action:    { type: 'block' },
-    condition: { requestDomains: batch, resourceTypes: SUB_TYPES },
+    condition: { requestDomains: batch, ...but, resourceTypes: SUB_TYPES },
   }]);
 }
 
@@ -289,7 +291,7 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
     rules.push(...denyRules(100, resolvedDenyDomains, 5));
 
     // Sites a teacher blocks for this class, whatever the school allows
-    rules.push(...denyRules(3900, policy.lessonDenyDomains || [], 17, 'lesson'));
+    rules.push(...denyRules(3900, policy.lessonDenyDomains || [], 17, 'lesson', policy.lessonAllowDomains));
 
     // "Block by default": only the allow list opens. Frames too, or an allowed
     // page could show any other site. Scripts, pictures and the rest of an

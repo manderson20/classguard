@@ -142,6 +142,7 @@ async function checkVisit(studentId, url, ip) {
 async function closedInClass(host, policy, lookup) {
   if (policy.mode === 'lesson') return !inList(host, policy.resolvedAllowDomains) && !inList(host, policy.lessonSchoolBlocked);
   if (!['standard', 'open'].includes(policy.mode)) return false;
+  if (inList(host, policy.lessonAllowDomains)) return false; // the teacher let it through
   return inList(host, policy.lessonDenyDomains)
     || (!!policy.lessonBlockedCategories?.length && policy.lessonBlockedCategories.includes(await lookup.category(host)));
 }
