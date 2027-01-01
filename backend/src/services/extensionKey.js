@@ -58,7 +58,7 @@ async function keepUp() {
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE settings.value IS DISTINCT FROM EXCLUDED.value`, [ID_SETTING, id]);
 }
 
-// Why this server has no key yet, for the HA Cluster page.
+// Why this server has no key yet, for the High Availability page.
 let waitingFor = null;
 class Waiting extends Error {}
 
@@ -140,7 +140,7 @@ function getMissing(builtId) {
   return busy;
 }
 
-// For the HA Cluster page. ids: node_id -> the ID of its key, null without one.
+// for the High Availability page. ids: node_id -> the ID of its key, null without one.
 // → node_id -> { state: 'ok' | 'missing' | 'different' | 'unreadable', reason }
 async function status(ids) {
   const wanted = config.node.role === 'primary' ? ownId() : await recordedId();

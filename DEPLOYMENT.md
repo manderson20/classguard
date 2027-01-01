@@ -274,13 +274,13 @@ curl https://classguard.yourdomain.org/api/v1/sync/status \
 
 ## 6. Google Admin — force-installing the Chrome extension
 
-ClassGuard builds and signs the extension itself. Open **Admin → Integrations →
-Chrome Extension**, save the **OAuth Client ID**, and follow the steps on that
+ClassGuard builds and signs the extension itself. Open **Integrations → Google
+Workspace → Chrome Extension**, save the **OAuth Client ID**, and follow the steps on that
 page. It shows the Extension ID, the Update URL and the settings to paste into
 Google Admin for this server.
 
 The key that signs the extension is made by itself on a new install, and every
-server that joins the cluster gets the same one. The **HA Cluster** page shows
+server that joins the cluster gets the same one. The **High Availability** page shows
 whether each server has it. The Extension ID depends on this key, so include the
 identity keys when you make a configuration backup.
 

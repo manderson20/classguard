@@ -1558,7 +1558,7 @@ function ExtensionIdentity({ serverUrl, onExtensionId }) {
     return (
       <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800 mb-3">
         This server doesn't have its extension key yet. ClassGuard adds it by itself within a few minutes.
-        If it takes longer, <strong>HA Cluster</strong> shows what it's waiting for.
+        If it takes longer, <strong>High Availability</strong> shows what it's waiting for.
       </div>
     );
   }

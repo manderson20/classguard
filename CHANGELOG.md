@@ -20,7 +20,7 @@ Nobody has to copy the Chrome extension's key between servers any more.
 
 - **A new install makes the key that signs the Chrome extension.** Before, someone had to make it in Terminal and add it to every server.
 - **A server in a cluster without the key gets it from the primary**, encrypted, within a few minutes. This also works for a server that joined before the primary had one. A key that is already there is never changed, and only the primary can make one. It makes none while another server could have the key, or when an extension was made with a key that is now missing.
-- **HA Cluster** shows whether each server has the key, and what it is waiting for if not.
+- **High Availability** shows whether each server has the key, and what it is waiting for if not.
 - **Chrome Extension** shows the extension's ID before the OAuth Client ID is saved, because Google asks for it to make one.
 
 ### Fixed
