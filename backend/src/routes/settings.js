@@ -87,8 +87,11 @@ const ALLOWED_KEYS = new Set([
   'zammad_routing_rules',
 ]);
 
-// Passwords, tokens and keys: hidden from people who can view settings but not
-// edit them. backup_passphrase opens the backup files, so it's one of these.
+// Passwords, tokens and keys: only super admins see them. Others who may change
+// settings can replace one. backup_passphrase opens the backup files, so it's one
+// of these. The token for Zabbix has to be copied to Zabbix, and only reads metrics.
+const HIDDEN = '********';
+const maySee = (user, key) => user.role === 'superadmin' || (key === 'zabbix_metrics_token' && can(user, 'settings.edit'));
 const SECRET_KEY = /secret|password|passphrase|token$|api_key|service_account_json/;
 
 // Deciding which account type a Google OU gets is assigning roles, so it takes
@@ -104,7 +107,7 @@ router.get('/', ...auth, async (req, res) => {
     );
     const result = Object.fromEntries(rows.map(r => [
       r.key,
-      r.value && SECRET_KEY.test(r.key) && !can(req.user, 'settings.edit') ? '********' : r.value,
+      r.value && SECRET_KEY.test(r.key) && !maySee(req.user, r.key) ? HIDDEN : r.value,
     ]));
     // Also surface the app version
     result.version = config.version;
@@ -118,8 +121,11 @@ router.get('/', ...auth, async (req, res) => {
 // PUT /api/v1/settings  — upsert one or more settings keys
 // Body: { key: value, ... }  (only ALLOWED_KEYS are accepted)
 router.put('/', ...auth, async (req, res) => {
-  const updates = Object.entries(req.body).filter(([k]) => ALLOWED_KEYS.has(k));
+  const sent = Object.entries(req.body).filter(([k]) => ALLOWED_KEYS.has(k));
+  // A form sends back what it was shown. That isn't a new password.
+  const updates = sent.filter(([k, v]) => !(SECRET_KEY.test(k) && v === HIDDEN));
 
+  if (!updates.length && sent.length) return res.json({ saved: [] });
   if (!updates.length) {
     return res.status(400).json({ error: 'No valid settings keys provided' });
   }

@@ -324,14 +324,19 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
     return div.innerHTML;
   }
 
+  // The chat is in a part of the page that the website's own scripts can't read.
+  let chatRoot = null;
+  const chatPart = (id) => chatRoot?.getElementById(id) || null;
+
   function buildChatWidget() {
-    if (document.getElementById('cg-chat-root')) return;
+    if (chatRoot) return;
 
     const root = document.createElement('div');
     root.id = 'cg-chat-root';
     root.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483646;font:14px system-ui,sans-serif;';
 
-    root.innerHTML = `
+    chatRoot = root.attachShadow({ mode: 'closed' });
+    chatRoot.innerHTML = `
       <div id="cg-chat-bubble" style="
         width:48px;height:48px;border-radius:50%;background:#1a56db;color:#fff;
         display:flex;align-items:center;justify-content:center;font-size:22px;
@@ -358,13 +363,15 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
         </div>
       </div>`;
 
+    for (const type of ['keydown', 'keypress', 'keyup']) chatRoot.addEventListener(type, (e) => e.stopPropagation());
+
     document.documentElement.appendChild(root);
 
-    document.getElementById('cg-chat-bubble').addEventListener('click', () => toggleChatPanel(true));
-    document.getElementById('cg-chat-close').addEventListener('click', () => toggleChatPanel(false));
-    document.getElementById('cg-chat-thread-select').addEventListener('change', (e) => openThread(e.target.value));
-    document.getElementById('cg-chat-send').addEventListener('click', sendChatMessage);
-    document.getElementById('cg-chat-input').addEventListener('keydown', (e) => {
+    chatPart('cg-chat-bubble').addEventListener('click', () => toggleChatPanel(true));
+    chatPart('cg-chat-close').addEventListener('click', () => toggleChatPanel(false));
+    chatPart('cg-chat-thread-select').addEventListener('change', (e) => openThread(e.target.value));
+    chatPart('cg-chat-send').addEventListener('click', sendChatMessage);
+    chatPart('cg-chat-input').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') sendChatMessage();
     });
 
@@ -411,8 +418,8 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
     btn.style.cursor = _handRaised ? 'default' : 'pointer';
   }
 
-  async function onRaiseHandClick() {
-    if (_handRaised || !_inActiveLesson) return;
+  async function onRaiseHandClick(e) {
+    if (!e.isTrusted || _handRaised || !_inActiveLesson) return;
     _handRaised = true;
     renderRaiseHandButton();
     const res = await chrome.runtime.sendMessage({ type: 'CG_RAISE_HAND' }).catch(() => null);
@@ -426,7 +433,7 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   }
 
   function renderBadge() {
-    const badge = document.getElementById('cg-chat-badge');
+    const badge = chatPart('cg-chat-badge');
     if (!badge) return;
     const n = totalUnread();
     badge.textContent = n > 9 ? '9+' : String(n);
@@ -434,7 +441,7 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   }
 
   function renderThreadOptions() {
-    const select = document.getElementById('cg-chat-thread-select');
+    const select = chatPart('cg-chat-thread-select');
     if (!select) return;
     select.innerHTML = _threads.map(t => {
       const label = t.type === 'group' ? (t.name || 'Group chat') : 'Teacher';
@@ -452,7 +459,7 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   }
 
   function renderMessages() {
-    const container = document.getElementById('cg-chat-messages');
+    const container = chatPart('cg-chat-messages');
     if (!container) return;
     if (!_messages.length) {
       container.innerHTML = '<div style="color:#94a3b8;font-size:12px;text-align:center;margin-top:20px;">No messages yet</div>';
@@ -513,7 +520,7 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   }
 
   async function sendChatMessage() {
-    const input = document.getElementById('cg-chat-input');
+    const input = chatPart('cg-chat-input');
     const body = input.value.trim();
     if (!body || !_activeThread) return;
     input.value = '';
@@ -533,7 +540,7 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
 
   function toggleChatPanel(open) {
     _expanded = open;
-    const panel = document.getElementById('cg-chat-panel');
+    const panel = chatPart('cg-chat-panel');
     if (panel) panel.style.display = open ? 'flex' : 'none';
     if (open && _activeThread) openThread(_activeThread);
   }

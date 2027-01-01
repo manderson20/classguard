@@ -312,7 +312,7 @@ router.get('/me', authenticate, async (req, res) => {
 // ---------------------------------------------------------------------------
 // POST /api/v1/auth/refresh
 // ---------------------------------------------------------------------------
-router.post('/refresh', authenticate, (req, res) => {
+router.post('/refresh', authenticate, async (req, res) => {
   // An impersonation token re-minted here with the normal expiresIn would
   // silently turn a deliberately short, audited "view as" session into a
   // persistent, untracked teacher identity -- the impersonatedBy claim
@@ -323,12 +323,11 @@ router.post('/refresh', authenticate, (req, res) => {
   if (req.user.impersonatedBy) {
     return res.status(403).json({ error: 'Impersonation sessions cannot be refreshed — end this session and start a new one if more time is needed' });
   }
-  const token = jwt.sign(
-    { userId: req.user.userId, email: req.user.email, role: req.user.role },
-    config.jwt.secret,
-    { expiresIn: config.jwt.expiresIn }
-  );
-  res.json({ token });
+  // Students aren't looked up on every request (middleware/auth.js), so this is
+  // where an account that was turned off stops.
+  const { rows: [user] } = await query('SELECT id, email, role FROM users WHERE id = $1 AND is_active IS NOT FALSE', [req.user.userId]);
+  if (!user) return res.status(401).json({ error: 'Account is no longer active' });
+  res.json({ token: issueJwt(user) });
 });
 
 // DELETE /api/v1/auth/logout

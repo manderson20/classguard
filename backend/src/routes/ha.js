@@ -459,6 +459,7 @@ router.get('/can-reach-primary', async (req, res) => {
 // appears in this list -- it has no authentication and nothing outside
 // this host needs to reach it directly.
 // ---------------------------------------------------------------------------
+const hostOf = (url) => { try { return new URL(url).hostname; } catch { return null; } };
 router.get('/firewall-rules', localOnly, async (req, res) => {
   try {
     const isPrimary = config.node.role === 'primary';
@@ -509,6 +510,11 @@ router.get('/firewall-rules', localOnly, async (req, res) => {
     const zabbixServers = isServerList(zbxRow?.value) ? zbxRow.value.split(',').map(a => a.trim()) : [];
 
     let postgresPeerIps = [];
+    // Every other server, whatever its role or state right now: these may reach
+    // this one's database (infrastructure/firewall/sync-db-access.sh).
+    const { rows: others } = await pool.query(
+      'SELECT api_url FROM nodes WHERE node_id IS NOT NULL AND node_id <> $1 AND api_url IS NOT NULL', [config.node.id]);
+    const clusterHosts = [...new Set(others.map(n => hostOf(n.api_url)).filter(Boolean))];
 
     if (isPrimary) {
       // Kea has no enable/disable toggle -- it's simply never started on a
@@ -544,7 +550,7 @@ router.get('/firewall-rules', localOnly, async (req, res) => {
         .filter(Boolean);
     }
 
-    res.json({ role: config.node.role, static_rules: staticRules, postgres_peer_ips: postgresPeerIps, zabbix_servers: zabbixServers });
+    res.json({ role: config.node.role, static_rules: staticRules, postgres_peer_ips: postgresPeerIps, cluster_hosts: clusterHosts, zabbix_servers: zabbixServers });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1064,6 +1070,8 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
     if (repConfig) {
       const { host, port, user, password, slot, appDbPassword } = repConfig;
       lines.push(
+        // The primary's firewall lets a new server in within a minute.
+        `until docker run --rm timescale/timescaledb:latest-pg15 pg_isready -q -t 3 -h ${host} -p ${port}; do echo "Waiting for ${host} to let this server in..."; sleep 5; done`,
         'docker compose down',
         'docker volume rm classguard_postgres-data',
         'docker volume create classguard_postgres-data',
