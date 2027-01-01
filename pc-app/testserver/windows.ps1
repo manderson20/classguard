@@ -1,0 +1,194 @@
+# Tries the Windows app on a real Windows with testserver as the ClassGuard
+# server. A student signs in over Remote Desktop, from this PC to itself, in a
+# window of the administrator who runs this. For GitHub's machines only: it
+# makes an account and turns on Remote Desktop.
+#   windows.ps1 <folder with the build> <folder for pictures>
+param([string]$Build, [string]$Pictures)
+$ErrorActionPreference = 'Stop'
+$api = 'http://127.0.0.1:8088/test'
+$passed = 0
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @'
+using System; using System.Runtime.InteropServices; using System.Text;
+public struct Box { public int L, T, R, B; }
+public struct Spot { public int X, Y; }
+public static class Win {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w, int how);
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr w, int x, int y, int cx, int cy, bool paint);
+  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr w, out Box b);
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr w, ref Spot p);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint f, UIntPtr e);
+  [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint type);
+  [DllImport("user32.dll")] public static extern short VkKeyScan(char c);
+}
+'@
+[void][Win]::SetProcessDPIAware()
+
+function State { Invoke-RestMethod $api }
+function Tell($what) { [void](Invoke-RestMethod $api -Method Post -Body ($what | ConvertTo-Json -Depth 6 -Compress)) }
+function Picture($name) {
+  $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($img)
+  try { $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $img.Save("$Pictures\$name.png") } catch { Write-Host "no picture: $_" }
+  $g.Dispose(); $img.Dispose()
+}
+function WaitFor($seconds, $what, [scriptblock]$test) {
+  $until = (Get-Date).AddSeconds($seconds)
+  while ($true) {
+    $ok = $false; try { $ok = & $test } catch { }
+    if ($ok) { $script:passed++; Write-Host "ok $passed - $what"; return }
+    if ((Get-Date) -gt $until) {
+      Write-Host "FAILED: $what"; State | ConvertTo-Json -Depth 8 | Write-Host
+      query session | Write-Host
+      Get-Content "$env:ProgramData\ClassGuard\classguard.log" -Tail 40 -ErrorAction SilentlyContinue | Write-Host
+      Picture failed; exit 1
+    }
+    Start-Sleep -Milliseconds 300
+  }
+}
+# The student's window, and where its picture starts on this screen.
+function Window { (Get-Process mstsc | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle }
+function Area {
+  $w = Window; $b = New-Object Box; $p = New-Object Spot
+  [void][Win]::GetClientRect($w, [ref]$b); [void][Win]::ClientToScreen($w, [ref]$p)
+  @{ X = $p.X; Y = $p.Y; W = $b.R; H = $b.B }
+}
+function Click($x, $y) {
+  [void][Win]::SetForegroundWindow((Window)); $a = Area
+  [void][Win]::SetCursorPos($a.X + $x, $a.Y + $y); Start-Sleep -Milliseconds 300
+  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  Start-Sleep -Milliseconds 300
+}
+# Real key presses with scan codes, because Remote Desktop ignores others.
+function Key([byte[]]$keys) {
+  foreach ($k in $keys) { [Win]::keybd_event($k, [Win]::MapVirtualKey($k, 0), 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+  [array]::Reverse($keys)
+  foreach ($k in $keys) { [Win]::keybd_event($k, [Win]::MapVirtualKey($k, 0), 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+}
+function Type($text) { foreach ($c in $text.ToCharArray()) { Key @([byte]([Win]::VkKeyScan($c) -band 0xff)) } }
+function ScreenColor($x, $y) {
+  $a = Area; $img = New-Object System.Drawing.Bitmap 1, 1
+  $g = [System.Drawing.Graphics]::FromImage($img)
+  $g.CopyFromScreen($a.X + $x, $a.Y + $y, 0, 0, $img.Size); $c = $img.GetPixel(0, 0); $g.Dispose(); $img.Dispose()
+  $c
+}
+# The lock screen's color, give or take what Remote Desktop does to it.
+function Covered {
+  $a = Area
+  foreach ($p in @(@(20, 20), @(($a.W - 20), 20), @(20, ($a.H - 20)), @(($a.W - 20), ($a.H - 12)))) {
+    $c = ScreenColor $p[0] $p[1]
+    if ([Math]::Abs($c.R - 15) + [Math]::Abs($c.G - 26) + [Math]::Abs($c.B - 46) -gt 24) { return $false }
+  }
+  $true
+}
+function Lock($id) { Tell @{ control = @{ lock = @{ id = "$id"; by = 'Terry Teacher'; message = $null; seconds = 600 } } } }
+function Unlock { Tell @{ control = @{ lock = $null } } }
+# Runs something on the student's own screen, as the student.
+function AsStudent($command) {
+  schtasks /create /f /tn student /tr $command /sc once /st 00:00 /ru student /it | Out-Null
+  schtasks /run /tn student | Out-Null
+}
+function Theirs($name) { @(Get-CimInstance Win32_Process -Filter "name='$name'" | Where-Object { (Invoke-CimMethod $_ GetOwner).User -eq 'student' }).Count }
+
+# ---- Getting ready ----
+New-Item -ItemType Directory -Force $Pictures | Out-Null
+$password = 'Aa1!' + [guid]::NewGuid().ToString('N').Substring(0, 16)
+New-LocalUser student -Password (ConvertTo-SecureString $password -AsPlainText -Force) -PasswordNeverExpires | Out-Null
+Add-LocalGroupMember Users student; Add-LocalGroupMember 'Remote Desktop Users' student
+foreach ($v in @(
+    @('HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server', 'fDenyTSConnections', 0),
+    @('HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp', 'UserAuthentication', 0),
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\OOBE', 'DisablePrivacyExperience', 1),
+    @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System', 'EnableFirstLogonAnimation', 0),
+    @('HKCU:\Software\Microsoft\Terminal Server Client', 'AuthenticationLevelOverride', 0))) {
+  if (-not (Test-Path $v[0])) { New-Item -Force $v[0] | Out-Null }
+  Set-ItemProperty $v[0] $v[1] $v[2] -Type DWord
+}
+Set-Service TermService -StartupType Manual; Start-Service TermService
+query session | Write-Host
+$server = Start-Process "$Build\testserver.exe" -ArgumentList ('k' * 32), $Pictures -PassThru -WindowStyle Hidden
+Start-Sleep 2
+
+$installer = (Get-ChildItem "$Build\ClassGuard_Windows_App_*.exe").FullName
+$p = Start-Process $installer -ArgumentList '/quiet' -PassThru -Wait
+if ($p.ExitCode) { Write-Host "the installer ended with $($p.ExitCode)"; exit 1 }
+WaitFor 30 'the installer starts the service, and the PC checks in' { (State).check_in.system -eq 'windows' }
+
+cmdkey /generic:TERMSRV/127.0.0.2 /user:student /pass:$password | Out-Null
+Start-Process mstsc -ArgumentList '/v:127.0.0.2', '/w:1000', '/h:700'
+Start-Sleep 15; Picture signing-in
+WaitFor 150 'a student signs in, and the PC says who' { $c = (State).check_in; $c.console_user -eq 'student' -and -not $c.administrator -and -not $c.problem }
+WaitFor 120 'the student has a desktop' { (Theirs 'explorer.exe') -ge 1 }
+Start-Sleep 10
+[void][Win]::ShowWindow((Window), 1); [void][Win]::MoveWindow((Window), 0, 0, 1016, 739, $true); Start-Sleep 2
+
+# ---- The tests ----
+AsStudent 'notepad.exe'
+WaitFor 30 'an app opens' { (Theirs 'notepad.exe') -ge 1 }
+Start-Sleep 3; Picture desktop
+
+Lock 1
+WaitFor 10 'a lock covers the screen' { Covered }
+Picture lock
+Click 300 300; Type 'sneaky'; Key @(0x12, 0x09); Key @(0x5B); Key @(0x12, 0x73); Key @(0x11, 0x1B); Start-Sleep 2
+WaitFor 2 'it stays, whatever keys are pressed' { Covered }
+AsStudent 'cmd /c (taskkill /f /im classguard.exe & sc stop ClassGuard & net stop ClassGuard & type C:\ProgramData\ClassGuard\config.json) > C:\Users\Public\try.txt 2>&1'
+Start-Sleep 5
+Get-Content C:\Users\Public\try.txt | Write-Host
+WaitFor 2 'the student can not stop it, and can not read the key' {
+  (Covered) -and (Get-Service ClassGuard).Status -eq 'Running' -and -not (Select-String -Quiet kkkk C:\Users\Public\try.txt) -and (Get-Item C:\Users\Public\try.txt).Length -gt 50 }
+Tell @{ wanted = @{ send_screen = 'full'; send_apps = $true } }
+WaitFor 10 'the picture for Live View and the open apps arrive' { $s = State; $s.pictures -ge 1 -and $s.apps.id -contains 'notepad.exe' }
+Unlock
+WaitFor 10 'the teacher unlocks it' { -not (Covered) }
+Start-Sleep 1; Picture unlocked
+if ((Theirs 'notepad.exe') -lt 1) { Write-Host 'FAILED: a key reached the app behind the lock'; exit 1 }
+
+Lock 2
+WaitFor 10 'it is locked again' { Covered }
+$a = Area
+Click ($a.W / 2) ($a.H / 2 + 149); Picture lock-code
+Type 'wrong1234'; Key @(0x0D)
+WaitFor 10 'a wrong code is reported' { $o = @((State).overrides); $o.Count -eq 1 -and -not $o[0].ok }
+Start-Sleep 1; Picture lock-wrong-code
+Type 'abc-def-gh2'; Key @(0x0D)
+WaitFor 10 'the right code unlocks it' { -not (Covered) }
+WaitFor 10 'and is reported with proof of whose it was' { $o = @((State).overrides); $o.Count -eq 2 -and $o[1].ok -and $o[1].proof.Length -eq 64 }
+
+Tell @{ control = @{ lock = $null; blocked_apps = @(@{ id = 'notepad.exe'; name = 'Notepad'; seconds = 600 }) } }
+Start-Sleep 1; Picture blocked-app
+WaitFor 30 'a blocked app closes' { (Theirs 'notepad.exe') -eq 0 }
+AsStudent 'notepad.exe'; Start-Sleep 4
+WaitFor 5 'and closes at once when it is opened again' { (Theirs 'notepad.exe') -eq 0 }
+Tell @{ control = @{ blocked_apps = @() } }; Start-Sleep 2
+AsStudent 'notepad.exe'; Start-Sleep 4
+WaitFor 2 'it opens again when the block is over' { (Theirs 'notepad.exe') -ge 1 }
+Get-CimInstance Win32_Process -Filter "name='classguard.exe'" | Where-Object CommandLine -match 'agent' | ForEach-Object { Stop-Process -Force $_.ProcessId }
+Lock 3
+WaitFor 15 'the part on the screen comes back after a crash, and locks' { Covered }
+Unlock; WaitFor 10 'and unlocks' { -not (Covered) }
+Click 300 300
+WaitFor 130 'app use arrives' { @((State).app_use.entries | Where-Object { $_.id -eq 'notepad.exe' -and $_.seconds -gt 0 }).Count -gt 0 }
+
+$release = Get-Content "$Build\newer\release.json" | ConvertFrom-Json
+$file = $release.files.'windows-amd64'
+function Offer($request, $path) {
+  Tell @{ offer = @{ version = $release.version; request = $request; sha256 = $file.sha256; signature = $file.signature }; files = @{ 'windows-amd64' = $path } } }
+Offer one "$env:SystemRoot\System32\cmd.exe"
+WaitFor 150 'a changed update is refused' { $c = (State).check_in; $c.update_error -and $c.app_version -ne $release.version }
+Offer two "$Build\newer\classguard.exe"
+WaitFor 200 'a signed update installs itself' { $c = (State).check_in; $c.app_version -eq $release.version -and -not $c.update_error }
+Lock 4
+WaitFor 15 'the new version locks the screen' { Covered }
+Unlock; WaitFor 10 'and unlocks it' { -not (Covered) }
+
+$p = Start-Process "$env:ProgramFiles\ClassGuard\classguard.exe" -ArgumentList 'uninstall', '/quiet' -PassThru -Wait
+WaitFor 10 'it uninstalls, and leaves nothing behind' {
+  -not $p.ExitCode -and -not (Get-Service ClassGuard -ErrorAction SilentlyContinue) -and -not (Test-Path "$env:ProgramData\ClassGuard") -and -not (Test-Path "$env:ProgramFiles\ClassGuard") }
+Write-Host "All $passed checks passed."
+Stop-Process $server.Id

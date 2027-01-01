@@ -59,9 +59,7 @@ func connect() (*display11, error) {
 		return nil, fmt.Errorf("a screen with %d bits of color", info.RootDepth)
 	}
 	for _, init := range []func(*xgb.Conn) error{randr.Init, screensaver.Init, dpms.Init} {
-		if err := init(conn); err != nil {
-			log.Printf("X11: %v", err)
-		}
+		_ = init(conn) // has() says later whether it's there
 	}
 	return &display11{Conn: conn, root: info.Root, info: info, atoms: map[string]xproto.Atom{}}, nil
 }

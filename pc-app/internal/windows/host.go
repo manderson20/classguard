@@ -117,18 +117,30 @@ func (h *Host) Session() *service.Session {
 	}
 	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(list)))
 	console := windows.WTSGetActiveConsoleSessionId()
-	active, found := uint32(0), false
+	// Normally there is one. Windows Server can have more, and then a student
+	// comes before an administrator.
+	active, best := uint32(0), 0
 	for _, s := range unsafe.Slice(list, count) {
-		if s.State == windows.WTSActive && (!found || s.SessionID == console) {
-			var token windows.Token
-			if windows.WTSQueryUserToken(s.SessionID, &token) != nil {
-				continue // nobody has signed in yet
-			}
-			token.Close()
-			active, found = s.SessionID, true
+		if s.State != windows.WTSActive {
+			continue
+		}
+		var token windows.Token
+		if windows.WTSQueryUserToken(s.SessionID, &token) != nil {
+			continue // nobody has signed in yet
+		}
+		rank := 1
+		if !isAdministrator(token) {
+			rank += 2
+		}
+		if s.SessionID == console {
+			rank++
+		}
+		token.Close()
+		if rank > best {
+			active, best = s.SessionID, rank
 		}
 	}
-	if !found {
+	if best == 0 {
 		return nil
 	}
 	var token windows.Token
