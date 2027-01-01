@@ -354,6 +354,10 @@ const SECTIONS = [
         name: 'Backups and restores that failed, last 24 hours', description: 'Restore points made by hand, and going back to one. A failed copy before an update counts as a failed update.',
         trigger: { expression: 'last({item})>0', name: 'Making a restore point or going back to one failed', priority: PAGE.average },
       },
+      restore_point_servers_behind: {
+        name: 'Servers without the newest restore point', description: 'Every standby server keeps a copy. Counted from two hours after it was made, and only on the primary server.',
+        trigger: { expression: 'min({item},15m)>0', name: 'The newest restore point has not been copied to every server', priority: PAGE.warning },
+      },
       updates_failed_24h: {
         name: 'ClassGuard updates that failed, last 24 hours',
         trigger: { expression: 'last({item})>0', name: 'A ClassGuard update failed', priority: PAGE.average },
@@ -385,6 +389,7 @@ const SECTIONS = [
         restore_points:    points && points.length,
         restore_point_age: ageSeconds(points?.[0]?.created_at),
         restore_points_failed_24h: r.restore_failed,
+        restore_point_servers_behind: points && await restorePoints.serversBehind(),
         updates_failed_24h: r.failed,
         security_findings_critical: r.critical,
       };

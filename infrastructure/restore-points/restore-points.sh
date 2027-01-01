@@ -26,6 +26,16 @@
 # The code doesn't, so step 5 leaves a marker in the settings table, and the
 # standby's own tick switches to the same version when it sees it. That also
 # covers a standby that was off at the time.
+#
+# Copies on the standbys. So that restore points outlive the primary, every
+# standby fetches them into its own POINT_DIR (cmd_copy). It reads them through
+# the primary's Postgres, which already lets in the standbys and nobody else:
+# always encrypted, and with both sides proving they know the database password.
+# This needs no extra port, account or key. A standby that is promoted finds
+# its copies where a primary expects its own restore points, so they can be
+# restored like any other. Deleting one leaves an empty <id>.deleted behind,
+# which is what tells the standbys to drop theirs. A file that is merely
+# missing on the primary stays on the standbys, in case its disk was lost.
 # =============================================================================
 set -Eeuo pipefail
 
@@ -47,6 +57,9 @@ API="${CLASSGUARD_API:-classguard-api}"
 API_TRIES="${CLASSGUARD_API_TRIES:-60}"
 OLD_DB=classguard_before_restore
 NEW_DB=classguard_restoring
+COPY_UNIT=classguard-restore-point-copy
+SHARED_DIR=/restore-points                     # POINT_DIR inside the Postgres container
+CHUNK="${CLASSGUARD_COPY_CHUNK:-16777216}"       # with a second's rest after each: about 10 MB/s
 PG_HBA=infrastructure/postgres/pg_hba.conf     # tracked, but the API edits it
 
 TASK="${TASK:-}"
@@ -121,7 +134,11 @@ mb()      { echo "$(( $1 / 1024 )) MB"; }
 valid_id()     { [[ "$1" =~ ^[0-9]{8}T[0-9]{6}Z$ ]]; }
 point_exists() { valid_id "$1" && [[ -f "$POINT_DIR/$1.json" && -f "$POINT_DIR/$1.dump" ]]; }
 points()       { find "$POINT_DIR" -maxdepth 1 -name '*.json' -printf '%f\n' 2>/dev/null | sed 's/\.json$//' | sort -r; }
-remove_point() { valid_id "$1" && rm -f "${POINT_DIR:?}/$1.json" "${POINT_DIR:?}/$1.dump"; }
+remove_point() {
+  valid_id "$1" || return 0
+  rm -f "${POINT_DIR:?}/$1.json" "${POINT_DIR:?}/$1.dump" "${POINT_DIR:?}/$1.dump.copying"
+  touch "$POINT_DIR/$1.deleted"
+}
 
 find_twin() { # from-commit to-version
   local id
@@ -150,7 +167,7 @@ prune() {
 # create: reason is update, manual or restore
 # =============================================================================
 cmd_create() {
-  local reason="$1" note="${2:-}" to_version="" twin="" id commit version need free migrations size
+  local reason="$1" note="${2:-}" to_version="" twin="" id commit version need free migrations size sha
   if is_standby; then
     [[ "$reason" != update ]] || { log "Standby: the primary makes the restore point."; return 0; }
     fail "Restore points are made on the primary server. This one is a standby."
@@ -161,7 +178,8 @@ cmd_create() {
   if [[ -n "$commit" ]]; then version=$(version_at "$commit"); else version=$(running_version || echo unknown); fi
   migrations=$(sql "SELECT count(*) FROM schema_migrations")
   mkdir -p "$POINT_DIR"
-  find "$POINT_DIR" -maxdepth 1 -name '*.partial' -delete
+  # Also what is left of a copy, if this server was a standby until now.
+  find "$POINT_DIR" -maxdepth 1 \( -name '*.partial' -o -name '*.copying' -o -name '*.deleted' -mtime +365 \) -delete
 
   if [[ "$reason" == update ]]; then
     if [[ -n "$commit" && "$commit" == "$(git -C "$REPO_DIR" rev-parse HEAD)" ]]; then
@@ -197,13 +215,14 @@ cmd_create() {
     fail "The saved copy of the database couldn't be read back. Nothing was changed."
   fi
   size=$(stat -c %s "$dump.partial")
+  sha=$(sha256sum < "$dump.partial" | cut -d' ' -f1)
   mv "$dump.partial" "$dump"
 
   jq -n --arg id "$id" --arg reason "$reason" --arg note "$note" --arg version "$version" \
-        --arg commit "$commit" --arg to "$to_version" --arg server "$(hostname)" \
+        --arg commit "$commit" --arg to "$to_version" --arg server "$(hostname)" --arg sha "$sha" \
         --argjson size "$size" --argjson migrations "$migrations" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
         '{id: $id, created_at: $at, reason: $reason, note: $note, version: $version, commit: $commit,
-          to_version: $to, server: $server, size: $size, migrations: $migrations}' > "$dump.json.partial"
+          to_version: $to, server: $server, size: $size, sha256: $sha, migrations: $migrations}' > "$dump.json.partial"
   chmod 644 "$dump.json.partial"
   mv "$dump.json.partial" "$POINT_DIR/$id.json"
   find "$POINT_DIR" -maxdepth 1 -name '*.partial' -delete
@@ -223,8 +242,9 @@ cmd_list() {
 }
 
 cmd_delete() {
-  point_exists "$1" || fail "There is no restore point $1."
-  remove_point "$1"
+  valid_id "$1" || fail "There is no restore point $1."
+  ! is_standby || fail "Delete it on the primary server. The standbys then delete their copies."
+  remove_point "$1"   # may exist on a standby only
   log "Deleted $1"
 }
 
@@ -234,11 +254,12 @@ cmd_delete() {
 cmd_restore() {
   local id="$1" commit need free
   [[ ! -f "$STATE_FILE" ]] || fail "A restore is already running."
-  ! is_standby || fail "Restore on the primary server. This one is a standby, and follows by itself."
+  ! is_standby || fail "Restore on the primary server. This one is a standby, and follows by itself. If the primary is lost, first make this server the primary under High Availability."
   point_exists "$id" || fail "There is no restore point $id."
   cd "$REPO_DIR"
 
   commit=$(jq -r .commit "$POINT_DIR/$id.json")
+  [[ -z "$commit" ]] || git cat-file -e "$commit^{commit}" 2>/dev/null || git fetch -q origin || true
   if [[ -z "$commit" ]] || ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
     fail "The code for this restore point isn't on this server, so it can't be restored automatically. The database copy is $POINT_DIR/$id.dump. See section 8 of DEPLOYMENT.md."
   fi
@@ -433,6 +454,7 @@ SQL
 
 # --- After a successful switch. Safe to repeat. ----------------------------------
 finish() {
+  wait_for_postgres   # the other version may have restarted it
   local version; version=$(jq -r .version "$POINT_DIR/$POINT.json")
   echo "$TARGET" > "$COMMIT_FILE"
   sql_script -v node="$(node_id)" -v version="$version" -v point="$POINT" -v safety="$SAFETY" -v commit="$TARGET" <<'SQL'
@@ -474,6 +496,7 @@ undo() {
   DB=postgres sql "ALTER DATABASE classguard ALLOW_CONNECTIONS true"
   DB=postgres sql "DROP DATABASE IF EXISTS $NEW_DB WITH (FORCE)"
   timeout 300 docker compose up -d --remove-orphans
+  wait_for_postgres
   wait_for_api || log "ClassGuard was put back but isn't answering yet. Check: docker compose logs api"
   task_end failed "$reason ClassGuard was put back as it was."
   # Nothing changed, so it's of no use, and it would push out an older one.
@@ -503,7 +526,8 @@ cmd_tick() {
   local row kind point note status
   [[ ! -f "$STATE_FILE" ]] || return 10
   docker exec "$PG" pg_isready -q -U classguard 2>/dev/null || return 0
-  if is_standby; then follow_primary; return; fi
+  if is_standby; then start_copy; follow_primary; return; fi
+  share_points
   has_table restore_point_tasks || return 0
 
   row=$(sql "SELECT row_to_json(t) FROM restore_point_tasks t WHERE status IN ('pending', 'in_progress') ORDER BY created_at LIMIT 1")
@@ -570,6 +594,157 @@ cmd_follow() {
 }
 
 # =============================================================================
+# Copies on the standbys
+# =============================================================================
+
+# Primary: let Postgres read the files, so it can pass them on to the standbys.
+share_points() {
+  [[ -n "$(find "$POINT_DIR" -maxdepth 1 -name '*.dump' -perm 600 2>/dev/null)" ]] || return 0
+  local gid; gid=$(docker exec "$PG" id -g postgres)
+  find "$POINT_DIR" -maxdepth 1 -name '*.dump' -perm 600 -exec chgrp "$gid" {} + -exec chmod 640 {} +
+}
+
+# Apart from the tick, because a large copy takes a while and must not hold up
+# updates, and with the lowest priority for CPU and disk. Only one runs at a time.
+start_copy() {
+  if [[ -d /run/systemd/system && -z "${CLASSGUARD_COPY_INLINE:-}" ]]; then
+    systemctl is-active -q "$COPY_UNIT" || systemd-run --quiet --collect --unit="$COPY_UNIT" \
+      -p Nice=19 -p CPUWeight=10 -p IOWeight=10 -p IOSchedulingClass=idle \
+      --setenv=CLASSGUARD_DIR="$REPO_DIR" --setenv=CLASSGUARD_STATE_DIR="$STATE_DIR" --setenv=RESTORE_POINT_DIR="$POINT_DIR" \
+      --setenv=CLASSGUARD_PG="$PG" \
+      /bin/bash "$SELF" _copy || true
+  else
+    bash "$SELF" _copy || true
+  fi
+}
+
+# SQL on stdin, run on the primary. channel_binding makes sure it really is the
+# primary, since its certificate is self-signed.
+on_primary() {
+  timeout 120 docker exec -i -e PGPASSWORD -e PGOPTIONS='-c statement_timeout=90s' "$PG" \
+    psql "host='$PRIMARY_HOST' port=$PRIMARY_PORT user=classguard dbname=classguard sslmode=require channel_binding=require connect_timeout=10" \
+    -X -qtA -v ON_ERROR_STOP=1 "$@"
+}
+
+# What the Backup & Restore page shows about this server. The table is only
+# there once the primary runs a version that has it.
+report() { # ok|copying|failed [point] [bytes copied] [error]
+  local have
+  have=$(for id in $(points); do cat "$POINT_DIR/$id.json"; done | jq -sc .)
+  on_primary -v node="$(node_id)" -v state="$1" -v point="${2:-}" -v bytes="${3:-0}" -v error="${4:-}" -v points="$have" <<'SQL' || true
+INSERT INTO restore_point_copies (node_id, points, state, point_id, copied_bytes, error, updated_at)
+  VALUES (:'node', :'points', :'state', NULLIF(:'point', ''), :'bytes', NULLIF(:'error', ''), NOW())
+  ON CONFLICT (node_id) DO UPDATE SET points = EXCLUDED.points, state = EXCLUDED.state, point_id = EXCLUDED.point_id,
+    copied_bytes = EXCLUDED.copied_bytes, error = EXCLUDED.error, updated_at = NOW();
+SQL
+}
+
+cmd_copy() {
+  local source listing id point problem="" failed="" kept=0 mismatch="$STATE_DIR/copy-mismatch"
+  mkdir -p "$STATE_DIR" "$POINT_DIR"
+  exec 8>"$STATE_DIR/copy.lock"
+  flock -n 8 || return 0
+  # Empty while the primary can't be reached.
+  source=$(sql "SELECT sender_host || ' ' || sender_port FROM pg_stat_wal_receiver WHERE status = 'streaming'")
+  [[ -n "$source" ]] || { log "Not connected to the primary, so no restore points are copied now."; return 0; }
+  PRIMARY_HOST=${source% *}; PRIMARY_PORT=${source##* }
+  PGPASSWORD=$(grep '^DB_PASSWORD=' "$REPO_DIR/.env" | cut -d= -f2-)
+  export PGPASSWORD
+
+  listing=$(on_primary -v dir="$SHARED_DIR" <<'SQL'
+WITH files AS (SELECT pg_ls_dir(:'dir') AS name)
+SELECT json_build_object(
+  'points', (SELECT COALESCE(json_agg(content::json), '[]') FROM
+              (SELECT pg_read_file(:'dir' || '/' || name, 0, 100000, true) AS content FROM files WHERE name ~ '^\d{8}T\d{6}Z\.json$') p
+              WHERE content IS NOT NULL),
+  'deleted', (SELECT COALESCE(json_agg(left(name, 16)), '[]') FROM files WHERE name ~ '^\d{8}T\d{6}Z\.deleted$'));
+SQL
+  ) || { log "The primary's restore points can't be read yet. This is normal until both servers have been updated."; return 0; }
+
+  for id in $(jq -r '.deleted[]' <<< "$listing"); do
+    [[ -e "$POINT_DIR/$id.deleted" ]] || { log "Deleting $id, as on the primary"; remove_point "$id"; }
+  done
+  # Halfway copies of something that is gone.
+  for id in $(find "$POINT_DIR" -maxdepth 1 -name '*.dump.copying' -printf '%f\n' | cut -d. -f1); do
+    on_list "$id" || rm -f "${POINT_DIR:?}/$id.dump.copying"
+  done
+
+  for id in $(jq -r '[.points[].id] | sort | reverse | .[]' <<< "$listing"); do
+    valid_id "$id" || continue
+    ! point_exists "$id" || continue
+    point=$(jq -c --arg id "$id" '.points[] | select(.id == $id)' <<< "$listing")
+    PROBLEM="The copy was interrupted. It continues by itself."
+    # A file damaged on the primary never matches, so don't fetch it all day.
+    if [[ "$(find "$mismatch" -mmin -360 -exec cat {} + 2>/dev/null)" == "$id" ]]; then
+      problem="The copy didn't match the original. It is tried again within six hours."; failed="$id"
+    elif fetch_point "$id" "$point"; then
+      log "Copied $id from the primary"
+    else
+      problem="$PROBLEM"; failed="$id"
+      [[ "$(cat "$mismatch" 2>/dev/null)" == "$id" ]] || break
+    fi
+  done
+
+  # Automatic ones the primary doesn't have, such as from when this server was
+  # the primary itself: only until there are enough newer ones.
+  for id in $(points); do
+    [[ "$(jq -r .reason "$POINT_DIR/$id.json")" != manual ]] || continue
+    if on_list "$id"; then kept=$((kept + 1)); elif (( kept >= KEEP_AUTOMATIC )); then remove_point "$id"; fi
+  done
+
+  if [[ -n "$problem" ]]; then log "$problem"; report failed "$failed" 0 "$problem"; else report ok; fi
+}
+
+on_list() { jq -e --arg id "$1" 'any(.points[]; .id == $id)' <<< "$listing" >/dev/null; }
+
+# Carries on where an interrupted copy stopped. Explicit returns, because
+# `set -e` is off inside an `if`. Sets PROBLEM when it fails.
+fetch_point() { # id json
+  local id="$1" point="$2" size sha part have free reserve reported=-10
+  size=$(jq -r .size <<< "$point"); sha=$(jq -r '.sha256 // ""' <<< "$point")
+  [[ "$size" =~ ^[0-9]+$ ]] || return 1
+  part="$POINT_DIR/$id.dump.copying"
+  ( umask 077; touch "$part" ) || return 1
+  have=$(stat -c %s "$part")
+  (( have <= size )) || { : > "$part"; have=0; }
+
+  # This server's own database grows too, so leave a tenth of the disk free.
+  reserve=$(( $(df -Pk "$POINT_DIR" | awk 'NR==2 {print $2}') / 10 ))
+  (( reserve > RESERVE_KB )) || reserve=$RESERVE_KB
+  free=$(free_kb "$POINT_DIR")
+  if (( free < (size - have) / 1024 + reserve )); then
+    PROBLEM="Not enough disk space: $(mb "$free") free, and the copy needs $(mb $(( (size - have) / 1024 ))) on top of the $(mb "$reserve") that is kept free."
+    return 1
+  fi
+
+  while (( have < size )); do
+    if (( SECONDS - reported >= 5 )); then report copying "$id" "$have"; reported=$SECONDS; fi
+    if ! on_primary -v file="$SHARED_DIR/$id.dump" -v from="$have" -v length="$CHUNK" \
+        <<< "SELECT encode(pg_read_binary_file(:'file', :from, :length), 'base64')" | base64 -d >> "$part"; then
+      truncate -s "$have" "$part"
+      return 1
+    fi
+    (( $(stat -c %s "$part") > have )) || return 1
+    have=$(stat -c %s "$part")
+    sleep 1
+  done
+
+  # The same bytes as on the primary, which read the whole copy back when it
+  # was made. The first ones have no checksum, so read those back here.
+  if [[ -n "$sha" ]]; then
+    [[ "$(sha256sum < "$part" | cut -d' ' -f1)" == "$sha" ]]
+  else
+    docker exec -i "$PG" pg_restore -f /dev/null < "$part"
+  fi || { rm -f "$part"; echo "$id" > "$STATE_DIR/copy-mismatch"; PROBLEM="The copy didn't match the original. It is tried again within six hours."; return 1; }
+
+  mv "$part" "$POINT_DIR/$id.dump" || return 1
+  jq . <<< "$point" > "$POINT_DIR/$id.json.partial" || return 1
+  chmod 644 "$POINT_DIR/$id.json.partial"
+  mv "$POINT_DIR/$id.json.partial" "$POINT_DIR/$id.json"
+  rm -f "$POINT_DIR/$id.deleted"
+}
+
+# =============================================================================
 main() {
   [[ $EUID -eq 0 ]] || { echo "Please run as root." >&2; exit 1; }
   local command="${1:-}"; shift || true
@@ -583,6 +758,7 @@ main() {
     run)           cmd_run ;;
     _switch)       cmd_switch ;;
     _follow)       cmd_follow "$@" ;;
+    _copy)         cmd_copy ;;
     *) echo "Usage: restore-points.sh list | create [note] | restore <id> | delete <id>" >&2; exit 2 ;;
   esac
   exit

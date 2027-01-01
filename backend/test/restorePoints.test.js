@@ -39,6 +39,8 @@ after(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
   if (!HAS_DB) return;
   server.close();
+  await pool.query(`DELETE FROM restore_point_copies WHERE node_id LIKE 'rp-%'`);
+  await pool.query(`DELETE FROM nodes WHERE node_id LIKE 'rp-%'`);
   await pool.query('DELETE FROM restore_point_tasks');
   await pool.query(`DELETE FROM audit_log WHERE target_type = 'restore_point'`);
   await pool.end();
@@ -75,6 +77,26 @@ test('one task at a time, and no update during a restore', options, async () => 
   assert.equal(task.note, 'before summer');
 });
 
+test('shows what each standby has copied, and deletes what only a standby has', options, async () => {
+  await pool.query(`UPDATE restore_point_tasks SET status = 'completed', completed_at = NOW()`);
+  await pool.query(`INSERT INTO nodes (node_id, hostname, ip, ha_role, is_active) VALUES
+    ('rp-two', 'rp-two', '10.9.0.2', 'standby', true), ('rp-three', 'rp-three', '10.9.0.3', 'standby', true)`);
+  const point = (id) => ({ id, version: '0.45.0', created_at: '2026-12-01T00:00:00Z', reason: 'manual', size: 5 });
+  await pool.query(`INSERT INTO restore_point_copies (node_id, points, state) VALUES ('rp-two', $1, 'ok')`,
+    [JSON.stringify([point('20261202T000000Z'), point('20261101T000000Z')])]);
+  const mine = async () => (await call('GET', '/restore-points')).body.copies.filter(s => s.node_id.startsWith('rp-'));
+  assert.deepEqual((await mine()).map(s => [s.name, s.state, s.stale, s.points.length]), [['rp-three', null, false, 0], ['rp-two', 'ok', false, 2]]);
+  assert.equal(await restorePoints.serversBehind(), (await restorePoints.copies()).length - 1);
+  await pool.query(`UPDATE restore_point_copies SET updated_at = NOW() - INTERVAL '1 hour'`);
+  assert.equal((await mine())[1].stale, true);
+
+  assert.equal((await call('POST', '/restore-points/20261101T000000Z/restore', { confirm: 'RESTORE' })).status, 404);
+  assert.equal((await call('DELETE', '/restore-points/20261101T000000Z')).status, 202);
+  const local = await call('GET', '/restore-points/local');
+  assert.deepEqual(local.body.points.map(p => p.id), ['20261202T000000Z', '20261201T000000Z']);
+});
+
 test('needs an account', options, async () => {
   assert.equal((await call('GET', '/restore-points', undefined, {})).status, 401);
+  assert.equal((await call('GET', '/restore-points/local', undefined, {})).status, 401);
 });

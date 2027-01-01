@@ -32,6 +32,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.49.0] - 2027-01-01
+
+### Added
+
+- **Restore points are copied to every standby server**, so they also survive losing the primary. Each copy is checked against the original. Backup & Restore shows which server has which ones, and whether the last copy worked.
+- If the primary is lost, a standby that is made the primary can go back to its copies. Until then, Backup & Restore on the standby lists what it has.
+- The Zabbix template warns when the newest restore point hasn't reached every server after two hours. Download and import the template again to get this.
+
+### Changed
+
+- Deleting a restore point deletes it on every server.
+
+### Upgrade notes
+
+- Update when few people are online. Both servers update at about the same time, as with every update, and ClassGuard restarts on each of them. Pages stop answering for a minute or two, and DNS lookups can fail for a moment.
+- This update also restarts the database once on each server, to let it read the restore point folder. That usually adds a few seconds, longer on a busy server. Nothing has to be done by hand.
+- Copying starts once both servers have this version. Standby servers then also hold student data unencrypted, in `/var/backups/classguard/restore-points`, readable by root only.
+- If you use the Zabbix template, download and import it again.
+
+---
+
 ## [0.48.0] - 2027-01-01
 
 ### Added

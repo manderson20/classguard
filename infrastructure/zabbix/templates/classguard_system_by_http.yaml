@@ -1262,6 +1262,27 @@ zabbix_export:
               expression: "last(/ClassGuard system by HTTP/classguard.system[restore_points_failed_24h])>0"
               name: "ClassGuard: Making a restore point or going back to one failed"
               priority: "AVERAGE"
+        - uuid: "0ff005494d2b4893b1f5aa273585883e"
+          name: "ClassGuard: Servers without the newest restore point"
+          type: "DEPENDENT"
+          key: "classguard.system[restore_point_servers_behind]"
+          delay: "0"
+          description: "Every standby server keeps a copy. Counted from two hours after it was made, and only on the primary server."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.restore_point_servers_behind"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "ff57f9dda6204bab842a504010094b76"
+              expression: "min(/ClassGuard system by HTTP/classguard.system[restore_point_servers_behind],15m)>0"
+              name: "ClassGuard: The newest restore point has not been copied to every server"
+              priority: "WARNING"
         - uuid: "5fee935c5e844d47bd6e6703bf5d06c6"
           name: "ClassGuard: ClassGuard updates that failed, last 24 hours"
           type: "DEPENDENT"
