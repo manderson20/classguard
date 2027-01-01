@@ -1,4 +1,5 @@
 const { Router } = require('express');
+const { noFormula } = require('../services/spreadsheet');
 const { pool }   = require('../db');
 const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
@@ -43,8 +44,7 @@ function compareVersions(current, latest) {
 }
 
 function escapeCsv(v) {
-  // Names are typed by people, and a spreadsheet would run "=...".
-  const s = v == null ? '' : String(v).replace(/^[=+\-@\t\r]/, "'$&");
+  const s = noFormula(v);
   return s.includes(',') || s.includes('"') || s.includes('\n')
     ? `"${s.replace(/"/g, '""')}"` : s;
 }

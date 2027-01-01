@@ -20,7 +20,7 @@ const domainReady = domain ? Promise.resolve() : chrome.runtime.sendMessage({ ty
 // are already reported as they're opened.
 domainReady.then(() => {
   const [visit] = performance.getEntriesByType('navigation');
-  if (!domain || reason === 'direct-ip' || window.top !== window || visit?.type !== 'navigate') return;
+  if (!domain || reason === 'direct-ip' || reason === 'wait' || window.top !== window || visit?.type !== 'navigate') return;
   chrome.runtime.sendMessage({ type: 'CG_BLOCKED_VISIT', url: address, reason }).catch(() => {});
 });
 
@@ -52,6 +52,14 @@ const CONFIGS = {
     badge:   'Blocked by Policy',
     heading: 'Google Lens Is Turned Off',
     message: 'Your school has turned off searching with images. You can still search Google with words.',
+  },
+  // Not blocked: it is asked about again in a moment (siteLists.js).
+  wait: {
+    emoji:   '⏳',
+    cls:     'policy',
+    badge:   'One Moment',
+    heading: 'Too Many Websites at Once',
+    message: 'This page opens by itself in a few seconds.',
   },
   policy: {
     emoji:   '🛡️',
@@ -85,6 +93,12 @@ domainReady.then(() => {
   el.textContent = domain;
   el.style.display = 'inline-block';
 });
+
+// The service worker opens the address it noted itself. The one in this page's
+// own address could come from any website.
+if (reason === 'wait' && window.top === window) {
+  setTimeout(() => chrome.runtime.sendMessage({ type: 'CG_OPEN_AGAIN' }).catch(() => {}), 12_000);
+}
 
 // The answer to a request, when this is the page the student is looking at.
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {

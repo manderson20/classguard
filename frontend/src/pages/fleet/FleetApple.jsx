@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { csvCell } from '../../lib/spreadsheet';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon as MdiIcon } from '@mdi/react';
 import {
@@ -159,7 +160,7 @@ function exportCsv(devices, certDate) {
     d.enrolledAt   ? new Date(d.enrolledAt).toLocaleDateString() : '',
     d.lastSync     ? new Date(d.lastSync).toLocaleDateString()   : '',
   ]);
-  const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const csv = [headers, ...rows].map(r => r.map(csvCell).join(',')).join('\n');
   const blob = new Blob([csv], { type: 'text/csv' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');

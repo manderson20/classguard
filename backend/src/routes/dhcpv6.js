@@ -8,6 +8,11 @@ const dhcpKeaSyncV6 = require('../services/dhcpKeaSyncV6');
 
 const auth = [authenticate, requirePermission('dhcp')];
 
+// These ids are whole numbers. Anything else can't exist.
+const knownId = (req, res, next, id) => (/^\d{1,9}$/.test(id) ? next() : res.status(404).json({ error: 'Not found' }));
+router.param('id', knownId);
+router.param('optId', knownId);
+
 // ---------------------------------------------------------------------------
 // Subnets
 // ---------------------------------------------------------------------------

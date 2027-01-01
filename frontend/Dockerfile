@@ -16,6 +16,7 @@ COPY --from=build /app/dist /usr/share/nginx/html
 # nginx Docker image processes /etc/nginx/templates/*.template via envsubst on startup
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY nginx-main.conf /etc/nginx/nginx.conf
+COPY security-headers.conf /etc/nginx/security-headers.conf
 COPY docker-entrypoint-tls.sh /docker-entrypoint.d/00-tls-setup.sh
 RUN chmod +x /docker-entrypoint.d/00-tls-setup.sh
 EXPOSE 80 443

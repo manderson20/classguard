@@ -87,8 +87,17 @@ const ALLOWED_KEYS = new Set([
   'zammad_routing_rules',
 ]);
 
-// Passwords, tokens and keys: hidden from people who can view settings but not
-// edit them. backup_passphrase opens the backup files, so it's one of these.
+// Passwords, tokens and keys: only super admins see them. Others who may change
+// settings can replace one. backup_passphrase opens the backup files, so it's one
+// of these. The token for Zabbix has to be copied to Zabbix, and only reads metrics.
+const HIDDEN = '********';
+const maySee = (user, key) => user.role === 'superadmin' || (key === 'zabbix_metrics_token' && can(user, 'settings.edit'));
+// A kept password is sent to these addresses, so pointing one somewhere else would
+// hand it over. Whoever can't see the password enters it again.
+const SENT_TO = {
+  smtp_host: ['smtp_password'], ldap_url: ['ldap_bind_password'], zammad_url: ['zammad_token'],
+  snipeit_url: ['snipeit_token', 'snipeit_client_secret'], ai_base_url: ['ai_api_key'],
+};
 const SECRET_KEY = /secret|password|passphrase|token$|api_key|service_account_json/;
 
 // Deciding which account type a Google OU gets is assigning roles, so it takes
@@ -104,7 +113,7 @@ router.get('/', ...auth, async (req, res) => {
     );
     const result = Object.fromEntries(rows.map(r => [
       r.key,
-      r.value && SECRET_KEY.test(r.key) && !can(req.user, 'settings.edit') ? '********' : r.value,
+      r.value && SECRET_KEY.test(r.key) && !maySee(req.user, r.key) ? HIDDEN : r.value,
     ]));
     // Also surface the app version
     result.version = config.version;
@@ -118,8 +127,11 @@ router.get('/', ...auth, async (req, res) => {
 // PUT /api/v1/settings  — upsert one or more settings keys
 // Body: { key: value, ... }  (only ALLOWED_KEYS are accepted)
 router.put('/', ...auth, async (req, res) => {
-  const updates = Object.entries(req.body).filter(([k]) => ALLOWED_KEYS.has(k));
+  const sent = Object.entries(req.body).filter(([k]) => ALLOWED_KEYS.has(k));
+  // A form sends back what it was shown. That isn't a new password.
+  const updates = sent.filter(([k, v]) => !(SECRET_KEY.test(k) && v === HIDDEN));
 
+  if (!updates.length && sent.length) return res.json({ saved: [] });
   if (!updates.length) {
     return res.status(400).json({ error: 'No valid settings keys provided' });
   }
@@ -130,6 +142,17 @@ router.put('/', ...auth, async (req, res) => {
   const typed = Object.fromEntries(updates);
   if (typed.zabbix_server_address && !isServerList(typed.zabbix_server_address)) {
     return res.status(400).json({ error: "Enter the Zabbix server's name or address, such as zabbix.school.org or 10.0.0.5" });
+  }
+  if (updates.some(([k, v]) => SECRET_KEY.test(k) && String(v ?? '').startsWith(HIDDEN))) {
+    return res.status(400).json({ error: 'Clear the hidden password or key first, then enter the whole new one' });
+  }
+  const moved = Object.keys(SENT_TO).filter(k => k in typed);
+  if (moved.length && req.user.role !== 'superadmin') {
+    const { rows } = await pool.query('SELECT key, value FROM settings WHERE key = ANY($1)', [[...moved, ...moved.flatMap(k => SENT_TO[k])]]);
+    const now = Object.fromEntries(rows.map(r => [r.key, r.value || '']));
+    if (moved.some(k => String(typed[k] ?? '') !== (now[k] || '') && SENT_TO[k].some(s => now[s] && !(s in typed)))) {
+      return res.status(400).json({ error: 'This address is new, so enter its password or key again' });
+    }
   }
   if (hasControl(typed.radius_default_nas_secret)) {
     return res.status(400).json({ error: "The default NAS secret can't have line breaks" });

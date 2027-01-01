@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { csvCell } from '../../../lib/spreadsheet';
 import api from '../../../lib/api';
 
 function riskColor(score) {
@@ -173,7 +174,7 @@ export default function InfosecIqLearners() {
         l.courses_assigned ?? '',
         l.courses_completed ?? '',
         l.last_activity_at ? new Date(l.last_activity_at).toISOString() : '',
-      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')),
+      ].map(csvCell).join(',')),
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url  = URL.createObjectURL(blob);
