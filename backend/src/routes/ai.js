@@ -5,6 +5,7 @@ const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const classifier         = require('../services/aiClassifier');
 const bookmarks          = require('../services/managedBookmarks');
+const { invalidateAllPolicies } = require('../services/policyResolver');
 const { classifyUrl }    = require('../services/goguardianImport');
 
 const auth = [authenticate, requirePermission('ai_classifier')];
@@ -74,6 +75,7 @@ router.post('/classify', ...auth, async (req, res) => {
 // DELETE /api/v1/ai/classifications/:domain — remove cached classification
 router.delete('/classifications/:domain', ...auth, async (req, res) => {
   await pool.query('DELETE FROM domain_classifications WHERE domain = $1', [req.params.domain]);
+  await invalidateAllPolicies();
   res.json({ deleted: true });
 });
 
@@ -143,6 +145,7 @@ router.post('/allowlist', ...auth, async (req, res) => {
        RETURNING *`,
       [clean, notes || null, req.user.id]
     );
+    await invalidateAllPolicies(); // part of the District policy
     res.status(201).json(rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });

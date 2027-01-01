@@ -6,6 +6,7 @@ import {
   mdiChartLine,
   mdiAccountMultipleOutline,
   mdiFileDocumentOutline,
+  mdiFileTreeOutline,
   mdiAccountGroupOutline,
   mdiFormatListBulletedSquare,
   mdiChartBar,
@@ -479,6 +480,7 @@ const ADMIN_SECTIONS = [
     icon: mdiShieldOutline,
     items: [
       { to: '/admin/policies', group: 'Policies & Groups', icon: mdiFileDocumentOutline, label: 'Policies' },
+      { to: '/admin/policy-inheritance', group: 'Policies & Groups', icon: mdiFileTreeOutline, label: 'Policy Inheritance' },
       { to: '/admin/filter-groups', group: 'Policies & Groups', icon: mdiAccountGroupOutline, label: 'Filter Groups' },
       { to: '/admin/policy-simulator', group: 'Policies & Groups', icon: mdiFilterOutline, label: 'Filter Simulator' },
       { to: '/admin/school-filters', group: 'Policies & Groups', icon: mdiSchoolOutline, label: 'School Filters' },

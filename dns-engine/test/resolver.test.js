@@ -13,7 +13,8 @@ stub('policyCache', {
   isTestDevice: async () => false, getDnsEngineSettings: async () => ({ blockPageIp: '10.0.0.5' }),
 });
 const list = (f) => async (d) => { if (listsDown) throw new Error('Connection is closed.'); return f(d); };
-stub('blocklistLoader', { isBlocked: list(d => d === 'bad.example'), getDomainsToCheck: () => [] });
+const onLists = { 'bad.example': ['everyone'], 'young.example': ['young'] };
+stub('blocklistLoader', { isBlocked: async (d, ids = null) => { if (listsDown) throw new Error('Connection is closed.'); return !!onLists[d] && (!ids || ids.some(id => onLists[d].includes(id))); }, getDomainsToCheck: () => [] });
 stub('categoryLookup', { getCategoryForDomain: list(d => (d === 'play.example' ? 'games' : null)) });
 stub('cache', { get: none, set: none });
 stub('logger', { logQuery: () => {} });
@@ -54,4 +55,12 @@ test('a class keeps its blocked sites and categories while the lists are away', 
   assert.equal((await ask('good.example')).action, 'allowed');
   assert.equal((await ask('play.example')).blockReason, 'lesson_mode');
   assert.equal((await ask('video.example')).blockReason, 'lesson_mode');
+});
+
+test('a policy with its own blocklists only follows those, and counts a site as listed when it can\'t look', async () => {
+  policy = { mode: 'standard', blocklistIds: ['everyone'] };
+  assert.equal((await ask('bad.example')).blockReason, 'blocklist');
+  assert.equal((await ask('young.example')).action, 'allowed');
+  listsDown = true;
+  assert.equal((await ask('young.example')).blockReason, 'blocklist');
 });

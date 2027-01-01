@@ -1,0 +1,351 @@
+// Policies that inherit by level, like settings in Google Admin: District policy >
+// Google OU, from the top down > groups > the student's own. Each level adds to
+// or changes what the levels above it set, and the one closest to the student
+// wins, except that nothing opens what the District policy blocks. Policies >
+// Inheritance switches it on. Until then the closest policy replaces the others
+// (policyResolver.js).
+const { query } = require('../db');
+const { ouWithin } = require('./ouMatch');
+const { siteRule, districtBlock, closest, under } = require('./siteRules');
+const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
+const { manualBlockedSites } = require('./manualSites');
+const { blockedSites } = require('./blockedSites');
+
+const SETTING = 'policy_inheritance'; // 'on', 'off', or not there when it was never on
+
+// Settings that inherit one by one. Each is a list of columns that go together.
+// strict: how strict a value is, for two groups with the same priority.
+const YOUTUBE = ['off', 'moderate', 'strict'];
+const isTrue = v => (v ? 1 : 0);
+const SETTINGS = {
+  mode:               { columns: ['mode'],               label: 'Mode', strict: v => (v === 'open' ? 0 : 1) },
+  default_action:     { columns: ['default_action'],     label: 'Block by default', strict: v => (v === 'block' ? 1 : 0) },
+  safe_search:        { columns: ['safe_search'],        label: 'Safe Search', strict: isTrue },
+  youtube_restricted: { columns: ['youtube_restricted'], label: 'YouTube Restricted Mode', strict: v => YOUTUBE.indexOf(v) },
+  youtube_categories: { columns: ['youtube_categories'], label: 'YouTube categories', strict: v => (v?.mode && v.mode !== 'off' ? 1 : 0) },
+  block_direct_ip:    { columns: ['block_direct_ip'],    label: 'Block addresses made of numbers', strict: isTrue },
+  block_ai_overviews: { columns: ['block_ai_overviews'], label: 'Block AI Overviews', strict: isTrue },
+  block_ai_mode:      { columns: ['block_ai_mode'],      label: 'Block AI Mode', strict: isTrue },
+  block_google_lens:  { columns: ['block_google_lens'],  label: 'Block Google Lens', strict: isTrue },
+  google_accounts:    { columns: ['limit_google_accounts', 'google_account_domains'], label: 'Limit Google accounts', strict: isTrue },
+  block_page_message: { columns: ['block_page_message'], label: 'Block page message', strict: isTrue },
+};
+
+async function setting() {
+  const { rows } = await query('SELECT value FROM settings WHERE key = $1', [SETTING]);
+  return rows[0]?.value || null;
+}
+const isOn = async () => (await setting()) === 'on';
+
+// Every level that applies to students, top down. place: 'on_campus',
+// 'off_campus' or 'any'. At one level, a policy for that place comes after the
+// one for everywhere, so it adds to it.
+// → [{ student_id, place, kind, policy_id, target, tie }]
+// who: a condition on users u. Nothing in it may come from a person.
+const levelsSql = (who, places) => `
+  SELECT u.id AS student_id, l.place, x.kind, x.policy_id, x.target, x.tie
+  FROM users u CROSS JOIN (VALUES ${places.map(p => `('${p}')`).join(', ')}) AS l(place)
+  CROSS JOIN LATERAL (
+    SELECT 0 AS rank, 'district' AS kind, p.id AS policy_id, NULL AS target, 0 AS size, false AS here, NULL::int AS tie
+    FROM policies p JOIN settings s ON s.key = 'default_policy_id' AND s.value = p.id::text
+    UNION ALL
+    SELECT 1, 'ou', pa.policy_id, pa.target_ou, LENGTH(rtrim(pa.target_ou, '/')), pa.location <> 'any', NULL
+    FROM policy_assignments pa
+    WHERE pa.target_type = 'ou' AND ${ouWithin('u.google_ou', 'pa.target_ou')} AND pa.location IN (l.place, 'any')
+    UNION ALL
+    SELECT 2, 'group', pa.policy_id, g.name, COALESCE(pa.priority, 0), pa.location <> 'any', COALESCE(pa.priority, 0) * 2 + (pa.location <> 'any')::int
+    FROM policy_assignments pa JOIN group_members gm ON gm.group_id = pa.target_id AND gm.user_id = u.id JOIN groups g ON g.id = pa.target_id
+    WHERE pa.target_type = 'group' AND pa.location IN (l.place, 'any')
+    UNION ALL
+    SELECT 3, 'student', pa.policy_id, NULL, COALESCE(pa.priority, 0), pa.location <> 'any', NULL
+    FROM policy_assignments pa
+    WHERE pa.target_type = 'student' AND pa.target_id = u.id AND pa.location IN (l.place, 'any')
+  ) x
+  WHERE ${who}
+  ORDER BY u.id, l.place, x.rank, x.size, x.here, x.target, x.policy_id`;
+const EVERYONE = levelsSql(`u.role = 'student' AND u.is_active IS NOT FALSE`, ['on_campus', 'off_campus']);
+const PLACES = ['any', 'on_campus', 'off_campus'];
+
+async function levelsOf(studentId, place = 'any') {
+  const { rows } = await query(levelsSql('u.id = $1', [PLACES.includes(place) ? place : 'any']), [studentId]);
+  return rows.map(({ kind, policy_id, target, tie }) => ({ kind, policy_id, target, tie }));
+}
+
+// Everyone's levels at once: Map of 'studentId place' -> levels.
+async function everyonesLevels() {
+  const { rows } = await query(EVERYONE);
+  const all = new Map();
+  for (const { student_id, place, ...level } of rows) {
+    const key = `${student_id} ${place}`;
+    if (!all.has(key)) all.set(key, []);
+    all.get(key).push(level);
+  }
+  return all;
+}
+
+// What merging needs: the policies with their rules, and the district-wide lists.
+async function load(ids) {
+  const wanted = [[...new Set(ids)]];
+  const [policies, sites, pages, categories, lists, videos, always, global] = await Promise.all([
+    query('SELECT * FROM policies WHERE id = ANY($1)', wanted),
+    query('SELECT policy_id, domain, rule_type FROM policy_domain_rules WHERE policy_id = ANY($1)', wanted),
+    query('SELECT policy_id, pattern, rule_type FROM policy_url_rules WHERE policy_id = ANY($1) ORDER BY created_at, id', wanted),
+    query(`SELECT r.policy_id, c.slug, r.action FROM policy_category_rules r JOIN website_categories c ON c.id = r.category_id
+           WHERE r.policy_id = ANY($1) AND r.action IN ('block', 'allow')`, wanted),
+    query(`SELECT l.policy_id, l.source_id FROM policy_blocklists l JOIN blocklist_sources s ON s.id = l.source_id AND s.is_active
+           WHERE l.policy_id = ANY($1)`, wanted),
+    query('SELECT policy_id, video_id, action FROM youtube_video_rules WHERE policy_id = ANY($1)', wanted),
+    query('SELECT slug FROM website_categories WHERE is_blocked_default'),
+    query('SELECT domain FROM allowlist_overrides'),
+  ]);
+  const byId = new Map(policies.rows.map(p => [p.id, { ...p, sites: new Map(), pages: new Map(), categories: new Map(), lists: [], videos: new Map() }]));
+  for (const r of sites.rows) byId.get(r.policy_id).sites.set(r.domain.toLowerCase(), r.rule_type === 'allow');
+  for (const r of pages.rows) byId.get(r.policy_id).pages.set(r.pattern, r.rule_type === 'allow');
+  for (const r of categories.rows) byId.get(r.policy_id).categories.set(r.slug, r.action === 'allow');
+  for (const r of lists.rows) byId.get(r.policy_id).lists.push(r.source_id);
+  for (const r of videos.rows) byId.get(r.policy_id).videos.set(r.video_id, r.action === 'allow');
+  return { policies: byId, always: always.rows.map(r => r.slug), global: global.rows.map(r => r.domain.toLowerCase()) };
+}
+
+// Two groups with the same priority are one step: blocked wins, and the
+// stricter setting.
+function joined(step, kind) {
+  const all = new Map();
+  for (const level of step) {
+    for (const [key, allow] of level.policy[kind]) if (!all.has(key) || !allow) all.set(key, { allow, by: level.at });
+  }
+  return all;
+}
+const sets = (policy, name) => !(policy.inherits || []).includes(name);
+
+// The site a page address is on, or null if it doesn't name one.
+const siteIn = pattern => pattern.toLowerCase().match(/^(?:\|\||\||)(?:[a-z*]+:\/\/)?(?:\*\.)?((?:[a-z0-9_-]+\.)+[a-z]{2,})(?=[/^:?*|]|$)/)?.[1] || null;
+
+// Which page address wins where two match. Chrome goes by this number: rules.js
+// multiplies its own by 100, so these stay above every website rule (12) and at
+// or below an override code (16). The closest level wins, and an allowed address
+// within a level. Where the district blocks pages of a site, that stays on top:
+// its own exceptions above its blocks, and above those a lower level's block. If
+// a closer level allows pages there too, no order fits all of them, and the
+// district's exception then wins over that lower block.
+function pagePriorities(pages) {
+  const all = pages.map(([pattern, r]) => ({ ...r, host: siteIn(pattern) }));
+  const sameSite = (a, b) => !a.host || !b.host || under(a.host, [b.host]) || under(b.host, [a.host]);
+  const blocks = all.filter(r => r.final), allows = all.filter(r => r.allow && !r.district);
+  return all.map((r) => {
+    if (r.final) return 1500;
+    if (blocks.some(b => sameSite(r, b))) {
+      if (r.district) return 1501;
+      if (!r.allow && !allows.some(a => a.step >= r.step && sameSite(r, a))) return 1502;
+    }
+    return Math.min(1300 + r.step * 2 + (r.allow ? 1 : 0), 1499);
+  });
+}
+
+// The policy these levels give together, in the form buildResolvedPolicy()
+// returns. from: which level (its place in the list) each part comes from.
+function merge(levels, { policies, always, global }) {
+  const list = levels.map((level, at) => ({ ...level, at, policy: policies.get(level.policy_id) })).filter(l => l.policy);
+  const district = list.find(l => l.kind === 'district');
+  const steps = [];
+  for (const level of list) {
+    const last = steps.at(-1);
+    if (level.tie !== null && level.tie !== undefined && last?.[0].tie === level.tie) last.push(level);
+    else steps.push([level]);
+  }
+
+  const out = {};
+  const sites = new Map(), pages = new Map(), categories = new Map(), blocklists = new Map(), videos = new Map();
+  const from = { settings: {}, sites: {}, pages: {}, categories: {}, blocklists: {}, videos: {} };
+  // What the District policy itself says. Its blocks are final.
+  const own = district?.policy;
+  const districtOpen = own?.mode === 'open';
+  const districtSites = { closest: true, resolvedAllowDomains: [], resolvedDenyDomains: [] };
+  if (own && !districtOpen) for (const [host, allow] of own.sites) districtSites[allow ? 'resolvedAllowDomains' : 'resolvedDenyDomains'].push(host);
+  // The Global Allowlist counts as allowed by the District policy. No block of
+  // the district's closes these sites, only a lower level's.
+  districtSites.resolvedAllowDomains.push(...global.filter(host => !own?.sites.has(host)));
+  const exceptions = new Set(districtSites.resolvedAllowDomains);
+  const exceptionPage = pattern => !districtOpen && own?.pages.get(pattern) === true;
+  const blockedByDistrict = host => siteRule(host, districtSites) === 'deny';
+  const finalCategories = new Set(always.filter(slug => own?.categories.get(slug) !== true));
+  if (own && !districtOpen) for (const [slug, allow] of own.categories) if (!allow) finalCategories.add(slug);
+
+  for (const slug of finalCategories) categories.set(slug, { allow: false, by: district?.at ?? null, final: true });
+  for (const host of global) if (!own?.sites.has(host)) sites.set(host, { allow: true, by: district?.at ?? null });
+
+  for (const [at, step] of steps.entries()) {
+    const isDistrict = step[0].kind === 'district';
+    for (const [name, { columns, strict }] of Object.entries(SETTINGS)) {
+      const level = step.filter(l => isDistrict || sets(l.policy, name))
+        .sort((a, b) => strict(b.policy[columns[0]]) - strict(a.policy[columns[0]]))[0];
+      if (!level) continue;
+      for (const c of columns) out[c] = level.policy[c];
+      from.settings[name] = level.at;
+      if (name === 'mode' && out.mode === 'open') { // no filtering from here down, apart from the district's blocks
+        out.default_action = 'allow';
+        for (const map of [sites, pages, categories, blocklists]) {
+          for (const [key, r] of map) {
+            if (r.allow || r.final) continue;
+            const excepted = (map === sites && exceptions.has(key)) || (map === pages && exceptionPage(key));
+            if (excepted) map.set(key, { allow: true, by: district?.at ?? null, step: 0, district: true });
+            else map.delete(key);
+          }
+        }
+      }
+    }
+    // A level without filtering has no rules of its own.
+    const ruling = step.filter(l => !(l.policy.mode === 'open' && (isDistrict || sets(l.policy, 'mode'))));
+    if (!ruling.length) { out.default_action = 'allow'; continue; }
+
+    const rules = joined(ruling, 'sites');
+    const named = [...rules.keys()];
+    for (const [host, r] of sites) {
+      const covering = !r.final && !rules.has(host) && closest(host, named);
+      if (!covering) continue;
+      // The district's own exceptions stay, or its block above them would close them.
+      if (!exceptions.has(host)) sites.delete(host);
+      else if (!isDistrict) sites.set(host, { ...rules.get(covering), final: false });
+    }
+    for (const [host, r] of rules) {
+      const closed = blockedByDistrict(host);
+      if (!isDistrict && closed && (r.allow || sites.get(host)?.final)) continue;
+      sites.set(host, { ...r, final: isDistrict && !r.allow });
+    }
+    for (const [pattern, r] of joined(ruling, 'pages')) if (!pages.get(pattern)?.final) {
+      pages.set(pattern, { ...r, step: at, district: isDistrict || (r.allow && exceptionPage(pattern)), final: isDistrict && !r.allow });
+    }
+    for (const [slug, r] of joined(ruling, 'categories')) if (!categories.get(slug)?.final) categories.set(slug, { ...r, final: isDistrict && !r.allow });
+    for (const level of ruling) for (const id of level.policy.lists) if (!blocklists.has(id)) blocklists.set(id, { allow: false, by: level.at, final: isDistrict });
+    for (const [id, r] of joined(step, 'videos')) if (!videos.get(id)?.final) videos.set(id, { ...r, final: isDistrict && !r.allow });
+  }
+
+  for (const [kind, map] of Object.entries({ sites, pages, categories, blocklists, videos })) for (const [key, r] of map) from[kind][key] = r.by;
+  const pick = (map, test) => [...map].filter(([, r]) => test(r)).map(([key]) => key);
+  const nearest = list.at(-1)?.policy;
+  const open = out.mode === 'open' && (districtOpen || !own);
+  const pageRules = [...pages].filter(([, r]) => r.allow || !open);
+  const priorities = pagePriorities(pageRules);
+  return {
+    ...out,
+    id: nearest?.id ?? null, name: nearest?.name ?? null,
+    mode: open ? 'open' : 'standard',
+    defaultAction: out.default_action || 'allow',
+    closest: true,
+    levels: list.map(l => ({ kind: l.kind, id: l.policy_id, name: l.policy.name, target: l.target ?? null, tie: l.tie ?? null })),
+    resolvedAllowDomains: pick(sites, r => r.allow),
+    resolvedDenyDomains: open ? [] : pick(sites, r => !r.allow),
+    resolvedUrlRules: pageRules.map(([pattern, r], i) => ({
+      pattern, rule_type: r.allow ? 'allow' : 'deny', priority: priorities[i], ...(r.district && { district: true }),
+    })),
+    blockedCategories: open ? [] : pick(categories, r => !r.allow),
+    allowedCategories: pick(categories, r => r.allow),
+    blocklistIds: pick(blocklists, () => true),
+    youtubeAllowVideos: pick(videos, r => r.allow),
+    youtubeBlockVideos: pick(videos, r => !r.allow),
+    // What a lower level's allow can't open. allow: the district's own exceptions.
+    final: {
+      categories: open ? [] : [...finalCategories], blocklists: pick(blocklists, r => r.final),
+      deny: open ? [] : districtSites.resolvedDenyDomains,
+      allow: [...exceptions],
+    },
+    from,
+  };
+}
+
+const mergedFor = async levels => merge(levels, await load(levels.map(l => l.policy_id)));
+
+const LOOKUP = { isBlocklisted, category: getCategoryForDomain };
+
+// Adds the sites that Chrome blocks by category, and takes out what lower
+// levels allow but the District policy's categories and blocklists close.
+async function settle(merged, lookup = LOOKUP) {
+  const { final } = merged;
+  const sitesOf = async categories => (await Promise.all([manualBlockedSites, blockedSites].map(list => list(categories).catch(() => [])))).flat();
+  const [always, others] = await Promise.all([sitesOf(final.categories), sitesOf(merged.blockedCategories.filter(c => !final.categories.includes(c)))]);
+  // If it can't be checked now, the server checks it again as the site opens.
+  const closed = host => districtBlock(host, merged, lookup).catch(() => null);
+  const keep = async (list, hostOf) => {
+    const answers = await Promise.all(list.map(item => hostOf(item) && closed(hostOf(item))));
+    return list.filter((_, i) => !answers[i]);
+  };
+  const derived = [
+    ...always.filter(h => siteRule(h, { closest: true, resolvedAllowDomains: final.allow, resolvedDenyDomains: final.deny }) !== 'allow'),
+    ...others.filter(h => siteRule(h, merged) !== 'allow'),
+  ];
+  const [allow, pages] = await Promise.all([
+    keep(merged.resolvedAllowDomains, h => (final.allow.includes(h) ? null : h)),
+    keep(merged.resolvedUrlRules, r => (r.rule_type === 'allow' && !r.district ? siteIn(r.pattern) : null)),
+  ]);
+  return { ...merged, resolvedAllowDomains: allow, resolvedUrlRules: pages, resolvedDenyDomains: [...new Set([...merged.resolvedDenyDomains, ...derived])] };
+}
+
+// Students with the same levels share the work. After a change to any policy,
+// forget() drops it (invalidateAllPolicies).
+const KEEP_MS = 5000;
+const settled = new Map();
+function settledFor(levels) {
+  const key = JSON.stringify(levels);
+  const known = settled.get(key);
+  if (known && Date.now() - known.at < KEEP_MS) return known.value;
+  if (settled.size > 1000) settled.clear();
+  const value = mergedFor(levels).then(merged => settle(merged));
+  settled.set(key, { at: Date.now(), value });
+  value.catch(() => settled.delete(key));
+  return value;
+}
+
+// The policy for these levels as resolvePolicy() uses it. The caller may change it.
+async function policyFor(levels) {
+  const { from: _from, ...policy } = await settledFor(levels);
+  return globalThis.structuredClone(policy);
+}
+
+// One policy with only the District policy above it, for tests of that policy.
+async function policyAlone(policyId) {
+  const { rows } = await query("SELECT value FROM settings WHERE key = 'default_policy_id'");
+  const district = rows[0]?.value;
+  return policyFor([...(district ? [{ kind: 'district', policy_id: district }] : []), ...(district === policyId ? [] : [{ kind: 'ou', policy_id: policyId }])]);
+}
+
+// Opens sites for one person by an approved request or a code.
+function openSites(policy, hosts) {
+  const closedBy = list => list.filter(d => !under(d, hosts));
+  policy.resolvedDenyDomains = closedBy(policy.resolvedDenyDomains);
+  policy.final.deny = closedBy(policy.final.deny);
+  policy.resolvedAllowDomains = [...new Set([...policy.resolvedAllowDomains, ...hosts])];
+  policy.final.allow = [...new Set([...policy.final.allow, ...hosts])];
+}
+
+// The blocklists the network filter uses with a policy: its own and the District
+// policy's. null while inheritance is off: then every active list.
+async function networkBlocklists(policyId) {
+  if (!await isOn()) return null;
+  const { rows } = await query(
+    `SELECT DISTINCT l.source_id FROM policy_blocklists l JOIN blocklist_sources b ON b.id = l.source_id AND b.is_active
+     WHERE l.policy_id::text = $1 OR l.policy_id::text = (SELECT value FROM settings WHERE key = 'default_policy_id')`, [String(policyId || '')]);
+  return rows.map(r => r.source_id);
+}
+
+const forget = () => settled.clear();
+
+// The policy whose rule blocks a site for a student, for reports.
+const BLAMED_SETTING = { default_deny: 'default_action', direct_ip: 'block_direct_ip' };
+async function decidedBy(policy, reason, host) {
+  if (!policy.levels) return policy.id;
+  const merged = await settledFor(policy.levels.map(l => ({ kind: l.kind, policy_id: l.id, target: l.target, tie: l.tie })));
+  return blame(merged, reason, host)?.id ?? policy.id;
+}
+
+// The level whose rule blocks the site, or undefined. merged still has its `from`.
+function blame({ from, levels, resolvedDenyDomains }, reason, host) {
+  const at = reason.startsWith('category:') ? from.categories[reason.slice(9)]
+    : BLAMED_SETTING[reason] ? from.settings[BLAMED_SETTING[reason]]
+    : reason === 'deny_list' ? from.sites[closest(host, resolvedDenyDomains)] : null;
+  return levels[at];
+}
+
+module.exports = {
+  SETTING, SETTINGS, EVERYONE, setting, isOn, levelsOf, everyonesLevels, load, merge, mergedFor, settle, policyFor, policyAlone,
+  openSites, networkBlocklists, decidedBy, blame, forget,
+};
