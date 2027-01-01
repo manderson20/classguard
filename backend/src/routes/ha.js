@@ -628,7 +628,10 @@ async function promoteThisNode() {
   // Purely informational on this node's own (now-authoritative) copy —
   // does NOT reach out and touch the old primary, which may not even be
   // reachable right now.
-  await pool.query(`UPDATE nodes SET ha_role = 'demoted' WHERE node_id != $1 AND ha_role = 'primary'`, [nodeId]);
+  const { rows: replaced } = await pool.query(`UPDATE nodes SET ha_role = 'demoted' WHERE node_id != $1 AND ha_role = 'primary' RETURNING node_id`, [nodeId]);
+  // An update it was in the middle of won't be reported any more, and would
+  // keep every later update waiting.
+  for (const { node_id } of replaced) await updateRun.abandon(node_id);
 
   await pool.query(
     `INSERT INTO settings (key, value) VALUES ('pending_promotion_env_update', 'true')

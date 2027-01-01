@@ -73,6 +73,10 @@ async function recordStatus(nodeId, status, log) {
   }
 }
 
+// For a primary that stopped during its update and was replaced.
+const abandon = (nodeId) =>
+  recordStatus(nodeId, 'failed', '[ERROR] This server stopped responding, and another one took over as primary.');
+
 // Why an update failed: the last [ERROR] line install.sh printed, without its
 // terminal colors.
 const ERROR_LINE = String.raw`substring(s.log from '.*\[ERROR\]\S*\s+([^\n]+)')`;
@@ -135,4 +139,4 @@ async function history(page) {
   return { rows, total, page: current, page_size: PAGE_SIZE };
 }
 
-module.exports = { CANCELLED, taskFor, primaryIsUpdating, recordStatus, recordStep, isStep, currentRun, history };
+module.exports = { CANCELLED, taskFor, primaryIsUpdating, recordStatus, abandon, recordStep, isStep, currentRun, history };

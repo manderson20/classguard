@@ -21,7 +21,7 @@ Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an up
 - **With more than one server, updates go one server at a time**, the primary first. The next server starts when the one before it has finished and answers DNS again. Before, all servers restarted at about the same moment.
 - **If the update fails on one server, the rest don't start** and keep their version. System Updates then shows which servers are behind, with a button to update just those.
 - An update only counts as successful when DNS works on that server again.
-- Automatic Database Promotion waits for a primary that is being updated, for up to 20 minutes.
+- Automatic Database Promotion waits for a primary that is being updated, for up to 20 minutes. If it then takes over, the old primary's unfinished update is marked as failed, so it doesn't hold up later updates.
 
 ### Fixed
 

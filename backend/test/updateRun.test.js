@@ -63,6 +63,19 @@ test('picking up a crashed update keeps its start time', options, async () => {
   assert.equal((await current(B)).cancelled, true);
 });
 
+test('a primary that was replaced during its update does not hold up later ones', options, async () => {
+  await schedule(A);
+  await schedule(B);
+  await run.recordStatus(A, 'in_progress');
+  assert.equal(await run.taskFor(B), null);
+  await run.abandon(A);
+  assert.match((await current(A)).error, /another one took over/);
+  assert.match((await current(B)).error, /^Not started/);
+  await schedule(B);
+  assert.equal((await run.taskFor(B)).node_id, B);
+  await run.recordStatus(B, 'completed');
+});
+
 test('history has pages, newest first, without running updates', options, async () => {
   await pool.query(
     `INSERT INTO update_schedule (node_id, target_version, scheduled_at, status, created_at, completed_at)
