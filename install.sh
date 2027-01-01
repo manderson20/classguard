@@ -474,6 +474,22 @@ else
   info "Database verified healthy"
 fi
 
+# An update goes to the next server only when this one reports success, so DNS
+# has to work here before the other servers stop theirs.
+DNS_OK=false
+for i in $(seq 1 30); do
+  if timeout 10 docker compose exec -T dns wget -qO- http://localhost:3053/health &>/dev/null; then
+    DNS_OK=true
+    info "DNS is healthy"
+    break
+  fi
+  sleep 3
+done
+if [[ "$DNS_OK" != "true" ]]; then
+  [[ -z "${CLASSGUARD_PROGRESS_FILE:-}" ]] || error "DNS did not start after the update — check: docker compose logs dns"
+  warn "DNS health check timed out — check logs with: docker compose logs dns"
+fi
+
 # A standby's database copy has to prove it comes from the primary, not only be
 # encrypted. Tried out first, so that it can't interrupt the copy.
 if [[ "$NODE_ROLE_CURRENT" == "standby" ]]; then

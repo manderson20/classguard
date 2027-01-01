@@ -701,7 +701,7 @@ function startScheduler() {
   // Kea loses its subnets when it restarts, such as during an update, and no
   // device gets an address until they are back. Only the primary runs Kea.
   let keaCheckRunning = false;
-  cron.schedule('*/15 * * * * *', async () => {
+  cron.schedule('*/5 * * * * *', async () => {
     if (keaCheckRunning || config.node.role !== 'primary') return;
     keaCheckRunning = true;
     for (const [name, sync] of [['DHCP', dhcpKeaSync], ['DHCPv6', dhcpKeaSyncV6]]) {

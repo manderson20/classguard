@@ -7,6 +7,7 @@ const cache          = require('./cache');
 const upstream       = require('./upstream');
 const policyCache    = require('./policyCache');
 const { logQuery }   = require('./logger');
+const { recent }     = require('./memory');
 
 function isInAllowList(domain, allowList) {
   if (!allowList || allowList.length === 0) return false;
@@ -17,10 +18,21 @@ function isInAllowList(domain, allowList) {
   });
 }
 
-// Promise.all() rejects on the first failure; the blocklist and category
-// checks must instead fail CLOSED individually, so capture their outcome.
-function settle(promise) {
-  return promise.then(value => ({ ok: true, value }), () => ({ ok: false }));
+// The blocklist and categories are only in Redis. While it's away, a site that
+// was looked up in the last day is treated as it was then. → null for any other.
+const checked = recent(50_000, 24 * 60 * 60_000);
+
+async function checkLists(domain) {
+  try {
+    const [isBlocked, category] = await Promise.all([
+      blocklist.isBlocked(domain), categoryLookup.getCategoryForDomain(domain),
+    ]);
+    const found = { isBlocked, category };
+    checked.set(domain, found);
+    return found;
+  } catch {
+    return checked.get(domain) || null;
+  }
 }
 
 /**
@@ -66,7 +78,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // are cheap.
   const [
     device, subnetPolicy, networkPolicy,
-    dryRunState, globalAllowList, hasOverride, blockedResult, categoryResult,
+    dryRunState, globalAllowList, hasOverride, lists,
   ] = await Promise.all([
     policyCache.getDevice(sourceIp).catch(() => null),
     policyCache.getSubnetPolicy(sourceIp).catch(() => null),
@@ -74,8 +86,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
     policyCache.getDryRunState().catch(() => ({ active: false })),
     policyCache.getGlobalAllowlist().catch(() => []),
     policyCache.getOverrideForIp(sourceIp, domain).catch(() => false),
-    settle(blocklist.isBlocked(domain)),
-    settle(categoryLookup.getCategoryForDomain(domain)),
+    checkLists(domain),
   ]);
 
   // --- 2. Device lookup ---------------------------------------------------
@@ -142,7 +153,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   const closedInClass = lesson && (lesson.mode === 'lesson'
     ? !isInAllowList(domain, lesson.resolvedAllowDomains || [])
     : isInAllowList(domain, lesson.lessonDenyDomains || [])
-      || (categoryResult.ok && (lesson.lessonBlockedCategories || []).includes(categoryResult.value)));
+      || (!!lists?.category && (lesson.lessonBlockedCategories || []).includes(lists.category)));
   if (closedInClass) {
     if (isDryRun) {
       logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'lesson_mode', dryRun: true });
@@ -169,6 +180,11 @@ async function resolveQuery(name, typeNum, sourceIp) {
 
   if (mode === 'open') {
     return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
+  }
+
+  // No policy has ever reached this server, so nobody can say what it blocks.
+  if (!policy && !isDryRun) {
+    return unavailable({ domain, sourceIp, studentId, deviceId, policyId, lessonSessionId });
   }
 
   // --- 6.5. Override code check -------------------------------------------
@@ -208,18 +224,16 @@ async function resolveQuery(name, typeNum, sourceIp) {
   }
 
   // --- 7. Blocklist check (standard mode) ---------------------------------
-  // Fails CLOSED: if Redis can't be reached to check the blocklist, we cannot
-  // verify safety, so the query is blocked rather than let through unchecked.
+  // A site that can't be checked isn't let through (see unavailable()).
   // Passive mode bypasses even this — the point is to see what resolves unfiltered.
-  if (!blockedResult.ok) {
+  if (!lists) {
     if (isDryRun) {
       logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'safety_check_unavailable', dryRun: true });
       return dryRunForward(domain, typeNum);
     }
-    logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'safety_check_unavailable' });
-    return { action: 'blocked', answers: [], blockReason: 'safety_check_unavailable' };
+    return unavailable({ domain, sourceIp, studentId, deviceId, policyId, lessonSessionId });
   }
-  if (blockedResult.value) {
+  if (lists.isBlocked) {
     if (isDryRun) {
       logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'blocklist', dryRun: true });
       return dryRunForward(domain, typeNum);
@@ -230,16 +244,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
 
   // --- 7.5. Category check ------------------------------------------------
   // One Redis HGET (pipelined across parent domains) — sub-millisecond.
-  // Fails CLOSED, same rationale as the blocklist check above.
-  if (!categoryResult.ok) {
-    if (isDryRun) {
-      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'safety_check_unavailable', dryRun: true });
-      return dryRunForward(domain, typeNum);
-    }
-    logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'safety_check_unavailable' });
-    return { action: 'blocked', answers: [], blockReason: 'safety_check_unavailable' };
-  }
-  const category       = categoryResult.value;
+  const category       = lists.category;
   const blockedCats    = policy?.blockedCategories || [];
 
   if (category && blockedCats.includes(category)) {
@@ -253,6 +258,15 @@ async function resolveQuery(name, typeNum, sourceIp) {
 
   // --- 8. Allowed — forward to upstream -----------------------------------
   return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
+}
+
+/**
+ * For a site that can't be checked now. The device gets "server failed" instead
+ * of the block page, so it asks its next DNS server, which may be able to.
+ */
+function unavailable(entry) {
+  logQuery({ ...entry, action: 'blocked', blockReason: 'safety_check_unavailable' });
+  return { action: 'unavailable', answers: [], rcode: Packet.RCODE.SERVFAIL };
 }
 
 /**
