@@ -12,6 +12,21 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.66.0] - 2027-01-01
+
+### Added
+
+- **Safety alerts by school.** Under **Safety Alerts**, on the **Alerting** tab, add the counselor and principal of each school. They get the email first when one of their own students sets off an urgent alert, and you choose which alerts each of them gets: flagged pages, AI chats and filter bypass.
+- **The district list hears later, if nobody has started on it.** That is 15 minutes unless you change it, or at the same time if you prefer. If the school's email can't be sent, the district list hears right away.
+- The page shows who gets the email but can't open the alert in ClassGuard, and how many students have no school.
+
+### Changed
+
+- Nothing changes for a school until someone is added for it. The list you already have is now called **District List**.
+- An email to the district list that fails is tried again for a day when it follows one to a school.
+
+---
+
 ## [0.65.0] - 2027-01-01
 
 ### Added

@@ -881,7 +881,7 @@ router.post('/screenshot', authenticate, async (req, res) => {
       const studentName = u[0]?.full_name || 'Unknown student';
       const studentEmail = u[0]?.email || '';
       sendSafetyAlert({
-        studentName, category: riskCategory, riskScore, url, screenshotId: screenshot.id,
+        studentId: req.user.userId, studentName, category: riskCategory, riskScore, url, screenshotId: screenshot.id,
       }).catch(err => console.error('[safety-alert/email]', err.message));
       zammad.createTicketForEvent('safety_alert', {
         title: `Safety Alert — ${riskCategory} (Score: ${riskScore}) — ${studentName}`,

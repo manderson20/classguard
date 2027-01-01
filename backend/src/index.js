@@ -143,6 +143,7 @@ app.use('/api/v1/bell-schedule',    require('./routes/bellSchedule'));
 app.use('/api/v1/lockdown',         require('./routes/lockdown'));
 app.use('/api/v1/override-codes',   require('./routes/overrideCodes'));
 app.use('/api/v1/settings',      require('./routes/settings'));
+app.use('/api/v1/safety-recipients', require('./routes/safetyRecipients'));
 app.use('/api/v1/integrations',  require('./routes/integrations'));
 app.use('/api/v1/ha',            require('./routes/ha'));
 app.use('/api/v1/ntp',           require('./routes/ntp'));

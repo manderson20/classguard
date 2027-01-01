@@ -585,6 +585,11 @@ function startScheduler() {
     require('./unblockNotices').emailNew().catch(err => console.error('[scheduler] unblock-notices error:', err.message));
   });
 
+  // Safety alerts nobody at the school has started on — every minute
+  cron.schedule('*/1 * * * *', () => {
+    require('./safetyRecipients').sendWaiting().catch(err => console.error('[scheduler] safety-alert error:', err.message));
+  });
+
   // Blocklist sync — 2am daily, unless BLOCKLIST_SYNC_CRON says otherwise
   blocklistNightly(() => {
     console.log('[scheduler] starting scheduled blocklist sync');
