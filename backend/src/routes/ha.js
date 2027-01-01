@@ -1089,13 +1089,13 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
     if (repConfig) {
       const { host, port, user, password, slot, appDbPassword } = repConfig;
       lines.push(
+        // The database version this server runs, so the copy fits it.
+        'DB_IMAGE=$(docker compose config --images | grep timescaledb | head -n1)',
         // The primary's firewall lets a new server in within a minute.
-        `until docker run --rm timescale/timescaledb:latest-pg15 pg_isready -q -t 3 -h ${host} -p ${port}; do echo "Waiting for ${host} to let this server in..."; sleep 5; done`,
+        `until docker run --rm "$DB_IMAGE" pg_isready -q -t 3 -h ${host} -p ${port}; do echo "Waiting for ${host} to let this server in..."; sleep 5; done`,
         'docker compose down',
         'docker volume rm classguard_postgres-data',
         'docker volume create classguard_postgres-data',
-        // The database version this server runs, so the copy fits it.
-        'DB_IMAGE=$(docker compose config --images | grep timescaledb | head -n1)',
         'docker run --rm \\',
         '  -v classguard_postgres-data:/var/lib/postgresql/data \\',
         `  -e PGPASSWORD='${password}' \\`,
