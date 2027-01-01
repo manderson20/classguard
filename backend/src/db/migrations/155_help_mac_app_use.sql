@@ -1,7 +1,7 @@
 -- As in migration 107, only updated while it still has the text ClassGuard
 -- shipped, so a school's edits are kept.
 UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
-  replace(replace(replace(replace(replace(replace(replace(replace(replace(content,
+  replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(content,
     $kb$Screen Recording permission, then goes away by itself. This is off by default.$kb$,
     $kb$Screen Recording permission, then goes away by itself. This is off by default. From version 0.5.0 it's a checklist: each thing your school asks for gets a green check mark when it's on, or has a button that opens the right setting, with numbered steps. ClassGuard's menu in the menu bar shows the same.$kb$),
     $kb$- Updates itself to match your server.
@@ -17,6 +17,16 @@ The shield in the Mac's menu bar turns into an eye while someone is looking at t
 - **Filter websites in every app** — see **Filtering websites in every app** below. Off by default.
 - **App use** — records which apps are used all the time (the default), during school hours only, or not at all.
 - **Keep the app up to date** — see$kb$),
+    $kb$**Updates.** The app ships inside ClassGuard. After you update the server, each Mac installs the matching version by itself, usually within an hour of being online.$kb$,
+    $kb$**Updates.** The app ships inside ClassGuard. After you update the server, each Mac installs the matching version by itself, usually within an hour of being online. Only ClassGuard restarts: other apps stay open, and ClassGuard never restarts a Mac.
+
+**Update now.** Above the list of Macs, click **Update all now**, or tick some Macs first. They update within a minute, and students can't put it off. A Mac that is offline updates when it's back. The list shows which ones are done, offline or failed. It needs version 0.5.0 of the app and the **Update Macs now** permission.
+
+**What doesn't need an update.** Blocked sites and policies reach Macs by themselves, usually within about 20 seconds. So do locks and blocked apps. None of them wait for an app update or a restart.
+
+**When the website filter itself has a new version,** the old one keeps working until school is out by your bell schedule (without one: outside 7:00 to 17:00 on weekdays) and nobody is using the Mac, because connections can drop for a moment. **Update now** doesn't wait for that. Sometimes macOS wants a restart to finish. The list then says **Waiting for a restart** and since when.
+
+**Students can't stop it.** ClassGuard starts again after a force-quit, and within about a minute if someone unloads or pauses it. An administrator of the Mac can still remove it.$kb$),
     $kb$Keep the profile and installer private$kb$,
     $kb$**Filtering websites in every app.** The Chrome extension only works in Chrome. With this on, the app also blocks whole sites in Safari, Firefox and every other app, on and off campus. It follows the student's own policy, blocked categories and blocklists.
 - **To turn it on,** tick it and save, then download the profile again and push it with your MDM. With that profile, macOS shouldn't ask anyone for permission. The list of Macs then shows **Site filter: On**.
@@ -76,7 +86,7 @@ INSERT INTO kb_articles (slug, title, category, content, page_paths, content_ver
 
 Use the list above the table to show only one kind, and click a column title to sort by it.
 
-**Screen time** is the time in which an app was in front. Background apps never add to it, and two displays don't count twice. It counts while the screen is on and unlocked, and the keyboard, mouse or trackpad was used in the last 5 minutes. While an app keeps the screen on, such as a video, a call or a presentation, it counts for up to 2 hours without a touch. A Mac that was left on like that overnight doesn't count all night.
+**Screen time** is the time in which an app was in front. Background apps never add to it, and two displays don't count twice. It counts while the screen is on and unlocked, and the keyboard, mouse or trackpad was used in the last 10 minutes. It stops right away when the Mac sleeps, the lid is closed or the screen locks. Choose 5 to 30 minutes under **Settings > DNS & Retention > Screen Time and App Use**. While an app keeps the screen on, such as a video, a call or a presentation, it counts for up to 2 hours without a touch. A Mac that was left on like that overnight doesn't count all night.
 
 **What is saved.** Only the app's name and the times, never what is in its windows. Time in a browser counts as that browser. For websites, see **Browser History**.
 

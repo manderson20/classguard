@@ -30,6 +30,14 @@ ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS chrome_only BOOLEAN NOT NULL
 ALTER TABLE mac_app_config  ADD COLUMN IF NOT EXISTS site_filter BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS site_filter_seen_at TIMESTAMPTZ;
 ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS site_filter_error   TEXT;
+-- 'waiting' until a new filter may replace the old one, 'restart' when macOS
+-- wants a restart to finish that.
+ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS filter_update       TEXT CHECK (filter_update IN ('waiting', 'restart'));
+ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS filter_update_since TIMESTAMPTZ;
+
+-- "Update now": the version an admin asked this Mac to install right away.
+ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS update_version      TEXT;
+ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS update_requested_at TIMESTAMPTZ;
 
 -- The profile that was downloaded last, so the page can say when to download it
 -- again. The number goes up when a download differs from the one before.

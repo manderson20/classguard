@@ -27,6 +27,8 @@ if [ -n "${SIGN_APP:-}" ] && [ -z "${WITHOUT_FILTER:-}" ]; then
     { echo "Set APP_PROFILE and FILTER_PROFILE, or WITHOUT_FILTER=1."; exit 1; }
 fi
 
+bash packaging/filter-version.sh
+
 swift build -c release --arch arm64 --arch x86_64
 bin=$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
 
@@ -62,10 +64,6 @@ if [ -z "${WITHOUT_FILTER:-}" ]; then
   mkdir -p "$filter/Contents/MacOS"
   cp "$bin/ClassGuardFilter" "$filter/Contents/MacOS/"
   cp packaging/Filter-Info.plist "$filter/Contents/Info.plist"
-  # macOS only replaces the filter when its version changes.
-  for key in CFBundleShortVersionString CFBundleVersion; do
-    plutil -replace "$key" -string "$(plutil -extract "$key" raw packaging/Info.plist)" "$filter/Contents/Info.plist"
-  done
   if [ -n "${SIGN_APP:-}" ]; then
     # What the profiles allow. An app that claims this without them can't start.
     team=$(security cms -D -i "$APP_PROFILE" | plutil -extract TeamIdentifier.0 raw -)

@@ -237,6 +237,12 @@ function buildTemplate({ url = '' } = {}) {
       description: 'Everything below comes from this one request.',
       timeout: '30s',
       url: '{$CLASSGUARD.URL}/metrics/system',
+      // Without this, a wrong address that answers with a web page looks like
+      // "no data" with no error at all.
+      preprocessing: [{
+        type: 'MATCHES_REGEX', parameters: ['^\\{"version"'], error_handler: 'CUSTOM_ERROR',
+        error_handler_params: 'This address did not answer with ClassGuard totals. Check {$CLASSGUARD.URL}, and use the address shown under Integrations > Zabbix in ClassGuard.',
+      }],
       headers: [{ name: 'X-Metrics-Token', value: '{$CLASSGUARD.TOKEN}' }],
       tags: [{ tag: 'component', value: 'raw' }],
     },

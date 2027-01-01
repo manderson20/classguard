@@ -37,7 +37,12 @@ A Mac that starts up without reaching the server uses the values that were in th
 
 ## How it updates
 
-`ClassGuardUpdater` runs as root at startup and once an hour, so students don't need to be administrators. It asks the server which version it ships and installs a newer one. Admins can switch this off in Device Fleet > Mac App.
+`ClassGuardUpdater` runs as root at startup and every minute, so students don't need to be administrators. It asks the server which version it ships and installs a newer one, at most once an hour. Admins can switch this off in Device Fleet > Mac App.
+
+- **Update now** in the list of Macs makes the server send a `request` along. Each new one is done within a minute, also when updates are switched off or that version failed before. The app plays no part in it, so a student can't hold it up.
+- **Only ClassGuard restarts.** An update never closes another app or restarts the Mac.
+- **It keeps the app running.** A student can't quit ClassGuard for long: launchd restarts it, and every minute the updater loads the app again if someone unloaded it with `launchctl`, and resumes it if it was paused. An administrator of the Mac can still stop all of it.
+- The new schedule of an updater from before 0.5.0 starts after the Mac's next restart. Until then it looks once an hour.
 
 - **It only trusts its own developer.** macOS has to confirm the package's signature, and the signer has to be the team that signed the updater. The server can't change that. An expired certificate is refused too, so sign a new release before yours runs out.
 - **It never goes back.** The version is read from inside the signed package and has to be newer than the installed one.
@@ -57,7 +62,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 
 ## How it counts app use
 
-- Every 5 seconds it looks at which app is in front. It counts only while a display is on, the screen is unlocked, no screen saver runs and there was input in the last 5 minutes. It needs no permission.
+- Every 5 seconds it looks at which app is in front. It counts only while a display is on, the screen is unlocked, no screen saver runs and there was input in the last 10 minutes, or what the school chose under **Settings > DNS & Retention**. It needs no permission.
 - While an app keeps the display on, such as a video, a call or a presentation (`pmset -g assertions` shows which), it counts for up to 2 hours without input. A Mac left like that overnight doesn't count all night.
 - Other apps with an icon in the Dock count as open in the background during that time, except Finder, which is always open. Background time never adds to screen time.
 - It also keeps when each app was in front, to the minute: for every minute, the app that was in front longest. Time asleep counts as nothing.
@@ -88,10 +93,12 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - **It lets everything through when in doubt:** until the server has answered, for 20 seconds after a question went unanswered (each waits at most 3 seconds), for connections without a name, on the local network, for system processes and for administrators of the Mac.
 - Encrypted Client Hello hides the name. Apple gives a filter no way around that.
 - The profile allows the extension and turns the filter on (`com.apple.system-extension-policy` and `com.apple.webcontent-filter`). The app still has to ask macOS to load it (`SiteFilterInstaller.swift`). Installed by hand, macOS asks an administrator.
+- **Updates.** The filter has its own version in `packaging/Filter-Info.plist`, raised only when the filter itself changes. With the same version, macOS leaves the running filter alone, so an ordinary app update doesn't touch it. `build.sh` stops if the filter changed and its version didn't (`packaging/filter-version.sh`).
+- A new filter replaces the old one only outside school hours and when nobody is using the Mac: just after it started, while the screen is locked, or after 5 minutes without a touch (`FilterUpdate.swift`). The server says when that is, and **Update now** does it right away. Until then the old one goes on working. If macOS still wants a restart, the ClassGuard menu and the list of Macs say so, and nothing covers the screen for it.
 - To see what it does: `log stream --predicate 'subsystem == "org.classguard.mac.filter"'`, and `systemextensionsctl list`.
 - `uninstall.sh` unloads the filter too. Run it before removing the profile, because macOS asks an administrator otherwise.
 - `packaging/test-setup.sh` tries the setup screen with a person: turning on the real permissions, turning one off again, and a teacher's lock with Teacher Override. It uses a signed build, and works like `test-filter.sh` below. The test profile needs `GateEnabled` and `GateLocation` on.
-- GitHub's Mac can't load a system extension. `packaging/test-filter.sh` tries the signed app on a real Mac, against a stand-in server on that Mac. If an MDM manages that Mac, first push a copy of the profile with `http://localhost:8444` as `ServerURL`, `GateEnabled` off and the site filter on, and remove it from the MDM afterwards.
+- To try a real update of the filter too, put an older signed and notarized package with another filter version at `dist/old.pkg`. GitHub's Mac can't load a system extension. `packaging/test-filter.sh` tries the signed app on a real Mac, against a stand-in server on that Mac. If an MDM manages that Mac, first push a copy of the profile with `http://localhost:8444` as `ServerURL`, `GateEnabled` off and the site filter on, and remove it from the MDM afterwards.
 
 ## How the pop-up behaves
 
@@ -164,7 +171,7 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 20 | Mark it found | The menu line goes away within about a minute, and no new places arrive |
 | 21 | After a later ClassGuard update with a new Mac app, leave the Mac on for an hour | The page shows the new version, and the pop-up doesn't come back |
 | 22 | Use Notes for a few minutes, then open **Device Fleet > Mac App Use** | Notes is listed for the assigned student as **In use**, with about the right time. Other open apps are listed as **Background**. Click the student, then the day, to see the times |
-| 23 | Leave the Mac untouched for 10 minutes with an app open, then lock it | At most 5 of those minutes are added. Repeat with a full-screen video playing: all 10 are added |
+| 23 | Leave the Mac untouched for 10 minutes with an app open, then lock it | Set the time without a touch to 5 minutes first. At most 5 of those minutes are added. Repeat with a full-screen video playing: all 10 are added. Close the lid instead: nothing more is added |
 | 24 | Restart the Mac | **Uptime** starts again from zero |
 | 25 | Click **Lock Mac**, then try Command-Tab, Spotlight, a full-screen app and Force Quit on the Mac | The lock covers every display within a few seconds, says who locked it, and nothing gets past it |
 | 26 | Turn off the Mac's Wi-Fi while it is locked, turn it on again and click **Unlock** | It stays locked, then unlocks |

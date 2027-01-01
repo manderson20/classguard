@@ -19,6 +19,11 @@ public struct ServerSettings: Codable, Equatable {
     public var appUseHours: [SchoolDay]?
     /// The batch of app use that the server has saved.
     public var appUseReceived: String?
+    /// Seconds without a touch that still count as app use, and the same while a video plays.
+    public var idleLimit: Double?
+    public var watchingLimit: Double?
+    /// When a new filter may replace the running one.
+    public var filterUpdateTime: String?
     /// The server's clock, in seconds since 1970.
     public var serverTime: Double?
 
@@ -33,6 +38,9 @@ public struct ServerSettings: Codable, Equatable {
         case recordAppUse = "record_app_use"
         case appUseHours = "app_use_hours"
         case appUseReceived = "app_use_received"
+        case idleLimit = "idle_limit"
+        case watchingLimit = "watching_limit"
+        case filterUpdateTime = "filter_update_time"
         case serverTime = "server_time"
     }
 
@@ -67,6 +75,9 @@ public struct CheckIn: Codable {
     public var appUse: AppUseBatch?
     /// Why the filter for site names isn't running, if it should be.
     public var siteFilterError: String?
+    /// "waiting" until the new filter may replace the old one, or "restart" when
+    /// macOS wants one to finish that.
+    public var filterUpdate: String?
 
     enum CodingKeys: String, CodingKey {
         case serialNumber = "serial_number"
@@ -82,13 +93,14 @@ public struct CheckIn: Codable {
         case uptimeSeconds = "uptime_seconds"
         case appUse = "app_use"
         case siteFilterError = "site_filter_error"
+        case filterUpdate = "filter_update"
     }
 
     public init(serialNumber: String, computerName: String?, consoleUser: String, osVersion: String,
                 appVersion: String?, screenRecording: Bool?, hasProfile: Bool, updateError: String?,
                 locationStatus: LocationStatus?, location: LocationReport?,
                 uptimeSeconds: Int? = nil, appUse: AppUseBatch? = nil,
-                siteFilterError: String? = nil) {
+                siteFilterError: String? = nil, filterUpdate: String? = nil) {
         self.serialNumber = serialNumber
         self.computerName = computerName
         self.consoleUser = consoleUser
@@ -102,6 +114,7 @@ public struct CheckIn: Codable {
         self.uptimeSeconds = uptimeSeconds
         self.appUse = appUse
         self.siteFilterError = siteFilterError
+        self.filterUpdate = filterUpdate
     }
 }
 

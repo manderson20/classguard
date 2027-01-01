@@ -27,6 +27,7 @@ const passiveMode         = require('../services/passiveMode');
 const siteReview          = require('../services/siteReview');
 const staffCodes          = require('../services/staffCodes');
 const screenTime          = require('../services/screenTime');
+const screenTimeIdle      = require('../services/screenTimeIdle');
 const { lockerName }      = require('../services/screenLock');
 
 // Categories worth a proactive look even with no flagged text on the page
@@ -211,7 +212,11 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   // Tells the extension whether to read AI chats for this person. Anything
   // going wrong here means no.
   const recordAiChats = await aiChats.isRecording(req.user.role).catch(() => false);
-  res.json({ ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime });
+  res.json({
+    ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime,
+    // Left out when it couldn't be read: Chrome goes on with what it had.
+    screen_time_idle_minutes: await screenTimeIdle.getIdleMinutes().catch(() => undefined),
+  });
 });
 
 // ---------------------------------------------------------------------------

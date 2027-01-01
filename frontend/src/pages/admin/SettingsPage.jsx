@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import TimeZone from '../../components/TimeZone';
 import { useAuth } from '../../contexts/AuthContext';
+import ScreenTimeIdle from '../../components/ScreenTimeIdle';
 
 function Section({ title, children }) {
   return (
@@ -610,6 +611,9 @@ export default function SettingsPage() {
       </Section>
 
       <Section title="Screen Time and App Use">
+        <Field label="Stop counting after" hint="Time without touching the keyboard, mouse or trackpad">
+          <ScreenTimeIdle />
+        </Field>
         <UsageRetention />
       </Section>
 

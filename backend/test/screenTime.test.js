@@ -112,7 +112,9 @@ test('a heartbeat saves a stretch once, lets it grow, and never touches another 
   const stretch = { id: id(), start: NOW - 10 * MIN, end: NOW - 5 * MIN };
   const beat = (who, end) => call(who, 'POST', '/extension/heartbeat', { screen_time: { now: Date.now(), os: 'cros', stretches: [{ ...stretch, end }] } });
   const saved = async () => (await pool.query('SELECT student_id, device_type, EXTRACT(EPOCH FROM ended_at - started_at)::int AS s FROM screen_time_intervals WHERE id = $1', [stretch.id])).rows;
-  assert.equal((await beat('live', NOW - 5 * MIN)).body.record_screen_time, true);
+  const { body } = await beat('live', NOW - 5 * MIN);
+  assert.equal(body.record_screen_time, true);
+  assert.equal(body.screen_time_idle_minutes, await require('../src/services/screenTimeIdle').getIdleMinutes());
   await beat('live', NOW - 2 * MIN);
   await beat('live', NOW - 4 * MIN);
   await beat('other', NOW);

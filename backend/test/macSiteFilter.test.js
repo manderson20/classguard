@@ -140,6 +140,56 @@ test('a student\'s Mac is filtered, and the block is logged once', options, asyn
   assert.equal(row.site_filter_error, 'Waiting for approval');
 });
 
+test('an update can be asked for, and a new filter waits for the end of school', options, async () => {
+  const macApp = require('../src/services/macApp');
+  const serial = `${tag}-KID`;
+  const release = { ...macApp.release };
+  const report = (app_version, more) => mac('check-in', 'KID', { app_version, ...more });
+  const offer = async () => (await fetch(`${base}/mac-app/update?serial=${serial}`)).json();
+  const update = async (body, role = 'superadmin') => {
+    const { sign } = require('jsonwebtoken');
+    const { rows: [{ id }] } = await pool.query('INSERT INTO users (email, full_name, role) VALUES ($1, $1, $2) RETURNING id',
+      [`${role}.${Math.random()}.${tag}@example.test`.toLowerCase(), role]);
+    people[`${role}${id}`] = { id };
+    return fetch(`${base}/mac-app/devices/update`, { method: 'POST', body: JSON.stringify(body),
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${sign({ userId: id, role }, process.env.JWT_SECRET)}` } });
+  };
+  try {
+    Object.assign(macApp.release, { version: '0.6.0' });
+    assert.ok(['quiet', 'later'].includes((await report('0.5.0')).body.filter_update_time));
+    assert.equal((await offer()).request, null);
+    assert.equal((await update({ serial_numbers: [serial] }, 'teacher')).status, 403);
+    assert.equal((await update({ serial_numbers: [] })).status, 400);
+    await report('0.4.0');
+    assert.deepEqual(await (await update({ serial_numbers: [serial] })).json(), { requested: 0 });
+    await report('0.5.0');
+    assert.deepEqual(await (await update({ serial_numbers: [serial] })).json(), { requested: 1 });
+    const { version, request } = await offer();
+    assert.equal(version, '0.6.0');
+    assert.ok(request);
+    assert.equal((await report('0.6.0', { filter_update: 'waiting' })).body.filter_update_time, 'now');
+    await report('0.6.0', { filter_update: 'restart' });
+    const saved = async () => (await pool.query('SELECT filter_update, filter_update_since FROM mac_app_devices WHERE serial_number = $1', [serial])).rows[0];
+    const since = (await saved()).filter_update_since;
+    await report('0.6.0', { filter_update: 'restart' });
+    assert.deepEqual(await saved(), { filter_update: 'restart', filter_update_since: since });
+    await report('0.6.0', { filter_update: 'nonsense' });
+    assert.deepEqual(await saved(), { filter_update: null, filter_update_since: null });
+    Object.assign(macApp.release, { version: '0.7.0' });
+    assert.equal((await offer()).request, null, 'a request is for one version');
+  } finally { Object.assign(macApp.release, release); }
+});
+
+test('school hours without a bell schedule', options, async () => {
+  const { isSchoolTime, schoolHours } = require('../src/services/macAppUse');
+  if ((await schoolHours(null)).length) return;
+  const zone = await require('../src/services/schoolTime').getTimeZone();
+  const at = (day, hour) => pool.query(`SELECT ($1::timestamp AT TIME ZONE $2) AS at`, [`${day} ${hour}`, zone]).then(r => r.rows[0].at);
+  assert.equal(await isSchoolTime(null, await at('2027-01-05', '10:00')), true);
+  assert.equal(await isSchoolTime(null, await at('2027-01-05', '17:00')), false);
+  assert.equal(await isSchoolTime(null, await at('2027-01-03', '10:00')), false);
+});
+
 test('in passive mode nothing is blocked, and what would have been is logged', options, async () => {
   const site = `${tag.toLowerCase()}.test`;
   const start = await redis.xinfo('STREAM', 'classguard:dns-log').then(i => i[i.indexOf('last-generated-id') + 1], () => '0');

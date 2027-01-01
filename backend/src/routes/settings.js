@@ -6,6 +6,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const config              = require('../config');
 const schoolTime          = require('../services/schoolTime');
+const screenTimeIdle      = require('../services/screenTimeIdle');
 const teacherUtilization  = require('../services/teacherUtilization');
 const usageRetention      = require('../services/usageRetention');
 
@@ -233,6 +234,18 @@ router.put('/usage-retention', ...auth, async (req, res) => {
   if (!usageRetention.CHOICES.includes(days)) return res.status(400).json({ error: 'Choose a time from the list' });
   await usageRetention.set(days, req.user);
   res.json(await usageRetention.get());
+});
+
+// How long without a touch still counts as screen time.
+const idleAnswer = async () => ({ minutes: await screenTimeIdle.getIdleMinutes(), choices: screenTimeIdle.CHOICES });
+
+router.get('/screen-time-idle', ...auth, async (req, res) => res.json(await idleAnswer()));
+
+router.put('/screen-time-idle', ...auth, async (req, res) => {
+  const { minutes } = req.body || {};
+  if (!screenTimeIdle.CHOICES.includes(minutes)) return res.status(400).json({ error: 'Choose a time from the list' });
+  await screenTimeIdle.setIdleMinutes(minutes, req.user);
+  res.json(await idleAnswer());
 });
 
 // POST /api/v1/settings/smtp/test — sends a real test email to an address

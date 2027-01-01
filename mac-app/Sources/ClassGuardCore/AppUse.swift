@@ -95,12 +95,33 @@ public struct AppUseBatch: Codable, Equatable {
     }
 }
 
+/// How long without the keyboard, mouse or trackpad still counts. The school
+/// sets it on the server.
+public struct IdleLimits: Codable, Equatable {
+    public var usual: TimeInterval = 600
+    /// While an app keeps the display on, such as a video or a presentation.
+    /// Not without end, so that a Mac nobody is at doesn't count all night.
+    public var watching: TimeInterval = 2 * 3600
+
+    public init() {}
+
+    /// What the server says, if it makes sense.
+    public init(usual: Double?, watching: Double?) {
+        func limit(_ value: Double?, or other: TimeInterval) -> TimeInterval {
+            value.map { min(max($0, 60), 12 * 3600) } ?? other
+        }
+        self.usual = limit(usual, or: self.usual)
+        self.watching = max(self.usual, limit(watching, or: self.watching))
+    }
+
+    /// Whether someone is using this Mac, or watching it.
+    /// - Parameter idle: seconds since the keyboard, mouse or trackpad was used.
+    public func isInUse(idle: TimeInterval, displayKeptOn: Bool) -> Bool {
+        idle < (displayKeptOn ? watching : usual)
+    }
+}
+
 public enum AppUse {
-    /// Longer than this without the keyboard, mouse or trackpad doesn't count.
-    public static let idleLimit: TimeInterval = 300
-    /// Unless an app keeps the display on, such as a video or a presentation.
-    /// Then up to this long, so that a Mac nobody is at doesn't count all night.
-    public static let watchingLimit: TimeInterval = 2 * 3600
     /// How often the app in front is looked at.
     public static let interval: TimeInterval = 5
 
@@ -123,12 +144,6 @@ public enum AppUse {
         guard let last else { return 0 }
         let elapsed = now - last
         return elapsed > 0 && elapsed <= interval * 3 ? elapsed : 0
-    }
-
-    /// Whether someone is using this Mac, or watching it.
-    /// - Parameter idle: seconds since the keyboard, mouse or trackpad was used.
-    public static func isInUse(idle: TimeInterval, displayKeptOn: Bool) -> Bool {
-        idle < (displayKeptOn ? watchingLimit : idleLimit)
     }
 
     /// How far this Mac's clock is off, in seconds. Small differences are left
@@ -227,6 +242,7 @@ public struct AppUseLog: Codable, Equatable {
 
     /// Kept so that a Mac that restarts offline goes on as it was told.
     public var rule: AppUseRule = .off
+    public var idleLimits = IdleLimits()
     private var totals: [Total] = []
     private var sending: AppUseBatch?
     private var timeline = AppTimeline()

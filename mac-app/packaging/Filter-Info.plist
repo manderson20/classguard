@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- build.sh fills in the versions, and the team when it signs. -->
+<!-- The filter has its own version. Raise both numbers when the filter changes,
+     and only then: macOS replaces a running filter when its version differs, and
+     may want a restart for that. build.sh stops when you forget (see
+     filter-version.sh). It also fills in the team when it signs. -->
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>org.classguard.mac.filter</string>
@@ -8,8 +11,8 @@
   <key>CFBundleDisplayName</key><string>ClassGuard Filter</string>
   <key>CFBundleExecutable</key><string>ClassGuardFilter</string>
   <key>CFBundlePackageType</key><string>SYSX</string>
-  <key>CFBundleShortVersionString</key><string>0</string>
-  <key>CFBundleVersion</key><string>0</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSSystemExtensionUsageDescription</key><string>Your school uses this to choose which websites can open on this Mac.</string>
   <!-- Only for a test server on this Mac itself. Config.swift allows no other. -->

@@ -9,7 +9,35 @@ const snipeit = require('../services/snipeit');
 const google  = require('../services/google');
 const { getUnifiedDevices } = require('../services/deviceConsolidation');
 
+const zabbixStatus = require('../services/zabbixStatus');
+const { templateYaml } = require('../services/zabbixSystemTemplate');
+const { getHaConfig } = require('../services/keepalived');
+
 const auth = [authenticate, requirePermission('integrations')];
+
+// ---------------------------------------------------------------------------
+// Zabbix
+// ---------------------------------------------------------------------------
+
+// Where Zabbix should read from: the shared address if there is one, so it
+// keeps working after a failover.
+async function zabbixAddress() {
+  const { vip_address } = await getHaConfig().catch(() => ({}));
+  return vip_address ? `https://${vip_address}` : (process.env.APP_URL || '').replace(/\/+$/, '');
+}
+
+// GET /api/v1/integrations/zabbix — address to use, and whether Zabbix gets through
+router.get('/zabbix', ...auth, async (req, res) => {
+  res.json({ address: await zabbixAddress(), ...zabbixStatus.get() });
+});
+
+// GET /api/v1/integrations/zabbix/template — the Zabbix template with the
+// address filled in. The token is not in it.
+router.get('/zabbix/template', ...auth, async (req, res) => {
+  res.set('Content-Type', 'application/yaml');
+  res.set('Content-Disposition', 'attachment; filename="classguard_system_by_http.yaml"');
+  res.send(templateYaml({ url: await zabbixAddress() }));
+});
 
 // ---------------------------------------------------------------------------
 // Integration status / config
