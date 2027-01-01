@@ -98,7 +98,7 @@ const NOT_BACKED_UP = [
   'device_view_audit', 'dns_logs', 'filter_bypass_alerts', 'fleet_sync_log', 'generated_reports',
   'category_imports', 'category_import_items', 'site_reviews',
   'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events', 'app_use', 'mac_screen_locks', 'mac_app_blocks', 'staff_override_log', 'screen_lock_history', 'passive_results',
-  'node_metrics_history', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
+  'node_metrics_history', 'zabbix_hosts', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
   'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots',
   'security_scan_findings', 'security_scans', 'teacher_actions', 'teacher_period_utilization',
   // Comes back by itself from a sync, a check-in or a lookup

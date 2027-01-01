@@ -2,6 +2,7 @@ const express = require('express');
 const router  = express.Router();
 const { recordOutcome: recordSyncOutcome } = require('../services/rosterSync');
 const { configured } = require('../services/integrationConfig');
+const zabbixHosts = require('../services/zabbixHosts');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
@@ -30,7 +31,7 @@ async function zabbixAddress() {
 
 // GET /api/v1/integrations/zabbix — address to use, and whether Zabbix gets through
 router.get('/zabbix', ...auth, async (req, res) => {
-  res.json({ address: await zabbixAddress(), ...zabbixStatus.get() });
+  res.json({ address: await zabbixAddress(), ...zabbixStatus.get(), hosts: await zabbixHosts.list() });
 });
 
 // GET /api/v1/integrations/zabbix/template — the Zabbix template with the

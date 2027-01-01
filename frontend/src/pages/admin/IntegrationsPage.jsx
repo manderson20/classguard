@@ -2523,6 +2523,17 @@ function ZabbixStatus({ status }) {
   return <p role="status" className={`text-sm border rounded-lg px-3 py-2 ${tone}`}>{text}</p>;
 }
 
+// Which host raises the alarms when the template is on several (backend/src/services/zabbixHosts.js).
+function ZabbixHosts({ source, alarms, others, several }) {
+  return (
+    <p className="mt-2 text-sm text-slate-600 break-words">
+      {several && <>Zabbix at {source}: </>}
+      The alarms come from the host <b>{alarms}</b>.
+      {others.length > 0 && <> {others.join(', ')} {others.length === 1 ? 'has' : 'have'} the same numbers without the alarms, so you get each alarm once. If {alarms} stops reading ClassGuard for 15 minutes, another host takes over.</>}
+    </p>
+  );
+}
+
 function ZabbixSection() {
   const qc = useQueryClient();
   const { can } = useAuth();
@@ -2543,9 +2554,11 @@ function ZabbixSection() {
   const [show,  setShow]  = useState(false);
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
-  const [host,  setHost]  = useState('ClassGuard');
+  const [hostDraft, setHost] = useState(null);
   const [wallError, setWallError] = useState('');
 
+  // The host with the alarms, which is also the one for the wall dashboard.
+  const host = hostDraft ?? (status?.hosts?.[0]?.alarms || 'ClassGuard');
   const savedToken = settings.zabbix_metrics_token || '';
   const token  = tokenDraft ?? savedToken;
   const server = serverDraft ?? (settings.zabbix_server_address || '');
@@ -2590,6 +2603,7 @@ function ZabbixSection() {
           a dashboard and alerts. It never gets student names or browsing history.
         </p>
         {status && <ZabbixStatus status={status} />}
+        {status?.hosts?.map(h => <ZabbixHosts key={h.source} {...h} several={status.hosts.length > 1} />)}
         {error && <p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
 
         <ol className="mt-4 list-decimal pl-5 space-y-5 text-sm text-slate-600 marker:font-semibold marker:text-slate-800">
@@ -2638,9 +2652,8 @@ function ZabbixSection() {
             <p>
               Go to <b>Data collection ▸ Hosts ▸ Create host</b>. Name it ClassGuard, choose the
               template <b>ClassGuard system by HTTP</b>, pick any host group, and leave the interfaces empty.
-              One host covers all your ClassGuard servers. If you already have a host for the shared address,
-              add the template to that one. Don't add it to a host for each server too, or every alert comes
-              more than once.
+              One host covers all your ClassGuard servers. If you already have hosts for the shared address
+              and for each server, you can add the template to all of them. Only one of them raises the alarms.
             </p>
           </li>
           <li>
@@ -2698,7 +2711,7 @@ function ZabbixSection() {
           <li>
             <p className="font-medium text-slate-800">Download the dashboard</p>
             <form onSubmit={downloadWall} className="mt-1 flex flex-col gap-2">
-              <Field label="Host name in Zabbix" hint="Copy the Host name field of your ClassGuard host, not its visible name.">
+              <Field label="Host name in Zabbix" hint="The Host name field of the host that raises the alarms, not its visible name. Filled in once Zabbix is connected.">
                 <input className={INPUT} value={host} onChange={e => setHost(e.target.value)} autoComplete="off" spellCheck={false} />
               </Field>
               <div><button type="submit" className="btn-primary text-sm" disabled={!host.trim()}>Download wall dashboard</button></div>

@@ -35,10 +35,20 @@ function uuid(name) {
 
 const itemKey = (key) => `classguard.system[${key}]`;
 
+// Opens only on the host that raises the alarms (zabbixHosts.js). An alarm that
+// is open stays until the problem itself is over, also when another host is
+// chosen. It takes two answers that say so, because Zabbix can check a new value
+// before it has the "copy" from the same answer, and because the first host to
+// ask is only chosen until a better one does.
+// always: for when ClassGuard doesn't answer, and so can't say which host it is.
 function buildTrigger(t, key, id, label = (s) => s) {
+  const expression = t.expression.replaceAll('{item}', `/${TEMPLATE}/${key}`);
   return {
     uuid: uuid(`trigger:${id}`),
-    expression: t.expression.replaceAll('{item}', `/${TEMPLATE}/${key}`),
+    ...(t.always ? { expression } : {
+      expression: `(${expression}) and count(/${TEMPLATE}/${itemKey('copy')},#2,"eq","0")=2`,
+      recovery_mode: 'RECOVERY_EXPRESSION', recovery_expression: `not (${expression})`,
+    }),
     name: `ClassGuard: ${label(t.name)}`,
     priority: t.priority,
     ...(t.manualClose && { manual_close: 'YES' }),
@@ -73,7 +83,7 @@ function systemItem(key, m, component) {
     delay: '0',
     ...valueFields(m),
     ...stateMap(m),
-    preprocessing: [jsonPath(`$.${key}`), ...(m.text ? [{ type: 'DISCARD_UNCHANGED_HEARTBEAT', parameters: ['1d'] }] : [])],
+    preprocessing: [{ ...jsonPath(`$.${key}`), ...(m.missing && { error_handler: 'CUSTOM_VALUE', error_handler_params: m.missing }) }, ...(m.text ? [{ type: 'DISCARD_UNCHANGED_HEARTBEAT', parameters: ['1d'] }] : [])],
     master_item: { key: MASTER },
     tags: [{ tag: 'component', value: component }],
     ...(m.trigger && { triggers: [buildTrigger(m.trigger, itemKey(key), key)] }),
@@ -109,7 +119,7 @@ function discoveryRule(list, { name, macro, prefix = '', metrics, fields = [], l
       const protoKey = `classguard.system.${list}[{#ID},${key}]`;
       return {
         uuid: uuid(`prototype:${list}.${key}`),
-        name: `ClassGuard: ${prefix}{#${macro}} ${m.name}`,
+        name: `ClassGuard: ${prefix}{#${macro}} ${m.name}{#COPY}`,
         type: 'DEPENDENT',
         key: protoKey,
         delay: '0',
@@ -126,6 +136,7 @@ function discoveryRule(list, { name, macro, prefix = '', metrics, fields = [], l
     lld_macro_paths: [
       { lld_macro: '{#ID}', path: '$.id' },
       { lld_macro: `{#${macro}}`, path: '$.name' },
+      { lld_macro: '{#COPY}', path: '$.copy' },
       ...fields.map(f => ({ lld_macro: `{#${f.toUpperCase()}}`, path: `$.${f}` })),
     ],
     preprocessing: [
@@ -195,7 +206,7 @@ function graph(x, y, width, name, lines, ref) {
 function discoveredGraph(x, y, width, name, pattern, ref) {
   return {
     type: 'svggraph', name, ...place(x, y, width, 6),
-    fields: [str('reference', ref), str('ds.0.items.0', pattern), int('ds.0.color_palette', 0), int('ds.0.fill', 0), int('ds.0.width', 2)],
+    fields: [str('reference', ref), str('ds.0.items.0', pattern), str('ds.0.items.1', `${pattern} (copy)`), int('ds.0.color_palette', 0), int('ds.0.fill', 0), int('ds.0.width', 2)],
   };
 }
 
@@ -346,7 +357,8 @@ function wallDashboard(host, { dhcp = true, radius = true, servers = 2 } = {}) {
     ],
   });
   // Zabbix looks these hosts up by visible name, which can differ from the host
-  // name this file is made for. Only this template has items with these names.
+  // name this file is made for. Only this template has items with these names,
+  // and on other hosts with the template they end in (copy).
   const serverLines = (x, width, [, use, ref], legend) => ({
     type: 'svggraph', ...place(x, 7, width, 5), hide_header: 'YES',
     fields: [
@@ -429,13 +441,15 @@ function buildTemplate({ url = '' } = {}) {
         type: 'MATCHES_REGEX', parameters: ['^\\{"version"'], error_handler: 'CUSTOM_ERROR',
         error_handler_params: 'This address did not answer with ClassGuard totals. Check {$CLASSGUARD.URL}, and use the address shown under Integrations > Zabbix in ClassGuard.',
       }],
-      headers: [{ name: 'X-Metrics-Token', value: '{$CLASSGUARD.TOKEN}' }],
+      headers: [{ name: 'X-Metrics-Token', value: '{$CLASSGUARD.TOKEN}' }, { name: 'X-Zabbix-Host', value: '{HOST.HOST}' }],
       tags: [{ tag: 'component', value: 'raw' }],
     },
     systemItem('version', { name: 'version', text: true, trigger: {
       expression: 'last({item},#1)<>last({item},#2) and nodata({item},1h)=0', name: 'ClassGuard was updated', priority: 'INFO', manualClose: true } }, 'system'),
     systemItem('uptime', { name: 'running for', units: 'uptime', trigger: {
-      expression: 'nodata({item},5m)=1', name: 'no answer for 5 minutes. Check {$CLASSGUARD.URL} and the metrics token', priority: 'HIGH' } }, 'system'),
+      expression: 'nodata({item},5m)=1', name: 'no answer for 5 minutes. Check {$CLASSGUARD.URL} and the metrics token', priority: 'HIGH', always: true } }, 'system'),
+    systemItem('copy', { name: 'alarms come from another host', states: ['No', 'Yes'], missing: '0', // an older ClassGuard
+      description: 'With this template on several hosts, ClassGuard has one of them raise the alarms.' }, 'system'),
     systemItem('sections_failed', { name: 'groups of totals that could not be read', trigger: {
       expression: 'min({item},10m)>0', name: 'some totals are missing. The ClassGuard API log says which', priority: 'WARNING' } }, 'system'),
     ...SECTIONS.flatMap(s => Object.entries(s.metrics).map(([key, m]) => systemItem(key, m, s.name))),
@@ -449,7 +463,7 @@ function buildTemplate({ url = '' } = {}) {
         template: TEMPLATE,
         name: TEMPLATE,
         description: 'Totals for the whole ClassGuard system: filtering, DHCP, RADIUS, servers, syncs and backups. '
-          + 'Add it to one host for the shared address and set {$CLASSGUARD.URL} and {$CLASSGUARD.TOKEN}. '
+          + 'Add it to a host for the shared address and set {$CLASSGUARD.URL} and {$CLASSGUARD.TOKEN}. With it on several hosts, one raises the alarms. '
           + 'Holds no student names or browsing history. No Zabbix agent needed.',
         groups: [{ name: GROUP }],
         items,
