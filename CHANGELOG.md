@@ -37,6 +37,25 @@ Administrators can be limited to the schools or Google OUs you choose for them.
 - **Email Alerts** keeps getting every unblock request until you choose people for a school.
 - Three migrations (350 to 352). Two new tables, which are part of the backup. No new permissions, and the Zabbix template stays the same.
 
+## [0.79.1] - 2027-01-01
+
+One guide for putting ClassGuard on Chromebooks.
+
+### Added
+
+- **Chromebook Setup** in the Help Center and the wiki has every step: the sign-in client, a test on one student, taking them out of another filter, installing the extension, closing ways around it, what to try, rolling out to everyone and undoing it. It hasn't been followed on a managed Chromebook yet.
+
+### Changed
+
+- The **Chrome Extension** page under **Integrations > Google Workspace** shows what to copy and links to the guide for the steps.
+- The articles about policies, Passive Mode, integrations, Device Fleet and unprotected devices link to the guide, and so does `DEPLOYMENT.md`. Turning off guests on a Chromebook is now described where Google has it, under the device settings.
+
+### Upgrade notes
+
+- One migration (345), which adds the guide and updates help articles. No new permissions, and the Zabbix template stays the same.
+
+---
+
 ## [0.79.0] - 2027-01-01
 
 The Overview, ClassPulse and Help Center pages have the new design and work on a phone.
