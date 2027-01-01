@@ -1096,6 +1096,52 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Devices"
+        - uuid: "a9c9055896004f31904dda3d8e66e9e0"
+          name: "ClassGuard: Windows and Linux PCs with the ClassGuard app"
+          type: "DEPENDENT"
+          key: "classguard.system[pc_app_installed]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.pc_app_installed"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
+        - uuid: "534bcbb4eae24062a2633984a8006406"
+          name: "ClassGuard: Windows and Linux PCs with the ClassGuard app seen in the last 24 hours"
+          type: "DEPENDENT"
+          key: "classguard.system[pc_app_seen_24h]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.pc_app_seen_24h"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
+        - uuid: "2444b62d71e54c54aba855481dba037f"
+          name: "ClassGuard: Windows and Linux PCs where the ClassGuard app can't work"
+          type: "DEPENDENT"
+          key: "classguard.system[pc_app_problems]"
+          delay: "0"
+          description: "Seen in the last 24 hours. The reason is under Device Fleet > Windows & Linux App."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.pc_app_problems"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
         - uuid: "66f7558022c84c2386f240611512a62e"
           name: "ClassGuard: Macs marked lost"
           type: "DEPENDENT"

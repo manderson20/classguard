@@ -17,7 +17,7 @@ export default function FilterCard({ filter: f, footer, actions = [] }) {
   const extras = [
     f.open_urls.length ? `Opens ${f.open_urls.length === 1 ? shortPage(f.open_urls[0]) : many(f.open_urls.length, 'website')} when class starts` : null,
     f.max_tabs ? `${many(f.max_tabs, 'tab')} at most` : null,
-    f.mac_apps.length ? `Blocks ${f.mac_apps.length === 1 ? f.mac_apps[0].name : many(f.mac_apps.length, 'Mac app')}` : null,
+    f.mac_apps.length ? `Blocks ${f.mac_apps.length === 1 ? f.mac_apps[0].name : many(f.mac_apps.length, 'app')}` : null,
   ].filter(Boolean);
   return (
     <div className="card p-5 flex flex-col">

@@ -101,6 +101,7 @@ import FleetDevices     from './pages/fleet/FleetDevices';
 import FleetChromebooks from './pages/fleet/FleetChromebooks';
 import FleetApple       from './pages/fleet/FleetApple';
 import FleetMacApp      from './pages/fleet/FleetMacApp';
+import FleetPcApp       from './pages/fleet/FleetPcApp';
 import MacAppUse        from './pages/fleet/MacAppUse';
 import OverrideCodes    from './pages/fleet/OverrideCodes';
 import FleetCrossSync   from './pages/fleet/FleetCrossSync';
@@ -251,6 +252,7 @@ export default function App() {
         <Route path="/fleet/chromebooks"  element={<FleetChromebooks />} />
         <Route path="/fleet/apple"        element={<FleetApple />} />
         <Route path="/fleet/mac-app"      element={<FleetMacApp />} />
+        <Route path="/fleet/pc-app"       element={<FleetPcApp />} />
         <Route path="/fleet/mac-app-use"  element={<MacAppUse />} />
         <Route path="/mac-app-use"        element={<MacAppUse />} />
         <Route path="/fleet/override-codes" element={<OverrideCodes />} />

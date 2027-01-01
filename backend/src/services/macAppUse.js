@@ -1,4 +1,4 @@
-// Which apps are used on Macs, when and for how long. The ClassGuard app counts
+// Which apps are used on Macs and PCs, when and for how long. The ClassGuard app counts
 // the app in front while someone is using the Mac, and which others are open
 // behind it. It sends totals per day and the times.
 //   - Background time never adds to screen time.
@@ -65,9 +65,17 @@ function parseBatch(value, now = Date.now()) {
   };
 }
 
-// Who a Mac is assigned to. Like neverLocked.js, a student wins when the MDM
-// and the inventory disagree.
+// Who uses this device. On a Windows or Linux PC that's whoever is signed in, if
+// ClassGuard knows them. Otherwise it's who the device is assigned to, unless
+// it's surely someone else: a teacher on a student's PC must not be locked. Like
+// neverLocked.js, a student wins when the MDM and the inventory disagree.
 async function assignedUser(serial) {
+  const { rows: [pc] } = await query(
+    `SELECT d.signed_in_other, u.id, u.role FROM mac_app_devices d LEFT JOIN users u ON u.id = d.signed_in_user_id AND u.is_active
+     WHERE d.serial_number = $1 AND d.system <> 'mac'`, [serial]
+  );
+  if (pc?.id) return { id: pc.id, role: pc.role };
+  if (pc?.signed_in_other) return null;
   const { rows: [user] } = await query(
     `SELECT u.id, u.role FROM integration_devices d JOIN users u ON LOWER(u.email) = LOWER(d.assigned_email)
      WHERE UPPER(d.serial_number) = $1 AND u.is_active
@@ -106,19 +114,19 @@ async function isSchoolTime(userId, at = new Date()) {
 }
 
 // The parts of one long session become one row again.
-async function saveScreenTime(client, serial, userId, active) {
+async function saveScreenTime(client, serial, userId, active, system) {
   for (const { start, end } of active) {
     const { rowCount } = await client.query(
       `UPDATE screen_time_intervals SET ended_at = GREATEST(ended_at, to_timestamp($4)), last_heartbeat_at = GREATEST(ended_at, to_timestamp($4))
        WHERE id = (SELECT id FROM screen_time_intervals
-         WHERE student_id = $1 AND source = 'mac' AND serial_number = $2
+         WHERE student_id = $1 AND source = $5 AND serial_number = $2
            AND started_at <= to_timestamp($3) AND ended_at >= to_timestamp($3) - make_interval(secs => ${JOIN_S})
-         ORDER BY started_at DESC LIMIT 1)`, [userId, serial, start, end]
+         ORDER BY started_at DESC LIMIT 1)`, [userId, serial, start, end, system]
     );
     if (rowCount) continue;
     await client.query(
       `INSERT INTO screen_time_intervals (student_id, source, device_type, serial_number, started_at, ended_at, last_heartbeat_at)
-       VALUES ($1, 'mac', 'mac', $2, to_timestamp($3), to_timestamp($4), to_timestamp($4))`, [userId, serial, start, end]
+       VALUES ($1, $5, $5, $2, to_timestamp($3), to_timestamp($4), to_timestamp($4))`, [userId, serial, start, end, system]
     );
   }
 }
@@ -138,46 +146,51 @@ function joinSessions(rows) {
   return sessions;
 }
 
-const save = (serial, consoleUser, userId, { batch, entries, sessions, active }) => withTransaction(async (client) => {
+const save = (serial, consoleUser, userId, { batch, entries, sessions, active }, system) => withTransaction(async (client) => {
   const { rows: [mac] } = await client.query(
     'SELECT app_use_batch FROM mac_app_devices WHERE serial_number = $1 FOR UPDATE', [serial]
   );
   if (!mac || mac.app_use_batch === batch) return;
   await client.query(
-    `INSERT INTO app_use (day, serial_number, console_user, app_id, app_name, user_id, seconds, background_seconds)
-     SELECT e.day, $1, $2, e.id, e.name, $3::uuid, e.seconds, e.background
+    `INSERT INTO app_use (day, serial_number, console_user, app_id, app_name, user_id, seconds, background_seconds, device_type)
+     SELECT e.day, $1, $2, e.id, e.name, $3::uuid, e.seconds, e.background, $5
      FROM jsonb_to_recordset($4::jsonb) AS e(day date, id text, name text, seconds int, background int)
      ON CONFLICT (day, serial_number, console_user, app_id) DO UPDATE SET
        seconds  = LEAST(${DAY_S}, app_use.seconds + EXCLUDED.seconds),
        background_seconds = LEAST(${DAY_S}, app_use.background_seconds + EXCLUDED.background_seconds),
        app_name = EXCLUDED.app_name, user_id = COALESCE(EXCLUDED.user_id, app_use.user_id)`,
-    [serial, consoleUser || '', userId, JSON.stringify(entries)]
+    [serial, consoleUser || '', userId, JSON.stringify(entries), system]
   );
   // The name is already there, unless the totals of this app come in a later batch.
   await client.query(
-    `INSERT INTO app_use (day, serial_number, console_user, app_id, app_name, user_id, seconds, in_front)
-     SELECT s.day, $1, $2, s.id, s.id, $3::uuid, 0, range_agg(tstzrange(to_timestamp(s.start), to_timestamp(s.end)))
+    `INSERT INTO app_use (day, serial_number, console_user, app_id, app_name, user_id, seconds, in_front, device_type)
+     SELECT s.day, $1, $2, s.id, s.id, $3::uuid, 0, range_agg(tstzrange(to_timestamp(s.start), to_timestamp(s.end))), $5
      FROM jsonb_to_recordset($4::jsonb) AS s(day date, id text, start bigint, "end" bigint) GROUP BY s.day, s.id
      ON CONFLICT (day, serial_number, console_user, app_id) DO UPDATE SET in_front = app_use.in_front + EXCLUDED.in_front`,
-    [serial, consoleUser || '', userId, JSON.stringify(sessions)]
+    [serial, consoleUser || '', userId, JSON.stringify(sessions), system]
   );
-  if (userId) await saveScreenTime(client, serial, userId, active);
+  if (userId) await saveScreenTime(client, serial, userId, active, system);
   await client.query('UPDATE mac_app_devices SET app_use_batch = $2 WHERE serial_number = $1', [serial, batch]);
 });
 
-// Saves what a Mac sent, and says what to record from now on. A Mac that is
-// told not to record throws away what it still had.
-async function handleCheckIn({ serial, mode, verified, consoleUser, appUse }) {
-  if (mode === 'off' || !verified) return { record_app_use: false };
+// Saves what a Mac or a PC sent, and says what to record from now on. One that
+// is told not to record throws away what it still had. A shared PC can send
+// what it kept of someone who signed out: `from` is { name, user } then.
+// PCs only record people that ClassGuard knows as students.
+async function handleCheckIn({ serial, mode, verified, consoleUser, appUse, system = 'mac', from = null }) {
+  if (!verified || (mode === 'off' && system === 'mac')) return { record_app_use: false };
+  const records = (who) => mode !== 'off' && (who ? who.role === 'student' : system === 'mac');
   const user = await assignedUser(serial);
-  if (user && user.role !== 'student') return { record_app_use: false };
+  const about = from || { name: consoleUser, user };
   const batch = parseBatch(appUse);
-  if (batch) await save(serial, consoleUser, user?.id || null, batch);
+  if (batch && records(about.user)) await save(serial, about.name, about.user?.id || null, batch, system);
+  const received = batch?.batch || null;
+  if (!records(user)) return { record_app_use: false, ...(system !== 'mac' && { app_use_received: received }) };
   return {
     record_app_use:   true,
     // null: all the time.
     app_use_hours:    mode === 'school_hours' ? await schoolHours(user?.id || null) : null,
-    app_use_received: batch?.batch || null,
+    app_use_received: received,
     // Seconds without a touch that still count, and the same while a video plays.
     idle_limit:       await getIdleMinutes() * 60,
     watching_limit:   WATCHING_MINUTES * 60,

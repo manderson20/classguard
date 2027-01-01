@@ -5,7 +5,7 @@ import api from '../lib/api';
 
 const when = iso => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 const SYSTEMS = { cros: 'Chromebook', win: 'Windows PC', mac: 'Mac', linux: 'Linux PC' };
-const PLACES  = { chrome: 'Chrome', mac_app: 'Mac app' };
+const PLACES  = { chrome: 'Chrome', mac_app: 'ClassGuard app' };
 
 const person = (name, admin) => (admin ? `${name || 'Unknown'} (${admin} viewing as them)` : name);
 
