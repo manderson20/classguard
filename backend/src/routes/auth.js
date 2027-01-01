@@ -3,14 +3,13 @@ const crypto  = require('crypto');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { OAuth2Client } = require('google-auth-library');
 const { google: googleApis } = require('googleapis');
-const jwt    = require('jsonwebtoken');
-const config = require('../config');
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { readOnlyAreas } = require('../services/permissions');
 const { getServiceAccountAuth, getOuRoleRules, resolveAccountFromOu, ACCOUNT_TYPE_SQL } = require('../services/google');
 const { getGoogleConfig, refusal } = require('../services/googleSignIn');
 const { googleAddress } = require('../services/peopleSync');
+const signIns = require('../services/signIns');
 const { hashPassword, verifyPassword } = require('../services/passwordHash');
 
 const router = express.Router();
@@ -26,17 +25,6 @@ const failedSignIns = (max, keys) => rateLimit({
 });
 const perAccount = failedSignIns(20, { keyGenerator: (req) => `${ipKeyGenerator(req.ip)} ${String(req.body?.email || '').trim().toLowerCase().slice(0, 254)}` });
 const perAddress = failedSignIns(100);
-
-// ---------------------------------------------------------------------------
-// Load Google OAuth credentials — env vars take precedence, DB settings fallback
-// ---------------------------------------------------------------------------
-function issueJwt(user) {
-  return jwt.sign(
-    { userId: user.id, email: user.email, role: user.role },
-    config.jwt.secret,
-    { expiresIn: config.jwt.expiresIn }
-  );
-}
 
 function publicUser(user) {
   return {
@@ -106,7 +94,7 @@ router.post('/setup', async (req, res) => {
     );
 
     const user  = rows[0];
-    const token = issueJwt(user);
+    const token = signIns.tokenFor(user);
 
     res.status(201).json({ token, user: publicUser(user) });
   } catch (err) {
@@ -135,8 +123,12 @@ router.post('/login', perAddress, perAccount, async (req, res) => {
     if (!user || !user.password_hash || !verifyPassword(password, user.password_hash)) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
+    const only = await signIns.emergencyAccount();
+    if (only && only.id !== user.id) {
+      return res.status(403).json({ error: 'Passwords only work for the emergency account. Use Sign in with Google.' });
+    }
 
-    const token = issueJwt(user);
+    const token = signIns.tokenFor(user);
     res.json({ token, user: publicUser(user) });
   } catch (err) {
     console.error('[auth] login error:', err);
@@ -257,7 +249,7 @@ router.post('/google', perAddress, async (req, res) => {
       return res.status(403).json({ error: 'Account is deactivated' });
     }
 
-    res.json({ token: issueJwt(user), user: publicUser(user) });
+    res.json({ token: signIns.tokenFor(user), user: publicUser(user) });
   } catch (err) {
     console.error('[auth] google error:', err.message);
     res.status(401).json({ error: 'Authentication failed' });
@@ -327,10 +319,17 @@ router.post('/refresh', authenticate, async (req, res) => {
   // where an account that was turned off stops.
   const { rows: [user] } = await query('SELECT id, email, role FROM users WHERE id = $1 AND is_active IS NOT FALSE', [req.user.userId]);
   if (!user) return res.status(401).json({ error: 'Account is no longer active' });
-  res.json({ token: issueJwt(user) });
+  res.json({ token: signIns.tokenFor(user) });
 });
 
-// DELETE /api/v1/auth/logout
-router.delete('/logout', (req, res) => res.status(204).send());
+// DELETE /api/v1/auth/logout — ends this person's sign-ins on all their devices.
+// Leaving someone else's view only ends that view.
+router.delete('/logout', authenticate, async (req, res) => {
+  if (req.user.userId && req.user.role !== 'student' && !req.user.impersonatedBy) {
+    // A standby can't write this down, and signing out here has to work anyway.
+    await signIns.endAll(req.user.userId).catch(err => console.warn('[auth] sign-ins on other devices go on:', err.message));
+  }
+  res.status(204).send();
+});
 
 module.exports = router;

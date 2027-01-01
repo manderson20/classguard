@@ -36,6 +36,67 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 
 ---
 
+## [0.73.2] - 2027-01-01
+
+The passwords and tokens that ClassGuard keeps are scrambled in its database.
+
+### Changed
+
+- **Passwords, tokens and keys are scrambled in the database**: those of Google, Mosyle, Snipe-IT, OneRoster, email and the other integrations, network controllers, RADIUS clients, API tokens, and the keys of certificates. A copy of the database, such as a restore point, doesn't show them any more. ClassGuard does this by itself after the update, and with several servers once all of them are updated. Restore points made before this update still hold them readable.
+- The key is `JWT_SECRET` in the `.env` file. If you load a copy of the database on a server with another one, System Health lists what to enter again. The encrypted backup from Backup & Restore works on new hardware as before.
+
+### Added
+
+- **Stored Passwords** on System Health: whether they are scrambled, and which ones can't be read. Zabbix warns about those after you import its template again.
+
+---
+
+## [0.73.1] - 2027-01-01
+
+Old screenshots and chat files are deleted after a year, signing out covers every device, and System Health shows whether Ubuntu's security updates are on.
+
+### Added
+
+- **Settings > Sign-In**, for super admins: let only one emergency account sign in with a password, so that everyone else uses Google and its 2-Step Verification. Off until you turn it on. It asks for that account's password first, and if the account is ever turned off, passwords work for everyone who has one again.
+- **Ubuntu Security Updates** on System Health: for each server, whether Ubuntu installs security updates by itself, when that last ran, how many are waiting and whether a restart is needed. Zabbix warns when they are off, or when a restart has waited for over 14 days. Import the Zabbix template again to get this.
+- **Check the certificate** for each network controller. On Automatic, ClassGuard insists on a valid certificate from the first time the controller has one.
+
+### Changed
+
+- **Screenshots and chat files are kept for one year.** Before, they were kept forever. Nothing is deleted in the first 7 days after this update, and you can choose another time, or forever, under Settings > DNS & Retention. Alerts that are still open stay, however old.
+- **Signing out ends your sign-in on all your devices**, and so does a new password.
+- **The Zabbix agent no longer has access to Docker.** ClassGuard writes the container numbers to a file that the agent reads, with the same checks and alarms. Nothing to import. Zabbix's own "Docker by Zabbix agent 2" template stops working on ClassGuard's servers.
+- **OneRoster syncs check the certificate** of your student information system. If a sync stops because of it, the page says what to do.
+
+---
+
+## [0.73.0] - 2027-01-01
+
+Teachers request the Penalty Box for a student. An administrator decides, and releases the student.
+
+### Changed
+
+- **Live class and class page:** teachers see **Request Penalty Box**, with a reason, instead of putting a student in themselves. It is grayed out, and says why, when the student is already in the Penalty Box or a request is waiting. The server refuses it too.
+- **Releasing a student** is now only for administrators.
+- **Penalty Box page:** administrators approve or decline requests here, and teachers see their own requests and the answers. It is now also in the Admin menu, under **Alerts & Requests**, with the number of waiting requests.
+- **Staff Analytics** counts the students a teacher requested or put in.
+
+### Added
+
+- People who may answer see a line at the top of ClassGuard when a request comes in. The teacher sees the answer in the live class.
+- Permissions: **Request Penalty Box**, **Release from Penalty Box**, **Put in Penalty Box** and **Penalty Box Requests**. They replace **Penalty Box** (Edit).
+- Zabbix: **Penalty Box requests waiting**.
+
+### Upgrade notes
+
+- Migrations 305 (requests) and 306 (help articles).
+- The Teacher role can request. The Admin role can do everything. Your own roles that had **Penalty Box** (Edit) can still put students in and release them.
+- To let teachers do it themselves, add **Put in Penalty Box** or **Release from Penalty Box** to the Teacher role.
+- Students who are in the Penalty Box now stay in it until released.
+- Import the Zabbix template again to see the new number.
+
+---
+
 ## [0.72.1] - 2027-01-01
 
 A new server joins a cluster with one click. Nothing has to be typed in Terminal.

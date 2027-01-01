@@ -612,6 +612,21 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Students and lessons"
+        - uuid: "838004d542f744cfa468c42fc42fe146"
+          name: "ClassGuard: Penalty Box requests waiting"
+          type: "DEPENDENT"
+          key: "classguard.system[penalty_box_requests_waiting]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.penalty_box_requests_waiting"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Students and lessons"
         - uuid: "4d374ba5e2f84d399b1419dd5bd9b6aa"
           name: "ClassGuard: Safety alerts not reviewed yet"
           type: "DEPENDENT"
@@ -1644,6 +1659,29 @@ zabbix_export:
               recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[updates_failed_24h])>0)"
               name: "ClassGuard: A ClassGuard update failed"
               priority: "AVERAGE"
+        - uuid: "9c420b25221348f8a63914ea8807f262"
+          name: "ClassGuard: Stored passwords that can't be read"
+          type: "DEPENDENT"
+          key: "classguard.system[stored_passwords_unreadable]"
+          delay: "0"
+          description: "Scrambled with another JWT_SECRET. System Health lists them, to enter them again."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.stored_passwords_unreadable"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "7d981c5694b74a8dbf075ba5ff75a540"
+              expression: "(min(/ClassGuard system by HTTP/classguard.system[stored_passwords_unreadable],10m)>0) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (min(/ClassGuard system by HTTP/classguard.system[stored_passwords_unreadable],10m)>0)"
+              name: "ClassGuard: ClassGuard can't read some of its stored passwords"
+              priority: "HIGH"
         - uuid: "7d68eddf6d9f4b69868bc7682781d23c"
           name: "ClassGuard: Critical security findings"
           type: "DEPENDENT"
@@ -1888,6 +1926,74 @@ zabbix_export:
                   recovery_mode: "RECOVERY_EXPRESSION"
                   recovery_expression: "not (min(/ClassGuard system by HTTP/classguard.system.servers[{#ID},log_backlog],10m)>{$CLASSGUARD.BACKLOG.WARN})"
                   name: "ClassGuard: DNS log entries are piling up on {#SERVER}"
+                  priority: "WARNING"
+            - uuid: "d9026e0fd870409d85dffb7070324812"
+              name: "ClassGuard: {#SERVER} Ubuntu's automatic security updates on{#COPY}"
+              type: "DEPENDENT"
+              key: "classguard.system.servers[{#ID},security_updates_on]"
+              delay: "0"
+              valuemap:
+                name: "No / Yes"
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.servers[?(@.id == '{#ID}')].security_updates_on.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "servers"
+                - tag: "servers"
+                  value: "{#SERVER}"
+              trigger_prototypes:
+                - uuid: "00cc54756f40433d92d876724d1004fe"
+                  expression: "(max(/ClassGuard system by HTTP/classguard.system.servers[{#ID},security_updates_on],3h)=0) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+                  recovery_mode: "RECOVERY_EXPRESSION"
+                  recovery_expression: "not (max(/ClassGuard system by HTTP/classguard.system.servers[{#ID},security_updates_on],3h)=0)"
+                  name: "ClassGuard: Ubuntu's automatic security updates are off on {#SERVER}"
+                  priority: "WARNING"
+            - uuid: "64ba08891c23470e9fe1660f53f7280b"
+              name: "ClassGuard: {#SERVER} Ubuntu security updates waiting{#COPY}"
+              type: "DEPENDENT"
+              key: "classguard.system.servers[{#ID},security_updates_waiting]"
+              delay: "0"
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.servers[?(@.id == '{#ID}')].security_updates_waiting.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "servers"
+                - tag: "servers"
+                  value: "{#SERVER}"
+            - uuid: "e1f1148975ee4a2fbf2a65fc431119af"
+              name: "ClassGuard: {#SERVER} days an Ubuntu update has waited for a restart{#COPY}"
+              type: "DEPENDENT"
+              key: "classguard.system.servers[{#ID},restart_waiting_days]"
+              delay: "0"
+              description: "0 when no restart is needed."
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.servers[?(@.id == '{#ID}')].restart_waiting_days.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "servers"
+                - tag: "servers"
+                  value: "{#SERVER}"
+              trigger_prototypes:
+                - uuid: "b37eb289db52422aa2578d35f2d81165"
+                  expression: "(last(/ClassGuard system by HTTP/classguard.system.servers[{#ID},restart_waiting_days])>14) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+                  recovery_mode: "RECOVERY_EXPRESSION"
+                  recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system.servers[{#ID},restart_waiting_days])>14)"
+                  name: "ClassGuard: Ubuntu updates on {#SERVER} have waited over 14 days for a restart"
                   priority: "WARNING"
             - uuid: "5a804abbdc9f4862a853b4d43628c964"
               name: "ClassGuard: {#SERVER} database copy behind by{#COPY}"

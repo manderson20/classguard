@@ -5,6 +5,8 @@ const crypto   = require('crypto');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
+const { fingerprint } = require('../services/secretBox');
+const osUpdates = require('../services/osUpdates');
 const { requirePermission, localOnly } = require('../middleware/permissions');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
@@ -358,10 +360,10 @@ router.get('/role-check', async (req, res) => {
 });
 
 // GET /api/v1/ha/link-check — whether another server in the cluster can reach
-// this one over their encrypted connection (services/clusterLink.js), and the ID
-// of the extension key this one has
+// this one over their encrypted connection (services/clusterLink.js), the ID of
+// the extension key this one has, and whether it can read the same stored passwords
 router.get('/link-check', authenticate, requireSuperadmin, (req, res) =>
-  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId() }));
+  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId(), secrets_id: fingerprint() }));
 
 // The key that signs the Chrome extension, see services/extensionKey.js. Neither
 // of these answers a person, also not a super admin.
@@ -1496,6 +1498,17 @@ router.post('/update-complete-for/:nodeId', authenticate, requireSuperadmin, asy
   try {
     await updateRun.recordStatus(req.params.nodeId, status, log);
     res.json({ updated: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/v1/ha/os-updates — whether Ubuntu's security updates are on here,
+// from infrastructure/os-updates/report.sh.
+router.post('/os-updates', localOnly, async (req, res) => {
+  try {
+    await osUpdates.save(req.body || {});
+    res.json({ saved: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
