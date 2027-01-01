@@ -34,6 +34,26 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.44.0] - 2026-12-31
+
+### Added
+
+- **School time zone**, under Settings on the new Time Zone tab. Bell Schedule, Filter Bypass Alerts and Backup & Restore show it too, and the setup wizard asks for it.
+
+### Fixed
+
+- Lessons that start with the bell schedule, Device activity under Staff Analytics, Filter Bypass active hours and scheduled backups followed the server's clock (UTC), so they were hours off. They now follow the school's time zone.
+- Nightly updates run at night in the school's time zone.
+- Dates and times in PDF reports are the school's. A report from one day to another now includes the whole last day.
+- The setup wizard couldn't save anything, so a new server couldn't get past it.
+
+### Upgrade notes
+
+- **Choose your time zone after the update,** under Settings > Time Zone. Until then, times stay as they were.
+- If you set a backup time or active hours with the server's clock in mind, set them to school time.
+
+---
+
 ## [0.43.0] - 2026-12-29
 
 ### Added

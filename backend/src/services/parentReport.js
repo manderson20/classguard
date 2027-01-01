@@ -6,6 +6,7 @@
 // out the raw evidence itself.
 const PDFDocument = require('pdfkit');
 const { query } = require('../db');
+const { getTimeZone, formatDate, formatDateTime } = require('./schoolTime');
 
 const RISK_TIER = (score) => {
   if (score == null) return 'Flagged';
@@ -35,14 +36,14 @@ async function getStudent(studentId) {
   return rows[0];
 }
 
-async function getScreenTimeByDay(studentId, from, to) {
+async function getScreenTimeByDay(studentId, from, to, zone) {
   const { rows } = await query(
-    `SELECT date_trunc('day', started_at) AS day,
+    `SELECT (started_at AT TIME ZONE $4)::date::text AS day,
             SUM(EXTRACT(EPOCH FROM (COALESCE(ended_at, NOW()) - started_at)))::int AS active_seconds
      FROM screen_time_intervals
      WHERE student_id = $1 AND started_at >= $2 AND started_at < $3
      GROUP BY day ORDER BY day`,
-    [studentId, from, to]
+    [studentId, from, to, zone]
   );
   return rows;
 }
@@ -60,17 +61,21 @@ async function getSafetyEvents(studentId, from, to) {
 }
 
 async function generateParentReport(studentId, { from, to }) {
+  const zone = await getTimeZone();
   const [schoolName, student, screenTimeDays, safetyEvents] = await Promise.all([
     getSchoolName(),
     getStudent(studentId),
-    getScreenTimeByDay(studentId, from, to),
+    getScreenTimeByDay(studentId, from, to, zone),
     getSafetyEvents(studentId, from, to),
   ]);
 
   if (!student) throw new Error('Student not found');
 
   const totalSeconds = screenTimeDays.reduce((sum, d) => sum + d.active_seconds, 0);
-  const fmtDate = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const fmtDate = (d) => formatDate(d, { month: 'short', day: 'numeric', year: 'numeric' });
+
+  // Already a school date ('2026-12-29'), so it mustn't be converted again.
+  const fmtDay = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
   const doc = new PDFDocument({ margin: 50 });
   const chunks = [];
@@ -83,8 +88,8 @@ async function generateParentReport(studentId, { from, to }) {
 
   doc.fontSize(11).font('Helvetica-Bold').text('Student: ', { continued: true }).font('Helvetica').text(student.full_name || student.email);
   if (student.grade_level) doc.font('Helvetica-Bold').text('Grade: ', { continued: true }).font('Helvetica').text(student.grade_level);
-  doc.font('Helvetica-Bold').text('Reporting period: ', { continued: true }).font('Helvetica').text(`${fmtDate(from)} – ${fmtDate(to)}`);
-  doc.font('Helvetica-Bold').text('Generated: ', { continued: true }).font('Helvetica').text(new Date().toLocaleString('en-US'));
+  doc.font('Helvetica-Bold').text('Reporting period: ', { continued: true }).font('Helvetica').text(`${fmtDate(from)} – ${fmtDate(to - 1)}`);
+  doc.font('Helvetica-Bold').text('Generated: ', { continued: true }).font('Helvetica').text(formatDateTime(new Date()));
   doc.moveDown(1.5);
 
   doc.fontSize(13).font('Helvetica-Bold').text('Device Screen Time');
@@ -96,7 +101,7 @@ async function generateParentReport(studentId, { from, to }) {
     doc.fontSize(11).font('Helvetica-Bold').text(`Total active time: ${formatDuration(totalSeconds)}`);
     doc.moveDown(0.5);
     for (const d of screenTimeDays) {
-      doc.font('Helvetica').fontSize(10).text(`${fmtDate(d.day)}  —  ${formatDuration(d.active_seconds)}`);
+      doc.font('Helvetica').fontSize(10).text(`${fmtDay(d.day)}  —  ${formatDuration(d.active_seconds)}`);
     }
   }
   doc.moveDown(1.5);

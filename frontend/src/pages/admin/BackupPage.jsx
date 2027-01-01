@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import TimeZone from '../../components/TimeZone';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -138,6 +139,8 @@ function ScheduledSection() {
         </div>
       )}
 
+      {schedule !== 'off' && <TimeZone />}
+
       <div className="grid grid-cols-2 gap-3 max-w-lg mb-3">
         <div>
           <label className="label">Schedule</label>
@@ -148,7 +151,7 @@ function ScheduledSection() {
           </select>
         </div>
         <div>
-          <label className="label">Time (server time)</label>
+          <label className="label">Time</label>
           <input type="time" className="input text-sm" value={time} onChange={e => setTime(e.target.value)} />
         </div>
         {schedule === 'weekly' && (

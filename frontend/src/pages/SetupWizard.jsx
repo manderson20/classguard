@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../lib/api';
+import { TimeZoneSelect } from '../components/TimeZone';
 import logo from '../assets/logo.png';
 
 // --------------------------------------------------------------------------
@@ -44,16 +45,20 @@ function StepBar({ current }) {
 // Step 1 — School Info
 // --------------------------------------------------------------------------
 function StepSchoolInfo({ onNext }) {
-  const [form, setForm] = useState({ school_name: '', contact_email: '' });
+  const [form, setForm] = useState({ school_name: '', contact_email: '', time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
 
   useEffect(() => {
     api.get('/settings')
-      .then(d => setForm({
+      .then(d => setForm(f => ({
+        ...f,
         school_name:   d.blockpage_school_name   || '',
         contact_email: d.blockpage_contact_email || '',
-      }))
+      })))
+      .catch(() => {});
+    api.get('/settings/time-zone')
+      .then(d => { if (d.chosen) setForm(f => ({ ...f, time_zone: d.time_zone })); })
       .catch(() => {});
   }, []);
 
@@ -61,10 +66,11 @@ function StepSchoolInfo({ onNext }) {
     if (!form.school_name.trim()) { setError('School name is required.'); return; }
     setLoading(true); setError('');
     try {
-      await api.post('/settings', {
+      await api.put('/settings', {
         blockpage_school_name:   form.school_name.trim(),
         blockpage_contact_email: form.contact_email.trim(),
       });
+      await api.put('/settings/time-zone', { time_zone: form.time_zone });
       onNext();
     } catch (e) {
       setError(e.message || 'Failed to save.');
@@ -99,6 +105,11 @@ function StepSchoolInfo({ onNext }) {
             onChange={e => setForm(f => ({ ...f, contact_email: e.target.value }))}
           />
           <span className="text-xs text-slate-400">Shown on the block page so students know who to contact.</span>
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-slate-600">Time Zone</span>
+          <TimeZoneSelect value={form.time_zone} onChange={time_zone => setForm(f => ({ ...f, time_zone }))} />
+          <span className="text-xs text-slate-400">Used for the bell schedule, scheduled backups and nightly updates.</span>
         </label>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
@@ -137,7 +148,7 @@ function StepGoogleSSO({ onNext, onSkip }) {
     }
     setLoading(true); setError('');
     try {
-      await api.post('/settings', {
+      await api.put('/settings', {
         google_client_id:        form.client_id.trim(),
         google_client_secret:    form.client_secret.trim(),
         google_redirect_uri:     form.redirect_uri.trim(),
@@ -372,8 +383,8 @@ function StepSafetyAlerts({ onNext, onSkip }) {
     setLoading(true); setError('');
     try {
       await Promise.all([
-        api.post('/settings/safety-alert-recipients', { safety_alert_emails: emails }),
-        api.post('/settings', {
+        api.put('/settings/safety-alert-recipients', { safety_alert_emails: emails }),
+        api.put('/settings', {
           smtp_host:     smtp.host,
           smtp_port:     smtp.port,
           smtp_secure:   smtp.secure,
@@ -492,7 +503,7 @@ export default function SetupWizard() {
   async function markComplete() {
     setSaving(true);
     try {
-      await api.post('/settings', { setup_wizard_complete: 'true' });
+      await api.put('/settings', { setup_wizard_complete: 'true' });
       await refreshUser();
     } finally {
       setSaving(false);
@@ -540,7 +551,7 @@ export default function SetupWizard() {
         </div>
 
         <p className="text-center text-xs text-slate-400 mt-4">
-          You can re-run this wizard anytime from <strong>Settings → General</strong>.
+          You can re-run this wizard anytime from <strong>Settings → About</strong>.
         </p>
       </div>
     </div>

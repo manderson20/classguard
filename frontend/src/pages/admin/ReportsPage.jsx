@@ -26,8 +26,8 @@ export default function ReportsPage() {
     mutationFn: async () => {
       const token = localStorage.getItem('cg_token');
       const body = { type: selectedType.key };
-      if (selectedType.params.includes('from'))       body.from       = new Date(from).toISOString();
-      if (selectedType.params.includes('to'))         body.to         = new Date(to).toISOString();
+      if (selectedType.params.includes('from'))       body.from       = from;
+      if (selectedType.params.includes('to'))         body.to         = to;
       if (selectedType.params.includes('session_id')) body.session_id = sessionId.trim();
       const res = await fetch('/api/v1/reports/generate', {
         method: 'POST',
