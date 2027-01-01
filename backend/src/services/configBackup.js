@@ -38,8 +38,9 @@ const SALT_LEN = 16;
 const IV_LEN   = 12;
 const TAG_LEN  = 16;
 // Settings that belong to this server and that a restore leaves as they are:
-// whether sites are really being blocked, and which versions it gets.
-const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only'];
+// whether sites are really being blocked, which versions it gets, and the ID of
+// the extension key in its .env.
+const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only', 'extension_key_id'];
 // The secret the servers use with each other, and the database's copying account.
 const CLUSTER_KEYS = ['internal_secret', 'cluster_secret', 'replicator_password'];
 // Proof that has to be kept for years. A restore adds what's missing and deletes nothing.
