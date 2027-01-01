@@ -71,7 +71,7 @@ const PERMISSION_CATALOG = [
   { key: 'ai_chats',          label: 'AI chats: students',   section: 'Policies & Safety', actions: ALL, sensitive: true, hint: 'Read what students type into AI websites. Edit reviews flagged chats. Every chat opened is recorded in the Device View Audit.' },
   { key: 'ai_chats_staff',    label: 'AI chats: staff',      section: 'Policies & Safety', actions: ALL, sensitive: true, hint: 'The same for staff chats. Nobody can open their own.' },
   { key: 'ai_chat_settings',  label: 'AI chat recording',    section: 'Policies & Safety', actions: VIEW_EDIT, sensitive: true, hint: 'Turn recording on or off, choose who gets alerts, and set how long chats are kept. Doesn\'t show any chats.' },
-  { key: 'unblock_requests',  label: 'Unblock Requests',     section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Edit opens blocked sites for people, and makes override codes.' },
+  { key: 'unblock_requests',  label: 'Unblock Requests',     section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Edit opens blocked sites for a class, group or student, and makes override codes. Opening one for a policy or the whole district also needs Policies (Edit).' },
   { key: 'safety_alerts',     label: 'Safety Alerts',        section: 'Policies & Safety', actions: ALL, hint: 'Keywords, alert recipients and filter bypass alerts.' },
   { key: 'infoseciq',         label: 'Infosec IQ',           section: 'Policies & Safety', actions: VIEW_EDIT },
   { key: 'classpulse',        label: 'ClassPulse settings',  section: 'Policies & Safety', actions: VIEW_EDIT },
