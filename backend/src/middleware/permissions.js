@@ -32,9 +32,13 @@ const requirePermission = (...args) => {
     if (held.length) {
       // For ownClassesOnly: what lets them in comes from a limited role alone.
       if (held.every(p => req.user.ownClasses?.has(p))) req.ownClasses = true;
+      req.allowedBy = held[0]; // for changeRecorder.js
       return next();
     }
-    if (options.places && limitsOf(req.user, ...needed)) return next();
+    if (options.places && limitsOf(req.user, ...needed)) {
+      req.allowedBy = needed.find(p => limitsOf(req.user, p));
+      return next();
+    }
     res.status(403).json({ error: deniedMessage(needed[0]), permission: needed[0] });
   };
   guard.access = { resolve, places: !!options.places };

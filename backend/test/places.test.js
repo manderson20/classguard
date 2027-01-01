@@ -44,6 +44,9 @@ const ROUTES = {
   'GET extension/screenshots/:id/image': 'one',
   'PATCH extension/screenshots/:id':     'one',
   'POST extension/request-screenshot':   'one',
+  'GET analytics/usage':                'list',
+  'GET analytics/usage/people':         'list',
+  'GET analytics/usage/export.csv':     'list',
   'GET aiChats/':                        'list',
   'GET aiChats/waiting-count':           'list',
   'GET aiChats/services':                'names of AI services, no people',
@@ -165,6 +168,8 @@ before(async () => {
   await person('high2', 'student', `/${tag}/High/10`, P.High);
   await person('middle', 'student', `/${tag}/Middle/6`, P.Middle);
   await person('middle2', 'student', `/${tag}/Middle/7`, P.Middle);
+  await person('highstaff', 'teacher', `/${tag}/High/Staff`, P.High);
+  await person('middlestaff', 'teacher', `/${tag}/Middle/Staff`, P.Middle);
   await person('sneaky', 'student', `/${tag}/Highlands`);
   await person('nowhere', 'student');
   for (const name of ['bySchool', 'byOu', 'union', 'gone', 'mixed']) await person(name, 'staff');
@@ -225,6 +230,17 @@ for (const who of ['bySchool', 'byOu']) {
     assert.equal((await count('GET aiChats/waiting-count', '/aiChats/waiting-count')).count, 1);
     assert.equal((await go('GET accountTypes/', 'GET', '/accountTypes')).status, 200);
     assert.equal((await go('GET aiChats/services', 'GET', '/aiChats/services')).status, 200);
+
+    // How staff use ClassGuard: only the staff of High.
+    for (const [route, url] of [['GET analytics/usage', '/analytics/usage?days=7'], ['GET analytics/usage/people', '/analytics/usage/people?days=7'], ['GET analytics/usage/export.csv', '/analytics/usage/export.csv?tab=people']]) {
+      for (const more of ['', `&school=${P.Middle.id}`]) {
+        const { status, text } = await go(route, 'GET', url + more);
+        assert.equal(status, 200, `${route}: ${text}`);
+        assert.doesNotMatch(text, /middle|nowhere/i, route);
+        if (route === 'GET analytics/usage') assert.equal(JSON.parse(text).staff, more ? 0 : 1);
+        else assert.equal(/highstaff/.test(text), !more, route);
+      }
+    }
 
     // One student at a time: refused for Middle, and the same call is fine for High.
     const student = { target: 'student', duration: '1h', status: 'approved' };

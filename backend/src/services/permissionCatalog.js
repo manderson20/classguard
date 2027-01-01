@@ -54,7 +54,9 @@ const PERMISSION_CATALOG = [
   { key: 'phone_directory', label: 'Phone Directory', section: 'Classroom', actions: VIEW,      teacher: true },
 
   { key: 'dashboard',         label: 'Dashboard',            section: 'Overview', actions: VIEW },
-  { key: 'staff_analytics',   label: 'Staff Analytics',      section: 'Overview', actions: VIEW_EDIT },
+  // The key is from when this was Staff Analytics, so roles keep what they had.
+  { key: 'staff_analytics',   label: 'ClassGuard Usage',     section: 'Overview', actions: VIEW_EDIT, places: ['view'], hint: 'How often staff use each part of ClassGuard, by name and building. Edit counts student device activity again.' },
+  { key: 'change_log',        label: 'Changes',              section: 'Overview', actions: VIEW, sensitive: true, hint: 'Who changed what in ClassGuard, for the whole district. A tab of ClassGuard Usage.' },
   { key: 'screen_time',       label: 'Screen Time',          section: 'Overview', actions: VIEW, places: VIEW, hint: 'Every student.' },
   { key: 'users',             label: 'Users',                section: 'Overview', actions: VIEW_EDIT, places: VIEW, hint: 'Edit sets which schools someone belongs to. Roles and passwords stay with super admins.' },
   { key: 'turn_on_accounts',  label: 'Turn accounts back on', section: 'Overview', actions: ['edit'], places: ['edit'], sensitive: true, hint: 'Lets someone whose account is off sign in again. Never an account that can do more than their own. Also needs Users (View).' },

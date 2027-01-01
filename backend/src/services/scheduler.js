@@ -373,8 +373,8 @@ async function autoStartLessons(at = new Date()) {
   for (const { class_id, teacher_id, start_time, end_time } of rows) {
     try {
       await query(
-        `INSERT INTO lesson_sessions (class_id, teacher_id, name, is_active, restriction_mode, ends_at)
-         VALUES ($1, $2, 'Auto-started (bell schedule)', true, 'monitor',
+        `INSERT INTO lesson_sessions (class_id, teacher_id, name, is_active, auto_started, restriction_mode, ends_at)
+         VALUES ($1, $2, 'Auto-started (bell schedule)', true, true, 'monitor',
                  CASE WHEN $3::time > $4::time THEN ($5::date + $3::time) AT TIME ZONE $6 END)`,
         [class_id, teacher_id, end_time, start_time, now.date, zone]
       );
@@ -827,6 +827,7 @@ function startScheduler() {
     require('./usageRetention').prune().catch(err => console.error('[scheduler] screen time and app use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
     staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));
+    require('./usage').prune().catch(err => console.error('[scheduler] page use prune error:', err.message));
     lockHistory.prune().catch(err => console.error('[scheduler] lock-history prune error:', err.message));
   });
 

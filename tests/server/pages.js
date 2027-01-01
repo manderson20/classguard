@@ -11,6 +11,7 @@ const ids = JSON.parse(process.env.EXAMPLES);
 // Pages that go somewhere else on purpose.
 const REDIRECTS = {
   '/admin/ipam/subnets/*': /^\/admin\/dhcp$/,
+  '/admin/staff-analytics': /^\/admin\/usage$/,
   '/admin/dry-run': /^\/admin\/passive-mode$/,
   '/admin/policy-simulator': /^\/admin\/policy-map$/,
   '/admin/policy-inheritance': /^\/admin\/policy-map$/,

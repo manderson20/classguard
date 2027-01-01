@@ -114,6 +114,9 @@ app.use(express.urlencoded({ extended: true }));
 // ---------------------------------------------------------------------------
 app.use(require('./middleware/impersonationAudit').impersonationAuditLogger);
 
+// Writes down what staff change, for ClassGuard Usage > Changes. Before every router too.
+app.use(require('./middleware/changeRecorder').changeRecorder);
+
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------

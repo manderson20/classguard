@@ -12,6 +12,32 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [Unreleased]
+
+See how staff use ClassGuard, and who changed what.
+
+### Added
+
+- **ClassGuard Usage**, under **Overview**, replaces **Staff Analytics**. Choose 7 days, 30 days or the school year, and a building. Everything can be exported.
+  - **Overview**: how many staff used ClassGuard, each week and in each building, and how much each feature and page is used.
+  - **Teachers**: when everyone last used ClassGuard and for what, and who hasn't used it yet.
+  - **Changes**: who changed which setting, policy, person or device, and when.
+- ClassGuard now records every change staff make outside their classroom. It keeps what was changed and which fields were sent, never what was typed in them.
+- A permission for **Changes**. **ClassGuard Usage** also works for a role limited to some schools, which only sees the staff of those schools.
+- The Zabbix template has totals of how staff use ClassGuard, and a **Use by Staff** page. They are counts only, without names, and raise no alarms.
+
+### Changed
+
+- **Last Used** counts any use of ClassGuard. **Last Login** on the old page only knew sign-ins in the Chrome extension.
+- Classes that the bell schedule starts by itself no longer count as started by the teacher.
+
+### Upgrade notes
+
+- Roles that could open **Staff Analytics** open **ClassGuard Usage**. Only super admins see **Changes** until you add its permission to a role.
+- Features count back to before this update. Pages, and most changes, are recorded from this update on.
+- Import the Zabbix template again to get the new totals.
+- Two migrations. The new table with page counts isn't part of the backup, like other activity.
+
 ## [0.80.0] - 2027-01-01
 
 Administrators can be limited to the schools or Google OUs you choose for them.

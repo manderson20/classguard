@@ -453,7 +453,7 @@ export default function SettingsPage({ page }) {
         <Section title="Time Zone">
           <TimeZone />
           <p className="text-sm text-slate-500">
-            Used for lessons that start with the bell schedule, Device activity under Staff Analytics, the active hours
+            Used for lessons that start with the bell schedule, Device Activity under ClassGuard Usage, the active hours
             of Filter Bypass Alerts, scheduled backups, nightly updates, and the dates in reports. Times elsewhere on
             the site are shown in your own computer&apos;s time zone.
           </p>
