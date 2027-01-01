@@ -37,6 +37,7 @@ const screenTimeIdle      = require('../services/screenTimeIdle');
 const { lockerName }      = require('../services/screenLock');
 const { googleAddress }   = require('../services/peopleSync');
 const { getGoogleConfig, refusal, isOurClient, readAccessToken } = require('../services/googleSignIn');
+const extensionKey = require('../services/extensionKey');
 
 // Categories worth a proactive look even with no flagged text on the page
 // (e.g. an image-heavy page, or a slur/keyword the page renders as an image
@@ -745,6 +746,9 @@ router.get('/build-config', authenticate, requirePermission('integrations.view')
     refusedClient: JSON.parse(await redis.get('extension:refused-client').catch(() => null) || 'null'),
     publicUrl,
     urlSource,
+    // Known before the first build, which needs the client ID that Google only
+    // gives out for an extension ID.
+    extensionId: extensionKey.publicId(),
   });
 });
 

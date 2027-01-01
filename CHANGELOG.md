@@ -12,6 +12,35 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.68.6] - 2027-01-01
+
+Nobody has to copy the Chrome extension's key between servers any more.
+
+### Added
+
+- **A new install makes the key that signs the Chrome extension.** Before, someone had to make it in Terminal and add it to every server.
+- **A server in a cluster without the key gets it from the primary**, encrypted, within a few minutes. This also works for a server that joined before the primary had one. A key that is already there is never changed, and only the primary can make one. It makes none while another server could have the key, or when an extension was made with a key that is now missing.
+- **High Availability** shows whether each server has the key, and what it is waiting for if not.
+- **Chrome Extension** shows the extension's ID before the OAuth Client ID is saved, because Google asks for it to make one.
+
+### Fixed
+
+- An update now rebuilds the Chrome extension on every server. Before, a standby went on offering the old version of the extension.
+- **Chrome Extension** shows the settings for Google Admin in the form Google documents, with the server's address inside `Value`, and the current names of Google's menus.
+
+### Removed
+
+- `infrastructure/google-admin/forced-extension-policy.json`, which was out of date. The steps and settings are on the **Chrome Extension** page.
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same.
+- Servers that already have the key keep it, and the extension's ID stays the same.
+- A server that gets the key restarts its API once, which takes a few seconds.
+- In Google Admin, look at **Policy for extensions** of the ClassGuard extension. If it says `{"serverUrl": "https://..."}`, replace it with the text from the **Chrome Extension** page.
+
+---
+
 ## [0.68.5] - 2027-01-01
 
 Reading the bookmarks you manage in Google Admin works.
