@@ -23,7 +23,7 @@ export default function StoredPasswords() {
         {data && (data.readable === 0
           ? <p>The passwords, tokens and keys you gave ClassGuard are scrambled in its database.</p>
           : data.needs_env
-            ? <p className="text-amber-800">Not scrambled yet. Run the <code>.env</code> commands that the restore showed under Backup &amp; Restore.</p>
+            ? <p className="text-amber-800">Not scrambled yet. This server is about to restart with the key from the restored backup. This takes a few minutes.</p>
             : data.waiting.length > 0
               ? <p className="text-amber-800">Not scrambled yet. Waiting for {data.waiting.join(', ')} to be on and updated. If it is, its <code>JWT_SECRET</code> differs from the primary&apos;s: add it to the cluster again.</p>
               : <p>{data.readable} of {data.readable + data.scrambled} are about to be scrambled. This takes a minute or two.</p>)}

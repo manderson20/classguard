@@ -87,6 +87,7 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /classpulse/sessions/:id/response',
   'GET /classpulse/slide-image/:pageId',
   // Other servers and services: a one-time join token, a shared secret or an API token, or a bare status flag
+  'POST /backup/restore-status', // the one-time ticket from the restore; only says whether it's done
   'GET /ha/role-check',
   'GET /ha/can-reach-primary',
   'GET /ha/vip-report',
