@@ -199,16 +199,24 @@ const handle = fn => async (req, res) => {
   }
 };
 router.get('/open', ...adminAuth, handle(() => siteAccess.list()));
-router.delete('/open/:id', authenticate, requirePermission('unblock_requests.edit'), handle(req => siteAccess.close(req.params.id)));
+router.delete('/open/:id', authenticate, requirePermission('unblock_requests.edit'), handle(req => siteAccess.close(req.params.id, { mayWide: can(req.user, 'policies.edit') })));
 
 // Names to choose from, so only for people who can approve.
 router.get('/targets', authenticate, requirePermission('unblock_requests.edit'),
   handle(req => pictureExceptions.findTargets({ target: req.query.target, search: req.query.search })));
 
+// How many students a choice reaches: ?target=policy&ids=…,…
+router.get('/reach', authenticate, requirePermission('unblock_requests.edit'),
+  handle(req => siteAccess.reach({ target: req.query.target, ids: String(req.query.ids || '').split(',').filter(Boolean) })));
+
+// Policies a request can be approved for, those of whoever asked first.
+router.get('/:id/policies', authenticate, requirePermission('unblock_requests.edit'),
+  handle(req => siteAccess.policiesFor(req.params.id)));
+
 // ---------------------------------------------------------------------------
 // PATCH /api/v1/unblock-requests/:id  — approve or deny
-// Approving a blocked site opens it: { target: class|group|student, target_id,
-// duration: 1h|4h|today|7d|forever }.
+// Approving a blocked site opens it: { target: class|group|student|policy|district,
+// target_id (target_ids for policies), duration: 1h|4h|today|7d|forever, reason }.
 // ---------------------------------------------------------------------------
 router.patch('/:id', ...adminAuth, async (req, res) => {
   const { status, review_note } = req.body;
@@ -227,8 +235,9 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
       return res.json(await pictureExceptions.approve(req.params.id, { target, targetId, everywhere, userId: req.user.userId }));
     }
     if (status === 'approved' && !found.penalty_box_id) {
-      const { target, target_id: targetId, duration } = req.body;
-      return res.json(await siteAccess.approve(req.params.id, { target, targetId, duration, userId: req.user.userId }));
+      const { target, target_id: targetId, target_ids: targetIds = targetId, duration, reason } = req.body;
+      if (siteAccess.isWide(target) && !can(req.user, 'policies.edit')) return res.status(403).json({ error: siteAccess.WIDE_NEEDS });
+      return res.json(await siteAccess.approve(req.params.id, { target, targetIds, duration, reason, userId: req.user.userId }));
     }
 
     const { rows: [request] } = await pool.query(
