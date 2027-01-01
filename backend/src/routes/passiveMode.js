@@ -49,13 +49,13 @@ router.put('/', authenticate, requireSuperadmin, handle(async (req) => {
 }));
 
 router.get('/results', ...view, handle(({ query: q }) => passiveMode.list({
-  source: q.source, days: q.days, search: q.search, stopped: q.stopped === 'true', page: q.page,
+  source: q.source, days: q.days, search: q.search, policy: q.policy, stopped: q.stopped === 'true', page: q.page,
 })));
 
 router.get('/results.csv', ...view, async (req, res) => {
-  const { source = 'chrome', days } = req.query;
+  const { source = 'chrome', days, policy } = req.query;
   if (!['chrome', 'network', 'mac'].includes(source)) return res.status(400).json({ error: 'Choose pages, network or Macs' });
-  res.type('text/csv').attachment(`classguard-would-block-${source}.csv`).send(await passiveMode.csv({ source, days }));
+  res.type('text/csv').attachment(`classguard-would-block-${source}.csv`).send(await passiveMode.csv({ source, days, policy }));
 });
 
 // Classes that get real blocking while everyone else stays passive.

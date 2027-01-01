@@ -180,7 +180,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // the shared blocklists.
   if (isInAllowList(domain, policy?.resolvedDenyDomains || [])) {
     if (isDryRun) {
-      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'deny_list', dryRun: true });
+      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'deny_list', dryRun: true, wouldPolicyId: policy?.id || 'none' });
       return dryRunForward(domain, typeNum);
     }
     logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'deny_list' });
@@ -193,7 +193,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // category rules are irrelevant here — we're already blocking everything.
   if (mode === 'standard' && (policy?.defaultAction || 'allow') === 'block') {
     if (isDryRun) {
-      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'default_deny', dryRun: true });
+      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'default_deny', dryRun: true, wouldPolicyId: policy?.id || 'none' });
       return dryRunForward(domain, typeNum);
     }
     logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'default_deny' });
@@ -237,7 +237,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
 
   if (category && blockedCats.includes(category)) {
     if (isDryRun) {
-      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: `category:${category}`, dryRun: true });
+      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: `category:${category}`, dryRun: true, wouldPolicyId: policy?.id || 'none' });
       return dryRunForward(domain, typeNum);
     }
     logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: `category:${category}` });
