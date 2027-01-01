@@ -715,6 +715,20 @@ function startScheduler() {
     dhcpKeaSyncV6.run().catch(err => console.error('[scheduler] dhcp-kea-sync-v6 error:', err.message));
   });
 
+  // Kea loses its subnets when it restarts, such as during an update, and no
+  // device gets an address until they are back. Only the primary runs Kea.
+  let keaCheckRunning = false;
+  cron.schedule('*/15 * * * * *', async () => {
+    if (keaCheckRunning || config.node.role !== 'primary') return;
+    keaCheckRunning = true;
+    for (const [name, sync] of [['DHCP', dhcpKeaSync], ['DHCPv6', dhcpKeaSyncV6]]) {
+      try {
+        if (await sync.restoreIfEmpty()) console.log(`[scheduler] ${name} server had restarted, sent its subnets again`);
+      } catch { /* Kea is still starting; the 10-minute sync reports real errors */ }
+    }
+    keaCheckRunning = false;
+  });
+
   // DHCP active lease -> IPAM address status sync — every 2 minutes, so
   // IPAM reflects who currently holds a dynamically-leased IP.
   cron.schedule('*/2 * * * *', () => {

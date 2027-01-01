@@ -74,12 +74,20 @@ export default function PoliciesPage() {
                   <span className="font-semibold text-slate-900">{p.name}</span>
                   {p.is_default && <span className="badge-blue text-xs">Default</span>}
                   <span className="badge-slate text-xs capitalize">{p.mode}</span>
+                  {p.student_count !== undefined && <span className="badge-yellow text-xs">Blocks by default</span>}
                 </div>
                 {p.description && <div className="text-sm text-slate-500 truncate">{p.description}</div>}
                 <div className="text-xs text-slate-400 mt-1">
                   {p.assignment_count ?? 0} assignment{p.assignment_count !== 1 ? 's' : ''} ·{' '}
                   {p.rule_count ?? 0} rule{p.rule_count !== 1 ? 's' : ''}
                 </div>
+                {p.student_count !== undefined && (
+                  <div className="text-sm text-amber-700 mt-1">
+                    Every site that isn’t allowed in this policy is blocked in Chrome for{' '}
+                    {p.student_count === 1 ? '1 student' : `${p.student_count} students`}, unless Passive Mode is on.
+                    {p.is_network_policy && ' It is also the DNS Network Policy, so this counts for every device on the school network.'}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-2 flex-shrink-0">

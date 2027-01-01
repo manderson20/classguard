@@ -179,7 +179,7 @@ function SettingsTab({ policy, policyId }) {
         {form.mode === 'standard' && (
           <Field label="Filtering Stance" col2
             hint={form.default_action === 'block'
-              ? 'Block everything — only sites in the Allowed Domains list will resolve.'
+              ? 'Block everything except the sites in the Allowed Domains list.'
               : 'Allow everything except what blocklists, categories, and deny rules block.'}>
             <div className="flex rounded-lg border border-slate-200 overflow-hidden text-sm">
               <button
@@ -209,7 +209,8 @@ function SettingsTab({ policy, policyId }) {
               <div className="mt-2 text-xs text-orange-700 bg-orange-50 border border-orange-200 rounded-lg px-3 py-2">
                 Allowlist-only mode: students can only reach sites you add to the
                 <strong> Allowed Domains</strong> list on the Domain Rules tab.
-                Blocklists and category rules are bypassed (already blocked anyway).
+                Sites the school always allows and Google sign-in stay open.
+                This works in Chrome at school and at home, and on the network if this is the DNS Network Policy.
               </div>
             )}
           </Field>

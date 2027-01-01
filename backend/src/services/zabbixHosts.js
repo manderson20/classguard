@@ -32,7 +32,7 @@ const HIDDEN = new Set(['127.0.0.1', '::1', ...gateways()]);
 const BEST = 'rank DESC, first_seen, host';
 
 // 1 when another host raises the alarms. host is empty on a template from
-// before 0.56.9, which has no use for the answer.
+// before 0.57.5, which has no use for the answer.
 async function isCopy(ip, host) {
   const source = String(ip || '').replace(/^::ffff:/, '');
   const name = String(host || '').trim().slice(0, 128);

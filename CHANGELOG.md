@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.56.9] - 2027-01-01
+## [0.57.5] - 2027-01-01
 
 ### Changed
 
@@ -31,6 +31,76 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Upgrade notes
 
 - Under Integrations ▸ Zabbix, download the template and the wall dashboard again and import both. Migration 228 adds a column for OneRoster problems and 229 a table with the Zabbix hosts that read ClassGuard.
+
+---
+
+## [0.57.2] - 2027-01-01
+
+### Fixed
+
+- **Pages that Chrome blocks are now recorded.** Only blocks by the school's DNS filter showed up before. A page that Chrome stopped left no trace in Browser History, in a class's history or in the live class. Now each try shows there as blocked, with the reason, at school and at home. It's saved like any other visit: the address, the time and the student.
+- Reasons for a block are written in words, such as "not on the allow list", instead of `default_deny`.
+
+### Added
+
+- The **DNS Filtering Report** has a section with the pages blocked in students' Chrome, and the sites blocked most often there.
+
+### Upgrade notes
+
+- Migration 201 updates two help articles. No new permissions. Blocked pages from before this update can't be added afterwards.
+- Students' Chrome needs version 0.0.37 of the extension, which updates by itself.
+
+---
+
+## [0.57.1] - 2027-01-01
+
+### Changed
+
+- **Policies set to "Block by default" now really block in students' Chrome.** Until now this only worked on the school network, for the DNS Network Policy, and in other browsers on Macs. In Chrome, every site still opened. After this update, a student with such a policy can only open the sites it allows, at school and at home. Sites the school always allows, Google sign-in and ClassGuard itself stay open. Passive Mode turns it off, like other blocking. **Check your policies before you turn Passive Mode off**, including ones imported from GoGuardian: **Policies** now marks each one and shows how many students get it.
+- **Safety banners only reach people who can act on them.** The red banner for an urgent safety alert went to every signed-in staff member, and its button opened a page that teachers can't open. Now it goes to people whose role includes **Screenshots**, and the filter bypass banner to people whose role includes **Safety Alerts**. Emails go to the same people as before.
+
+### Fixed
+
+- **"Request to unblock this website" works on the block page in Chrome.** The button did nothing. The page also names the site that was blocked. It could show the site the student came from, or none.
+- **The parent report lists flagged safety events without an AI service.** It said there were none unless an AI service was connected. It now lists web pages with a risk score of 60 or more and leaves out what staff dismissed. It doesn't cover AI chats.
+
+### Upgrade notes
+
+- Migration 200 updates four help articles. No new permissions.
+- Students' Chrome needs version 0.0.36 of the extension, which updates by itself.
+
+---
+
+## [0.57.0] - 2027-01-01
+
+Repairs for DHCP and DNS, found while trying them out for a school that wants ClassGuard to take over from Windows Server.
+
+### Added
+
+- **DNS Forward Zones** take several servers for one domain. ClassGuard asks the first, and the next one if it doesn't answer.
+- The DHCP server is reported as stopped in Zabbix when it runs but has lost its networks, because it gives out no addresses then.
+
+### Changed
+
+- **DNS servers on a DHCP subnet can be left empty.** Devices then get the addresses of all your ClassGuard servers. Before, the field was filled in with 127.0.0.1, which tells a device to ask itself, and nothing loads. Subnets that still had it are changed to empty.
+- **An upstream DNS server that stops answering is skipped** after three tries, and tried again every 30 seconds. Before, every new lookup waited 4 seconds for it. The servers are still asked one at a time, in your order.
+
+### Fixed
+
+- **DHCP gave out no addresses for up to 10 minutes after a restart**, such as an update. ClassGuard now notices within about 15 seconds.
+- **Devices couldn't renew their address directly**, because DHCP told them to ask an address inside Docker. It now gives the server's own address.
+- **Active Leases was always empty**, and **Force Expire** failed. Address Management and the automatic DNS names, which use the same list, work again too. For IPv6, the time left on a lease was always shown in full.
+- Changing a subnet's lease time had no effect.
+- Turning DHCP off for a subnet in IP Address Management took up to 10 minutes.
+- The **Boot File** button under DHCP options used a name that the DHCP server refuses, which also blocked every later DHCP change. Options added with it are corrected.
+- **When ClassGuard's own service was down, DNS switched to 1.1.1.1 and 8.8.8.8** for up to a minute and forgot the forward zones. It now keeps using the last ones you saved.
+- Forward zones answered "no record" for names that don't exist and for servers that are down. Devices now get the real answer, so they can try their other DNS server.
+
+### Upgrade notes
+
+- Migration 194. No new permissions.
+- If DHCP is in use, check the DNS servers and lease time of each subnet after the update. A lease time that was changed earlier takes effect now.
+- Make sure your router relays DHCP to the primary server's own address, not the shared one.
 
 ---
 

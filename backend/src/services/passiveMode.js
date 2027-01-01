@@ -71,10 +71,12 @@ async function chromeReason(url, host, policy, lookup) {
   const rules = policy.resolvedUrlRules || [];
   if (rules.some(r => r.rule_type !== 'deny' && matchesFilter(url, r.pattern))) return null;
   if (rules.some(r => r.rule_type === 'deny' && matchesFilter(url, r.pattern))) return 'url_rule';
+  const allowOnly = policy.defaultAction === 'block' ? 'default_deny' : null;
   const ip = host.replace(/^\[|\]$/g, '');
-  if (net.isIP(ip)) return policy.block_direct_ip && !PRIVATE_IP.test(ip) ? 'direct_ip' : null;
+  if (net.isIP(ip)) return PRIVATE_IP.test(ip) ? null : policy.block_direct_ip ? 'direct_ip' : allowOnly;
   if (inList(host, policy.resolvedAllowDomains)) return null;
   if (inList(host, policy.resolvedDenyDomains)) return 'deny_list';
+  if (allowOnly) return allowOnly;
   const sites = await lookup.chromeSites(policy.blockedCategories);
   const site = withParents(host).find(d => sites.has(d));
   return site ? `category:${await lookup.category(site) || 'other'}` : null;
@@ -128,6 +130,13 @@ async function checkVisit(studentId, url) {
   const policy = await resolvePolicy(studentId);
   if (['lesson', 'penalty_box', 'lockdown'].includes(policy.mode)) return null;
   return wouldBlock(url, { policy, ...await sharedRules() });
+}
+
+// Which rule made Chrome stop a page, for the history. null if the policy
+// changed since.
+async function whyChromeBlocked(studentId, address) {
+  const { href, hostname } = new URL(address);
+  return chromeReason(href, hostname.toLowerCase().replace(/\.$/, ''), await resolvePolicy(studentId), LOOKUP);
 }
 
 // ---------------------------------------------------------------------------
@@ -345,4 +354,4 @@ async function setTestClass(classId, testing, userId) {
 const clear = () => query('DELETE FROM passive_results');
 const prune = () => query('DELETE FROM passive_results WHERE day < CURRENT_DATE - $1::int', [KEEP_DAYS]);
 
-module.exports = { matchesFilter, wouldBlock, checkVisit, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };
+module.exports = { matchesFilter, wouldBlock, checkVisit, whyChromeBlocked, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };

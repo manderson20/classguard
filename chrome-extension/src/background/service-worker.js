@@ -407,6 +407,12 @@ async function forgetTab(tabId) {
   await chrome.storage.session.remove(`cg_tab_${tabId}`);
 }
 
+// For the block page, when the rule that sent it there couldn't pass it on.
+async function rememberAddress({ tabId, url, documentLifecycle }) {
+  if (!url.startsWith('http') || documentLifecycle === 'prerender') return;
+  await chrome.storage.session.set({ [`cg_address_${tabId}`]: url.slice(0, 2000) });
+}
+
 // Passive mode and dry run: another filter may stop this page before it opens,
 // so the server hears about it now and works out what ClassGuard would do.
 async function reportAttempt({ url, documentLifecycle }) {
@@ -427,6 +433,7 @@ async function reportAttempt({ url, documentLifecycle }) {
 async function onBeforeNavigate(details) {
   if (details.frameId !== 0) return; // top-level navigations only
   reportAttempt(details).catch(() => {});
+  rememberAddress(details).catch(() => {});
 
   const ipFamily = classifyPublicIpLiteral(details.url);
   if (!ipFamily) return; // not a public IP literal — nothing to report
@@ -495,6 +502,7 @@ async function onTabUpdated(tabId, changeInfo, tab) {
 }
 
 async function onTabRemoved(tabId) {
+  chrome.storage.session.remove(`cg_address_${tabId}`).catch(() => {});
   const jwt = await getStoredJWT();
   if (!jwt) return;
 
@@ -814,6 +822,18 @@ async function handleMessage(msg, sender) {
       } catch {
         return { categoryId: null };
       }
+    }
+
+    case 'CG_BLOCKED_VISIT':
+      if (!sender?.url?.startsWith(chrome.runtime.getURL('/blocked.html'))) return { ok: false };
+      return apiFetch('/extension/tab-event', {
+        method: 'POST',
+        body: { url: String(msg.url).slice(0, 2000), blocked: true, block_reason: msg.reason },
+      });
+
+    case 'CG_BLOCKED_ADDRESS': {
+      const key = `cg_address_${sender?.tab?.id}`;
+      return { url: (await chrome.storage.session.get(key))[key] || null };
     }
 
     // Student requests a blocked domain be unblocked
