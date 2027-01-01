@@ -20,6 +20,10 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - A server that can't connect to the primary's database, or whose copying job has stopped, now reports why. Until now that was only in its own log.
 - The page says that scheduled encrypted backups aren't copied to other servers.
 
+### Changed
+
+- The button to go back to a restore point is now called **Restore**. The one for an encrypted backup file is called **Restore From This File**.
+
 ### Fixed
 
 - A server whose role isn't "standby" was left out of the list of copies without a word.

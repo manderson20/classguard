@@ -37,7 +37,7 @@ function TaskStatus({ task, unreachable }) {
     return (
       <div role="status" className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-900 mb-4">
         <p className="font-medium">
-          {restoring ? `Going back to version ${task.version}` : task.kind === 'delete' ? 'Deleting a restore point' : 'Making a restore point'}
+          {restoring ? `Restoring version ${task.version}` : task.kind === 'delete' ? 'Deleting a restore point' : 'Making a restore point'}
           <span className="font-normal text-blue-700"> · {duration(task.elapsed_seconds)}</span>
         </p>
         <p className="text-xs mt-1">
@@ -58,7 +58,7 @@ function TaskStatus({ task, unreachable }) {
   if (task.status === 'failed') {
     return (
       <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800 mb-4">
-        <p className="font-medium">{restoring ? `Couldn't go back to version ${task.version}` : 'That didn\'t work'}</p>
+        <p className="font-medium">{restoring ? `Couldn't restore version ${task.version}` : 'That didn\'t work'}</p>
         <p className="text-xs mt-1">{task.error}</p>
       </div>
     );
@@ -77,7 +77,7 @@ function ConfirmRestore({ point, onConfirm, onCancel, busy }) {
   return (
     <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-900 mb-4">
       <p className="font-medium mb-2">
-        Go back to version {point.version}, as it was on {new Date(point.created_at).toLocaleString()}?
+        Restore version {point.version}, as it was on {new Date(point.created_at).toLocaleString()}?
       </p>
       <ul className="list-disc pl-5 text-xs space-y-1 mb-3">
         <li>Everything since then goes back too: settings, policies, people, passwords and secrets, and activity such as browsing history and alerts.</li>
@@ -92,7 +92,7 @@ function ConfirmRestore({ point, onConfirm, onCancel, busy }) {
       <div className="flex gap-2">
         <input id="confirm-restore" className="input text-sm font-mono max-w-[10rem]" value={text}
           onChange={e => setText(e.target.value)} placeholder="RESTORE" autoFocus />
-        <button className="btn-danger text-sm" disabled={text !== 'RESTORE' || busy} onClick={onConfirm}>Go back to {point.version}</button>
+        <button className="btn-danger text-sm" disabled={text !== 'RESTORE' || busy} onClick={onConfirm}>Restore version {point.version}</button>
         <button className="btn-secondary text-sm" onClick={onCancel}>Cancel</button>
       </div>
     </div>
@@ -250,7 +250,7 @@ export default function RestorePoints() {
   // Left on a standby only, such as from when it was the primary itself.
   const elsewhere = copies.flatMap(s => s.points.map(p => ({ ...p, server: s.name })))
     .filter((p, i, all) => !points.some(q => q.id === p.id) && all.findIndex(q => q.id === p.id) === i);
-  const remove = (p) => window.confirm('Delete this restore point on every server? You can\'t go back to it afterwards.')
+  const remove = (p) => window.confirm('Delete this restore point on every server? It can\'t be restored afterwards.')
     && run.mutate({ call: () => api.delete(`/backup/restore-points/${p.id}`) });
   // Versions before 0.44 don't have this page's data at all.
   const wentBackFurther = query.error?.status === 404 && task?.kind === 'restore';
@@ -324,7 +324,7 @@ export default function RestorePoints() {
                 {copies.length > 0 && <td className="py-2 pr-3"><OtherServers point={p} copies={copies} /></td>}
                 <td className="py-2 text-right whitespace-nowrap">
                   {user?.role === 'superadmin' && (p.restorable
-                    ? <button className="text-blue-600 hover:underline disabled:opacity-40" disabled={active} onClick={() => setChoosing(p)}>Go back to this</button>
+                    ? <button className="text-blue-600 hover:underline disabled:opacity-40" disabled={active} onClick={() => setChoosing(p)}>Restore</button>
                     : <span className="text-slate-400" title="See section 8 of DEPLOYMENT.md">Only by hand</span>)}
                   {can(user, 'restore_points.delete') && (
                     <button className="text-red-600 hover:underline ml-3 disabled:opacity-40" disabled={active}
