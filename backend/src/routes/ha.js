@@ -12,6 +12,7 @@ const { isServerList } = require('../services/hostConfig');
 const vipStatus  = require('../services/vipStatus');
 const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
+const changelog = require('../services/changelog');
 const restorePoints = require('../services/restorePoints');
 const screenshotCopies = require('../services/screenshotCopies');
 const { findPrimary } = require('../services/primaryNode');
@@ -1156,7 +1157,7 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
 // ---------------------------------------------------------------------------
 // GET /api/v1/ha/check-update — compares this node's version against the
 // VERSION file on the GitHub branch of the chosen update channel, and surfaces
-// the relevant CHANGELOG.md section if an update is available. Pure read, no relay
+// the CHANGELOG.md sections of every version the update brings. Pure read, no relay
 // needed — every node can check this independently.
 // ---------------------------------------------------------------------------
 const GITHUB_REPO = 'manderson20/classguard';
@@ -1210,13 +1211,11 @@ router.get('/check-update', ...auth, async (req, res) => {
     const latestVersion = await githubFile('VERSION', branch);
     const available = updateChannel.isNewer(latestVersion, config.version);
 
-    let changelog = null;
+    let changes = [];
     if (available) {
       try {
-        const escaped = latestVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const match = (await githubFile('CHANGELOG.md', branch)).match(new RegExp(`## \\[${escaped}\\][^]*?(?=\\n## \\[|$)`));
-        changelog = match ? match[0].trim() : null;
-      } catch { /* changelog is a nice-to-have, not fatal if GitHub rate-limits this second call */ }
+        changes = changelog.between(await githubFile('CHANGELOG.md', branch), config.version, latestVersion);
+      } catch { /* the notes are a nice-to-have, not fatal if GitHub rate-limits this second call */ }
     }
 
     const { rows: servers } = await pool.query(
@@ -1231,7 +1230,7 @@ router.get('/check-update', ...auth, async (req, res) => {
       latest_version: latestVersion,
       update_available: available,
       installed_is_newer: updateChannel.isNewer(config.version, latestVersion),
-      changelog,
+      changes,
     });
   } catch (err) {
     res.status(502).json(githubError(err));

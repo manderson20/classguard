@@ -12,6 +12,20 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [Unreleased]
+
+System Updates shows the release notes of every version an update brings.
+
+### Changed
+
+- **Release notes before an update** cover every version between the installed one and the offered one, newest first. Each version is one line that opens. Before, only the newest version's notes showed.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
+
+---
+
 ## [0.68.5] - 2027-01-01
 
 Reading the bookmarks you manage in Google Admin works.
