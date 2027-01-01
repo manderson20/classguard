@@ -77,19 +77,18 @@ function ImportModal({ onClose, onCommitted }) {
     <Modal title="Import Phone System Template" onClose={onClose} wide>
       <div className="flex flex-col gap-4">
         <p className="text-sm text-slate-600">
-          Upload a filled-in copy of the template (use "Download Template" if you don't have one yet). Re-importing
-          later updates existing records (matched by Device ID / Extension / Phone Number etc.) rather than duplicating them.
+          Upload a filled-in template. Importing again updates existing records.
         </p>
         {!committed && (
           <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-8 cursor-pointer hover:border-primary-400 transition-colors">
-            <span className="text-sm font-medium text-slate-600">{file ? file.name : 'Click to upload filled-in template'}</span>
+            <span className="text-sm font-medium text-slate-600">{file ? file.name : 'Click to Upload Filled-In Template'}</span>
             <input type="file" accept=".xlsx" className="hidden" onChange={e => { setFile(e.target.files?.[0] || null); setPreview(null); setError(''); }} />
           </label>
         )}
         {error && <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2">{error}</div>}
         {c && (
           <div className={`rounded-lg p-4 border ${committed ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200'}`}>
-            <p className="text-sm font-semibold text-slate-800 mb-2">{committed ? 'Import complete' : 'Preview — nothing has been saved yet'}</p>
+            <p className="text-sm font-semibold text-slate-800 mb-2">{committed ? 'Import complete' : 'Preview. Nothing is saved yet.'}</p>
             <div className="grid grid-cols-2 gap-2 text-sm text-slate-700">
               <div>Phones: <strong>{c.phones}</strong></div>
               <div>Caller ID profiles: <strong>{c.caller_id_profiles}</strong></div>
@@ -144,7 +143,7 @@ function DirectorySettingsModal({ onClose }) {
   return (
     <Modal title="Directory Title" onClose={onClose}>
       <p className="text-xs text-slate-500 mb-2">
-        Shown centered in the directory header. One line per row — use <code>{'{year}'}</code> to insert the school year (e.g. 2026-2027).
+        Shown centered in the directory header. One line per row. <code>{'{year}'}</code> becomes the school year, such as 2026-2027.
       </p>
       <textarea className={INPUT} rows={4} value={value} onChange={e => setTitle(e.target.value)}
         placeholder={'Your District Schools\n{year} Phone Directory'} />
@@ -289,7 +288,7 @@ function PhonesTab() {
                 </td>
               </tr>
             ))}
-            {phones.length === 0 && <tr><td colSpan={columns.length + 1} className="text-center text-slate-500">No phones yet — download the template or add one.</td></tr>}
+            {phones.length === 0 && <tr><td colSpan={columns.length + 1} className="text-center text-slate-500">No phones yet. Download the template or add one.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -317,7 +316,7 @@ function PhonesTab() {
           <label className="flex items-center gap-2 text-sm text-slate-700 mt-3 cursor-pointer">
             <input type="checkbox" className="w-4 h-4 rounded" checked={form.include_in_directory !== false}
               onChange={e => setF('include_in_directory', e.target.checked)} />
-            Show this phone in the printed directory
+            Show This Phone in the Printed Directory
             <span className="text-slate-400 text-xs">(turn off for speakers / paging-only devices)</span>
           </label>
           <div className="flex justify-end gap-2 mt-4">
@@ -410,7 +409,7 @@ function PagingGroupsTab() {
               <th>Page Extension</th>
               <th>Description</th>
               <th>Group Label</th>
-              <th>Multicast (IPAM)</th>
+              <th>Multicast Group</th>
               <th></th>
             </tr>
           </thead>
@@ -442,9 +441,9 @@ function PagingGroupsTab() {
             <Field label="Page Extension"><input className={INPUT} value={form.page_extension} onChange={e => setF('page_extension', e.target.value)} /></Field>
             <Field label="Description"><input className={INPUT} value={form.description || ''} onChange={e => setF('description', e.target.value)} /></Field>
             <Field label="Polycom Group Label"><input className={INPUT} value={form.polycom_group_label || ''} onChange={e => setF('polycom_group_label', e.target.value)} /></Field>
-            <Field label="Multicast Group (IPAM)" hint="Network-side address/VLAN — managed in IPAM, linked here">
+            <Field label="Multicast Group" hint="set up under IP Address Management">
               <select className={INPUT} value={form.multicast_group_id || ''} onChange={e => setF('multicast_group_id', e.target.value || null)}>
-                <option value="">— not linked —</option>
+                <option value="">Not Linked</option>
                 {multicastGroups.map(m => (
                   <option key={m.id} value={m.id}>{m.name} ({m.group_address}{m.port ? `:${m.port}` : ''})</option>
                 ))}
@@ -532,7 +531,7 @@ function ManageTemplatesModal({ onClose }) {
         {templates.length === 0 && <p className="text-sm text-slate-400">No checklist templates yet.</p>}
       </div>
       <div className="border-t border-slate-200 pt-4">
-        <p className="text-sm font-semibold text-slate-800 mb-2">New checklist template</p>
+        <p className="text-sm font-semibold text-slate-800 mb-2">New Checklist Template</p>
         <Field label="Name" hint='e.g. "Standard Teacher Move"'><input className={INPUT} value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="Tasks" hint="one per line">
           <textarea className={INPUT} rows={5} value={itemsText} onChange={e => setItemsText(e.target.value)}
@@ -571,10 +570,10 @@ function NewChangeModal({ periodId, onClose }) {
   return (
     <Modal title="New Change" onClose={onClose} wide>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Phone" hint="optional — auto-fills extension/room">
+        <Field label="Phone" hint="optional, fills in the extension and room">
           <select className={INPUT} value={form.phone_id} onChange={e => selectPhone(e.target.value)}>
-            <option value="">— none —</option>
-            {phones.map(p => <option key={p.id} value={p.id}>{p.extension} — {p.display_name}</option>)}
+            <option value="">None</option>
+            {phones.map(p => <option key={p.id} value={p.id}>{p.extension}: {p.display_name}</option>)}
           </select>
         </Field>
         <Field label="Extension"><input className={INPUT} value={form.extension} onChange={e => setF('extension', e.target.value)} /></Field>
@@ -585,8 +584,8 @@ function NewChangeModal({ periodId, onClose }) {
       </div>
       <Field label="Checklist" hint="pre-fills tasks below; you can add more after creating">
         <select className={INPUT} value={form.template_id} onChange={e => setF('template_id', e.target.value)}>
-          <option value="">— none / build custom after creating —</option>
-          {templates.map(t => <option key={t.id} value={t.id}>{t.name} ({t.items.length} tasks)</option>)}
+          <option value="">None (Add Tasks After Creating)</option>
+          {templates.map(t => <option key={t.id} value={t.id}>{t.name} ({t.items.length} Tasks)</option>)}
         </select>
       </Field>
       <Field label="Notes"><textarea className={INPUT} rows={2} value={form.notes} onChange={e => setF('notes', e.target.value)} /></Field>
@@ -633,7 +632,7 @@ function ChangeRow({ change, periodId }) {
         <Icon path={expanded ? mdiChevronDown : mdiChevronRight} size={0.8} className="flex-shrink-0 text-slate-500" />
         <div className="flex-1 min-w-0">
           <div className="text-sm font-medium text-slate-800">
-            {change.building}{change.room_number ? ` / ${change.room_number}` : ''} {change.extension && <span className="font-mono text-slate-500">— {change.extension}</span>}
+            {change.building}{change.room_number ? ` / ${change.room_number}` : ''} {change.extension && <span className="font-mono text-slate-500">{change.extension}</span>}
           </div>
           <div className="text-xs text-slate-500">
             {change.previous_occupant || '—'} → {change.new_occupant || '—'}
@@ -684,7 +683,7 @@ function ChangePeriodDetail({ period, onBack }) {
 
   return (
     <div>
-      <button className="text-sm font-medium text-primary-700 hover:underline mb-2" onClick={onBack}>Back to all periods</button>
+      <button className="text-sm font-medium text-primary-700 hover:underline mb-2" onClick={onBack}>Back to All Periods</button>
       <SectionHeader title={period.name} actions={<button className="btn-primary" onClick={() => setShowNewChange(true)}>New Change</button>}>{period.notes}</SectionHeader>
       <div className="flex flex-col gap-2">
         {changes.map(c => <ChangeRow key={c.id} change={c} periodId={period.id} />)}
@@ -731,7 +730,7 @@ function ChangeWorkflowTab() {
             </span>
           </button>
         ))}
-        {periods.length === 0 && <p className="text-sm text-slate-400 text-center py-8">No change periods yet — create one (e.g. "Summer 2026") to start tracking moves.</p>}
+        {periods.length === 0 && <p className="text-sm text-slate-400 text-center py-8">No change periods yet. Create one, such as "Summer 2026", to start tracking moves.</p>}
       </div>
       {showNewPeriod && <NewPeriodModal onClose={() => setShowNewPeriod(false)} />}
       {showTemplates && <ManageTemplatesModal onClose={() => setShowTemplates(false)} />}
