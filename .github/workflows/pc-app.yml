@@ -5,7 +5,7 @@ on:
     branches: [main, dev]
     paths: ['pc-app/**', 'backend/src/data/pc-app/**', 'backend/src/services/pcApp.js', '.github/workflows/pc-app.yml']
   push:
-    branches: [main, dev, 'claude/project-thread-gwigsa']
+    branches: [main, dev]
     paths: ['pc-app/**', 'backend/src/data/pc-app/**', 'backend/src/services/pcApp.js', '.github/workflows/pc-app.yml']
 
 permissions:

@@ -2,6 +2,7 @@
 // without DATABASE_URL.
 const { test, before, after } = require('node:test');
 const assert  = require('node:assert/strict');
+const crypto = require('node:crypto');
 const { lockMacAppConfig, unlockMacAppConfig } = require('./helpers/macAppConfig');
 const HAS_DB  = !!process.env.DATABASE_URL;
 const options = { skip: !HAS_DB && 'needs DATABASE_URL' };
