@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs     = require('node:fs');
 const path   = require('node:path');
 const { SECTIONS, LISTS, NOT_MONITORED, collect, clearCache } = require('../src/services/systemMetrics');
-const { buildTemplate, templateYaml } = require('../src/services/zabbixSystemTemplate');
+const { buildTemplate, templateYaml, wallDashboard, TEMPLATE } = require('../src/services/zabbixSystemTemplate');
 const { PERMISSION_CATALOG } = require('../src/services/permissionCatalog');
 const options = { skip: !HAS_DB && 'needs DATABASE_URL' };
 
@@ -42,6 +42,30 @@ test('ids and keys are unique, and the dashboard only uses items that exist', ()
   assert.equal(keys.size, template.items.length);
   assert.deepEqual(used.filter(k => !keys.has(k)), []);
   for (const id of ids) assert.match(id, /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/);
+});
+
+test('the wall dashboard only uses items that exist, on the host it is given', () => {
+  const keys = new Set(buildTemplate().zabbix_export.templates[0].items.map(i => i.key));
+  for (const [used, servers, pages] of [[true, 2, 5], [false, 1, 4], [true, 10, 6], [false, 5, 5]]) {
+    const [dashboard] = wallDashboard('My host', { dhcp: used, radius: used, servers }).zabbix_export.dashboards;
+    assert.equal(dashboard.pages.length, pages);
+    assert.ok(!JSON.stringify(dashboard).includes(TEMPLATE));
+    assert.equal(JSON.stringify(dashboard).includes('DHCP'), used);
+    assert.equal(JSON.stringify(dashboard).includes('radius'), used);
+    const references = dashboard.pages.flatMap(p => p.widgets).flatMap(w => w.fields).filter(f => f.name === 'reference').map(f => f.value);
+    assert.equal(new Set(references).size, references.length);
+    for (const r of references) assert.match(r, /^[A-Z]{5}$/);
+    for (const { widgets } of dashboard.pages) {
+      for (const { value } of widgets.flatMap(w => w.fields).filter(f => f.type === 'ITEM')) {
+        assert.ok(keys.has(value.key), value.key);
+        assert.equal(value.host, 'My host');
+      }
+      // Each tile has its own place.
+      const cells = widgets.flatMap(w => Array.from({ length: w.width * w.height }, (_, i) => `${+w.x + (i % w.width)},${+w.y + Math.floor(i / w.width)}`));
+      assert.equal(new Set(cells).size, cells.length);
+      assert.equal(cells.length, 72 * 15);
+    }
+  }
 });
 
 test('a download fills in the address and never holds a token', () => {
@@ -99,6 +123,27 @@ test('every total can be read, and is in the template', options, async () => {
   assert.ok(m.dns_blocked_24h >= 2 && m.dns_blocked_sites_24h >= 1 && m.dns_would_block_sites_24h >= 1);
   assert.ok(m.syncs.some(x => x.id === 'category-ut1' && x.overdue === 0));
   assert.equal(m.servers.length, m.servers_total);
+  assert.equal(m.passive_mode_would_block, m.passive_mode_on ? m.dns_would_block_24h : -1);
+});
+
+test('a screen hears that a server is offline, instead of its last number', options, async () => {
+  const old = JSON.stringify({ os_cpu_load_pct: 41.6 });
+  await pool.query(
+    `INSERT INTO nodes (node_id, hostname, ip, last_seen) VALUES
+       ($1 || '-off', $1 || '-off', '192.0.2.1', NOW() - INTERVAL '2 minutes'), ($1 || '-on', $1 || '-on', '192.0.2.2', NOW())`, [tag]);
+  await pool.query(`INSERT INTO node_metrics_history (node_id, metrics) VALUES ($1 || '-off', $2), ($1 || '-on', $2)`, [tag, old]);
+  try {
+    clearCache();
+    const m = await collect();
+    const [off, on] = ['off', 'on'].map(k => m.servers.find(s => s.id === `${tag}-${k}`));
+    assert.deepEqual([off.online, off.cpu_now, off.memory_now], [0, -1, -1]);
+    assert.deepEqual([on.online, on.cpu_now, on.memory_now], [1, 42, -2]);
+    assert.equal(m.servers_status, m.servers.filter(s => !s.online).length * 1000 + m.servers.length);
+  } finally {
+    await pool.query(`DELETE FROM node_metrics_history WHERE node_id LIKE $1 || '-%'`, [tag]);
+    await pool.query(`DELETE FROM nodes WHERE node_id LIKE $1 || '-%'`, [tag]);
+    clearCache();
+  }
 });
 
 test('needs the token, and gives no names or visited sites', options, async () => {
