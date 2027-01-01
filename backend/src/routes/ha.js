@@ -80,7 +80,7 @@ function ecdhDecrypt(enc, myEcdh) {
 // PostgreSQL 15 doesn't support include_if_exists in pg_hba.conf (added in
 // 16), so both sections live in one file managed here.
 // ---------------------------------------------------------------------------
-const PG_HBA_FILE   = '/app/pg_hba.conf';
+const PG_HBA_FILE   = process.env.PG_HBA_FILE || '/app/pg_hba.conf';
 const PG_HBA_MARKER = '# --- CLASSGUARD REPLICATION ENTRIES (auto-managed, do not edit below) ---';
 
 const PG_HBA_BASE = `# ClassGuard PostgreSQL client authentication
@@ -459,6 +459,30 @@ router.get('/can-reach-primary', async (req, res) => {
 // appears in this list -- it has no authentication and nothing outside
 // this host needs to reach it directly.
 // ---------------------------------------------------------------------------
+const hostOf = (url) => { try { return new URL(url).hostname; } catch { return null; } };
+
+// Every other server, whatever its role or state right now: these may reach this
+// one's database (infrastructure/firewall/sync-db-access.sh). A server's own web
+// address is usually its IP address. Servers that copy this database are also in
+// pg_hba.conf, and connected right now. Returns null, which leaves the firewall
+// as it is, if servers share one web address: then it says nothing about where
+// they connect from.
+async function databasePeers() {
+  const [{ rows: nodes }, { rows: [vip] }, { rows: connected }] = await Promise.all([
+    pool.query('SELECT node_id, api_url FROM nodes WHERE node_id IS NOT NULL AND api_url IS NOT NULL'),
+    pool.query('SELECT host(vip_address) AS address FROM radius_ha_config LIMIT 1'),
+    pool.query(`SELECT host(client_addr) AS address FROM pg_stat_replication WHERE client_addr IS NOT NULL
+                UNION SELECT sender_host FROM pg_stat_wal_receiver WHERE sender_host IS NOT NULL`),
+  ]);
+  const own    = hostOf(config.appUrl);
+  const others = nodes.filter(n => n.node_id !== config.node.id).map(n => hostOf(n.api_url)).filter(Boolean);
+  if (new Set(others).size < others.length || others.includes(own) || others.includes(vip?.address)) return null;
+  let hba = '';
+  try { hba = fs.readFileSync(PG_HBA_FILE, 'utf8'); } catch { /* not there on a server without Docker */ }
+  const copying = [...hba.matchAll(/^hostssl\s+replication\s+replicator\s+([\d.]+)\/32/gm)].map(m => m[1]);
+  return [...new Set([...others, ...copying, ...connected.map(c => c.address)])];
+}
+
 router.get('/firewall-rules', localOnly, async (req, res) => {
   try {
     const isPrimary = config.node.role === 'primary';
@@ -509,6 +533,7 @@ router.get('/firewall-rules', localOnly, async (req, res) => {
     const zabbixServers = isServerList(zbxRow?.value) ? zbxRow.value.split(',').map(a => a.trim()) : [];
 
     let postgresPeerIps = [];
+    const clusterHosts = await databasePeers();
 
     if (isPrimary) {
       // Kea has no enable/disable toggle -- it's simply never started on a
@@ -544,7 +569,7 @@ router.get('/firewall-rules', localOnly, async (req, res) => {
         .filter(Boolean);
     }
 
-    res.json({ role: config.node.role, static_rules: staticRules, postgres_peer_ips: postgresPeerIps, zabbix_servers: zabbixServers });
+    res.json({ role: config.node.role, static_rules: staticRules, postgres_peer_ips: postgresPeerIps, cluster_hosts: clusterHosts, zabbix_servers: zabbixServers });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1064,11 +1089,13 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
     if (repConfig) {
       const { host, port, user, password, slot, appDbPassword } = repConfig;
       lines.push(
+        // The database version this server runs, so the copy fits it.
+        'DB_IMAGE=$(docker compose config --images | grep timescaledb | head -n1)',
+        // The primary's firewall lets a new server in within a minute.
+        `until docker run --rm "$DB_IMAGE" pg_isready -q -t 3 -h ${host} -p ${port}; do echo "Waiting for ${host} to let this server in..."; sleep 5; done`,
         'docker compose down',
         'docker volume rm classguard_postgres-data',
         'docker volume create classguard_postgres-data',
-        // The database version this server runs, so the copy fits it.
-        'DB_IMAGE=$(docker compose config --images | grep timescaledb | head -n1)',
         'docker run --rm \\',
         '  -v classguard_postgres-data:/var/lib/postgresql/data \\',
         `  -e PGPASSWORD='${password}' \\`,

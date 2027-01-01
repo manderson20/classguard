@@ -84,7 +84,8 @@ test('repeated alerts become one, an urgent one is never dropped, and requests h
     .use('/extension', require('../src/routes/extension')).use('/unblock-requests', require('../src/routes/unblockRequests'));
   const server = app.listen(0);
   const post = (path, body, h = headers) => fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: 'POST', headers: h, body: JSON.stringify(body) });
-  const shot = (more) => post('/extension/screenshot', { data_url: 'data:image/png;base64,AAAA', url: 'https://x.example/', ...more }).then(r => r.json());
+  const shot = (more) => post('/extension/screenshot', { data_url: 'data:image/png;base64,iVBORw0KGgo=', url: 'https://x.example/', ...more }).then(r => r.json());
+  assert.equal((await shot({ data_url: 'data:image/png;base64,PGgxPg==' })).error, 'not a picture');
   const urgent = () => shot({ trigger: 'risky_category', trigger_detail: 'self_harm' });
   let alerts = 0;
   const count = ({ studentId }) => { if (studentId === id) alerts += 1; };

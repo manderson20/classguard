@@ -61,6 +61,9 @@ if [ -n "$DESIRED_PEERS" ]; then
   done <<< "$DESIRED_PEERS"
 fi
 
+# Docker opens the database's port past ufw, so that one has its own rules.
+printf '%s' "$RESPONSE" | bash "$(dirname "$0")/sync-db-access.sh" || true
+
 # Zabbix agent rules -- same reconcile-exactly approach as the Postgres
 # peers: 10050/tcp is open only to the configured monitoring server
 # (Integrations ▸ Zabbix), and changing or clearing the address removes the

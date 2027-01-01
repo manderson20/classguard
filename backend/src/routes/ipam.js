@@ -3,6 +3,7 @@
 // Addresses: ip_addresses (documented by hand, and filled in from DHCP and syncs)
 
 const { Router } = require('express');
+const { noFormula } = require('../services/spreadsheet');
 const { query } = require('../db');
 const { authenticate }    = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
@@ -1072,8 +1073,7 @@ router.post('/import/addresses', async (req, res) => {
 function csvRow(vals) {
   return vals.map(v => {
     if (v == null) return '';
-    // A device picks its own hostname, and a spreadsheet would run "=...".
-    const s = (Array.isArray(v) ? v.join(';') : String(v)).replace(/^[=+\-@\t\r]/, "'$&");
+    const s = noFormula(Array.isArray(v) ? v.join(';') : v);
     return s.includes(',') || s.includes('"') || /[\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }).join(',');
 }

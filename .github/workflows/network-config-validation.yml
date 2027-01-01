@@ -174,3 +174,11 @@ jobs:
           sudo cp /tmp/classguard-freeradius/classguard-certs /etc/freeradius/3.0/sites-available/classguard
           sudo cp /etc/freeradius/3.0/certs/ca.crt /etc/freeradius/3.0/certs/wifi-ca.crt
           sudo freeradius -XC
+
+  firewall:
+    name: Firewall — database reachable from the cluster only
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo ./infrastructure/firewall/test.sh

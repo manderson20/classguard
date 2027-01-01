@@ -23,6 +23,8 @@ let now = '', answers = {}, asked = [];
 globalThis.fetch = async (_, { body }) => {
   const host = new URL(JSON.parse(body).url).hostname;
   asked.push(host);
+  if (answers[host] === 'busy') return new Response('{}', { status: 429 });
+  if (answers[host] === 'down') throw new TypeError('Failed to fetch');
   return new Response(JSON.stringify(answers[host] || { blocked: false, seconds: 300 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 };
 const { blockedSites, checkOpening, forgetIfChanged } = await import('../src/lib/siteLists.js');
@@ -66,4 +68,17 @@ test('a class that blocks kinds of sites: also what the school allows, and in Pa
   await forgetIfChanged(policy, after);
   assert.deepEqual((await blockedSites(policy)).teacher, [], 'forgotten when class ends');
   assert.equal(await open('video.example', after), 'not asked');
+});
+
+test('too many sites at once: a page waits, and nothing is remembered as blocked', async () => {
+  reset();
+  const policy = { mode: 'standard', resolvedAllowDomains: [] };
+  answers['new.example'] = 'busy';
+  assert.equal(await open('new.example', policy), 'wait');
+  assert.deepEqual(await blockedSites(policy), { school: [], teacher: [] });
+  delete answers['new.example'];
+  assert.equal(await open('new.example', policy), 'asked', 'opens once the server answers');
+  answers['other.example'] = 'down';
+  await assert.rejects(open('other.example', policy));
+  assert.equal(went.length, 0, 'no server: it opens');
 });
