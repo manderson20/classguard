@@ -384,6 +384,17 @@ test('only super admins set places, and only places that exist', options, async 
   assert.equal(choices.schools.find(s => s.id === P.High.id).students, 2);
 });
 
+test('a new local user can start out limited', options, async () => {
+  const { rows: [admin] } = await query(`SELECT id FROM custom_roles WHERE base_role = 'admin'`);
+  const add = (role, limits) => call('boss', 'POST', '/users', { email: `new.${tag}@example.org`, password: 'long-enough-1', fullName: `New ${tag}`, role, limits });
+  assert.equal((await add('teacher', { [admin.id]: { schools: [P.High.id] } })).status, 400);
+  const made = await add('admin', { [admin.id]: { schools: [P.High.id] } });
+  assert.equal(made.status, 201, made.text);
+  P.fresh = made.body;
+  assert.equal((await call('fresh', 'GET', `/users/${P.high.id}`)).status, 200);
+  assert.equal((await call('fresh', 'GET', `/users/${P.middle.id}`)).status, 404);
+});
+
 test('live notices follow the same places', options, async () => {
   const io = new EventEmitter();
   const sockets = [];

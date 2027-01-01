@@ -75,6 +75,27 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
   res.json({ ...current, youtubeAllowVideos, youtubeBlockVideos: current?.dryRun ? [] : youtubeBlockVideos, imageCheck });
 });
 
+// What a request says about the places of someone's roles. Returns the roles that
+// can have a limit, and a Map with the limits to set.
+async function readLimits(sent, role, extraRoles) {
+  const { rows: [admin] } = role === 'admin' ? await query(`SELECT id FROM custom_roles WHERE base_role = 'admin'`) : { rows: [] };
+  const roles = admin ? [...extraRoles, admin.id] : extraRoles;
+  const set = new Map();
+  if (sent === undefined || sent === null) return { roles, set };
+  if (typeof sent !== 'object' || Array.isArray(sent)) return { error: 'limits must be an object' };
+  try {
+    for (const [id, limit] of Object.entries(sent)) {
+      if (!roles.includes(id)) return { error: 'Only the Admin role and extra roles this person has can be limited' };
+      set.set(id, await places.read(limit));
+    }
+  } catch (err) {
+    if (!err.status) throw err;
+    return { error: err.message };
+  }
+  return { roles, set };
+}
+const limitNames = (set) => Object.fromEntries([...set].map(([id, at]) => [id, at ? at.map(p => p.name) : 'whole district']));
+
 // GET /api/v1/users
 // The full list needs users.view. Pages that assign things to people need to
 // look anyone up by name, so their permissions get a basic version of it.
@@ -204,6 +225,8 @@ router.post('/', authenticate, requireSuperadmin, async (req, res) => {
   const { role, typeId } = account;
   const extraRoles = await validExtraRoles(role_ids);
   if (!extraRoles) return res.status(400).json({ error: 'Unknown role in role_ids' });
+  const limits = await readLimits(req.body.limits, role, extraRoles);
+  if (limits.error) return res.status(400).json({ error: limits.error });
 
   try {
     const hash = hashPassword(password);
@@ -216,6 +239,11 @@ router.post('/', authenticate, requireSuperadmin, async (req, res) => {
         [googleId, email.toLowerCase().trim(), fullName, fullName.split(' ')[0], role, hash, typeId]
       );
       await setExtraRoles(client, rows[0].id, extraRoles);
+      await places.save(client, rows[0].id, limits.roles, limits.set, req.user.userId);
+      if (limits.set.size) {
+        await client.query(`INSERT INTO audit_log (actor_id, action, target_type, target_id, details) VALUES ($1, 'user_roles_changed', 'user', $2, $3)`,
+          [req.user.userId, rows[0].id, JSON.stringify({ to: role, role_ids: extraRoles, limits: limitNames(limits.set) })]);
+      }
       return rows[0];
     });
     res.status(201).json(user);
@@ -297,20 +325,8 @@ router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
   const extraRoles = await validExtraRoles(role_ids);
   if (!extraRoles) return res.status(400).json({ error: 'Unknown role in role_ids' });
 
-  const { rows: [baseRole] } = await query(`SELECT id FROM custom_roles WHERE base_role = $1 AND base_role = 'admin'`, [role]);
-  const limitable = [...extraRoles, ...(baseRole ? [baseRole.id] : [])];
-  const limits = new Map();
-  try {
-    const sent = req.body.limits ?? {};
-    if (typeof sent !== 'object' || Array.isArray(sent)) return res.status(400).json({ error: 'limits must be an object' });
-    for (const [roleId, limit] of Object.entries(sent)) {
-      if (!limitable.includes(roleId)) return res.status(400).json({ error: 'Only the Admin role and extra roles this person has can be limited' });
-      limits.set(roleId, await places.read(limit));
-    }
-  } catch (err) {
-    if (!err.status) throw err;
-    return res.status(err.status).json({ error: err.message });
-  }
+  const limits = await readLimits(req.body.limits, role, extraRoles);
+  if (limits.error) return res.status(400).json({ error: limits.error });
 
   const result = await withTransaction(async (client) => {
     // Locks every super admin row, so two people demoting each other at the
@@ -333,14 +349,14 @@ router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
       [role, req.params.id, typeId]
     );
     await setExtraRoles(client, req.params.id, extraRoles);
-    await places.save(client, req.params.id, limitable, limits, req.user.userId);
+    await places.save(client, req.params.id, limits.roles, limits.set, req.user.userId);
     await client.query(
       `INSERT INTO audit_log (actor_id, action, target_type, target_id, details)
        VALUES ($1, 'user_roles_changed', 'user', $2, $3)`,
       [req.user.userId, req.params.id, JSON.stringify({
         from: before.role, to: role, role_ids: extraRoles,
         from_account_type: before.account_type_id, to_account_type: typeId,
-        limits: Object.fromEntries([...limits].map(([id, at]) => [id, at ? at.map(p => p.name) : 'whole district'])),
+        limits: limitNames(limits.set),
       })]
     );
     return { id: req.params.id, role, account_type_id: typeId, role_ids: extraRoles };
