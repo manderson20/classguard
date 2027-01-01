@@ -40,6 +40,43 @@ test('the Google account limit applies in every mode, above every allow rule', (
   }
 });
 
+// What Chrome does with a page: the highest priority wins, and at the same
+// priority an allow rule beats a block.
+function decide(policy, url) {
+  const { hostname } = new URL(url);
+  const on = list => list.some(d => hostname === d || hostname.endsWith(`.${d}`));
+  const hits = buildRules(policy).filter(({ condition: c }) => c.resourceTypes.includes('main_frame') && !c.initiatorDomains
+    && (c.requestDomains ? on(c.requestDomains) : (c.regexFilter && !c.requestDomains) || c.urlFilter === '|http' || (c.urlFilter && url.includes(c.urlFilter.replace('||', '')))));
+  hits.sort((a, b) => b.priority - a.priority || (a.action.type === 'allow' ? -1 : 1));
+  const { action } = hits[0] || { action: { type: 'allow' } };
+  return action.type === 'allow' ? 'open' : (action.redirect.extensionPath || action.redirect.regexSubstitution).match(/reason=([a-z-]+)/)[1];
+}
+
+test('in a class that only allows some sites, the school\'s blocks still win', () => {
+  const policy = {
+    mode: 'lesson', resolvedAllowDomains: ['google.example', 'math.games.example', 'always.example'],
+    lessonSchoolBlocked: ['games.example'], resolvedDenyDomains: ['mail.google.example', 'always.example'],
+    schoolAllowDomains: ['always.example'], resolvedUrlRules: [{ pattern: '||google.example/bad', rule_type: 'deny' }, { pattern: '||other.example/x', rule_type: 'allow' }],
+  };
+  const expected = {
+    'https://docs.google.example/': 'open', 'https://mail.google.example/': 'policy', 'https://google.example/bad': 'policy',
+    'https://games.example/': 'policy', 'https://math.games.example/': 'open', 'https://always.example/': 'open',
+    'https://other.example/x': 'lesson',
+  };
+  for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
+  const ids = buildRules(policy).map(r => r.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('in a class that blocks some sites, they close whatever the school allows', () => {
+  const policy = {
+    mode: 'standard', lessonDenyDomains: ['video.example'], resolvedAllowDomains: ['video.example', 'news.example'], resolvedDenyDomains: ['bad.example'],
+    resolvedUrlRules: [{ pattern: '||video.example/ok', rule_type: 'allow' }],
+  };
+  const expected = { 'https://www.video.example/ok': 'lesson', 'https://video.example/ok': 'lesson', 'https://news.example/': 'open', 'https://bad.example/': 'policy', 'https://x.example/': 'open' };
+  for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
+});
+
 test('"Block by default" opens only the allow list, the server and private addresses', () => {
   const allowOnly = { mode: 'standard', defaultAction: 'block', resolvedAllowDomains: ['ok.example'] };
   const rules = buildRules(allowOnly, [], 'classguard.example');

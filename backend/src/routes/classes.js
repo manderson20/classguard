@@ -5,6 +5,8 @@ const { requirePermission, ownClassesOnly } = require('../middleware/permissions
 const { invalidatePolicy, invalidatePoliciesForClass } = require('../services/policyResolver');
 const { screenLockKey } = require('../services/screenLock');
 const macControl = require('../services/macControl');
+const { can } = require('../services/permissions');
+const { lessonFields, answerError } = require('../services/teacherFilters');
 const { recompute: recomputeSchools } = require('../services/schools');
 const redis = require('../redis');
 const events = require('../events');
@@ -56,7 +58,7 @@ router.get('/:id', readClass, async (req, res) => {
     `SELECT * FROM lesson_sessions WHERE class_id = $1 AND is_active = true LIMIT 1`,
     [req.params.id]
   );
-  const focusActive = activeLesson[0] && activeLesson[0].restriction_mode !== 'monitor';
+  const focusActive = activeLesson[0] && activeLesson[0].restriction_mode === 'focus';
 
   // policy_mode mirrors resolvePolicy()'s precedence for what the class
   // pages show: a Penalty Box restriction outranks this class's Focus
@@ -288,6 +290,22 @@ router.get('/:id/lessons', readClass, async (req, res) => {
   });
 });
 
+const NO_MAC_APPS = "This filter blocks Mac apps, which your role doesn't allow";
+const stored = value => (Array.isArray(value) ? JSON.stringify(value) : value);
+
+// The apps a class's filter blocks. They open again when class ends, or after a
+// school day if nobody ends it.
+async function changeMacApps(classId, before, after, userId) {
+  const { rows } = await query('SELECT student_id FROM class_members WHERE class_id = $1', [classId]);
+  const studentIds = rows.map(r => r.student_id);
+  for (const app of before) {
+    if (!after.some(a => a.id === app.id)) await macControl.unblockApps({ classId, appId: app.id });
+  }
+  for (const app of studentIds.length ? after : []) {
+    await macControl.blockApp({ studentIds, classId, appId: app.id, appName: app.name, minutes: 480, userId });
+  }
+}
+
 // POST /api/v1/classes/:id/lessons  — start a lesson
 router.post('/:id/lessons', requirePermission('my_classes.edit'), async (req, res) => {
   const { userId } = req.user;
@@ -300,26 +318,26 @@ router.post('/:id/lessons', requirePermission('my_classes.edit'), async (req, re
     return res.status(403).json({ error: 'Forbidden' });
   }
 
-  const { allowed_domains = [], name = null, restriction_mode = 'focus' } = req.body;
-  if (!['focus', 'monitor'].includes(restriction_mode)) {
-    return res.status(400).json({ error: "restriction_mode must be 'focus' or 'monitor'" });
-  }
+  const fields = await lessonFields(userId, req.body || {});
+  if (fields.mac_apps.length && !can(req.user, 'class_control.edit')) return res.status(403).json({ error: NO_MAC_APPS });
 
-  const lesson = await withTransaction(async (client) => {
+  const { lesson, before } = await withTransaction(async (client) => {
     // Close any existing active session for this class
-    await client.query(
+    const { rows: closed } = await client.query(
       `UPDATE lesson_sessions SET is_active = false, ended_at = NOW()
-       WHERE class_id = $1 AND is_active = true`,
+       WHERE class_id = $1 AND is_active = true RETURNING mac_apps`,
       [classId]
     );
+    const columns = Object.keys(fields);
     const { rows } = await client.query(
-      `INSERT INTO lesson_sessions (class_id, teacher_id, name, allowed_domains, is_active, restriction_mode)
-       VALUES ($1,$2,$3,$4,true,$5)
+      `INSERT INTO lesson_sessions (class_id, teacher_id, name, is_active, ${columns.join(', ')})
+       VALUES ($1, $2, $3, true, ${columns.map((_, i) => `$${i + 4}`).join(', ')})
        RETURNING *`,
-      [classId, userId, name, JSON.stringify(allowed_domains), restriction_mode]
+      [classId, userId, req.body?.name || null, ...columns.map(c => stored(fields[c]))]
     );
-    return rows[0];
+    return { lesson: rows[0], before: closed.flatMap(l => l.mac_apps) };
   });
+  await changeMacApps(classId, before, lesson.mac_apps, userId);
 
   // Bust policy cache so DNS engine picks up the lesson override
   const studentIds = await invalidatePoliciesForClass(classId);
@@ -330,7 +348,7 @@ router.post('/:id/lessons', requirePermission('my_classes.edit'), async (req, re
   res.status(201).json(lesson);
 });
 
-// PATCH /api/v1/classes/:id/lessons/:lessonId  — update allowed domains mid-lesson
+// PATCH /api/v1/classes/:id/lessons/:lessonId  — change the filter mid-lesson
 router.patch('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), async (req, res) => {
   const { userId } = req.user;
   const { rows: cls } = await query('SELECT teacher_id FROM classes WHERE id = $1', [req.params.id]);
@@ -339,21 +357,23 @@ router.patch('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), asy
     return res.status(403).json({ error: 'Forbidden' });
   }
 
-  const { allowed_domains, restriction_mode } = req.body;
-  if (restriction_mode !== undefined && !['focus', 'monitor'].includes(restriction_mode)) {
-    return res.status(400).json({ error: "restriction_mode must be 'focus' or 'monitor'" });
-  }
+  const { rows: [now] } = await query(
+    'SELECT * FROM lesson_sessions WHERE id = $1 AND class_id = $2 AND is_active = true', [req.params.lessonId, req.params.id]);
+  if (!now) return res.status(404).json({ error: 'Active lesson not found' });
+  // A filter or a mode replaces everything that was set. Without either, only
+  // what is sent changes.
+  const body = req.body || {};
+  const fresh = body.filter_id || body.restriction_mode;
+  const fields = await lessonFields(userId, fresh ? body : { ...now, ...body, filter_id: null });
+  if (!fresh) Object.assign(fields, { filter_id: now.filter_id, filter_name: now.filter_name });
+  const adds = fields.mac_apps.filter(a => !now.mac_apps.some(b => b.id === a.id));
+  if (adds.length && !can(req.user, 'class_control.edit')) return res.status(403).json({ error: NO_MAC_APPS });
+  const columns = Object.keys(fields);
   const { rows } = await query(
-    `UPDATE lesson_sessions
-     SET allowed_domains = COALESCE($1, allowed_domains),
-         restriction_mode = COALESCE($4, restriction_mode),
-         updated_at = NOW()
-     WHERE id = $2 AND class_id = $3 AND is_active = true
-     RETURNING *`,
-    [allowed_domains !== undefined ? JSON.stringify(allowed_domains) : null,
-     req.params.lessonId, req.params.id, restriction_mode || null]
+    `UPDATE lesson_sessions SET updated_at = NOW(), ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')}
+     WHERE id = $1 RETURNING *`, [now.id, ...columns.map(c => stored(fields[c]))]
   );
-  if (!rows[0]) return res.status(404).json({ error: 'Active lesson not found' });
+  await changeMacApps(req.params.id, now.mac_apps, fields.mac_apps, userId);
 
   const studentIds = await invalidatePoliciesForClass(req.params.id);
   for (const sid of studentIds) {
@@ -397,5 +417,7 @@ router.delete('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), as
 router.post('/:id/sync-roster', requirePermission('classes.edit'), async (req, res) => {
   res.status(501).json({ error: 'Google Classroom roster sync — Phase 8' });
 });
+
+router.use(answerError);
 
 module.exports = router;

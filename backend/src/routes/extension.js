@@ -421,7 +421,7 @@ router.post('/tab-event', authenticate, async (req, res) => {
         // Chrome asked before the page opened (may-open), unless the server
         // couldn't be reached then or the extension is an older one.
         const may = await passiveMode.mayOpen(studentId, url, ip);
-        site = may.blocked ? { block: { host: hostname } } : await siteReview.onVisit({ studentId, hostname, category, ip });
+        site = may.blocked ? { block: { host: hostname, byTeacher: may.byTeacher } } : await siteReview.onVisit({ studentId, hostname, category, ip });
       }
       // The site check decides which unknown sites need a picture. Without it,
       // every one gets one.
@@ -489,7 +489,7 @@ router.post('/tab-event', authenticate, async (req, res) => {
 // POST /api/v1/extension/may-open
 // Asked as a page starts to open, for what the student's downloaded rules can't
 // hold: the blocklists and categories. Nothing is recorded here.
-// Body: { url }   Reply: { blocked, seconds }
+// Body: { url }   Reply: { blocked, byTeacher?, seconds }
 // ---------------------------------------------------------------------------
 router.post('/may-open', authenticate, async (req, res) => {
   const { url } = req.body;

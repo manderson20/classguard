@@ -7,6 +7,7 @@ const { can } = require('../services/permissions');
 const { invalidatePolicy, invalidateNetworkPolicy, studentsPerPolicy } = require('../services/policyResolver');
 const { openForPolicy, stillOpen } = require('../services/siteAccess');
 const { parseCsv, classifyRows, classifyUrl, isValidUrlPattern } = require('../services/goguardianImport');
+const { getCategoryForDomain } = require('../services/categoryLookup');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { whyChromeBlocked } = require('../services/passiveMode');
 const { schoolSubnets } = require('../services/studentLocation');
@@ -47,6 +48,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
 
   let policy;
   let siteAccess = [];
+  let lesson = null;
   if (policy_id) {
     // Explicit policy override — test a domain against one specific policy
     // directly, skipping student/network resolution entirely. Useful for
@@ -59,13 +61,14 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   } else if (student_id) {
     // Resolve the effective policy — must mirror dns-engine/src/resolver.js's
     // own fallback exactly (lines ~67-78): a student's OU policy only applies
-    // while it's in lesson/penalty_box mode; otherwise (and always, for an
+    // while it's in penalty_box mode, and a class only adds its own limits; otherwise (and always, for an
     // unidentified device — no student_id) the network-wide DNS floor policy
     // is what actually gets enforced. resolvePolicy(null) on its own returns
     // a much narrower "default passthrough" with no domain rules at all, which
     // made every "no student selected" simulation diverge from real traffic.
     const ouPolicy = await resolvePolicy(student_id);
-    policy = (ouPolicy?.mode === 'lesson' || ouPolicy?.mode === 'penalty_box')
+    lesson = ouPolicy;
+    policy = ouPolicy?.mode === 'penalty_box'
       ? ouPolicy
       : await resolveNetworkPolicy();
     siteAccess = [...(ouPolicy?.siteAccess || []), ...(policy.siteAccess || [])];
@@ -97,16 +100,20 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   }
   trace.push({ step: 'global_allowlist', result: 'no_match' });
 
-  // Lesson mode
-  if (policy?.mode === 'lesson') {
-    const allowed = (policy.resolvedAllowDomains || []).some(e => domain === e || domain.endsWith(`.${e}`));
-    if (!allowed) {
-      trace.push({ step: 'lesson_mode', result: 'blocked', reason: 'Not in lesson allow-list' });
-      return send({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });
-    }
-    trace.push({ step: 'lesson_mode', result: 'allowed', reason: 'Domain in lesson allow-list' });
-    return send({ blocked: false, reason: 'lesson_allow', domain, trace, policy_chain: policyChain });
+  // The class a student is in. A site it lets through still has to pass the
+  // school's rules below.
+  const inList = list => (list || []).some(e => domain === e || domain.endsWith(`.${e}`));
+  if (lesson?.mode === 'lesson' && !inList(lesson.resolvedAllowDomains)) {
+    const school = inList(lesson.lessonSchoolBlocked);
+    trace.push({ step: 'lesson_mode', result: 'blocked', reason: school ? 'On the class filter, but the school blocks it' : 'Not on the class filter' });
+    return send({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });
   }
+  if (lesson?.mode !== 'lesson' && (inList(lesson?.lessonDenyDomains)
+      || (lesson?.lessonBlockedCategories?.length && lesson.lessonBlockedCategories.includes(await getCategoryForDomain(domain))))) {
+    trace.push({ step: 'lesson_mode', result: 'blocked', reason: 'Blocked by the class filter' });
+    return send({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });
+  }
+  if (lesson?.mode === 'lesson') trace.push({ step: 'lesson_mode', result: 'no_match', reason: 'On the class filter' });
 
   // Penalty box — like resolver.js, the policy's allow list (which carries
   // the sites approved for this restriction via "Allow site…") is checked
