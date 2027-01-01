@@ -18,10 +18,11 @@
 const { Router } = require('express');
 const { pool, query } = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const { covers } = require('../services/places');
 const { teacherOwnsStudent, teachesClass } = require('../services/teacherRoster');
+const { reachesClass } = require('../services/classReach');
 const events = require('../events');
 const { logDeviceView } = require('../services/deviceViewAudit');
 const personFilter = require('../services/personFilter');
@@ -199,7 +200,7 @@ router.get('/audit', ...adminAuth, async (req, res) => {
 async function requireClassOwnership(req, res, next) {
   const { rows: [cls] } = await pool.query('SELECT 1 FROM classes WHERE id = $1', [req.params.classId]);
   if (!cls) return res.status(404).json({ error: 'Class not found' });
-  if (ownClassesOnly(req) && !(await teachesClass(req.user.userId, req.params.classId))) {
+  if (!(await teachesClass(req.user.userId, req.params.classId)) && !(await reachesClass(req, req.params.classId))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   next();

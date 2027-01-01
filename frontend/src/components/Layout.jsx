@@ -76,7 +76,7 @@ import PassiveModeBanner from './PassiveModeBanner';
 import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
-import { PAGE_ACCESS, can as canDo, hasAccess, mayOpen } from '../lib/access';
+import { PAGE_ACCESS, canHere, mayOpen } from '../lib/access';
 import useHelpArticle from '../lib/useHelpArticle';
 import useSmallScreen from '../lib/useSmallScreen';
 import { version } from '../../package.json';
@@ -610,7 +610,7 @@ const ADMIN_SECTIONS = [
 // them drop out, and so does a view that would only hold the Help Center.
 function visibleSections(user, sections) {
   const visible = sections
-    .map(section => ({ ...section, items: section.items.filter(item => (item.access ? hasAccess(user, item.access) : mayOpen(user, item.to))) }))
+    .map(section => ({ ...section, items: section.items.filter(item => (item.access ? canHere(user, item.access) : mayOpen(user, item.to))) }))
     .filter(section => section.items.length > 0);
   return visible.some(section => section.items.some(item => item.to !== '/help')) ? visible : [];
 }
@@ -635,13 +635,7 @@ const SECTIONS_BY_VIEW = { admin: ADMIN_SECTIONS, teacher: TEACHER_SECTIONS };
 
 // Where to go after signing in.
 export function firstPage(user) {
-  // An administrator of some schools sees only the classes they teach, if any, so
-  // for them it's what waits for an answer.
-  if (user.role === 'admin' && user.limited?.length > 0 && !canDo(user, 'classes.view')) {
-    const page = ['/penalty-box', '/admin/unblock-requests', '/admin/users'].find(to => mayOpen(user, to));
-    if (page) return page;
-  }
-  if (hasAccess(user, PAGE_ACCESS['/classes'])) return '/classes';
+  if (mayOpen(user, '/classes')) return '/classes';
   return visibleSections(user, ADMIN_SECTIONS)[0]?.items[0].to
     || visibleSections(user, TEACHER_SECTIONS)[0]?.items[0].to
     || '/help';

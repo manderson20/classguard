@@ -1,15 +1,15 @@
 const { Router } = require('express');
 const { query, withTransaction } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
 const { invalidatePolicy, invalidatePoliciesForClass } = require('../services/policyResolver');
 const { screenLockKey } = require('../services/screenLock');
 const macControl = require('../services/macControl');
-const { can, inAnyClass } = require('../services/permissions');
 const { bells } = require('../services/classSchedule');
 const { lessonFields, answerError, fail } = require('../services/teacherFilters');
 const { recompute: recomputeSchools } = require('../services/schools');
 const { teachesClass } = require('../services/teacherRoster');
+const { waysOf, reachesClass, mayActIn, mayActPast } = require('../services/classReach');
 const { refreshCombined } = require('../services/rosterSync');
 const pages = require('../services/classPages');
 const liveClass = require('../services/liveClass');
@@ -23,7 +23,7 @@ router.use(authenticate);
 // Teaching a class (its page and lessons) comes with My Classes, limited to
 // the person's own classes unless they can see or act on every class.
 // Managing classes themselves (create, rename, delete, members) is 'classes'.
-const readClass   = requirePermission('my_classes.view', 'classes.view');
+const readClass   = requirePermission('my_classes.view', 'classes.view', { places: true });
 const manageClass = requirePermission('classes');
 
 const coTeach     = requirePermission('co_teachers.edit');
@@ -31,11 +31,11 @@ const importClass = requirePermission('classroom_import.edit');
 
 // The class, or an error if it doesn't exist or isn't theirs. Co-teachers count
 // as its teachers. What changes the class itself (mainOnly) is left to its
-// teacher and to people who may act on every class.
+// teacher and to people who may act on every class, or on those of its school.
 async function theirClass(req, { mainOnly = false, id = req.params.id } = {}) {
   const { rows: [cls] } = pages.UUID.test(id) ? await query('SELECT * FROM classes WHERE id = $1', [id]) : { rows: [] };
   if (!cls) throw fail(404, 'Class not found');
-  if (!ownClassesOnly(req) || cls.teacher_id === req.user.userId) return cls;
+  if (cls.teacher_id === req.user.userId || await reachesClass(req, cls.id)) return cls;
   if (!(await teachesClass(req.user.userId, cls.id))) throw fail(403, 'Forbidden');
   if (mainOnly) throw fail(403, 'Only the main teacher of this class can change that');
   return cls;
@@ -51,13 +51,13 @@ async function policiesChanged(classId) {
 // own: only the classes they teach, for someone who can see every class.
 router.get('/', readClass, async (req, res) => {
   res.json(await pages.list({
-    userId: req.user.userId, onlyOwn: ownClassesOnly(req) || req.query.own === '1', archived: req.query.archived === '1',
+    user: req.user, ways: req.query.own === '1' ? [] : waysOf(req), archived: req.query.archived === '1',
   }));
 });
 
 // GET /api/v1/classes/students?search=  students in their classes
 router.get('/students', readClass, async (req, res) => {
-  res.json(await pages.findStudents({ userId: req.user.userId, onlyOwn: ownClassesOnly(req), search: req.query.search }));
+  res.json(await pages.findStudents({ userId: req.user.userId, ways: waysOf(req), search: req.query.search }));
 });
 
 // GET /api/v1/classes/google-courses, POST { course_ids } to import some
@@ -129,16 +129,17 @@ router.get('/:id', readClass, async (req, res) => {
     mac_connected: macControl.isConnected(m.id),
   }));
 
-  const [times, teachers, groups, { rows: combined }] = await Promise.all([
+  const [mayTeach, times, teachers, groups, { rows: combined }] = await Promise.all([
+    mayActPast(req.user, req.params.id, 'my_classes.edit'),
     bells([req.params.id]), pages.teachers(req.params.id), pages.groups(req.params.id),
     query('SELECT id, name, period FROM classes WHERE merged_into = $1 ORDER BY LOWER(name), period', [req.params.id]),
   ]);
   res.json({
     ...rows[0], ...times.get(req.params.id), members, teachers, groups, combined, active_lesson: activeLesson[0] || null,
     // Changing the class itself is for its main teacher and people with every class.
-    is_main: rows[0].teacher_id === req.user.userId || inAnyClass(req.user, 'my_classes.edit'),
+    is_main: rows[0].teacher_id === req.user.userId || mayTeach,
     // Someone who can see every class may not be allowed to teach them all.
-    may_teach: inAnyClass(req.user, 'my_classes.edit') || teachers.some(t => t.id === req.user.userId),
+    may_teach: mayTeach || teachers.some(t => t.id === req.user.userId),
   });
 });
 
@@ -439,7 +440,7 @@ router.post('/:id/lessons', requirePermission('my_classes.edit'), async (req, re
 
   const fields = await lessonFields(userId, req.body || {});
   fields.ends_at = await pages.endsAt(classId, req.body?.ends);
-  if (fields.mac_apps.length && !can(req.user, 'class_control.edit')) return res.status(403).json({ error: NO_MAC_APPS });
+  if (fields.mac_apps.length && !(await mayActIn(req.user, classId, 'class_control.edit'))) return res.status(403).json({ error: NO_MAC_APPS });
 
   const { lesson, before } = await withTransaction(async (client) => {
     // Close any existing active session for this class
@@ -491,7 +492,7 @@ router.patch('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), asy
   else await query('DELETE FROM lesson_student_filters WHERE lesson_id = $1', [now.id]);
   fields.ends_at = endsAt;
   const adds = fields.mac_apps.filter(a => !now.mac_apps.some(b => b.id === a.id));
-  if (adds.length && !can(req.user, 'class_control.edit')) return res.status(403).json({ error: NO_MAC_APPS });
+  if (adds.length && !(await mayActIn(req.user, req.params.id, 'class_control.edit'))) return res.status(403).json({ error: NO_MAC_APPS });
   const columns = Object.keys(fields);
   const { rows } = await query(
     `UPDATE lesson_sessions SET updated_at = NOW(), ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')}
@@ -515,13 +516,13 @@ router.patch('/:id/live', teachClass, async (req, res) => {
   const cls = await theirClass(req);
   const { student_chat: chat = null, off_task_alerts: alerts = null } = req.body || {};
   if ([chat, alerts].some(v => v !== null && typeof v !== 'boolean')) throw fail(400, 'student_chat and off_task_alerts are true or false');
-  if (chat !== null && !can(req.user, 'class_chat.edit')) throw fail(403, 'You need the "Class chat" permission for this');
+  if (chat !== null && !(await mayActIn(req.user, cls.id, 'class_chat.edit'))) throw fail(403, 'You need the "Class Chat" permission for this');
   const { rows } = await query(
     `UPDATE classes SET student_chat = COALESCE($2, student_chat), off_task_alerts = COALESCE($3, off_task_alerts)
      WHERE id = $1 RETURNING student_chat, off_task_alerts`, [cls.id, chat, alerts]);
   res.json(rows[0]);
 });
-router.get('/:id/timelines', requirePermission('class_activity.view', 'browser_history.view'), async (req, res) => {
+router.get('/:id/timelines', requirePermission('class_activity.view', 'browser_history.view', { places: true }), async (req, res) => {
   const cls = await theirClass(req);
   res.json(await liveClass.timelines(cls.id));
 });

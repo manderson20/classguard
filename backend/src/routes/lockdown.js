@@ -1,9 +1,9 @@
 const { Router } = require('express');
 const { query, withTransaction } = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
 const { invalidatePolicy } = require('../services/policyResolver');
-const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { waysOf, everywhere, studentSql, reachesStudents, withinReach } = require('../services/classReach');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const events = require('../events');
 
@@ -16,6 +16,9 @@ router.use(authenticate, requirePermission('lockdown_tests', { editPaths: [/./] 
 // whitelist. This is a SOFT lock: a Chrome extension can't block OS-level
 // app switching, only tab/window behavior within Chrome itself — see
 // rules.js and the extension's service worker for enforcement.
+
+// A test they started, or one of a student in reach of their role.
+const theirs = async (req, test) => test.teacher_id === req.user.userId || withinReach(req, test.student_id);
 
 // GET /api/v1/lockdown/active
 // District-wide list of every currently active session — the admin
@@ -34,9 +37,10 @@ router.get('/active', async (req, res) => {
     WHERE ls.status = 'active'
   `;
   const values = [];
-  if (ownClassesOnly(req)) {
-    sql += ` AND ls.teacher_id = $1`;
+  const ways = waysOf(req);
+  if (!everywhere(ways)) {
     values.push(userId);
+    sql += ` AND (ls.teacher_id = $1 OR ${studentSql(ways, 'ls.student_id', values)})`;
   }
   sql += ' ORDER BY ls.started_at DESC';
 
@@ -46,9 +50,9 @@ router.get('/active', async (req, res) => {
 
 // GET /api/v1/lockdown/:id/events — escape-attempt feed for one session
 router.get('/:id/events', async (req, res) => {
-  const { rows: sessionRows } = await query('SELECT teacher_id FROM lockdown_sessions WHERE id = $1', [req.params.id]);
+  const { rows: sessionRows } = await query('SELECT teacher_id, student_id FROM lockdown_sessions WHERE id = $1', [req.params.id]);
   if (!sessionRows[0]) return res.status(404).json({ error: 'Session not found' });
-  if (ownClassesOnly(req) && sessionRows[0].teacher_id !== req.user.userId) {
+  if (!(await theirs(req, sessionRows[0]))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
@@ -78,12 +82,8 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'target_url must be a full http(s) URL' });
   }
 
-  if (ownClassesOnly(req)) {
-    for (const sid of student_ids) {
-      if (!(await teacherOwnsStudent(userId, sid))) {
-        return res.status(403).json({ error: 'One or more students are not on one of your rosters' });
-      }
-    }
+  if (!(await reachesStudents(req, student_ids))) {
+    return res.status(403).json({ error: 'One or more students are not on one of your rosters' });
   }
 
   if (await includesNeverLocked(student_ids)) return res.status(400).json({ error: NEVER_LOCKED_ERROR });
@@ -122,7 +122,7 @@ router.delete('/:id', async (req, res) => {
   const { userId } = req.user;
   const { rows: existing } = await query('SELECT * FROM lockdown_sessions WHERE id = $1 AND status = $2', [req.params.id, 'active']);
   if (!existing[0]) return res.status(404).json({ error: 'Active session not found' });
-  if (ownClassesOnly(req) && existing[0].teacher_id !== userId) {
+  if (!(await theirs(req, existing[0]))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
 

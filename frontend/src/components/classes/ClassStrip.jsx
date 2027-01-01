@@ -61,7 +61,7 @@ export default function ClassStrip() {
   const { pathname } = useLocation();
   const shown = PAGES.some(p => pathname === p || pathname.startsWith(`${p}/`));
   const now = useNow();
-  const everyone = useAuth().can('classes.view');
+  const everyone = useAuth().canHere('classes.view');
   const { data: classes = [] } = useQuery({
     queryKey: ['classes', 'own'], queryFn: () => api.get('/classes?own=1'), enabled: shown, refetchInterval: 60_000,
   });

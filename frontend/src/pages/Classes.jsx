@@ -40,7 +40,7 @@ function Archived({ classes, onRestore, busy }) {
             </p>
           </div>
           {c.merged_into ? <Link to={`/classes/${c.merged_into}?tab=settings`} className="ml-auto text-primary-700 font-semibold hover:underline">Separate</Link>
-            : c.archived_at && can('my_classes.edit') && (
+            : c.archived_at && can('my_classes.edit') && c.may_teach && (
               <button className="btn-secondary ml-auto" disabled={busy} onClick={() => onRestore(c)} aria-label={`Bring back ${classTitle(c)}`}>Bring Back</button>
             )}
         </li>
@@ -50,7 +50,7 @@ function Archived({ classes, onRestore, busy }) {
 }
 
 export default function Classes() {
-  const { can } = useAuth();
+  const { can, canHere } = useAuth();
   const qc = useQueryClient();
   const now = useNow();
   const [open, setOpen] = useState(null); // 'new', 'check' or 'import'
@@ -63,8 +63,8 @@ export default function Classes() {
   });
   // Who can see every class starts with their own, like any teacher.
   const teaches = all.some(c => c.mine);
-  const choose  = can('classes.view') && teaches;
-  const mine    = !can('classes.view') || (choose && whose === 'mine');
+  const choose  = canHere('classes.view') && teaches;
+  const mine    = !canHere('classes.view') || (choose && whose === 'mine');
   const term    = mine ? '' : search.trim().toLowerCase();
   const listed  = all.filter(c => (!mine || c.mine) && (!term || [c.name, c.period, c.teacher_name, ...(c.co_teachers || [])].some(v => v?.toLowerCase().includes(term))));
   const active = listed.filter(c => !put(c)).sort(SORTS[sort][1]);

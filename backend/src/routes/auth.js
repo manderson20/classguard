@@ -289,8 +289,8 @@ router.get('/me', authenticate, async (req, res) => {
       role:         req.user.role,
       roles:        roleRows.map(r => r.name),
       permissions:  [...req.user.permissions],
-      // Of these, what reaches only their own classes, even with any_class.edit.
-      own_classes:  [...(req.user.ownClasses || [])],
+      // Of these, the Classroom ones that only a limited role gives.
+      own_classes:  Object.keys(req.user.classPlaces || {}),
       // What only works for some schools or OUs, and their names.
       limited:      Object.keys(req.user.limits || {}).filter(p => !can(req.user, p) || isClassroom(p)),
       covers:       Object.keys(req.user.limits || {}).length ? await placeNames(req.user.userId) : [],

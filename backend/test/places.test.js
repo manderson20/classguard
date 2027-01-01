@@ -58,6 +58,22 @@ const ROUTES = {
   'POST liveView/:studentId/start':      'one',
   'POST liveView/:studentId/stop':       'one',
   'POST liveView/:studentId/frame':      'one',
+  'GET classes/':                        'list',
+  'GET classes/students':                'list',
+  'GET classes/:id':                     'one',
+  'GET classes/:id/check-site':          'one',
+  'GET classes/:id/lessons':             'one',
+  'GET classes/:id/live':                'one',
+  'GET classes/:id/timelines':           'one',
+  'GET pictureExceptions/class/:id':     'one',
+  'GET chat/admin/messages':             'list',
+  'GET macAppUse/summary':               'list',
+  'GET macAppUse/timeline':              'list',
+  'GET dns/summary':                     'list',
+  'GET reports/types':                   'kinds of reports, no people',
+  'GET reports/history':                 'list',
+  'POST reports/generate':               'one',
+  'GET reports/:id/download':            'one',
 };
 
 const routers = fs.readdirSync(path.join(__dirname, '../src/routes')).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3));
@@ -80,6 +96,9 @@ test('every route for limited roles is on the list above', () => {
   assert.deepEqual(open.map(r => r.name).sort(), Object.keys(ROUTES).sort());
   // Nothing else may ask a limited role for a permission that can't be limited.
   const used = new Set(open.flatMap(r => r.access.filter(a => a.places).flatMap(a => a.resolve(r.method, r.path))));
+  // These two are looked at inside the handlers: services/classReach.js and the
+  // conversation in routes/chat.js.
+  used.add('any_class.edit').add('chat_audit.delete');
   for (const area of AREAS.values()) {
     for (const action of area.places || []) assert.ok(used.has(`${area.key}.${action}`), `${area.key}.${action} can be limited, but no route knows about it`);
   }
@@ -118,14 +137,26 @@ async function newRole(name, permissions) {
 }
 const setRoles = (who, role, roles, limits) => call('boss', 'PUT', `/users/${P[who].id}/roles`, { role, role_ids: roles, limits });
 
+async function classOf(name) {
+  const cls = await insert('classes', { name: `${name} class ${tag}`, teacher_id: P.teacher.id, school_id: (name.startsWith('high') ? P.High : P.Middle).id });
+  await insert('class_members', { class_id: cls.id, student_id: P[name].id });
+  return cls;
+}
+
 // Everything there is about one student, as it is now. Made again for each test.
 // The requests count as emailed, because other test files look at those emails.
 async function dataAbout(name) {
-  const s = P[name], school = name.startsWith('high') ? P.High : P.Middle;
-  const cls = await insert('classes', { name: `${name} class ${tag}`, teacher_id: P.teacher.id, school_id: school.id });
-  await insert('class_members', { class_id: cls.id, student_id: s.id });
+  const s = P[name], cls = await classOf(name);
+  const thread = await insert('chat_threads', { type: 'direct', class_id: cls.id, created_by: P.teacher.id });
+  await insert('chat_thread_members', { thread_id: thread.id, user_id: s.id, role: 'student' });
+  await insert('chat_thread_members', { thread_id: thread.id, user_id: P.teacher.id, role: 'teacher' });
+  await query(`INSERT INTO app_use (day, serial_number, console_user, app_id, app_name, user_id, seconds, in_front)
+    VALUES (CURRENT_DATE, $1, 'x', $2, $2, $3, 60, tstzmultirange(tstzrange(NOW() - INTERVAL '1 minute', NOW()))) ON CONFLICT DO NOTHING`, [`${tag}-${name}`, `${name}-app`, s.id]);
+  await insert('dns_logs', { user_id: s.id, domain: `${name}-${tag}.example.org`, action: 'blocked', block_reason: `${name}-reason` });
   return {
-    student: s, cls,
+    student: s, cls, thread,
+    message: await insert('chat_messages', { thread_id: thread.id, sender_id: s.id, body: `${name} says hello`, attachment_path: `${tag}-${name}.txt`, attachment_name: `${name}.txt` }),
+    session: await insert('classpulse_sessions', { teacher_id: P.teacher.id, class_id: cls.id, join_code: `${name}${Math.random().toString(36).slice(2, 8)}` }),
     shot: await insert('screenshots', { student_id: s.id, url: `https://${name}.example.org/`, trigger: 'risky_category', file_path: `${tag}/${name}.jpg` }),
     bypass: await insert('filter_bypass_alerts', { student_id: s.id, device_key: `${tag}-${name}`, status: 'open' }),
     chat: await insert('ai_conversations', { user_id: s.id, audience: 'student', service: 'chatgpt', client_key: `${tag}-${name}`, status: 'new', level: 'urgent' }),
@@ -181,7 +212,7 @@ after(async () => {
   if (!HAS_DB) return;
   const ids = Object.values(P).filter(p => p.email).map(p => p.id);
   for (const [t, c] of [['site_access', 'student_id'], ['unblock_requests', 'student_id'], ['penalty_box_requests', 'student_id'], ['penalty_box', 'student_id'],
-    ['ai_conversations', 'user_id'], ['filter_bypass_alerts', 'student_id'], ['screenshots', 'student_id'], ['browser_history', 'user_id'], ['classes', 'teacher_id']]) {
+    ['ai_conversations', 'user_id'], ['filter_bypass_alerts', 'student_id'], ['screenshots', 'student_id'], ['browser_history', 'user_id'], ['lesson_sessions', 'teacher_id'], ['classes', 'teacher_id']]) {
     await query(`DELETE FROM ${t} WHERE ${c} = ANY($1)`, [ids]);
   }
   await query('UPDATE users SET is_active = false WHERE id = ANY($1)', [ids]);
@@ -197,6 +228,7 @@ for (const who of ['bySchool', 'byOu']) {
     const m = middle.student.id, asked = new Set();
     const go = (route, method, url, body) => { assert.ok(route in ROUTES, route); asked.add(route); return call(who, method, url, body); };
 
+    const { rows: [{ today }] } = await query('SELECT CURRENT_DATE::text AS today');
     // Lists: High is in them, Middle isn't, by name, id or address.
     const lists = {
       'GET users/': '/users?limit=500', 'GET penaltyBox/': '/penaltyBox', 'GET penaltyBox/requests': '/penaltyBox/requests',
@@ -204,6 +236,8 @@ for (const who of ['bySchool', 'byOu']) {
       'GET extension/browser-history': '/extension/browser-history', 'GET extension/screenshots': '/extension/screenshots',
       'GET aiChats/': '/aiChats?limit=200', 'GET lockHistory/': '/lockHistory', 'GET lockHistory/export.csv': '/lockHistory/export.csv',
       'GET screenTime/summary': '/screenTime/summary?limit=200', 'GET unblockRequests/targets': `/unblockRequests/targets?target=student&search=${tag}`,
+      'GET classes/': '/classes', 'GET classes/students': `/classes/students?search=${tag}`, 'GET chat/admin/messages': '/chat/admin/messages',
+      'GET macAppUse/summary': `/macAppUse/summary?from=${today}&to=${today}`, 'GET dns/summary': '/dns/summary',
     };
     for (const [route, url] of Object.entries(lists)) {
       const { status, text } = await go(route, 'GET', url);
@@ -225,6 +259,24 @@ for (const who of ['bySchool', 'byOu']) {
     assert.equal((await count('GET aiChats/waiting-count', '/aiChats/waiting-count')).count, 1);
     assert.equal((await go('GET accountTypes/', 'GET', '/accountTypes')).status, 200);
     assert.equal((await go('GET aiChats/services', 'GET', '/aiChats/services')).status, 200);
+
+    const when = d => go('GET macAppUse/timeline', 'GET', `/macAppUse/timeline?day=${today}&student_id=${d.student.id}`);
+    assert.equal((await when(middle)).text, '[]');
+    assert.match((await when(high)).text, /high-app/);
+    const dash = (await call(who, 'GET', '/dns/summary')).body;
+    const { rows: [{ n }] } = await query(`SELECT COUNT(*)::int AS n FROM dns_logs WHERE user_id = ANY($1)`, [[P.high.id, P.high2.id]]);
+    assert.deepEqual([dash.total, dash.blocked, dash.cache_hit_rate], [n, n, null]);
+
+    // Reports: only about their own people, and only the ones they made themselves.
+    assert.deepEqual((await go('GET reports/types', 'GET', '/reports/types')).body.map(t => t.key), ['dns_filtering', 'classpulse_session']);
+    for (const type of ['ipam_utilization', 'device_fleet_health', 'infoseciq_awareness']) assert.equal((await call(who, 'POST', '/reports/generate', { type })).status, 403);
+    assert.equal((await call('boss', 'POST', '/reports/generate', { type: 'dns_filtering' })).status, 200);
+    assert.equal((await call(who, 'POST', '/reports/generate', { type: 'dns_filtering' })).status, 200);
+    const { body: history } = await go('GET reports/history', 'GET', '/reports/history');
+    assert.deepEqual(history.map(r => [r.generated_by_name, r.summary.total_queries]), [[P[who].full_name, n]]);
+    const { rows: [theirs] } = await query('SELECT id FROM generated_reports WHERE generated_by = $1 ORDER BY generated_at DESC LIMIT 1', [P.boss.id]);
+    assert.equal((await go('GET reports/:id/download', 'GET', `/reports/${theirs.id}/download`)).status, 404);
+    assert.equal((await call(who, 'GET', `/reports/${history[0].id}/download`)).status, 200);
 
     // One student at a time: refused for Middle, and the same call is fine for High.
     const student = { target: 'student', duration: '1h', status: 'approved' };
@@ -252,6 +304,13 @@ for (const who of ['bySchool', 'byOu']) {
       ['DELETE penaltyBox/:studentId', (_d, n) => `/penaltyBox/${P[`${n}2`].id}`],
       ['PATCH penaltyBox/requests/:id', d => `/penaltyBox/requests/${d.boxAsk.id}`, { status: 'approved' }],
       ['DELETE penaltyBox/:studentId', d => `/penaltyBox/${d.student.id}`, undefined, 'after the request'],
+      ['GET classes/:id', d => `/classes/${d.cls.id}`],
+      ['GET classes/:id/check-site', d => `/classes/${d.cls.id}/check-site?site=example.org`],
+      ['GET classes/:id/lessons', d => `/classes/${d.cls.id}/lessons`],
+      ['GET classes/:id/live', d => `/classes/${d.cls.id}/live`],
+      ['GET classes/:id/timelines', d => `/classes/${d.cls.id}/timelines`],
+      ['GET pictureExceptions/class/:id', d => `/pictureExceptions/class/${d.cls.id}`],
+      ['POST reports/generate', () => '/reports/generate', d => ({ type: 'classpulse_session', session_id: d.session.id })],
       ['POST penaltyBox/', () => '/penaltyBox', d => ({ student_id: d.student.id, reason: 'x' })],
     ];
     for (const [route, url, body, note] of one) {
@@ -291,6 +350,20 @@ for (const who of ['bySchool', 'byOu']) {
   });
 }
 
+test('a limited auditor reads and hides only conversations where every student is in their schools', options, async () => {
+  const [high, middle] = [await dataAbout('high'), await dataAbout('middle')];
+  const file = d => call('bySchool', 'GET', `/chat/messages/${d.message.id}/attachment`);
+  const hide = d => call('bySchool', 'DELETE', `/chat/messages/${d.message.id}`);
+  assert.equal((await file(middle)).status, 403); assert.equal((await hide(middle)).status, 403);
+  assert.equal((await file(high)).status, 404, 'allowed, but there is no such file on disk');
+  // With a Middle School student in the same conversation it is about them too.
+  await insert('chat_thread_members', { thread_id: high.thread.id, user_id: P.middle.id, role: 'student' });
+  assert.doesNotMatch((await call('bySchool', 'GET', '/chat/admin/messages')).text, new RegExp(high.message.id));
+  assert.equal((await hide(high)).status, 403);
+  await query(`UPDATE chat_thread_members SET role = 'teacher' WHERE thread_id = $1 AND user_id = $2`, [high.thread.id, P.middle.id]);
+  assert.equal((await hide(high)).status, 200);
+});
+
 test('a limited role opens no other page, whatever the role holds', options, async () => {
   const closed = guarded().filter(r => r.method === 'GET' && r.access.some(a => a.resolve && !a.places));
   const classroom = [...AREAS.values()].filter(a => a.section === 'Classroom').map(a => a.key);
@@ -309,6 +382,11 @@ test('a limited role opens no other page, whatever the role holds', options, asy
   const { body: me } = await call('bySchool', 'GET', '/auth/me');
   assert.ok(me.limited.includes('screenshots.view') && !me.permissions.includes('screenshots.view'));
   assert.deepEqual(me.covers, [`High ${tag}`]);
+  // The list of schools to filter by has only theirs, also for a role limited to an OU.
+  for (const who of ['bySchool', 'byOu']) {
+    const { body: schools } = await call(who, 'GET', '/schools?for=users.view');
+    assert.deepEqual(schools.map(s => s.name), [`High ${tag}`], who);
+  }
 });
 
 test('places of several roles add together, and a role without a limit wins for what it gives', options, async () => {
@@ -436,6 +514,9 @@ test('live notices follow the same places', options, async () => {
   await new Promise(r => setTimeout(r, 50));
   assert.equal(limited.heard.length, 0, 'a device without a student is for the district');
 
+  const [own, other] = [await classOf('high'), await classOf('middle')];
+  for (const cls of [own, other]) await limited.send('join:class', cls.id);
+  assert.ok(limited.rooms.has(`class:${own.id}`) && !limited.rooms.has(`class:${other.id}`));
   await limited.send('join:liveview', P.high.id);
   await limited.send('join:liveview', P.middle.id);
   assert.ok(limited.rooms.has(`liveview:${P.high.id}`) && !limited.rooms.has(`liveview:${P.middle.id}`));
@@ -459,36 +540,57 @@ test('ClassGuard points out who gets a school\'s alerts and can\'t open them', o
 });
 
 test('a role that reaches every class doesn\'t widen the classroom tools of a limited one', options, async () => {
-  const { cls } = await dataAbout('middle');
+  const [high, cls] = [{ cls: await classOf('high') }, await classOf('middle')];
   const wide = await newRole('Every class', ['classes.view', 'classes.edit', 'any_class.edit']);
-  const tries = () => Promise.all([
-    call('mixed', 'POST', '/extension/lock-request', { student_id: P.middle.id }),
-    call('mixed', 'POST', '/extension/unlock-request', { student_id: P.middle.id }),
-    call('mixed', 'POST', '/extension/open-tab-request', { student_id: P.middle.id, url: 'https://example.org' }),
-    call('mixed', 'POST', '/extension/close-tab-request', { student_id: P.middle.id }),
-    call('mixed', 'POST', `/liveView/class-broadcast/${cls.id}/start`),
-    call('mixed', 'POST', `/classes/${cls.id}/lessons`, { name: 'x' }),
-    call('mixed', 'POST', `/classes/${cls.id}/groups`, { name: 'x' }),
-    call('mixed', 'PATCH', `/classes/${cls.id}/live`, {}),
-    call('mixed', 'POST', '/chat/threads', { student_ids: [P.middle.id], type: 'direct' }),
-    call('mixed', 'POST', '/chat/broadcast', { student_ids: [P.middle.id], body: 'x' }),
-    call('mixed', 'POST', '/lockdown', { student_ids: [P.middle.id], target_url: 'https://example.org' }),
-    call('mixed', 'GET', `/macControl/${cls.id}/apps`),
-    call('mixed', 'GET', `/classes/${cls.id}/timelines`),
+  const tries = (student = P.middle, cls_ = cls) => Promise.all([
+    call('mixed', 'POST', '/extension/lock-request', { student_id: student.id }),
+    call('mixed', 'POST', '/extension/unlock-request', { student_id: student.id }),
+    call('mixed', 'POST', '/extension/open-tab-request', { student_id: student.id, url: 'https://example.org' }),
+    call('mixed', 'POST', '/extension/close-tab-request', { student_id: student.id }),
+    call('mixed', 'POST', `/liveView/class-broadcast/${cls_.id}/start`),
+    call('mixed', 'POST', `/classes/${cls_.id}/lessons`, { name: 'x' }),
+    call('mixed', 'POST', `/classes/${cls_.id}/groups`, { name: 'x' }),
+    call('mixed', 'PATCH', `/classes/${cls_.id}/live`, {}),
+    call('mixed', 'POST', '/chat/threads', { student_ids: [student.id], type: 'direct' }),
+    call('mixed', 'POST', '/chat/broadcast', { student_ids: [student.id], body: 'x' }),
+    call('mixed', 'POST', '/lockdown', { student_ids: [student.id], target_url: 'https://example.org' }),
+    call('mixed', 'GET', `/macControl/${cls_.id}/apps`),
+    call('mixed', 'GET', `/classes/${cls_.id}/timelines`),
   ]).then(all => all.map(r => r.status));
   assert.equal((await setRoles('mixed', 'staff', [P.all, wide], { [P.all]: { schools: [P.High.id] } })).status, 200);
+  const inHigh = async () => assert.ok(!(await tries(P.high, high.cls)).some(s => s === 403 || s >= 500), 'the tools work in their own school');
   assert.deepEqual([...new Set(await tries())], [403]);
+  await inHigh();
   const test_ = await insert('lockdown_sessions', { student_id: P.middle.id, teacher_id: P.teacher.id, target_url: 'https://example.org' });
-  assert.equal((await call('mixed', 'GET', '/lockdown/active')).body.length, 0);
+  assert.deepEqual((await call('mixed', 'GET', '/lockdown/active')).body.map(t => t.student_id), [P.high.id]);
   assert.equal((await call('mixed', 'GET', `/lockdown/${test_.id}/events`)).status, 403);
   assert.equal((await call('mixed', 'DELETE', `/lockdown/${test_.id}`)).status, 403);
   assert.equal((await call('mixed', 'POST', '/unblockRequests', { domain: `x-${tag}.example.org`, class_id: cls.id })).status, 404);
   const page = await call('mixed', 'GET', `/classes/${cls.id}`);
   assert.deepEqual([page.status, page.body.is_main, page.body.may_teach], [200, false, false], 'seeing every class comes from the other role');
 
+  // Only the limited role: the same, and the other school's classes aren't shown either.
+  await setRoles('mixed', 'staff', [P.all], { [P.all]: { schools: [P.High.id] } });
+  assert.deepEqual([...new Set(await tries())], [403]);
+  await inHigh();
+  const own = await call('mixed', 'GET', `/classes/${high.cls.id}`);
+  assert.deepEqual([own.status, own.body.is_main, own.body.may_teach], [200, true, true]);
+  // Creating, renaming and emptying classes stays with the district.
+  for (const [method, url, body] of [['POST', '/classes', { name: 'x' }], ['PATCH', `/classes/${high.cls.id}`, { name: 'x' }], ['DELETE', `/classes/${high.cls.id}`],
+    ['POST', `/classes/${high.cls.id}/members`, { student_ids: [P.middle.id] }], ['POST', `/classes/${high.cls.id}/sync-roster`]]) {
+    assert.equal((await call('mixed', method, url, body)).status, 403, `${method} ${url}`);
+  }
+  // Seeing classes without the right to act in them.
+  const look = await newRole('Looks', ['classes.view', 'my_classes.view', 'my_classes.edit', 'class_control.edit']);
+  await setRoles('mixed', 'staff', [look], { [look]: { schools: [P.High.id] } });
+  const seen = await call('mixed', 'GET', `/classes/${high.cls.id}`);
+  assert.deepEqual([seen.status, seen.body.is_main, seen.body.may_teach], [200, false, false]);
+  assert.equal((await call('mixed', 'POST', '/extension/lock-request', { student_id: P.high.id })).status, 403);
+  assert.equal((await call('mixed', 'POST', `/classes/${high.cls.id}/lessons`, { name: 'x' })).status, 403);
+
   // A Classroom role without a limit does act in every class, as before.
   const tools = await newRole('Tools', ['class_control.edit']);
-  await setRoles('mixed', 'staff', [P.all, wide, tools]);
+  await setRoles('mixed', 'staff', [P.all, wide, tools], { [P.all]: { schools: [P.High.id] } });
   assert.equal((await call('mixed', 'POST', '/extension/lock-request', { student_id: P.middle.id })).status, 200);
   assert.equal((await call('mixed', 'POST', '/chat/broadcast', { student_ids: [P.middle.id], body: 'x' })).status, 403);
 });

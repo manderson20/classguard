@@ -50,7 +50,7 @@ export default function ActiveLesson() {
   const qc = useQueryClient();
   const now = useNow();
   const { socket } = useSocket();
-  const { user, can } = useAuth();
+  const { user, can, canHere } = useAuth();
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState(new Set());
   const [show, setShow] = useState('all');
@@ -69,11 +69,11 @@ export default function ActiveLesson() {
 
   const { data: cls, error } = useQuery({ queryKey: ['class', classId], queryFn: () => api.get(`/classes/${classId}`), refetchInterval: 15_000 });
   // Someone who can see every class may not be allowed to act in this one.
-  const acts = permission => can(permission) && !!cls?.may_teach;
+  const acts = permission => canHere(permission) && !!cls?.may_teach;
   // Screens of other teachers' students need Live View or Screenshots.
   const ownScreens = can('class_screens.view') && !!cls?.teachers.some(t => t.id === user?.id);
   const may = {
-    teach: acts('my_classes.edit'), control: acts('class_control.edit'), screens: can('live_view.view') || ownScreens, shots: can('screenshots.view') || ownScreens, chat: acts('class_chat.edit'),
+    teach: acts('my_classes.edit'), control: acts('class_control.edit'), screens: canHere('live_view.view') || ownScreens, shots: canHere('screenshots.view') || ownScreens, chat: acts('class_chat.edit'),
     activity: can('class_activity.view'), request: acts('class_unblock.edit'), place: acts('penalty_box_place.edit'), askPenalty: acts('penalty_box_ask.edit'), release: acts('penalty_box_release.edit'),
     test: acts('lockdown_tests.edit'), endTest: acts('lockdown_tests.edit'), lessons: can('lessons.view'),
   };

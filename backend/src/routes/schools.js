@@ -7,11 +7,13 @@ const { authenticate } = require('../middleware/auth');
 const { requirePermission, requireStaff } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const schools = require('../services/schools');
+const places = require('../services/places');
 
 const router = Router();
 const manage = [authenticate, requirePermission('roster')];
 
-// GET /api/v1/schools — active schools; ?counts=1 (admins) adds member counts,
+// GET /api/v1/schools — active schools; ?for=users.view leaves out the schools where a
+// role limited to some places doesn't give that permission; ?counts=1 (admins) adds member counts,
 // ?all=1 (admins) includes archived ones.
 router.get('/', authenticate, requireStaff, async (req, res) => {
   const canManage = can(req.user, 'roster.view');
@@ -19,8 +21,10 @@ router.get('/', authenticate, requireStaff, async (req, res) => {
     includeInactive: canManage && req.query.all === '1',
     withCounts:      canManage && req.query.counts === '1',
   });
-  if (canManage) return res.json(rows);
-  res.json(rows.map(({ id, name }) => ({ id, name })));
+  const at = req.query.for && !can(req.user, String(req.query.for)) && places.limitsOf(req.user, String(req.query.for));
+  if (canManage && !at) return res.json(rows);
+  const near = at && new Set(await places.schoolsIn(at));
+  res.json(rows.filter(s => !near || near.has(s.id)).map(({ id, name }) => ({ id, name })));
 });
 
 // GET /api/v1/schools/suggestions — schools suggested from the Google OU tree

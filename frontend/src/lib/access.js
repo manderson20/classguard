@@ -173,8 +173,8 @@ export function can(user, permission) {
   return user.role === 'superadmin' || !!user.permissions?.includes(permission);
 }
 
-// A Classroom permission in a class that isn't theirs. One that only comes from a role
-// limited to some places stays with their own classes (own_classes from /auth/me).
+// A Classroom permission in any class. One that only comes from a role limited to some
+// places doesn't count (own_classes from /auth/me). For one class, use its may_teach.
 export const canInAnyClass = (user, permission) =>
   can(user, 'any_class.edit') && can(user, permission) && !user?.own_classes?.includes(permission);
 
@@ -184,6 +184,7 @@ export const canInAnyClass = (user, permission) =>
 export const PAGES_IN_PLACES = new Set([
   '/penalty-box', '/admin/users', '/admin/users/:userId', '/admin/unblock-requests', '/admin/screenshots',
   '/admin/filter-bypass', '/admin/ai-chats', '/admin/ai-chats/:id', '/admin/browser-history', '/admin/screen-time',
+  '/classes', '/classes/:classId', '/classes/:classId/lesson', '/admin', '/admin/chat', '/fleet/mac-app-use', '/admin/reports',
 ]);
 
 // The same as can(), or through a limited role.
