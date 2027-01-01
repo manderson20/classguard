@@ -32,6 +32,26 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.6] - 2027-01-01
+
+### Fixed
+
+- When someone's email address changed in Google, such as after a new last name, the Google sync and the Google Classroom sync stopped with an error, and that person couldn't sign in with Google. They now keep their account, classes and history under the new address.
+- When Google gave an old address to someone new, that person took over the old account. They now get their own. The address of the old account then starts with "former-".
+- The Google sync turned off accounts made in ClassGuard with a password, unless their address was also in Google. It now leaves them alone.
+- OneRoster: people who share an address no longer end up as one account.
+
+### Changed
+
+- One person or Google group that can't be saved no longer stops the Google, Google Classroom or OneRoster sync. Everything else is updated, and the page names what needs a look and why. The audit log in the database keeps that too, and every changed address.
+- **Sync users/groups** now has the same stop as the nightly sync. When more than 20 accounts and 5% of the school (it was 25%) are missing from Google's list, both turn nobody off. The message says how many are missing and from which organizational units, and a separate button turns them off after you confirm.
+
+### Upgrade notes
+
+- Migration 225 updates a help article. Accounts the sync turned off before this version stay off.
+
+---
+
 ## [0.56.5] - 2027-01-01
 
 ### Fixed
