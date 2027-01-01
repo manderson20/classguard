@@ -123,9 +123,11 @@ private final class Notice {
 
     func show(_ text: String) {
         panel?.close()
-        let label = NSTextField(labelWithString: text)
+        let label = NSTextField(wrappingLabelWithString: text)
         label.font = .systemFont(ofSize: 15, weight: .medium)
-        label.sizeToFit()
+        label.isSelectable = false
+        // A long site name goes on a second line instead of past the screen.
+        label.frame.size = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 600, height: 300)) ?? .zero
         let size = NSSize(width: label.frame.width + 40, height: label.frame.height + 28)
         label.setFrameOrigin(NSPoint(x: 20, y: 14))
         guard let screen = NSScreen.main?.visibleFrame else { return }

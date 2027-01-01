@@ -23,7 +23,7 @@ Each Mac also has a key of its own. The installer makes it once, in `/Library/Cl
 
 | Setting | Where it comes from |
 | --- | --- |
-| Pop-up on or off, staff unlock code | Device Fleet > Mac App |
+| Pop-up on or off, staff code | Device Fleet > Mac App |
 | Pop-up for Location, and when Macs report where they are | Device Fleet > Mac App |
 | Which Macs are lost | System > Lost Mode > Macs |
 | Locks, app blocks | The live class page |
@@ -32,7 +32,7 @@ Each Mac also has a key of its own. The installer makes it once, in `/Library/Cl
 | When app use is recorded | Device Fleet > Mac App |
 | School name | The block page's school name, or Device Fleet > Mac App |
 
-A Mac that starts up without reaching the server uses the values that were in the profile when it was downloaded. Download the profile again after changing the unlock code, so offline Macs have the new one.
+A Mac that starts up without reaching the server uses the values that were in the profile when it was downloaded. Download the profile again after changing the staff code, so offline Macs have the new one.
 
 ## How it updates
 
@@ -70,7 +70,8 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - **Locks** use the pop-up's windows. A blocked app is asked to quit, and forced to after 15 seconds. An app that is opened while blocked is closed at once. Apps are matched by bundle ID and by the ID they were signed with.
 - **The screen** is captured only when someone is looking, sent once and never saved. The server ignores pictures it didn't ask for. The menu bar icon turns into an eye.
 - **Chrome only** closes every app that says it opens web pages, except Chrome, and does nothing on a Mac without Chrome.
-- None of this applies to administrators of the Mac (unless the server sends `gate_administrators`), or during the hour after the staff unlock code. Locks also stay away during Safe Exam Browser.
+- None of this applies to administrators of the Mac (unless the server sends `gate_administrators`), and locks stay away during Safe Exam Browser.
+- **Teacher Override** is the only button on a locked Mac. The staff code ends that lock, also offline, and the app tells the server (`POST /mac-app/override`), which checks the code again and unlocks the student's Chrome and the class page. A new lock covers the Mac again. After 5 wrong codes there is a wait of a minute.
 
 ## How it filters sites
 
@@ -98,7 +99,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - It stays away while Safe Exam Browser is running.
 - A Mac that starts without reaching the server uses the settings in its profile. On a Mac without the profile, nothing is covered until it reaches the server.
 - If the permission check fails, it does nothing instead of locking the Mac.
-- **Ways out for IT:** the staff unlock code (one hour, works offline), switching the pop-up off in Device Fleet > Mac App, or `packaging/uninstall.sh`. Log Out, Restart and Shut Down also stay available, but the app starts again. Force Quit is off while the screen is covered.
+- **Ways out for IT:** the staff code (Control-Option-Command-U on the setup screen shows the field; one hour, works offline), signing in as an administrator of the Mac, **Never cover** in the list of Macs, switching the pop-up off in Device Fleet > Mac App, or `packaging/uninstall.sh`. Log Out, Restart and Shut Down also stay available, but the app starts again. Force Quit is off while the screen is covered.
 
 ## Build a release
 
@@ -144,7 +145,7 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 8 | Restart and log in | No pop-up, and the menu shows a green check mark for Screen Recording |
 | 9 | Turn the switch off | The pop-up returns |
 | 10 | Force-quit ClassGuard | It comes back by itself |
-| 11 | Use the staff unlock code with Wi-Fi off | The pop-up goes away for an hour |
+| 11 | With Wi-Fi off, press Control-Option-Command-U on the setup screen and type the staff code | The pop-up goes away for an hour. The screen has no button for it |
 | 12 | Start Safe Exam Browser while the pop-up is up | The pop-up gets out of the way |
 | 13 | Use the pop-up with VoiceOver on | Every step and button is read aloud |
 | 14 | Open **Device Fleet > Mac App** in ClassGuard | The Mac is listed, with the right user and permission |
@@ -160,13 +161,14 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 24 | Restart the Mac | **Uptime** starts again from zero |
 | 25 | Click **Lock Mac**, then try Command-Tab, Spotlight, a full-screen app and Force Quit on the Mac | The lock covers every display within a few seconds and nothing gets past it |
 | 26 | Turn off the Mac's Wi-Fi while it is locked, turn it on again and click **Unlock** | It stays locked, then unlocks |
-| 27 | Turn on **Close browsers other than Google Chrome** and open Safari | Safari closes, and a message says to use Chrome |
-| 28 | Sign in to the Mac as an administrator and click **Lock Mac** | The Mac isn't covered |
-| 29 | Turn on **Filter websites in every app**, push the new profile, then open a blocked site in Safari and in Firefox | macOS asks nothing, the list says **Site filter: On**, and the site doesn't open. Write it down if macOS does ask |
-| 30 | Open an allowed site, make a video call, and use Mail, the App Store and a printer | Everything works as before |
-| 31 | Start Focus for the class, then open a site that isn't on its list in Safari | It doesn't open within about 20 seconds, and a message says why |
-| 32 | Stop the ClassGuard server, wait a minute and open a new site | It opens, with at most a few seconds' delay |
-| 33 | Restart the Mac with the filter on | The internet works right after signing in |
+| 27 | Lock it again, click **Teacher Override** and type the staff code | The Mac and Chrome unlock, and so does the card on the class page. **Lock Mac** works again |
+| 28 | Turn on **Close browsers other than Google Chrome** and open Safari | Safari closes, and a message says to use Chrome |
+| 29 | Sign in to the Mac as an administrator and click **Lock Mac** | The Mac isn't covered |
+| 30 | Turn on **Filter websites in every app**, push the new profile, then open a blocked site in Safari and in Firefox | macOS asks nothing, the list says **Site filter: On**, and the site doesn't open. Write it down if macOS does ask |
+| 31 | Open an allowed site, make a video call, and use Mail, the App Store and a printer | Everything works as before |
+| 32 | Start Focus for the class, then open a site that isn't on its list in Safari | It doesn't open within about 20 seconds, and a message says why |
+| 33 | Stop the ClassGuard server, wait a minute and open a new site | It opens, with at most a few seconds' delay |
+| 34 | Restart the Mac with the filter on | The internet works right after signing in |
 
 Write down the macOS version with the results, because Apple changes this area often.
 

@@ -46,6 +46,7 @@ jobs:
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-location.png" location
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-location-settings.png" location-settings
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-lock.png" lock
+          dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-lock-code.png" lock-code
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-done.png" done
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-small.png" small
           dist/ClassGuard.app/Contents/MacOS/ClassGuardMac --render-preview "$PWD/dist/popup-card.png" card

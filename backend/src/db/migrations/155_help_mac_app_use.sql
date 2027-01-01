@@ -1,7 +1,7 @@
 -- As in migration 107, only updated while it still has the text ClassGuard
 -- shipped, so a school's edits are kept.
 UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
-  replace(replace(replace(replace(replace(replace(replace(content,
+  replace(replace(replace(replace(replace(replace(replace(replace(replace(content,
     $kb$Screen Recording permission, then goes away by itself. This is off by default.$kb$,
     $kb$Screen Recording permission, then goes away by itself. This is off by default. From version 0.5.0 it's a checklist: each thing your school asks for gets a green check mark when it's on, or has a button that opens the right setting, with numbered steps. ClassGuard's menu in the menu bar shows the same.$kb$),
     $kb$- Updates itself to match your server.
@@ -36,9 +36,16 @@ Keep the profile and installer private$kb$),
     $kb$need the **Mac App** permission to open this page (see$kb$,
     $kb$need the **Mac App** permission to open this page, and **Mac App Use** to see the reports (see$kb$),
     $kb$Download the profile again after changing the unlock code, so Macs that start up offline have the new one.$kb$,
-    $kb$Download the profile again after changing the unlock code or what the setup screen waits for, so Macs that start up offline have the new settings.
+    $kb$Download the profile again after changing the staff code or what the setup screen waits for, so Macs that start up offline have the new settings.
 
-**File names.** The downloads carry the app's version, like `ClassGuard_Mac_App_v0.5.0.pkg` and `ClassGuard_MDM_Profile_v0.5.0-1.mobileconfig`. The last number of the profile goes up when its settings have changed. Your MDM and the Mac's list of profiles show the same number, so you can see which one is installed. The page says when the profile has changed since the last download. A new profile replaces the old one on the Mac.$kb$)
+**File names.** The downloads carry the app's version, like `ClassGuard_Mac_App_v0.5.0.pkg` and `ClassGuard_MDM_Profile_v0.5.0-1.mobileconfig`. The last number of the profile goes up when its settings have changed. Your MDM and the Mac's list of profiles show the same number, so you can see which one is installed. The page says when the profile has changed since the last download. A new profile replaces the old one on the Mac.$kb$),
+    $kb$- **Staff unlock code** — pauses the setup screen on one Mac for an hour, even without Wi-Fi. It isn't shown again after you save it, so write it down.$kb$,
+    $kb$- **Staff code** — for teachers and tech staff, even without Wi-Fi. It isn't shown again after you save it, so write it down.
+  - **On a Mac a teacher locked:** click **Teacher Override**, type the code and press Return.
+  - **On the setup screen:** press Control-Option-Command-U, type the code and press Return. Setup is paused for an hour. Students don't see a button for it.
+  - Versions of the app before 0.5.0 have a **Staff unlock** button on the setup screen instead.$kb$),
+    $kb$The staff unlock code gets you past that.$kb$,
+    $kb$The staff code gets you past that. An administrator can also sign in to the Mac, or to System Settings when macOS asks for one.$kb$)
 WHERE slug = 'mac-app' AND md5(content) = '5708267f167fd3242abb7949d56eb861';
 
 UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
@@ -51,7 +58,9 @@ UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
 - **Block Apps** closes an app and keeps it closed for as long as you choose, up to 4 hours, or until you end the class. It's for the whole class, or for the students you ticked. The student is asked to save first. Pick from the apps that are open now or were used in the last 30 days.
 - **Show Screens** and **Live View** show the whole Mac screen instead of only the Chrome tab. This needs the Screen Recording permission on the Mac.
 
-These never apply to Macs assigned to staff, to Macs marked **Never cover** under **Device Fleet > Mac App**, or while an administrator of the Mac is signed in (unless your school covers those too). The staff unlock code pauses them for an hour.
+These never apply to Macs assigned to staff, to Macs marked **Never cover** under **Device Fleet > Mac App**, or while an administrator of the Mac is signed in (unless your school covers those too).
+
+**Teacher Override.** It's the only button on a locked Mac. Click it, type the staff code from **Device Fleet > Mac App** and press Return. The Mac unlocks, and so do Chrome and the card on this page. It also works when the Mac is offline, but then only for the Mac itself. You can lock it again at any time.
 
 The toolbar also has **Launch Lesson**$kb$),
     $kb$**End Class** lifts Focus restrictions and unlocks locked screens.$kb$,

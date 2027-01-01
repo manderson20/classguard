@@ -4,7 +4,8 @@
 # ClassGuard server runs on this Mac too. Removes everything afterwards.
 #   bash packaging/test-setup.sh
 # The setup screen covers this Mac during the test. It ends by itself after
-# about 12 minutes at most, or 14 if this script was stopped. The staff unlock code is setup-test-code.
+# about 12 minutes at most, or 14 if this script was stopped. To get out early,
+# press Control-Option-Command-U and type setup-test-code.
 # With the test profile from an MDM, a standard account can do all of it.
 # Without it, macOS asks for an administrator, as it would on a student's Mac.
 set -uo pipefail

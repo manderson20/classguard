@@ -5,12 +5,12 @@ import ClassGuardCore
 @MainActor
 final class GateView: NSView {
     var onTurnOn: ((SetupStep) -> Void)?
-    var onUnlock: ((String) -> Bool)?
+    /// Returns what to say when the code didn't work.
+    var onCode: ((String) -> String?)?
 
     private var hasDefaultButton = false
     private var pictures: [NSView] = []
     private let codeField = NSSecureTextField()
-    private let codeRow = NSStackView()
     private let codeMessage = NSTextField(labelWithString: "")
 
     init(frame: NSRect, text: CoverText) {
@@ -51,23 +51,25 @@ final class GateView: NSView {
 
         done.isHidden = text.ending.isEmpty
 
-        let staff = NSButton(title: "Staff unlock", target: self, action: #selector(showCode))
-        staff.isBordered = false
-        staff.isHidden = text.isFinished
-        staff.contentTintColor = NSColor(white: 0.7, alpha: 1)
+        // The only button on a locked Mac. Setup has none for the code, so that
+        // students see only what they have to do (see performKeyEquivalent).
+        let teacher = NSButton(title: "Teacher Override", target: self, action: #selector(useCode))
+        teacher.bezelStyle = .rounded
+        teacher.controlSize = .large
+        teacher.font = .systemFont(ofSize: 15, weight: .semibold)
+        teacher.isHidden = !text.isLock
 
-        codeField.placeholderString = "Unlock code"
-        codeField.setAccessibilityLabel("Staff unlock code")
+        codeField.placeholderString = "Staff code"
+        codeField.setAccessibilityLabel("Staff code")
         codeField.target = self
-        codeField.action = #selector(submitCode)
-        codeField.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        codeRow.addArrangedSubview(codeField)
-        codeRow.addArrangedSubview(NSButton(title: "Unlock for 1 hour", target: self, action: #selector(submitCode)))
-        codeRow.isHidden = true
-        codeMessage.textColor = .systemOrange
+        codeField.action = #selector(useCode)
+        codeField.font = .systemFont(ofSize: 15)
+        codeField.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        codeField.isHidden = true
+        codeMessage.font = .systemFont(ofSize: 14)
         codeMessage.isHidden = true
 
-        let stack = NSStackView(views: [logo, title, why, checklist, done, staff, codeRow, codeMessage])
+        let stack = NSStackView(views: [logo, title, why, checklist, done, codeField, codeMessage, teacher])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 22
@@ -170,17 +172,36 @@ final class GateView: NSView {
         if let step = sender.step { onTurnOn?(step) }
     }
 
-    @objc private func showCode() {
-        codeRow.isHidden.toggle()
-        codeMessage.isHidden = true
-        if !codeRow.isHidden { window?.makeFirstResponder(codeField) }
+    /// Shows the field for the staff code.
+    func showCode() {
+        codeField.isHidden = false
+        say("Type the staff code, then press Return.", color: NSColor(white: 0.85, alpha: 1))
+        window?.makeFirstResponder(codeField)
     }
 
-    @objc private func submitCode() {
-        let accepted = onUnlock?(codeField.stringValue) ?? false
+    @objc private func useCode() {
+        let code = codeField.stringValue
+        guard !codeField.isHidden else { return showCode() }
+        guard !code.isEmpty else { window?.makeFirstResponder(codeField); return }
         codeField.stringValue = ""
-        codeMessage.stringValue = accepted ? "" : "That code is not right."
-        codeMessage.isHidden = accepted
+        if let problem = onCode?(code) { say(problem, color: .systemOrange) }
+    }
+
+    private func say(_ message: String, color: NSColor) {
+        codeMessage.stringValue = message
+        codeMessage.textColor = color
+        codeMessage.isHidden = false
+    }
+
+    /// Control-Option-Command-U shows the field on the setup screen too, for
+    /// tech staff at a Mac where a permission can't be turned on.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection([.control, .option, .command, .shift]) == [.control, .option, .command],
+           event.charactersIgnoringModifiers?.lowercased() == "u" {
+            showCode()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 }
 
@@ -204,12 +225,14 @@ struct CoverText: Equatable {
     let why: String
     var rows: [Row] = []
     var isFinished = false
+    var isLock = false
     let ending: String
 
     init(lockedWith message: String?) {
         title = message ?? "Your teacher has locked this Mac"
         why = message == nil ? "Please look up and listen." : "Your teacher has locked this Mac."
         ending = "It unlocks by itself when your teacher is ready. Your work is still open."
+        isLock = true
     }
 
     init(items: [SetupItem], organization: String, needsAdministrator: Bool, alwaysReporting: Bool, isFinished: Bool) {

@@ -63,6 +63,14 @@ final class ServerClient {
         }
     }
 
+    /// Without a connection, only this Mac is unlocked.
+    func reportOverride(code: String) {
+        guard let serial = Server.serialNumber else { return }
+        Task { @MainActor in
+            _ = try? await Server.post("override", OverrideReport(serialNumber: serial, code: code), timeout: 15)
+        }
+    }
+
     private func send(serial: String) async throws -> ServerSettings {
         let version = ProcessInfo.processInfo.operatingSystemVersion
         let data = try await Server.post("check-in", CheckIn(

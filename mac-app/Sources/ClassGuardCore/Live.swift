@@ -117,4 +117,27 @@ public struct ScreenLock: Equatable {
         guard let administrator, !administrator || settings.gateAdministrators else { return false }
         return until > now
     }
+
+    /// The server sends a lock again when something else changes, with the time
+    /// that is left. Locking the Mac anew starts that time from the beginning.
+    public func isSame(as other: ScreenLock) -> Bool {
+        message == other.message && abs(until.timeIntervalSince(other.until)) < 10
+    }
+}
+
+/// Tells the server that someone used Teacher Override, so that it unlocks the
+/// student everywhere. It checks the code again.
+public struct OverrideReport: Codable {
+    public var serialNumber: String
+    public var code: String
+
+    enum CodingKeys: String, CodingKey {
+        case serialNumber = "serial_number"
+        case code
+    }
+
+    public init(serialNumber: String, code: String) {
+        self.serialNumber = serialNumber
+        self.code = code
+    }
 }

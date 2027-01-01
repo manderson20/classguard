@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                          action: nil, keyEquivalent: "")
         }
         let settings = server.effectiveSettings
-        menu.addItem(withTitle: "Pop-up: \(settings.gateEnabled || settings.gateLocation ? "On" : "Off")",
+        menu.addItem(withTitle: "Setup screen: \(settings.gateEnabled || settings.gateLocation ? "On" : "Off")",
                      action: nil, keyEquivalent: "")
         menu.addItem(withTitle: "Server: \(serverStatus)", action: nil, keyEquivalent: "")
         if live.isBeingViewed {

@@ -135,13 +135,17 @@ function SettingsCard({ info }) {
       </label>
 
       <div>
-        <label className="label" htmlFor="mac-unlock-code">Staff unlock code</label>
+        <label className="label" htmlFor="mac-unlock-code">Staff code</label>
         <input
           id="mac-unlock-code" className="input w-full" autoComplete="off" value={form.unlock_code}
           placeholder={info.has_unlock_code ? 'Set. Type a new code to change it.' : 'At least 10 characters'}
           onChange={e => set('unlock_code', e.target.value)}
         />
-        <p className="text-xs text-slate-500 mt-1">Pauses the setup screen on one Mac for an hour, even without Wi-Fi. It isn't shown again, so write it down.</p>
+        <p className="text-xs text-slate-500 mt-1">
+          For teachers: click <strong className="font-medium">Teacher Override</strong> on a locked Mac and type this code to unlock it.
+          For tech staff: on the setup screen, press Control-Option-Command-U and type it to pause setup for an hour.
+          Both work without Wi-Fi. The code isn't shown again, so write it down.
+        </p>
       </div>
 
       <div className="grid sm:grid-cols-2 gap-4">

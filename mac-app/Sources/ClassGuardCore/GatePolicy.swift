@@ -75,6 +75,7 @@ public struct GateInputs {
     public var step: SetupStep?
     /// A teacher locked this Mac.
     public var locked: Bool
+    /// Staff paused setup with their code. A teacher's lock doesn't wait for that.
     public var pausedUntil: Date?
     public var examRunning: Bool
     /// The student pressed the pop-up's button.
@@ -119,8 +120,9 @@ public enum GatePolicy {
 
     public static func state(for i: GateInputs) -> GateState {
         guard i.step != nil || i.locked, !i.examRunning else { return .hidden }
+        if i.locked { return .covering }
         if let until = i.pausedUntil, until > i.now { return .hidden }
-        guard i.settingsOpened, !i.locked else { return .covering }
+        guard i.settingsOpened else { return .covering }
         // No frontmost app happens briefly while Settings is launching.
         guard let front = i.frontmostBundleID else { return .behindSettings }
         return allowedDuringSetup.contains(front) ? .behindSettings : .covering

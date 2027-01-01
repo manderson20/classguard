@@ -44,7 +44,7 @@ final class LiveTests: XCTestCase {
         XCTAssertTrue(lock.applies(administrator: true, settings: settings(administrators: true), now: now))
     }
 
-    func testLockCoversTheScreenExceptDuringAnExamOrWithTheStaffCode() {
+    func testLockCoversTheScreenExceptDuringAnExam() {
         func state(exam: Bool = false, paused: Date? = nil, opened: Bool = false) -> GateState {
             GatePolicy.state(for: GateInputs(step: .screenRecording, locked: true, pausedUntil: paused, examRunning: exam,
                                              settingsOpened: opened, frontmostBundleID: "com.apple.systempreferences", now: now))
@@ -52,7 +52,29 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(state(), .covering)
         XCTAssertEqual(state(opened: true), .covering, "setup waits until the teacher unlocks")
         XCTAssertEqual(state(exam: true), .hidden)
-        XCTAssertEqual(state(paused: now.addingTimeInterval(1)), .hidden)
+        XCTAssertEqual(state(paused: now.addingTimeInterval(1)), .covering, "pausing setup doesn't stop a teacher")
         XCTAssertEqual(GatePolicy.state(for: GateInputs(step: nil, locked: true, now: now)), .covering)
+    }
+
+    func testTeacherOverrideEndsOnlyTheLockThatShows() {
+        let lock = ScreenLock(.init(message: nil, seconds: 7200), now: now)
+        let sentAgain = ScreenLock(.init(message: nil, seconds: 6901), now: now.addingTimeInterval(300))
+        let lockedAnew = ScreenLock(.init(message: nil, seconds: 7200), now: now.addingTimeInterval(300))
+        XCTAssertTrue(sentAgain.isSame(as: lock))
+        XCTAssertFalse(lockedAnew.isSame(as: lock))
+        XCTAssertFalse(ScreenLock(message: "Eyes up", until: lock.until).isSame(as: lock))
+    }
+
+    func testGuessingTheCodeTakesLonger() {
+        var tries = CodeTries()
+        for _ in 1..<CodeTries.allowed { tries.add(correct: false, now: now) }
+        XCTAssertFalse(tries.mustWait(now: now))
+        tries.add(correct: false, now: now)
+        XCTAssertTrue(tries.mustWait(now: now.addingTimeInterval(59)))
+        XCTAssertFalse(tries.mustWait(now: now.addingTimeInterval(60)))
+        for _ in 1..<CodeTries.allowed { tries.add(correct: false, now: now.addingTimeInterval(61)) }
+        tries.add(correct: true, now: now.addingTimeInterval(61))
+        tries.add(correct: false, now: now.addingTimeInterval(61))
+        XCTAssertFalse(tries.mustWait(now: now.addingTimeInterval(61)), "the right code starts over")
     }
 }

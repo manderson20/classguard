@@ -63,8 +63,14 @@ received() { [ -s "$work/$1" ]; }
 settings() { echo "$1" > "$work/settings.json"; }
 live() { echo "$1" > "$work/live.new" && mv "$work/live.new" "$work/live.json"; }
 quiet='"lock":null,"blocked_apps":[],"chrome_only":false,"send_screen":null,"send_apps":false'
-permission_off='{"gate_enabled":true,"gate_administrators":true,"organization_name":"Example School","unlock_code_hash":null}'
-setup_off='{"gate_enabled":false,"gate_administrators":true,"organization_name":"Example School","unlock_code_hash":null}'
+# The staff code is setup-test-code.
+code_hash=16ae7862bd1ab8ab7147255e2bc99f38b0fe9fe0a72ae811cb92dddbbc449d08
+# Types like a person. Needs this script to have the Accessibility permission.
+press() { osascript -e "tell application \"System Events\" to $1" >/dev/null && sleep 0.5; }
+can_type() { osascript -e 'tell application "System Events" to key up shift' >/dev/null 2>&1; }
+type_code() { press "keystroke \"$1\"" && press "key code 36"; }
+permission_off='{"gate_enabled":true,"gate_administrators":true,"organization_name":"Example School","unlock_code_hash":"'$code_hash'"}'
+setup_off='{"gate_enabled":false,"gate_administrators":true,"organization_name":"Example School","unlock_code_hash":"'$code_hash'"}'
 
 cat > "$work/windows.swift" <<'SWIFT'
 import AppKit
@@ -107,6 +113,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if what == 'check-in':
             json.dump(body, open(f'{work}/check-in.json', 'w'))
             return self.answer(read('settings.json'))
+        if what == 'override':
+            json.dump(body, open(f'{work}/override.json', 'w'))
+            return self.answer({'ok': True})
         if what == 'reply':
             for name in ('apps', 'screen'):
                 if body.get(name): json.dump(body[name], open(f'{work}/{name}.json', 'w'))
@@ -167,6 +176,30 @@ until_ok 30 "it comes back after a force quit" covered
 live "{\"rev\":\"open\",$quiet}"
 until_ok 10 "unlocking uncovers the screen" not covered
 
+echo "== Teacher Override"
+if can_type; then
+  live "{\"rev\":\"lock2\",\"lock\":{\"message\":null,\"seconds\":600},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
+  until_ok 10 "the lock covers the screen" covered
+  until_ok 5 "ClassGuard gets the keyboard" in_front org.classguard.mac
+  press 'keystroke "u" using {control down, option down, command down}'
+  type_code wrong-test-code
+  screencapture -x "$shots/override.png"
+  covered || fail "a wrong code unlocked the Mac"
+  received override.json && fail "a wrong code was sent to the server"
+  type_code setup-test-code
+  until_ok 5 "the staff code unlocks the Mac" not covered
+  until_ok 5 "the server hears about it" received override.json
+  live "{\"rev\":\"lock2b\",\"lock\":{\"message\":null,\"seconds\":596},\"blocked_apps\":[],\"chrome_only\":true,\"send_screen\":null,\"send_apps\":false}"
+  sleep 3
+  covered && fail "the lock came back after Teacher Override"
+  live "{\"rev\":\"lock3\",\"lock\":{\"message\":null,\"seconds\":700},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
+  until_ok 10 "a new lock covers the Mac again" covered
+  live "{\"rev\":\"open3\",$quiet}"
+  until_ok 10 "unlocking uncovers the screen" not covered
+else
+  echo "::warning::This script may not type here, so Teacher Override was not tried."
+fi
+
 echo "== A lock ends by itself"
 live "{\"rev\":\"short\",\"lock\":{\"message\":null,\"seconds\":6},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
 until_ok 6 "the lock starts" covered
@@ -220,6 +253,11 @@ else
   until_ok 30 "it covers every display" covered
   screencapture -x "$shots/setup.png"
   stays_in_front
+  if can_type; then
+    press 'keystroke "u" using {control down, option down, command down}'
+    type_code setup-test-code
+    until_ok 5 "the staff code pauses setup" not covered
+  fi
   settings "$setup_off"
   launchctl kickstart -k "gui/$(id -u)/$label"
   until_ok 30 "turning it off uncovers the screen" not covered

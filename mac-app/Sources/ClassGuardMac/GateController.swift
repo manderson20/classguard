@@ -3,7 +3,7 @@ import ClassGuardCore
 
 private final class GateWindow: NSWindow {
     // Borderless windows refuse the keyboard by default, which would stop the
-    // unlock code and VoiceOver from working.
+    // staff code and VoiceOver from working.
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }
@@ -30,6 +30,9 @@ final class GateController {
     /// Every check mark stays in view for a moment after the last one.
     private var finishedUntil: Date?
     private var pausedUntil: Date?
+    /// The lock that Teacher Override ended. A new one covers the Mac again.
+    private var overridden: ScreenLock?
+    private var tries = CodeTries()
     private var timer: Timer?
     private var checking = false
     private var triedToActivate = false
@@ -93,8 +96,9 @@ final class GateController {
     func apply() {
         let nextStep = SetupStep.next(settings: server.effectiveSettings, administrator: administrator,
                                       screenRecording: permissionGranted, location: location.status)
-        let nextLock = lock.flatMap {
-            $0.applies(administrator: administrator, settings: server.effectiveSettings) ? $0 : nil
+        let nextLock = lock.flatMap { (lock: ScreenLock) -> ScreenLock? in
+            let isOver = overridden?.isSame(as: lock) ?? false
+            return !isOver && lock.applies(administrator: administrator, settings: server.effectiveSettings) ? lock : nil
         }
         let items = SetupItem.list(settings: server.effectiveSettings, screenRecording: permissionGranted,
                                    location: location.status, siteFilter: siteFilter.isLoaded)
@@ -191,7 +195,7 @@ final class GateController {
             window.title = "ClassGuard"
             let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), text: text)
             view.onTurnOn = { [weak self] in self?.start($0) }
-            view.onUnlock = { [weak self] in self?.unlock($0) ?? false }
+            view.onCode = { [weak self] in self?.enter($0) }
             window.contentView = view
             window.setFrame(screen.frame, display: true)
             window.orderFrontRegardless()
@@ -208,7 +212,7 @@ final class GateController {
     /// Whether a teacher's blocks count for whoever is using this Mac now.
     var isExempt: Bool {
         guard let administrator else { return true }
-        return (administrator && !server.effectiveSettings.gateAdministrators) || (pausedUntil ?? .distantPast) > Date()
+        return administrator && !server.effectiveSettings.gateAdministrators
     }
 
     private func closeWindows() {
@@ -261,10 +265,22 @@ final class GateController {
         }
     }
 
-    private func unlock(_ code: String) -> Bool {
-        guard UnlockCode.matches(code, storedHash: server.effectiveSettings.unlockCodeHash) else { return false }
-        pausedUntil = Date().addingTimeInterval(3600)
+    /// The staff code ends the lock that is showing, or pauses setup for an hour.
+    /// Returns what to say when it didn't work.
+    private func enter(_ code: String) -> String? {
+        if tries.mustWait() { return "Too many tries. Wait a minute, then try again." }
+        let hash = server.effectiveSettings.unlockCodeHash ?? ""
+        if hash.isEmpty { return "Your school hasn't chosen a code yet. Unlock this Mac from the class page." }
+        let isCorrect = UnlockCode.matches(code, storedHash: hash)
+        tries.add(correct: isCorrect)
+        guard isCorrect else { return "That code is not right." }
+        if let shownLock {
+            overridden = shownLock
+            server.reportOverride(code: code)
+        } else {
+            pausedUntil = Date().addingTimeInterval(3600)
+        }
         apply()
-        return true
+        return nil
     }
 }
