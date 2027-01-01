@@ -171,7 +171,7 @@ async function checkLinks() {
       // Any answer will do: it can only have come over the verified connection. A
       // server that joined without a copy of the database refuses the secret.
       const { status, data } = await callServer(node, { path: '/api/v1/ha/link-check', timeout: 4000, validateStatus: () => true });
-      return { ...link, state: 'encrypted', extensionId: status === 200 ? data.extension_id : undefined };
+      return { ...link, state: 'encrypted', extensionId: status === 200 ? data.extension_id : undefined, copy: status === 200 ? data.copy : undefined };
     } catch (err) {
       const up = await axios.get(`${node.api_url}/health`, { timeout: 3000 }).then(() => true, () => false);
       if (!up) return { ...link, state: 'offline' };
