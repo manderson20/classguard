@@ -161,13 +161,10 @@ async function collectMetrics() {
 
   // DHCP pool utilization — aggregate across every configured subnet, via
   // the same Kea stat-lease4-get command the DHCP Management page already
-  // uses per-subnet (routes/dhcp.js). Kea deliberately never runs on a
-  // standby node (its DB is a read-only replica, leases can't be written
-  // there), so a standby always reports dhcp_kea_reachable=0 — expected,
-  // not an error; poll this metric from the primary/VIP, same as the DNS
-  // throughput metrics above.
+  // uses per-subnet (routes/dhcp.js). The two DHCP servers of a cluster have
+  // the same leases, so both report the same numbers.
   // Capped well below kea.js's own 10s client timeout: on a node where the
-  // control endpoint drops packets instead of refusing (standby, Kea not
+  // control endpoint drops packets instead of refusing (Kea not
   // installed), the full 10s would otherwise be burned on EVERY /metrics
   // call — slower than the wallboard sampler's per-peer budget and dominant
   // in every Zabbix poll. A healthy local Kea answers in milliseconds.
@@ -184,7 +181,7 @@ async function collectMetrics() {
       dhcpUsed  += (row['assigned-addresses'] || 0) + (row['declined-addresses'] || 0);
     }
     dhcpReachable = 1;
-  } catch { /* Kea offline or this is a standby node — leave zeros */ }
+  } catch { /* Kea offline — leave zeros */ }
   const { rows: subnetRows } = await pool.query(
     `SELECT COUNT(*) AS total FROM dhcp_subnets`
   ).catch(() => ({ rows: [{}] }));

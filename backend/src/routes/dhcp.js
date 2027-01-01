@@ -9,6 +9,8 @@ const dhcpIpamSync = require('../services/dhcpIpamSync');
 const dhcpReservations = require('../services/dhcpReservations');
 const dhcpLeaseIpamSync = require('../services/dhcpLeaseIpamSync');
 const serverAddresses = require('../services/serverAddresses');
+const dhcpPair = require('../services/dhcpPair');
+const config = require('../config');
 const ipv4 = require('../services/ipv4');
 
 const auth  = [authenticate, requirePermission('dhcp')];
@@ -350,6 +352,8 @@ router.get('/leases/:ip', ...auth, async (req, res) => {
 router.delete('/leases/:ip', ...auth, async (req, res) => {
   try {
     await kea.deleteLease(req.params.ip);
+    await dhcpPair.tellPartner('lease4-del', { 'ip-address': req.params.ip })
+      .catch(err => console.warn('[dhcp] The second DHCP server still has the lease:', err.message));
     res.json({ expired: true });
   } catch (err) {
     console.error('[dhcp] DELETE /leases/:ip:', err);
@@ -376,14 +380,19 @@ router.get('/stats', ...auth, async (req, res) => {
 // HA Status
 // ---------------------------------------------------------------------------
 
-// GET /api/v1/dhcp/ha-status
+// GET /api/v1/dhcp/ha-status: the two servers that give out addresses, or
+// { pair: null } when there is only one
 router.get('/ha-status', ...auth, async (req, res) => {
   try {
-    const status = await kea.getHAStatus();
-    res.json(status);
+    const pair = await dhcpPair.members();
+    if (!pair) return res.json({ pair: null });
+    const status = await kea.getStatus().catch(() => null);
+    res.json({
+      pair: dhcpPair.readStatus(status, pair, config.node.id),
+      servers: [pair.primary, pair.standby].map(({ hostname, address }) => ({ hostname, address })),
+    });
   } catch (err) {
-    console.error('[dhcp] GET /ha-status:', err);
-    res.status(502).json({ error: err.message });
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -395,7 +404,7 @@ router.get('/ha-status', ...auth, async (req, res) => {
 router.post('/sync-kea', ...auth, async (req, res) => {
   res.json({ status: 'started', message: 'Kea sync initiated' });
 
-  dhcpKeaSync.run()
+  dhcpKeaSync.run({ force: true })
     .then(({ subnets, reservations }) => console.log(`[dhcp] Kea sync complete — ${subnets} subnets, ${reservations} reservations`))
     .catch(err => console.error('[dhcp] sync-kea failed:', err));
 });

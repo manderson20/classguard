@@ -36,45 +36,34 @@ function UtilBar({ used, total }) {
   );
 }
 
-function Badge({ state }) {
-  const colors = {
-    hot_standby: 'bg-green-100 text-green-700',
-    partner_down: 'bg-red-100 text-red-700',
-    waiting: 'bg-yellow-100 text-yellow-700',
-    load_balancing: 'bg-blue-100 text-blue-700',
-  };
-  return (
-    <span className={`px-2 py-0.5 rounded text-xs font-medium ${colors[state] ?? 'bg-slate-100 text-slate-600'}`}>
-      {state ?? 'unknown'}
-    </span>
-  );
-}
-
 // ---------------------------------------------------------------------------
-// HA Status widget
+// The two servers that give out addresses, when there are two
 // ---------------------------------------------------------------------------
-function HaStatus() {
-  const { data, isLoading } = useQuery({
+function DhcpServers({ inUse }) {
+  const { data } = useQuery({
     queryKey: ['dhcp-ha'],
     queryFn:  () => api.get('/dhcp/ha-status'),
-    refetchInterval: 30_000,
+    refetchInterval: 15_000,
   });
+  if (!data?.servers || !inUse) return null;
 
-  if (isLoading) return null;
-  if (!data?.ha) return null;
+  const { pair, servers } = data;
+  const [color, text] = pair?.state === 'ready'
+    ? ['bg-green-500', `${pair.active || servers[0].hostname} gives out addresses. ${servers.find(s => s.hostname !== (pair.active || servers[0].hostname)).hostname} has the same list and takes over if it stops.`]
+    : pair?.state === 'alone'
+      ? ['bg-amber-500', `${pair.this_server} gives out addresses alone, because it can’t reach ${pair.partner}. Devices notice nothing, but no other server can take over now.`]
+      : pair
+        ? ['bg-amber-500', 'The two servers are comparing their lists. This takes a few seconds after a change.']
+        : ['bg-red-500', 'The DHCP server on this server doesn’t answer yet.'];
 
   return (
-    <div className="mb-4 flex gap-3 flex-wrap">
-      {data.nodes.map((node, i) => (
-        <div key={i} className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm">
-          <span className={`w-2 h-2 rounded-full ${node.result === 0 ? 'bg-green-400' : 'bg-red-400'}`} />
-          <span className="font-medium text-slate-700">Node {i + 1}</span>
-          <Badge state={node.state} />
-          {node.result !== 0 && (
-            <span className="text-xs text-red-500">{node.text}</span>
-          )}
-        </div>
-      ))}
+    <div className="mb-4 bg-white border border-slate-200 rounded-lg px-4 py-3 text-sm">
+      <p className="flex items-start gap-2 text-slate-800">
+        <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${color}`} />{text}
+      </p>
+      <p className="mt-1 ml-4 text-xs text-slate-500">
+        Your router has to send DHCP requests to both: {servers.map(s => `${s.address} (${s.hostname})`).join(' and ')}.
+      </p>
     </div>
   );
 }
@@ -791,7 +780,7 @@ export default function DhcpManagement() {
         </div>
       </div>
 
-      <HaStatus />
+      <DhcpServers inUse={subnets.some(s => s.is_active)} />
 
       {/* Tabs */}
       <div className="flex gap-1 border-b border-slate-200 mb-4">

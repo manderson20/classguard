@@ -267,7 +267,7 @@ zabbix_export:
             - type: JSONPATH
               parameters:
                 - $.dhcp_kea_reachable
-          description: 'Kea deliberately never runs on a standby node (read-only DB replica), so 0 on a standby is normal. The "Kea down on the ACTIVE node" trigger accounts for that.'
+          description: 'Kea runs on the primary and on a standby since ClassGuard 0.62.'
         - name: 'ClassGuard: DHCP pool utilization'
           uuid: 7cfd91f1d1ea40aaa20e253a61fd03b2
           type: DEPENDENT
@@ -765,7 +765,7 @@ zabbix_export:
       uuid: 9574c617f77e4845abf46a2078ea6277
       name: 'ClassGuard: Kea DHCP down on the ACTIVE node {HOST.NAME}'
       priority: HIGH
-      description: 'Kea being down on a standby is by design; on the VRRP master it means no leases are being served.'
+      description: 'This server can not give out addresses.'
     - expression: 'last(/ClassGuard node by Zabbix agent 2/classguard.vip.held[{$CLASSGUARD.VIP}])<>last(/ClassGuard node by Zabbix agent 2/classguard.metric[is_vrrp_master])'
       uuid: ecbd65663dd6460d814794a0133bed1d
       name: 'ClassGuard: VRRP role disagrees with actual VIP ownership on {HOST.NAME}'

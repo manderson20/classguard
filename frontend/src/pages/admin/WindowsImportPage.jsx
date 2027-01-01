@@ -117,7 +117,7 @@ function ConfirmTurnOn({ picked, onCancel, onConfirm }) {
         <ul className="list-disc ml-5 space-y-2 text-sm text-slate-600">
           {picked.subnets.length > 0 && <>
             <li>ClassGuard starts giving out addresses on {count(picked.subnets.length, 'network')}. Turn off the same networks in Windows now, so that two servers don’t answer.</li>
-            <li>Your router must send DHCP requests from these networks to ClassGuard.</li>
+            <li>Your router must send DHCP requests from these networks to ClassGuard. The DHCP page shows the addresses.</li>
             <li>Addresses in use are copied as they were when the file was made. Use a file you saved just now.</li>
           </>}
           {picked.zones.length + picked.forwardZones.length > 0 && <li>Devices that use ClassGuard for DNS get these answers right away. Devices that use Windows notice nothing.</li>}
