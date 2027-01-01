@@ -36,7 +36,9 @@ after(async () => {
 const directory = (users) => ({ users: { list: async () => ({ data: { users } }) } });
 
 test('the Google sync turns off a few leavers, but a big part of the school only when someone agrees', options, async () => {
-  await client.query('UPDATE users SET is_active = false WHERE google_id IS NOT NULL');
+  // Other test files add accounts to the same database at the same time, so
+  // this one gets an empty table.
+  await client.query('CREATE TEMP TABLE users (LIKE public.users INCLUDING ALL) ON COMMIT DROP');
   const people = [];
   for (let i = 0; i < 60; i++) people.push({ id: `${tag}-${i}`, primaryEmail: `g${i}.${tag}@example.test`, orgUnitPath: '/Students' });
   const active = async () => (await one(`SELECT COUNT(*)::int AS n FROM users WHERE google_id LIKE $1 AND is_active`, [`${tag}-%`])).n;
@@ -56,6 +58,7 @@ test('the Google sync turns off a few leavers, but a big part of the school only
   assert.equal(await active(), 55, 'an empty answer turns nobody off');
   await google.syncUsers(directory(people.slice(0, 10)), null, { turnOff: 45 });
   assert.equal(await active(), 10);
+  await client.query('DROP TABLE pg_temp.users');
 });
 
 test('people who left a Google group leave it here, unless Google refuses to list it', options, async () => {

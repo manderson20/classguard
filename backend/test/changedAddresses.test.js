@@ -41,6 +41,9 @@ afterEach(async () => {
 });
 after(() => HAS_DB && pool.end());
 
+// Other test files add accounts to the same database at the same time, and a
+// Google sync looks at every account. So those tests get an empty table.
+const ownUsers = () => run('CREATE TEMP TABLE users (LIKE public.users INCLUDING ALL) ON COMMIT DROP');
 const add = async (name, ids = {}) => (await run(
   `INSERT INTO users (email, full_name, role, google_id, oneroster_sourced_id) VALUES ($1, $2, 'student', $3, $4) RETURNING id`,
   [at(name), name, ids.google ?? null, ids.roster ?? null])).rows[0].id;
@@ -52,6 +55,7 @@ const directoryOf = people => ({ users: { list: async () => ({ data: {
 const syncGoogle = people => google.syncUsers(directoryOf(people), null);
 
 test('Google: the account follows the person, also when two swap addresses', options, async () => {
+  await ownUsers();
   const [ann, bea, cal] = [await add('ann', { google: `${tag}-1` }), await add('bea', { google: `${tag}-2` }), await add('cal', { google: `${tag}-3` })];
   assert.equal((await syncGoogle([[1, 'ann.new'], [2, 'cal'], [3, 'bea']])).problem, null);
   assert.equal((await get(ann)).email, at('ann.new'));
@@ -60,6 +64,7 @@ test('Google: the account follows the person, also when two swap addresses', opt
 });
 
 test('Google: someone new with an old address gets their own account', options, async () => {
+  await ownUsers();
   const old = await add('sam', { google: `${tag}-old` });
   assert.equal((await syncGoogle([['new', 'sam']])).problem, null);
   const was = await get(old);
@@ -70,6 +75,7 @@ test('Google: someone new with an old address gets their own account', options, 
 });
 
 test('Google: only accounts never linked to Google stay on when they are not in Google', options, async () => {
+  await ownUsers();
   const [left, linked, made] = [await add('left', { google: `${tag}-1` }), await add('linked', { google: `local:${tag}-a` }), await add('made', { google: `local:${tag}-b` })];
   await run(`UPDATE users SET password_hash = 'x' WHERE id = ANY($1)`, [[left, linked, made]]);
   await syncGoogle([[2, 'linked']]);
@@ -79,6 +85,7 @@ test('Google: only accounts never linked to Google stay on when they are not in 
 });
 
 test('Google: an address another account here has is reported, and the rest still syncs', options, async () => {
+  await ownUsers();
   const [ann, made, oneRosterOnly] = [await add('ann', { google: `${tag}-1` }), await add('taken', { google: `local:${tag}` }), await add('kim')];
   const { problem } = await syncGoogle([[1, 'taken'], [2, 'x'.repeat(300)], [3, 'kim'], [4, 'zoe']]);
   assert.match(problem, /^Everything else is up to date, but 2 records need a look\./);
@@ -93,6 +100,7 @@ test('Google: an address another account here has is reported, and the rest stil
 });
 
 test('Google: catching up after a summer', options, async () => {
+  await ownUsers();
   // 100 seniors left, 100 new students came (10 got a senior's address), 20
   // students have a new name, and 5 teachers left.
   const insert = (from, to, name, ou, role = 'student') => run(
