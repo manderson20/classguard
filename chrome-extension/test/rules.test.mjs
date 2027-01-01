@@ -128,3 +128,23 @@ test('a site the teacher let through opens in a class that blocks, unless the sc
   const expected = { 'https://lab.video.example/': 'open', 'https://video.example/': 'lesson', 'https://bad.example/': 'policy' };
   for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
 });
+
+// Policies that inherit by level. The same answers as siteRule() on the server.
+test('the most exact address wins when policies inherit by level, in a class too', async () => {
+  const { createRequire } = await import('node:module');
+  const { siteRule } = createRequire(import.meta.url)('../../backend/src/services/siteRules.js');
+  const policy = {
+    mode: 'standard', closest: true, resolvedAllowDomains: ['google.com', 'x.sites.google.com', 'both.com', 'fine.org'],
+    resolvedDenyDomains: ['sites.google.com', 'bad.x.sites.google.com', 'both.com', 'www.both.com', 'fun.org'],
+    resolvedUrlRules: [{ pattern: '||fun.org/ok', rule_type: 'allow', priority: 14 }, { pattern: '||fun.org/ok/no', rule_type: 'deny', priority: 15 }],
+  };
+  const lesson = { ...policy, mode: 'lesson', schoolAllowDomains: policy.resolvedAllowDomains, resolvedAllowDomains: [...policy.resolvedAllowDomains, 'sites.google.com', 'fun.org'] };
+  for (const host of ['google.com', 'docs.google.com', 'sites.google.com', 'a.sites.google.com', 'x.sites.google.com', 'bad.x.sites.google.com', 'both.com', 'www.both.com', 'fine.org', 'fun.org']) {
+    const blocked = siteRule(host, policy) === 'deny' ? 'policy' : 'open';
+    for (const p of [policy, lesson]) assert.equal(decide(p, `https://${host}/`), blocked, `${p.mode} ${host}`);
+  }
+  assert.equal(decide(policy, 'https://fun.org/ok'), 'open');
+  assert.equal(decide(policy, 'https://fun.org/ok/no'), 'policy');
+  const rules = buildRules(policy, ['fun.org']);
+  assert.equal(new Set(rules.map(r => r.id)).size, rules.length);
+});

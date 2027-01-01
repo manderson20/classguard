@@ -52,7 +52,7 @@ export async function forgetBlocked(host) {
 
 // Other rules may give other answers.
 const rulesOf = p => JSON.stringify(p && [p.id, p.mode, p.dryRun, p.blockedCategories, p.resolvedAllowDomains, p.resolvedUrlRules,
-  p.lessonSessionId, p.lessonBlockedCategories, p.lessonAllowDomains]);
+  p.blocklistIds, p.final, p.lessonSessionId, p.lessonBlockedCategories, p.lessonAllowDomains]);
 export async function forgetIfChanged(before, after) {
   if (rulesOf(before) === rulesOf(after)) return;
   await chrome.storage.session.remove(OPEN_KEY);
@@ -95,10 +95,14 @@ export async function checkOpening({ tabId, url }, policy, onBlocked) {
   // In a class that only allows some sites, a rule stops the rest already. What
   // the school always allows can only be closed by a teacher's categories.
   if (policy.mode === 'lesson' && !on(policy.resolvedAllowDomains)) return;
-  if (!teacher && on(policy.mode === 'lesson' ? policy.schoolAllowDomains : policy.resolvedAllowDomains)) return;
+  // With policies that inherit, the District policy's lists close what a lower
+  // level allows, so only what the district itself opens needs no question.
+  if (!teacher && on(policy.closest ? policy.final.allow : policy.mode === 'lesson' ? policy.schoolAllowDomains : policy.resolvedAllowDomains)) return;
   if (host === hostOf(await getServerUrl())) return;
   const known = await blockedSites(policy);
-  if (on(known.teacher) || (on(known.school) && !teacher)) return; // a rule already stops it
+  // A rule already stops it. An allowed web address can outrank that rule.
+  const pages = policy.closest && (policy.resolvedUrlRules || []).some(r => r.rule_type !== 'deny');
+  if (on(known.teacher) || (on(known.school) && !teacher && !pages)) return;
   const { cg_overrides = [] } = await chrome.storage.local.get('cg_overrides');
   const code = cg_overrides.some(o => new Date(o.expires_at).getTime() > Date.now() && under(host, o.domain));
   if (code && !teacher) return;

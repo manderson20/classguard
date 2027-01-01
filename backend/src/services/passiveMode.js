@@ -18,6 +18,8 @@ const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { manualBlockedSites } = require('./manualSites');
 const { blockedSites } = require('./blockedSites');
 const { stillOpen } = require('./siteAccess');
+const { siteRule, districtBlock } = require('./siteRules');
+const policyLevels = require('./policyLevels');
 const { syncTestStudents, isOn } = require('./dryRun');
 const { locationOf } = require('./studentLocation');
 const { normalizeSite, withParents } = require('./siteSuggest');
@@ -72,19 +74,24 @@ const LOOKUP = { chromeSites, isBlocklisted, category: getCategoryForDomain };
 async function chromeReason(url, host, policy, allowed, lookup) {
   if (policy.mode !== 'standard') return null;
   const rules = policy.resolvedUrlRules || [];
+  if (policy.closest) {
+    const [page] = rules.filter(r => matchesFilter(url, r.pattern)).sort((a, b) => b.priority - a.priority);
+    if (page) return page.rule_type === 'deny' ? 'url_rule' : page.priority > 14 ? null : districtBlock(host, policy, lookup);
+  }
   if (rules.some(r => r.rule_type !== 'deny' && matchesFilter(url, r.pattern))) return null;
   if (rules.some(r => r.rule_type === 'deny' && matchesFilter(url, r.pattern))) return 'url_rule';
   const allowOnly = policy.defaultAction === 'block' ? 'default_deny' : null;
   const ip = host.replace(/^\[|\]$/g, '');
   if (net.isIP(ip)) return PRIVATE_IP.test(ip) ? null : policy.block_direct_ip ? 'direct_ip' : allowOnly;
-  if (inList(host, policy.resolvedAllowDomains)) return null;
-  if (inList(host, policy.resolvedDenyDomains)) return 'deny_list';
+  const rule = siteRule(host, policy);
+  if (rule === 'allow') return districtBlock(host, policy, lookup);
+  if (rule === 'deny') return 'deny_list';
   if (allowOnly) return allowOnly;
   const sites = await lookup.chromeSites(policy.blockedCategories);
   const site = withParents(host).find(d => sites.has(d));
   if (site) return `category:${await lookup.category(site) || 'other'}`;
   if (inList(host, allowed)) return null;
-  if (await lookup.isBlocklisted(host)) return 'blocklist';
+  if (await lookup.isBlocklisted(host, policy.blocklistIds)) return 'blocklist';
   const category = await lookup.category(host);
   return category && (policy.blockedCategories || []).includes(category) ? `category:${category}` : null;
 }
@@ -95,7 +102,7 @@ async function networkReason(host, policy, allowed, lookup) {
   if (policy.mode === 'open' || inList(host, allowed) || inList(host, policy.resolvedAllowDomains)) return null;
   if (inList(host, policy.resolvedDenyDomains)) return 'deny_list';
   if (policy.defaultAction === 'block') return 'default_deny';
-  if (await lookup.isBlocklisted(host)) return 'blocklist';
+  if (await lookup.isBlocklisted(host, policy.blocklistIds)) return 'blocklist';
   const category = await lookup.category(host);
   return category && (policy.blockedCategories || []).includes(category) ? `category:${category}` : null;
 }
@@ -117,7 +124,7 @@ async function wouldBlock(address, { policy, network, allowed }, lookup = LOOKUP
   // Sites opened by an unblock request open on the network too.
   const onNetwork = await networkReason(host, network, [...allowed, ...stillOpen(policy.siteAccess), ...stillOpen(network?.siteAccess)], lookup);
   if (!inChrome && !onNetwork) return null;
-  const policies = [inChrome && blocker(inChrome, policy.id), onNetwork && blocker(onNetwork, network.id)].filter(Boolean);
+  const policies = [inChrome && blocker(inChrome, await policyLevels.decidedBy(policy, inChrome, host)), onNetwork && blocker(onNetwork, network.id)].filter(Boolean);
   return { reason: inChrome || onNetwork, scope: inChrome ? 'anywhere' : 'school', policies: [...new Set(policies)].sort() };
 }
 
@@ -337,7 +344,7 @@ async function compare({ sites, policyId, days }) {
     merged.set(name, known);
   }
 
-  const rules = { policy: await buildResolvedPolicy(row), ...await sharedRules() };
+  const rules = { policy: await policyLevels.isOn() ? await policyLevels.policyAlone(row.id) : await buildResolvedPolicy(row), ...await sharedRules() };
   const [label, nameOf] = await Promise.all([labeller(), policyNames()]);
   const both = [], onlyTheirs = [];
   const all = [...merged.values()].sort((a, b) => b.count - a.count || a.site.localeCompare(b.site));
@@ -396,4 +403,4 @@ async function setTestClass(classId, testing, userId) {
 const clear = () => query('DELETE FROM passive_results');
 const prune = () => query('DELETE FROM passive_results WHERE day < CURRENT_DATE - $1::int', [KEEP_DAYS]);
 
-module.exports = { matchesFilter, wouldBlock, checkVisit, whyChromeBlocked, mayOpen, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };
+module.exports = { chromeReason, networkReason, matchesFilter, wouldBlock, checkVisit, whyChromeBlocked, mayOpen, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };

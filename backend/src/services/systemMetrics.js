@@ -107,7 +107,7 @@ const SECTIONS = [
     },
   },
   {
-    id: 'rules', name: 'Filter rules', areas: ['policies', 'blocklists', 'categories', 'dry_run', 'passive_results', 'unblock_requests', 'site_reviews'],
+    id: 'rules', name: 'Filter rules', areas: ['policies', 'policy_inheritance', 'blocklists', 'categories', 'dry_run', 'passive_results', 'unblock_requests', 'site_reviews'],
     metrics: {
       policies_total:           { name: 'Policies' },
       blocklists_active:        { name: 'Blocklists in use' },
@@ -117,6 +117,7 @@ const SECTIONS = [
       unblock_requests_pending: { name: 'Unblock requests waiting' },
       site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
       sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
+      policy_inheritance_on: { name: 'Policy Inheritance', states: ['Off', 'On'], description: 'Each policy adds to the ones above it. While off, only the closest policy counts.' },
       // No alert: a school can run it for months on purpose.
       passive_mode_on: { name: 'Passive Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.' },
       // A Zabbix tile reads one item, so this holds both. Zabbix's whole
@@ -132,7 +133,8 @@ const SECTIONS = [
                     (SELECT COUNT(DISTINCT domain) FROM policy_domain_rules WHERE rule_type = 'deny')::int AS block_rules_total,
                     (SELECT COUNT(*) FROM unblock_requests WHERE status = 'pending')::int AS unblock_requests_pending,
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'review')::int AS site_reviews_waiting,
-                    (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked`),
+                    (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked,
+                    (EXISTS (SELECT 1 FROM settings WHERE key = 'policy_inheritance' AND value = 'on'))::int AS policy_inheritance_on`),
         currentState(),
       ]);
       return { ...r, passive_mode_on: flag(state) };

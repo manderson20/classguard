@@ -82,3 +82,13 @@ test('too many sites at once: a page waits, and nothing is remembered as blocked
   await assert.rejects(open('other.example', policy));
   assert.equal(went.length, 0, 'no server: it opens');
 });
+
+test('policies that inherit: what a lower level allows is asked about, what the district allows is not', async () => {
+  reset();
+  const policy = { mode: 'standard', closest: true, resolvedAllowDomains: ['district.example', 'school.example'], final: { allow: ['district.example'] } };
+  assert.deepEqual([await open('district.example', policy), await open('school.example', policy)], ['not asked', 'asked']);
+  answers['bad.school.example'] = { blocked: true, seconds: 0 };
+  const pages = { ...policy, resolvedUrlRules: [{ pattern: 'school.example/ok', rule_type: 'allow', priority: 14 }] };
+  assert.equal(await open('bad.school.example', pages), 'policy');
+  assert.equal(await open('bad.school.example', pages), 'policy', 'an allowed page can outrank the rule, so it is asked again');
+});

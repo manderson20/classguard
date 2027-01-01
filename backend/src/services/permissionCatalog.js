@@ -58,6 +58,7 @@ const PERMISSION_CATALOG = [
   { key: 'any_class',         label: 'Classroom tools for any class', section: 'Overview', actions: ['edit'], sensitive: true, hint: 'Lets their Classroom permissions act on every student, not only their own.' },
 
   { key: 'policies',          label: 'Policies',             section: 'Policies & Safety', actions: ALL },
+  { key: 'policy_inheritance', label: 'Policy Inheritance',  section: 'Policies & Safety', actions: VIEW_EDIT, sensitive: true, hint: 'View shows what would change for students, with the sites they visited but no names. Edit turns it on or off for the whole district.' },
   { key: 'filter_groups',     label: 'Filter Groups',        section: 'Policies & Safety', actions: ALL },
   { key: 'groups',            label: 'Groups',               section: 'Policies & Safety', actions: ALL },
   { key: 'blocklists',        label: 'Blocklists',           section: 'Policies & Safety', actions: ALL },

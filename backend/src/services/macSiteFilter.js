@@ -17,6 +17,8 @@ const { resolvePolicy } = require('./policyResolver');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { notify } = require('./macControl');
 const { isOn } = require('./dryRun');
+const { siteRule, districtBlock } = require('./siteRules');
+const policyLevels = require('./policyLevels');
 const { locationOf } = require('./studentLocation');
 
 const KEEP_ALLOWED_S = 300;
@@ -53,7 +55,9 @@ function cleanHost(value) {
 
 // Returns why the site is blocked, or null. `lookup` reads the shared lists.
 async function blockReason(host, app, { policy, allowed }, lookup) {
-  if (inList(host, allowed) || (policy.mode === 'open' && !policy.lessonDenyDomains)) return null;
+  // When policies inherit, a lower level can block what the whole district opens.
+  const open = inList(host, allowed) && !(policy.closest && siteRule(host, policy) === 'deny');
+  if (open || (policy.mode === 'open' && !policy.lessonDenyDomains)) return null;
   if (inList(host, PRIVATE_RELAY)) return 'private_relay';
   if (policy.mode === 'standard' && await lookup.hasOverride(host)) return null;
   const letThrough = policy.lessonDenyDomains && inList(host, policy.lessonAllowDomains);
@@ -66,18 +70,19 @@ async function blockReason(host, app, { policy, allowed }, lookup) {
     // A listed site still has to pass the school's own rules below.
     if (isOtherBrowser(app) && !inList(host, [...SIGN_IN, ...policy.resolvedAllowDomains])) return listedOnly;
     if (inList(host, policy.lessonSchoolBlocked)) return 'deny_list';
-    if (inList(host, policy.schoolAllowDomains)) return null;
   } else if (listedOnly && isOtherBrowser(app)) {
     // Like the extension: the penalty box and tests ignore the policy's own list.
     const listed = policy.mode === 'penalty_box' ? policy.penaltyAllowDomains
       : policy.mode === 'lockdown' ? [hostOf(policy.lockdownTargetUrl)].filter(Boolean)
       : policy.resolvedAllowDomains;
-    return inList(host, [...SIGN_IN, ...(listed || [])]) ? null : listedOnly;
+    if (!inList(host, [...SIGN_IN, ...(listed || [])])) return listedOnly;
+    if (!policy.closest || policy.mode !== 'standard') return null;
   }
   if (policy.mode === 'open') return null;
-  if (policy.mode !== 'lesson' && inList(host, policy.resolvedAllowDomains)) return null;
-  if (inList(host, policy.resolvedDenyDomains)) return 'deny_list';
-  if (await lookup.isBlocklisted(host)) return 'blocklist';
+  const rule = siteRule(host, policy.mode === 'lesson' ? { ...policy, resolvedAllowDomains: policy.schoolAllowDomains } : policy);
+  if (rule === 'allow') return districtBlock(host, policy, lookup);
+  if (rule === 'deny') return 'deny_list';
+  if (await lookup.isBlocklisted(host, policy.blocklistIds)) return 'blocklist';
   const slug = await lookup.category(host);
   return slug && (policy.blockedCategories || []).includes(slug) ? `category:${slug}` : null;
 }
@@ -93,10 +98,10 @@ async function loadContext(serial, ip) {
   ]);
   const context = { on: true, studentId: user.id, policy, allowed: overrides.map(r => r.domain), dryRun };
   const { mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains,
-    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked } = policy;
+    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked, closest, blocklistIds, final } = policy;
   context.rev = crypto.createHash('sha256').update(JSON.stringify([
     user.id, mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains, context.allowed, context.dryRun,
-    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked,
+    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked, closest, blocklistIds, final,
   ])).digest('hex').slice(0, 16);
   return context;
 }
@@ -117,9 +122,10 @@ function contextOf(serial, ip) {
 // passive mode, so does what would have been blocked.
 async function record({ serial, host, reason, ip, studentId, policy, dryRun }) {
   if (!(await redis.set(`classguard:mac-site-block:${serial}:${host}`, 1, 'EX', LOG_EVERY_S, 'NX'))) return;
+  const decidedBy = dryRun ? await policyLevels.decidedBy(policy, reason, host) : policy.id;
   const entry = {
     domain: host, action: dryRun ? 'dry_run_blocked' : 'blocked', sourceIp: ip.replace('::ffff:', ''), studentId, deviceId: '', policyId: policy.id || '',
-    lessonSessionId: policy.lessonSessionId || '', blockReason: reason, cacheHit: 'false', dryRun: String(dryRun), wouldPolicyId: policy.id || 'none', via: 'mac', timestamp: Date.now(),
+    lessonSessionId: policy.lessonSessionId || '', blockReason: reason, cacheHit: 'false', dryRun: String(dryRun), wouldPolicyId: decidedBy || 'none', via: 'mac', timestamp: Date.now(),
   };
   await redis.xadd('classguard:dns-log', 'MAXLEN', '~', 2_000_000, '*', ...Object.entries(entry).flat());
 }

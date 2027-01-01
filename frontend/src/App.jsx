@@ -26,6 +26,7 @@ import PhoneDirectory  from './pages/PhoneDirectory';
 import AdminDashboard  from './pages/admin/AdminDashboard';
 import UsersPage       from './pages/admin/UsersPage';
 import UserDetail      from './pages/admin/UserDetail';
+import PolicyInheritancePage from './pages/admin/PolicyInheritancePage';
 import PoliciesPage      from './pages/admin/PoliciesPage';
 import PolicyEditor      from './pages/admin/PolicyEditor';
 import PolicySimulator     from './pages/admin/PolicySimulator';
@@ -188,6 +189,7 @@ export default function App() {
         <Route path="/admin/users"                  element={<UsersPage />} />
         <Route path="/admin/users/:userId"          element={<UserDetail />} />
         <Route path="/admin/policies"               element={<PoliciesPage />} />
+        <Route path="/admin/policy-inheritance"     element={<PolicyInheritancePage />} />
         <Route path="/admin/policies/:policyId"     element={<PolicyEditor />} />
         <Route path="/admin/policy-simulator"        element={<PolicySimulator />} />
         <Route path="/admin/school-filters"          element={<SchoolFiltersPage />} />

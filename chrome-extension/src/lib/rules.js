@@ -12,7 +12,8 @@
 //   10–9  — reserved
 //   100+  — per-domain block rules (the school's deny list, batched 100/rule)
 //   2000+ — per-domain allow rules (the policy's, or a lesson's list; 2001: what
-//           the school always allows, during a lesson)
+//           the school always allows, during a lesson; 2020+: policies that
+//           inherit by level, see siteRules())
 //   3900+ — sites a teacher blocks for one class
 //   2010–2012 — lockdown mode: exact test-URL allow (main_frame + sub-resources)
 //           plus a fixed Google support-domain allow for sub-resources only
@@ -117,28 +118,68 @@ function denyRules(id, domains, priority, reason = 'policy', except = []) {
   }]);
 }
 
+// Policies that inherit by level (policy.closest): the most exact address wins,
+// and blocked wins when both lists have the same one. Chrome goes by priority, so
+// each address gets a higher one than the address it is under. The server follows
+// the same order in backend/src/services/siteRules.js.
+function siteRules(allow, deny, lowest, highest) {
+  const blocked = new Map([...allow.map(d => [d, false]), ...deny.map(d => [d, true])]);
+  const priorities = new Map();
+  const above = host => {
+    for (let dot = host.indexOf('.'); dot > 0; dot = host.indexOf('.', dot + 1)) {
+      if (blocked.has(host.slice(dot + 1))) return host.slice(dot + 1);
+    }
+    return null;
+  };
+  const priorityOf = host => {
+    if (!priorities.has(host)) {
+      const parent = above(host);
+      const isBlocked = blocked.get(host);
+      priorities.set(host, parent === null ? lowest + (isBlocked ? 0 : 1)
+        : blocked.get(parent) === isBlocked ? priorityOf(parent) : Math.min(highest, priorityOf(parent) + 1));
+    }
+    return priorities.get(host);
+  };
+  const groups = new Map();
+  for (const [host, isBlocked] of blocked) {
+    const key = `${priorityOf(host)} ${isBlocked}`;
+    if (!groups.has(key)) groups.set(key, { priority: priorityOf(host), isBlocked, hosts: [] });
+    groups.get(key).hosts.push(host);
+  }
+  const rules = [];
+  let denyId = 110, allowId = 2020;
+  for (const { priority, isBlocked, hosts } of groups.values()) {
+    if (isBlocked) {
+      const batch = denyRules(denyId, hosts, priority);
+      denyId += batch.length;
+      rules.push(...batch);
+    } else rules.push({ ...allowRule(allowId++, hosts), priority });
+  }
+  return rules;
+}
+
 // One rule for each page address, two for a blocked one.
 function urlRules(list = []) {
   const rules = [];
   let urlRuleId = 4000;
-  for (const { pattern, rule_type } of list) {
+  for (const { pattern, rule_type, priority } of list) { // priority: policies that inherit by level
     if (rule_type === 'deny') {
       rules.push({
         id:        urlRuleId++,
-        priority:  15,
+        priority:  priority || 15,
         action:    { type: 'redirect', redirect: { extensionPath: '/blocked.html?reason=policy' } },
         condition: { urlFilter: pattern, resourceTypes: PAGE_TYPES },
       });
       rules.push({
         id:        urlRuleId++,
-        priority:  15,
+        priority:  priority || 15,
         action:    { type: 'block' },
         condition: { urlFilter: pattern, resourceTypes: SUB_TYPES },
       });
     } else {
       rules.push({
         id:        urlRuleId++,
-        priority:  16,
+        priority:  priority || 16,
         action:    { type: 'allow' },
         condition: { urlFilter: pattern, resourceTypes: ALL_RESOURCE_TYPES },
       });
@@ -277,9 +318,12 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
     // and get the school's message (above 1, so more exact rules still win).
     const { lessonSchoolBlocked = [], schoolAllowDomains = [] } = policy;
     if (lessonSchoolBlocked.length) rules.push(...denyRules(100, lessonSchoolBlocked, 2));
-    rules.push(...denyRules(110, resolvedDenyDomains, 12));
-    if (schoolAllowDomains.length) rules.push({ ...allowRule(2001, schoolAllowDomains), priority: 13 });
-    rules.push(...urlRules(policy.resolvedUrlRules).filter(r => r.action.type !== 'allow'));
+    if (policy.closest) rules.push(...siteRules(schoolAllowDomains, resolvedDenyDomains, 11, 18));
+    else {
+      rules.push(...denyRules(110, resolvedDenyDomains, 12));
+      if (schoolAllowDomains.length) rules.push({ ...allowRule(2001, schoolAllowDomains), priority: 13 });
+    }
+    rules.push(...urlRules(policy.resolvedUrlRules).filter(r => r.action.type !== 'allow').map(r => ({ ...r, priority: 19 })));
 
   } else if (mode === 'penalty_box') {
     // Block all, allow Google sign-in endpoints so the student can still
@@ -293,7 +337,7 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
 
   } else {
     // Standard mode: block only the custom deny list; allow list takes priority
-    rules.push(...denyRules(100, resolvedDenyDomains, 5));
+    if (!policy.closest) rules.push(...denyRules(100, resolvedDenyDomains, 5));
 
     // Sites a teacher blocks for this class, whatever the school allows
     rules.push(...denyRules(3900, policy.lessonDenyDomains || [], 17, 'lesson', policy.lessonAllowDomains));
@@ -314,7 +358,8 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
 
     // Explicit allow rules override any block
     const allowDomains = allowOnly && serverHost ? [...resolvedAllowDomains, serverHost] : resolvedAllowDomains;
-    if (allowDomains.length > 0) {
+    if (policy.closest) rules.push(...siteRules(allowDomains, resolvedDenyDomains, 5, 12));
+    else if (allowDomains.length > 0) {
       rules.push(allowRule(2000, allowDomains));
     }
 
