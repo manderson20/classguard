@@ -67,6 +67,7 @@ async function flushToRedis() {
           'blockReason',     e.blockReason,
           'cacheHit',        e.cacheHit,
           'dryRun',          e.dryRun,
+          'wouldPolicyId',   e.wouldPolicyId,
           'timestamp',       e.timestamp,
         );
       }
@@ -87,7 +88,7 @@ setInterval(() => {
  * logQuery — synchronous ring buffer enqueue. Zero I/O on the hot DNS path.
  * Called without `await` from resolver.js so resolution never waits for logging.
  */
-function logQuery({ domain, action, sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason, cacheHit, dryRun }) {
+function logQuery({ domain, action, sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason, cacheHit, dryRun, wouldPolicyId }) {
   enqueue({
     domain:          domain          || '',
     action:          action          || 'allowed',
@@ -102,6 +103,9 @@ function logQuery({ domain, action, sourceIp, studentId, deviceId, policyId, les
     // never reach the cache at all.
     cacheHit:        cacheHit === undefined ? '' : String(cacheHit),
     dryRun:          dryRun === true ? 'true' : 'false',
+    // Passive mode: the policy that would have blocked it. policyId above is the
+    // device's own, which often isn't the one the network follows.
+    wouldPolicyId:   wouldPolicyId   || '',
     timestamp:       Date.now().toString(),
   });
 }
