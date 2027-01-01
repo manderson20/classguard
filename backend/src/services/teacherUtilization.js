@@ -1,4 +1,5 @@
 const { pool } = require('../db');
+const schoolTime = require('./schoolTime');
 
 // Reconciles student device activity against each teacher's SCHEDULED
 // periods (bell_schedule_periods x classes.period x class_members), entirely
@@ -55,8 +56,8 @@ async function computeTeacherUtilization(fromDate, toDate) {
     period_windows AS (
       SELECT
         c.id AS class_id, c.teacher_id, c.period AS period_label, cm.student_id, d.school_date,
-        (d.school_date + bsp.start_time) AS window_start,
-        (d.school_date + bsp.end_time)   AS window_end,
+        ((d.school_date + bsp.start_time) AT TIME ZONE $3) AS window_start,
+        ((d.school_date + bsp.end_time)   AT TIME ZONE $3) AS window_end,
         EXTRACT(EPOCH FROM (bsp.end_time - bsp.start_time))::int AS period_seconds
       FROM classes c
       JOIN class_members cm   ON cm.class_id = c.id
@@ -108,7 +109,7 @@ async function computeTeacherUtilization(fromDate, toDate) {
       period_seconds          = EXCLUDED.period_seconds,
       computed_at             = NOW()
     `,
-    [fromDate, toDate]
+    [fromDate, toDate, await schoolTime.getTimeZone()]
   );
 }
 
@@ -117,9 +118,13 @@ async function computeTeacherUtilization(fromDate, toDate) {
 // asleep and only reported back hours later) still gets folded into the
 // correct day's numbers on the next run instead of being permanently missed.
 async function runNightly() {
-  const to   = new Date();
-  const from = new Date(to.getTime() - 7 * 86400_000);
-  await computeTeacherUtilization(from.toISOString().slice(0, 10), to.toISOString().slice(0, 10));
+  await recomputeLast(7);
 }
 
-module.exports = { computeTeacherUtilization, runNightly };
+async function recomputeLast(days) {
+  const zone = await schoolTime.getTimeZone();
+  const date = (daysAgo) => schoolTime.clock(new Date(Date.now() - daysAgo * 86400_000), zone).date;
+  await computeTeacherUtilization(date(days), date(0));
+}
+
+module.exports = { computeTeacherUtilization, runNightly, recomputeLast };

@@ -41,6 +41,7 @@ const { getUnifiedDevices } = require('./deviceConsolidation');
 const { sendFilterBypassAlert } = require('./mailer');
 const events  = require('../events');
 const zammad  = require('./zammad');
+const schoolTime = require('./schoolTime');
 
 const DNS_TRAFFIC_WINDOW_MINUTES = 20;
 
@@ -62,10 +63,8 @@ async function isWithinActiveHours() {
   const end   = cfg.filter_bypass_active_end   || '16:00';
   const days  = (cfg.filter_bypass_active_days || '1,2,3,4,5').split(',').map(Number);
 
-  const now = new Date();
-  if (!days.includes(now.getDay())) return false;
-  const hm = now.toTimeString().slice(0, 5);
-  return hm >= start && hm <= end;
+  const now = schoolTime.clock(new Date(), await schoolTime.getTimeZone());
+  return days.includes(now.day) && now.time >= start && now.time <= end;
 }
 
 async function getStudentDevices(unified) {

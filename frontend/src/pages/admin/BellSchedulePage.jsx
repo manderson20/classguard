@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import TimeZone from '../../components/TimeZone';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -379,6 +380,7 @@ export default function BellSchedulePage() {
         <button className="btn-primary whitespace-nowrap" onClick={() => setCreating(true)}>+ New Schedule</button>
       </div>
 
+      <TimeZone />
       <MatchModeBar />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

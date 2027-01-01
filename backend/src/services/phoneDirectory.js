@@ -12,6 +12,7 @@ const {
   Document, Packer, Paragraph, TextRun, Header, SectionType,
 } = require('docx');
 const { pool } = require('../db');
+const { formatDate } = require('./schoolTime');
 
 const ENTRY_RUN_OPTS = { bold: true, size: 18 }; // 18 half-points = 9pt, matches the original
 const DEFAULT_MIDDLE_TITLE = '{year} Phone Directory';
@@ -74,7 +75,7 @@ async function generate({ districtName = 'ClassGuard', schoolYear } = {}) {
     const y = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1; // school year starts ~July
     return `${y}-${y + 1}`;
   })();
-  const revDate = new Date().toLocaleDateString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit' });
+  const revDate = formatDate(new Date(), { month: 'numeric', day: 'numeric', year: '2-digit' });
 
   const middleTitleRaw = (await getMiddleTitle()).replace(/\{year\}/g, year);
   const middleTitleLines = middleTitleRaw.split('\n').map(l => l.trim()).filter(Boolean);

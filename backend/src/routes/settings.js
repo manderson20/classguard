@@ -5,6 +5,8 @@ const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const config              = require('../config');
+const schoolTime          = require('../services/schoolTime');
+const teacherUtilization  = require('../services/teacherUtilization');
 
 const auth = [authenticate, requirePermission('settings')];
 
@@ -195,6 +197,28 @@ router.put('/filter-bypass-hours', ...safetyAlertsAuth, async (req, res) => {
     );
   }
   res.json({ saved: FILTER_BYPASS_KEYS });
+});
+
+// The school's time zone. Pages where someone sets a time of day show it too, so
+// anyone who may open one of those can read it. Changing it takes Settings.
+router.get('/time-zone', authenticate, requirePermission('settings.view', 'bell_schedule.view', 'safety_alerts.view', 'backup_export.edit'), async (req, res) => {
+  const { rows } = await pool.query(`SELECT value FROM settings WHERE key = 'time_zone'`);
+  const zone = await schoolTime.getTimeZone();
+  res.json({ time_zone: zone, chosen: rows[0]?.value === zone });
+});
+
+router.put('/time-zone', ...auth, async (req, res) => {
+  const zone = req.body.time_zone;
+  if (!(await schoolTime.isTimeZone(zone))) return res.status(400).json({ error: 'Choose a time zone from the list' });
+  await pool.query(
+    `INSERT INTO settings (key, value, updated_at) VALUES ('time_zone', $1, NOW())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+    [zone]
+  );
+  await schoolTime.getTimeZone();
+  // Staff Analytics covers 30 days, worked out with the old time zone.
+  teacherUtilization.recomputeLast(30).catch(err => console.error('[settings] device activity recompute error:', err.message));
+  res.json({ time_zone: zone, chosen: true });
 });
 
 // POST /api/v1/settings/smtp/test — sends a real test email to an address

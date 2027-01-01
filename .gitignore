@@ -122,3 +122,6 @@ coverage/
 # Logs
 *.log
 scripts/wiki/kb-export.json
+
+# Left behind by a local Redis
+dump.rdb
