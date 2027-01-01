@@ -26,6 +26,7 @@ Old screenshots and chat files are deleted after a year, signing out covers ever
 
 - **Screenshots and chat files are kept for one year.** Before, they were kept forever. Nothing is deleted in the first 7 days after this update, and you can choose another time, or forever, under Settings > DNS & Retention. Alerts that are still open stay, however old.
 - **Signing out ends your sign-in on all your devices**, and so does a new password.
+- **The Zabbix agent no longer has access to Docker.** ClassGuard writes the container numbers to a file that the agent reads, with the same checks and alarms. Nothing to import. Zabbix's own "Docker by Zabbix agent 2" template stops working on ClassGuard's servers.
 - **OneRoster syncs check the certificate** of your student information system. If a sync stops because of it, the page says what to do.
 
 ---
