@@ -12,6 +12,18 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [Unreleased]
+
+The choice between Stable and Development sits at the top of System Updates.
+
+### Changed
+
+- **Versions this server gets** is now a small switch beside the page title. What each choice means shows when you point at it, and again before you confirm a change.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
+
 ## [0.68.1] - 2027-01-01
 
 The primary server always holds the shared address.
