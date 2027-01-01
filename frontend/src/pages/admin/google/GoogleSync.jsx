@@ -69,7 +69,7 @@ export default function GoogleSync({ status }) {
               </div>
               {maySync && (
                 <SyncButton label={`Turn Off ${google.missing} Accounts`} endpoint="/integrations/sync/google" body={{ turn_off: google.missing }} className={SECONDARY}
-                  confirmText={`Turn off ${google.missing} accounts that are missing from Google's list? Those people can't sign in to ClassGuard any more.`}/>
+                  confirmText={`Turn off ${google.missing} accounts that are missing from Google's list?`} confirmDetail="Those people can't sign in to ClassGuard any more."/>
               )}
             </div>
           ) : google.lastError && <Problem>{google.lastError}</Problem>}
@@ -77,7 +77,7 @@ export default function GoogleSync({ status }) {
 
         <SyncCard icon={mdiLaptop} title="Chromebooks" source={googleDevices} count={`${googleDevices.deviceCount.toLocaleString()} devices`}
           buttons={<>
-            <Link to="/admin/integrations" state={{ tab: 'All Devices', source: 'google_admin' }} className={SECONDARY}>View Chromebooks</Link>
+            <Link to="/admin/integrations/devices" state={{ source: 'google_admin' }} className={SECONDARY}>View Chromebooks</Link>
             {maySync && <SyncButton label="Sync Chromebooks" endpoint="/integrations/sync/google-devices" className={PRIMARY}/>}
           </>}>
           {googleDevices.lastError && <Problem>{googleDevices.lastError}</Problem>}

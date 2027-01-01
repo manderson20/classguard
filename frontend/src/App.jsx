@@ -232,6 +232,14 @@ export default function App() {
         <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
         <Route path="/admin/windows-import"        element={<WindowsImportPage />} />
         <Route path="/admin/integrations"           element={<IntegrationsPage />} />
+        <Route path="/admin/integrations/devices" element={<IntegrationsPage page="devices" />} />
+        <Route path="/admin/integrations/mosyle" element={<IntegrationsPage page="mosyle" />} />
+        <Route path="/admin/integrations/snipe-it" element={<IntegrationsPage page="snipe-it" />} />
+        <Route path="/admin/integrations/zammad" element={<IntegrationsPage page="zammad" />} />
+        <Route path="/admin/integrations/zabbix" element={<IntegrationsPage page="zabbix" />} />
+        <Route path="/admin/integrations/infosec-iq" element={<IntegrationsPage page="infosec-iq" />} />
+        <Route path="/admin/integrations/api-tokens" element={<IntegrationsPage page="api-tokens" />} />
+        <Route path="/admin/integrations/ipam-import" element={<IntegrationsPage page="ipam-import" />} />
         <Route path="/admin/integrations/google/service-account" element={<IntegrationsPage google="service-account" />} />
         <Route path="/admin/integrations/google/sync" element={<IntegrationsPage google="sync" />} />
         <Route path="/admin/integrations/google/account-type-rules" element={<IntegrationsPage google="account-type-rules" />} />
