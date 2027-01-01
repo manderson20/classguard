@@ -63,6 +63,18 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.46.1] - 2027-01-01
+
+### Changed
+
+- Routine package updates for the dashboard (Recharts, React Query, Vite and Tailwind) and the Chrome extension's build (webpack). Nothing looks or works differently, and the extension's version stays 0.0.33.
+
+### Removed
+
+- `dotenv-webpack` from the Chrome extension's build. Nothing used it.
+
+---
+
 ## [0.46.0] - 2027-01-01
 
 ### Added
