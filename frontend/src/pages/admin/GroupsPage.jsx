@@ -1,201 +1,101 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { ask } from '../../lib/ask';
+import { useAuth } from '../../contexts/AuthContext';
+import Modal from '../../components/Modal';
+import ListPanels from '../../components/page/ListPanels';
+import MemberRows from '../../components/page/MemberRows';
+import PageHeader from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
 
-function GroupSourceBadge({ groupType }) {
-  if (groupType === 'google') {
-    return (
-      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
-        Google Workspace
-      </span>
-    );
-  }
+function NewGroup({ onClose, onCreated }) {
+  const [form, setForm] = useState({ name: '', description: '' });
+  const create = useMutation({ mutationFn: () => api.post('/groups', form), onSuccess: onCreated });
+  const field = name => ({ className: 'input', value: form[name], onChange: e => setForm(f => ({ ...f, [name]: e.target.value })) });
   return (
-    <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
-      ClassGuard
-    </span>
+    <Modal title="Create Group" onClose={onClose} footer={(
+      <>
+        <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+        <button form="new-group" className="btn-primary" disabled={!form.name.trim() || create.isPending}>{create.isPending ? 'Creating…' : 'Create'}</button>
+      </>
+    )}>
+      <form id="new-group" className="space-y-3" onSubmit={e => { e.preventDefault(); if (form.name.trim()) create.mutate(); }}>
+        <label className="block"><span className="label">Name</span><input {...field('name')} autoFocus /></label>
+        <label className="block"><span className="label">Description</span><input {...field('description')} placeholder="Optional" /></label>
+        {create.isError && <p role="alert" className="text-sm text-red-600">{create.error.message}</p>}
+      </form>
+    </Modal>
+  );
+}
+
+function GroupDetail({ group, onDeleted }) {
+  const qc = useQueryClient();
+  const { can } = useAuth();
+  const mayEdit = can('groups.edit');
+  const [email, setEmail] = useState('');
+  const { data, error } = useQuery({ queryKey: ['group', group.id], queryFn: () => api.get(`/groups/${group.id}`) });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['group', group.id] });
+    qc.invalidateQueries({ queryKey: ['groups'] });
+  };
+  const add    = useMutation({ mutationFn: () => api.post(`/groups/${group.id}/members`, { email }), onSuccess: () => { setEmail(''); refresh(); } });
+  const take   = useMutation({ mutationFn: id => api.delete(`/groups/${group.id}/members/${id}`), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: () => api.delete(`/groups/${group.id}`), onSuccess: () => { onDeleted(); qc.invalidateQueries({ queryKey: ['groups'] }); } });
+  const problem = error || add.error || take.error || remove.error;
+
+  return (
+    <div className="card p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3 mb-4">
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold text-slate-900 break-words">{group.name}</h2>
+          {group.description && <p className="text-sm text-slate-500">{group.description}</p>}
+        </div>
+        {can('groups.delete') && <RowMenu label={group.name} items={[
+          { label: 'Delete Group', danger: true, onClick: async () => { if (await ask({ title: `Delete “${group.name}”?` })) remove.mutate(); } },
+        ]} />}
+      </div>
+      {mayEdit && (
+        <form className="flex gap-2 mb-4" onSubmit={e => { e.preventDefault(); if (email.trim()) add.mutate(); }}>
+          <input className="input" placeholder="student@example.org" aria-label="Email address of the new member" value={email} onChange={e => setEmail(e.target.value)} />
+          <button className="btn-primary flex-shrink-0" disabled={!email.trim() || add.isPending}>Add Member</button>
+        </form>
+      )}
+      {problem && <p role="alert" className="text-sm text-red-600 mb-3">{problem.message}</p>}
+      {data ? <MemberRows members={data.members || []} empty="No members in this group." mayEdit={mayEdit} busy={take.isPending} onRemove={id => take.mutate(id)} />
+        : !error && <p className="text-sm text-slate-500">Loading…</p>}
+    </div>
   );
 }
 
 export default function GroupsPage() {
   const qc = useQueryClient();
+  const { can } = useAuth();
   const [selected, setSelected] = useState(null);
-  const [form, setForm] = useState({ name: '', description: '' });
   const [creating, setCreating] = useState(false);
-  const [memberEmail, setMemberEmail] = useState('');
-
-  const { data: groups = [], isLoading } = useQuery({
-    queryKey: ['groups'],
-    queryFn:  () => api.get('/groups'),
-  });
-
-  const { data: groupDetail } = useQuery({
-    queryKey: ['group', selected],
-    queryFn:  () => api.get(`/groups/${selected}`),
-    enabled:  !!selected,
-  });
-
-  const createGroup = useMutation({
-    mutationFn: () => api.post('/groups', form),
-    onSuccess:  data => {
-      qc.invalidateQueries({ queryKey: ['groups'] });
-      setCreating(false);
-      setForm({ name: '', description: '' });
-      setSelected(data.id);
-    },
-  });
-
-  const deleteGroup = useMutation({
-    mutationFn: id => api.delete(`/groups/${id}`),
-    onSuccess:  () => { qc.invalidateQueries({ queryKey: ['groups'] }); setSelected(null); },
-  });
-
-  const addMember = useMutation({
-    mutationFn: ({ groupId, email }) => api.post(`/groups/${groupId}/members`, { email }),
-    onSuccess:  () => { qc.invalidateQueries({ queryKey: ['group', selected] }); setMemberEmail(''); },
-  });
-
-  const removeMember = useMutation({
-    mutationFn: ({ groupId, userId }) => api.delete(`/groups/${groupId}/members/${userId}`),
-    onSuccess:  () => qc.invalidateQueries({ queryKey: ['group', selected] }),
-  });
-
+  const { data: groups = [], isLoading, error } = useQuery({ queryKey: ['groups'], queryFn: () => api.get('/groups') });
   const group = groups.find(g => g.id === selected);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-2">
-        <h1 className="text-2xl font-bold text-slate-900">Groups</h1>
-        <button className="btn-primary" onClick={() => setCreating(true)}>+ New Group</button>
-      </div>
-      <p className="text-sm text-slate-500 mb-4">
-        Google Workspace groups and your own groups, for assigning policies. To restrict students further, use <a href="/admin/filter-groups" className="text-primary-600 hover:underline">Filter Groups</a>.
-      </p>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Groups" actions={can('groups.edit') && <button type="button" className="btn-primary" onClick={() => setCreating(true)}>New Group</button>}>
+        Google Workspace groups and your own groups, for assigning policies. To restrict students further, use{' '}
+        <Link to="/admin/filter-groups" className="text-primary-700 hover:underline">Filter Groups</Link>.
+      </PageHeader>
+      {error && <p role="alert" className="text-sm text-red-600 mb-3">{error.message}</p>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Group list */}
-        <div className="lg:col-span-1 space-y-2">
-          {isLoading && <div className="text-slate-400 text-sm">Loading…</div>}
-          {groups.map(g => (
-            <button
-              key={g.id}
-              onClick={() => setSelected(g.id)}
-              className={`w-full text-left p-4 rounded-xl border text-sm transition-colors
-                ${selected === g.id
-                  ? 'bg-primary-600 text-white border-primary-600'
-                  : 'card border-transparent hover:border-slate-200'}`}
-            >
-              <div className="flex items-center gap-2 mb-0.5">
-                <span className="font-medium truncate">{g.name}</span>
-                {selected !== g.id && <GroupSourceBadge groupType={g.group_type} />}
-              </div>
-              {g.description && (
-                <div className={`text-xs mt-0.5 truncate ${selected === g.id ? 'text-primary-200' : 'text-slate-400'}`}>
-                  {g.description}
-                </div>
-              )}
-              <div className={`text-xs mt-1 ${selected === g.id ? 'text-primary-200' : 'text-slate-400'}`}>
-                {g.member_count ?? 0} members
-              </div>
-            </button>
-          ))}
-          {!isLoading && groups.length === 0 && (
-            <div className="text-slate-400 text-sm text-center py-6">No groups yet</div>
-          )}
-        </div>
+      <ListPanels label="Groups" loading={isLoading} empty="No groups yet." hint="Select a group to manage its members" back="All Groups"
+        selected={group?.id} onSelect={setSelected}
+        items={groups.map(g => ({
+          id: g.id, title: g.name,
+          note: `${g.member_count ?? 0} member${Number(g.member_count) === 1 ? '' : 's'}, ${g.group_type === 'google' ? 'Google Workspace' : 'ClassGuard'}`,
+          more: g.description && <span className="block text-slate-500 truncate">{g.description}</span>,
+        }))}>
+        {group && <GroupDetail key={group.id} group={group} onDeleted={() => setSelected(null)} />}
+      </ListPanels>
 
-        {/* Group detail */}
-        <div className="lg:col-span-2">
-          {!selected && (
-            <div className="card p-10 text-center text-slate-400 text-sm">Select a group to manage its members</div>
-          )}
-
-          {selected && (
-            <div className="card p-5">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="font-semibold text-slate-900">{group?.name}</h2>
-                <button
-                  className="text-xs text-red-500 hover:underline"
-                  onClick={() => { if (confirm('Delete this group?')) deleteGroup.mutate(selected); }}
-                >
-                  Delete Group
-                </button>
-              </div>
-
-              {/* Add member */}
-              <div className="flex gap-2 mb-5">
-                <input
-                  className="input flex-1"
-                  placeholder="student@school.edu"
-                  value={memberEmail}
-                  onChange={e => setMemberEmail(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && memberEmail && addMember.mutate({ groupId: selected, email: memberEmail })}
-                />
-                <button
-                  className="btn-primary flex-shrink-0"
-                  disabled={!memberEmail || addMember.isPending}
-                  onClick={() => addMember.mutate({ groupId: selected, email: memberEmail })}
-                >
-                  Add Member
-                </button>
-              </div>
-
-              {/* Members table */}
-              {(groupDetail?.members || []).length === 0 ? (
-                <div className="text-slate-400 text-sm py-4 text-center">No members in this group</div>
-              ) : (
-                <div className="space-y-1.5">
-                  {(groupDetail?.members || []).map(m => (
-                    <div key={m.id} className="flex items-center justify-between px-3 py-2 rounded-lg hover:bg-slate-50">
-                      <div>
-                        <div className="text-sm font-medium text-slate-800">{m.full_name || '—'}</div>
-                        <div className="text-xs text-slate-400">{m.email}</div>
-                      </div>
-                      <button
-                        className="text-xs text-slate-400 hover:text-red-500"
-                        onClick={() => removeMember.mutate({ groupId: selected, userId: m.id })}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Create modal */}
-      {creating && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-          <div className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
-            <h2 className="font-semibold text-slate-900 mb-4">Create Group</h2>
-            <div className="space-y-3 mb-5">
-              <div>
-                <label className="label">Name</label>
-                <input className="input" value={form.name}
-                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))} autoFocus />
-              </div>
-              <div>
-                <label className="label">Description</label>
-                <input className="input" placeholder="Optional" value={form.description}
-                  onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
-              </div>
-            </div>
-            <div className="flex gap-3 justify-end">
-              <button className="btn-secondary" onClick={() => setCreating(false)}>Cancel</button>
-              <button
-                className="btn-primary"
-                disabled={!form.name || createGroup.isPending}
-                onClick={() => createGroup.mutate()}
-              >
-                {createGroup.isPending ? 'Creating…' : 'Create'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {creating && <NewGroup onClose={() => setCreating(false)} onCreated={data => { setCreating(false); setSelected(data.id); qc.invalidateQueries({ queryKey: ['groups'] }); }} />}
     </div>
   );
 }

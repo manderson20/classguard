@@ -4,7 +4,8 @@ import api from '../../lib/api';
 import Choice from '../../components/page/Choice';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
-import { DeviceName, EmptyRow, SOURCE_LABEL, fmtDate } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
+import { DeviceName, SOURCE_LABEL, fmtDate } from './parts';
 
 const DAY_OPTIONS = [7, 14, 30, 60, 90];
 

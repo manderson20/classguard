@@ -6,7 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import Choice from '../../components/page/Choice';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
-import { EmptyRow } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
 
 // Keys from backend/src/services/deviceProtection.js. help: what to do about it.
 const REASONS = {

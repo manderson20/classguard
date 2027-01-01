@@ -10,7 +10,7 @@ import RowMenu from '../../components/page/RowMenu';
 import Status from '../../components/page/Status';
 import Tabs from '../../components/page/Tabs';
 import { Check, SaveRow, isOlder, timeAgo } from './computerApp';
-import { EmptyRow } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
 
 const SYSTEMS = { windows: 'Windows', linux: 'Linux' };
 

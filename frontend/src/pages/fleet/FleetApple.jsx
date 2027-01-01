@@ -8,7 +8,8 @@ import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
 import Tabs from '../../components/page/Tabs';
 import PushCertificate from './PushCertificate';
-import { DeviceName, EmptyRow, fmtDate } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
+import { DeviceName, fmtDate } from './parts';
 
 const UPDATE = { upToDate: ['good', 'Up to Date'], behind: ['warn', 'Update Available'], unknown: ['off', 'Unknown'] };
 

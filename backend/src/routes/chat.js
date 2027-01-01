@@ -11,6 +11,7 @@ const { can }             = require('../services/permissions');
 const { roomOnDisk }      = require('../services/fairUse');
 const events              = require('../events');
 const { chatIsOff }       = require('../services/liveClass');
+const personFilter        = require('../services/personFilter');
 
 const router = Router();
 router.use(authenticate);
@@ -402,7 +403,7 @@ router.delete('/messages/:id', async (req, res) => {
 // only — this is the accountability backstop, not a moderation UI.
 // ---------------------------------------------------------------------------
 router.get('/admin/messages', requirePermission('chat_audit.view'), async (req, res) => {
-  const { student_id, teacher_id, from, to } = req.query;
+  const { student_id, teacher_id, student, teacher, from, to } = req.query;
   const conditions = [];
   const params = [];
 
@@ -413,6 +414,11 @@ router.get('/admin/messages', requirePermission('chat_audit.view'), async (req, 
   if (teacher_id) {
     params.push(teacher_id);
     conditions.push(`EXISTS (SELECT 1 FROM chat_thread_members WHERE thread_id = m.thread_id AND user_id = $${params.length} AND role = 'teacher')`);
+  }
+  for (const [role, text] of [['student', student], ['teacher', teacher]]) {
+    if (!text) continue;
+    const match = personFilter(['u.full_name', 'u.email'], text, params);
+    conditions.push(`EXISTS (SELECT 1 FROM chat_thread_members tm JOIN users u ON u.id = tm.user_id WHERE tm.thread_id = m.thread_id AND tm.role = '${role}' AND ${match})`);
   }
   if (from) { params.push(from); conditions.push(`m.created_at >= $${params.length}`); }
   if (to)   { params.push(to);   conditions.push(`m.created_at <= $${params.length}`); }

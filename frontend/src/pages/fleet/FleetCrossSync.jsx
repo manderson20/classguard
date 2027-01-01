@@ -9,7 +9,8 @@ import Choice from '../../components/page/Choice';
 import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
 import Tabs from '../../components/page/Tabs';
-import { EmptyRow, SOURCE_LABEL, fmtDate as fmtDay } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
+import { SOURCE_LABEL, fmtDate as fmtDay } from './parts';
 
 function fmtDate(iso) {
   if (!iso) return '—';

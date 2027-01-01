@@ -6,7 +6,8 @@ import { tell } from '../../lib/ask';
 import PageHeader from '../../components/page/PageHeader';
 import Pager from '../../components/page/Pager';
 import Status from '../../components/page/Status';
-import { DeviceName, EmptyRow, SOURCE_LABEL, fmtDate } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
+import { DeviceName, SOURCE_LABEL, fmtDate } from './parts';
 
 const OS_OPTIONS = ['ChromeOS', 'macOS', 'iOS', 'iPadOS'];
 
