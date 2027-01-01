@@ -36,6 +36,7 @@ const systemMetrics = require('../services/systemMetrics');
 const zabbixStatus = require('../services/zabbixStatus');
 const zabbixHosts = require('../services/zabbixHosts');
 const kea = require('../services/kea');
+const { whoCalls } = require('../services/clusterLink');
 const { getResourceUsage } = require('../services/systemResources');
 const config = require('../config');
 
@@ -57,17 +58,7 @@ const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const sameSecret = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
 
 async function hasValidMetricsCredential(req) {
-  const internal = req.headers['x-internal-secret'];
-  if (internal) {
-    // Same-host services present this node's own INTERNAL_SECRET; cluster
-    // peers present the replicated settings.internal_secret (the two match
-    // only on the node the setting originated from).
-    if (process.env.INTERNAL_SECRET && internal === process.env.INTERNAL_SECRET) return true;
-    const { rows } = await pool.query(
-      `SELECT value FROM settings WHERE key = 'internal_secret'`
-    );
-    if (rows[0]?.value && internal === rows[0].value) return true;
-  }
+  if (await whoCalls(req)) return true;
 
   const token = req.headers['x-metrics-token'] || req.query.token;
   if (!token) {

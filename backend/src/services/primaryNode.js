@@ -1,15 +1,14 @@
 const { pool } = require('../db');
+const { callServer } = require('./clusterLink');
 
-// The primary's api_url and internal_secret, from this node's own (replicated)
-// data, for relaying a request to it. Null if either isn't replicated yet
-// (primary not joined, or too new).
+// The primary, from this node's own (replicated) data, for relaying a request to
+// it: request({ method, path, data, timeout }). Null while it isn't replicated yet.
 async function findPrimary() {
   const { rows: [primary] } = await pool.query(
-    `SELECT api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
+    `SELECT node_id, hostname, api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
   );
-  const { rows: [secretRow] } = await pool.query(`SELECT value FROM settings WHERE key = 'internal_secret'`);
-  if (!primary?.api_url || !secretRow?.value) return null;
-  return { apiUrl: primary.api_url, secret: secretRow.value };
+  if (!primary?.api_url) return null;
+  return { nodeId: primary.node_id, request: (options) => callServer(primary, options) };
 }
 
 module.exports = { findPrimary };
