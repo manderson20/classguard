@@ -20,6 +20,7 @@ const clusterLink = require('../services/clusterLink');
 const copyAccess = require('../services/copyAccess');
 const { hostOf } = copyAccess;
 const replaced = require('../services/replaced');
+const extensionKey = require('../services/extensionKey');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
@@ -284,6 +285,7 @@ function startHeartbeat() {
 
     if (config.node.role === 'primary') {
       await clusterLink.keepUp().catch(err => console.warn('[cluster] upkeep failed:', err.message));
+      await extensionKey.keepUp().catch(err => console.warn('[extension-key] upkeep failed:', err.message));
       clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
     }
   }, 30_000);
@@ -300,9 +302,11 @@ router.get('/nodes', ...auth, async (req, res) => {
     );
     // This server's connection to each of the others it calls.
     const links = new Map(clusterLink.getLinks().map(l => [l.node_id, l]));
+    const keys = await extensionKey.status(clusterLink.getLinks().map(l => [l.node_id, l.extensionId]));
     for (const n of rows) {
       delete n.tls_cert;
       n.link = links.get(n.node_id) || null;
+      n.extension_key = keys.get(n.node_id) || null;
     }
 
     const probed = await Promise.allSettled(
@@ -353,8 +357,33 @@ router.get('/role-check', async (req, res) => {
 });
 
 // GET /api/v1/ha/link-check — whether another server in the cluster can reach
-// this one over their encrypted connection (services/clusterLink.js)
-router.get('/link-check', authenticate, requireSuperadmin, (req, res) => res.json({ node_id: config.node.id }));
+// this one over their encrypted connection (services/clusterLink.js), and the ID
+// of the extension key this one has
+router.get('/link-check', authenticate, requireSuperadmin, (req, res) =>
+  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId() }));
+
+// The key that signs the Chrome extension, see services/extensionKey.js. Neither
+// of these answers a person, also not a super admin.
+
+// GET /api/v1/ha/extension-key — for infrastructure/extension-key/sync-extension-key.sh
+// on this server, which proves with INTERNAL_SECRET that it can read .env.
+router.get('/extension-key', localOnly, async (req, res) => {
+  try {
+    if (await clusterLink.whoCalls(req) !== 'local') return res.status(403).json({ error: 'Only for this server itself' });
+    res.set('Cache-Control', 'no-store');
+    if (req.query.only_check) return res.json({ ready: !!extensionKey.ownKey() });
+    const built = /^[a-p]{32}$/.test(req.query.built) ? req.query.built : null;
+    res.json(await extensionKey.getMissing(built));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/v1/ha/extension-key-for — for another server of the cluster that lacks it
+router.get('/extension-key-for', authenticate, requireSuperadmin, (req, res) => {
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for servers in this cluster' });
+  res.set('Cache-Control', 'no-store').json({ key: extensionKey.ownKey() });
+});
 
 // GET /api/v1/ha/split-brain-status — for the UI's warning banner
 router.get('/split-brain-status', ...auth, async (req, res) => {
@@ -895,12 +924,11 @@ router.post('/join', async (req, res) => {
     // join — DB-replicating or not — ends up able to validate this primary's
     // tokens.
     //
-    // EXTENSION_SIGNING_KEY (chrome-extension/scripts/generate-key.js) is
-    // optional — undefined on any install that's never run the one-time
-    // keygen — but when it IS set, every node needs the identical value or
-    // extension-builder would mint a different extension ID on that node,
-    // silently forking the auto-update story between nodes the moment
-    // anyone built the extension there.
+    // EXTENSION_SIGNING_KEY has to be identical on every node, or a node would
+    // sign an extension with another ID. The joining server made its own when it
+    // was installed, so it's replaced here, before it was ever used. Missing only
+    // while this primary has none yet; then both get one afterwards, see
+    // services/extensionKey.js.
     const secrets = {
       jwtSecret:           process.env.JWT_SECRET,
       extensionSigningKey: process.env.EXTENSION_SIGNING_KEY || null,
@@ -1001,7 +1029,7 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
     // sed won't confuse with the substitution syntax. '#' never appears in
     // base64 output.
     if (extensionSigningKey) {
-      // A new install has no line for it yet.
+      // An older install has no line for it yet.
       lines.push(
         `grep -q '^EXTENSION_SIGNING_KEY=' .env || printf '\\nEXTENSION_SIGNING_KEY=\\n' >> .env`,
         `sed -i "s#^EXTENSION_SIGNING_KEY=.*#EXTENSION_SIGNING_KEY=${extensionSigningKey}#" .env`,
