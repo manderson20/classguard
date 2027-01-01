@@ -586,6 +586,11 @@ function startScheduler() {
 
   console.log('[scheduler] starting background jobs');
 
+  // Stored passwords and keys — every minute, so a new one is soon scrambled
+  const scramble = () => require('./storedSecrets').sweep().catch(err => console.error('[scheduler] stored passwords error:', err.message));
+  setTimeout(scramble, 20_000);
+  cron.schedule('* * * * *', scramble);
+
   // Penalty box expiry — every 5 minutes
   cron.schedule('*/5 * * * *', () => {
     expirePenaltyBox().catch(err => console.error('[scheduler] penalty-box expiry error:', err.message));
@@ -871,6 +876,7 @@ function startScheduler() {
   // runs this, so backup files accumulate on the primary.
   cron.schedule('* * * * *', () => {
     scheduledBackup.maybeRun().catch(err => console.error('[scheduler] scheduled-backup error:', err.message));
+    scheduledBackup.sendCopies().catch(err => console.error('[scheduler] SFTP backup error:', err.message));
   });
 }
 

@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.73.6] - 2027-01-01
+## [0.73.4] - 2027-01-01
 
 The administrators of a student's school can get an email when a teacher requests the Penalty Box.
 
@@ -24,8 +24,48 @@ The administrators of a student's school can get an email when a teacher request
 
 ### Upgrade notes
 
-- Migration 308. No new permissions: choosing people by school needs **Safety Alerts** (Edit), and the other addresses need **Penalty Box Requests** (Edit). No change to the Zabbix template.
+- Migration 310. No new permissions: choosing people by school needs **Safety Alerts** (Edit), and the other addresses need **Penalty Box Requests** (Edit). No change to the Zabbix template.
 - Emails need a mail server under **Settings**.
+
+---
+
+## [0.73.3] - 2027-01-01
+
+Scheduled backups can be sent to an SFTP server, such as a NAS.
+
+### Added
+
+- **Copies on an SFTP Server**, under Backup & Restore > Scheduled Backups, for super admins. ClassGuard sends each scheduled backup and the screenshots made with it. They stay encrypted with the backup passphrase.
+- Sign in with a password, or with a key that ClassGuard makes.
+- You accept the server's key once. If another server answers later, nothing is sent to it.
+- You choose how many backups are kept there. A failed copy is tried again every hour, and the reason is on the page.
+- Zabbix: "Backups not reaching the SFTP server", with a warning.
+- After a backup is restored on another server, sending is off there until you turn it on, so that two servers don't use the same folder.
+
+### Fixed
+
+- Device lookups with an API token work on a standby server too.
+
+### Upgrade Notes
+
+- It's off until you set it up. Keep the backup passphrase somewhere outside ClassGuard too.
+- Migration 309 adds to the help article about backups.
+- Import the Zabbix template again for the new item.
+
+---
+
+## [0.73.2] - 2027-01-01
+
+The passwords and tokens that ClassGuard keeps are scrambled in its database.
+
+### Changed
+
+- **Passwords, tokens and keys are scrambled in the database**: those of Google, Mosyle, Snipe-IT, OneRoster, email and the other integrations, network controllers, RADIUS clients, API tokens, and the keys of certificates. A copy of the database, such as a restore point, doesn't show them any more. ClassGuard does this by itself after the update, and with several servers once all of them are updated. Restore points made before this update still hold them readable.
+- The key is `JWT_SECRET` in the `.env` file. If you load a copy of the database on a server with another one, System Health lists what to enter again. The encrypted backup from Backup & Restore works on new hardware as before.
+
+### Added
+
+- **Stored Passwords** on System Health: whether they are scrambled, and which ones can't be read. Zabbix warns about those after you import its template again.
 
 ---
 

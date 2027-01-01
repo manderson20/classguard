@@ -20,6 +20,8 @@ const replaced = require('./replaced');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
+const sftpBackup = require('./sftpBackup');
+const storedSecrets = require('./storedSecrets');
 const restorePoints = require('./restorePoints');
 const { KEYS: CONFIG_KEYS, configured } = require('./integrationConfig');
 const radiusLdap = require('./radiusLdap');
@@ -430,6 +432,10 @@ const SECTIONS = [
         name: 'Screenshots missing from the last backup', states: ['No', 'Yes'], description: 'The reason is under Backup & Restore in ClassGuard.',
         trigger: { expression: 'last({item})=1', name: 'The screenshots could not be backed up', priority: PAGE.warning },
       },
+      sftp_backup_failed: {
+        name: 'Backups not reaching the SFTP server', states: ['No', 'Yes'], description: 'The reason is under Backup & Restore in ClassGuard. It tries again every hour.',
+        trigger: { expression: 'last({item})=1', name: 'Backups are not reaching the SFTP server', priority: PAGE.average },
+      },
       filtering_reports_unsent: {
         name: 'Monthly filtering reports not emailed', description: 'The reason is under Reports in ClassGuard. It tries again every morning.',
         trigger: { expression: 'last({item})>0', name: 'The monthly filtering report could not be emailed', priority: PAGE.warning },
@@ -437,6 +443,10 @@ const SECTIONS = [
       updates_failed_24h: {
         name: 'ClassGuard updates that failed, last 24 hours',
         trigger: { expression: 'last({item})>0', name: 'A ClassGuard update failed', priority: PAGE.average },
+      },
+      stored_passwords_unreadable: {
+        name: 'Stored passwords that can\'t be read', description: 'Scrambled with another JWT_SECRET. System Health lists them, to enter them again.',
+        trigger: { expression: 'min({item},10m)>0', name: 'ClassGuard can\'t read some of its stored passwords', priority: PAGE.high },
       },
       security_findings_critical: {
         name: 'Critical security findings', description: 'From the latest Security Scan.',
@@ -469,8 +479,10 @@ const SECTIONS = [
         restore_point_servers_behind: points && await restorePoints.serversBehind(),
         screenshots_not_copied: points && await screenshotCopies.behind(),
         screenshots_backup_failed: on ? flag(!!scheduledBackup.screenshotsProblem()) : null,
+        sftp_backup_failed: config.node.runCronJobs ? (f => (f == null ? null : flag(f)))(await sftpBackup.failing()) : null,
         filtering_reports_unsent: r.unsent,
         updates_failed_24h: r.failed,
+        stored_passwords_unreadable: (await storedSecrets.status()).unreadable.length,
         security_findings_critical: r.critical,
       };
     },

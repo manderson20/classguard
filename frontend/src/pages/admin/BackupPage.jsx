@@ -4,6 +4,7 @@ import { can } from '../../lib/access';
 import RestorePoints from '../../components/RestorePoints';
 import TimeZone from '../../components/TimeZone';
 import ScreenshotRestore from '../../components/ScreenshotRestore';
+import SftpBackup from '../../components/SftpBackup';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -132,9 +133,9 @@ function ScheduledSection() {
       <h2 className="text-sm font-semibold text-slate-700 mb-1">Scheduled Backups</h2>
       <p className="text-xs text-slate-500 mb-4">
         Automatic encrypted backups, written on the primary server and kept to the retention count below. These
-        files include the server identity keys, so access is superadmin-only. They live on the server itself —
-        download copies somewhere safe regularly; a backup that only exists on the machine it's meant to rebuild
-        won't survive losing that machine.
+        files include the server identity keys, so access is superadmin-only. They live on the server itself, so
+        send copies to an SFTP server below, or download them regularly. A backup that only exists on the machine
+        it's meant to rebuild won't survive losing that machine.
       </p>
 
       {data && !data.passphraseSet && schedule !== 'off' && (
@@ -259,6 +260,8 @@ function ScheduledSection() {
         </div>
       ))}
       {data && !data.screenshotFiles?.length && <p className="text-xs text-slate-500">No screenshots backed up yet.</p>}
+
+      {data && <SftpBackup scheduleOn={data.schedule.schedule !== 'off'} />}
     </div>
   );
 }
