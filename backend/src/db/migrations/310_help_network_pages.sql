@@ -32,6 +32,9 @@ BEGIN
     ARRAY['phone-system',
       $kb$**Import.** Click **Download Template**, fill$kb$,
       $kb$**Import.** Click **Template and Title**, choose **Download Template**, fill$kb$],
+    ARRAY['passive-mode',
+      $kb$A blue bar at the top reminds admins.$kb$,
+      $kb$An orange bar at the top of every page reminds admins. It stays there until Passive Mode is off.$kb$],
     ARRAY['dashboard',
       $kb$Help is at the top right.$kb$,
       $kb$Help is at the top right.

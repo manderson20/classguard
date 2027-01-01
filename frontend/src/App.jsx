@@ -5,6 +5,7 @@ import { PAGE_ACCESS, hasAccess } from './lib/access';
 // Layout
 import Layout, { firstPage } from './components/Layout';
 import NoAccess from './components/NoAccess';
+import PassiveModeBanner from './components/PassiveModeBanner';
 import AskWindow from './components/page/AskWindow';
 
 // Auth pages
@@ -156,11 +157,11 @@ export default function App() {
       <Route path="/wallboard"     element={<Wallboard />} />
 
       {/* First-time setup wizard — requires auth but bypasses Layout */}
-      <Route path="/wizard" element={<RequireAuth><SetupWizard /></RequireAuth>} />
+      <Route path="/wizard" element={<RequireAuth><PassiveModeBanner /><SetupWizard /></RequireAuth>} />
 
       {/* Lesson preview — teacher-authed but OUTSIDE Layout, so the tab shows
           the same chrome-free shell students get at /pulse/:code */}
-      <Route path="/classpulse/lessons/:id/preview" element={<RequireAuth path="/classpulse/lessons/:id/preview"><LessonPreview /></RequireAuth>} />
+      <Route path="/classpulse/lessons/:id/preview" element={<RequireAuth path="/classpulse/lessons/:id/preview"><PassiveModeBanner /><LessonPreview /></RequireAuth>} />
 
       {/* Projector view — chrome-free like the preview; goes on the board */}
       <Route path="/classpulse/sessions/:id/present" element={<RequireAuth path="/classpulse/sessions/:id/present"><PresentSession /></RequireAuth>} />
