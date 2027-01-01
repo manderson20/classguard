@@ -3,7 +3,7 @@ const { query }  = require('../db');
 const { manualBlockedSites } = require('./manualSites');
 const { accountDomainsFor } = require('./googleAccounts');
 const { blockedSites } = require('./blockedSites');
-const { openFor } = require('./siteAccess');
+const { openFor, openForPolicy } = require('./siteAccess');
 
 const POLICY_TTL = 60; // seconds
 const GOOGLE_SIGN_IN = ['accounts.google.com', 'oauth2.googleapis.com'];
@@ -18,8 +18,10 @@ function policyKey(studentId, location) {
 
 const LOCATIONS = ['any', 'on_campus', 'off_campus'];
 
+const policyKeys = studentId => LOCATIONS.map(l => policyKey(studentId, l));
+
 async function invalidatePolicy(studentId) {
-  await redis.del(...LOCATIONS.map(l => policyKey(studentId, l)));
+  await redis.del(...policyKeys(studentId));
 }
 
 async function invalidatePoliciesForClass(classId) {
@@ -226,7 +228,7 @@ async function resolvePolicy(studentId, location = 'any') {
   // follows the network policy, and only opens these for this person.
   let ttl = POLICY_TTL;
   if (result.mode === 'standard') {
-    const open = await openFor(studentId);
+    const open = await openFor(studentId, policy?.id);
     if (open.length) {
       result.siteAccess = open;
       result.resolvedAllowDomains = [...result.resolvedAllowDomains, ...open.map(s => s.host)];
@@ -511,6 +513,8 @@ async function resolveNetworkPolicy() {
   const policy = rows[0] || null;
 
   const result = await buildResolvedPolicy(policy);
+  // Opened for this policy or the whole district by approving an unblock request.
+  result.siteAccess = await openForPolicy(policy?.id);
   await redis.set(NETWORK_POLICY_KEY, JSON.stringify(result), 'EX', NETWORK_POLICY_TTL)
     .catch(() => {});
   return result;
@@ -521,7 +525,7 @@ async function invalidateNetworkPolicy() {
 }
 
 module.exports = {
-  resolvePolicy, invalidatePolicy, invalidatePoliciesForClass,
+  resolvePolicy, invalidatePolicy, policyKeys, invalidatePoliciesForClass,
   resolveNetworkPolicy, invalidateNetworkPolicy,
   buildResolvedPolicy, explainPolicyChain, studentsPerPolicy, getActiveLessonSessionId,
 };

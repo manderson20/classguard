@@ -95,7 +95,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // penalty box is a deliberate, temporal full-network override and still
   // needs to be enforced here, not just at the extension.
   let policy;
-  let isOpened = false; // for this person, by an approved unblock request
+  let openForPerson = []; // by an approved unblock request
   if (studentId) {
     // Depends on the device lookup, so it's the one read left sequential.
     const ouPolicy = await policyCache.getPolicy(studentId, sourceIp).catch(() => null);
@@ -103,12 +103,14 @@ async function resolveQuery(name, typeNum, sourceIp) {
       policy = ouPolicy;
     } else {
       policy = networkPolicy;
-      isOpened = isInAllowList(domain, (ouPolicy?.siteAccess || [])
-        .filter(s => !s.until || new Date(s.until) > new Date()).map(s => s.host));
+      openForPerson = ouPolicy?.siteAccess || [];
     }
   } else {
     policy = subnetPolicy || networkPolicy;
   }
+  // The policy's own list has the sites opened for it or for the whole district.
+  const isOpened = isInAllowList(domain, [...openForPerson, ...(policy?.siteAccess || [])]
+    .filter(s => !s.until || new Date(s.until) > new Date()).map(s => s.host));
   const mode   = policy?.mode || 'standard';
   // Tags dns_logs so a teacher can scope a student's history to a class
   // session. Carried whenever an active session covers the student — in
