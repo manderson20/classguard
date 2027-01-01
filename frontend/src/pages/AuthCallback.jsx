@@ -21,6 +21,13 @@ export default function AuthCallback() {
       return;
     }
 
+    const expected = sessionStorage.getItem('cg_login_state');
+    sessionStorage.removeItem('cg_login_state');
+    if (!expected || params.get('state') !== expected) {
+      navigate('/login?error=' + encodeURIComponent('That sign-in didn\'t start in this tab. Please sign in again.'), { replace: true });
+      return;
+    }
+
     api.post('/auth/google', {
       code,
       redirect_uri: `${window.location.origin}/auth/callback`,

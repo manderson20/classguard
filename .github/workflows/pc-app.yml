@@ -42,6 +42,7 @@ jobs:
           if [ ! -e ../backend/src/data/pc-app/release.json ]; then echo "::notice::The server doesn't include the app yet."; exit 0; fi
           ./build.sh /tmp/release
           for f in classguard classguard.exe; do cmp "/tmp/release/$f" "../backend/src/data/pc-app/$f"; done
+          if [ -e release-key.pub ]; then go run ./release check ../backend/src/data/pc-app; fi
       - name: Build what the tests install
         run: |
           go run ./release key > /tmp/key
@@ -170,3 +171,24 @@ jobs:
           name: pc-app-windows-pictures
           path: ${{ runner.temp }}/pictures
           retention-days: 14
+
+  mac-key-temporary:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with: { go-version-file: pc-app/go.mod }
+      - working-directory: pc-app
+        run: |
+          sw_vers; /bin/bash --version | head -1
+          export CLASSGUARD_KEY_TRUST=/usr/bin/security
+          /bin/bash release/mac.sh sign x.json && exit 1
+          /bin/bash release/mac.sh key | tee /tmp/out
+          /bin/bash release/mac.sh key | tee /tmp/again
+          cmp <(tail -1 /tmp/out) <(tail -1 /tmp/again)
+          tail -1 /tmp/out > release-key.pub
+          mkdir /tmp/r && cp ../backend/src/data/pc-app/release.json /tmp/r/
+          go run ./release check /tmp/r && exit 1
+          /bin/bash release/mac.sh sign /tmp/r/release.json > /tmp/signed && cp /tmp/signed /tmp/r/release.json
+          cat /tmp/r/release.json; go run ./release check /tmp/r
+          /bin/bash release/mac.sh copy; test "$(pbpaste | base64 -d | wc -c | tr -d ' ')" = 32

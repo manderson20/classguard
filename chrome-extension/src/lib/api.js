@@ -44,7 +44,7 @@ export async function apiFetch(path, { method = 'GET', jwt = undefined, body, si
 
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw new Error(`API ${method} ${path} → ${res.status}: ${detail}`);
+    throw Object.assign(new Error(`API ${method} ${path} → ${res.status}: ${detail}`), { status: res.status });
   }
 
   const ct = res.headers.get('content-type') || '';

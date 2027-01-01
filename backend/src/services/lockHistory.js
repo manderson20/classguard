@@ -6,6 +6,7 @@
 // It listens to the same events that lock and unlock Chrome (sockets/index.js)
 // and Macs (macControl.js), so it covers every way to lock a student.
 const { query } = require('../db');
+const { noFormula } = require('./spreadsheet');
 const redis  = require('../redis');
 const events = require('../events');
 const { includesNeverLocked } = require('./neverLocked');
@@ -126,7 +127,7 @@ const place  = (d) => [d.name, d.serial, SYSTEMS[d.system], d.place === 'mac_app
 async function csv(filters) {
   const { entries } = await list({ ...filters, page: 1 }, 20_000);
   // Messages and names are typed by people, and a spreadsheet would run "=...".
-  const cell = v => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  const cell = v => `"${noFormula(v).replace(/"/g, '""')}"`;
   const at = (t) => (t ? schoolTime.formatDateTime(t) : '');
   return '\uFEFF' + [
     ['When', 'What', 'Student', 'Staff member', 'Class', 'Message', 'Devices', 'Ended', 'How it ended', 'Ended by'],

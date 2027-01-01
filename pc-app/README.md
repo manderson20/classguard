@@ -63,10 +63,17 @@ someone who breaks into a ClassGuard server can't put their own program on every
 computer. Without a key it never updates itself. Once, before the first real
 release:
 
-1. `go run ./release key`
-2. Put the public key in `release-key.pub` and commit it.
-3. Keep the private key out of the repository. Whoever has it can put programs on
-   every computer. Step 3 of a release needs it in `CLASSGUARD_SIGNING_KEY`.
+1. On the Mac that signs releases: `release/mac.sh key`. It keeps the private key in
+   the Keychain and shows the public one. (Anywhere else: `go run ./release key`.)
+2. Put the public key in `release-key.pub` and commit it, then make the release again.
+3. `release/mac.sh copy` copies the private key. Keep it in a password manager too:
+   if it is lost, every computer has to be installed again. Never put it in the
+   repository. Whoever has it can put programs on every computer.
+
+Then sign each release: `release/mac.sh sign ../backend/src/data/pc-app/release.json`
+shows the signed file, to put in its place. With the private key in
+`CLASSGUARD_SIGNING_KEY`, step 3 of a release signs by itself. `go run ./release check
+../backend/src/data/pc-app` tells whether it worked, and the workflow checks it too.
 
 Computers that got the app before the key was there have to be installed again once.
 

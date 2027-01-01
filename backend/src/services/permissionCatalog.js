@@ -116,8 +116,8 @@ const PERMISSION_CATALOG = [
   { key: 'security_scan',     label: 'Security Scan',        section: 'System', actions: VIEW_EDIT, sensitive: true },
   { key: 'reports',           label: 'Reports',              section: 'System', actions: VIEW_EDIT, sensitive: true, hint: 'Every student. Edit generates new reports.' },
   { key: 'knowledge_base',    label: 'Help Center articles', section: 'System', actions: ['edit', 'delete'], hint: 'All staff can read them.' },
-  { key: 'settings',          label: 'Settings',             section: 'System', actions: VIEW_EDIT, sensitive: true, hint: 'Passwords and keys stay hidden without Edit.' },
-  { key: 'backup_export',     label: 'Backup Export',        section: 'System', actions: ['edit'], sensitive: true, hint: 'Downloads the whole configuration. Restore stays with super admins.' },
+  { key: 'settings',          label: 'Settings',             section: 'System', actions: VIEW_EDIT, sensitive: true, hint: 'Edit can replace passwords and keys. Only super admins can see them.' },
+  { key: 'backup_export',     label: 'Backup Export',        section: 'System', actions: ['edit'], sensitive: true, hint: 'Downloads the whole configuration, without the keys the servers share with each other. Restore stays with super admins.' },
   { key: 'restore_points',    label: 'Restore points',       section: 'System', actions: ALL, hint: 'Edit makes a new one. Going back to one stays with super admins.' },
   { key: 'passive_results',   label: 'Passive Mode results', section: 'Policies & Safety', actions: ['view', 'delete'], hint: 'What ClassGuard would have blocked, without student names, and the comparison with another filter\'s list. Delete clears the results. Turning passive mode on or off stays with super admins.' },
   // The key is from when this was Dry Run Mode, so roles keep what they had.

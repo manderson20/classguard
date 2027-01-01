@@ -832,6 +832,9 @@ router.post('/screenshot', authenticate, async (req, res) => {
   const ext    = matches[1];
   const buffer = Buffer.from(matches[2], 'base64');
 
+  // The start of a PNG, JPEG or WebP file, so that nothing else ends up on the disk.
+  if (!/^(89504e47|ffd8ff|52494646)/.test(buffer.toString('hex', 0, 4))) return res.status(400).json({ error: 'not a picture' });
+
   const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024; // 10 MB
   if (buffer.length > MAX_SCREENSHOT_BYTES) {
     return res.status(400).json({ error: 'Screenshot too large (max 10 MB)' });

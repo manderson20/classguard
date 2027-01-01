@@ -32,6 +32,39 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.67.3] - 2027-01-01
+
+### Fixed
+
+- **Website list import: "Don't block" now opens a site that is on a downloaded blocklist.** The import never noticed that such a site was blocked, so it made no Allow rule and the site stayed blocked.
+- **A wrong address no longer counts as a server error.** Looking up something that isn't a MAC address, or opening a DHCPv6 network that can't exist, now says so instead of failing with an error 500.
+
+---
+
+## [0.67.2] - 2027-01-01
+
+### Changed
+
+- **Only super admins see the passwords and keys saved in Settings and Integrations.** Others who may change settings see that one is saved and can replace it. They enter it again when they point it at another address. The Zabbix metrics token stays visible to them, because it has to be copied to Zabbix.
+- **The database only accepts the other ClassGuard servers.** Until now, any device that could reach the server could try to sign in to it. The list follows the cluster by itself, for any number of servers.
+- A configuration backup that isn't made by a super admin or the schedule leaves out the keys that the servers share with each other. Restoring one keeps the keys the server has.
+- An account that is turned off can't renew its sign-in, and signing in with Google checks that the answer belongs to the browser that asked.
+- ClassGuard's own pages only run their own scripts, and other websites can't show them inside a page.
+- **Websites can't read the chat with the teacher.** The chat window in Chrome is now out of their reach, and they can't press **Raise Hand**.
+- Names in exported spreadsheets can't run as formulas.
+- Only real pictures are saved as screenshots.
+- A student who opens hundreds of websites within a minute waits a few seconds until each one is checked.
+- An administrator who views ClassGuard as a teacher can't open that teacher's Google Slides.
+- Students see a short general message instead of details when something goes wrong on the server.
+- The Chrome extension is now 0.0.46.
+
+### Upgrade notes
+
+- With more than one server: the order of updating doesn't matter. A new server that joins waits up to a minute until the primary server lets it in. The command from **High Availability** waits by itself.
+- If another program reads ClassGuard's database directly from a different computer, it stops working. ClassGuard itself has nothing that does.
+
+---
+
 ## [0.67.1] - 2027-01-01
 
 ### Changed

@@ -2,6 +2,7 @@
 //
 //	go run ./release key                 a new pair of keys
 //	go run ./release make <folder>       release.json for the programs in there
+//	go run ./release check <folder>      whether that one is signed with release-key.pub
 //
 // With the private key in CLASSGUARD_SIGNING_KEY, make also signs them.
 package main
@@ -16,6 +17,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/manderson20/classguard/pc-app/internal"
 	"github.com/manderson20/classguard/pc-app/internal/core"
@@ -35,8 +37,10 @@ func main() {
 		fmt.Printf("public  %s\nprivate %s\n", base64.StdEncoding.EncodeToString(public), base64.StdEncoding.EncodeToString(private.Seed()))
 	case len(os.Args) == 3 && os.Args[1] == "make":
 		makeRelease(os.Args[2])
+	case len(os.Args) == 3 && os.Args[1] == "check":
+		checkRelease(os.Args[2])
 	default:
-		log.Fatal("use: release key, or release make <folder>")
+		log.Fatal("use: release key, release make <folder>, or release check <folder>")
 	}
 }
 
@@ -63,6 +67,32 @@ func makeRelease(folder string) {
 	data, err := json.MarshalIndent(map[string]any{"version": version, "files": files}, "", "  ")
 	check(err)
 	check(os.WriteFile(filepath.Join(folder, "release.json"), append(data, '\n'), 0o644))
+}
+
+func checkRelease(folder string) {
+	key, err := os.ReadFile("release-key.pub")
+	check(err)
+	public, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(key)))
+	if err != nil || len(public) != ed25519.PublicKeySize {
+		log.Fatal("release-key.pub is not a key")
+	}
+	data, err := os.ReadFile(filepath.Join(folder, "release.json"))
+	check(err)
+	var release struct {
+		Version string
+		Files   map[string]file
+	}
+	check(json.Unmarshal(data, &release))
+	if len(release.Files) != 2 {
+		log.Fatal("release.json doesn't have both programs")
+	}
+	for platform, f := range release.Files {
+		signature, err := base64.StdEncoding.DecodeString(f.Signature)
+		if err != nil || !ed25519.Verify(public, core.SignedText(release.Version, platform, f.SHA256), signature) {
+			log.Fatalf("%s is not signed with the key in release-key.pub", platform)
+		}
+	}
+	fmt.Println("Signed with the key in release-key.pub.")
 }
 
 func check(err error) {
