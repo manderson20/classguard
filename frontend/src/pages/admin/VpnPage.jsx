@@ -359,7 +359,7 @@ function ProfileModal({ initial, onSave, onCancel, isPending }) {
       </Field>
       <Field label="Restrict access to subnets" hint="comma-separated CIDRs — leave empty for full network access">
         <input className={INPUT} value={subnetsText} onChange={e => setSubnetsText(e.target.value)}
-          placeholder="172.16.1.0/24, 10.0.5.0/24" />
+          placeholder="192.168.1.0/24, 10.0.5.0/24" />
       </Field>
       <div className="flex justify-end gap-2 mt-2">
         <button onClick={onCancel} className="btn-secondary text-sm">Cancel</button>
@@ -645,7 +645,7 @@ export default function VpnPage() {
             label="DNS servers pushed to clients"
             hint="comma-separated — usually ClassGuard's own DNS engine address"
             values={cfg.dns_servers}
-            placeholder="172.16.1.250"
+            placeholder="192.168.1.10"
             onChange={v => set('dns_servers', v)}
           />
         </div>

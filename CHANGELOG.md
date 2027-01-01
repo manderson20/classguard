@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [Unreleased]
+## [0.68.5] - 2027-01-01
 
 Reading the bookmarks you manage in Google Admin works.
 
@@ -31,6 +31,58 @@ Reading the bookmarks you manage in Google Admin works.
 - Migration 268 (help article). No new permissions: it needs **AI Classifier**, view. No change to the Zabbix template.
 - In Google, add the scope `https://www.googleapis.com/auth/chrome.management.policy.readonly` to ClassGuard's entry under domain-wide delegation, and turn on the Chrome Policy API.
 - Bookmarks set for a Google group are not read.
+
+---
+
+## [0.68.4] - 2027-01-01
+
+Removing a server from the cluster also ends its copy of the database, and the page shows how far copies are behind.
+
+### Fixed
+
+- **A server removed on the HA Cluster page stops copying the database right away.** Before, a connection it already had went on until it broke.
+- The place where the database keeps changes for that server is removed with it, so logs for a server that is gone can't fill the disk.
+- **Database lag** on a server's card shows how far its copy is behind. It was never filled in before.
+- **Replay lag** under Database Replication shows a time in place of "[object Object]".
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same, but its warning that a server's database copy is falling behind works from this version on. It also counts a server that is off.
+- The other servers of the cluster go on copying without a break.
+
+---
+
+## [0.68.3] - 2027-01-01
+
+The choice between Stable and Development sits at the top of System Updates.
+
+### Changed
+
+- **Versions this server gets** is now a small switch beside the page title. What each choice means shows when you point at it, and again before you confirm a change.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
+
+---
+
+## [0.68.2] - 2027-01-01
+
+Servers of a cluster are allowed to copy the database by name or address, kept up to date by ClassGuard.
+
+### Changed
+
+- **The list of servers that may copy the database** is made from the servers on the HA Cluster page. A server that is missing is added at once, and an address that no server uses any more is taken out after about 5 minutes. Before, part of the list was fixed.
+- The examples in forms, comments and setup files use general addresses and names.
+
+### Fixed
+
+- A missing server address in `.env` is filled in during an update, with the address the server uses now.
+
+### Upgrade notes
+
+- No migrations and no new permissions. No change to the Zabbix template or the wiki.
+- The database restarts once during this update, which takes about 2 seconds. Copying to the other servers goes on by itself.
 
 ---
 
