@@ -79,7 +79,7 @@ async function generateIpamUtilization() {
   }
 
   const doc = new PDFDocument({ margin: 50 });
-  renderHeader(doc, 'IPAM Subnet Utilization Report');
+  renderHeader(doc, 'Subnet Utilization Report');
   doc.fontSize(11).font('Helvetica-Bold').text(`${subnets.length} subnets, ${overThreshold} at/over their alert threshold`);
   doc.moveDown(1);
   renderTable(doc, ['Subnet', 'Name', 'Documented', 'Total', 'Utilization'], rowsForTable, [140, 140, 80, 70, 90]);
@@ -536,7 +536,7 @@ async function generateClasspulseSession({ session_id }) {
 
 const REPORT_TYPES = {
   ipam_utilization: {
-    label: 'IPAM Subnet Utilization',
+    label: 'Subnet Utilization',
     description: 'Per-subnet documented IP counts vs. total capacity, flagging anything at or over its alert threshold.',
     params: [],
     generate: generateIpamUtilization,

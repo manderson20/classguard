@@ -53,8 +53,8 @@ function ZoneModal({ zone, onClose }) {
         <Field label="Type">
           <select className={INPUT} value={form.type}
             onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
-            <option value="forward">Forward (hostname → IP)</option>
-            <option value="reverse">Reverse (IP → hostname / PTR)</option>
+            <option value="forward">Forward (Hostname → IP)</option>
+            <option value="reverse">Reverse (IP → Hostname / PTR)</option>
           </select>
         </Field>
         <Field label="Description">
@@ -159,7 +159,7 @@ function RecordModal({ record, zone, onClose }) {
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="TTL (seconds)">
+          <Field label="TTL (Seconds)">
             <input className={INPUT} type="number" min={0} value={form.ttl}
               onChange={e => f({ ttl: parseInt(e.target.value) || 300 })} />
           </Field>
@@ -299,11 +299,11 @@ function RecordsPanel({ zone, onEdit, onDelete }) {
         <input type="search" className="input bg-white flex-1 min-w-48" placeholder="Search name or value…" aria-label="Search name or value"
           value={search} onChange={e => setSearch(e.target.value)} />
         <select className="input bg-white w-auto" aria-label="Type" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
-          <option value="">All types</option>
+          <option value="">All Types</option>
           {RECORD_TYPES.map(t => <option key={t}>{t}</option>)}
         </select>
         {selected.size > 0 && (
-          <button onClick={() => setShowBulkDelete(true)} className="btn-danger">Delete {selected.size} selected</button>
+          <button onClick={() => setShowBulkDelete(true)} className="btn-danger">Delete {selected.size} Selected</button>
         )}
       </div>
 
@@ -343,7 +343,7 @@ function RecordsPanel({ zone, onEdit, onDelete }) {
             ))}
             {filtered.length === 0 && (
               <tr><td colSpan={8} className="text-center text-slate-500">
-                {isLoading ? 'Loading…' : records.length === 0 ? 'No records yet — add one to get started.' : 'No records match your filter.'}
+                {isLoading ? 'Loading…' : records.length === 0 ? 'No records yet. Add one to get started.' : 'No records match your filter.'}
               </td></tr>
             )}
           </tbody>
@@ -381,7 +381,7 @@ function BulkDeleteModal({ count, busy, error, onCancel, onConfirm }) {
         <>
           <button onClick={onCancel} className="btn-secondary">Cancel</button>
           <button onClick={onConfirm} disabled={!ready || busy} className="btn-danger">
-            {busy ? 'Deleting…' : `Delete ${count} record${count !== 1 ? 's' : ''}`}
+            {busy ? 'Deleting…' : `Delete ${count} Record${count !== 1 ? 's' : ''}`}
           </button>
         </>
       }

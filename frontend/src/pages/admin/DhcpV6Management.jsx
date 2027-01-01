@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { ask } from '../../lib/ask';
 import Modal from '../../components/Modal';
+import InstructionsLink from '../../components/InstructionsLink';
 import PageActions from '../../components/page/PageActions';
 import PageHeader from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
@@ -16,20 +17,20 @@ import { Duration, InUse, OptionsTab, SubnetStatus, TimeLeft, askDelete } from '
 // ---------------------------------------------------------------------------
 const STEPS = [
   {
-    title: 'Enable IPv6 on your router/LAN',
-    detail: `In your router's IPv6 settings, choose "DHCPv6" or "Stateful DHCPv6" mode for the LAN (not SLAAC-only). The router handles routing and RA; ClassGuard handles address assignment and DNS.`,
+    title: 'Enable IPv6 on Your Router/LAN',
+    detail: "In the router's IPv6 settings, set the LAN to DHCPv6 (Stateful).",
   },
   {
-    title: 'Set the Managed flag (M-flag) in Router Advertisements',
-    detail: 'This is the critical step. The M-flag tells IPv6 clients "use DHCPv6 to get your address" instead of self-assigning via SLAAC. Without it, devices will pick their own addresses and ignore ClassGuard\'s DHCPv6 server entirely. In UniFi: IPv6 → LAN → RA → Mode: Managed.',
+    title: 'Set the Managed Flag (M-flag) in Router Advertisements',
+    detail: 'Without it, devices choose their own addresses.',
   },
   {
-    title: 'Point the DHCPv6 DNS server to ClassGuard\'s IPv6 address',
-    detail: 'In each subnet you create below, set DNS Servers to ClassGuard\'s own IPv6 address (the address this server is reachable on over IPv6). This is what routes clients\' DNS queries through ClassGuard\'s filter. Without this, clients will use a different DNS server and bypass filtering for IPv6 traffic.',
+    title: 'Point the DHCPv6 DNS Server to ClassGuard\'s IPv6 Address',
+    detail: "In each subnet, set DNS Servers to ClassGuard's IPv6 address. Without it, devices bypass the filter over IPv6.",
   },
   {
-    title: 'Verify with a client device',
-    detail: 'After saving a subnet and syncing to Kea, connect a device and check its IPv6 configuration. It should show a DHCPv6-assigned address (not a privacy/SLAAC address) and ClassGuard\'s IPv6 address as its DNS server. The Active Leases tab will show the device\'s lease once it connects.',
+    title: 'Verify with a Client Device',
+    detail: 'Connect a device and check that it appears under Active Leases.',
   },
 ];
 
@@ -44,8 +45,7 @@ function RouterSetupNotice() {
       </summary>
       <div className="px-4 pb-4 text-sm">
         <p className="mb-3">
-          ClassGuard handles address assignment and DNS — your router stays in charge of routing.
-          Complete these steps before DHCPv6 will work on client devices.
+          Finish these steps before you turn on DHCPv6. <InstructionsLink to="dhcpv6" />
         </p>
         <ol className="list-decimal pl-5 space-y-2">
           {STEPS.map(s => <li key={s.title}><b className="font-medium">{s.title}.</b> {s.detail}</li>)}
@@ -249,7 +249,7 @@ function ReservationsTab({ subnets }) {
 
       <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-3">
         <p className="text-xs text-amber-800">
-          <strong>DHCPv6 reservations use DUIDs, not MAC addresses.</strong> Find a device's DUID in the Active Leases tab once it has received an address, or from the device itself (<code>ip -6 addr</code> / system DHCPv6 client logs). Format example: <code className="font-mono">00:03:00:01:aa:bb:cc:dd:ee:ff</code>
+          Reservations use a DUID, not a MAC address. Find it under Active Leases. <InstructionsLink to="dhcpv6" />
         </p>
       </div>
 
@@ -291,7 +291,7 @@ function ReservationsTab({ subnets }) {
               Subnet
               <select value={form.subnet_id} onChange={e => setForm(f => ({ ...f, subnet_id: e.target.value }))}
                 className="input bg-white">
-                <option value="">Select subnet…</option>
+                <option value="">Select Subnet…</option>
                 {subnets.map(s => (
                   <option key={s.id} value={s.id}>{s.label || s.subnet}</option>
                 ))}
@@ -300,7 +300,7 @@ function ReservationsTab({ subnets }) {
             {[
               ['DUID (e.g. 00:03:00:01:aa:bb:cc:dd:ee:ff)', 'duid'],
               ['IPv6 Address', 'ip_address'],
-              ['Hostname (optional)', 'hostname'],
+              ['Hostname (Optional)', 'hostname'],
             ].map(([label, key]) => (
               <label key={key} className="flex flex-col gap-1 text-xs font-medium text-slate-600">
                 {label}
