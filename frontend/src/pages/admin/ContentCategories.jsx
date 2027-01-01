@@ -522,7 +522,7 @@ function SourcesTab() {
 
       <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-700">
         Category lists are downloaded from external servers. The first sync may take several minutes
-        and import millions of domains. Syncs run automatically every Sunday at 3am.
+        and import millions of domains. Syncs run automatically every Sunday at 3am. A list that fails is tried again every night.
       </div>
 
       <div className="flex gap-3 flex-wrap">
@@ -588,11 +588,17 @@ function SourcesTab() {
                           <PhaseIndicator phase={live.phase} error={live.error}
                             domains={live.domains} pairs={live.pairs} fileSizeMb={live.file_size_mb} />
                         ) : (
-                          <span className="text-xs text-slate-400">{s.last_synced_at ? 'Up to date' : 'Not synced'}</span>
+                          !s.last_error && <span className="text-xs text-slate-400">{s.last_synced_at ? 'Up to date' : 'Not synced'}</span>
+                        )}
+                        {s.last_error && live?.phase !== 'error' && (
+                          <div className="text-xs text-red-700 max-w-[260px] break-words">Last try failed: {s.last_error}</div>
+                        )}
+                        {s.last_error && s.last_failed_at && (
+                          <div className="text-xs text-slate-500">Failed {new Date(s.last_failed_at).toLocaleString()}</div>
                         )}
                       </td>
                       <td className="px-3 py-2 text-right">
-                        <button onClick={() => sync.mutate({ source: s.slug })}
+                        <button onClick={() => sync.mutate(s.slug)}
                           disabled={isRunning || sync.isPending}
                           className="text-xs text-primary-600 hover:underline disabled:opacity-40">
                           Sync now
@@ -609,8 +615,8 @@ function SourcesTab() {
             <h3 className="font-semibold text-slate-700 mb-2 text-sm">How categorization works</h3>
             <ol className="text-sm text-slate-500 space-y-1.5 list-decimal list-inside">
               <li><strong className="text-slate-700">UT1 Blacklists (France)</strong> — 5.6M+ pre-categorized domains across 25 categories, updated weekly</li>
-              <li><strong className="text-slate-700">Hagezi Blocklists (Germany)</strong> — supplemental adult + comprehensive threat intelligence list</li>
-              <li><strong className="text-slate-700">URLhaus / OpenPhish</strong> — live malware and phishing domains updated daily (abuse.ch / USA)</li>
+              <li><strong className="text-slate-700">Hagezi Blocklists (Germany)</strong> — adult sites and a threat intelligence list</li>
+              <li><strong className="text-slate-700">Phishing Army</strong> — phishing domains collected from several sources</li>
               <li><strong className="text-slate-700">Keyword classifier</strong> — pattern matches new domain names seen in DNS logs daily (e.g. "casino-poker.com" → gambling)</li>
               <li><strong className="text-slate-700">Manual overrides</strong> — admin-set in Domain Lookup tab, take priority over all other sources</li>
             </ol>

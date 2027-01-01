@@ -63,6 +63,26 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.46.2] - 2027-01-01
+
+### Fixed
+
+- **Website lists that could no longer be downloaded.** Both Hagezi category lists and the two OISD blocklists have new addresses. Three lists are turned off: Shallalist closed, URLhaus now needs a personal key, and OpenPhish allows personal use only. Phishing Army takes their place, next to Hagezi's threat list. Websites already imported stay, and a list whose address you changed is left alone.
+- **Sync now** beside one category list did nothing.
+- A download with no websites in it counts as failed instead of as a successful sync.
+- Zabbix: an alert about a list or sync says which one, and a list that was never downloaded alerts too. "ClassGuard was updated" clears after an hour instead of a day. An alert about something that is gone closes by itself. One failed read no longer makes servers and syncs look gone.
+
+### Added
+
+- **Categories ▸ Sources** shows why and when a list last failed. ClassGuard tries it again every night instead of a week later.
+- Zabbix dashboard: what would have been blocked in Passive Mode or Dry Run Mode, for DNS queries and for sites.
+
+### Changed
+
+- Zabbix dashboard: numbers have thousands separators, states say On, Running or Working instead of "Yes (1)", and the DHCP server shows "Not used" when no subnets are set up. Passive Mode is blue, not a warning. Graphs have short labels, and **Open problems** lists only what is open now. Download and import the template again to get this.
+
+---
+
 ## [0.46.1] - 2027-01-01
 
 ### Changed
