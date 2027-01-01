@@ -8,6 +8,7 @@ import { downloadFile } from '../../lib/download';
 import { useAuth } from '../../contexts/AuthContext';
 import { ask } from '../../lib/ask';
 import Modal from '../../components/Modal';
+import InstructionsLink from '../../components/InstructionsLink';
 import Choice from '../../components/page/Choice';
 import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
@@ -23,7 +24,7 @@ const SELECT = INPUT + ' bg-white';
 function Field({ label, hint, children }) {
   return (
     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-      <span>{label}{hint && <span className="font-normal text-slate-400 ml-1">— {hint}</span>}</span>
+      <span>{label}{hint && <span className="font-normal text-slate-400 ml-1">({hint})</span>}</span>
       {children}
     </label>
   );
@@ -41,7 +42,7 @@ const SOURCE_STYLE = {
   snipeit:            { bg: 'bg-purple-100', text: 'text-purple-700', label: 'Snipe-IT'    },
   google_admin:       { bg: 'bg-indigo-100', text: 'text-indigo-700', label: 'Google Admin' },
   network_controller: { bg: 'bg-teal-100',   text: 'text-teal-700',   label: 'Network'     },
-  radius_seen:        { bg: 'bg-orange-100', text: 'text-orange-700', label: 'RADIUS seen' },
+  radius_seen:        { bg: 'bg-orange-100', text: 'text-orange-700', label: 'RADIUS Seen' },
   manual:             { bg: 'bg-slate-100',  text: 'text-slate-600',  label: 'Manual'      },
 };
 
@@ -90,10 +91,10 @@ function OverviewTab() {
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          ['Active sessions', stats.active_sessions, 'text-slate-900'],
+          ['Active Sessions', stats.active_sessions, 'text-slate-900'],
           ['Accepted (24h)',  stats.accepted_24h,    'text-green-700'],
           ['Rejected (24h)',  stats.rejected_24h,    'text-red-700'],
-          ['Pending devices', stats.pending_devices, 'text-amber-700'],
+          ['Pending Devices', stats.pending_devices, 'text-amber-700'],
         ].map(([label, value, color]) => (
           <div key={label} className="card px-5 py-4">
             <div className={`text-2xl font-bold ${color}`}>{value ?? '—'}</div>
@@ -111,7 +112,7 @@ function OverviewTab() {
         <div className="table-card">
           <table>
             <thead>
-              <tr>{['Date & time','User / MAC','SSID','Authentication type','Result','Reason'].map(h=>
+              <tr>{['Date & Time','User / MAC','SSID','Authentication Type','Result','Reason'].map(h=>
                 <th key={h}>{h}</th>)}</tr>
             </thead>
             <tbody>
@@ -136,19 +137,19 @@ function OverviewTab() {
         <h2 className="font-semibold text-slate-900 mb-3">IP Address Architecture</h2>
         <div className="grid md:grid-cols-3 gap-4 text-sm text-slate-600">
           <div className="bg-slate-50 rounded-lg p-3">
-            <div className="font-semibold text-slate-800 mb-1">Primary Node (real IP)</div>
+            <div className="font-semibold text-slate-800 mb-1">Primary Server (Own Address)</div>
             <div>DNS · DHCP</div>
-            <div className="text-slate-500 mt-1">Always answers DNS independently</div>
+            <div className="text-slate-500 mt-1">Always answers DNS by itself</div>
           </div>
           <div className="bg-slate-50 rounded-lg p-3">
-            <div className="font-semibold text-slate-800 mb-1">Secondary Node (real IP)</div>
+            <div className="font-semibold text-slate-800 mb-1">Standby Server (Own Address)</div>
             <div>DNS · DHCP, takes over when the primary stops</div>
-            <div className="text-slate-500 mt-1">Also set as fallback RADIUS on switches/APs</div>
+            <div className="text-slate-500 mt-1">Also the second RADIUS server on switches and access points</div>
           </div>
           <div className="bg-slate-50 rounded-lg p-3">
-            <div className="font-semibold text-slate-800 mb-1">VIP (Keepalived VRRP)</div>
-            <div>RADIUS · Web UI</div>
-            <div className="text-slate-500 mt-1">Floats to standby if primary fails (~2s)</div>
+            <div className="font-semibold text-slate-800 mb-1">Shared Address</div>
+            <div>RADIUS · Website</div>
+            <div className="text-slate-500 mt-1">Moves to the standby in about 2 seconds if the primary stops</div>
           </div>
         </div>
       </div>
@@ -223,7 +224,7 @@ function BulkSecretModal({ onClose }) {
   if (change.data) {
     const { updated, manual: left, profiles } = change.data;
     return (
-      <Modal title="Change shared secret" onClose={onClose}>
+      <Modal title="Change Shared Secret" onClose={onClose}>
         <div className="flex flex-col gap-3 text-sm text-slate-700">
           <p><strong>{updated} NAS clients have the new secret in ClassGuard.</strong> Its RADIUS servers start using it within about a minute.</p>
           {profiles.length > 0 && (
@@ -238,7 +239,7 @@ function BulkSecretModal({ onClose }) {
               </ul>
             </div>
           )}
-          <p>Check <strong>Sign-in Log</strong> for new accepted sign-ins in a few minutes.</p>
+          <p>Check <strong>Sign-In Log</strong> for new accepted sign-ins in a few minutes.</p>
           <div className="flex justify-end"><button onClick={onClose} className="btn-primary text-sm">Done</button></div>
         </div>
       </Modal>
@@ -246,14 +247,14 @@ function BulkSecretModal({ onClose }) {
   }
 
   return (
-    <Modal title="Change shared secret" onClose={onClose}>
+    <Modal title="Change Shared Secret" onClose={onClose}>
       {isLoading && <p className="text-sm text-slate-400">Checking NAS clients and the UniFi controller…</p>}
       {error && <p className="text-sm text-red-700">{error.message} <button onClick={()=>refetch()} className="underline">Retry</button></p>}
       {plan && !vendors.length && <p className="text-sm text-slate-500">There are no NAS clients yet.</p>}
       {plan && vendors.length > 0 && (
         <div className="flex flex-col gap-4 text-sm text-slate-700">
           <fieldset className="flex flex-col gap-1.5">
-            <legend className="text-xs font-medium text-slate-600 mb-1">NAS clients to change</legend>
+            <legend className="text-xs font-medium text-slate-600 mb-1">NAS Clients to Change</legend>
             {vendors.map(v => (
               <label key={v.vendor} className="flex items-center gap-2">
                 <input type="checkbox" checked={chosen.includes(v)} onChange={()=>toggle(v.vendor)}/>
@@ -263,7 +264,7 @@ function BulkSecretModal({ onClose }) {
           </fieldset>
 
           <div>
-            <div className="text-xs font-medium text-slate-600 mb-1">New shared secret</div>
+            <div className="text-xs font-medium text-slate-600 mb-1">New Shared Secret</div>
             {secretBox(false)}
             <p className="text-xs text-slate-400 mt-1">{plan.secret_rule}</p>
           </div>
@@ -272,7 +273,7 @@ function BulkSecretModal({ onClose }) {
             <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
               <label className="flex items-center gap-2 font-medium">
                 <input type="checkbox" checked={onUnifi} onChange={e=>setOnUnifi(e.target.checked)}/>
-                Change it on the UniFi controller too
+                Change It on the UniFi Controller Too
               </label>
               {onUnifi && !controllers.length && <p className="text-xs text-red-700">There is no active UniFi controller under Integrations.</p>}
               {onUnifi && controllers.map(c => (
@@ -298,7 +299,7 @@ function BulkSecretModal({ onClose }) {
           <div className="flex justify-end gap-2">
             <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
             <button onClick={()=>change.mutate()} disabled={!total || !secret || blocked || change.isPending} className="btn-primary text-sm disabled:opacity-50">
-              {change.isPending ? 'Changing…' : `Change ${total} NAS clients`}
+              {change.isPending ? 'Changing…' : `Change ${total} NAS Clients`}
             </button>
           </div>
         </div>
@@ -339,7 +340,7 @@ function NasTab() {
         <Field label="Name" hint="e.g. Main Office Switch">
           <input className={INPUT} value={form.name} onChange={e=>f('name',e.target.value)} placeholder="Core-Switch-01"/>
         </Field>
-        <Field label="Short name" hint="no spaces">
+        <Field label="Short Name" hint="no spaces">
           <input className={INPUT} value={form.shortname} onChange={e=>f('shortname',e.target.value)} placeholder="core-sw-01"/>
         </Field>
       </div>
@@ -353,14 +354,14 @@ function NasTab() {
           </select>
         </Field>
       </div>
-      <Field label="Shared secret" hint="must match switch/AP RADIUS config">
+      <Field label="Shared Secret" hint="must match switch/AP RADIUS config">
         <input type="password" className={INPUT} value={form.shared_secret} onChange={e=>f('shared_secret',e.target.value)} placeholder="••••••••"/>
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Default VLAN" hint="optional">
           <input type="number" className={INPUT} value={form.default_vlan} onChange={e=>f('default_vlan',e.target.value)} placeholder="10"/>
         </Field>
-        <Field label="Disconnect port" hint="UDP, usually 3799">
+        <Field label="Disconnect Port" hint="UDP, usually 3799">
           <input type="number" min="1" max="65535" className={INPUT} value={form.coa_port} onChange={e=>f('coa_port',e.target.value)} placeholder="3799"/>
         </Field>
       </div>
@@ -369,7 +370,7 @@ function NasTab() {
       </Field>
 
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-800 mt-1">
-        <strong>Switch/access point configuration tip:</strong> Set primary RADIUS = VIP address · Set secondary RADIUS = Secondary node real IP · Timeout = 5s · 3 retries. This gives sub-5s failover without relying solely on Keepalived.
+        On switches and access points, set the primary RADIUS server to the shared address. <InstructionsLink to="radius" />
       </div>
 
       <div className="flex justify-end gap-2 mt-2">
@@ -417,7 +418,7 @@ function NasTab() {
                 </td>
               </tr>
             ))}
-            {!nas.length && <tr><td colSpan={6} className="text-center text-slate-500">No NAS clients yet — add your switches and access points</td></tr>}
+            {!nas.length && <tr><td colSpan={6} className="text-center text-slate-500">No NAS clients yet. Add your switches and access points.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -517,18 +518,18 @@ function DevicesTab() {
           <div className="grid grid-cols-2 gap-3">
             <Field label="Status">
               <select className={SELECT} value={form.status} onChange={e=>f('status',e.target.value)}>
-                <option value="approved">Approved — allow network access</option>
-                <option value="blocked">Blocked — always reject</option>
-                <option value="pending">Pending — hold for review</option>
+                <option value="approved">Approved: Allow Network Access</option>
+                <option value="blocked">Blocked: Always Reject</option>
+                <option value="pending">Pending: Hold for Review</option>
               </select>
             </Field>
-            <Field label="Device type">
+            <Field label="Device Type">
               <select className={SELECT} value={form.device_type} onChange={e=>f('device_type',e.target.value)}>
                 {DEVICE_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
               </select>
             </Field>
           </div>
-          <Field label="Device name">
+          <Field label="Device Name">
             <input className={INPUT} value={form.device_name} onChange={e=>f('device_name',e.target.value)} placeholder="Lab-MacBook-01"/>
           </Field>
           <div className="grid grid-cols-2 gap-3">
@@ -538,12 +539,12 @@ function DevicesTab() {
           </div>
           <Field label="Notes">
             <textarea className={INPUT + ' resize-none'} rows={2} value={form.notes} onChange={e=>f('notes',e.target.value)}
-              placeholder="Smart TV in Room 101 — no network access"/>
+              placeholder="Smart TV in Room 101, no network access"/>
           </Field>
           {/* Source feed details */}
           {(dev.sources||[]).length > 0 && (
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-              <div className="text-xs font-semibold text-slate-600 mb-2">Data sources for this device</div>
+              <div className="text-xs font-semibold text-slate-600 mb-2">Data Sources for This Device</div>
               <div className="space-y-1.5">
                 {dev.sources.map(s=>(
                   <div key={s.source} className="flex items-start gap-2 text-xs">
@@ -553,7 +554,7 @@ function DevicesTab() {
                       {s.source_device_id && <span className="font-mono text-slate-400 mr-1">#{s.source_device_id}</span>}
                       {s.is_active
                         ? <span className="text-green-600">Active · synced {new Date(s.last_synced_at).toLocaleDateString()}</span>
-                        : <span className="text-red-500">Removed {s.removed_at ? new Date(s.removed_at).toLocaleDateString() : ''} — device may have been decommissioned or graduated</span>
+                        : <span className="text-red-500">Removed {s.removed_at ? new Date(s.removed_at).toLocaleDateString() : ''}. The device may have been retired, or its student left.</span>
                       }
                       {s.source_extra?.assigned_to && <span className="ml-1 text-slate-400">({s.source_extra.assigned_to})</span>}
                       {s.source_extra?.annotated_user && <span className="ml-1 text-slate-400">({s.source_extra.annotated_user})</span>}
@@ -565,7 +566,7 @@ function DevicesTab() {
           )}
           {form.status === 'blocked' && (
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-800">
-              This device will be rejected at the WiFi level — it cannot connect to any network.
+              This device can't connect to any network that checks with ClassGuard.
             </div>
           )}
           <div className="flex justify-end gap-2 mt-2">
@@ -596,13 +597,13 @@ function DevicesTab() {
                 <option value="pending">Pending</option>
               </select>
             </Field>
-            <Field label="Device type">
+            <Field label="Device Type">
               <select className={SELECT} value={addForm.device_type} onChange={e=>f('device_type',e.target.value)}>
                 {DEVICE_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
               </select>
             </Field>
           </div>
-          <Field label="Device name">
+          <Field label="Device Name">
             <input className={INPUT} value={addForm.device_name} onChange={e=>f('device_name',e.target.value)}/>
           </Field>
           <Field label="Assigned VLAN" hint="optional">
@@ -610,7 +611,7 @@ function DevicesTab() {
           </Field>
           <Field label="Notes" hint="optional">
             <textarea className={INPUT + ' resize-none'} rows={2} value={addForm.notes} onChange={e=>f('notes',e.target.value)}
-              placeholder="Smart TV in Library — blocked per IT policy"/>
+              placeholder="Smart TV in Library, blocked by IT"/>
           </Field>
           <div className="flex justify-end gap-2 mt-2">
             <button onClick={()=>setAddModal(false)} className="btn-secondary text-sm">Cancel</button>
@@ -637,11 +638,11 @@ function DevicesTab() {
         ]}/>
         <input type="search" className="input !w-auto flex-1 min-w-44" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search MAC or name…" aria-label="Search MAC or name"/>
         <select aria-label="Source" className="input !w-auto bg-white" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}>
-          <option value="">All sources</option>
+          <option value="">All Sources</option>
           {['mosyle','snipeit','google_admin','radius_seen','manual'].map(s=><option key={s} value={s}>{SOURCE_STYLE[s].label}</option>)}
         </select>
         <select aria-label="Category" className="input !w-auto bg-white" value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}>
-          <option value="">All categories</option>
+          <option value="">All Categories</option>
           {DEVICE_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
         </select>
       </div>
@@ -650,9 +651,9 @@ function DevicesTab() {
       {selected.size > 0 && (
         <div className="flex items-center gap-3 mb-3 bg-primary-50 border border-primary-200 rounded-lg px-4 py-2">
           <span className="text-sm font-medium text-primary-800">{selected.size} selected</span>
-          <button onClick={()=>bulk.mutate('approved')} className="text-xs text-green-700 hover:underline font-semibold">Approve all</button>
-          <button onClick={()=>bulk.mutate('blocked')}  className="text-xs text-red-700 hover:underline font-semibold">Block all</button>
-          <button onClick={selNone} className="text-xs text-slate-500 hover:underline ml-auto">Clear selection</button>
+          <button onClick={()=>bulk.mutate('approved')} className="text-xs text-green-700 hover:underline font-semibold">Approve All</button>
+          <button onClick={()=>bulk.mutate('blocked')}  className="text-xs text-red-700 hover:underline font-semibold">Block All</button>
+          <button onClick={selNone} className="text-xs text-slate-500 hover:underline ml-auto">Clear Selection</button>
         </div>
       )}
 
@@ -664,11 +665,11 @@ function DevicesTab() {
           </span>
           <button onClick={async ()=>{ if (await ask({ title: `Approve all ${data.total} matching devices?`, action: 'Approve All', danger: false })) bulkByFilter.mutate('approved'); }}
             disabled={bulkByFilter.isPending} className="text-xs text-green-700 hover:underline font-semibold">
-            Approve all matching
+            Approve All Matching
           </button>
           <button onClick={async ()=>{ if (await ask({ title: `Block all ${data.total} matching devices?`, action: 'Block All', danger: true })) bulkByFilter.mutate('blocked'); }}
             disabled={bulkByFilter.isPending} className="text-xs text-red-700 hover:underline font-semibold">
-            Block all matching
+            Block All Matching
           </button>
           {filterBulkMsg && <span className="text-xs text-amber-700 ml-auto">{filterBulkMsg}</span>}
         </div>
@@ -679,7 +680,7 @@ function DevicesTab() {
           <thead>
             <tr>
               <th><input type="checkbox" onChange={e=>e.target.checked?selAll():selNone()} checked={selected.size===data.devices.length&&data.devices.length>0}/></th>
-              {['MAC Address','Device','Type','Data Sources','Status','Last seen','Authentication',''].map(h=>
+              {['MAC Address','Device','Type','Data Sources','Status','Last Seen','Authentication',''].map(h=>
                 <th key={h}>{h}</th>)}
             </tr>
           </thead>
@@ -707,7 +708,7 @@ function DevicesTab() {
             ))}
             {!data.devices.length && (
               <tr><td colSpan={9} className="text-center text-slate-500">
-                {statusFilter === 'pending' ? 'No pending devices — all devices have been reviewed' : 'No devices yet — click "Sync from MDM" to import from Mosyle, Snipe-IT, and Google Admin'}
+                {statusFilter === 'pending' ? 'No pending devices. All devices have been reviewed.' : 'No devices yet. Click "Sync from MDM" to import from Mosyle, Snipe-IT, and Google Admin'}
               </td></tr>
             )}
           </tbody>
@@ -759,13 +760,13 @@ function PolicyModal({ initial, onSave, onCancel, isPending }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <Field label="Applies to">
+      <Field label="Applies To">
         <select className={SELECT} value={form.target} onChange={e=>f('target', e.target.value)}>
-          <option value="default">Anyone (default for this SSID)</option>
-          <option value="user">A specific user</option>
-          <option value="group">A specific group</option>
+          <option value="default">Anyone (Default for This SSID)</option>
+          <option value="user">A Specific User</option>
+          <option value="group">A Specific Group</option>
           <option value="ou">A Google OU</option>
-          <option value="domain">An email domain</option>
+          <option value="domain">An Email Domain</option>
         </select>
       </Field>
 
@@ -774,9 +775,9 @@ function PolicyModal({ initial, onSave, onCancel, isPending }) {
           <input className={INPUT} value={userSearch} onChange={e=>setUserSearch(e.target.value)} placeholder="Start typing…"/>
           {(users.length > 0 || form.user_id) && (
             <select className={SELECT + ' mt-1'} value={form.user_id} onChange={e=>f('user_id', e.target.value)}>
-              <option value="">Select a user…</option>
+              <option value="">Select a User…</option>
               {form.user_id && !users.some(u=>String(u.id)===String(form.user_id)) &&
-                <option value={form.user_id}>{form._userLabel || 'Current selection'}</option>}
+                <option value={form.user_id}>{form._userLabel || 'Current Selection'}</option>}
               {users.map(u=><option key={u.id} value={u.id}>{u.full_name} ({u.email})</option>)}
             </select>
           )}
@@ -786,7 +787,7 @@ function PolicyModal({ initial, onSave, onCancel, isPending }) {
       {form.target === 'group' && (
         <Field label="Group">
           <select className={SELECT} value={form.group_id} onChange={e=>f('group_id', e.target.value)}>
-            <option value="">Select a group…</option>
+            <option value="">Select a Group…</option>
             {groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
           {!groups.length && <p className="text-xs text-amber-600 mt-1">No groups exist yet.</p>}
@@ -794,36 +795,36 @@ function PolicyModal({ initial, onSave, onCancel, isPending }) {
       )}
 
       {form.target === 'ou' && (
-        <Field label="Google OU" hint="includes all sub-OUs — a policy for /Students also covers /Students/High School">
+        <Field label="Google OU" hint="/Students also covers /Students/High School">
           <select className={SELECT} value={form.google_ou} onChange={e=>f('google_ou', e.target.value)}>
             <option value="">Select an OU…</option>
             {ous.map(path=><option key={path} value={path}>{path}</option>)}
           </select>
-          {!ous.length && <p className="text-xs text-amber-600 mt-1">No OUs synced yet — run a Google Workspace sync first.</p>}
+          {!ous.length && <p className="text-xs text-amber-600 mt-1">No OUs synced yet. Run a Google Workspace sync first.</p>}
         </Field>
       )}
 
       {form.target === 'domain' && (
-        <Field label="Email domain" hint="exact match on the part after @ — e.g. students.school.org and school.org are treated as different domains">
+        <Field label="Email Domain" hint="Exact match after the @. A subdomain counts as a different domain.">
           <input className={INPUT} value={form.email_domain} onChange={e=>f('email_domain', e.target.value.toLowerCase())} placeholder="students.school.org"/>
         </Field>
       )}
 
       {form.target === 'default' && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          This applies to <strong>any</strong> authenticated user on the SSID below — an SSID is required so it can't accidentally apply everywhere.
+          This applies to <strong>any</strong> authenticated user on the network below. Choose the network, so the policy doesn't apply everywhere.
         </p>
       )}
 
       {form.target === 'domain' && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          Applies to <strong>every</strong> account whose email ends in this domain, on the SSID below — checked before ClassGuard even needs to know who the specific user is, so it works whether or not that account is synced into Users yet. An SSID is required so it can't accidentally apply across every network.
+          Applies to <strong>every</strong> account with this email domain, on the network below. <InstructionsLink to="radius" />
         </p>
       )}
 
       {form.target === 'ou' && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          Applies to every account in this OU <strong>or any OU beneath it</strong>, on the SSID below. Only works for accounts synced from Google Admin — an account ClassGuard has never synced has no OU to match, so pair a broad OU allow with a deny default policy on the same SSID. An SSID is required so it can't accidentally apply across every network.
+          Applies to every account in this OU <strong>and the OUs below it</strong>, on the network below. The account has to be synced from Google. <InstructionsLink to="radius" />
         </p>
       )}
 
@@ -836,7 +837,7 @@ function PolicyModal({ initial, onSave, onCancel, isPending }) {
       <Field label="Priority" hint="higher evaluated first when multiple policies could match">
         <input className={INPUT} type="number" value={form.priority} onChange={e=>f('priority', e.target.value)}/>
       </Field>
-      <Field label="Can access">
+      <Field label="Can Access">
         <select className={SELECT} value={form.can_access ? '1' : '0'} onChange={e=>f('can_access', e.target.value==='1')}>
           <option value="1">Allow</option>
           <option value="0">Deny</option>
@@ -903,22 +904,13 @@ function PoliciesTab() {
   return (
     <div className="flex flex-col gap-4">
       <SectionHeader title="Wi-Fi Policies" actions={<button onClick={()=>setModal('add')} className="btn-primary">Add Policy</button>}>
-        Who can sign in to which Wi-Fi network, and which VLAN they get.
+        Decides who can join which Wi-Fi network with a Google account, and which VLAN they get.
+        Devices that sign in by MAC address follow Devices / NAC instead. <InstructionsLink to="radius" />
       </SectionHeader>
-      <details className="text-sm text-slate-600">
-        <summary className="cursor-pointer font-medium text-primary-700">How policies apply</summary>
-        <p className="mt-2 max-w-3xl">
-          Controls which SSID a user/group/Google OU/email domain can authenticate on (via username + Google credentials, EAP) and which VLAN they land in.
-          An OU rule covers the OU and everything beneath it (e.g. /Students covers /Students/High School/11th Grade) and follows users automatically as Google sync moves them between OUs.
-          A domain rule (e.g. deny @students.school.org on the staff SSID) is checked before ClassGuard even needs to know who the
-          specific user is, so it works regardless of whether that account is synced into Users.
-          Doesn't apply to MAC-based device auth (Devices / NAC) — that's governed by device approval status instead.
-        </p>
-      </details>
       <div className="table-card">
         <table>
           <thead>
-            <tr>{['Applies to','SSID','VLAN','Access','Priority','Notes',''].map(h=><th key={h}>{h}</th>)}</tr>
+            <tr>{['Applies To','SSID','VLAN','Access','Priority','Notes',''].map(h=><th key={h}>{h}</th>)}</tr>
           </thead>
           <tbody>
             {policies.map(p=>(
@@ -941,7 +933,7 @@ function PoliciesTab() {
                 </td>
               </tr>
             ))}
-            {!policies.length && <tr><td colSpan={7} className="text-center text-slate-500">No policies yet — devices authenticate with default VLAN/access</td></tr>}
+            {!policies.length && <tr><td colSpan={7} className="text-center text-slate-500">No policies yet. Devices get the default access and VLAN.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -985,7 +977,7 @@ function LogTab() {
       <div className="table-card">
         <table>
           <thead>
-            <tr>{['Time','User / MAC','NAS IP','SSID','Authentication type','VLAN','Result','Reason'].map(h=>
+            <tr>{['Time','User / MAC','NAS IP','SSID','Authentication Type','VLAN','Result','Reason'].map(h=>
               <th key={h}>{h}</th>)}</tr>
           </thead>
           <tbody>
@@ -1053,7 +1045,7 @@ function SessionsTab() {
           {notice.session && (
             <button onClick={() => end.mutate({ session: notice.session, force: true })}
               className="text-xs font-semibold underline whitespace-nowrap">
-              Remove from list anyway
+              Remove from List Anyway
             </button>
           )}
         </div>
@@ -1062,7 +1054,7 @@ function SessionsTab() {
       <div className="table-card">
         <table>
           <thead>
-            <tr>{['Device','User','IP','SSID','NAS IP','Connected since',''].map(h=>
+            <tr>{['Device','User','IP','SSID','NAS IP','Connected Since',''].map(h=>
               <th key={h}>{h}</th>)}</tr>
           </thead>
           <tbody>
@@ -1117,19 +1109,18 @@ function UserDevicesTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionHeader title="User Devices">Every device each person has joined Wi-Fi with.</SectionHeader>
+      <SectionHeader title="User Devices">Devices each person has signed in with.</SectionHeader>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <input type="search" className="input !w-72" value={search} onChange={e=>setSearch(e.target.value)}
           placeholder="Filter by user or MAC…" aria-label="Filter by user or MAC"/>
         <p className="flex-1 min-w-64 text-xs text-slate-500">
-          From the sign-in log. Personal devices use a different random MAC address for each SSID, so one
-          phone can be listed once per network.
+          A phone can appear once per network, because phones use a different MAC address on each.
         </p>
       </div>
       <div className="table-card">
         <table>
           <thead>
-            <tr>{['User','Device MAC','SSIDs','Last VLAN','Accepted','Rejected','First seen','Last seen'].map(h=>
+            <tr>{['User','Device MAC','SSIDs','Last VLAN','Accepted','Rejected','First Seen','Last Seen'].map(h=>
               <th key={h}>{h}</th>)}</tr>
           </thead>
           <tbody>
@@ -1179,28 +1170,27 @@ function HaConfigTab() {
       <SectionHeader title="High Availability">The address the access points and switches use, shared by your servers.</SectionHeader>
       {/* VRRP config */}
       <div className="card p-5">
-        <h3 className="font-semibold text-slate-900 mb-1">VRRP / Keepalived — Virtual IP Configuration</h3>
+        <h3 className="font-semibold text-slate-900 mb-1">Shared Address (VRRP)</h3>
         <p className="text-xs text-slate-500 mb-4">
-          This VIP is shared with the ClassGuard web UI — it can also be configured from{' '}
-          <a href="/admin/ha" className="text-primary-600 underline">High Availability</a>, including failover health checks.
+          ClassGuard's website uses the same shared address.
         </p>
         <div className="grid md:grid-cols-3 gap-4">
-          <Field label="Virtual IP Address (VIP)" hint="shared between nodes">
+          <Field label="Shared Address" hint="used by whichever server is active">
             <input className={INPUT} value={cfg.vip_address||''} onChange={e=>set('vip_address',e.target.value)} placeholder="10.0.0.10"/>
           </Field>
-          <Field label="Subnet prefix length">
+          <Field label="Subnet Prefix Length">
             <input type="number" className={INPUT} value={cfg.vip_prefix_len||24} onChange={e=>set('vip_prefix_len',parseInt(e.target.value))} min={1} max={32}/>
           </Field>
-          <Field label="Network interface" hint="on every node">
+          <Field label="Network Interface" hint="on every server">
             <input className={INPUT} value={cfg.vip_interface||'eth0'} onChange={e=>set('vip_interface',e.target.value)}/>
           </Field>
-          <Field label="VRRP instance name">
+          <Field label="VRRP Instance Name">
             <input className={INPUT} value={cfg.vrrp_instance_name||'CLASSGUARD_APPS'} onChange={e=>set('vrrp_instance_name',e.target.value)}/>
           </Field>
-          <Field label="Virtual Router ID" hint="51–254, unique per VIP">
+          <Field label="Virtual Router ID" hint="51–254, different for each shared address">
             <input type="number" className={INPUT} value={cfg.vrrp_virtual_router_id||51} onChange={e=>set('vrrp_virtual_router_id',parseInt(e.target.value))} min={1} max={255}/>
           </Field>
-          <Field label="VRRP authentication password" hint={ha.vrrp_auth_password_set ? 'set — leave blank to keep' : undefined}>
+          <Field label="VRRP Authentication Password" hint={ha.vrrp_auth_password_set ? 'set, leave blank to keep' : undefined}>
             <input type="password" className={INPUT} value={cfg.vrrp_auth_password||''} onChange={e=>set('vrrp_auth_password',e.target.value)} placeholder={ha.vrrp_auth_password_set ? '••••••••' : ''}/>
           </Field>
         </div>
@@ -1209,25 +1199,24 @@ function HaConfigTab() {
         </div>
         <div className="flex justify-end mt-4">
           <button onClick={()=>saveHa.mutate()} disabled={saveHa.isPending} className="btn-primary text-sm">
-            {saveHa.isPending?'Saving…':'Save VIP Configuration'}
+            {saveHa.isPending?'Saving…':'Save Shared Address'}
           </button>
         </div>
       </div>
 
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-800">
-        Looking for Google Secure LDAP setup? It moved to{' '}
-        <a href="/admin/integrations/google/secure-ldap" className="underline font-medium">Integrations → Google Workspace → Secure LDAP</a>{' '}
-        — it's a Workspace-level credential other features can use too, not a RADIUS-specific one.
+        Google Secure LDAP is under{' '}
+        <a href="/admin/integrations/google/secure-ldap" className="underline font-medium">Integrations › Google Workspace › Secure LDAP</a>.
       </div>
 
 
       {/* Android / WiFi profile guide */}
       <div className="card p-5">
         <h3 className="font-semibold text-slate-900 mb-1">Android Device Configuration</h3>
-        <p className="text-xs text-slate-500 mb-3">iPhones auto-negotiate EAP-TTLS. Android requires explicit configuration — push a WiFi profile via Google Admin for managed devices, or share these manual settings for BYOD.</p>
+        <p className="text-xs text-slate-500 mb-3">iPhones and iPads set this up by themselves. For Android, push a Wi-Fi profile or share these settings. <InstructionsLink to="radius" /></p>
         <div className="grid md:grid-cols-2 gap-4">
           <div className="bg-slate-50 rounded-lg p-4 text-xs space-y-2 font-mono">
-            <div className="font-sans font-semibold text-slate-700 text-sm mb-2">Managed Android (Google Admin → Devices → Networks → WiFi)</div>
+            <div className="font-sans font-semibold text-slate-700 text-sm mb-2">Managed Android (Google Admin › Devices › Networks › Wi-Fi)</div>
             <div><span className="text-slate-500">EAP method:</span> TTLS</div>
             <div><span className="text-slate-500">Phase 2 authentication:</span> PAP</div>
             <div><span className="text-slate-500">CA certificate:</span> (upload your FreeRADIUS server.crt)</div>
@@ -1236,23 +1225,23 @@ function HaConfigTab() {
             <div><span className="text-slate-500">Anonymous identity:</span> anonymous</div>
           </div>
           <div className="bg-slate-50 rounded-lg p-4 text-xs space-y-2">
-            <div className="font-semibold text-slate-700 text-sm mb-2">BYOD Android (manual steps)</div>
+            <div className="font-semibold text-slate-700 text-sm mb-2">BYOD Android (Manual Steps)</div>
             <ol className="list-decimal list-inside space-y-1 text-slate-600">
-              <li>Settings → WiFi → (hold SSID) → Modify network</li>
-              <li>Show advanced options → EAP method: TTLS</li>
+              <li>Settings › Wi-Fi › hold the network's name › Modify network</li>
+              <li>Show advanced options, then EAP method: TTLS</li>
               <li>Phase 2 authentication: PAP</li>
               <li>CA certificate: Use system certificates (or install your certificate)</li>
               <li>Domain / Online certificate status: your server hostname</li>
               <li>Identity: full email (user@school.edu)</li>
               <li>Password: Google Workspace password</li>
             </ol>
-            <div className="text-slate-400 mt-2">No MSCHAPv2 needed — PAP inside TLS is fully compatible with Google passwords.</div>
+            <div className="text-slate-400 mt-2">PAP is safe here, because the sign-in is encrypted.</div>
           </div>
         </div>
       </div>
 
       <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-        FreeRADIUS and Keepalived configs are auto-generated from the settings above and applied on each node by the update-watcher every minute — no manual steps needed.
+        Every server applies these settings within a minute.
       </p>
     </div>
   );
@@ -1323,7 +1312,7 @@ function UnifiSetup() {
   );
   if (!data.configured) return (
     <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-      No active UniFi controller — add one under Admin → Integrations → Network first.
+      No active UniFi controller. Add one under Network Infrastructure first.
     </div>
   );
 
@@ -1355,11 +1344,10 @@ function UnifiSetup() {
       <div className="bg-white rounded-xl border border-slate-200 p-4">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h3 className="font-semibold text-slate-900 text-sm">ClassGuard RADIUS profile</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">ClassGuard RADIUS Profile</h3>
             <p className="text-xs text-slate-500 mt-1">
-              One profile serves both networks — BYOD WLANs use it for 802.1X, corporate WLANs for MAC authentication.
-              Authentication and accounting point at the RADIUS virtual IP <span className="font-mono">{data.radius_server.ip || 'not set'}</span> with
-              the shared NAS secret{data.radius_server.secret_set ? '' : ' (NOT SET — fix in High Availability first)'}.
+              One profile for all Wi-Fi networks. It points at the shared address <span className="font-mono">{data.radius_server.ip || '(not set)'}</span> with
+              the shared secret{data.radius_server.secret_set ? '' : ' (not set, so set it under High Availability first)'}. <InstructionsLink to="radius" />
             </p>
             {cg ? (
               <div className="mt-2 text-xs text-slate-600 flex flex-wrap gap-3">
@@ -1375,17 +1363,14 @@ function UnifiSetup() {
             onClick={async ()=>{ if (await ask({ title: `${cg ? 'Update' : 'Create'} the "ClassGuard" RADIUS profile?`, text: 'This changes the UniFi controller immediately.', action: cg ? 'Update Profile' : 'Create Profile', danger: false })) profileMut.mutate(); }}
             disabled={profileMut.isPending || !data.radius_server.ip || !data.radius_server.secret_set}
             className="btn-primary flex-shrink-0 disabled:opacity-50">
-            {profileMut.isPending ? 'Pushing…' : cg ? 'Update profile' : 'Create profile'}
+            {profileMut.isPending ? 'Pushing…' : cg ? 'Update Profile' : 'Create Profile'}
           </button>
         </div>
       </div>
 
       {/* How VLANs behave */}
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
-        <strong>How VLANs behave:</strong> the profile is created with RADIUS-assigned VLAN set to <em>optional</em> —
-        when a Wi-Fi Policy assigns a VLAN (BYOD), the client lands on it at every building, so their subnet follows them.
-        When ClassGuard sends no VLAN (corporate MAC authentication), the client stays on the WLAN's own per-building network,
-        so a device moving between buildings picks up that building's corporate subnet automatically.
+        When a Wi-Fi policy sets a VLAN, the device gets it in every building. Otherwise it stays on the building's own network. <InstructionsLink to="radius" />
       </div>
 
       {/* MAC format */}
@@ -1393,7 +1378,7 @@ function UnifiSetup() {
         <div className="flex-1">
           <h3 className="font-semibold text-slate-900 text-sm">MAC Address Format</h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Applied when enabling MAC authentication below. ClassGuard accepts every format, so this only affects how MACs look in controller logs.
+            Changes only how MAC addresses look in the controller's logs.
           </p>
         </div>
         <div className="w-56 flex-shrink-0">
@@ -1412,8 +1397,8 @@ function UnifiSetup() {
             <tr>
               <th>WLAN</th>
               <th>Security</th>
-              <th>MAC authentication</th>
-              <th>RADIUS profile</th>
+              <th>MAC Authentication</th>
+              <th>RADIUS Profile</th>
               <th className="text-right">Actions</th>
             </tr>
           </thead>
@@ -1444,14 +1429,14 @@ function UnifiSetup() {
                       onClick={async ()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpapsk' && !x.macauth_enabled), 'enable_macauth', 'Enable MAC authentication'); } else if (await ask({ title: `Enable MAC authentication on "${w.name}"?`, text: 'Unapproved devices will be kicked off this WLAN.', action: 'Enable' })) wlanMut.mutate({ id: w._id, action: 'enable_macauth' }); }}
                       className="text-xs font-medium text-primary-700 hover:underline disabled:opacity-40 disabled:no-underline mr-3"
                       title={!cg ? 'Create the ClassGuard profile first' : undefined}>
-                      {i === 0 && g.wlans.length > 1 ? 'Add MAC authentication (all)' : 'Add MAC authentication'}
+                      {i === 0 && g.wlans.length > 1 ? 'Add MAC Authentication (All)' : 'Add MAC Authentication'}
                     </button>
                   )}
                   {w.macauth_enabled && (
                     <button disabled={wlanMut.isPending}
                       onClick={async ()=>{ if (await ask({ title: `Disable MAC authentication on "${w.name}"?`, action: 'Disable' })) wlanMut.mutate({ id: w._id, action: 'disable_macauth' }); }}
                       className="text-xs font-medium text-red-600 hover:underline disabled:opacity-40 mr-3">
-                      Remove MAC authentication
+                      Remove MAC Authentication
                     </button>
                   )}
                   {w.security === 'wpaeap' && !w.uses_classguard && (
@@ -1459,7 +1444,7 @@ function UnifiSetup() {
                       onClick={async ()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpaeap' && !x.uses_classguard), 'enable_byod', 'Point 802.1X at ClassGuard'); } else if (await ask({ title: `Point "${w.name}" 802.1X at ClassGuard?`, text: 'Every client on it will re-authenticate against ClassGuard.', action: 'Use ClassGuard', danger: false })) wlanMut.mutate({ id: w._id, action: 'enable_byod' }); }}
                       className="text-xs font-medium text-primary-700 hover:underline disabled:opacity-40 disabled:no-underline"
                       title={!cg ? 'Create the ClassGuard profile first' : undefined}>
-                      {i === 0 && g.wlans.length > 1 ? 'Use ClassGuard (all)' : 'Use ClassGuard'}
+                      {i === 0 && g.wlans.length > 1 ? 'Use ClassGuard (All)' : 'Use ClassGuard'}
                     </button>
                   )}
                 </td>
@@ -1515,12 +1500,9 @@ function CertificatesTab() {
       <div className={card}>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h3 className="font-semibold text-slate-900">Certificate sign-in for school devices</h3>
+            <h3 className="font-semibold text-slate-900">Certificate Sign-In for School Devices</h3>
             <p className="text-sm text-slate-500 mt-1">
-              Each managed Mac or iPad joins Wi-Fi with its own certificate, so nobody types a password and
-              there is no shared one to leak. Only devices that are approved in Devices / NAC can connect,
-              and blocking a device there stops its certificate from working. Google sign-in and MAC
-              address sign-in keep working as before.
+              Managed Macs and iPads join Wi-Fi with their own certificate instead of a password. Only devices approved in Devices / NAC can connect.
             </p>
           </div>
           {cfg.enabled ? <Status kind="good">On</Status> : <Status kind="off">Off</Status>}
@@ -1545,14 +1527,14 @@ function CertificatesTab() {
                 </p>
                 <div className="flex gap-2">
                   <button className="btn-danger text-sm" disabled={createCa.isPending} onClick={() => createCa.mutate(true)}>
-                    {createCa.isPending ? 'Replacing…' : 'Replace it'}
+                    {createCa.isPending ? 'Replacing…' : 'Replace It'}
                   </button>
                   <button className="btn-secondary text-sm" onClick={() => setConfirmReplace(false)}>Cancel</button>
                 </div>
               </div>
             ) : (
               <button className="text-xs text-red-600 hover:underline mt-3" onClick={() => setConfirmReplace(true)}>
-                Replace the certificate authority…
+                Replace the Certificate Authority…
               </button>
             ))}
           </>
@@ -1563,7 +1545,7 @@ function CertificatesTab() {
             </p>
             {canEdit && (
               <button className="btn-primary text-sm" disabled={createCa.isPending} onClick={() => createCa.mutate(false)}>
-                {createCa.isPending ? 'Creating…' : 'Create certificate authority'}
+                {createCa.isPending ? 'Creating…' : 'Create Certificate Authority'}
               </button>
             )}
           </>
@@ -1573,7 +1555,7 @@ function CertificatesTab() {
       <div className={card}>
         <h3 className="font-semibold text-slate-900 mb-3">2. Wi-Fi network</h3>
         <div className="flex items-end gap-2 max-w-md">
-          <Field label="Network name (SSID)" hint="exactly as devices see it">
+          <Field label="Network Name (SSID)" hint="exactly as devices see it">
             <input className={INPUT} value={ssidValue} maxLength={32} disabled={!canEdit}
               onChange={e => setSsid(e.target.value)} />
           </Field>
@@ -1605,10 +1587,10 @@ function CertificatesTab() {
             <button className={cfg.enabled ? 'btn-secondary text-sm' : 'btn-primary text-sm'}
               disabled={save.isPending || (!cfg.enabled && !ready)}
               onClick={() => save.mutate({ enabled: !cfg.enabled })}>
-              {cfg.enabled ? 'Turn off' : 'Turn on'}
+              {cfg.enabled ? 'Turn Off' : 'Turn On'}
             </button>
             <button className="btn-secondary text-sm" disabled={!ready || download.isPending} onClick={() => download.mutate()}>
-              Download Apple profile
+              Download Apple Profile
             </button>
           </div>
           <p className="text-xs text-slate-500 mt-3">
@@ -1625,8 +1607,7 @@ function CertificatesTab() {
                 <div>Wi-Fi: EAP-TLS, server name {cfg.server_name}</div>
               </div>
               <p className="mt-2">
-                Chromebooks can't use a SCEP address directly. They need Google's Cloud Certificate
-                Connector, which runs on a Windows computer on your network.
+                Chromebooks need Google's Cloud Certificate Connector, on a Windows computer on your network. <InstructionsLink to="radius" />
               </p>
             </details>
           )}
@@ -1634,7 +1615,7 @@ function CertificatesTab() {
       )}
 
       <div>
-        <h3 className="font-semibold text-slate-900 mb-1">Certificate requests</h3>
+        <h3 className="font-semibold text-slate-900 mb-1">Certificate Requests</h3>
         <p className="text-xs text-slate-500 mb-3">
           {cfg.devices_issued} {cfg.devices_issued === 1 ? 'device has' : 'devices have'} been issued a
           certificate. A new one is normal after a device is wiped. Several for one device that wasn't
@@ -1643,8 +1624,8 @@ function CertificatesTab() {
         <div className="table-card">
           <table>
             <thead><tr>
-              <th>Time</th><th>Device</th><th>Serial number</th>
-              <th>Result</th><th>Issued so far</th>
+              <th>Time</th><th>Device</th><th>Serial Number</th>
+              <th>Result</th><th>Issued So Far</th>
             </tr></thead>
             <tbody>
               {cfg.requests.map(r => (
@@ -1685,12 +1666,12 @@ export default function RadiusPage({ page }) {
   const [, , Page] = PAGES.flatMap(([, pages]) => pages).find(([key]) => key === page);
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <PageHeader title="RADIUS / NAC">Wi-Fi sign-in, which devices may join, and automatic failover.</PageHeader>
+      <PageHeader title="Network Access (RADIUS)">Wi-Fi sign-in, which devices may join, and automatic failover.</PageHeader>
 
       <div className="mb-5 empty:hidden"><LdapCertificateNotice/></div>
       <div className="mb-5 empty:hidden"><OldRadiusSecretNotice/></div>
 
-      <SideMenu label="RADIUS / NAC" current={address(page)}
+      <SideMenu label="Network Access (RADIUS)" current={address(page)}
         groups={PAGES.map(([heading, pages]) => [heading, pages.map(([key, label]) => [address(key), label])])}>
         <Page/>
       </SideMenu>
