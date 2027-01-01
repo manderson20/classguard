@@ -45,6 +45,61 @@ Repairs for DHCP and DNS, found while trying them out for a school that wants Cl
 
 ---
 
+## [0.56.7] - 2027-01-01
+
+### Fixed
+
+- On the Zabbix wall dashboard, the CPU, memory and disk graphs stayed empty when the host's visible name in Zabbix differed from its host name.
+- In Zabbix, "last run failed" for blocklists and category lists never got a value and could keep an old error. It now says whether the last download failed, and the alarm for a list that keeps failing for an hour works.
+
+### Added
+
+- The Blocklists page shows why a list's last download failed.
+- The Zabbix steps say which host to use when you also have a host for the shared address or for each server.
+- Zabbix gets the number of sites on category lists. It takes the place of "Sites on Blocklists" on the Filtering page of the Zabbix dashboard, which only counted the separate Blocklists page.
+
+### Upgrade notes
+
+- Under Integrations ▸ Zabbix, download the template and the wall dashboard again and import both. Migration 226 adds a column for the blocklist errors.
+- Hosts made with the Zabbix file from before 0.46.0 have old items beside the new ones. The wiki says how to remove them.
+
+---
+
+## [0.56.6] - 2027-01-01
+
+### Fixed
+
+- When someone's email address changed in Google, such as after a new last name, the Google sync and the Google Classroom sync stopped with an error, and that person couldn't sign in with Google. They now keep their account, classes and history under the new address.
+- When Google gave an old address to someone new, that person took over the old account. They now get their own. The address of the old account then starts with "former-".
+- The Google sync turned off accounts made in ClassGuard with a password, unless their address was also in Google. It now leaves them alone.
+- OneRoster: people who share an address no longer end up as one account.
+
+### Changed
+
+- One person or Google group that can't be saved no longer stops the Google, Google Classroom or OneRoster sync. Everything else is updated, and the page names what needs a look and why. The audit log in the database keeps that too, and every changed address.
+- **Sync users/groups** now has the same stop as the nightly sync. When more than 20 accounts and 5% of the school (it was 25%) are missing from Google's list, both turn nobody off. The message says how many are missing and from which organizational units, and a separate button turns them off after you confirm.
+
+### Upgrade notes
+
+- Migration 225 updates a help article. Accounts the sync turned off before this version stay off.
+
+---
+
+## [0.56.5] - 2027-01-01
+
+### Fixed
+
+- The Google Classroom sync stopped with an error at the first course, so it never brought in any classes. It now works, and can be repeated.
+- The InfoSec IQ sync didn't save who finished each training campaign. The next sync fills that in, and any problem is now in the server's log.
+- Assigning a policy through the `/assignments` endpoint always failed. The website doesn't use that endpoint, so assigning policies there wasn't affected.
+
+### Upgrade notes
+
+- Migration 214 makes each Google Classroom id belong to one class. If several classes share an id, the oldest keeps it. The others stay, with their students.
+- To start the Google Classroom sync, click **Sync Now** for it on the Roster Sync page once. After that it also runs every night.
+
+---
+
 ## [0.56.4] - 2027-01-01
 
 ### Fixed

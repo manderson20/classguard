@@ -53,14 +53,15 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'target_ou required for OU assignments' });
   }
 
-  // Upsert logic differs: student/group use target_id; OU uses target_ou
+  // Upsert logic differs: student/group use target_id; OU uses target_ou. A
+  // target has one policy per location, so a new one replaces it.
   let rows;
   if (target_type === 'ou') {
     ({ rows } = await query(
       `INSERT INTO policy_assignments (policy_id, target_type, target_id, target_ou, priority)
        VALUES ($1,$2,NULL,$3,$4)
-       ON CONFLICT (policy_id, target_type, target_ou) WHERE target_ou IS NOT NULL
-       DO UPDATE SET priority = EXCLUDED.priority
+       ON CONFLICT (target_type, target_ou, location)
+       DO UPDATE SET policy_id = EXCLUDED.policy_id, priority = EXCLUDED.priority
        RETURNING *`,
       [policy_id, target_type, target_ou, priority]
     ));
@@ -68,8 +69,8 @@ router.post('/', async (req, res) => {
     ({ rows } = await query(
       `INSERT INTO policy_assignments (policy_id, target_type, target_id, target_ou, priority)
        VALUES ($1,$2,$3,NULL,$4)
-       ON CONFLICT (policy_id, target_type, target_id) WHERE target_id IS NOT NULL
-       DO UPDATE SET priority = EXCLUDED.priority
+       ON CONFLICT (target_type, target_id, location)
+       DO UPDATE SET policy_id = EXCLUDED.policy_id, priority = EXCLUDED.priority
        RETURNING *`,
       [policy_id, target_type, target_id, priority]
     ));

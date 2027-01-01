@@ -288,7 +288,7 @@ async function syncCampaigns() {
             `INSERT INTO infoseciq_campaign_results
                (campaign_id, learner_id, completion_status, completed_on, raw_data)
              VALUES ($1,$2,$3,$4,$5)
-             ON CONFLICT (campaign_id, learner_id) DO UPDATE SET
+             ON CONFLICT (campaign_id, learner_id) WHERE learner_id IS NOT NULL DO UPDATE SET
                completion_status = EXCLUDED.completion_status,
                completed_on = EXCLUDED.completed_on,
                raw_data = EXCLUDED.raw_data`,
@@ -297,7 +297,9 @@ async function syncCampaigns() {
           );
           resultRows++;
         }
-      } catch (_) {}
+      } catch (err) {
+        console.error(`[infoseciq] results of campaign ${r.id}:`, err.message);
+      }
     }
   }
 

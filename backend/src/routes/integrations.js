@@ -72,7 +72,7 @@ router.get('/status', ...auth, async (req, res) => {
          'mosyle_access_token','mosyle_email','mosyle_password',
          'snipeit_url','snipeit_token','snipeit_client_id','snipeit_client_secret',
          'last_mosyle_sync','last_snipeit_sync','last_zammad_sync','last_google_sync',
-         'last_mosyle_error','last_snipeit_error','last_zammad_error','last_google_error',
+         'last_mosyle_error','last_snipeit_error','last_zammad_error','last_google_error','last_google_missing',
          'last_google_devices_sync','last_google_devices_error',
          'google_client_id','google_client_secret',
          'google_service_account_json','google_superadmin_email',
@@ -99,7 +99,7 @@ router.get('/status', ...auth, async (req, res) => {
     zammad:      { configured: !!(cfg.zammad_url && cfg.zammad_token),    lastSync: cfg.last_zammad_sync  || null, lastError: cfg.last_zammad_error  || null },
     mosyle:      { configured: !!(cfg.mosyle_access_token && cfg.mosyle_email && cfg.mosyle_password), lastSync: cfg.last_mosyle_sync  || null, lastError: cfg.last_mosyle_error  || null, deviceCount: deviceCount.mosyle  ?? 0 },
     snipeit:     { configured: !!(cfg.snipeit_url && (cfg.snipeit_token || (cfg.snipeit_client_id && cfg.snipeit_client_secret))), lastSync: cfg.last_snipeit_sync || null, lastError: cfg.last_snipeit_error || null, deviceCount: deviceCount.snipeit ?? 0, macFields: (() => { try { return JSON.parse(cfg.snipeit_mac_fields || '[]'); } catch { return []; } })() },
-    google:      { configured: googleSyncConfigured, lastSync: cfg.last_google_sync || null, lastError: cfg.last_google_error || null },
+    google:      { configured: googleSyncConfigured, lastSync: cfg.last_google_sync || null, lastError: cfg.last_google_error || null, missing: cfg.last_google_error ? parseInt(cfg.last_google_missing, 10) || 0 : 0 },
     googleDevices: { configured: googleSyncConfigured, lastSync: cfg.last_google_devices_sync || null, lastError: cfg.last_google_devices_error || null, deviceCount: deviceCount.google_admin ?? 0 },
     infoseciq:   { has_key: !!cfg.infoseciq_api_key, configured: !!cfg.infoseciq_api_key, lastSync: cfg.last_infoseciq_sync || null, lastError: cfg.last_infoseciq_error || null },
   });
@@ -202,9 +202,11 @@ router.post('/sync/snipeit', ...auth, async (req, res) => {
   recordSyncOutcome('snipeit', () => snipeit.syncAssets());
 });
 
+// turn_off: the number of missing accounts someone agreed to turn off.
 router.post('/sync/google', ...auth, async (req, res) => {
+  const turnOff = parseInt(req.body?.turn_off, 10) || 0;
   res.json({ status: 'started' });
-  recordSyncOutcome('google', () => google.syncAll(req.user.id));
+  recordSyncOutcome('google', () => google.syncAll(req.user.userId, { turnOff }));
 });
 
 // GET /api/v1/integrations/google/ou-role-preview — every distinct OU
