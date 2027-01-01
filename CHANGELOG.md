@@ -109,6 +109,30 @@ Student computers with Windows or Linux get their own ClassGuard app.
 - Students must not be administrators of the computer. An administrator is never locked.
 - Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
 - The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
+## [0.72.2] - 2027-01-01
+
+A new server joins a cluster with one click. Nothing has to be typed in Terminal.
+
+### Changed
+
+- **Join Cluster on the new server does everything by itself.** It copies the primary's database, keys and settings, and restarts as a standby, while the page shows how far it is. Before, it gave you a script to run in Terminal.
+- **Joining asks for confirmation first**, because everything stored on the new server is replaced. If something goes wrong or the server is switched off halfway, it goes back to how it was and the page says why. You can then try again with a new invite.
+- A server that joins is always a standby with a copy of the database, so the questions about its role are gone.
+- The primary refuses a server with another version before the invite is used up, and a new server with the same name as another one gets a number behind its name.
+
+### Fixed
+
+- After a certificate was set up, opening ClassGuard by its domain name showed "Site Blocked" until the next update. It now works within about two minutes.
+- A new or renewed certificate reaches the other servers within about two minutes. Before, they used it only after a restart.
+
+### Removed
+
+- Instructions on **High Availability** to set up the shared address by hand. ClassGuard does this by itself.
+
+### Upgrade notes
+
+- One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
+- Servers that are already in a cluster stay as they are.
 
 ---
 
