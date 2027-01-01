@@ -67,7 +67,8 @@ test('a request reaches staff, and the answer reaches whoever asked', { skip: !H
     assert.equal((await call(admin, 'PUT', '/notices', { emails: ['nope'] })).status, 400);
     await call(admin, 'PUT', '/notices', { emails: [] });
     await call(student, 'POST', '', { domain: site('early') });
-    assert.deepEqual((await call(admin, 'PUT', '/notices', { emails: ['it@s.example'] })).body, { emails: ['it@s.example'], error: null });
+    const { emails, error } = (await call(admin, 'PUT', '/notices', { emails: ['it@s.example'] })).body;
+    assert.deepEqual({ emails, error }, { emails: ['it@s.example'], error: null });
     assert.deepEqual(await emailed(), [], 'requests from before it was turned on stay quiet');
 
     // Staff hear right away, and get one email for several requests
@@ -139,6 +140,55 @@ test('a request reaches staff, and the answer reaches whoever asked', { skip: !H
     for (const { key, value } of before) await query('INSERT INTO settings (key, value) VALUES ($1, $2)', [key, value]);
     await noWait();
     server.close();
+    mock.restoreAll();
+  }
+});
+
+test('the people of a school get its requests, and the chosen list gets the rest', { skip: !HAS_DB }, async () => {
+  const mails = [];
+  mock.method(require('../src/services/mailer'), 'sendMail', async (mail) => { mails.push(mail); return { sent: true }; });
+  const { query } = require('../src/db');
+  const redis = require('../src/redis');
+  const notices = require('../src/services/unblockNotices');
+  const recipients = require('../src/services/safetyRecipients');
+  const { emails: before } = await notices.getSettings();
+  const tag = `school${Date.now().toString(36)}`;
+  const insert = async (table, row) => (await query(
+    `INSERT INTO ${table} (${Object.keys(row)}) VALUES (${Object.keys(row).map((_, i) => `$${i + 1}`)}) RETURNING *`, Object.values(row))).rows[0];
+  const user = (name, role) => insert('users', { google_id: `${tag}-${name}`, email: `${name}-${tag}@s.example`, full_name: name, role });
+  let round = 0;
+  // { address: which of these requests it got }. Other tests make some too.
+  const send = async (asks) => {
+    round += 1;
+    for (const key of await redis.keys('classguard:unblock-notices:wait:*')) await redis.del(key);
+    mails.length = 0;
+    for (const [name, row] of Object.entries(asks)) await insert('unblock_requests', { domain: `${name}-${round}-${tag}.example`, ...row });
+    await notices.emailNew();
+    const mine = mails.map(m => [m.to, [...m.text.matchAll(new RegExp(`^(\\w+)-${round}-${tag}`, 'gm'))].map(x => x[1]).sort().join(' ')]);
+    return Object.fromEntries(mine.filter(([, names]) => names));
+  };
+  try {
+    const [high, middle] = [await insert('schools', { name: `High ${tag}` }), await insert('schools', { name: `Middle ${tag}` })];
+    const [h, m, nowhere, teacher] = [await user('h', 'student'), await user('m', 'student'), await user('n', 'student'), await user('t', 'teacher')];
+    for (const [u, s] of [[h, high], [m, middle]]) await insert('user_schools', { user_id: u.id, school_id: s.id, source: 'manual' });
+    const cls = await insert('classes', { name: tag, teacher_id: teacher.id, school_id: middle.id });
+    const asks = {
+      high: { student_id: h.id }, middle: { student_id: m.id }, nowhere: { student_id: nowhere.id }, typed: { requester_email: `x-${tag}@s.example` },
+      wholeclass: { student_id: teacher.id, class_id: cls.id }, inclass: { student_id: teacher.id, class_id: cls.id, for_student_id: h.id },
+    };
+    const list = `list-${tag}@s.example`;
+    await notices.setEmails([list]);
+    await recipients.setPeople(middle.id, [{ email: 'other@s.example', safety: true }]);
+    assert.deepEqual(await send(asks), { [list]: 'high inclass middle nowhere typed wholeclass' }, 'nobody is chosen for these: the list still gets everything');
+    await recipients.setPeople(middle.id, [{ email: 'middle@s.example', unblock_requests: true }, { email: 'other@s.example', safety: true }]);
+    assert.deepEqual(await send(asks), { [list]: 'high inclass nowhere typed', 'middle@s.example': 'middle wholeclass' });
+    await recipients.setPeople(high.id, [{ email: 'high@s.example', unblock_requests: true }]);
+    assert.deepEqual(await send(asks), { [list]: 'nowhere typed', 'middle@s.example': 'middle wholeclass', 'high@s.example': 'high inclass' });
+  } finally {
+    await query(`UPDATE unblock_requests SET status = 'denied', emailed_at = NOW() WHERE domain LIKE $1`, [`%${tag}%`]);
+    await query('UPDATE schools SET is_active = false WHERE name LIKE $1', [`%${tag}`]);
+    await query('UPDATE users SET is_active = false WHERE google_id LIKE $1', [`${tag}%`]);
+    await notices.setEmails(before);
     mock.restoreAll();
   }
 });

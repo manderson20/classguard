@@ -15,6 +15,7 @@ const { assignedUser } = require('./macAppUse');
 const { LOCK_ID } = require('./macControl');
 const { deviceAt } = require('./lockHistory');
 const events = require('../events');
+const { isClassroom } = require('./permissionCatalog');
 
 const pbkdf2    = promisify(crypto.pbkdf2);
 const ALPHABET  = '0123456789abcdefghjkmnpqrstvwxyz'; // no i, l, o or u
@@ -35,11 +36,13 @@ const sign      = (hash, { id, serial, screen, usedAt }) =>
 
 const getSalt = async () => (await query('SELECT override_salt FROM mac_app_config')).rows[0].override_salt;
 
-// SQL: does staff account u hold this permission? Same rule as services/permissions.js.
+// SQL: does staff account u hold this permission? Same rule as services/permissions.js:
+// a role limited to some schools or OUs only gives Classroom permissions here.
 const holds = (permission) => `(u.role = 'superadmin' OR EXISTS (
   SELECT 1 FROM custom_role_permissions p JOIN custom_roles r ON r.id = p.role_id
   WHERE p.permission_key = '${permission}'
-    AND (r.base_role = u.role OR r.id IN (SELECT role_id FROM user_roles WHERE user_id = u.id))))`;
+    AND (r.base_role = u.role OR r.id IN (SELECT role_id FROM user_roles WHERE user_id = u.id))
+    ${isClassroom(permission) ? '' : 'AND NOT EXISTS (SELECT 1 FROM role_limits l WHERE l.user_id = u.id AND l.role_id = r.id)'}))`;
 // Teachers can unlock any student's device, not only their own students', so that
 // they can step in for each other. Every use is on record.
 const WORKING = `c.replaced_at IS NULL AND c.is_on AND u.is_active AND u.role <> 'student'

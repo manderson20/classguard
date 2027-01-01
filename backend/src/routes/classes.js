@@ -5,7 +5,7 @@ const { requirePermission, ownClassesOnly } = require('../middleware/permissions
 const { invalidatePolicy, invalidatePoliciesForClass } = require('../services/policyResolver');
 const { screenLockKey } = require('../services/screenLock');
 const macControl = require('../services/macControl');
-const { can } = require('../services/permissions');
+const { can, inAnyClass } = require('../services/permissions');
 const { bells } = require('../services/classSchedule');
 const { lessonFields, answerError, fail } = require('../services/teacherFilters');
 const { recompute: recomputeSchools } = require('../services/schools');
@@ -136,9 +136,9 @@ router.get('/:id', readClass, async (req, res) => {
   res.json({
     ...rows[0], ...times.get(req.params.id), members, teachers, groups, combined, active_lesson: activeLesson[0] || null,
     // Changing the class itself is for its main teacher and people with every class.
-    is_main: rows[0].teacher_id === req.user.userId || can(req.user, 'any_class.edit'),
+    is_main: rows[0].teacher_id === req.user.userId || inAnyClass(req.user, 'my_classes.edit'),
     // Someone who can see every class may not be allowed to teach them all.
-    may_teach: can(req.user, 'any_class.edit') || teachers.some(t => t.id === req.user.userId),
+    may_teach: inAnyClass(req.user, 'my_classes.edit') || teachers.some(t => t.id === req.user.userId),
   });
 });
 

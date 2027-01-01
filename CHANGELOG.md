@@ -12,6 +12,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.80.0] - 2027-01-01
+
+Administrators can be limited to the schools or Google OUs you choose for them.
+
+### Added
+
+- **Covers**, under **Users > Edit Roles**: choose the whole district, or only some schools and Google OUs, for the Admin role and for each extra role. Only super admins can change it, and every change is recorded.
+- Someone with a limited role sees and changes only the people in those places: **Penalty Box**, **Unblock Requests**, **Screenshots**, **Filter Bypass Alerts**, **AI Chats**, **Browser History**, **Screen Time**, **Users** and student pages. Menu counts, notices, searches and downloads follow the same places, and the name of the school is at the top of the page.
+- **Users** has a **Covers** column for super admins, and a user's page has **Edit Roles** under **More Actions**.
+- When a school or OU that a role covers no longer exists, super admins see a line at the top of ClassGuard. The role then covers fewer people, never everyone.
+- Emails about **Unblock Requests** can go to the people of the student's or class's own school, like those about Penalty Box requests: **Safety Alerts** > **Alerting** > **By School**. The addresses under **Email Alerts** get the others.
+- A pin on **Roles & Permissions** shows which permissions work for a limited role.
+
+### Changed
+
+- **Safety Alerts** also points out people who get a school's alert emails but whose role doesn't cover that school.
+- When someone's roles change, the live notices on their open pages follow right away.
+
+### Upgrade notes
+
+- Nothing changes for anyone until you limit a role.
+- A limited role doesn't open the pages that aren't on the list above, such as **Policies**, **Classes**, **Reports** and **DNS & Network**. More pages follow in a later version.
+- **Email Alerts** keeps getting every unblock request until you choose people for a school.
+- Three migrations (350 to 352). Two new tables, which are part of the backup. No new permissions, and the Zabbix template stays the same.
+
 ## [0.79.2] - 2027-01-01
 
 The System pages have shorter text and consistent names, and their steps are in the help articles.

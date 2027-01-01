@@ -18,6 +18,9 @@
 //   teacher: true    also granted to the built-in Teacher role
 //   sensitive: true  shown with a warning, and never granted to the built-in
 //                    Admin role automatically when it's added in an update
+//   places: [...]    actions that also work through a role limited to some schools
+//                    or OUs (services/places.js). Without it, a limited role
+//                    doesn't give the permission at all.
 //   hint             one line shown under the label
 //
 // Deliberately not here, because they'd let someone raise their own access or
@@ -40,21 +43,21 @@ const PERMISSION_CATALOG = [
   { key: 'class_control',  label: 'Device Controls',  section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Lock screens and computers, block apps on computers, open and close tabs, and share their screen with the class. Their own override code unlocks any student\'s device.' },
   { key: 'class_unblock',  label: 'Ask for an Unblock', section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Ask, from a class of their own, for a blocked site to be opened for the class or one of its students. An administrator decides.' },
   { key: 'class_chat',     label: 'Class Chat',       section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Start conversations with students.' },
-  { key: 'class_reports',  label: 'Parent Reports',   section: 'Classroom', actions: VIEW,      teacher: true, hint: 'Reports for their own students.' },
+  { key: 'class_reports',  label: 'Parent Reports',   section: 'Classroom', actions: VIEW, places: VIEW,      teacher: true, hint: 'Reports for their own students.' },
   { key: 'my_filters',     label: 'My Filters',       section: 'Classroom', actions: ALL,       teacher: true, hint: 'Make filters for their classes, share them, and use the ones shared with them. Delete removes their own.' },
-  { key: 'penalty_box',    label: 'Penalty Box',      section: 'Classroom', actions: VIEW,      teacher: true, hint: 'See which of their own students are in it.' },
+  { key: 'penalty_box',    label: 'Penalty Box',      section: 'Classroom', actions: VIEW, places: VIEW,      teacher: true, hint: 'See which of their own students are in it.' },
   { key: 'penalty_box_ask', label: 'Request Penalty Box', section: 'Classroom', actions: ['edit'], teacher: true, hint: 'Ask for one of their own students to be put in, or for a site to open for a student who is in it. An administrator decides.' },
-  { key: 'penalty_box_release', label: 'Release from Penalty Box', section: 'Classroom', actions: ['edit'], hint: 'Release their own students, whoever put them in.' },
-  { key: 'penalty_box_place', label: 'Put in Penalty Box', section: 'Classroom', actions: ['edit'], hint: 'Put their own students in without asking.' },
+  { key: 'penalty_box_release', label: 'Release from Penalty Box', section: 'Classroom', actions: ['edit'], places: ['edit'], hint: 'Release their own students, whoever put them in.' },
+  { key: 'penalty_box_place', label: 'Put in Penalty Box', section: 'Classroom', actions: ['edit'], places: ['edit'], hint: 'Put their own students in without asking.' },
   { key: 'lockdown_tests', label: 'Lockdown Tests',   section: 'Classroom', actions: VIEW_EDIT, teacher: true },
   { key: 'lessons',        label: 'ClassPulse Lessons', section: 'Classroom', actions: ALL,     teacher: true, hint: 'Build lessons and teach them live.' },
   { key: 'phone_directory', label: 'Phone Directory', section: 'Classroom', actions: VIEW,      teacher: true },
 
   { key: 'dashboard',         label: 'Dashboard',            section: 'Overview', actions: VIEW },
   { key: 'staff_analytics',   label: 'Staff Analytics',      section: 'Overview', actions: VIEW_EDIT },
-  { key: 'screen_time',       label: 'Screen Time',          section: 'Overview', actions: VIEW, hint: 'Every student.' },
-  { key: 'users',             label: 'Users',                section: 'Overview', actions: VIEW_EDIT, hint: 'Edit sets which schools someone belongs to. Roles and passwords stay with super admins.' },
-  { key: 'turn_on_accounts',  label: 'Turn Accounts Back On', section: 'Overview', actions: ['edit'], sensitive: true, hint: 'Lets someone whose account is off sign in again. Never an account that can do more than their own. Also needs Users (View).' },
+  { key: 'screen_time',       label: 'Screen Time',          section: 'Overview', actions: VIEW, places: VIEW, hint: 'Every student.' },
+  { key: 'users',             label: 'Users',                section: 'Overview', actions: VIEW_EDIT, places: VIEW, hint: 'Edit sets which schools someone belongs to. Roles and passwords stay with super admins.' },
+  { key: 'turn_on_accounts',  label: 'Turn Accounts Back On', section: 'Overview', actions: ['edit'], places: ['edit'], sensitive: true, hint: 'Lets someone whose account is off sign in again. Never an account that can do more than their own. Also needs Users (View).' },
   { key: 'account_types',     label: 'Account Types',        section: 'Overview', actions: ALL, hint: 'Add, rename and remove your school\'s own account types, on the Users page. Giving someone a type stays with super admins.' },
   { key: 'impersonate_users', label: 'Impersonate Teachers', section: 'Overview', actions: VIEW_EDIT, sensitive: true, hint: 'View shows the audit log. Edit signs in as a teacher.' },
   { key: 'classes',           label: 'All Classes',          section: 'Overview', actions: ALL, hint: 'See every class. Edit creates classes and changes their members.' },
@@ -69,20 +72,20 @@ const PERMISSION_CATALOG = [
   { key: 'category_import',   label: 'Import Website Lists', section: 'Policies & Safety', actions: ALL, hint: 'Edit looks sites up and saves their categories on this server. Choosing what is blocked also needs Policies (Edit). Delete undoes an import.' },
   { key: 'site_reviews',      label: 'Site Review',          section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Sites ClassGuard blocked or flagged by itself, or where it blurred pictures. Edit blocks or allows them and changes how strict both checks are. Seeing the student and picture also needs Screenshots.' },
   { key: 'picture_exceptions', label: 'Unblurred Pictures',  section: 'Policies & Safety', actions: ALL, hint: 'Classes, groups and students who see pictures ClassGuard would blur, such as a medical class. Approving a request for blurred pictures needs Edit here and in Unblock Requests.' },
-  { key: 'screenshots',       label: 'Screenshots',          section: 'Policies & Safety', actions: VIEW_EDIT, sensitive: true, hint: 'Every student.' },
-  { key: 'live_view',         label: 'Live View of Any Student', section: 'Policies & Safety', actions: VIEW, sensitive: true, hint: 'Every use is recorded in the Device View Audit.' },
-  { key: 'browser_history',   label: 'Browser History',      section: 'Policies & Safety', actions: VIEW, sensitive: true, hint: 'Every student.' },
+  { key: 'screenshots',       label: 'Screenshots',          section: 'Policies & Safety', actions: VIEW_EDIT, places: VIEW_EDIT, sensitive: true, hint: 'Every student.' },
+  { key: 'live_view',         label: 'Live View of Any Student', section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Every use is recorded in the Device View Audit.' },
+  { key: 'browser_history',   label: 'Browser History',      section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Every student.' },
   { key: 'chat_audit',        label: 'Chat Audit',           section: 'Policies & Safety', actions: ['view', 'delete'], sensitive: true, hint: 'Read every conversation. Delete hides any message.' },
   { key: 'device_view_audit', label: 'Device View Audit',    section: 'Policies & Safety', actions: VIEW },
-  { key: 'lock_history',      label: 'Lock and Override History', section: 'Policies & Safety', actions: VIEW, sensitive: true, hint: 'Every time a student\'s screen was locked, by whom and how it ended, and every override code that was typed. On a student\'s page and on Staff Override Codes.' },
+  { key: 'lock_history',      label: 'Lock and Override History', section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Every time a student\'s screen was locked, by whom and how it ended, and every override code that was typed. On a student\'s page and on Staff Override Codes.' },
   { key: 'ai_classifier',     label: 'AI Classifier',        section: 'Policies & Safety', actions: ALL },
-  { key: 'ai_chats',          label: 'AI Chats: Students',   section: 'Policies & Safety', actions: ALL, sensitive: true, hint: 'Read what students type into AI websites. Edit reviews flagged chats. Every chat opened is recorded in the Device View Audit.' },
-  { key: 'ai_chats_staff',    label: 'AI Chats: Staff',      section: 'Policies & Safety', actions: ALL, sensitive: true, hint: 'The same for staff chats. Nobody can open their own.' },
+  { key: 'ai_chats',          label: 'AI Chats: Students',   section: 'Policies & Safety', actions: ALL, places: ALL, sensitive: true, hint: 'Read what students type into AI websites. Edit reviews flagged chats. Every chat opened is recorded in the Device View Audit.' },
+  { key: 'ai_chats_staff',    label: 'AI Chats: Staff',      section: 'Policies & Safety', actions: ALL, places: ALL, sensitive: true, hint: 'The same for staff chats. Nobody can open their own.' },
   { key: 'ai_chat_settings',  label: 'AI Chat Recording',    section: 'Policies & Safety', actions: VIEW_EDIT, sensitive: true, hint: 'Turn recording on or off, choose who gets alerts, and set how long chats are kept. Doesn\'t show any chats.' },
   { key: 'school_filters',    label: 'School Filters',       section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Filters every teacher can use in class. Edit also answers teachers\' suggestions.' },
-  { key: 'unblock_requests',  label: 'Unblock Requests',     section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Edit opens blocked sites for a class, group or student, makes override codes, shows a notice when a request comes in, and chooses who is emailed. Opening one for a policy or the whole district also needs Policies (Edit).' },
-  { key: 'penalty_box_requests', label: 'Penalty Box Requests', section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Teachers\' requests, for every student. Edit approves or declines them, shows a notice when one comes in, and chooses who is emailed.' },
-  { key: 'safety_alerts',     label: 'Safety Alerts',        section: 'Policies & Safety', actions: ALL, hint: 'Keywords, who gets alert emails (by school and for the district), and filter bypass alerts.' },
+  { key: 'unblock_requests',  label: 'Unblock Requests',     section: 'Policies & Safety', actions: VIEW_EDIT, places: VIEW_EDIT, hint: 'Edit opens blocked sites for a class, group or student, makes override codes, shows a notice when a request comes in, and chooses who is emailed. Opening one for a policy or the whole district also needs Policies (Edit).' },
+  { key: 'penalty_box_requests', label: 'Penalty Box Requests', section: 'Policies & Safety', actions: VIEW_EDIT, places: VIEW_EDIT, hint: 'Teachers\' requests, for every student. Edit approves or declines them, shows a notice when one comes in, and chooses who is emailed.' },
+  { key: 'safety_alerts',     label: 'Safety Alerts',        section: 'Policies & Safety', actions: ALL, places: VIEW_EDIT, hint: 'Keywords, who gets alert emails (by school and for the district), and filter bypass alerts.' },
   { key: 'infoseciq',         label: 'Infosec IQ',           section: 'Policies & Safety', actions: VIEW_EDIT },
   { key: 'classpulse',        label: 'ClassPulse Settings',  section: 'Policies & Safety', actions: VIEW_EDIT },
 
@@ -138,6 +141,9 @@ const PERMISSION_SET = new Set(PERMISSIONS);
 const areaOf = (permission) => AREAS.get(permission.split('.')[0]);
 
 const TEACHER_PERMISSIONS = PERMISSIONS.filter(p => areaOf(p).teacher);
+// What a role limited to some schools or OUs gives of this permission:
+// limited to those places, for the person's own classes as always, or nothing.
+const inPlaces = (permission) => !!areaOf(permission)?.places?.includes(permission.split('.')[1]);
 const isClassroom = (permission) => areaOf(permission)?.section === 'Classroom';
 
 // Being able to change something you can't see makes no sense, so edit and
@@ -153,5 +159,5 @@ function withView(permissions) {
 
 module.exports = {
   PERMISSION_CATALOG, PERMISSIONS, PERMISSION_SET, TEACHER_PERMISSIONS,
-  AREAS, areaOf, isClassroom, withView,
+  AREAS, areaOf, isClassroom, inPlaces, withView,
 };

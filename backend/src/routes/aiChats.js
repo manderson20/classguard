@@ -5,6 +5,7 @@ const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
+const { limitsOf, personIn, reaches } = require('../services/places');
 const { logDeviceView } = require('../services/deviceViewAudit');
 const aiChats = require('../services/aiChats');
 const { CATEGORY_LABELS } = require('../services/aiChatRules');
@@ -14,11 +15,18 @@ const router = express.Router();
 // Student and staff chats are separate permissions. Every handler below works
 // out which of the two groups the person may see, and treats the rest, and
 // their own chats, as if they didn't exist.
-const readers = [authenticate, requirePermission('ai_chats', 'ai_chats_staff')];
+const readers = [authenticate, requirePermission('ai_chats', 'ai_chats_staff', { places: true })];
 const settingsAuth = [authenticate, requirePermission('ai_chat_settings')];
 
 const AREA = { student: 'ai_chats', staff: 'ai_chats_staff' };
-const audiences = (user, action) => Object.keys(AREA).filter(a => can(user, `${AREA[a]}.${action}`));
+// SQL for the chats they may see: whole groups, and of a role limited to some
+// schools or OUs the people in those.
+function mayRead(user, action, values) {
+  return `(${Object.keys(AREA).map(a => {
+    const p = `${AREA[a]}.${action}`;
+    return `(c.audience = '${a}' AND ${can(user, p) ? 'true' : personIn(limitsOf(user, p), 'c.user_id', values)})`;
+  }).join(' OR ')})`;
+}
 
 const STATUSES = ['new', 'follow_up', 'resolved', 'no_concern'];
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -26,12 +34,13 @@ const NOT_FOUND = { error: 'This chat was not found. It may have been deleted.' 
 
 async function findChat(req, action) {
   if (!UUID.test(req.params.id)) return null;
+  const values = [req.params.id, req.user.userId];
+  const allowed = mayRead(req.user, action, values);
   const { rows: [chat] } = await query(
     `SELECT c.*, u.full_name, u.email, r.full_name AS reviewer_name
      FROM ai_conversations c JOIN users u ON u.id = c.user_id
      LEFT JOIN users r ON r.id = c.reviewed_by
-     WHERE c.id = $1 AND c.audience = ANY($2) AND c.user_id IS DISTINCT FROM $3`,
-    [req.params.id, audiences(req.user, action), req.user.userId]
+     WHERE c.id = $1 AND ${allowed} AND c.user_id IS DISTINCT FROM $2`, values
   );
   return chat || null;
 }
@@ -53,11 +62,11 @@ router.get('/', ...readers, async (req, res) => {
   const limit  = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200);
   const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
 
-  const allowed = audiences(req.user, 'view').filter(a => !audience || a === audience);
-  const values = [allowed, req.user.userId];
-  const where  = ['c.audience = ANY($1)', 'c.user_id IS DISTINCT FROM $2'];
+  const values = [req.user.userId];
+  const where  = ['c.user_id IS DISTINCT FROM $1', mayRead(req.user, 'view', values)];
   const add = (sql, value) => { values.push(value); where.push(sql.replaceAll('?', `$${values.length}`)); };
 
+  if (audience) add('c.audience = ?', String(audience));
   if (status === 'flagged') where.push('c.level IS NOT NULL');
   else if (STATUSES.includes(status)) add('c.status = ?', status);
   if (service) add('c.service = ?', String(service));
@@ -79,16 +88,15 @@ router.get('/', ...readers, async (req, res) => {
 
 // GET /ai-chats/waiting-count  — the number beside the menu item
 router.get('/waiting-count', ...readers, async (req, res) => {
+  const values = [req.user.userId];
+  const allowed = mayRead(req.user, 'view', values);
   const { rows: [{ count }] } = await query(
-    `SELECT COUNT(*)::int AS count FROM ai_conversations
-     WHERE status = 'new' AND audience = ANY($1) AND user_id IS DISTINCT FROM $2`,
-    [audiences(req.user, 'view'), req.user.userId]
-  );
+    `SELECT COUNT(*)::int AS count FROM ai_conversations c WHERE c.status = 'new' AND ${allowed} AND c.user_id IS DISTINCT FROM $1`, values);
   res.json({ count });
 });
 
 // GET /ai-chats/services  — which sites can be read, and whether any stopped
-router.get('/services', authenticate, requirePermission('ai_chats', 'ai_chats_staff', 'ai_chat_settings'), async (req, res) => {
+router.get('/services', authenticate, requirePermission('ai_chats', 'ai_chats_staff', 'ai_chat_settings', { places: true }), async (req, res) => {
   const { record_students, record_staff } = await aiChats.getSettings();
   res.json({ record_students, record_staff, services: await aiChats.serviceHealth() });
 });
@@ -162,8 +170,8 @@ router.get('/:id', ...readers, async (req, res) => {
   res.json({
     ...describe(chat),
     note: aiChats.open(chat.review_note), reviewed_at: chat.reviewed_at, reviewer: chat.reviewer_name,
-    can_review: can(req.user, `${AREA[chat.audience]}.edit`),
-    can_delete: can(req.user, `${AREA[chat.audience]}.delete`),
+    can_review: await reaches(req.user, chat.user_id, `${AREA[chat.audience]}.edit`),
+    can_delete: await reaches(req.user, chat.user_id, `${AREA[chat.audience]}.delete`),
     turns: turns.map(t => ({
       id: t.id, at: t.created_at, level: t.level, reply_state: t.reply_state,
       prompt: aiChats.open(t.prompt), reply: aiChats.open(t.reply),

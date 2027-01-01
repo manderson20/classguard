@@ -57,7 +57,7 @@ const TABLES = [
   'custom_roles', 'custom_role_permissions', 'permission_keys_seen',
   'account_types', 'users', 'user_roles',
   'api_tokens',
-  'schools', 'user_schools', 'school_alert_people',
+  'schools', 'user_schools', 'school_alert_people', 'role_limits', 'role_places',
   'groups', 'group_members',
   'classes', 'class_members', 'class_teachers', 'class_groups', 'class_group_members', 'classroom_course_map',
   'policies', 'policy_assignments', 'policy_blocklists',

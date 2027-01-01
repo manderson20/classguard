@@ -9,11 +9,17 @@ const { can } = require('../services/permissions');
 const { teachesClass } = require('../services/teacherRoster');
 const pictureExceptions = require('../services/pictureExceptions');
 const siteAccess = require('../services/siteAccess');
+const places = require('../services/places');
 const { Allowance } = require('../services/fairUse');
 const unblockNotices = require('../services/unblockNotices');
 
 // Authenticated admin middleware
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
+// Also for a role limited to some schools or OUs. What it opens a site for has to
+// be in there as well: a class or a student, never a group, a policy or everyone.
+const inPlaces = [authenticate, requirePermission('unblock_requests', { places: true })];
+const decideInPlaces = [authenticate, requirePermission('unblock_requests.edit', { places: true })];
+const limitOf = (req, permission) => (can(req.user, permission) ? null : places.limitsOf(req.user, permission));
 
 // ---------------------------------------------------------------------------
 // POST /api/v1/unblock-requests
@@ -141,9 +147,10 @@ async function checkRequester(claims, { method, classId, forStudent, pictures })
     if (classId) refuse(400, 'Only a teacher can ask for a class');
     return;
   }
-  if (!can(user, pictures ? 'my_classes.edit' : 'class_unblock.edit')) refuse(403, 'Insufficient permissions');
+  const permission = pictures ? 'my_classes.edit' : 'class_unblock.edit';
+  if (!can(user, permission)) refuse(403, 'Insufficient permissions');
   const { rows: [cls] } = await pool.query('SELECT 1 FROM classes WHERE id::text = $1', [String(classId)]);
-  if (!cls || (ownClassesOnly({ user, method }) && !(await teachesClass(user.userId, classId)))) refuse(404, 'Choose one of your classes');
+  if (!cls || (ownClassesOnly({ user, method, ownClasses: user.ownClasses.has(permission) }) && !(await teachesClass(user.userId, classId)))) refuse(404, 'Choose one of your classes');
   if (!forStudent) return;
   const { rows } = await pool.query('SELECT 1 FROM class_members WHERE class_id = $1 AND student_id::text = $2', [classId, String(forStudent)]);
   if (!rows[0]) refuse(404, 'That student is not in this class');
@@ -152,12 +159,14 @@ async function checkRequester(claims, { method, classId, forStudent, pictures })
 // ---------------------------------------------------------------------------
 // GET /api/v1/unblock-requests  — admin list with optional status filter
 // ---------------------------------------------------------------------------
-router.get('/', ...adminAuth, async (req, res) => {
+router.get('/', ...inPlaces, async (req, res) => {
   const status = req.query.status;
   const limit  = Math.min(parseInt(req.query.limit) || 50, 200);
   const offset = parseInt(req.query.offset) || 0;
+  const where = (values) => `WHERE ${status ? `ur.status = $${values.push(status)}` : 'true'}${places.andReach(req.user, 'unblock_requests.view', 'ur', values, places.requestIn)}`;
 
   try {
+    const values = [limit, offset], counted = [];
     const { rows } = await pool.query(
       `SELECT
          ur.*,
@@ -178,17 +187,15 @@ router.get('/', ...adminAuth, async (req, res) => {
        LEFT JOIN users r ON r.id = ur.reviewed_by
        LEFT JOIN classes c ON c.id = ur.class_id
        LEFT JOIN users f ON f.id = ur.for_student_id
-       ${status ? 'WHERE ur.status = $3' : ''}
+       ${where(values)}
        ORDER BY
          CASE ur.status WHEN 'pending' THEN 0 ELSE 1 END,
          ur.requested_at DESC
-       LIMIT $1 OFFSET $2`,
-      status ? [limit, offset, status] : [limit, offset]
+       LIMIT $1 OFFSET $2`, values
     );
 
     const { rows: [{ count }] } = await pool.query(
-      `SELECT COUNT(*) FROM unblock_requests ${status ? 'WHERE status = $1' : ''}`,
-      status ? [status] : []
+      `SELECT COUNT(*) FROM unblock_requests ur ${where(counted)}`, counted
     );
 
     res.json({ requests: rows, total: parseInt(count) });
@@ -201,10 +208,12 @@ router.get('/', ...adminAuth, async (req, res) => {
 // ---------------------------------------------------------------------------
 // GET /api/v1/unblock-requests/pending-count — badge count for nav
 // ---------------------------------------------------------------------------
-router.get('/pending-count', ...adminAuth, async (req, res) => {
+router.get('/pending-count', ...inPlaces, async (req, res) => {
   try {
+    const values = [];
+    const reach = places.andReach(req.user, 'unblock_requests.view', 'ur', values, places.requestIn);
     const { rows: [{ count }] } = await pool.query(
-      `SELECT COUNT(*) FROM unblock_requests WHERE status = 'pending'`
+      `SELECT COUNT(*) FROM unblock_requests ur WHERE ur.status = 'pending'${reach}`, values
     );
     res.json({ count: parseInt(count) });
   } catch {
@@ -231,16 +240,27 @@ const handle = fn => async (req, res) => {
 router.get('/notices', ...adminAuth, handle(() => unblockNotices.getSettings()));
 router.put('/notices', authenticate, requirePermission('unblock_requests.edit'), handle(req => unblockNotices.setEmails(req.body.emails)));
 
-router.get('/open', ...adminAuth, handle(() => siteAccess.list()));
-router.delete('/open/:id', authenticate, requirePermission('unblock_requests.edit'), handle(req => siteAccess.close(req.params.id, { mayWide: can(req.user, 'policies.edit') })));
+router.get('/open', ...inPlaces, handle(req => siteAccess.list(limitOf(req, 'unblock_requests.view'))));
+router.delete('/open/:id', ...decideInPlaces, handle(req => siteAccess.close(req.params.id, { mayWide: can(req.user, 'policies.edit'), within: limitOf(req, 'unblock_requests.edit') })));
+
+// A limited role only opens a site for a class or a student in its places.
+async function checkTarget(req, target, id) {
+  if (can(req.user, 'unblock_requests.edit')) return;
+  const ok = target === 'class' ? await places.coversClass(req.user, id, 'unblock_requests.edit')
+    : target === 'student' && await places.covers(req.user, id, 'unblock_requests.edit');
+  if (!ok) throw Object.assign(new Error('You can open a site for a class or a student of your schools. For anyone else, ask the district.'), { status: 403 });
+}
 
 // Names to choose from, so only for people who can approve.
-router.get('/targets', authenticate, requirePermission('unblock_requests.edit'),
-  handle(req => pictureExceptions.findTargets({ target: req.query.target, search: req.query.search })));
+router.get('/targets', ...decideInPlaces,
+  handle(req => pictureExceptions.findTargets({ target: req.query.target, search: req.query.search, within: limitOf(req, 'unblock_requests.edit') })));
 
 // How many students a choice reaches: ?target=policy&ids=…,…
-router.get('/reach', authenticate, requirePermission('unblock_requests.edit'),
-  handle(req => siteAccess.reach({ target: req.query.target, ids: String(req.query.ids || '').split(',').filter(Boolean) })));
+router.get('/reach', ...decideInPlaces, handle(async req => {
+  const { target } = req.query, ids = String(req.query.ids || '').split(',').filter(Boolean);
+  for (const id of ids.length ? ids : [null]) await checkTarget(req, target, id);
+  return siteAccess.reach({ target, ids });
+}));
 
 // Policies a request can be approved for, those of whoever asked first.
 router.get('/:id/policies', authenticate, requirePermission('unblock_requests.edit'),
@@ -252,7 +272,7 @@ router.get('/:id/policies', authenticate, requirePermission('unblock_requests.ed
 // target_id (target_ids for policies), duration: 1h|4h|today|7d|forever, reason }.
 // review_note and reason are for staff; message is shown to whoever asked.
 // ---------------------------------------------------------------------------
-router.patch('/:id', ...adminAuth, async (req, res) => {
+router.patch('/:id', ...inPlaces, async (req, res) => {
   const { status, review_note } = req.body;
   if (!['approved', 'denied'].includes(status)) {
     return res.status(400).json({ error: 'status must be approved or denied' });
@@ -262,7 +282,9 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
   const reply = (answer) => { unblockNotices.answered(req.params.id); res.json(answer); };
 
   try {
-    const { rows: [found] } = await pool.query('SELECT kind, penalty_box_id FROM unblock_requests WHERE id::text = $1', [req.params.id]);
+    const values = [req.params.id];
+    const reach = places.andReach(req.user, 'unblock_requests.edit', 'ur', values, places.requestIn);
+    const { rows: [found] } = await pool.query(`SELECT ur.kind, ur.penalty_box_id FROM unblock_requests ur WHERE ur.id::text = $1${reach}`, values);
     if (!found) return res.status(404).json({ error: 'Request not found' });
     if (found.kind === 'pictures' && status === 'approved') {
       if (!can(req.user, 'picture_exceptions.edit')) {
@@ -274,6 +296,7 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
     if (status === 'approved' && !found.penalty_box_id) {
       const { target, target_id: targetId, target_ids: targetIds = targetId, duration, reason } = req.body;
       if (siteAccess.isWide(target) && !can(req.user, 'policies.edit')) return res.status(403).json({ error: siteAccess.WIDE_NEEDS });
+      for (const id of [targetIds].flat()) await checkTarget(req, target, id);
       return reply(await siteAccess.approve(req.params.id, { target, targetIds, duration, reason, message, userId: req.user.userId }));
     }
 

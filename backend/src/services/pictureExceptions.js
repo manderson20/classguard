@@ -3,6 +3,7 @@
 // It only stops the blurring: a blocked site stays blocked for them.
 const { pool, query, withTransaction } = require('../db');
 const { normalizeSite } = require('./siteSuggest');
+const { personIn, classIn } = require('./places');
 
 const TARGETS = { class: 'class_id', group: 'group_id', student: 'student_id' };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -44,8 +45,9 @@ async function list() {
   return rows;
 }
 
-// What an exception can be given to, by name.
-async function findTargets({ target, search = '' }) {
+// What an exception can be given to, by name. within: only classes and students in
+// these places (services/places.js).
+async function findTargets({ target, search = '', within = null }) {
   if (!Object.hasOwn(TARGETS, target)) throw fail(400, 'Choose a class, a group or a student');
   const like = `%${String(search).trim().slice(0, 100).replace(/[\\%_]/g, '\\$&')}%`;
   const sql = {
@@ -55,7 +57,9 @@ async function findTargets({ target, search = '' }) {
     student: `SELECT id, COALESCE(full_name, email) AS name, email AS detail FROM users
               WHERE role = 'student' AND is_active AND (full_name ILIKE $1 OR email ILIKE $1)`,
   }[target];
-  return (await query(`${sql} ORDER BY name LIMIT 20`, [like])).rows;
+  const values = [like];
+  const reach = !within ? '' : ` AND ${target === 'class' ? classIn(within, 'c.id', values) : target === 'student' ? personIn(within, 'users.id', values) : 'false'}`;
+  return (await query(`${sql}${reach} ORDER BY name LIMIT 20`, values)).rows;
 }
 
 // site: null for every site. Adding one that is already there changes nothing.

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import RolePicker from './RolePicker';
+import { keptLimits, toLimits } from '../../lib/places';
 import InstructionsLink from '../InstructionsLink';
 
 // Creates a local-password account — the only way to add ANY user when
@@ -10,13 +11,16 @@ import InstructionsLink from '../InstructionsLink';
 // broken). Superadmin-only, mirrors POST /api/v1/users.
 export default function AddUserModal({ onClose }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ fullName: '', email: '', password: '', access: { role: 'teacher', account_type_id: null, role_ids: [] } });
+  const [form, setForm] = useState({ fullName: '', email: '', password: '', access: { role: 'teacher', account_type_id: null, role_ids: [], limits: {} } });
   const [error, setError] = useState(null);
+
+  const { data: roles = [] } = useQuery({ queryKey: ['custom-roles'], queryFn: () => api.get('/custom-roles') });
+  const limits = keptLimits(form.access, roles);
 
   const create = useMutation({
     mutationFn: () => api.post('/users', {
       fullName: form.fullName, email: form.email, password: form.password,
-      ...form.access,
+      ...form.access, limits: toLimits(limits),
     }),
     onSuccess:  () => { qc.invalidateQueries({ queryKey: ['users'] }); qc.invalidateQueries({ queryKey: ['account-types'] }); onClose(); },
     onError:    (err) => setError(err.message),
@@ -27,7 +31,7 @@ export default function AddUserModal({ onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-full overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <h2 className="font-semibold text-slate-900 text-lg">Add Local User</h2>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>

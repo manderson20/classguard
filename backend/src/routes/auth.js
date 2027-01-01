@@ -5,7 +5,9 @@ const { OAuth2Client } = require('google-auth-library');
 const { google: googleApis } = require('googleapis');
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
-const { readOnlyAreas } = require('../services/permissions');
+const { readOnlyAreas, can } = require('../services/permissions');
+const { isClassroom } = require('../services/permissionCatalog');
+const { namesFor: placeNames } = require('../services/places');
 const { getServiceAccountAuth, getOuRoleRules, resolveAccountFromOu, ACCOUNT_TYPE_SQL } = require('../services/google');
 const { getGoogleConfig, refusal } = require('../services/googleSignIn');
 const { googleAddress } = require('../services/peopleSync');
@@ -287,6 +289,11 @@ router.get('/me', authenticate, async (req, res) => {
       role:         req.user.role,
       roles:        roleRows.map(r => r.name),
       permissions:  [...req.user.permissions],
+      // Of these, what reaches only their own classes, even with any_class.edit.
+      own_classes:  [...(req.user.ownClasses || [])],
+      // What only works for some schools or OUs, and their names.
+      limited:      Object.keys(req.user.limits || {}).filter(p => !can(req.user, p) || isClassroom(p)),
+      covers:       Object.keys(req.user.limits || {}).length ? await placeNames(req.user.userId) : [],
       readOnlyAreas: readOnlyAreas(req.user),
       // Present only when this token came from POST /impersonation/:id/start
       // (routes/impersonation.js) -- the frontend uses this to show the

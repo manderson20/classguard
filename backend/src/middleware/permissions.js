@@ -1,4 +1,5 @@
 const { can, deniedMessage } = require('../services/permissions');
+const { limitsOf } = require('../services/places');
 
 const METHOD_ACTION = { GET: 'view', HEAD: 'view', DELETE: 'delete' };
 
@@ -13,6 +14,9 @@ const METHOD_ACTION = { GET: 'view', HEAD: 'view', DELETE: 'delete' };
 // A trailing options object adjusts the method rule for a whole router:
 //   { editPaths: [/regex/] }          DELETEs on these paths only need edit,
 //                                     e.g. removing one rule from a policy
+//   { places: true }                  also for a role limited to some schools or
+//                                     OUs. The handler must check everyone it
+//                                     shows or changes, see services/places.js
 const requirePermission = (...args) => {
   const options = typeof args.at(-1) === 'object' ? args.pop() : {};
   const resolve = (method, path) => {
@@ -24,10 +28,16 @@ const requirePermission = (...args) => {
   const guard = (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
     const needed = resolve(req.method, req.path);
-    if (needed.some(p => can(req.user, p))) return next();
+    const held = needed.filter(p => can(req.user, p));
+    if (held.length) {
+      // For ownClassesOnly: what lets them in comes from a limited role alone.
+      if (held.every(p => req.user.ownClasses?.has(p))) req.ownClasses = true;
+      return next();
+    }
+    if (options.places && limitsOf(req.user, ...needed)) return next();
     res.status(403).json({ error: deniedMessage(needed[0]), permission: needed[0] });
   };
-  guard.access = { resolve };
+  guard.access = { resolve, places: !!options.places };
   return guard;
 };
 
@@ -44,7 +54,9 @@ requireStaff.access = { staff: true };
 
 // Should this request be limited to the person's own classes and students?
 // Seeing every class needs classes.view, acting on them needs any_class.edit.
-const ownClassesOnly = (req) =>
+// A Classroom permission from a role limited to some places never reaches past the
+// person's own classes, whatever their other roles give.
+const ownClassesOnly = (req) => !!req.ownClasses ||
   !can(req.user, req.method === 'GET' ? 'classes.view' : 'any_class.edit');
 
 // Endpoints for scripts on the server itself, which call the API directly on

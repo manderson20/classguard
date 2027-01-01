@@ -14,7 +14,7 @@ import Tabs from '../../components/page/Tabs';
 const PAGE = 50;
 
 function ChatsTab({ services }) {
-  const { can } = useAuth();
+  const { canHere } = useAuth();
   const navigate = useNavigate();
   const [filters, setFilters] = useState({ status: 'new', audience: '', service: '', person: '' });
   const [page, setPage] = useState(0);
@@ -32,7 +32,7 @@ function ChatsTab({ services }) {
   });
   const chats = data?.chats || [];
   const total = data?.total || 0;
-  const both  = can('ai_chats.view') && can('ai_chats_staff.view');
+  const both  = canHere('ai_chats.view') && canHere('ai_chats_staff.view');
 
   return (
     <>
@@ -251,8 +251,8 @@ function SettingsTab() {
 }
 
 export default function AiChatsPage() {
-  const { can } = useAuth();
-  const canRead = can('ai_chats.view') || can('ai_chats_staff.view');
+  const { can, canHere } = useAuth();
+  const canRead = canHere('ai_chats.view') || canHere('ai_chats_staff.view');
   const tabs = [
     canRead && ['chats', 'Chats'],
     ['services', 'Services'],
