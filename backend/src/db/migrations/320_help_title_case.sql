@@ -33,6 +33,38 @@ BEGIN
     ('unblock-requests', 'Open now', 'Open Now'),
     ('screenshots', 'Start review', 'Start Review'),
     ('screenshots', 'Mark resolved', 'Mark Resolved'),
+    ('cross-system-sync', 'Run now', 'Run Now'),
+    ('lost-mode', 'Cover the screen until Location is on', 'Cover the Screen Until Location Is On'),
+    ('mac-app', 'Cover the screen until Screen Recording is on', 'Cover the Screen Until Screen Recording Is On'),
+    ('mac-app', 'Cover the screen until Location is on', 'Cover the Screen Until Location Is On'),
+    ('mac-app', 'Finding lost Macs', 'Finding Lost Macs'),
+    ('mac-app', 'Close browsers other than Google Chrome', 'Close Browsers Other Than Google Chrome'),
+    ('mac-app', 'Filter websites in every app', 'Filter Websites in Every App'),
+    ('mac-app', 'App use', 'App Use'),
+    ('mac-app', 'Keep the app up to date', 'Keep the App Up to Date'),
+    ('mac-app', 'School name', 'School Name'),
+    ('mac-app', 'Server address', 'Server Address'),
+    ('mac-app', 'Never cover', 'Never Cover'),
+    ('mac-app', 'Also cover Macs while an administrator is signed in', 'Also Cover Macs While an Administrator Is Signed In'),
+    ('mac-app', 'Update all now', 'Update All Now'),
+    ('mac-app', 'Waiting for a restart', 'Waiting for a Restart'),
+    ('mac-app', 'Update failed', 'Update Failed'),
+    ('mac-app', 'Allow new key', 'Allow New Key'),
+    ('pc-app', 'Never lock', 'Never Lock'),
+    ('pc-app', 'Close browsers other than Google Chrome', 'Close Browsers Other Than Google Chrome'),
+    ('pc-app', 'App use', 'App Use'),
+    ('pc-app', 'Keep the app up to date', 'Keep the App Up to Date'),
+    ('pc-app', 'Allow new key', 'Allow New Key'),
+    ('staff-override-codes', 'Make my code', 'Make My Code'),
+    ('staff-override-codes', 'Make a new code', 'Make a New Code'),
+    ('staff-override-codes', 'Turn off', 'Turn Off'),
+    ('unprotected-devices', 'Screen Recording off', 'Screen Recording Off'),
+    ('unprotected-devices', 'Location off', 'Location Off'),
+    ('unprotected-devices', 'Filter websites in every app', 'Filter Websites in Every App'),
+    ('unprotected-devices', 'Not used lately', 'Not Used Lately'),
+    ('unprotected-devices', 'Never cover', 'Never Cover'),
+    ('device-fleet', 'Model estimate', 'Model Estimate'),
+    ('my-classes', 'Never cover', 'Never Cover'),
     ('backup-restore',       'Make one now',             'Make One Now'),
     ('bell-schedule',        'Device activity',          'Device Activity'),
     ('bell-schedule',        'Set time zone',            'Set Time Zone'),
@@ -100,3 +132,19 @@ UPDATE kb_articles SET content_version = '0.74.1', updated_at = NOW(), content =
 
 The person signs in with that email address and password. The Google sync leaves the account on.$kb$
 WHERE slug = 'users' AND position('**Adding someone by hand.**' IN content) = 0;
+
+-- Moved here from Chromebooks and Apple Devices.
+UPDATE kb_articles SET content_version = '0.74.1', updated_at = NOW(), content = content || $kb$
+
+**Chromebook update dates**
+- **Live from Google** is read from the device's own record, so it is exact.
+- **Model Estimate** comes from Google's list of models. Run a Google Admin sync under **Cross-System Sync** to get the exact date.
+- **License Required** means the model only has the longer date with a Chrome Education or Enterprise Upgrade license, and with extended support turned on in Google Admin.
+
+**When Apple's push certificate was renewed or replaced**
+1. In Mosyle, go to **Settings > MDM Settings > Push Certificate**. Note the Apple ID and the Created date. The history is also in the Apple Push Certificates Portal (identity.apple.com/pushcert).
+2. If the certificate was **renewed**, the push topic stays the same and nothing has to be done on the devices.
+3. If it was **replaced**, the push topic changes. Commands to devices enrolled before that fail without an error, until each device is wiped and enrolled again.
+4. On **Apple Devices**, enter the Created date under **Push Certificate Status**. Then upload Mosyle's list of converted devices.
+5. If you like, block the other devices from the main Wi-Fi network, so that students bring them to IT.$kb$
+WHERE slug = 'device-fleet' AND position('**Chromebook update dates**' IN content) = 0;

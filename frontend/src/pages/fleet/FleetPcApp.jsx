@@ -40,11 +40,11 @@ function SettingsCard({ info, mayEdit }) {
         <h2 className="font-semibold text-slate-900">Settings</h2>
         <p className="text-sm text-slate-500">Computers pick up changes within about a minute.</p>
       </div>
-      {option('chrome_only', 'Close browsers other than Google Chrome',
+      {option('chrome_only', 'Close Browsers Other Than Google Chrome',
         'While a student is signed in. ClassGuard filters websites in Chrome, so Microsoft Edge, Firefox and others get around that. Nothing is closed on a computer without Chrome, or for a student in Passive Mode.')}
-      {option('match_names', 'Also recognize students by their sign-in name',
+      {option('match_names', 'Also Recognize Students by Their Sign-In Name',
         'For computers where the sign-in has no email address, such as a school domain. The name has to be the same as the part before the @ in exactly one ClassGuard account.')}
-      {option('auto_update', 'Keep the app up to date',
+      {option('auto_update', 'Keep the App Up to Date',
         'After you update this server, each computer installs the matching app by itself, usually within an hour of being online. It never restarts the computer.')}
       {info.version && !signed && (
         <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded px-3 py-2">
@@ -77,7 +77,7 @@ function InstallCard({ info, mayEdit }) {
   if (!info.version || !info.server_url) {
     return (
       <div className="card p-5">
-        <h2 className="font-semibold text-slate-900 mb-1">Install on computers</h2>
+        <h2 className="font-semibold text-slate-900 mb-1">Install on Computers</h2>
         <p className="text-sm text-slate-600">
           {info.version
             ? 'Set the server address on the Mac App page first. The downloads carry it, so each computer knows where to connect.'
@@ -90,7 +90,7 @@ function InstallCard({ info, mayEdit }) {
   return (
     <div className="card p-5 space-y-5">
       <div>
-        <h2 className="font-semibold text-slate-900">Install on computers</h2>
+        <h2 className="font-semibold text-slate-900">Install on Computers</h2>
         <p className="text-sm text-slate-500">
           Version {info.version}. Computers will connect to <span className="font-mono">{info.server_url}</span>.
         </p>
@@ -127,8 +127,8 @@ function VersionCell({ pc, info }) {
   const behind = info.version && pc.app_version && isOlder(pc.app_version, info.version);
   const asked = pc.update_version === info.version;
   let badge = null;
-  if (behind && pc.update_error) badge = ['badge-red', 'Update failed'];
-  else if (behind && asked && pc.can_update_now) badge = pc.online ? ['badge-blue', 'Updating now'] : ['badge-yellow', 'Updates when online'];
+  if (behind && pc.update_error) badge = ['badge-red', 'Update Failed'];
+  else if (behind && asked && pc.can_update_now) badge = pc.online ? ['badge-blue', 'Updating Now'] : ['badge-yellow', 'Updates When Online'];
   else if (behind) badge = ['badge-yellow', info.auto_update && pc.can_update_now ? 'Updates within an hour' : 'Install again to update'];
   return (
     <>
@@ -171,7 +171,7 @@ function LockCell({ pc, mayEdit }) {
       {mayEdit && (
         <button className="block text-xs text-blue-600 hover:underline" disabled={change.isPending}
           aria-label={pc.never_cover ? `Let teachers lock ${name}` : `Never lock ${name}`} onClick={() => change.mutate(!pc.never_cover)}>
-          {pc.never_cover ? 'Let teachers lock it' : 'Never lock'}
+          {pc.never_cover ? 'Let Teachers Lock It' : 'Never Lock'}
         </button>
       )}
       {change.isError && <div className="text-xs text-red-600" role="alert">{change.error.message}</div>}
@@ -193,7 +193,7 @@ function KeyConflict({ pc, mayEdit }) {
         Something reported as this computer without its key ({timeAgo(pc.key_conflict_at)}). If it was just wiped, got
         another system or is a second computer with the same serial number, check that first, then allow its new key.
       </p>
-      {mayEdit && <button className="text-blue-600 hover:underline" disabled={reset.isPending} onClick={() => reset.mutate()}>Allow new key</button>}
+      {mayEdit && <button className="text-blue-600 hover:underline" disabled={reset.isPending} onClick={() => reset.mutate()}>Allow New Key</button>}
       {reset.isError && <p className="text-red-600" role="alert">{reset.error.message}</p>}
     </div>
   );
@@ -236,7 +236,7 @@ function DevicesCard({ info, mayEdit }) {
         {mayUpdate && updatable.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 mt-3">
             <button className="btn-primary" disabled={update.isPending} onClick={askUpdate}>
-              {chosen.length ? `Update ${chosen.length} selected now` : `Update all now (${updatable.length})`}
+              {chosen.length ? `Update ${chosen.length} Selected Now` : `Update All Now (${updatable.length})`}
             </button>
             <span className="text-xs text-slate-500">Or tick the computers you want.</span>
           </div>
@@ -249,7 +249,7 @@ function DevicesCard({ info, mayEdit }) {
             <thead>
               <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
                 {mayUpdate && <th className="pl-4 py-2"><span className="sr-only">Select</span></th>}
-                {['Computer', 'System', 'App', 'Signed in', 'Teachers can lock', 'Last seen', ''].map(h => (
+                {['Computer', 'System', 'App', 'Signed In', 'Teachers Can Lock', 'Last Seen', ''].map(h => (
                   <th key={h} className="px-4 py-2 font-medium whitespace-nowrap">{h}</th>
                 ))}
               </tr>

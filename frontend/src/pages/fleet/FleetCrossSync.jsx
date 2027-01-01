@@ -11,6 +11,7 @@ import {
   mdiInformationOutline,
 } from '@mdi/js';
 import api from '../../lib/api';
+import InstructionsLink from '../../components/InstructionsLink';
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -105,34 +106,33 @@ function SettingsModal({ current, onClose }) {
         </div>
         <div className="px-6 py-4 space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Status for new Snipe-IT assets</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Status for New Snipe-IT Assets</label>
             <select className="input w-full" value={form.defaultStatusId ?? ''} onChange={e => set('defaultStatusId', e.target.value)}>
-              <option value="">Not set (status id 1)</option>
+              <option value="">Not Set (Status ID 1)</option>
               {statuses.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
             <p className="text-xs text-slate-400 mt-1">
-              The model is matched from existing assets with the same MDM model (majority), then by exact model name.
-              Devices whose model can't be matched are reported, not created.
+              The model is matched from similar assets, then by name. Devices without a match are reported, not created. <InstructionsLink to="cross-system-sync" />
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Active window (days)</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Active Window (Days)</label>
               <input type="number" min="1" className="input w-full" value={form.activeWindowDays}
                 onChange={e => set('activeWindowDays', e.target.value)} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Maximum new assets per run</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Maximum New Assets per Run</label>
               <input type="number" min="0" className="input w-full" value={form.maxCreatesPerRun}
                 onChange={e => set('maxCreatesPerRun', e.target.value)} />
             </div>
           </div>
           <p className="text-xs text-slate-400 -mt-2">
-            Only devices ACTIVE in Google (or enrolled in Mosyle) that checked in within the window are created.
-            If more qualify than the cap, none are created and the run is flagged (0 = no cap).
+            Creates only active devices that checked in within this window. Above the limit, none are created. 0 means no
+            limit.
           </p>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Snipe-IT AUP field (name or database column)</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Snipe-IT AUP Field (Name or Database Column)</label>
             <input type="text" className="input w-full" value={form.aupFieldName}
               onChange={e => set('aupFieldName', e.target.value)} />
           </div>
@@ -204,7 +204,7 @@ function Table({ columns, rows, empty = 'Nothing here.', note }) {
   );
 }
 
-const reasonText = (reasons, r) => (reasons?.[r.reason] || r.reason) + (r.detail ? ` — ${r.detail}` : '');
+const reasonText = (reasons, r) => (reasons?.[r.reason] || r.reason) + (r.detail ? `: ${r.detail}` : '');
 const truncNote = (truncated, key) => truncated?.[key] ? `Showing the first rows of ${truncated[key]}.` : null;
 
 // ---------------------------------------------------------------------------
@@ -221,22 +221,22 @@ function RunReport({ run, reasons }) {
   const verb = rep.dryRun ? 'Would ' : '';
   const tiles = [
     { label: `${verb}create`, value: c.created, color: 'text-green-700' },
-    { label: 'AUP filled', value: c.aupFilled, color: 'text-blue-700' },
-    { label: 'AUP corrected', value: c.aupCorrected, color: 'text-blue-700' },
+    { label: 'AUP Filled', value: c.aupFilled, color: 'text-blue-700' },
+    { label: 'AUP Corrected', value: c.aupCorrected, color: 'text-blue-700' },
     { label: 'Google IDs', value: c.googleTagsWritten, color: 'text-indigo-700' },
-    { label: 'Mosyle tags', value: c.mosyleTagsWritten, color: 'text-purple-700' },
-    { label: 'Needs review', value: c.needsReview, color: 'text-amber-700' },
+    { label: 'Mosyle Tags', value: c.mosyleTagsWritten, color: 'text-purple-700' },
+    { label: 'Needs Review', value: c.needsReview, color: 'text-amber-700' },
     { label: 'Errors', value: c.errors, color: c.errors ? 'text-red-700' : 'text-slate-400' },
   ];
   const problems = (rep.health || []).filter(h => h.level === 'error');
 
   const tabs = [
-    { key: 'created', label: rep.dryRun ? 'Would create' : 'Created', count: c.created || 0 },
-    { key: 'review', label: 'Needs review', count: c.needsReview || 0 },
+    { key: 'created', label: rep.dryRun ? 'Would Create' : 'Created', count: c.created || 0 },
+    { key: 'review', label: 'Needs Review', count: c.needsReview || 0 },
     { key: 'aup', label: 'AUP', count: (c.aupFilled || 0) + (c.aupCorrected || 0) },
     { key: 'google', label: 'Google IDs', count: c.googleTagsWritten || 0 },
-    { key: 'mosyle', label: 'Mosyle tags', count: c.mosyleTagsWritten || 0 },
-    { key: 'skipped', label: 'Not created', count: c.skipped || 0 },
+    { key: 'mosyle', label: 'Mosyle Tags', count: c.mosyleTagsWritten || 0 },
+    { key: 'skipped', label: 'Not Created', count: c.skipped || 0 },
     { key: 'errors', label: 'Errors', count: c.errors || 0 },
   ];
 
@@ -263,9 +263,9 @@ function RunReport({ run, reasons }) {
       {tab === 'created' && (
         <Table rows={rep.created} note={truncNote(rep.truncated, 'created')} columns={[
           { label: 'Serial', key: 'serial', mono: true },
-          { label: 'Asset tag', render: r => r.assetTag || (rep.dryRun ? 'auto' : '—') },
-          { label: 'Snipe-IT model', render: r => `${r.modelName} (${r.modelVia})` },
-          { label: 'MDM model', key: 'mdmModel' },
+          { label: 'Asset Tag', render: r => r.assetTag || (rep.dryRun ? 'auto' : '—') },
+          { label: 'Snipe-IT Model', render: r => `${r.modelName} (${r.modelVia})` },
+          { label: 'MDM Model', key: 'mdmModel' },
           { label: 'Source', render: r => SOURCE_LABEL[r.source] || r.source },
           { label: 'AUP', render: r => r.aupSet || '—' },
         ]} />
@@ -273,14 +273,14 @@ function RunReport({ run, reasons }) {
       {tab === 'review' && (
         <Table rows={rep.needsReview} note={truncNote(rep.truncated, 'needsReview')} columns={[
           { label: 'Serial', key: 'serial', mono: true },
-          { label: 'Asset tag', key: 'assetTag' },
+          { label: 'Asset Tag', key: 'assetTag' },
           { label: 'Model', key: 'deviceModel' },
           { label: 'Why', render: r => reasonText(reasons, r) },
         ]} />
       )}
       {tab === 'aup' && (
         <Table rows={rep.aupChanges} note={truncNote(rep.truncated, 'aupChanges')} columns={[
-          { label: 'Asset tag', key: 'assetTag' },
+          { label: 'Asset Tag', key: 'assetTag' },
           { label: 'Serial', key: 'serial', mono: true },
           { label: 'Was', render: r => r.from || 'blank' },
           { label: 'Now', key: 'to' },
@@ -297,14 +297,14 @@ function RunReport({ run, reasons }) {
       {tab === 'mosyle' && (
         <Table rows={rep.mosyleTagWrites} columns={[
           { label: 'Serial', key: 'serial', mono: true },
-          { label: 'Asset tag', key: 'to' },
+          { label: 'Asset Tag', key: 'to' },
         ]} />
       )}
       {tab === 'skipped' && (
         <Table rows={rep.skipped} note={truncNote(rep.truncated, 'skipped')} columns={[
           { label: 'Serial', key: 'serial', mono: true },
           { label: 'Model', key: 'deviceModel' },
-          { label: 'Last check-in', render: r => r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : '—' },
+          { label: 'Last Check-In', render: r => r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : '—' },
           { label: 'Why', render: r => reasonText(reasons, r) },
         ]} />
       )}
@@ -394,12 +394,12 @@ export default function FleetCrossSync() {
   const gc = gaps?.counts || {};
   const reasons = gaps?.reasons;
   const gapTabs = [
-    { key: 'creates', label: 'Would create', count: gc.wouldCreate || 0 },
-    { key: 'review', label: 'Needs review', count: gc.needsReview || 0 },
-    { key: 'skipped', label: 'Not created', count: gc.skipped || 0 },
-    { key: 'aup', label: 'AUP pending', count: gc.aupWrites || 0 },
-    { key: 'google', label: 'Google IDs pending', count: gc.googleTagWrites || 0 },
-    { key: 'mosyle', label: 'Mosyle tags pending', count: gc.mosyleTagWrites || 0 },
+    { key: 'creates', label: 'Would Create', count: gc.wouldCreate || 0 },
+    { key: 'review', label: 'Needs Review', count: gc.needsReview || 0 },
+    { key: 'skipped', label: 'Not Created', count: gc.skipped || 0 },
+    { key: 'aup', label: 'AUP Pending', count: gc.aupWrites || 0 },
+    { key: 'google', label: 'Google IDs Pending', count: gc.googleTagWrites || 0 },
+    { key: 'mosyle', label: 'Mosyle Tags Pending', count: gc.mosyleTagWrites || 0 },
   ];
 
   return (
@@ -422,12 +422,12 @@ export default function FleetCrossSync() {
           <div className="flex flex-wrap gap-6 text-sm text-slate-600">
             {settings ? (
               <>
-                <div><span className="text-xs text-slate-400 block">New asset status</span><span className="font-medium">{settings.defaultStatusName || (settings.defaultStatusId ? `#${settings.defaultStatusId}` : 'not set')}</span></div>
-                <div><span className="text-xs text-slate-400 block">Active window</span><span className="font-medium">{settings.activeWindowDays} days</span></div>
-                <div><span className="text-xs text-slate-400 block">Cap per run</span><span className="font-medium">{settings.maxCreatesPerRun || 'none'}</span></div>
-                <div><span className="text-xs text-slate-400 block">AUP field</span><span className="font-medium">{settings.aupWriteback ? settings.aupFieldName : 'off'}</span></div>
-                <div><span className="text-xs text-slate-400 block">Auto-create</span><span className="font-medium">{settings.autoCreate ? 'on' : 'off'}</span></div>
-                <div><span className="text-xs text-slate-400 block">Google asset ID</span><span className="font-medium">{settings.googleTagOverwrite ? 'Snipe-IT wins' : 'fill blanks only'}</span></div>
+                <div><span className="text-xs text-slate-400 block">New Asset Status</span><span className="font-medium">{settings.defaultStatusName || (settings.defaultStatusId ? `#${settings.defaultStatusId}` : 'Not Set')}</span></div>
+                <div><span className="text-xs text-slate-400 block">Active Window</span><span className="font-medium">{settings.activeWindowDays} Days</span></div>
+                <div><span className="text-xs text-slate-400 block">Limit per Run</span><span className="font-medium">{settings.maxCreatesPerRun || 'None'}</span></div>
+                <div><span className="text-xs text-slate-400 block">AUP Field</span><span className="font-medium">{settings.aupWriteback ? settings.aupFieldName : 'Off'}</span></div>
+                <div><span className="text-xs text-slate-400 block">Create Automatically</span><span className="font-medium">{settings.autoCreate ? 'On' : 'Off'}</span></div>
+                <div><span className="text-xs text-slate-400 block">Google Asset ID</span><span className="font-medium">{settings.googleTagOverwrite ? 'Snipe-IT Wins' : 'Fill Blanks Only'}</span></div>
               </>
             ) : <div className="animate-pulse h-8 bg-slate-100 rounded w-64" />}
           </div>
@@ -445,7 +445,7 @@ export default function FleetCrossSync() {
               {syncing === 'run'
                 ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 : <MdiIcon path={mdiSync} size="0.9em" />}
-              Run now
+              Run Now
             </button>
           </div>
         </div>
@@ -474,7 +474,7 @@ export default function FleetCrossSync() {
 
       {/* Current state from last synced data */}
       <div className="card p-4 mb-6">
-        <h2 className="text-sm font-semibold text-slate-700">Current gaps</h2>
+        <h2 className="text-sm font-semibold text-slate-700">Current Gaps</h2>
         <p className="text-xs text-slate-400 mt-0.5 mb-3">
           From the last synced data{gaps?.stats ? ` (${gaps.stats.serials} MDM devices, ${gaps.stats.inSnipe} in Snipe-IT, ${gaps.stats.archivedInSnipe} of them archived)` : ''}.
           The model shown for new devices is from the vote; name matching happens during a run.
@@ -487,16 +487,16 @@ export default function FleetCrossSync() {
             {gapTab === 'creates' && (
               <Table rows={gaps?.creates} empty="Every in-use MDM device is in Snipe-IT." columns={[
                 { label: 'Serial', key: 'serial', mono: true },
-                { label: 'MDM model', key: 'mdmModel' },
-                { label: 'Snipe-IT model', key: 'snipeModel' },
+                { label: 'MDM Model', key: 'mdmModel' },
+                { label: 'Snipe-IT Model', key: 'snipeModel' },
                 { label: 'Source', render: r => SOURCE_LABEL[r.source] || r.source },
-                { label: 'Last check-in', render: r => r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : '—' },
+                { label: 'Last Check-In', render: r => r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : '—' },
               ]} />
             )}
             {gapTab === 'review' && (
               <Table rows={gaps?.needsReview} columns={[
                 { label: 'Serial', key: 'serial', mono: true },
-                { label: 'Asset tag', key: 'assetTag' },
+                { label: 'Asset Tag', key: 'assetTag' },
                 { label: 'Model', key: 'deviceModel' },
                 { label: 'Why', render: r => reasonText(reasons, r) },
               ]} />
@@ -506,30 +506,30 @@ export default function FleetCrossSync() {
                 { label: 'Serial', key: 'serial', mono: true },
                 { label: 'Model', key: 'deviceModel' },
                 { label: 'In', render: r => (r.sources || []).map(s => SOURCE_LABEL[s] || s).join(', ') },
-                { label: 'Last check-in', render: r => r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : '—' },
+                { label: 'Last Check-In', render: r => r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : '—' },
                 { label: 'Why', render: r => reasonText(reasons, r) },
               ]} />
             )}
             {gapTab === 'aup' && (
               <Table rows={gaps?.aupWrites} columns={[
-                { label: 'Asset tag', key: 'assetTag' },
+                { label: 'Asset Tag', key: 'assetTag' },
                 { label: 'Serial', key: 'serial', mono: true },
-                { label: 'Snipe-IT has', render: r => r.from || 'blank' },
-                { label: 'Google says', key: 'to' },
+                { label: 'Snipe-IT Has', render: r => r.from || 'blank' },
+                { label: 'Google Says', key: 'to' },
                 { label: '', render: r => r.archived ? 'archived' : '' },
               ]} />
             )}
             {gapTab === 'google' && (
               <Table rows={gaps?.googleTagWrites} columns={[
                 { label: 'Serial', key: 'serial', mono: true },
-                { label: 'Google has', render: r => r.from || 'blank' },
-                { label: 'Snipe-IT tag', key: 'to' },
+                { label: 'Google Has', render: r => r.from || 'blank' },
+                { label: 'Snipe-IT Tag', key: 'to' },
               ]} />
             )}
             {gapTab === 'mosyle' && (
               <Table rows={gaps?.mosyleTagWrites} columns={[
                 { label: 'Serial', key: 'serial', mono: true },
-                { label: 'Snipe-IT tag', key: 'to' },
+                { label: 'Snipe-IT Tag', key: 'to' },
               ]} />
             )}
           </>

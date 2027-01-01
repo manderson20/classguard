@@ -154,7 +154,7 @@ function CategoriesTab({ categories }) {
               </span>
               {c.is_blocked_default && (
                 <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded font-semibold">
-                  Default block
+                  Default Block
                 </span>
               )}
             </div>

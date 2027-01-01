@@ -26,6 +26,8 @@ function Field({ label, hint, children }) {
   );
 }
 
+const keywordLabel = c => (c === 'proxy_vpn' ? 'Proxy / VPN' : c.replace(/_/g, ' ').replace(/\b[a-z]/g, l => l.toUpperCase()));
+
 const KEYWORD_CATEGORIES = [
   'self_harm', 'violence', 'weapons', 'hate_speech', 'drugs_alcohol', 'adult', 'gambling', 'proxy_vpn', 'profanity', 'other',
 ];
@@ -70,7 +72,7 @@ function FlaggedKeywordsTab() {
           onChange={e => setNewKeyword(e.target.value)}
         />
         <select className="input w-44" value={newCategory} onChange={e => setNewCategory(e.target.value)}>
-          {KEYWORD_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+          {KEYWORD_CATEGORIES.map(c => <option key={c} value={c}>{keywordLabel(c)}</option>)}
         </select>
         <button
           className="btn-primary"
@@ -90,7 +92,7 @@ function FlaggedKeywordsTab() {
           {keywords.map(k => (
             <div key={k.id} className={`flex items-center gap-3 px-3 py-2 text-sm ${!k.is_active ? 'opacity-40' : ''}`}>
               <span className="font-mono flex-1 truncate">{k.keyword}</span>
-              <span className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">{k.category}</span>
+              <span className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">{keywordLabel(k.category)}</span>
               <button
                 className="text-xs text-primary-600 hover:underline w-20 text-right"
                 onClick={() => toggle.mutate({ id: k.id, is_active: !k.is_active })}

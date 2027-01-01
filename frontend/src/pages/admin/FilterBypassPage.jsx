@@ -107,13 +107,13 @@ export default function FilterBypassPage() {
       <ActiveHoursSettings />
 
       <div className="flex gap-2 mb-4">
-        {['', 'pending', 'open', 'resolved'].map(s => (
+        {[['', 'All'], ['pending', 'Pending'], ['open', 'Open'], ['resolved', 'Resolved']].map(([s, label]) => (
           <button
             key={s}
             onClick={() => setStatus(s)}
             className={`text-xs px-3 py-1 rounded-full border ${status === s ? 'bg-primary-600 text-white border-primary-600' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
           >
-            {s || 'All'}
+            {label}
           </button>
         ))}
       </div>

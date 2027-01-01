@@ -8,14 +8,14 @@ import { useAuth } from '../../contexts/AuthContext';
 
 // Keys from backend/src/services/deviceProtection.js. help: what to do about it.
 const REASONS = {
-  never_seen:       { label: 'ClassGuard never seen',  style: 'badge-red',    help: 'Students use it, but the extension never checked in. See whether Google Admin installs it for this student.' },
-  no_app:           { label: 'No ClassGuard app',      style: 'badge-red',    help: 'Push the ClassGuard profile and app to it with Mosyle.' },
-  stopped:          { label: 'Stopped checking in',    style: 'badge-red',    help: 'The device is in use, but ClassGuard no longer hears from it.' },
-  site_filter:      { label: 'Website filter off',     style: 'badge-red',    help: 'Websites aren’t filtered outside Chrome on this Mac. See Mac App for the reason it gives.' },
-  screen_recording: { label: 'Screen Recording off',   style: 'badge-yellow', help: 'Teachers can’t see this screen until the student turns it on.' },
-  location:         { label: 'Location off',           style: 'badge-yellow', help: 'This Mac can’t be found when it goes missing.' },
-  old_version:      { label: 'Old version',            style: 'badge-yellow', help: 'It updates by itself when it’s online. Restart it if this stays.' },
-  idle:             { label: 'Not used lately',        style: 'badge-slate',  help: 'Nobody saw it, so it’s probably in a drawer or in repair.' },
+  never_seen:       { label: 'ClassGuard Never Seen',  style: 'badge-red',    help: 'Students use it, but the extension never checked in. See whether Google Admin installs it for this student.' },
+  no_app:           { label: 'No ClassGuard App',      style: 'badge-red',    help: 'Push the ClassGuard profile and app to it with Mosyle.' },
+  stopped:          { label: 'Stopped Checking In',    style: 'badge-red',    help: 'The device is in use, but ClassGuard no longer hears from it.' },
+  site_filter:      { label: 'Website Filter Off',     style: 'badge-red',    help: 'Websites aren’t filtered outside Chrome on this Mac. See Mac App for the reason it gives.' },
+  screen_recording: { label: 'Screen Recording Off',   style: 'badge-yellow', help: 'Teachers can’t see this screen until the student turns it on.' },
+  location:         { label: 'Location Off',           style: 'badge-yellow', help: 'This Mac can’t be found when it goes missing.' },
+  old_version:      { label: 'Old Version',            style: 'badge-yellow', help: 'It updates by itself when it’s online. Restart it if this stays.' },
+  idle:             { label: 'Not Used Lately',        style: 'badge-slate',  help: 'Nobody saw it, so it’s probably in a drawer or in repair.' },
 };
 const KINDS = { chromebook: 'Chromebook', mac: 'Mac' };
 const IDLE_CHOICES = [7, 14, 30, 60];
@@ -77,7 +77,7 @@ function Devices({ devices, unknown, mayOpen }) {
         </tbody>
       </table>
       {shown.length < devices.length && (
-        <button className="w-full px-4 py-3 text-sm text-blue-600 hover:underline" onClick={() => setAll(true)}>Show all {devices.length.toLocaleString()}</button>
+        <button className="w-full px-4 py-3 text-sm text-blue-600 hover:underline" onClick={() => setAll(true)}>Show All {devices.length.toLocaleString()}</button>
       )}
     </div>
   );
@@ -148,14 +148,14 @@ export default function FleetUnprotected() {
             <input className="input text-sm max-w-xs" type="search" aria-label="Search" placeholder="Name, student or serial number" value={search} onChange={e => setSearch(e.target.value)} />
             {schools.length > 1 && (
               <select className="input text-sm w-auto" aria-label="School" value={school} onChange={e => setSchool(e.target.value)}>
-                <option value="">Every school</option>
+                <option value="">Every School</option>
                 {schools.map(s => <option key={s}>{s}</option>)}
               </select>
             )}
             <label className="text-sm text-slate-600 flex items-center gap-2">
-              Not used lately means
+              Not Used Lately Means
               <select className="input text-sm w-auto" value={idleDays} onChange={e => setIdleDays(Number(e.target.value))}>
-                {IDLE_CHOICES.map(d => <option key={d} value={d}>{d} days</option>)}
+                {IDLE_CHOICES.map(d => <option key={d} value={d}>{d} Days</option>)}
               </select>
             </label>
           </div>

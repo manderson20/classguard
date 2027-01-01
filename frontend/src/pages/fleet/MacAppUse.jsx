@@ -32,7 +32,7 @@ const time = seconds => new Date(seconds * 1000).toLocaleTimeString([], { hour: 
 const dayName = day => new Date(`${day}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
 const InUse = ({ app }) => (
-  <span className={`badge ${app.seconds ? 'badge-green' : 'badge-slate'}`}>{app.seconds ? 'In use' : 'Background'}</span>
+  <span className={`badge ${app.seconds ? 'badge-green' : 'badge-slate'}`}>{app.seconds ? 'In Use' : 'Background'}</span>
 );
 
 const SORTS = {
@@ -52,7 +52,7 @@ function Apps({ apps, everyone }) {
     .filter(a => (show === 'all' || (show === 'used') === a.seconds > 0) && `${a.app_name} ${a.app_id}`.toLowerCase().includes(find.trim().toLowerCase()))
     .sort((a, b) => (SORTS[sort.key](a, b) || SORTS.background_seconds(a, b)) * (sort.down ? -1 : 1));
   const most = key => Math.max(...apps.map(a => a[key]));
-  const columns = [['app_name', 'App'], ['kind', 'Type'], ...(everyone ? [['people', 'People']] : []), ['seconds', 'In use'], ['background_seconds', 'In the background']];
+  const columns = [['app_name', 'App'], ['kind', 'Type'], ...(everyone ? [['people', 'People']] : []), ['seconds', 'In Use'], ['background_seconds', 'In the Background']];
   return (
     <Table title="Apps"
       note="In use: in front, while someone was using the computer. In the background: open behind another app in that time. It isn't part of screen time."
@@ -60,9 +60,9 @@ function Apps({ apps, everyone }) {
         <div className="flex flex-wrap items-center gap-2">
           <input type="search" className="input text-sm w-40" placeholder="Find an app" aria-label="Find an app" value={find} onChange={e => setFind(e.target.value)} />
           <select className="input text-sm w-auto" aria-label="Which apps to show" value={show} onChange={e => setShow(e.target.value)}>
-            <option value="all">All apps</option>
-            <option value="used">In use</option>
-            <option value="background">Only in the background</option>
+            <option value="all">All Apps</option>
+            <option value="used">In Use</option>
+            <option value="background">Only in the Background</option>
           </select>
         </div>
       )}
@@ -251,7 +251,7 @@ export default function MacAppUse() {
         {!person && schools.length > 0 && (
           <label className="text-xs text-slate-500">School
             <select className="input block text-sm" value={school} onChange={e => setSchool(e.target.value)}>
-              <option value="">All schools</option>
+              <option value="">All Schools</option>
               {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
@@ -259,7 +259,7 @@ export default function MacAppUse() {
         {!person && classes.length > 0 && (
           <label className="text-xs text-slate-500">Class
             <select className="input block text-sm max-w-56" value={classId} onChange={e => setClass(e.target.value)}>
-              <option value="">All classes</option>
+              <option value="">All Classes</option>
               {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
@@ -271,7 +271,7 @@ export default function MacAppUse() {
       {person && (
         <div className="flex items-center gap-3">
           <h2 className="text-lg font-semibold text-slate-900">{nameOf(person)}</h2>
-          <button className="btn-secondary btn-sm" onClick={() => choose(null)}>Show everyone</button>
+          <button className="btn-secondary btn-sm" onClick={() => choose(null)}>Show Everyone</button>
         </div>
       )}
       {data && data.apps.length === 0 && (
@@ -286,7 +286,7 @@ export default function MacAppUse() {
             {duration(data.total.seconds)} of screen time{!person && `, on computers of ${data.total.people} ${data.total.people === 1 ? 'person' : 'people'}`}.
           </p>
           {person && (
-            <Table title="Days" note="Screen time on each day. Click a day to see when each app was used." columns={['Day', 'Screen time']}>
+            <Table title="Days" note="Screen time on each day. Click a day to see when each app was used." columns={['Day', 'Screen Time']}>
               {data.days.map(d => (
                 <tr key={d.day} className={d.day === shownDay ? 'bg-slate-50' : ''}>
                   <td className="px-5 py-2">
@@ -300,7 +300,7 @@ export default function MacAppUse() {
           {person && shownDay && <Day day={shownDay} query={person.user_id ? `student_id=${person.user_id}` : `serial=${encodeURIComponent(person.serial_number)}`} />}
           <Apps apps={data.apps} everyone={!person} />
           {!person && (
-            <Table title="People" note={data.people.length === 200 ? 'The 200 with the most time.' : null} columns={['Name', 'Days', 'Screen time']}>
+            <Table title="People" note={data.people.length === 200 ? 'The 200 with the most time.' : null} columns={['Name', 'Days', 'Screen Time']}>
               {data.people.map(p => (
                 <tr key={p.user_id || p.serial_number}>
                   <td className="px-5 py-2">

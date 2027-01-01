@@ -14,15 +14,16 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ## [0.74.1] - 2027-01-01
 
-Names on the classroom, ClassPulse and overview pages are now written in Title Case, and long explanations are shorter.
+Names on most pages are now written in Title Case, and long explanations are shorter.
 
 ### Changed
 
-- Titles, buttons, labels and choices on the classroom pages, ClassPulse, the dashboard, Users, Staff Analytics, sign-in, first setup and the shared notices are written in the same style, such as **Needs Attention** and **Change When It Ends**.
+- Titles, buttons, labels and choices on the classroom, ClassPulse, overview, **Policies & Safety** and **Device Fleet** pages, sign-in, first setup and the shared notices are written in the same style, such as **Needs Attention** and **Change When It Ends**.
 - Long texts on these pages are now one line. Where there is more to know, an **Instructions** link opens the help article.
 - **Show to Class** in ClassPulse now says it is for the classroom display screen.
 - The notices about a server taking over as the primary are in plain words.
-- The help articles use the new names, and **Users** has steps for adding someone by hand.
+- The help articles use the new names, and **Users** has steps for adding someone by hand, and **Device Fleet** has steps for Apple's push certificate.
+- The policy editor, **DNS & Network** and **System** follow in later versions.
 
 ### Developer notes
 
