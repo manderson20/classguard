@@ -48,14 +48,13 @@ export default function ChatAuditPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Chat Audit</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Every message exchanged between staff and students, including ones a participant deleted —
-          deletion only hides a message from the people in the thread, never from this view.
+          Every message between staff and students, including messages that were deleted from the chat.
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 mb-6 max-w-md">
-        <StatCard label="Total messages" value={messages.length} />
-        <StatCard label="Deleted (still visible here)" value={deletedCount} accent={deletedCount > 0 ? 'text-red-600' : undefined} />
+        <StatCard label="Total Messages" value={messages.length} />
+        <StatCard label="Deleted (Still Visible Here)" value={deletedCount} accent={deletedCount > 0 ? 'text-red-600' : undefined} />
       </div>
 
       <div className="flex items-center gap-3 mb-4 flex-wrap">

@@ -196,7 +196,7 @@ function StepGoogleSSO({ onNext, onSkip }) {
           <span className="text-xs text-slate-400">Must exactly match what you registered in Google Cloud Console.</span>
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-slate-600">Restrict to Domain (optional)</span>
+          <span className="text-xs font-medium text-slate-600">Restrict to Domain (Optional)</span>
           <input className="input font-mono text-sm" placeholder="yourdistrict.org"
             value={form.workspace_domain} onChange={e => setForm(f => ({ ...f, workspace_domain: e.target.value }))} />
           <span className="text-xs text-slate-400">Only accounts from this domain can sign in. Leave blank to allow any Google account.</span>
@@ -204,7 +204,7 @@ function StepGoogleSSO({ onNext, onSkip }) {
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex justify-between pt-2">
-        <button className="btn btn-secondary text-sm" onClick={onSkip}>Skip for now</button>
+        <button className="btn btn-secondary text-sm" onClick={onSkip}>Skip for Now</button>
         <button className="btn btn-primary" onClick={save} disabled={loading}>
           {loading ? 'Saving…' : 'Next →'}
         </button>
@@ -278,7 +278,7 @@ function StepHTTPS({ onNext, onSkip }) {
         </p>
         {hasCert && (
           <div className="mt-3 flex items-center gap-2 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
-            <span>✓</span> TLS certificate is active — expires {tlsConfig.expiry?.slice(0, 10)}.
+            <span>✓</span> The certificate is active until {tlsConfig.expiry?.slice(0, 10)}.
           </div>
         )}
       </div>
@@ -293,7 +293,7 @@ function StepHTTPS({ onNext, onSkip }) {
           <select className="input bg-white" value={form.provider} onChange={e => setForm(f => ({ ...f, provider: e.target.value }))}>
             <option value="cloudflare">Cloudflare</option>
             <option value="route53">AWS Route 53</option>
-            <option value="manual">Manual DNS challenge</option>
+            <option value="manual">Manual DNS Challenge</option>
           </select>
         </label>
         <label className="flex flex-col gap-1.5">
@@ -332,10 +332,10 @@ function StepHTTPS({ onNext, onSkip }) {
       {error   && <p className="text-sm text-red-600">{error}</p>}
       {success && <p className="text-sm text-emerald-600">{success}</p>}
       <div className="flex justify-between pt-2">
-        <button className="btn btn-secondary text-sm" onClick={onSkip}>Skip for now</button>
+        <button className="btn btn-secondary text-sm" onClick={onSkip}>Skip for Now</button>
         <div className="flex gap-2">
           <button className="btn btn-secondary text-sm" onClick={saveOnly} disabled={loading || issuing}>
-            {loading ? 'Saving…' : 'Save only'}
+            {loading ? 'Saving…' : 'Save Only'}
           </button>
           {form.provider !== 'manual' && (
             <button className="btn btn-primary" onClick={saveAndIssue} disabled={loading || issuing}>
@@ -449,7 +449,7 @@ function StepSafetyAlerts({ onNext, onSkip }) {
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex justify-between pt-2">
-        <button className="btn btn-secondary text-sm" onClick={onSkip}>Skip for now</button>
+        <button className="btn btn-secondary text-sm" onClick={onSkip}>Skip for Now</button>
         <button className="btn btn-primary" onClick={save} disabled={loading}>
           {loading ? 'Saving…' : 'Next →'}
         </button>

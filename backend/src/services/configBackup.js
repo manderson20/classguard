@@ -19,6 +19,9 @@ const path   = require('path');
 const zlib   = require('zlib');
 const crypto = require('crypto');
 const { query, pool, withTransaction } = require('../db');
+const storedSecrets = require('./storedSecrets');
+const sftpBackup = require('./sftpBackup');
+const restoredKeys = require('./restoredKeys');
 const config = require('../config');
 const { syncRoles } = require('./roleSync');
 const radiusLdap = require('./radiusLdap');
@@ -38,8 +41,9 @@ const SALT_LEN = 16;
 const IV_LEN   = 12;
 const TAG_LEN  = 16;
 // Settings that belong to this server and that a restore leaves as they are:
-// whether sites are really being blocked, and which versions it gets.
-const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only'];
+// whether sites are really being blocked, which versions it gets, and the ID of
+// the extension key in its .env.
+const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only', 'extension_key_id', 'scrambled_with', 'scramble_next', 'sftp_backup_state'];
 // The secret the servers use with each other, and the database's copying account.
 const CLUSTER_KEYS = ['internal_secret', 'cluster_secret', 'replicator_password'];
 // Proof that has to be kept for years. A restore adds what's missing and deletes nothing.
@@ -80,7 +84,7 @@ const TABLES = [
   'vlans', 'nat_rules', 'bgp_prefixes', 'vrfs', 'multicast_groups', 'network_controllers',
   'ntp_server_config', 'ntp_servers',
   'tls_config',
-  'mac_app_config', 'mac_lost_reports', 'staff_override_codes',
+  'mac_app_config', 'pc_app_config', 'mac_lost_reports', 'staff_override_codes',
   'vpn_config', 'vpn_clients', 'vpn_profiles', 'vpn_profile_assignments',
   'radius_nas', 'radius_devices', 'radius_device_sources', 'radius_user_policies', 'radius_ha_config', 'radius_cert_config',
   'phones', 'phone_caller_id_profiles', 'phone_change_periods',
@@ -89,7 +93,7 @@ const TABLES = [
   'phone_parking_lots', 'phone_ring_groups', 'phone_changes', 'phone_change_tasks',
   'apple_os_reference', 'chromebook_aup_reference', 'tech_lab_classes',
   'oneroster_sources', 'youtube_video_rules',
-  'unblock_requests', 'picture_exceptions', 'site_access', 'penalty_box', 'teacher_scenes', 'teacher_scene_shares', 'lesson_sessions', 'lesson_student_filters', 'lockdown_sessions',
+  'unblock_requests', 'picture_exceptions', 'site_access', 'penalty_box', 'penalty_box_requests', 'teacher_scenes', 'teacher_scene_shares', 'lesson_sessions', 'lesson_student_filters', 'lockdown_sessions',
   'passive_test_classes',
   // Lessons without their imported slide pictures, which are files on disk.
   'classpulse_lessons', 'classpulse_lesson_shares', 'classpulse_pages',
@@ -107,7 +111,7 @@ const NOT_BACKED_UP = [
   'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots', 'screenshot_copies', 'screenshot_deletions', 'safety_alerts_waiting',
   'security_scan_findings', 'security_scans', 'teacher_actions', 'teacher_period_utilization',
   // Comes back by itself from a sync, a check-in or a lookup
-  'domain_categories', 'domain_classifications', 'infoseciq_campaign_results', 'infoseciq_campaigns',
+  'domain_categories', 'domain_classifications', 'managed_bookmarks', 'infoseciq_campaign_results', 'infoseciq_campaigns',
   'infoseciq_learners', 'integration_devices', 'mac_app_devices', 'chrome_devices', 'mac_locations', 'network_clients', 'ntp_clients',
   'ntp_peer_status', 'zammad_tickets',
   // This server and cluster only
@@ -171,7 +175,7 @@ const CERT_DIR = path.resolve(process.env.TLS_CERT_DIR || '/app/certs');
 // the ACME account, so a restored server re-issues its own certificate.
 const FILE_PATH_SETTINGS = ['ldap_client_cert_path', 'ldap_client_key_path'];
 
-const ENV_IDENTITY_KEYS = ['JWT_SECRET', 'EXTENSION_SIGNING_KEY'];
+const ENV_IDENTITY_KEYS = Object.keys(restoredKeys.KEYS);
 
 function insideCertDir(p) {
   const dest = path.resolve(p);
@@ -328,7 +332,7 @@ function openPayload(rest, passphrase) {
   return JSON.parse(zlib.gunzipSync(payload).toString());
 }
 
-async function restoreBackup(buffer, passphrase) {
+async function restoreBackup(buffer, passphrase, options = {}) {
   const { header, rest } = parseHeader(buffer);
   // Older formats restore fine (missing sections just mean "nothing to
   // restore there"); a NEWER format than this code knows may carry
@@ -338,6 +342,7 @@ async function restoreBackup(buffer, passphrase) {
   }
 
   const { insertOrder, data, manualCategories = [], files = [], envIdentity = {} } = openPayload(rest, passphrase);
+  const keys = await restoredKeys.choose(envIdentity, options);
 
   // Only restore tables that exist in THIS server's current schema --
   // an older/newer backup may list a table that's since been renamed or
@@ -426,7 +431,9 @@ async function restoreBackup(buffer, passphrase) {
     // limited to a custom role would come back with the full Admin role.
     if (!data.permission_keys_seen) await client.query('DELETE FROM permission_keys_seen');
     await syncRoles(client);
+    await sftpBackup.offAfterRestore(client);
   });
+  if (keys.use.JWT_SECRET) await storedSecrets.pauseFor(keys.use.JWT_SECRET);
 
   // Files only land once the table restore committed — a failed restore
   // must not leave half of a different install's certs behind. Same
@@ -448,10 +455,8 @@ async function restoreBackup(buffer, passphrase) {
     skippedTables:  insertOrder.filter(t => !existingSet.has(t)),
     restoredFiles,
     skippedFiles,
-    // Applied by the admin on the host (the api can't write .env from
-    // inside the container) — the route/UI turn these into the exact
-    // command to run, mirroring how the HA join flow applies them.
-    envIdentity,
+    // Names only. The keys themselves go to the script on the server.
+    keys: { used: Object.keys(keys.use), kept: keys.kept, missing: keys.missing, ticket: restoredKeys.begin(keys.use) },
   };
 }
 

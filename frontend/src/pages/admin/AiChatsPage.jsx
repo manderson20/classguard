@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { LevelBadge, StatusBadge } from '../../components/AiChatBadges';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const PAGE = 50;
 
@@ -31,22 +32,22 @@ function ChatsTab({ services }) {
     <>
       <div className="flex flex-wrap gap-3 mb-4">
         <select className="input !w-auto" aria-label="Status" value={filters.status} onChange={set('status')}>
-          <option value="new">Waiting for review</option>
-          <option value="flagged">All flagged</option>
-          <option value="follow_up">Following up</option>
+          <option value="new">Waiting for Review</option>
+          <option value="flagged">All Flagged</option>
+          <option value="follow_up">Following Up</option>
           <option value="resolved">Resolved</option>
-          <option value="no_concern">No concern</option>
-          <option value="">All chats</option>
+          <option value="no_concern">No Concern</option>
+          <option value="">All Chats</option>
         </select>
         {both && (
           <select className="input !w-auto" aria-label="Students or staff" value={filters.audience} onChange={set('audience')}>
-            <option value="">Students and staff</option>
+            <option value="">Students and Staff</option>
             <option value="student">Students</option>
             <option value="staff">Staff</option>
           </select>
         )}
         <select className="input !w-auto" aria-label="Service" value={filters.service} onChange={set('service')}>
-          <option value="">All services</option>
+          <option value="">All Services</option>
           {services.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
         </select>
         <input className="input !w-56" placeholder="Name or email" value={filters.person} onChange={set('person')} />
@@ -62,7 +63,7 @@ function ChatsTab({ services }) {
           ) : (
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-100">
-                <tr>{['Person', 'Service', 'Flagged for', 'Status', 'Messages', 'Last message', ''].map(h => (
+                <tr>{['Person', 'Service', 'Flagged For', 'Status', 'Messages', 'Last Message', ''].map(h => (
                   <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
                 ))}</tr>
               </thead>
@@ -104,7 +105,7 @@ function ServicesTab({ services }) {
     <div className="card overflow-x-auto max-w-3xl">
       <table className="w-full text-sm">
         <thead className="bg-slate-50 border-b border-slate-100">
-          <tr>{['Service', 'What is recorded', 'Last 7 days', 'Last message'].map(h => (
+          <tr>{['Service', 'What Is Recorded', 'Last 7 Days', 'Last Message'].map(h => (
             <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
           ))}</tr>
         </thead>
@@ -123,8 +124,7 @@ function ServicesTab({ services }) {
         </tbody>
       </table>
       <p className="text-xs text-slate-400 p-4 border-t border-slate-100">
-        Only typed messages in school-managed Chrome are read. Pictures, voice chats, uploaded files, AI apps, other
-        browsers and other AI sites are not.
+        Only typed messages in school-managed Chrome are read. <InstructionsLink to="ai-chats" />
       </p>
     </div>
   );
@@ -149,7 +149,7 @@ function RecordSwitch({ name, label, on, disabled, onChange }) {
         </div>
         <button type="button" disabled={disabled} className={on ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'}
           onClick={() => (on ? onChange({ [name]: false }) : setAsking(true))}>
-          {on ? 'Turn off' : 'Turn on'}
+          {on ? 'Turn Off' : 'Turn On'}
         </button>
       </div>
       {asking && !on && (
@@ -161,7 +161,7 @@ function RecordSwitch({ name, label, on, disabled, onChange }) {
           <p className="text-xs mt-2">ClassGuard keeps your name and the time with this change.</p>
           <div className="flex gap-2 mt-3">
             <button type="button" className="btn-primary btn-sm" disabled={!told || disabled}
-              onClick={() => { onChange({ [name]: true, notice_confirmed: true }); close(); }}>Start recording</button>
+              onClick={() => { onChange({ [name]: true, notice_confirmed: true }); close(); }}>Start Recording</button>
             <button type="button" className="btn-secondary btn-sm" onClick={close}>Cancel</button>
           </div>
         </div>
@@ -199,11 +199,10 @@ function SettingsForm({ saved }) {
   return (
     <div className="max-w-2xl space-y-5">
       <div className="card px-6 py-2">
-        <RecordSwitch name="record_students" label="Record student AI chats" on={saved.record_students} disabled={!canEdit || save.isPending} onChange={save.mutate} />
-        <RecordSwitch name="record_staff" label="Record staff AI chats" on={saved.record_staff} disabled={!canEdit || save.isPending} onChange={save.mutate} />
+        <RecordSwitch name="record_students" label="Record Student AI Chats" on={saved.record_students} disabled={!canEdit || save.isPending} onChange={save.mutate} />
+        <RecordSwitch name="record_staff" label="Record Staff AI Chats" on={saved.record_staff} disabled={!canEdit || save.isPending} onChange={save.mutate} />
         <p className="text-xs text-slate-500 py-3">
-          Devices pick up a change within about a minute. Turning recording off keeps the chats already recorded until
-          their time is up. Whether students can open an AI site at all is still set in their policy.
+          Turning recording off keeps chats already recorded. A student's policy still decides which AI sites open.
         </p>
       </div>
 
@@ -211,21 +210,20 @@ function SettingsForm({ saved }) {
         e.preventDefault();
         save.mutate({ ...form, keep_days: Number(form.keep_days), keep_flagged_days: Number(form.keep_flagged_days) });
       }}>
-        <h2 className="text-sm font-semibold text-slate-700">Who gets emails</h2>
+        <h2 className="text-sm font-semibold text-slate-700">Who Gets Emails</h2>
         <p className="text-xs text-slate-500">
-          Urgent chats send an email right away, and each morning there&apos;s a reminder if anything is still waiting. Emails
-          never include a name or what was typed. Separate addresses with commas. Email is set up under Settings.
+          Urgent chats send an email right away. Separate addresses with commas. <InstructionsLink to="ai-chats" />
         </p>
-        <label className="block text-xs font-medium text-slate-600">Student chats
+        <label className="block text-xs font-medium text-slate-600">Student Chats
           <input className="input mt-1" placeholder="counselor@example.org" {...field('alert_emails_students')} />
         </label>
-        <label className="block text-xs font-medium text-slate-600">Staff chats
+        <label className="block text-xs font-medium text-slate-600">Staff Chats
           <input className="input mt-1" placeholder="hr@example.org" {...field('alert_emails_staff')} />
         </label>
 
-        <h2 className="text-sm font-semibold text-slate-700 pt-2">How long chats are kept</h2>
+        <h2 className="text-sm font-semibold text-slate-700 pt-2">How Long Chats Are Kept</h2>
         <div className="grid sm:grid-cols-2 gap-4">
-          <label className="block text-xs font-medium text-slate-600">Ordinary chats (days)
+          <label className="block text-xs font-medium text-slate-600">Ordinary Chats (Days)
             <input type="number" min="1" max="3650" required className="input mt-1" {...field('keep_days')} />
           </label>
           <label className="block text-xs font-medium text-slate-600">Flagged chats, after they&apos;re resolved (days)
@@ -241,7 +239,7 @@ function SettingsForm({ saved }) {
 
       {saved.history.length > 0 && (
         <div className="card p-6">
-          <h2 className="text-sm font-semibold text-slate-700 mb-2">Recent changes</h2>
+          <h2 className="text-sm font-semibold text-slate-700 mb-2">Recent Changes</h2>
           <ul className="text-sm text-slate-600 space-y-1">
             {saved.history.map(h => (
               <li key={h.at}>
@@ -282,7 +280,7 @@ export default function AiChatsPage() {
       <div className="mb-5">
         <h1 className="text-2xl font-bold text-slate-900">AI Chats</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          What people type into AI websites in school-managed Chrome, checked for concerning words and phrases.
+          AI chats in school-managed Chrome, checked for concerning words.
         </p>
       </div>
 

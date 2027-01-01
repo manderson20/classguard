@@ -58,29 +58,29 @@ router.get('/classroom/status', ...auth, async (req, res) => {
 
 router.get('/oneroster/sources', ...auth, async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT id, name, base_url, school_year, org_filter, is_active, last_sync, last_error, created_at
+    `SELECT id, name, base_url, school_year, org_filter, verify_ssl, is_active, last_sync, last_error, created_at
      FROM oneroster_sources ORDER BY created_at`
   );
   res.json(rows);
 });
 
 router.post('/oneroster/sources', ...auth, async (req, res) => {
-  const { name, base_url, client_id, client_secret, school_year, org_filter } = req.body;
+  const { name, base_url, client_id, client_secret, school_year, org_filter, verify_ssl } = req.body;
   if (!name || !base_url || !client_id || !client_secret) {
     return res.status(400).json({ error: 'name, base_url, client_id, client_secret required' });
   }
   try {
     const { rows } = await pool.query(
-      `INSERT INTO oneroster_sources (name, base_url, client_id, client_secret, school_year, org_filter)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, name, base_url, school_year, is_active, created_at`,
-      [name, base_url, client_id, client_secret, school_year || null, org_filter || null]
+      `INSERT INTO oneroster_sources (name, base_url, client_id, client_secret, school_year, org_filter, verify_ssl)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, name, base_url, school_year, is_active, created_at`,
+      [name, base_url, client_id, client_secret, school_year || null, org_filter || null, verify_ssl !== false]
     );
     res.status(201).json(rows[0]);
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 router.put('/oneroster/sources/:id', ...auth, async (req, res) => {
-  const { name, base_url, client_id, client_secret, school_year, org_filter, is_active } = req.body;
+  const { name, base_url, client_id, client_secret, school_year, org_filter, is_active, verify_ssl } = req.body;
   try {
     const { rows } = await pool.query(
       `UPDATE oneroster_sources SET
@@ -90,10 +90,12 @@ router.put('/oneroster/sources/:id', ...auth, async (req, res) => {
          client_secret = CASE WHEN $4::text IS NOT NULL THEN $4 ELSE client_secret END,
          school_year   = COALESCE($5, school_year),
          org_filter    = COALESCE($6, org_filter),
-         is_active     = COALESCE($7, is_active)
+         is_active     = COALESCE($7, is_active),
+         verify_ssl    = COALESCE($9, verify_ssl)
        WHERE id = $8
        RETURNING id, name, base_url, school_year, is_active`,
-      [name, base_url, client_id, client_secret || null, school_year, org_filter, is_active ?? null, req.params.id]
+      [name, base_url, client_id, client_secret || null, school_year, org_filter, is_active ?? null, req.params.id,
+       typeof verify_ssl === 'boolean' ? verify_ssl : null]
     );
     if (!rows.length) return res.status(404).json({ error: 'Source not found' });
     res.json(rows[0]);

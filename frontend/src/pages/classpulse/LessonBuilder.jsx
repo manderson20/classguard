@@ -62,7 +62,7 @@ function OptionEditor({ options, onChange }) {
           onClick={add}
           className="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
         >
-          + Add option
+          + Add Option
         </button>
       )}
     </div>
@@ -141,13 +141,13 @@ function QuestionEditor({ question, pageId, onSaved, onDeleted }) {
 
       {question.question_type === 'true_false' && options.length === 0 && (
         <p className="text-xs text-slate-400">
-          True/False questions use "True" and "False" as options — add them above or they'll be auto-created on save.
+          True/False questions use "True" and "False" as options. ClassGuard adds them when you save.
         </p>
       )}
 
       {question.question_type === 'short_answer' && (
         <div className="flex items-center gap-2">
-          <label className="text-xs text-slate-500">Maximum characters:</label>
+          <label className="text-xs text-slate-500">Maximum Characters:</label>
           <input
             type="number"
             min={50}
@@ -165,7 +165,7 @@ function QuestionEditor({ question, pageId, onSaved, onDeleted }) {
           disabled={saving || !prompt.trim() || !dirty}
           className="btn btn-primary text-xs py-1.5 px-4"
         >
-          {saving ? 'Saving…' : isNew ? 'Add question' : 'Save'}
+          {saving ? 'Saving…' : isNew ? 'Add Question' : 'Save'}
         </button>
       </div>
     </div>
@@ -284,13 +284,13 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
           </p>
         </div>
         <button onClick={deletePage} className="text-xs text-slate-400 hover:text-rose-500 flex-shrink-0">
-          Delete slide
+          Delete Slide
         </button>
       </div>
 
       {/* Title */}
       <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1.5">Slide title</label>
+        <label className="block text-xs font-semibold text-slate-600 mb-1.5">Slide Title</label>
         <input
           value={title}
           onChange={e => setTitle(e.target.value)}
@@ -315,7 +315,7 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
             disabled={imageBusy}
             className="text-xs text-slate-400 hover:text-rose-500 mt-1"
           >
-            Remove image
+            Remove Image
           </button>
         </div>
       )}
@@ -334,7 +334,7 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
             disabled={imageBusy}
             className="text-xs font-medium text-indigo-600 hover:text-indigo-800 disabled:opacity-40"
           >
-            {imageBusy ? 'Uploading…' : '🖼 Add an image or diagram'}
+            {imageBusy ? 'Uploading…' : 'Add an Image or Diagram'}
           </button>
           {imageError && <p className="text-xs text-rose-600 mt-1">{imageError}</p>}
         </div>
@@ -357,7 +357,7 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
       {/* Student instructions */}
       <div>
         <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-          Student instructions <span className="text-slate-400 font-normal">(shown on join page)</span>
+          Student Instructions <span className="text-slate-400 font-normal">(Shown on Join Page)</span>
         </label>
         <textarea
           value={instructions}
@@ -371,7 +371,7 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
       {/* Teacher notes */}
       <div>
         <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-          Teacher notes <span className="text-slate-400 font-normal">(not shown to students)</span>
+          Teacher Notes <span className="text-slate-400 font-normal">(Not Shown to Students)</span>
         </label>
         <textarea
           value={teacherNotes}
@@ -383,7 +383,7 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
       </div>
 
       <button onClick={savePage} disabled={saving} className="btn btn-primary w-full">
-        {saving ? 'Saving…' : 'Save slide'}
+        {saving ? 'Saving…' : 'Save Slide'}
       </button>
 
       {/* Questions section */}
@@ -407,7 +407,7 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
               onChange={e => setAddQType(e.target.value)}
               className="input flex-1 text-sm"
             >
-              <option value="">Add a question…</option>
+              <option value="">Add a Question…</option>
               {QUESTION_TYPES.map(t => (
                 <option key={t.value} value={t.value}>{t.label}</option>
               ))}
@@ -450,7 +450,7 @@ function AddPagePanel({ lessonId, currentPageCount, onAdded, onCancel }) {
 
   return (
     <div className="border border-dashed border-indigo-300 rounded-xl p-4 bg-indigo-50 space-y-3">
-      <p className="text-sm font-semibold text-indigo-700">New slide</p>
+      <p className="text-sm font-semibold text-indigo-700">New Slide</p>
       <select value={contentType} onChange={e => setContentType(e.target.value)} className="input w-full text-sm">
         {PAGE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
       </select>
@@ -463,7 +463,7 @@ function AddPagePanel({ lessonId, currentPageCount, onAdded, onCancel }) {
       <div className="flex gap-2">
         <button onClick={onCancel} className="btn btn-secondary text-sm flex-1">Cancel</button>
         <button onClick={submit} disabled={adding} className="btn btn-primary text-sm flex-1">
-          {adding ? 'Adding…' : 'Add slide'}
+          {adding ? 'Adding…' : 'Add Slide'}
         </button>
       </div>
     </div>
@@ -511,8 +511,7 @@ function SlidesImportModal({ lessonId, onImported, onClose }) {
         <div className="px-6 py-5 border-b border-slate-100">
           <h2 className="text-lg font-bold text-slate-900">Import from Google Slides</h2>
           <p className="text-sm text-slate-500 mt-0.5">
-            Each slide becomes an image page at the end of this lesson — add question
-            pages between them and reorder freely. Your deck stays untouched.
+            Each slide becomes an image page at the end of this lesson. Your presentation isn't changed.
           </p>
         </div>
 
@@ -614,11 +613,11 @@ function LessonHeader({ lesson, onSaved, canPresent, onImportSlides }) {
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <button onClick={() => setOpen(o => !o)} className="btn btn-secondary text-sm">
-            {open ? 'Close' : 'Edit details'}
+            {open ? 'Close' : 'Edit Details'}
           </button>
           <button
             onClick={onImportSlides}
-            title="Import a Google Slides deck — each slide becomes an image page"
+            title="Import a Google Slides presentation. Each slide becomes an image page."
             className="btn btn-secondary text-sm"
           >
             Import Slides
@@ -665,12 +664,12 @@ function LessonHeader({ lesson, onSaved, canPresent, onImportSlides }) {
             <input value={subject} onChange={e => setSubject(e.target.value)} placeholder="e.g. Science" className="input w-full" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Grade level</label>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Grade Level</label>
             <input value={gradeLevel} onChange={e => setGradeLevel(e.target.value)} placeholder="e.g. 9th Grade" className="input w-full" />
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-600 mb-1">
-              Folder <span className="text-slate-400 font-normal">(organizes your library)</span>
+              Folder <span className="text-slate-400 font-normal">(Organizes Your Library)</span>
             </label>
             <input value={folder} onChange={e => setFolderName(e.target.value)} placeholder="e.g. Biology / Unit 3" className="input w-full" />
           </div>
@@ -680,14 +679,14 @@ function LessonHeader({ lesson, onSaved, canPresent, onImportSlides }) {
           </div>
           <div className="sm:col-span-2">
             <label className="block text-xs font-semibold text-slate-600 mb-1">
-              Tags <span className="text-slate-400 font-normal">(comma-separated)</span>
+              Tags <span className="text-slate-400 font-normal">(Comma-Separated)</span>
             </label>
             <input value={tagsInput} onChange={e => setTagsInput(e.target.value)} placeholder="review, vocab, chapter 3" className="input w-full" />
           </div>
           <div className="sm:col-span-2 flex justify-end gap-2">
             <button onClick={() => setOpen(false)} className="btn btn-secondary text-sm">Cancel</button>
             <button onClick={save} disabled={saving || !title.trim()} className="btn btn-primary text-sm">
-              {saving ? 'Saving…' : 'Save lesson details'}
+              {saving ? 'Saving…' : 'Save Lesson Details'}
             </button>
           </div>
         </div>
@@ -832,7 +831,7 @@ export default function LessonBuilder() {
         <div className="text-center">
           <p className="text-rose-600 font-medium mb-3">{error}</p>
           <button onClick={() => navigate('/classpulse/lessons')} className="btn btn-secondary text-sm">
-            Back to library
+            Back to Library
           </button>
         </div>
       </div>
@@ -941,7 +940,7 @@ export default function LessonBuilder() {
                 onClick={() => setShowAdd(true)}
                 className="w-full text-xs text-indigo-600 hover:text-indigo-800 font-semibold py-2 rounded-lg hover:bg-indigo-50 transition-colors"
               >
-                + Add slide
+                + Add Slide
               </button>
             )}
           </div>
@@ -967,7 +966,7 @@ export default function LessonBuilder() {
                 </p>
                 {pages.length === 0 && (
                   <button onClick={() => setShowAdd(true)} className="btn btn-primary text-sm">
-                    Add slide
+                    Add Slide
                   </button>
                 )}
               </div>

@@ -5,9 +5,13 @@ export const hostOf = (url) => { try { return new URL(url).hostname.replace(/^ww
 export const isUnder = (host, list) => (list || []).some(d => host === d || host.endsWith(`.${d}`));
 export const nameOf = s => s.full_name || s.email;
 
+// Why a student can't be put in the Penalty Box, or asked for, right now.
+export const inPenaltyBox = s => s.policy_mode === 'penalty_box';
+export const penaltyNote = s => (inPenaltyBox(s) ? 'Already in the Penalty Box' : s.penalty_requested ? 'Request waiting for an answer' : null);
+
 // What stopped a page: the class's own filter, or something else.
 const BY_CLASS = new Set(['lesson', 'lesson_mode']);
-const BLOCKED_BY = { penalty_box: 'Blocked by the Penalty Box', lockdown: 'Blocked by the lockdown test', google_lens: 'Google Lens is off' };
+const BLOCKED_BY = { penalty_box: 'Blocked by the Penalty Box', lockdown: 'Blocked by the Lockdown Test', google_lens: 'Google Lens is off' };
 
 // Everything a card, the filters along the top and the sorting need to know
 // about a student. `live` comes from GET /classes/:id/live.
@@ -30,7 +34,7 @@ export function readStudent({ student, live = {}, lesson, alerts, requests, lock
     request: blocked ? requests.find(r => r.domain === site && (!r.for_student_id || r.for_student_id === student.id)
       && (r.status !== 'approved' || new Date(r.reviewed_at) > page.ts)) : null,
     offTaskText: minutes < 1 ? 'Off task' : `Off task for ${inWords(minutes)}`,
-    hand: live.hand_at || null, restricted: student.policy_mode === 'penalty_box', test: locked,
+    hand: live.hand_at || null, restricted: inPenaltyBox(student), penaltyAsked: !!student.penalty_requested, test: locked,
     triedAt: blocked ? page.ts : null,
     attention: !!(live.hand_at || blocked || offTask),
   };
@@ -38,17 +42,17 @@ export function readStudent({ student, live = {}, lesson, alerts, requests, lock
 
 export const SHOW = [
   ['all', 'All', () => true],
-  ['attention', 'Needs attention', s => s.attention],
-  ['off', 'Off task', s => s.offTask],
-  ['hands', 'Hands raised', s => s.hand],
-  ['offline', 'Not online', s => !s.online],
+  ['attention', 'Needs Attention', s => s.attention],
+  ['off', 'Off Task', s => s.offTask],
+  ['hands', 'Hands Raised', s => s.hand],
+  ['offline', 'Not Online', s => !s.online],
 ];
 
 const byName = (a, b) => a.name.localeCompare(b.name);
 // Raised hands first, then blocked, then off task, then everyone else.
 const urgency = s => (s.hand ? 0 : s.blocked ? 1 : s.offTask ? 2 : s.online ? 3 : 4);
 export const SORTS = [
-  ['attention', 'Needs attention first', (a, b) => urgency(a) - urgency(b) || byName(a, b)],
+  ['attention', 'Needs Attention First', (a, b) => urgency(a) - urgency(b) || byName(a, b)],
   ['name', 'Name', byName],
   ['site', 'Website', (a, b) => (a.site || '~').localeCompare(b.site || '~') || byName(a, b)],
 ];
@@ -57,7 +61,7 @@ export const SIZES = [
   ['small', 'Small', 'grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]'],
   ['medium', 'Medium', 'grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]'],
   ['large', 'Large', 'grid-cols-[repeat(auto-fill,minmax(24rem,1fr))]'],
-  ['none', 'No screens', 'grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]'],
+  ['none', 'No Screens', 'grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]'],
 ];
 
 // A choice this browser remembers.

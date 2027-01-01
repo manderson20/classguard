@@ -1,57 +1,22 @@
 import { useState, useMemo } from 'react';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { ask, tell } from '../../lib/ask';
+import Modal from '../../components/Modal';
+import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import Status from '../../components/page/Status';
 
-// ---------------------------------------------------------------------------
-// Shared styles
-// ---------------------------------------------------------------------------
-const INPUT  = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
-const SELECT = INPUT + ' bg-white';
-const BTN    = 'px-3 py-1.5 rounded-lg text-sm font-medium transition-colors';
-const BTN_PRIMARY = BTN + ' bg-primary-600 text-white hover:bg-primary-700';
-const BTN_GHOST   = BTN + ' text-slate-600 hover:bg-slate-100';
+const INPUT = 'input';
 
 const RECORD_TYPES = ['A','AAAA','CNAME','MX','TXT','PTR','NS','SRV'];
-
-const TYPE_COLOR = {
-  A:     'bg-blue-100 text-blue-700',
-  AAAA:  'bg-violet-100 text-violet-700',
-  CNAME: 'bg-amber-100 text-amber-700',
-  MX:    'bg-green-100 text-green-700',
-  TXT:   'bg-slate-100 text-slate-600',
-  PTR:   'bg-orange-100 text-orange-700',
-  NS:    'bg-indigo-100 text-indigo-700',
-  SRV:   'bg-pink-100 text-pink-700',
-};
-
-function TypeBadge({ type }) {
-  return (
-    <span className={`inline-flex px-1.5 py-0.5 rounded text-xs font-mono font-bold ${TYPE_COLOR[type] || 'bg-slate-100 text-slate-600'}`}>
-      {type}
-    </span>
-  );
-}
-
-function Modal({ title, onClose, children, wide = false }) {
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className={`bg-white rounded-xl shadow-xl ${wide ? 'w-full max-w-2xl' : 'w-full max-w-md'} max-h-[90vh] overflow-y-auto`}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-xl leading-none">×</button>
-        </div>
-        <div className="px-5 py-4">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 function Field({ label, children, hint }) {
   return (
     <div>
-      <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wide">{label}</label>
+      <label className="block text-xs font-semibold text-slate-600 mb-1">{label}</label>
       {children}
       {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
     </div>
@@ -86,10 +51,10 @@ function ZoneModal({ zone, onClose }) {
             placeholder="school.local" />
         </Field>
         <Field label="Type">
-          <select className={SELECT} value={form.type}
+          <select className={INPUT} value={form.type}
             onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
-            <option value="forward">Forward (hostname → IP)</option>
-            <option value="reverse">Reverse (IP → hostname / PTR)</option>
+            <option value="forward">Forward (Hostname → IP)</option>
+            <option value="reverse">Reverse (IP → Hostname / PTR)</option>
           </select>
         </Field>
         <Field label="Description">
@@ -106,8 +71,8 @@ function ZoneModal({ zone, onClose }) {
         )}
         {save.error && <p className="text-red-600 text-sm">{save.error.message}</p>}
         <div className="flex justify-end gap-2 pt-2">
-          <button className={BTN_GHOST} onClick={onClose}>Cancel</button>
-          <button className={BTN_PRIMARY} onClick={() => save.mutate()} disabled={!form.name || save.isPending}>
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary" onClick={() => save.mutate()} disabled={!form.name || save.isPending}>
             {save.isPending ? 'Saving…' : zone ? 'Save Changes' : 'Create Zone'}
           </button>
         </div>
@@ -176,7 +141,7 @@ function RecordModal({ record, zone, onClose }) {
               placeholder="@ or hostname" />
           </Field>
           <Field label="Type">
-            <select className={SELECT} value={form.type}
+            <select className={INPUT} value={form.type}
               onChange={e => f({ type: e.target.value })}>
               {RECORD_TYPES.map(t => <option key={t}>{t}</option>)}
             </select>
@@ -194,7 +159,7 @@ function RecordModal({ record, zone, onClose }) {
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="TTL (seconds)">
+          <Field label="TTL (Seconds)">
             <input className={INPUT} type="number" min={0} value={form.ttl}
               onChange={e => f({ ttl: parseInt(e.target.value) || 300 })} />
           </Field>
@@ -232,8 +197,8 @@ function RecordModal({ record, zone, onClose }) {
 
         {save.error && <p className="text-red-600 text-sm">{save.error.message}</p>}
         <div className="flex justify-end gap-2 pt-1">
-          <button className={BTN_GHOST} onClick={onClose}>Cancel</button>
-          <button className={BTN_PRIMARY}
+          <button className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className="btn-primary"
             onClick={() => save.mutate()}
             disabled={!form.name || !form.value || save.isPending}>
             {save.isPending ? 'Saving…' : record ? 'Save Changes' : 'Add Record'}
@@ -245,9 +210,9 @@ function RecordModal({ record, zone, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// Records panel — right side
+// The records of one zone
 // ---------------------------------------------------------------------------
-function RecordsPanel({ zone }) {
+function RecordsPanel({ zone, onEdit, onDelete }) {
   const qc = useQueryClient();
   const [editRecord, setEditRecord] = useState(null);
   const [showAdd,    setShowAdd]    = useState(false);
@@ -312,103 +277,77 @@ function RecordsPanel({ zone }) {
   };
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Zone header */}
-      <div className="px-5 py-4 border-b border-slate-200 bg-white">
-        <div className="flex items-start justify-between">
-          <div>
-            <h2 className="font-bold text-slate-900 text-lg font-mono">{zone.name}</h2>
-            <div className="flex items-center gap-2 mt-1">
-              <span className={`text-xs px-2 py-0.5 rounded font-medium ${zone.type === 'reverse' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
-                {zone.type}
-              </span>
-              <span className="text-xs text-slate-500">{records.length} record{records.length !== 1 ? 's' : ''}</span>
-              {!zone.is_active && <span className="text-xs text-amber-600 font-medium">Disabled</span>}
-            </div>
-            {zone.description && <p className="text-sm text-slate-500 mt-1">{zone.description}</p>}
-          </div>
-          <div className="flex gap-2">
-            <button onClick={handleExport} className={BTN_GHOST + ' text-xs'}>
-              Export .zone
-            </button>
-            <button onClick={() => setShowAdd(true)} className={BTN_PRIMARY + ' text-xs'}>
-              + Add Record
-            </button>
-          </div>
-        </div>
+    <div>
+      <SectionHeader
+        title={<span className="font-mono break-all">{zone.name}</span>}
+        actions={
+          <>
+            <RowMenu text="Zone" label={zone.name} items={[
+              { label: 'Edit Zone Settings', onClick: onEdit },
+              { label: 'Export .zone', onClick: handleExport },
+              { label: 'Delete Zone', danger: true, onClick: onDelete },
+            ]} />
+            <button onClick={() => setShowAdd(true)} className="btn-primary">Add Record</button>
+          </>
+        }
+      >
+        {zone.type === 'reverse' ? 'Reverse' : 'Forward'} zone, {records.length} record{records.length !== 1 ? 's' : ''}
+        {!zone.is_active && ', turned off'}{zone.description && `. ${zone.description}`}
+      </SectionHeader>
 
-        <div className="flex items-center justify-between mt-3">
-          <div className="flex gap-2">
-            <input className={INPUT + ' max-w-56'} placeholder="Search name or value…"
-              value={search} onChange={e => setSearch(e.target.value)} />
-            <select className={SELECT + ' w-28'} value={typeFilter}
-              onChange={e => setTypeFilter(e.target.value)}>
-              <option value="">All types</option>
-              {RECORD_TYPES.map(t => <option key={t}>{t}</option>)}
-            </select>
-          </div>
-          {selected.size > 0 && (
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500">{selected.size} selected</span>
-              <button onClick={() => setShowBulkDelete(true)}
-                className="text-xs font-medium text-red-600 hover:underline">
-                Delete selected
-              </button>
-            </div>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center gap-3 mb-3">
+        <input type="search" className="input bg-white flex-1 min-w-48" placeholder="Search name or value…" aria-label="Search name or value"
+          value={search} onChange={e => setSearch(e.target.value)} />
+        <select className="input bg-white w-auto" aria-label="Type" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+          <option value="">All Types</option>
+          {RECORD_TYPES.map(t => <option key={t}>{t}</option>)}
+        </select>
+        {selected.size > 0 && (
+          <button onClick={() => setShowBulkDelete(true)} className="btn-danger">Delete {selected.size} Selected</button>
+        )}
       </div>
 
-      {/* Records table */}
-      <div className="flex-1 overflow-auto">
-        {isLoading ? (
-          <div className="p-8 text-center text-slate-400 text-sm">Loading…</div>
-        ) : filtered.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 text-sm">
-            {records.length === 0 ? 'No records yet — add one to get started.' : 'No records match your filter.'}
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 sticky top-0">
-              <tr>
-                <th className="px-4 py-2 w-8">
-                  <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll}
-                    className="w-4 h-4 rounded cursor-pointer" />
-                </th>
-                {['Name','Type','Value','TTL','Priority',''].map(h => (
-                  <th key={h} className="px-4 py-2 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
-                ))}
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>
+              <th className="w-8">
+                <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} aria-label="Select all"
+                  className="w-4 h-4 rounded cursor-pointer align-middle" />
+              </th>
+              {['Name','Type','Value','TTL','Priority','Status',''].map(h => <th key={h}>{h}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map(r => (
+              <tr key={r.id} className={selected.has(r.id) ? 'bg-primary-50' : ''}>
+                <td>
+                  <input type="checkbox" checked={selected.has(r.id)} onChange={() => toggleOne(r.id)} aria-label={`Select ${r.name}`}
+                    className="w-4 h-4 rounded cursor-pointer align-middle" />
+                </td>
+                <td className="font-mono text-slate-800 max-w-[180px] truncate" title={r.name}>{r.name}</td>
+                <td className="font-mono">{r.type}</td>
+                <td className="font-mono text-xs max-w-[220px] truncate" title={r.value}>{r.value}</td>
+                <td className="tabular-nums">{r.ttl}</td>
+                <td className="tabular-nums">{r.priority ?? '—'}</td>
+                <td>{r.is_active ? <Status kind="good">On</Status> : <Status kind="off">Off</Status>}</td>
+                <td className="text-right">
+                  <RowMenu label={`${r.type} record ${r.name}`} items={[
+                    { label: 'Edit', onClick: () => setEditRecord(r) },
+                    { label: 'Delete', danger: true, onClick: async () => {
+                      if (await ask({ title: `Delete ${r.type} record "${r.name}"?` })) deleteRec.mutate(r.id);
+                    } },
+                  ]} />
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map(r => (
-                <tr key={r.id} className={`hover:bg-slate-50 ${!r.is_active ? 'opacity-40' : ''} ${selected.has(r.id) ? 'bg-primary-50' : ''}`}>
-                  <td className="px-4 py-2">
-                    <input type="checkbox" checked={selected.has(r.id)} onChange={() => toggleOne(r.id)}
-                      className="w-4 h-4 rounded cursor-pointer" />
-                  </td>
-                  <td className="px-4 py-2 font-mono text-sm text-slate-800 max-w-[180px] truncate">
-                    {r.name}
-                  </td>
-                  <td className="px-4 py-2">
-                    <TypeBadge type={r.type} />
-                  </td>
-                  <td className="px-4 py-2 font-mono text-xs text-slate-600 max-w-[220px] truncate" title={r.value}>
-                    {r.value}
-                  </td>
-                  <td className="px-4 py-2 text-xs text-slate-400 tabular-nums">{r.ttl}</td>
-                  <td className="px-4 py-2 text-xs text-slate-400 tabular-nums">{r.priority ?? '—'}</td>
-                  <td className="px-4 py-2 text-right whitespace-nowrap">
-                    <button onClick={() => setEditRecord(r)}
-                      className="text-xs text-primary-600 hover:underline mr-3">Edit</button>
-                    <button onClick={() => { if (confirm(`Delete ${r.type} record "${r.name}"?`)) deleteRec.mutate(r.id); }}
-                      className="text-xs text-red-500 hover:underline">Delete</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+            ))}
+            {filtered.length === 0 && (
+              <tr><td colSpan={8} className="text-center text-slate-500">
+                {isLoading ? 'Loading…' : records.length === 0 ? 'No records yet. Add one to get started.' : 'No records match your filter.'}
+              </td></tr>
+            )}
+          </tbody>
+        </table>
       </div>
 
       {showAdd    && <RecordModal zone={zone} onClose={() => setShowAdd(false)} />}
@@ -435,33 +374,25 @@ function BulkDeleteModal({ count, busy, error, onCancel, onConfirm }) {
   const ready = confirmText === 'DELETE';
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-5">
-        <h3 className="font-bold text-slate-900 mb-2">Delete {count} record{count !== 1 ? 's' : ''}?</h3>
-        <p className="text-sm text-slate-500 mb-4">
-          This permanently deletes the selected record{count !== 1 ? 's' : ''} and cannot be undone.
-          Type <strong className="font-mono text-slate-700">DELETE</strong> below to confirm.
-        </p>
-        <input
-          autoFocus
-          className={INPUT + ' mb-4 font-mono'}
-          placeholder="DELETE"
-          value={confirmText}
-          onChange={e => setConfirmText(e.target.value)}
-        />
-        {error && <p className="text-red-600 text-sm mb-3">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <button onClick={onCancel} className={BTN_GHOST + ' text-sm'}>Cancel</button>
-          <button
-            onClick={onConfirm}
-            disabled={!ready || busy}
-            className="text-sm px-3 py-1.5 rounded-lg font-medium bg-red-600 text-white disabled:bg-red-300 disabled:cursor-not-allowed hover:bg-red-700"
-          >
-            {busy ? 'Deleting…' : `Delete ${count} record${count !== 1 ? 's' : ''}`}
+    <Modal
+      title={`Delete ${count} record${count !== 1 ? 's' : ''}?`}
+      onClose={onCancel}
+      footer={
+        <>
+          <button onClick={onCancel} className="btn-secondary">Cancel</button>
+          <button onClick={onConfirm} disabled={!ready || busy} className="btn-danger">
+            {busy ? 'Deleting…' : `Delete ${count} Record${count !== 1 ? 's' : ''}`}
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <p className="text-sm text-slate-600 mb-4">
+        This permanently deletes the selected record{count !== 1 ? 's' : ''} and cannot be undone.
+        Type <strong className="font-mono text-slate-700">DELETE</strong> below to confirm.
+      </p>
+      <input autoFocus className="input font-mono" placeholder="DELETE" value={confirmText} onChange={e => setConfirmText(e.target.value)} />
+      {error && <p className="text-red-700 text-sm mt-3">{error}</p>}
+    </Modal>
   );
 }
 
@@ -470,135 +401,81 @@ function BulkDeleteModal({ count, busy, error, onCancel, onConfirm }) {
 // ---------------------------------------------------------------------------
 export default function DnsRecordsPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { can } = useAuth();
-  const [selectedZone, setSelectedZone] = useState(null);
-  const [showAddZone,  setShowAddZone]  = useState(false);
-  const [editZone,     setEditZone]     = useState(null);
+  const [selectedId,  setSelectedId]  = useState(null);
+  const [showAddZone, setShowAddZone] = useState(false);
+  const [editZone,    setEditZone]    = useState(null);
 
   const { data: zones = [], isLoading } = useQuery({
     queryKey: ['dns-zones'],
     queryFn:  () => api.get('/dns/zones'),
-    onSuccess: rows => {
-      if (!selectedZone && rows.length > 0) setSelectedZone(rows[0]);
-    },
   });
+  const zone = zones.find(z => z.id === selectedId) || zones[0];
 
   const deleteZone = useMutation({
     mutationFn: id => api.delete(`/dns/zones/${id}`),
-    onSuccess:  () => {
-      qc.invalidateQueries(['dns-zones']);
-      setSelectedZone(null);
-    },
+    onSuccess:  () => qc.invalidateQueries({ queryKey: ['dns-zones'] }),
   });
 
   const rebuildCache = useMutation({
     mutationFn: () => api.post('/dns/rebuild-local-cache'),
+    onSuccess:  r => tell('DNS cache rebuilt', `${r.keys} entries cached`),
   });
 
   return (
-    <div className="flex h-screen bg-slate-100">
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Left: Zone list                                                     */}
-      {/* ------------------------------------------------------------------ */}
-      <div className="w-64 flex-shrink-0 bg-white border-r border-slate-200 flex flex-col">
-        <div className="px-4 py-4 border-b border-slate-200">
-          <h1 className="font-bold text-slate-900">DNS Records</h1>
-          <p className="text-xs text-slate-500 mt-0.5">Local authoritative zones</p>
-        </div>
-
-        <div className="flex-1 overflow-y-auto py-2">
-          {isLoading ? (
-            <div className="px-4 py-8 text-center text-slate-400 text-sm">Loading…</div>
-          ) : zones.length === 0 ? (
-            <div className="px-4 py-6 text-center text-slate-400 text-sm">No zones yet</div>
-          ) : (
-            zones.map(z => (
-              <button
-                key={z.id}
-                onClick={() => setSelectedZone(z)}
-                className={`w-full text-left px-4 py-3 border-b border-slate-100 transition-colors ${
-                  selectedZone?.id === z.id
-                    ? 'bg-primary-50 border-l-2 border-l-primary-500'
-                    : 'hover:bg-slate-50'
-                }`}
-              >
-                <div className="font-mono text-sm font-medium text-slate-800 truncate">{z.name}</div>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className={`text-xs px-1.5 py-0.5 rounded ${z.type === 'reverse' ? 'bg-orange-100 text-orange-600' : 'bg-blue-100 text-blue-600'}`}>
-                    {z.type}
-                  </span>
-                  <span className="text-xs text-slate-400">{z.record_count ?? 0} records</span>
-                  {!z.is_active && <span className="text-xs text-amber-500">off</span>}
-                </div>
-              </button>
-            ))
-          )}
-        </div>
-
-        <div className="px-3 py-3 border-t border-slate-200 space-y-1.5">
-          <button onClick={() => setShowAddZone(true)}
-            className={BTN_PRIMARY + ' w-full text-xs'}>
-            + Add Zone
-          </button>
-          {can('dns_records.edit') && (
-            <Link to="/admin/windows-import" className={BTN_GHOST + ' block text-center w-full text-xs border border-slate-200'}>
-              Import from Windows
-            </Link>
-          )}
-          <button
-            onClick={() => rebuildCache.mutate()}
-            disabled={rebuildCache.isPending}
-            className={BTN_GHOST + ' w-full text-xs border border-slate-200'}>
-            {rebuildCache.isPending ? 'Rebuilding…' : 'Rebuild DNS Cache'}
-          </button>
-          {rebuildCache.data && (
-            <p className="text-xs text-green-600 text-center">
-              ✓ {rebuildCache.data.keys} entries cached
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Right: Records panel                                                */}
-      {/* ------------------------------------------------------------------ */}
-      <div className="flex-1 overflow-hidden flex flex-col">
-        {selectedZone ? (
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader
+        title="DNS Records"
+        actions={
           <>
-            <RecordsPanel
-              key={selectedZone.id}
-              zone={zones.find(z => z.id === selectedZone.id) || selectedZone}
-            />
-            <div className="flex gap-2 px-5 py-2 border-t border-slate-200 bg-white">
-              <button onClick={() => setEditZone(selectedZone)}
-                className="text-xs text-slate-500 hover:text-slate-800 hover:underline">
-                Edit zone settings
-              </button>
-              <span className="text-slate-300">·</span>
-              <button
-                onClick={() => {
-                  if (confirm(`Delete zone "${selectedZone.name}" and all its records?`)) {
-                    deleteZone.mutate(selectedZone.id);
-                  }
-                }}
-                className="text-xs text-red-500 hover:underline">
-                Delete zone
-              </button>
-            </div>
+            <button onClick={() => rebuildCache.mutate()} disabled={rebuildCache.isPending} className="btn-secondary">
+              {rebuildCache.isPending ? 'Rebuilding…' : 'Rebuild DNS Cache'}
+            </button>
+            {can('dns_records.edit') && (
+              <button onClick={() => navigate('/admin/windows-import')} className="btn-secondary">Import from Windows</button>
+            )}
+            <button onClick={() => setShowAddZone(true)} className={isLoading || zones.length ? 'btn-secondary' : 'btn-primary'}>Add Zone</button>
           </>
-        ) : (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-center text-slate-400">
-              <p className="text-lg font-medium">No zone selected</p>
-              <p className="text-sm mt-1">Add a zone on the left to start managing DNS records.</p>
-            </div>
+        }
+      >
+        Names on your own network that ClassGuard answers itself.
+      </PageHeader>
+
+      {!zone ? (
+        <div className="card p-10 text-center text-sm text-slate-500">
+          {isLoading ? 'Loading…' : 'No zones yet. Add one to start managing DNS records.'}
+        </div>
+      ) : (
+        <div className="flex flex-col md:flex-row gap-5 md:gap-8">
+          <select aria-label="Zone" className="input bg-white md:hidden" value={zone.id} onChange={e => setSelectedId(e.target.value)}>
+            {zones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
+          </select>
+          <nav aria-label="Zones" className="hidden md:block w-56 flex-shrink-0">
+            <div className="text-xs font-semibold text-slate-500 px-3 mb-1">Zones</div>
+            {zones.map(z => (
+              <button key={z.id} type="button" aria-current={z.id === zone.id || undefined} onClick={() => setSelectedId(z.id)}
+                className={`w-full text-left px-3 py-2 rounded-lg transition-colors ${z.id === zone.id ? 'bg-primary-100 text-primary-800' : 'text-slate-700 hover:bg-slate-200/60'}`}>
+                <span className="block font-mono text-sm font-medium truncate" title={z.name}>{z.name}</span>
+                <span className="block text-xs text-slate-500">
+                  {z.type === 'reverse' ? 'Reverse' : 'Forward'}, {z.record_count ?? 0} records{!z.is_active && ', off'}
+                </span>
+              </button>
+            ))}
+          </nav>
+          <div className="flex-1 min-w-0">
+            <RecordsPanel
+              key={zone.id}
+              zone={zone}
+              onEdit={() => setEditZone(zone)}
+              onDelete={async () => { if (await ask({ title: `Delete zone "${zone.name}" and all its records?` })) deleteZone.mutate(zone.id); }}
+            />
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {showAddZone && <ZoneModal onClose={() => setShowAddZone(false)} />}
-      {editZone    && <ZoneModal zone={editZone} onClose={() => { setEditZone(null); qc.invalidateQueries(['dns-zones']); }} />}
+      {editZone    && <ZoneModal zone={editZone} onClose={() => setEditZone(null)} />}
     </div>
   );
 }

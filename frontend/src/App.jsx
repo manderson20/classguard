@@ -5,6 +5,8 @@ import { PAGE_ACCESS, hasAccess } from './lib/access';
 // Layout
 import Layout, { firstPage } from './components/Layout';
 import NoAccess from './components/NoAccess';
+import PassiveModeBanner from './components/PassiveModeBanner';
+import AskWindow from './components/page/AskWindow';
 
 // Auth pages
 import Login        from './pages/Login';
@@ -26,9 +28,9 @@ import PhoneDirectory  from './pages/PhoneDirectory';
 import AdminDashboard  from './pages/admin/AdminDashboard';
 import UsersPage       from './pages/admin/UsersPage';
 import UserDetail      from './pages/admin/UserDetail';
+import PolicyMapPage from './pages/admin/PolicyMapPage';
 import PoliciesPage      from './pages/admin/PoliciesPage';
 import PolicyEditor      from './pages/admin/PolicyEditor';
-import PolicySimulator     from './pages/admin/PolicySimulator';
 import SchoolFiltersPage   from './pages/admin/SchoolFiltersPage';
 import UnblockRequestsPage from './pages/admin/UnblockRequestsPage';
 import GroupsPage          from './pages/admin/GroupsPage';
@@ -101,6 +103,7 @@ import FleetDevices     from './pages/fleet/FleetDevices';
 import FleetChromebooks from './pages/fleet/FleetChromebooks';
 import FleetApple       from './pages/fleet/FleetApple';
 import FleetMacApp      from './pages/fleet/FleetMacApp';
+import FleetPcApp       from './pages/fleet/FleetPcApp';
 import MacAppUse        from './pages/fleet/MacAppUse';
 import OverrideCodes    from './pages/fleet/OverrideCodes';
 import FleetCrossSync   from './pages/fleet/FleetCrossSync';
@@ -143,6 +146,8 @@ function DefaultRedirect() {
 
 export default function App() {
   return (
+    <>
+    <AskWindow />
     <Routes>
       <Route path="/setup"          element={<Setup />} />
       <Route path="/login"         element={<Login />} />
@@ -151,11 +156,11 @@ export default function App() {
       <Route path="/wallboard"     element={<Wallboard />} />
 
       {/* First-time setup wizard — requires auth but bypasses Layout */}
-      <Route path="/wizard" element={<RequireAuth><SetupWizard /></RequireAuth>} />
+      <Route path="/wizard" element={<RequireAuth><PassiveModeBanner /><SetupWizard /></RequireAuth>} />
 
       {/* Lesson preview — teacher-authed but OUTSIDE Layout, so the tab shows
           the same chrome-free shell students get at /pulse/:code */}
-      <Route path="/classpulse/lessons/:id/preview" element={<RequireAuth path="/classpulse/lessons/:id/preview"><LessonPreview /></RequireAuth>} />
+      <Route path="/classpulse/lessons/:id/preview" element={<RequireAuth path="/classpulse/lessons/:id/preview"><PassiveModeBanner /><LessonPreview /></RequireAuth>} />
 
       {/* Projector view — chrome-free like the preview; goes on the board */}
       <Route path="/classpulse/sessions/:id/present" element={<RequireAuth path="/classpulse/sessions/:id/present"><PresentSession /></RequireAuth>} />
@@ -188,8 +193,8 @@ export default function App() {
         <Route path="/admin/users"                  element={<UsersPage />} />
         <Route path="/admin/users/:userId"          element={<UserDetail />} />
         <Route path="/admin/policies"               element={<PoliciesPage />} />
+        <Route path="/admin/policy-map"             element={<PolicyMapPage />} />
         <Route path="/admin/policies/:policyId"     element={<PolicyEditor />} />
-        <Route path="/admin/policy-simulator"        element={<PolicySimulator />} />
         <Route path="/admin/school-filters"          element={<SchoolFiltersPage />} />
         <Route path="/admin/unblock-requests"        element={<UnblockRequestsPage />} />
         <Route path="/admin/groups"                 element={<GroupsPage />} />
@@ -204,13 +209,50 @@ export default function App() {
         <Route path="/admin/unblurred-pictures"    element={<UnblurredPicturesPage />} />
         <Route path="/admin/passive-mode"          element={<PassiveModePage />} />
         <Route path="/admin/import-websites"       element={<ImportWebsitesPage />} />
-        <Route path="/admin/ipam"                   element={<IpamFullPage />} />
-        <Route path="/admin/phones"                 element={<PhoneSystemPage />} />
+        <Route path="/admin/ipam"                   element={<IpamFullPage page="subnets" />} />
+        <Route path="/admin/ipam/vlans" element={<IpamFullPage page="vlans" />} />
+        <Route path="/admin/ipam/vrfs" element={<IpamFullPage page="vrfs" />} />
+        <Route path="/admin/ipam/sections" element={<IpamFullPage page="sections" />} />
+        <Route path="/admin/ipam/locations" element={<IpamFullPage page="locations" />} />
+        <Route path="/admin/ipam/bgp" element={<IpamFullPage page="bgp" />} />
+        <Route path="/admin/ipam/nat" element={<IpamFullPage page="nat" />} />
+        <Route path="/admin/ipam/multicast" element={<IpamFullPage page="multicast" />} />
+        <Route path="/admin/ipam/calculator" element={<IpamFullPage page="calculator" />} />
+        <Route path="/admin/ipam/activity" element={<IpamFullPage page="activity" />} />
+        <Route path="/admin/phones"                 element={<PhoneSystemPage page="phones" />} />
+        <Route path="/admin/phones/ring-groups" element={<PhoneSystemPage page="ring-groups" />} />
+        <Route path="/admin/phones/paging-groups" element={<PhoneSystemPage page="paging-groups" />} />
+        <Route path="/admin/phones/parking-lots" element={<PhoneSystemPage page="parking-lots" />} />
+        <Route path="/admin/phones/caller-id" element={<PhoneSystemPage page="caller-id" />} />
+        <Route path="/admin/phones/did-numbers" element={<PhoneSystemPage page="did-numbers" />} />
+        <Route path="/admin/phones/extension-rules" element={<PhoneSystemPage page="extension-rules" />} />
+        <Route path="/admin/phones/change-workflow" element={<PhoneSystemPage page="change-workflow" />} />
         <Route path="/admin/dhcp"                   element={<DhcpManagement />} />
         <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
         <Route path="/admin/windows-import"        element={<WindowsImportPage />} />
         <Route path="/admin/integrations"           element={<IntegrationsPage />} />
+        <Route path="/admin/integrations/devices" element={<IntegrationsPage page="devices" />} />
+        <Route path="/admin/integrations/mosyle" element={<IntegrationsPage page="mosyle" />} />
+        <Route path="/admin/integrations/snipe-it" element={<IntegrationsPage page="snipe-it" />} />
+        <Route path="/admin/integrations/zammad" element={<IntegrationsPage page="zammad" />} />
+        <Route path="/admin/integrations/zabbix" element={<IntegrationsPage page="zabbix" />} />
+        <Route path="/admin/integrations/infosec-iq" element={<IntegrationsPage page="infosec-iq" />} />
+        <Route path="/admin/integrations/api-tokens" element={<IntegrationsPage page="api-tokens" />} />
+        <Route path="/admin/integrations/ipam-import" element={<IntegrationsPage page="ipam-import" />} />
+        <Route path="/admin/integrations/google/service-account" element={<IntegrationsPage google="service-account" />} />
+        <Route path="/admin/integrations/google/sync" element={<IntegrationsPage google="sync" />} />
+        <Route path="/admin/integrations/google/account-type-rules" element={<IntegrationsPage google="account-type-rules" />} />
+        <Route path="/admin/integrations/google/sign-in" element={<IntegrationsPage google="sign-in" />} />
+        <Route path="/admin/integrations/google/secure-ldap" element={<IntegrationsPage google="secure-ldap" />} />
+        <Route path="/admin/integrations/google/chrome-extension" element={<IntegrationsPage google="chrome-extension" />} />
+        <Route path="/admin/integrations/google/youtube-key" element={<IntegrationsPage google="youtube-key" />} />
         <Route path="/admin/ha"                     element={<HaPage />} />
+        <Route path="/admin/ha/join" element={<HaPage page="join" />} />
+        <Route path="/admin/ha/shared-address" element={<HaPage page="shared-address" />} />
+        <Route path="/admin/ha/automatic-promotion" element={<HaPage page="automatic-promotion" />} />
+        <Route path="/admin/ha/replication" element={<HaPage page="replication" />} />
+        <Route path="/admin/ha/certificate" element={<HaPage page="certificate" />} />
+        <Route path="/admin/ha/firewall" element={<HaPage page="firewall" />} />
         <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />
         <Route path="/admin/ntp"                    element={<NtpPage />} />
         <Route path="/admin/ai"                     element={<AiPage />} />
@@ -218,7 +260,16 @@ export default function App() {
         <Route path="/admin/network/device/:mac"    element={<NetworkDeviceDetail />} />
         <Route path="/admin/network-tools"           element={<NetworkToolsPage />} />
         <Route path="/admin/roster"                 element={<RosterPage />} />
-        <Route path="/admin/radius"                 element={<RadiusPage />} />
+        <Route path="/admin/radius"                 element={<RadiusPage page="overview" />} />
+        <Route path="/admin/radius/sessions" element={<RadiusPage page="sessions" />} />
+        <Route path="/admin/radius/sign-in-log" element={<RadiusPage page="sign-in-log" />} />
+        <Route path="/admin/radius/user-devices" element={<RadiusPage page="user-devices" />} />
+        <Route path="/admin/radius/devices" element={<RadiusPage page="devices" />} />
+        <Route path="/admin/radius/policies" element={<RadiusPage page="policies" />} />
+        <Route path="/admin/radius/nas-clients" element={<RadiusPage page="nas-clients" />} />
+        <Route path="/admin/radius/unifi" element={<RadiusPage page="unifi" />} />
+        <Route path="/admin/radius/certificates" element={<RadiusPage page="certificates" />} />
+        <Route path="/admin/radius/high-availability" element={<RadiusPage page="high-availability" />} />
         <Route path="/admin/screenshots"            element={<ScreenshotsPage />} />
         <Route path="/admin/safety-alerts"          element={<SafetyAlertsPage />} />
         <Route path="/admin/chat"                   element={<ChatAuditPage />} />
@@ -232,7 +283,13 @@ export default function App() {
         <Route path="/admin/reports"                element={<ReportsPage />} />
         <Route path="/admin/lost-mode"               element={<LostModePage />} />
         <Route path="/admin/filter-bypass"           element={<FilterBypassPage />} />
-        <Route path="/admin/settings"               element={<SettingsPage />} />
+        <Route path="/admin/settings"               element={<SettingsPage page="branding" />} />
+        <Route path="/admin/settings/time-zone" element={<SettingsPage page="time-zone" />} />
+        <Route path="/admin/settings/sign-in" element={<SettingsPage page="sign-in" />} />
+        <Route path="/admin/settings/dns" element={<SettingsPage page="dns" />} />
+        <Route path="/admin/settings/retention" element={<SettingsPage page="retention" />} />
+        <Route path="/admin/settings/communications" element={<SettingsPage page="communications" />} />
+        <Route path="/admin/settings/about" element={<SettingsPage page="about" />} />
         <Route path="/admin/system-health"           element={<SystemHealthPage />} />
         <Route path="/admin/vpn"                    element={<VpnPage />} />
 
@@ -244,6 +301,7 @@ export default function App() {
         <Route path="/fleet/chromebooks"  element={<FleetChromebooks />} />
         <Route path="/fleet/apple"        element={<FleetApple />} />
         <Route path="/fleet/mac-app"      element={<FleetMacApp />} />
+        <Route path="/fleet/pc-app"       element={<FleetPcApp />} />
         <Route path="/fleet/mac-app-use"  element={<MacAppUse />} />
         <Route path="/mac-app-use"        element={<MacAppUse />} />
         <Route path="/fleet/override-codes" element={<OverrideCodes />} />
@@ -265,8 +323,11 @@ export default function App() {
       <Route path="/pulse/:code" element={<StudentJoin />} />
 
       <Route path="/admin/ipam/subnets/*" element={<Navigate to="/admin/dhcp" replace />} />
+      <Route path="/admin/policy-simulator" element={<Navigate to="/admin/policy-map?tab=check" replace />} />
+      <Route path="/admin/policy-inheritance" element={<Navigate to="/admin/policy-map?tab=inheritance" replace />} />
       <Route path="/admin/dry-run" element={<Navigate to="/admin/passive-mode" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

@@ -17,6 +17,9 @@ const { serverDomains, categoryOptions } = require('./siteListImport');
 const { lookupSite } = require('./siteLookup');
 const { decide, termsFor, LEVELS } = require('./siteCheck');
 const { blockedSites } = require('./blockedSites');
+const policyLevels = require('./policyLevels');
+const { siteRule, districtBlock } = require('./siteRules');
+const { isBlocklisted } = require('./categoryLookup');
 const { unblurredFor } = require('./pictureExceptions');
 const { isOn } = require('./dryRun');
 const { locationOf } = require('./studentLocation');
@@ -145,7 +148,7 @@ async function onVisit({ studentId, hostname, category, ip }) {
 
   if (category) {
     if (!policy.blockedCategories.includes(category)) return {};
-    if ((policy.resolvedAllowDomains || []).some(d => under(host, d.toLowerCase()))) return {};
+    if (siteRule(host, policy) === 'allow' && !await districtBlock(host, policy, { isBlocklisted, category: async () => category })) return {};
     if (await isOn(studentId)) return {};
     return (await blockedSites(policy.blockedCategories, host)).length ? { block: { host } } : {};
   }
@@ -225,6 +228,7 @@ async function checkSite({ studentId, id, page = {}, ip, lookup = lookupSite }) 
        SELECT $1, id, 'auto', 80 FROM website_categories WHERE slug = $2
        ON CONFLICT (domain, category_id) DO NOTHING`, [host, result.slug]);
     await refreshCachedDomains([host]);
+    policyLevels.forget();
     await invalidatePolicy(studentId);
     return { action: 'block', host, slug: result.slug };
   }

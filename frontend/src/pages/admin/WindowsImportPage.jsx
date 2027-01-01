@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import PageHeader from '../../components/page/PageHeader';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import script from '../../assets/windows-export.ps1?raw';
@@ -16,9 +17,9 @@ const STATE = {
 };
 
 const PARTS = [
-  { key: 'subnets', title: 'DHCP networks', permission: 'dhcp.edit', describe: describeSubnet },
-  { key: 'zones', title: 'DNS zones', permission: 'dns_records.edit', describe: describeZone },
-  { key: 'forwardZones', title: 'DNS forward zones', permission: 'network.edit', describe: f => [`Sent to ${f.servers.join(', ')}`] },
+  { key: 'subnets', title: 'DHCP Networks', permission: 'dhcp.edit', describe: describeSubnet },
+  { key: 'zones', title: 'DNS Zones', permission: 'dns_records.edit', describe: describeZone },
+  { key: 'forwardZones', title: 'DNS Forward Zones', permission: 'network.edit', describe: f => [`Sent to ${f.servers.join(', ')}`] },
 ];
 
 function leaseTime(seconds) {
@@ -70,13 +71,13 @@ function Script() {
       <div className="flex gap-2 mt-3">
         {navigator.clipboard && (
           <button className="btn-primary text-sm" onClick={() => navigator.clipboard.writeText(script).then(() => setCopied(true), () => {})}>
-            {copied ? 'Copied' : 'Copy script'}
+            {copied ? 'Copied' : 'Copy Script'}
           </button>
         )}
-        <button className="btn-secondary text-sm" onClick={download}>Download script</button>
+        <button className="btn-secondary text-sm" onClick={download}>Download Script</button>
       </div>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-primary-700">Show script</summary>
+        <summary className="cursor-pointer text-primary-700">Show Script</summary>
         <pre className="mt-2 max-h-72 overflow-auto bg-slate-900 text-slate-100 rounded-lg p-3 text-xs">{script}</pre>
       </details>
     </section>
@@ -124,7 +125,7 @@ function ConfirmTurnOn({ picked, onCancel, onConfirm }) {
         </ul>
         <div className="flex justify-end gap-2 mt-5">
           <button className="btn-secondary text-sm" onClick={onCancel}>Cancel</button>
-          <button className="btn-primary text-sm" onClick={onConfirm}>Import and turn on</button>
+          <button className="btn-primary text-sm" onClick={onConfirm}>Import and Turn On</button>
         </div>
       </div>
     </div>
@@ -153,7 +154,7 @@ function Done({ result, onAgain }) {
           save a new file in Windows, import it here and choose “Import and turn on”. That replaces what you imported today, including changes you made to it.
         </p>
       )}
-      <button className="btn-secondary text-sm" onClick={onAgain}>Import another file</button>
+      <button className="btn-secondary text-sm" onClick={onAgain}>Import Another File</button>
     </section>
   );
 }
@@ -227,11 +228,10 @@ export default function WindowsImportPage() {
   const registered = plan?.zones.some(z => z.registered);
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <h1 className="text-2xl font-bold text-slate-900">Windows Import</h1>
-      <p className="text-slate-500 text-sm mt-0.5 mb-5">
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Windows Import">
         Brings the DHCP networks and DNS zones of a Windows server to ClassGuard. You see everything first, and nothing is on until you turn it on.
-      </p>
+      </PageHeader>
 
       {result ? <Done result={result} onAgain={() => setResult(null)} /> : <>
         {!plan && <Script />}
@@ -240,7 +240,7 @@ export default function WindowsImportPage() {
           <h2 className="font-semibold text-slate-900">2. Choose the file</h2>
           <div className="flex items-center gap-3 mt-3">
             <button className={`${plan ? 'btn-secondary' : 'btn-primary'} text-sm`} onClick={() => input.current.click()} disabled={!!busy}>
-              {plan ? 'Choose another file' : 'Choose file'}
+              {plan ? 'Choose Another File' : 'Choose File'}
             </button>
             <input ref={input} type="file" accept=".json,application/json" className="hidden" aria-label="File from the Windows server"
               onChange={(e) => { if (e.target.files[0]) choose(e.target.files[0]); e.target.value = ''; }} />
@@ -261,11 +261,11 @@ export default function WindowsImportPage() {
 
             {plan.subnets.length > 0 && (
               <label className="flex flex-wrap items-center gap-2 mt-4 text-sm text-slate-700">
-                DNS servers that devices get
+                DNS Servers That Devices Get
                 <select className="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white" value={choices.dns} disabled={!!busy}
                   onChange={e => setChoices(c => ({ ...c, dns: e.target.value }))}>
-                  <option value="classguard">Your ClassGuard servers</option>
-                  <option value="windows">The ones in Windows now</option>
+                  <option value="classguard">Your ClassGuard Servers</option>
+                  <option value="windows">The Ones in Windows Now</option>
                 </select>
               </label>
             )}
@@ -293,9 +293,9 @@ export default function WindowsImportPage() {
               {error && <Box kind="bad">{error}</Box>}
               <div className="flex flex-wrap gap-2">
                 <button className="btn-primary text-sm" disabled={!total || !!busy} onClick={() => send(false)}>
-                  {busy === 'import' ? 'Importing…' : `Import ${total || ''} switched off`}
+                  {busy === 'import' ? 'Importing…' : `Import ${total || ''} Switched Off`}
                 </button>
-                <button className="btn-secondary text-sm" disabled={!total || !!busy} onClick={() => setConfirming(true)}>Import and turn on…</button>
+                <button className="btn-secondary text-sm" disabled={!total || !!busy} onClick={() => setConfirming(true)}>Import and Turn On…</button>
               </div>
             </div>
           </section>

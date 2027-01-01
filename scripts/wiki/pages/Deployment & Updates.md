@@ -40,7 +40,7 @@ The version lives in `VERSION`, the backend and frontend `package.json`, the UI 
 
 Once `dev` is in use, work towards 0.60.0 is numbered `0.60.0-dev.1`, `0.60.0-dev.2` and so on. That leaves `0.59.1` free for an urgent fix to a stable 0.59.0.
 
-The **Chrome extension** has its own version (`chrome-extension/package.json`), bumped only when extension code changes. On update, an extension-builder container packs and signs the new `.crx` and publishes it with an `update.xml` manifest under `/downloads/`; managed Chrome devices pick it up through Chrome's normal extension auto-update, usually within a few hours.
+The **Chrome extension** has its own version (`chrome-extension/package.json`), bumped only when extension code changes. On update, an extension-builder container on every server packs and signs the new `.crx` and publishes it with an `update.xml` manifest under `/downloads/`; managed Chrome devices pick it up through Chrome's normal extension auto-update, usually within a few hours. The key that signs it is made on a new install and given to every server of a cluster; the **High Availability** page shows which servers have it.
 
 **ClassGuard for Mac** has its own version too (`mac-app/packaging/Info.plist`). The signed installer is built once per Mac app release and ships inside the server, so there's nothing for a school to build or upload. After an update, Macs install the matching version by themselves, and the [[Mac App]] page marks any that haven't yet.
 
@@ -75,7 +75,7 @@ Every standby fetches its own copy of each restore point through the primary's d
 
 ## Backups
 
-Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node. Restoring such a file targets a fresh node; over a populated database it is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).
+Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node, and be sent to an SFTP server such as a NAS. Restoring such a file targets a fresh node; over a populated database it is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).
 
 ---
 _[[Home]] · ClassGuard Help Center_

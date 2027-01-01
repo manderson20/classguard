@@ -1,11 +1,24 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link, Navigate, useLocation } from 'react-router';
+import { Icon } from '@mdi/react';
+import { mdiArrowLeft, mdiChartLine, mdiKeyOutline, mdiMonitorDashboard, mdiPuzzleOutline, mdiTelevision } from '@mdi/js';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import LdapCertificateNotice from '../../components/LdapCertificateNotice';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { downloadFile } from '../../lib/download';
-import AccountTypeOptions from '../../components/admin/AccountTypeOptions';
-import { ACCOUNT_TYPES, fromValue, toValue, useAccountTypes } from '../../lib/accountTypes';
+import { ask, tell } from '../../lib/ask';
+import Modal from '../../components/Modal';
+import PageActions from '../../components/page/PageActions';
+import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import SideMenu from '../../components/page/SideMenu';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
+import SyncButton from '../../components/admin/SyncButton';
+import AccountTypeRules from './google/AccountTypeRules';
+import GoogleSync from './google/GoogleSync';
+import ServiceAccount from './google/ServiceAccount';
 
 // ---------------------------------------------------------------------------
 // Shared
@@ -14,7 +27,7 @@ function Card({ title, subtitle, icon, children }) {
   return (
     <div className="bg-white border border-slate-200 rounded-xl shadow-sm">
       <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
-        <span className="text-2xl">{icon}</span>
+        <Icon path={icon} size={1} className="text-primary-600 flex-shrink-0"/>
         <div>
           <div className="font-semibold text-slate-900 text-sm">{title}</div>
           {subtitle && <div className="text-xs text-slate-500">{subtitle}</div>}
@@ -25,14 +38,20 @@ function Card({ title, subtitle, icon, children }) {
   );
 }
 
-function StatusDot({ ok }) {
-  return <span className={`inline-block w-2 h-2 rounded-full ${ok ? 'bg-green-400' : 'bg-slate-300'}`}/>;
+// Whether a system is connected, at the top of its page.
+function Connection({ ok, lastSync }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <Status kind={ok ? 'good' : 'off'}>{ok ? 'Connected' : 'Not connected'}</Status>
+      {lastSync && <span className="text-slate-500">Last sync: {new Date(lastSync).toLocaleString()}</span>}
+    </div>
+  );
 }
 
 function ErrorBanner({ message }) {
   if (!message) return null;
   return (
-    <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+    <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
       Last sync failed: {message}
     </p>
   );
@@ -44,56 +63,8 @@ function Field({ label, hint, children }) {
   return (
     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
       {label}{children}
-      {hint && <span className="text-[11px] text-slate-400 font-normal normal-case">{hint}</span>}
+      {hint && <span className="text-[11px] text-slate-500 font-normal normal-case">{hint}</span>}
     </label>
-  );
-}
-
-function Modal({ title, onClose, children }) {
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl">×</button>
-        </div>
-        <div className="px-6 py-4">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Sync button
-// ---------------------------------------------------------------------------
-function SyncButton({ label, endpoint, body, confirmText }) {
-  const qc = useQueryClient();
-  const [state, setState] = useState('idle');
-  const run = async () => {
-    if (confirmText && !window.confirm(confirmText)) return;
-    setState('running');
-    try {
-      await api.post(endpoint, body); // server responds immediately, then syncs in the background
-      setState('ok');
-      // Re-check status a couple of times to pick up the real outcome
-      // (success/failure + device count) once the background sync finishes.
-      setTimeout(() => qc.invalidateQueries({ queryKey: ['integrations-status'] }), 2500);
-      // A sync of a whole district takes minutes.
-      for (const wait of [6, 20, 60, 120, 240]) setTimeout(() => qc.invalidateQueries({ queryKey: ['integrations-status'] }), wait * 1000);
-      setTimeout(() => qc.invalidateQueries({ queryKey: ['int-devices'] }), 6000);
-      setTimeout(()=>setState('idle'), 3000);
-    }
-    catch { setState('err'); setTimeout(()=>setState('idle'), 4000); }
-  };
-  return (
-    <button onClick={run} disabled={state==='running'}
-      className={`text-xs px-3 py-1 rounded-lg font-medium transition-colors
-        ${state==='ok'  ? 'bg-green-100 text-green-700' :
-          state==='err' ? 'bg-red-100 text-red-600' :
-          state==='running' ? 'bg-slate-100 text-slate-400 cursor-wait' :
-          'bg-primary-50 text-primary-700 hover:bg-primary-100'}`}>
-      {state==='running'?'Syncing…':state==='ok'?'Started':state==='err'?'Failed':label}
-    </button>
   );
 }
 
@@ -125,10 +96,10 @@ const ROUTING_EVENT_TYPES = [
 
 function ZammadSection({ status }) {
   const qc = useQueryClient();
-  const [tab, setTab]           = useState('routing');
+  const [chosenTab, setTab]     = useState(null);
   const [modal, setModal]       = useState(null);
   const [form, setForm]         = useState({ title:'', customer:'', body:'', group:'', priority:'2 normal' });
-  const [connSettings, setConnSettings] = useState({ zammad_url:'', zammad_token:'' });
+  const [connDraft, setConnDraft] = useState({}); // only what was typed, so saving never blanks the rest
   const [testResult, setTestResult]     = useState(null);
   const [testing, setTesting]   = useState(false);
   const [connSaving, setConnSaving]     = useState(false);
@@ -137,7 +108,7 @@ function ZammadSection({ status }) {
   const [rulesSaving, setRulesSaving]   = useState(false);
   const [rulesSaved, setRulesSaved]     = useState(false);
   const configured = status?.zammad?.configured;
-  const fmtDate  = d => d ? new Date(d).toLocaleString() : '—';
+  const tab = chosenTab || (configured === false ? 'conn' : 'routing');
   const fmtMins  = m => {
     if (!m) return '—';
     const h = Math.floor(m / 60), min = Math.round(m % 60);
@@ -158,6 +129,8 @@ function ZammadSection({ status }) {
       zammad_routing_rules: s.zammad_routing_rules || '{}',
     })),
   });
+
+  const connSettings = { zammad_url: savedSettings?.zammad_url || '', zammad_token: savedSettings?.zammad_token || '', ...connDraft };
 
   const { data: agentStats = [], isFetching: statsFetching } = useQuery({
     queryKey: ['zammad-agent-stats'],
@@ -193,7 +166,7 @@ function ZammadSection({ status }) {
   async function testConnection() {
     setTesting(true); setTestResult(null);
     try {
-      await api.put('/settings', connSettings);
+      if (Object.keys(connDraft).length) await api.put('/settings', connDraft);
       const result = await api.get('/integrations/zammad/test');
       setTestResult({ ok: true, message: `Connected as ${result.name} (${result.email})` });
       qc.invalidateQueries({ queryKey: ['integrations-status'] });
@@ -206,7 +179,7 @@ function ZammadSection({ status }) {
   async function saveConnSettings() {
     setConnSaving(true); setConnSaveError(null);
     try {
-      await api.put('/settings', connSettings);
+      if (Object.keys(connDraft).length) await api.put('/settings', connDraft);
       qc.invalidateQueries({ queryKey: ['integrations-status'] });
       qc.invalidateQueries({ queryKey: ['zammad-saved-settings'] });
       setModal(null);
@@ -230,45 +203,26 @@ function ZammadSection({ status }) {
       qc.invalidateQueries({ queryKey: ['zammad-saved-settings'] });
       setRulesSaved(true);
     } catch (e) {
-      alert('Failed to save routing rules: ' + e.message);
+      tell('The routing rules weren\'t saved', e.message);
     } finally { setRulesSaving(false); }
   }
 
   const zammadBase = (savedSettings?.zammad_url || '').replace(/\/$/, '');
   const SECTION_TABS = [
-    { id: 'routing', label: 'Alert Routing' },
-    { id: 'stats',   label: 'Agent Statistics' },
-    { id: 'conn',    label: 'Connection' },
+    ['routing', 'Alert Routing'],
+    ['stats',   'Agent Statistics'],
+    ['conn',    'Connection'],
   ];
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Status bar */}
-      <div className="flex items-center gap-3 flex-wrap">
-        <StatusDot ok={configured}/>
-        <span className="text-sm text-slate-600">{configured ? 'Connected' : 'Not configured'}</span>
-        {configured && status?.zammad?.lastSync && (
-          <span className="text-xs text-slate-400">Last sync: {fmtDate(status.zammad.lastSync)}</span>
-        )}
-        <div className="ml-auto flex gap-2">
-          {configured && <button onClick={openCreate} className="btn-primary text-xs">+ Manual Ticket</button>}
-        </div>
-      </div>
+      {configured && <PageActions><button onClick={openCreate} className="btn-primary">New Ticket</button></PageActions>}
+      <SectionHeader title="Zammad">Help desk tickets from ClassGuard alerts.</SectionHeader>
+      <Connection ok={configured} lastSync={status?.zammad?.lastSync}/>
 
       <ErrorBanner message={status?.zammad?.lastError}/>
 
-      {/* Sub-tabs */}
-      <div className="flex gap-1 border-b border-slate-200">
-        {SECTION_TABS.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)}
-            className={`px-4 py-2 text-xs font-medium transition-colors rounded-t
-              ${tab === t.id
-                ? 'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px'
-                : 'text-slate-500 hover:text-slate-700'}`}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs tabs={SECTION_TABS} value={tab} onChange={setTab}/>
 
       {/* ------------------------------------------------------------------ */}
       {/* ROUTING TAB                                                          */}
@@ -369,30 +323,30 @@ function ZammadSection({ status }) {
           )}
 
           {configured && (
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+            <div className="table-card">
+              <table>
+                <thead>
                   <tr>
-                    {['Agent','Open','Pending','Closed','Total','Time logged'].map(h =>
-                      <th key={h} className="px-3 py-2 text-left">{h}</th>)}
+                    {['Agent','Open','Pending','Closed','Total','Time Logged'].map(h =>
+                      <th key={h}>{h}</th>)}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody>
                   {statsFetching && !agentStats.length && (
-                    <tr><td colSpan={6} className="text-center text-slate-400 py-6 text-xs">Loading…</td></tr>
+                    <tr><td colSpan={6} className="text-center text-slate-500 py-6">Loading…</td></tr>
                   )}
                   {agentStats.map((a, i) => (
-                    <tr key={i} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 font-medium text-slate-800 text-xs">{a.name}</td>
-                      <td className="px-3 py-2 text-xs text-green-700">{a.open}</td>
-                      <td className="px-3 py-2 text-xs text-amber-600">{a.pending}</td>
-                      <td className="px-3 py-2 text-xs text-slate-400">{a.closed}</td>
-                      <td className="px-3 py-2 text-xs font-medium text-slate-700">{a.total}</td>
-                      <td className="px-3 py-2 text-xs font-mono text-slate-600">{fmtMins(a.minutes)}</td>
+                    <tr key={i}>
+                      <td className="font-medium text-slate-900">{a.name}</td>
+                      <td>{a.open}</td>
+                      <td>{a.pending}</td>
+                      <td>{a.closed}</td>
+                      <td>{a.total}</td>
+                      <td>{fmtMins(a.minutes)}</td>
                     </tr>
                   ))}
                   {!statsFetching && !agentStats.length && (
-                    <tr><td colSpan={6} className="text-center text-slate-400 py-6 text-xs">
+                    <tr><td colSpan={6} className="text-center text-slate-500 py-6">
                       No agent data — make sure the API token has Admin access so all tickets are visible
                     </td></tr>
                   )}
@@ -417,16 +371,16 @@ function ZammadSection({ status }) {
       {/* CONNECTION TAB                                                       */}
       {/* ------------------------------------------------------------------ */}
       {tab === 'conn' && (
-        <div className="space-y-4 max-w-lg">
+        <div className="card p-5 space-y-4 max-w-xl">
           <div className="flex flex-col gap-3">
             <Field label="Zammad URL" hint="Your Zammad instance base URL">
               <input className={INPUT} value={connSettings.zammad_url}
-                onChange={e => { setConnSettings(s => ({...s, zammad_url: e.target.value})); setTestResult(null); }}
+                onChange={e => { setConnDraft(s => ({...s, zammad_url: e.target.value})); setTestResult(null); }}
                 placeholder="https://helpdesk.example.com"/>
             </Field>
             <Field label="API Token" hint="Profile → Token Access → Create token">
-              <input type="password" className={INPUT} value={connSettings.zammad_token}
-                onChange={e => { setConnSettings(s => ({...s, zammad_token: e.target.value})); setTestResult(null); }}
+              <input type="password" autoComplete="new-password" className={INPUT} value={connSettings.zammad_token}
+                onChange={e => { setConnDraft(s => ({...s, zammad_token: e.target.value})); setTestResult(null); }}
                 placeholder="Paste token here — only shown once in Zammad"/>
             </Field>
           </div>
@@ -476,7 +430,7 @@ function ZammadSection({ status }) {
             <div className={`px-3 py-2 rounded-lg text-xs border ${testResult.ok
               ? 'bg-green-50 border-green-200 text-green-700'
               : 'bg-red-50 border-red-200 text-red-600'}`}>
-              {testResult.ok ? '✓ ' : '✗ '}{testResult.message}
+              {testResult.message}
             </div>
           )}
           {connSaveError && <p className="text-red-500 text-xs">{connSaveError}</p>}
@@ -496,7 +450,7 @@ function ZammadSection({ status }) {
 
       {/* Manual ticket modal */}
       {modal === 'create' && (
-        <Modal title="Manual Ticket" onClose={() => setModal(null)}>
+        <Modal title="New Ticket" onClose={() => setModal(null)}>
           <div className="flex flex-col gap-3">
             <Field label="Title">
               <input className={INPUT} value={form.title} autoFocus
@@ -548,6 +502,7 @@ function ZammadSection({ status }) {
 // Device detail modal — shows Snipe-IT custom fields (with MAC fields
 // highlighted) and a summary of all sources for a unified device record.
 // ---------------------------------------------------------------------------
+const OS_LABEL = { mac: 'macOS', chromeos: 'ChromeOS', macos: 'macOS', ios: 'iOS', ipados: 'iPadOS', windows: 'Windows', android: 'Android', linux: 'Linux' };
 const SOURCE_LABEL_MAP = { snipeit: 'Snipe-IT', mosyle: 'Mosyle', google_admin: 'Google' };
 
 function DeviceDetailModal({ device, onClose, snipeitMacFields = [] }) {
@@ -577,13 +532,13 @@ function DeviceDetailModal({ device, onClose, snipeitMacFields = [] }) {
   ].filter(Boolean).filter(([, v]) => v);
 
   return (
-    <Modal title={device.deviceName || 'Device Detail'} onClose={onClose}>
+    <Modal wide title={device.deviceName || 'Device Detail'} onClose={onClose}>
       <div className="flex flex-col gap-5 text-sm">
         {/* Core info */}
         <div className="grid grid-cols-2 gap-x-6 gap-y-3">
           {infoRows.map(([label, value, mono]) => (
             <div key={label}>
-              <div className="text-[11px] text-slate-400 uppercase font-medium mb-0.5">{label}</div>
+              <div className="text-xs text-slate-500 font-medium mb-0.5">{label}</div>
               <div className={mono ? 'font-mono text-xs text-slate-700' : 'text-slate-800'}>{value}</div>
             </div>
           ))}
@@ -592,7 +547,7 @@ function DeviceDetailModal({ device, onClose, snipeitMacFields = [] }) {
         {/* MAC addresses */}
         {device.macAddresses?.length > 0 && (
           <div>
-            <div className="text-[11px] text-slate-400 uppercase font-medium mb-1">MAC Addresses</div>
+            <div className="text-xs text-slate-500 font-medium mb-1">MAC Addresses</div>
             <div className="flex flex-wrap gap-1.5">
               {device.macAddresses.map(m => (
                 <span key={m} className="font-mono text-xs px-2 py-0.5 bg-slate-100 rounded text-slate-700">{m}</span>
@@ -604,7 +559,7 @@ function DeviceDetailModal({ device, onClose, snipeitMacFields = [] }) {
         {/* Snipe-IT custom fields */}
         {snipeitSource && (
           <div>
-            <div className="text-[11px] text-slate-400 uppercase font-medium mb-2">Snipe-IT Custom Fields</div>
+            <div className="text-xs text-slate-500 font-medium mb-2">Snipe-IT Custom Fields</div>
             {loadingDetail ? (
               <p className="text-xs text-slate-400">Loading…</p>
             ) : fieldEntries.length > 0 ? (
@@ -628,7 +583,7 @@ function DeviceDetailModal({ device, onClose, snipeitMacFields = [] }) {
 
         {/* Sources */}
         <div>
-          <div className="text-[11px] text-slate-400 uppercase font-medium mb-1">Sources</div>
+          <div className="text-xs text-slate-500 font-medium mb-1">Sources</div>
           <div className="flex flex-wrap gap-2">
             {device.sources.map(s => (
               <span key={s.source} className="text-xs text-slate-500 bg-slate-100 px-2 py-1 rounded">
@@ -665,78 +620,58 @@ function DevicesTable({ source, search, snipeitMacFields = [] }) {
   const total   = resp?.total ?? devices.length;
   const lastPage = Math.max(1, Math.ceil(total / limit));
 
-  const OS_COLOR = { chromeos:'blue', macos:'slate', ios:'orange', windows:'blue', android:'green', ipados:'orange' };
-  const SOURCE_LABEL = { snipeit: 'Snipe-IT', mosyle: 'Mosyle', google_admin: 'Google' };
-  const SOURCE_COLOR = { snipeit: 'slate', mosyle: 'orange', google_admin: 'blue' };
 
   if (isLoading) return <p className="text-sm text-slate-400 py-4">Loading…</p>;
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Device','Model','OS','Serial','Asset Tag','Assigned To','Sources','On Network','Status','Last Synced'].map(h=><th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Device','Model','OS','Serial','Asset Tag','Assigned To','Sources','On Network','Status','Last Synced'].map(h=><th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {devices.map(d=>(
-              <tr key={d.key} className="hover:bg-slate-50 cursor-pointer" onClick={()=>setSelectedDevice(d)}>
-                <td className="px-3 py-2 font-medium text-slate-800 text-xs">{d.deviceName||'—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{d.deviceModel||'—'}</td>
-                <td className="px-3 py-2">
-                  <span className={`px-2 py-0.5 rounded text-xs font-medium bg-${OS_COLOR[d.osType]||'slate'}-100 text-${OS_COLOR[d.osType]||'slate'}-700`}>
-                    {d.osType||'—'}
-                  </span>
+              <tr key={d.key} className="cursor-pointer" onClick={()=>setSelectedDevice(d)}>
+                <td>
+                  <button type="button" className="font-medium text-primary-700 hover:underline text-left">{d.deviceName||'No name'}</button>
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-500">{d.serialNumber||'—'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-500">{d.assetTag||'—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{d.assignedEmail||d.assignedUser||'—'}</td>
-                <td className="px-3 py-2">
-                  <div className="flex gap-1 flex-wrap">
-                    {d.sources.map(s => (
-                      <span key={s.source} className={`px-1.5 py-0.5 rounded text-[11px] font-medium bg-${SOURCE_COLOR[s.source]||'slate'}-100 text-${SOURCE_COLOR[s.source]||'slate'}-700`}>
-                        {SOURCE_LABEL[s.source] || s.source}
-                      </span>
-                    ))}
-                  </div>
+                <td>{d.deviceModel||'—'}</td>
+                <td>{OS_LABEL[d.osType]||d.osType||'—'}</td>
+                <td className="font-mono text-xs">{d.serialNumber||'—'}</td>
+                <td className="font-mono text-xs">{d.assetTag||'—'}</td>
+                <td>{d.assignedEmail||d.assignedUser||'—'}</td>
+                <td className="whitespace-nowrap">{d.sources.map(s => SOURCE_LABEL_MAP[s.source] || s.source).join(', ')}</td>
+                <td title={d.network?.apName ? `via ${d.network.apName}` : undefined}>
+                  {d.network ? <Status kind="good">{d.network.ip || 'Online'}</Status> : '—'}
                 </td>
-                <td className="px-3 py-2 text-xs">
-                  {d.network ? (
-                    <span title={`${d.network.ip || ''} ${d.network.apName ? 'via ' + d.network.apName : ''}`}
-                      className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-green-100 text-green-700">
-                      Online{d.network.ip ? ` · ${d.network.ip}` : ''}
-                    </span>
-                  ) : <span className="text-slate-300">—</span>}
-                </td>
-                <td className="px-3 py-2 text-xs">
-                  <span className={`px-2 py-0.5 rounded ${d.status==='active'||d.status==='Deployed'?'bg-green-100 text-green-700':'bg-slate-100 text-slate-500'}`}>{d.status||'—'}</span>
-                </td>
-                <td className="px-3 py-2 text-xs text-slate-400">{d.lastSynced ? new Date(d.lastSynced).toLocaleDateString() : '—'}</td>
+                <td>{d.status==='active'||d.status==='Deployed' ? <Status kind="good">{d.status==='active'?'Active':d.status}</Status> : d.status||'—'}</td>
+                <td>{d.lastSynced ? new Date(d.lastSynced).toLocaleDateString() : '—'}</td>
               </tr>
             ))}
-            {!devices.length && <tr><td colSpan={10} className="text-center text-slate-400 py-6">No devices synced yet</td></tr>}
+            {!devices.length && <tr><td colSpan={10} className="text-center text-slate-500 py-6">No devices found</td></tr>}
           </tbody>
         </table>
       </div>
 
       {total > 0 && (
-        <div className="flex items-center gap-3 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
           <span>
             Showing {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {total}
           </span>
           <select value={limit} onChange={e => { setLimit(parseInt(e.target.value, 10)); setPage(1); }}
-            className="border border-slate-300 rounded px-1.5 py-1 text-xs">
+            aria-label="Devices per page" className="input w-auto">
             {[50, 100, 200, 500].map(n => <option key={n} value={n}>{n} / page</option>)}
           </select>
           <div className="ml-auto flex items-center gap-2">
             <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1}
-              className="px-2 py-1 rounded border border-slate-300 disabled:opacity-40 hover:bg-slate-50">
-              ← Prev
+              className="btn-secondary">
+              Previous
             </button>
             <span>Page {page} of {lastPage}</span>
             <button onClick={() => setPage(p => Math.min(lastPage, p + 1))} disabled={page >= lastPage}
-              className="px-2 py-1 rounded border border-slate-300 disabled:opacity-40 hover:bg-slate-50">
-              Next →
+              className="btn-secondary">
+              Next
             </button>
           </div>
         </div>
@@ -797,8 +732,8 @@ function GoogleSsoSection() {
   };
 
   return (
-    <div className="flex flex-col gap-4 max-w-xl">
-      <p className="text-xs text-slate-500">
+    <div className="card p-5 flex flex-col gap-4 max-w-xl">
+      <p className="text-sm text-slate-600">
         Lets teachers and students sign in with their school Google account.{' '}
         <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="text-primary-600 underline">Google Cloud Console</a>
         {' '}→ APIs &amp; Services → Credentials → Create OAuth 2.0 Client ID (<strong>Web application</strong>).
@@ -827,325 +762,6 @@ function GoogleSsoSection() {
   );
 }
 
-const OU_ROLES = ACCOUNT_TYPES.filter(t => t.value !== 'superadmin');
-
-// Lets an admin decide which role new users get based on their Google OU,
-// instead of every synced/SSO-created account defaulting to 'student' (which
-// silently locked every staff member out of the admin app — RequireAuth
-// needs at least 'teacher'). Longest-matching-OU-prefix wins; an explicit
-// manual role change via the Users page is never overwritten by this.
-function OuRoleRulesSection() {
-  const accountTypes = useAccountTypes();
-  const typeIdOf = (rule) => accountTypes.find(t => t.id === rule.typeId)?.id || null; // null once deleted
-  const qc = useQueryClient();
-  const [rules, setRules]   = useState([]);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(null);
-  const [saved, setSaved]   = useState(false);
-  const [backfillResult, setBackfillResult] = useState(null);
-  const [backfilling, setBackfilling] = useState(false);
-
-  const { data: appSettings } = useQuery({
-    queryKey: ['app-settings'],
-    queryFn:  () => api.get('/settings').catch(() => ({})),
-  });
-  const { data: ouList = [] } = useQuery({
-    queryKey: ['ou-list'],
-    queryFn:  () => api.get('/policies/ou-list'),
-  });
-  const { data: ouPreview = [] } = useQuery({
-    queryKey: ['ou-role-preview'],
-    queryFn:  () => api.get('/integrations/google/ou-role-preview'),
-  });
-
-  useEffect(() => {
-    if (!appSettings) return;
-    if (appSettings.google_ou_role_rules) {
-      try { setRules(JSON.parse(appSettings.google_ou_role_rules)); }
-      catch { setRules([]); }
-    } else {
-      setRules([{ ouPrefix: '/Students', role: 'student' }, { ouPrefix: '/Employees', role: 'teacher' }]);
-    }
-  }, [appSettings]);
-
-  const updateRule = (i, field, value) =>
-    setRules(rs => rs.map((r, idx) => idx === i ? { ...r, [field]: value } : r));
-  const updateType = (i, value) =>
-    setRules(rs => rs.map((r, idx) => {
-      if (idx !== i) return r;
-      const next = { ...r, ...fromValue(value, accountTypes) };
-      // A staff rule is saved as never locked. That mustn't carry over when the
-      // OU becomes a student one.
-      if (r.role !== 'student' && next.role === 'student') next.canLock = true;
-      return next;
-    }));
-  const removeRule = (i) => setRules(rs => rs.filter((_, idx) => idx !== i));
-  const addRule = (prefill = {}) => setRules(rs => [...rs, { ouPrefix: '', role: 'teacher', ...prefill }]);
-
-  const coveredPrefixes = rules.map(r => r.ouPrefix);
-  const uncovered = ouPreview.filter(p => !coveredPrefixes.some(prefix => p.ou === prefix || p.ou.startsWith(prefix.replace(/\/$/, '') + '/')));
-
-  const save = async () => {
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const clean = rules.filter(r => r.ouPrefix?.trim()).map(r => ({
-        ouPrefix: r.ouPrefix.trim(), role: r.role, typeId: r.typeId || null,
-        canLock: r.role === 'student' && r.canLock !== false,
-      }));
-      await api.put('/settings', { google_ou_role_rules: JSON.stringify(clean) });
-      qc.invalidateQueries({ queryKey: ['app-settings'] });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
-    } catch (e) {
-      setSaveError(e.message || 'Save failed');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const backfill = async () => {
-    setBackfilling(true);
-    setBackfillResult(null);
-    try {
-      const result = await api.post('/integrations/google/backfill-roles');
-      setBackfillResult(result);
-      qc.invalidateQueries({ queryKey: ['users-list'] });
-    } catch (e) {
-      setBackfillResult({ error: e.message || 'Backfill failed' });
-    } finally {
-      setBackfilling(false);
-    }
-  };
-
-  return (
-    <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-3">
-      <div>
-        <span className="text-sm font-medium text-slate-700">Rules by OU</span>
-        <p className="text-xs text-slate-500 mt-0.5">
-          New users from directory sync or first Google sign-in are given a role based on the longest
-          matching OU prefix below (falls back to "student" if nothing matches). Roles changed manually
-          on the Users page are never overwritten by this. Add your own account types on the Users page.
-        </p>
-        <p className="text-xs text-slate-500 mt-1">
-          <strong>Lock screens</strong> decides whether ClassGuard may lock or restrict people in that OU: screen locks,
-          Penalty Box, lockdown tests and the Mac setup screen. It takes effect as soon as you save, also for existing
-          users. Accounts that aren't students are never locked.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        {rules.map((r, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <input className={INPUT} style={{ flex: '1 1 0', minWidth: 0 }} list="ou-role-datalist" placeholder="/Employees"
-              value={r.ouPrefix} onChange={e => updateRule(i, 'ouPrefix', e.target.value)}/>
-            <select className={INPUT} style={{ flex: '0 0 12rem' }} aria-label="Account type" value={toValue(r.role, typeIdOf(r))} onChange={e => updateType(i, e.target.value)}>
-              <AccountTypeOptions builtin={OU_ROLES} types={accountTypes} />
-            </select>
-            <select className={INPUT + ' disabled:bg-slate-100 disabled:text-slate-500'} style={{ flex: '0 0 13rem' }} aria-label="Lock screens" disabled={r.role !== 'student'}
-              value={r.role === 'student' && r.canLock !== false ? 'yes' : 'no'}
-              onChange={e => updateRule(i, 'canLock', e.target.value === 'yes')}>
-              <option value="yes">Lock screens: Yes</option>
-              <option value="no">Lock screens: Never</option>
-            </select>
-            <button onClick={() => removeRule(i)} className="text-slate-400 hover:text-red-500 text-xs px-1">✕</button>
-          </div>
-        ))}
-        <datalist id="ou-role-datalist">
-          {ouList.map(p => <option key={p} value={p}/>)}
-        </datalist>
-        <button onClick={() => addRule()} className="text-xs text-primary-600 hover:text-primary-700 underline w-fit">+ Add rule</button>
-      </div>
-
-      {saveError && <p className="text-red-500 text-xs">{saveError}</p>}
-      <div className="flex items-center gap-3">
-        <button onClick={save} disabled={saving} className="btn-secondary text-sm w-fit">{saving ? 'Saving…' : 'Save Rules'}</button>
-        {saved && <span className="text-green-600 text-sm font-medium">Saved!</span>}
-        <button onClick={backfill} disabled={backfilling} className="text-xs text-slate-500 hover:text-slate-700 underline ml-auto">
-          {backfilling ? 'Applying…' : 'Re-apply to existing users now'}
-        </button>
-      </div>
-      {backfillResult && (
-        backfillResult.error
-          ? <p className="text-red-500 text-xs">{backfillResult.error}</p>
-          : <p className="text-xs text-slate-500">Checked {backfillResult.checked} users, updated {backfillResult.changed}.</p>
-      )}
-
-      {uncovered.length > 0 && (
-        <div className="border-t border-slate-200 pt-3 mt-1">
-          <p className="text-xs font-semibold text-amber-600 uppercase tracking-wide mb-1">
-            {uncovered.length} OU{uncovered.length === 1 ? '' : 's'} not covered by a rule above (falling back to "student")
-          </p>
-          <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
-            {uncovered.map(p => (
-              <div key={p.ou} className="flex items-center gap-2 px-3 py-1.5 text-xs">
-                <span className="font-mono text-slate-700">{p.ou}</span>
-                <span className="text-slate-400">{p.count} user{p.count === 1 ? '' : 's'}, currently {p.currentRole}</span>
-                <button onClick={() => addRule({ ouPrefix: p.ou })}
-                  className="ml-auto text-primary-600 hover:text-primary-700 underline whitespace-nowrap">
-                  + Add rule for this OU
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function GoogleSyncSection({ status }) {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const configured = status?.google?.configured;
-  const [form, setForm]     = useState({ google_service_account_json: '', google_superadmin_email: '', google_customer_id: '' });
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(null);
-  const [saved, setSaved]   = useState(false);
-
-  const { data: appSettings } = useQuery({
-    queryKey: ['app-settings'],
-    queryFn:  () => api.get('/settings').catch(() => ({})),
-  });
-
-  useEffect(() => {
-    if (appSettings) {
-      setForm({
-        google_service_account_json: '', // write-only — never prefilled with the stored key
-        google_superadmin_email:     appSettings.google_superadmin_email || '',
-        google_customer_id:          appSettings.google_customer_id      || '',
-      });
-    }
-  }, [appSettings]);
-
-  const hasStoredKey = !!appSettings?.google_service_account_json;
-
-  const save = async () => {
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const body = { ...form };
-      if (!body.google_service_account_json) delete body.google_service_account_json; // blank = keep current key
-      await api.put('/settings', body);
-      qc.invalidateQueries({ queryKey: ['app-settings'] });
-      qc.invalidateQueries({ queryKey: ['integrations-status'] });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
-    } catch (e) {
-      setSaveError(e.message || 'Save failed');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center gap-3">
-        <StatusDot ok={configured}/>
-        <span className="text-sm text-slate-600">{configured ? 'Service account configured' : 'Not configured — Chromebooks/users/groups will not sync'}</span>
-      </div>
-
-      {/* Directory and device sync are independent operations — one can fail
-          while the other succeeds, so they're tracked and shown separately. */}
-      <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-medium text-slate-700">Users / Groups / Organizational Units</span>
-          {status?.google?.lastSync && <span className="text-xs text-slate-400">Last sync: {new Date(status.google.lastSync).toLocaleString()}</span>}
-          {configured && <div className="ml-auto"><SyncButton label="Sync users/groups" endpoint="/integrations/sync/google"/></div>}
-        </div>
-        {configured && <p className="text-xs text-slate-500">{status?.google?.lastSync ? 'Updates every night at 1:00 in the school\'s time zone.' : 'Sync once with the button. After that it updates every night.'}</p>}
-        <ErrorBanner message={status?.google?.lastError}/>
-        {status?.google?.missing > 0 && (
-          <div className="flex items-center gap-3">
-            <p className="text-xs text-slate-600">Many missing accounts are normal when it has been months since the last sync, or after a school year ends. If these are people who left, turn their accounts off. They can&apos;t sign in after that. You can turn an account on again on the Users page. If you see groups that are still at your school, don&apos;t. Check the customer ID and the superadmin email below first.</p>
-            <div className="ml-auto shrink-0">
-              <SyncButton label={`Turn off ${status.google.missing} accounts`} endpoint="/integrations/sync/google" body={{ turn_off: status.google.missing }}
-                confirmText={`Turn off ${status.google.missing} accounts that are missing from Google's list? Those people can't sign in to ClassGuard any more.`}/>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-medium text-slate-700">Chromebook Devices</span>
-          {status?.googleDevices?.deviceCount !== undefined && (
-            <span className="text-xs text-slate-400">{status.googleDevices.deviceCount} devices</span>
-          )}
-          {status?.googleDevices?.lastSync && <span className="text-xs text-slate-400">Last sync: {new Date(status.googleDevices.lastSync).toLocaleString()}</span>}
-          {configured && <div className="ml-auto"><SyncButton label="Sync devices" endpoint="/integrations/sync/google-devices"/></div>}
-        </div>
-        <ErrorBanner message={status?.googleDevices?.lastError}/>
-      </div>
-
-      {configured && user?.role === 'superadmin' && <OuRoleRulesSection/>}
-
-      <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">
-        This is a separate credential from both Google Workspace Login (SSO) and the Chrome Extension's OAuth
-        client — pulling in Chromebooks, users, and groups needs a <strong>service account</strong> with
-        domain-wide delegation, since it reads the Admin Directory on the district's behalf rather than acting
-        as a single signed-in user.
-      </div>
-
-      <ol className="text-xs text-slate-600 space-y-1.5 list-decimal list-inside max-w-2xl">
-        <li>
-          <a href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noreferrer" className="text-primary-600 underline">
-            Google Cloud Console
-          </a> → IAM &amp; Admin → Service Accounts → Create Service Account.
-        </li>
-        <li>Open it → Keys → Add Key → Create new key → <strong>JSON</strong> → download it, then paste its full contents below.</li>
-        <li>
-          Copy the service account's <strong>numeric Client ID</strong> (on the same Details page, not its email address).
-        </li>
-        <li>
-          In Google Workspace Admin Console → Security → Access and data control → API controls → Domain-wide
-          delegation → Add new → paste that numeric Client ID with these scopes:
-          <pre className="bg-slate-800 text-green-300 text-xs rounded p-2 mt-1 leading-5 overflow-auto">{`https://www.googleapis.com/auth/admin.directory.user.readonly
-https://www.googleapis.com/auth/admin.directory.group.readonly
-https://www.googleapis.com/auth/admin.directory.orgunit.readonly
-https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly
-https://www.googleapis.com/auth/presentations.readonly
-https://www.googleapis.com/auth/drive.readonly
-https://www.googleapis.com/auth/chrome.management.policy.readonly`}</pre>
-          <p className="mt-1 text-slate-500">
-            The presentations and drive scopes power ClassPulse's "Import from Google Slides" (each teacher's own
-            decks, read-only). They also require the <strong>Google Slides API</strong> and{' '}
-            <strong>Google Drive API</strong> to be enabled on the service account's Cloud project.
-            The last one reads the bookmarks you manage in Google Admin, and requires the{' '}
-            <strong>Chrome Policy API</strong>.
-          </p>
-        </li>
-        <li>Set the Superadmin Email below to a Workspace super-admin address — the service account impersonates them to call the Admin SDK.</li>
-      </ol>
-
-      <div className="flex flex-col gap-3 max-w-xl">
-        <Field label={`Service Account JSON Key${hasStoredKey ? ' (one is already saved)' : ''}`}>
-          <textarea
-            rows={6}
-            className={`${INPUT} font-mono text-xs`}
-            value={form.google_service_account_json}
-            onChange={e=>setForm(f=>({...f, google_service_account_json:e.target.value}))}
-            placeholder={hasStoredKey ? 'Leave blank to keep the currently saved key' : 'Paste the full downloaded JSON key file contents'}
-          />
-        </Field>
-        <Field label="Superadmin Email">
-          <input className={INPUT} value={form.google_superadmin_email} onChange={e=>setForm(f=>({...f, google_superadmin_email:e.target.value}))} placeholder="admin@school.org"/>
-        </Field>
-        <Field label="Customer ID (optional)">
-          <input className={INPUT} value={form.google_customer_id} onChange={e=>setForm(f=>({...f, google_customer_id:e.target.value}))} placeholder="Leave blank for my_customer"/>
-        </Field>
-      </div>
-      {saveError && <p className="text-red-500 text-xs">{saveError}</p>}
-      <div className="flex items-center gap-3">
-        <button onClick={save} disabled={saving} className="btn-primary text-sm w-fit">{saving ? 'Saving…' : 'Save'}</button>
-        {saved && <span className="text-green-600 text-sm font-medium">Saved!</span>}
-      </div>
-
-      {configured && <DevicesTable source="google_admin"/>}
-    </div>
-  );
-}
-
 function YoutubeApiSection() {
   const qc = useQueryClient();
   const [apiKey, setApiKey] = useState('');
@@ -1168,8 +784,8 @@ function YoutubeApiSection() {
   };
 
   return (
-    <div className="flex flex-col gap-4 max-w-xl">
-      <p className="text-xs text-slate-500">
+    <div className="card p-5 flex flex-col gap-4 max-w-xl">
+      <p className="text-sm text-slate-600">
         Required for per-category and per-video YouTube filtering in policy rules. The API key is stored
         server-side and never sent to student devices. Video category lookups are cached 24 hours in Redis —
         10,000 free quota units/day covers a large school with heavy YouTube use.
@@ -1335,18 +951,17 @@ function GoogleLdapSection() {
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-xs text-slate-500 max-w-2xl">
+      <p className="text-sm text-slate-500 max-w-3xl">
         Lets ClassGuard verify a Workspace user's password against Google's directory (search-then-bind, so it
         works across every domain/OU in this Workspace org, not just one) — used today for FreeRADIUS's
-        EAP-TTLS/PAP authentication on a BYOD SSID (see <a href="/admin/radius" className="text-primary-600 underline">RADIUS / NAC</a>).
+        EAP-TTLS/PAP authentication on a BYOD SSID (see <a href="/admin/radius" className="text-primary-600 underline">Network Access (RADIUS)</a>).
         This connects <em>outbound only</em> to Google — no public domain or port-forwarding needed.
       </p>
 
       {/* Status card -- the at-a-glance answer to "is this actually working" */}
-      <div className="border border-slate-200 rounded-lg p-4 flex flex-col gap-3">
+      <div className="card p-5 flex flex-col gap-3">
         <div className="flex items-center gap-3 flex-wrap">
-          <StatusDot ok={statusOk}/>
-          <span className="text-sm font-medium text-slate-800">{statusLabel}</span>
+          <span className="text-sm"><Status kind={statusOk ? 'good' : configured && enabled && testResult ? 'bad' : 'off'}>{statusLabel}</Status></span>
           {configured && (
             <span className="text-xs text-slate-400">
               base DN: <span className="font-mono">{appSettings.ldap_base_dn}</span>
@@ -1367,7 +982,7 @@ function GoogleLdapSection() {
         </div>
         {testResult && !testResult.ok && (
           <div className="text-xs px-3 py-2 rounded-lg border bg-red-50 border-red-200 text-red-800">
-            ✗ {testResult.reason}
+            {testResult.reason}
           </div>
         )}
         {testedAt && (
@@ -1394,7 +1009,7 @@ function GoogleLdapSection() {
             </div>
             {userTestResult && (
               <div className={`text-xs px-3 py-2 rounded-lg border ${userTestResult.ok ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
-                {userTestResult.ok ? `✓ ${testUser} authenticated successfully` : `✗ ${userTestResult.reason}`}
+                {userTestResult.ok ? `${testUser} signed in successfully` : userTestResult.reason}
               </div>
             )}
             <div className="text-xs text-slate-400">Password is sent once to verify and is never stored or logged.</div>
@@ -1405,7 +1020,7 @@ function GoogleLdapSection() {
       {/* Setup / replace form -- collapsed by default once something's configured,
           since re-uploading isn't something you do every visit. */}
       {(!configured || showReplaceForm) ? (
-        <div className="border border-slate-200 rounded-lg p-4 flex flex-col gap-3">
+        <div className="card p-5 flex flex-col gap-3">
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-xs text-blue-900 space-y-1">
             <div className="font-semibold mb-2">In Google Admin Console:</div>
             <ol className="list-decimal list-inside space-y-1">
@@ -1452,27 +1067,24 @@ function GoogleLdapSection() {
   );
 }
 
-const GOOGLE_SUBTABS = ['Device & Directory Sync', 'SSO Login', 'Secure LDAP', 'Chrome Extension', 'YouTube Data API'];
+const GOOGLE = '/admin/integrations/google';
+const googleLink = key => `${GOOGLE}/${key}`;
+const GOOGLE_PAGES = [
+  ['Connection', [['service-account', 'Service Account', ServiceAccount]]],
+  ['People and Devices', [['sync', 'Sync', GoogleSync], ['account-type-rules', 'Account Type Rules', AccountTypeRules]]],
+  ['Sign-In', [['sign-in', 'Google Sign-In', GoogleSsoSection], ['secure-ldap', 'Secure LDAP', GoogleLdapSection]]],
+  ['Students', [['chrome-extension', 'Chrome Extension', ExtensionSection], ['youtube-key', 'YouTube Key', YoutubeApiSection]]],
+];
 
-function GoogleWorkspaceTab({ status }) {
-  const [subtab, setSubtab] = useState('Device & Directory Sync');
+function GoogleWorkspaceTab({ page, status }) {
+  const [, title, Page] = GOOGLE_PAGES.flatMap(([, pages]) => pages).find(([key]) => key === page);
+  const ownTitle = [ServiceAccount, GoogleSync, AccountTypeRules].includes(Page);
   return (
-    <div>
-      <div className="flex gap-1 border-b border-slate-100 mb-5">
-        {GOOGLE_SUBTABS.map(t => (
-          <button key={t} onClick={() => setSubtab(t)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-t-lg whitespace-nowrap transition-colors
-              ${subtab === t ? 'bg-slate-50 border border-b-slate-50 border-slate-200 text-primary-700 -mb-px' : 'text-slate-500 hover:text-slate-700'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
-      {subtab === 'Device & Directory Sync' && <GoogleSyncSection status={status}/>}
-      {subtab === 'SSO Login'               && <GoogleSsoSection/>}
-      {subtab === 'Secure LDAP'             && <GoogleLdapSection/>}
-      {subtab === 'Chrome Extension'        && <ExtensionSection/>}
-      {subtab === 'YouTube Data API'        && <YoutubeApiSection/>}
-    </div>
+    <SideMenu label="Google Workspace" current={googleLink(page)}
+      groups={GOOGLE_PAGES.map(([heading, pages]) => [heading, pages.map(([key, label]) => [googleLink(key), label])])}>
+      {!ownTitle && <SectionHeader title={title}/>}
+      <Page status={status}/>
+    </SideMenu>
   );
 }
 
@@ -1504,9 +1116,7 @@ function ExtensionDownloadStatus() {
     return (
       <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800">
         No build found yet. Set the <strong>OAuth Client ID</strong> above — the builder rebuilds automatically
-        within about a minute of saving. (A code/version change, rather than a config change, still needs a
-        manual image rebuild on the host:{' '}
-        <code className="font-mono">docker compose build extension-builder &amp;&amp; docker compose up -d extension-builder</code>.)
+        within about a minute of saving.
       </div>
     );
   }
@@ -1536,24 +1146,15 @@ function ExtensionDownloadStatus() {
 }
 
 function ExtensionIdentity({ serverUrl, onExtensionId }) {
-  const [status, setStatus]         = useState('checking'); // checking | ready | missing
-  const [extensionId, setExtensionId] = useState(null);
-  const [copied, setCopied]         = useState('');
+  const [copied, setCopied] = useState('');
 
-  useEffect(() => {
-    fetch('/downloads/extension-id.txt')
-      .then((res) => {
-        if (!res.ok) { setStatus('missing'); return null; }
-        return res.text();
-      })
-      .then((text) => {
-        if (text == null) return;
-        setExtensionId(text.trim());
-        onExtensionId?.(text.trim());
-        setStatus('ready');
-      })
-      .catch(() => setStatus('missing'));
-  }, []);
+  // The ID comes from this server's key, so it's known before the first build.
+  const { data: build, isPending } = useQuery({
+    queryKey: ['extension-build-config'],
+    queryFn:  () => api.get('/extension/build-config').catch(() => null),
+  });
+  const extensionId = build?.extensionId;
+  useEffect(() => { if (extensionId) onExtensionId?.(extensionId); }, [extensionId, onExtensionId]);
 
   const updateUrl = `${serverUrl}/downloads/update.xml`;
 
@@ -1563,15 +1164,13 @@ function ExtensionIdentity({ serverUrl, onExtensionId }) {
     setTimeout(() => setCopied(''), 2000);
   };
 
-  if (status === 'checking') return null;
+  if (isPending) return null;
 
-  if (status === 'missing') {
+  if (!extensionId) {
     return (
       <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800 mb-3">
-        No signed build found yet — auto-update requires a one-time signing key. On the host, run:
-        <pre className="bg-slate-800 text-green-300 rounded p-2 mt-2 font-mono leading-5">docker compose run --rm extension-builder node scripts/generate-key.js</pre>
-        then add the printed <code className="font-mono">EXTENSION_SIGNING_KEY</code> line to <code className="font-mono">.env</code> on every node
-        in this cluster, and recreate <code className="font-mono">extension-builder</code>.
+        This server doesn't have its extension key yet. ClassGuard adds it by itself within a few minutes.
+        If it takes longer, <strong>High Availability</strong> shows what it's waiting for.
       </div>
     );
   }
@@ -1646,11 +1245,11 @@ function ExtensionOAuthSection({ extensionId }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <StatusDot ok={configured}/>
+        <Status kind={configured ? 'good' : 'warn'}>{configured ? 'Set up' : 'Not set up'}</Status>
         <span className="text-sm text-slate-600">
-          {configured ? 'Configured — rebuilds automatically when changed' : 'Not configured — the extension cannot install on any device until this is set'}
+          {configured ? 'Rebuilds automatically when changed.' : 'The extension cannot install on any device until this is set.'}
         </span>
-        <button onClick={openModal} className="ml-auto text-xs text-slate-500 hover:text-slate-700 underline">Settings</button>
+        <button onClick={openModal} className="btn-secondary ml-auto">Settings</button>
       </div>
       {refused && (
         <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800">
@@ -1668,7 +1267,7 @@ function ExtensionOAuthSection({ extensionId }) {
       </div>
 
       {modal && (
-        <Modal title="Chrome Extension OAuth Client ID" onClose={()=>setModal(null)}>
+        <Modal wide title="Chrome Extension OAuth Client ID" onClose={()=>setModal(null)}>
           <ol className="text-xs text-slate-600 mb-4 space-y-1.5 list-decimal list-inside">
             <li>
               <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="text-primary-600 underline">
@@ -1676,7 +1275,7 @@ function ExtensionOAuthSection({ extensionId }) {
               </a> → APIs &amp; Services → Credentials → Create Credentials → OAuth client ID.
             </li>
             <li>Application type: <strong>Chrome Extension</strong> (not Web application).</li>
-            <li>Item ID: <code className="bg-slate-100 px-1 rounded font-mono">{extensionId || '(see Extension ID below, once a build exists)'}</code></li>
+            <li>Item ID: <code className="bg-slate-100 px-1 rounded font-mono">{extensionId || '(see Extension ID below)'}</code></li>
             <li>Copy the resulting Client ID and paste it below.</li>
           </ol>
           <div className="flex flex-col gap-3">
@@ -1706,7 +1305,9 @@ function ExtensionSection() {
   const [copied, setCopied] = useState('');
   const [extensionId, setExtensionId] = useState(null);
   const serverUrl = window.location.origin;
-  const policy = JSON.stringify({ serverUrl }, null, 2);
+  // Google Admin wants each setting's value inside "Value":
+  // https://chromium.org/administrators/configuring-policy-for-extensions
+  const policy = JSON.stringify({ serverUrl: { Value: serverUrl } }, null, 2);
 
   const copy = (key, text) => {
     navigator.clipboard.writeText(text);
@@ -1716,11 +1317,11 @@ function ExtensionSection() {
 
   return (
     <div className="space-y-5">
-      <Card title="OAuth Client ID" icon="🔑" subtitle="Required before the extension can install on any device">
+      <Card title="OAuth Client ID" icon={mdiKeyOutline} subtitle="Required before the extension can install on any device">
         <ExtensionOAuthSection extensionId={extensionId} />
       </Card>
 
-      <Card title="Deploy to Google Admin Console" icon="🧩" subtitle="One-time setup per district">
+      <Card title="Deploy to Google Admin Console" icon={mdiPuzzleOutline} subtitle="One-time setup per district">
         <div className="space-y-5">
           <div>
             <div className="text-sm font-semibold text-slate-700 mb-1">Step 1 — Get the extension's identity</div>
@@ -1771,20 +1372,19 @@ function ExtensionSection() {
             </p>
             <ol className="text-xs text-slate-500 space-y-1.5 list-decimal list-inside">
               <li>
-                Google Workspace Admin Console → Security → Access and data control → API controls →{' '}
-                <strong>Manage third-party app access</strong>.
+                Google Admin → Security → Access and data control → API controls → <strong>Manage App Access</strong> →{' '}
+                <strong>Configure new app</strong>.
               </li>
-              <li>Add app → search by <strong>OAuth Client ID</strong> → paste the Chrome Extension OAuth Client ID from the section above.</li>
-              <li>Select it, choose scopes <code className="font-mono">openid</code>, <code className="font-mono">email</code>, <code className="font-mono">profile</code>, and set access to <strong>Trusted</strong>.</li>
-              <li>Apply it to the same OU the extension is force-installed in.</li>
+              <li>Search for the OAuth Client ID from the section above and click the app.</li>
+              <li>For the scope, pick the same OU the extension is force-installed in.</li>
+              <li>For access to Google data, choose <strong>Trusted</strong>, then finish.</li>
             </ol>
           </div>
 
           <div className="bg-green-50 border border-green-200 rounded p-3 text-xs text-green-800">
-            <strong>Future code updates:</strong> bump the version in <code className="font-mono">chrome-extension/package.json</code>,
-            then on every node: <code className="font-mono">docker compose build extension-builder &amp;&amp; docker compose up -d extension-builder</code>.
-            Chrome checks the Update URL on its own schedule and installs automatically — no re-upload, no re-pasting the policy.
-            Configuration-only changes (the OAuth Client ID above, or the public URL) rebuild on their own within about a minute.
+            <strong>Updates:</strong> every ClassGuard update also builds the extension again, on every server. Chrome checks the
+            Update URL by itself and installs the new version, usually within a few hours. Nothing has to be changed in Google
+            Admin. A new OAuth Client ID or public URL is built in within about a minute.
           </div>
         </div>
       </Card>
@@ -1809,11 +1409,7 @@ function MosyleSection({ status }) {
   });
 
   const openModal = () => {
-    setForm({
-      mosyle_access_token: '', // write-only — never prefilled
-      mosyle_email:         appSettings?.mosyle_email || '',
-      mosyle_password:      '', // write-only — never prefilled
-    });
+    setForm({ ...form, mosyle_email: appSettings?.mosyle_email || '' });
     setSaveError(null);
     setModal(true);
   };
@@ -1828,6 +1424,7 @@ function MosyleSection({ status }) {
       await api.put('/settings', body);
       qc.invalidateQueries({queryKey:['integrations-status']});
       qc.invalidateQueries({queryKey:['app-settings']});
+      setForm({ mosyle_access_token: '', mosyle_email: '', mosyle_password: '' }); // never prefilled
       setModal(null);
     } catch (e) {
       setSaveError(e.message || 'Save failed');
@@ -1836,46 +1433,51 @@ function MosyleSection({ status }) {
     }
   };
 
+  const fields = (
+    <>
+    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-700 mb-3">
+      Mosyle Manager's token-only auth is deprecated — an admin email/password is required too,
+      so we can trade them for a 24h session token automatically (re-logging in as needed). A
+      dedicated API-only admin account in Mosyle, rather than your personal login, is recommended.
+    </div>
+    <div className="flex flex-col gap-3">
+      <Field label="Access Token" hint="From My School/Organization → API Integration">
+        <input type="password" className={INPUT} value={form.mosyle_access_token}
+          onChange={e=>setForm(f=>({...f, mosyle_access_token:e.target.value}))}
+          placeholder={configured ? 'Leave blank to keep the saved one' : undefined}/>
+      </Field>
+      <Field label="Admin Email">
+        <input className={INPUT} value={form.mosyle_email}
+          onChange={e=>setForm(f=>({...f, mosyle_email:e.target.value}))}/>
+      </Field>
+      <Field label="Admin Password">
+        <input type="password" className={INPUT} value={form.mosyle_password}
+          onChange={e=>setForm(f=>({...f, mosyle_password:e.target.value}))}
+          placeholder={configured ? 'Leave blank to keep the saved one' : undefined}/>
+      </Field>
+    </div>
+      {saveError && <p role="alert" className="text-red-700 text-sm mt-3">{saveError}</p>}
+    </>
+  );
+  const saveButton = <button onClick={save} disabled={saving} className="btn-primary">{saving ? 'Saving…' : 'Save'}</button>;
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <StatusDot ok={configured}/>
-        <span className="text-sm text-slate-600">{configured ? 'Connected' : 'Not configured'}</span>
-        <div className="ml-auto flex gap-2">
-          <button onClick={openModal} className="text-xs text-slate-500 hover:text-slate-700 underline">Settings</button>
-          {configured && <SyncButton label="Sync Apple devices" endpoint="/integrations/sync/mosyle"/>}
-        </div>
-      </div>
+      {configured && (
+        <PageActions>
+          <button onClick={openModal} className="btn-secondary">Settings</button>
+          <SyncButton label="Sync Apple Devices" endpoint="/integrations/sync/mosyle" className="btn-primary"/>
+        </PageActions>
+      )}
+      <SectionHeader title="Mosyle">Apple devices from your device management.</SectionHeader>
+      <Connection ok={configured} lastSync={status?.mosyle?.lastSync}/>
       <ErrorBanner message={status?.mosyle?.lastError}/>
       {configured && <DevicesTable source="mosyle"/>}
+      {status?.mosyle && !configured && <div className="card p-5 max-w-2xl">{fields}<div className="mt-4">{saveButton}</div></div>}
       {modal && (
-        <Modal title="Mosyle Settings" onClose={()=>setModal(null)}>
-          <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700 mb-3">
-            Mosyle Manager's token-only auth is deprecated — an admin email/password is required too,
-            so we can trade them for a 24h session token automatically (re-logging in as needed). A
-            dedicated API-only admin account in Mosyle, rather than your personal login, is recommended.
-          </div>
-          <div className="flex flex-col gap-3">
-            <Field label="Access Token" hint="From My School/Organization → API Integration">
-              <input type="password" className={INPUT} value={form.mosyle_access_token}
-                onChange={e=>setForm(f=>({...f, mosyle_access_token:e.target.value}))}
-                placeholder="Leave blank to keep the currently saved token"/>
-            </Field>
-            <Field label="Admin Email">
-              <input className={INPUT} value={form.mosyle_email}
-                onChange={e=>setForm(f=>({...f, mosyle_email:e.target.value}))}/>
-            </Field>
-            <Field label="Admin Password">
-              <input type="password" className={INPUT} value={form.mosyle_password}
-                onChange={e=>setForm(f=>({...f, mosyle_password:e.target.value}))}
-                placeholder="Leave blank to keep the currently saved password"/>
-            </Field>
-          </div>
-          {saveError && <p className="text-red-500 text-xs mt-2">{saveError}</p>}
-          <div className="flex justify-end gap-2 mt-4">
-            <button onClick={()=>setModal(null)} className="btn-secondary text-sm">Cancel</button>
-            <button onClick={save} disabled={saving} className="btn-primary text-sm">{saving ? 'Saving…' : 'Save'}</button>
-          </div>
+        <Modal wide title="Mosyle Settings" onClose={()=>setModal(null)}
+          footer={<><button onClick={()=>setModal(null)} className="btn-secondary">Cancel</button>{saveButton}</>}>
+          {fields}
         </Modal>
       )}
     </div>
@@ -1889,25 +1491,42 @@ function SnipeitSection({ status }) {
   const qc = useQueryClient();
   const [modal, setModal]   = useState(null);
   const [search, setSearch] = useState('');
-  const [form, setForm]     = useState({ snipeit_url:'', snipeit_token:'', snipeit_client_id:'', snipeit_client_secret:'' });
+  const [draft, setDraft]   = useState({}); // only what was typed, so saving never blanks the rest
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   // MAC field mapping
-  const [macFieldKeys, setMacFieldKeys]       = useState(new Set());
+  const [macDraft, setMacDraft]               = useState(null); // null until a box is changed
   const [discoveredFields, setDiscoveredFields] = useState([]);
   const [loadingFields, setLoadingFields]     = useState(false);
   const [fieldError, setFieldError]           = useState(null);
   const configured  = status?.snipeit?.configured;
   const savedMacFields = status?.snipeit?.macFields || [];
+  const macFieldKeys = macDraft || new Set(savedMacFields);
 
-  // Initialise MAC selection from saved status whenever the modal opens
+  const { data: appSettings } = useQuery({
+    queryKey: ['app-settings'],
+    queryFn:  () => api.get('/settings').catch(() => ({})),
+  });
+  const input = key => ({
+    className: INPUT,
+    value: draft[key] ?? appSettings?.[key] ?? '',
+    onChange: e => setDraft(d => ({ ...d, [key]: e.target.value })),
+  });
+  // Tokens and secrets are never filled in. Blank keeps the saved one.
+  const secretInput = key => ({
+    ...input(key), type: 'password', autoComplete: 'new-password', value: draft[key] ?? '',
+    placeholder: appSettings?.[key] ? 'Leave blank to keep the saved one' : undefined,
+  });
+
+  // Start from what is saved whenever the modal opens
   useEffect(() => {
     if (modal) {
-      setMacFieldKeys(new Set(savedMacFields));
+      setDraft({});
+      setMacDraft(null);
       setDiscoveredFields([]);
       setFieldError(null);
+      setSaveError(null);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modal]);
 
   const discoverFields = async () => {
@@ -1924,11 +1543,9 @@ function SnipeitSection({ status }) {
   };
 
   const toggleMacField = (key) => {
-    setMacFieldKeys(prev => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
+    const next = new Set(macFieldKeys);
+    next.has(key) ? next.delete(key) : next.add(key);
+    setMacDraft(next);
   };
 
   // Before discovery runs, show already-saved keys as placeholder rows so the
@@ -1941,8 +1558,14 @@ function SnipeitSection({ status }) {
     setSaving(true);
     setSaveError(null);
     try {
-      await api.put('/settings', { ...form, snipeit_mac_fields: JSON.stringify([...macFieldKeys]) });
+      const body = { ...draft };
+      if (!body.snipeit_token)         delete body.snipeit_token;         // blank = keep current
+      if (!body.snipeit_client_secret) delete body.snipeit_client_secret; // blank = keep current
+      if (macDraft) body.snipeit_mac_fields = JSON.stringify([...macDraft]);
+      if (Object.keys(body).length) await api.put('/settings', body);
       qc.invalidateQueries({queryKey:['integrations-status']});
+      qc.invalidateQueries({queryKey:['app-settings']});
+      setDraft({});
       setModal(null);
     } catch (e) {
       setSaveError(e.message || 'Save failed');
@@ -1951,19 +1574,85 @@ function SnipeitSection({ status }) {
     }
   };
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <StatusDot ok={configured}/>
-        <span className="text-sm text-slate-600">{configured ? 'Connected' : 'Not configured'}</span>
-        <div className="ml-auto flex gap-2">
-          <button onClick={()=>setModal(true)} className="text-xs text-slate-500 hover:text-slate-700 underline">Settings</button>
-          {configured && <SyncButton label="Sync inventory" endpoint="/integrations/sync/snipeit"/>}
+  const fields = (
+    <>
+    <div className="flex flex-col gap-3">
+      <Field label="Snipe-IT URL"><input {...input('snipeit_url')}/></Field>
+      <Field label="Personal Access Token">
+        <input {...secretInput('snipeit_token')}/>
+        <span className="text-[11px] text-slate-500 font-normal normal-case">From your account menu → Manage API Keys → Create New Token (a long JWT)</span>
+      </Field>
+      <div className="border-t border-slate-200 pt-3 mt-1">
+        <p className="text-xs font-semibold text-slate-500 mb-2">
+          Or, if your instance only lets you create an OAuth Client
+        </p>
+        <div className="flex flex-col gap-3">
+          <Field label="OAuth Client ID"><input {...input('snipeit_client_id')}/></Field>
+          <Field label="OAuth Client Secret"><input {...secretInput('snipeit_client_secret')}/></Field>
         </div>
       </div>
+
+      {/* MAC Address Field Mapping */}
+      <div className="border-t border-slate-200 pt-3 mt-1">
+        <div className="flex items-center justify-between mb-1">
+          <p className="text-xs font-semibold text-slate-500">MAC Address Fields</p>
+          <button
+            onClick={discoverFields}
+            disabled={loadingFields}
+            className="text-xs text-primary-600 hover:text-primary-800 underline disabled:opacity-50"
+          >
+            {loadingFields ? 'Loading…' : discoveredFields.length > 0 ? 'Reload fields' : 'Discover custom fields'}
+          </button>
+        </div>
+        <p className="text-[11px] text-slate-500 mb-3">
+          Select every custom field that holds a MAC address. Multiple fields are supported (e.g. one for wired NIC, one for wireless).
+        </p>
+        {fieldError && <p className="text-xs text-red-500 mb-2">{fieldError}</p>}
+        {displayFields.length > 0 ? (
+          <div className="flex flex-col gap-1 max-h-52 overflow-y-auto border border-slate-200 rounded-lg p-2">
+            {displayFields.map(f => (
+              <label key={f.key} className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 rounded px-1 py-0.5">
+                <input
+                  type="checkbox"
+                  checked={macFieldKeys.has(f.key)}
+                  onChange={() => toggleMacField(f.key)}
+                  className="rounded border-slate-300 accent-primary-600"
+                />
+                <span className="text-xs text-slate-700 flex-1">{f.label}</span>
+                {f.format && (
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${f.format === 'MAC' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
+                    {f.format}
+                  </span>
+                )}
+              </label>
+            ))}
+          </div>
+        ) : !fieldError && (
+          <p className="text-[11px] text-slate-500 italic">
+            Click "Discover custom fields" to pull your Snipe-IT field list.
+            {!configured && ' Save your connection settings first.'}
+          </p>
+        )}
+      </div>
+    </div>
+      {saveError && <p role="alert" className="text-red-700 text-sm mt-3">{saveError}</p>}
+    </>
+  );
+  const saveButton = <button onClick={save} disabled={saving} className="btn-primary">{saving ? 'Saving…' : 'Save'}</button>;
+
+  return (
+    <div className="flex flex-col gap-4">
+      {configured && (
+        <PageActions>
+          <button onClick={()=>setModal(true)} className="btn-secondary">Settings</button>
+          <SyncButton label="Sync Inventory" endpoint="/integrations/sync/snipeit" className="btn-primary"/>
+        </PageActions>
+      )}
+      <SectionHeader title="Snipe-IT">Devices, asset tags and who has them, from your inventory.</SectionHeader>
+      <Connection ok={configured} lastSync={status?.snipeit?.lastSync}/>
       {configured && savedMacFields.length === 0 && (
-        <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          No MAC address fields configured — open Settings to map which custom fields hold MAC addresses.
+        <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          No MAC address fields configured — choose Settings to pick which custom fields hold MAC addresses.
         </p>
       )}
       {configured && savedMacFields.length > 0 && (
@@ -1976,76 +1665,15 @@ function SnipeitSection({ status }) {
         <input
           value={search} onChange={e=>setSearch(e.target.value)}
           placeholder="Search name, serial, asset tag, or assigned user…"
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full max-w-sm focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="input max-w-sm"
         />
       )}
       {configured && <DevicesTable source="snipeit" search={search||null} snipeitMacFields={savedMacFields}/>}
+      {status?.snipeit && !configured && <div className="card p-5 max-w-2xl">{fields}<div className="mt-4">{saveButton}</div></div>}
       {modal && (
-        <Modal title="Snipe-IT Settings" onClose={()=>setModal(null)}>
-          <div className="flex flex-col gap-3">
-            <Field label="Snipe-IT URL"><input className={INPUT} value={form.snipeit_url} onChange={e=>setForm(f=>({...f,snipeit_url:e.target.value}))}/></Field>
-            <Field label="Personal Access Token">
-              <input type="password" className={INPUT} value={form.snipeit_token} onChange={e=>setForm(f=>({...f,snipeit_token:e.target.value}))}/>
-              <span className="text-[11px] text-slate-400 font-normal normal-case">From your account menu → Manage API Keys → Create New Token (a long JWT)</span>
-            </Field>
-            <div className="border-t border-slate-200 pt-3 mt-1">
-              <p className="text-xs font-semibold text-slate-500 uppercase mb-2">
-                Or, if your instance only lets you create an OAuth Client
-              </p>
-              <div className="flex flex-col gap-3">
-                <Field label="OAuth Client ID"><input className={INPUT} value={form.snipeit_client_id} onChange={e=>setForm(f=>({...f,snipeit_client_id:e.target.value}))}/></Field>
-                <Field label="OAuth Client Secret"><input type="password" className={INPUT} value={form.snipeit_client_secret} onChange={e=>setForm(f=>({...f,snipeit_client_secret:e.target.value}))}/></Field>
-              </div>
-            </div>
-
-            {/* MAC Address Field Mapping */}
-            <div className="border-t border-slate-200 pt-3 mt-1">
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-xs font-semibold text-slate-500 uppercase">MAC Address Fields</p>
-                <button
-                  onClick={discoverFields}
-                  disabled={loadingFields}
-                  className="text-xs text-primary-600 hover:text-primary-800 underline disabled:opacity-50"
-                >
-                  {loadingFields ? 'Loading…' : discoveredFields.length > 0 ? 'Reload fields' : 'Discover custom fields'}
-                </button>
-              </div>
-              <p className="text-[11px] text-slate-400 mb-3">
-                Select every custom field that holds a MAC address. Multiple fields are supported (e.g. one for wired NIC, one for wireless).
-              </p>
-              {fieldError && <p className="text-xs text-red-500 mb-2">{fieldError}</p>}
-              {displayFields.length > 0 ? (
-                <div className="flex flex-col gap-1 max-h-52 overflow-y-auto border border-slate-200 rounded-lg p-2">
-                  {displayFields.map(f => (
-                    <label key={f.key} className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 rounded px-1 py-0.5">
-                      <input
-                        type="checkbox"
-                        checked={macFieldKeys.has(f.key)}
-                        onChange={() => toggleMacField(f.key)}
-                        className="rounded border-slate-300 accent-primary-600"
-                      />
-                      <span className="text-xs text-slate-700 flex-1">{f.label}</span>
-                      {f.format && (
-                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${f.format === 'MAC' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
-                          {f.format}
-                        </span>
-                      )}
-                    </label>
-                  ))}
-                </div>
-              ) : !fieldError && (
-                <p className="text-[11px] text-slate-400 italic">
-                  Click "Discover custom fields" to pull your Snipe-IT field list.
-                  {!configured && ' Save your connection settings first.'}
-                </p>
-              )}
-            </div>
-          </div>
-          {saveError && <p className="text-red-500 text-xs mt-2">{saveError}</p>}
-          <div className="flex justify-end gap-2 mt-4">
-            <button onClick={()=>setModal(null)} className="btn-secondary text-sm">Cancel</button>
-            <button onClick={save} disabled={saving} className="btn-primary text-sm">{saving ? 'Saving…' : 'Save'}</button>
-          </div>
+        <Modal wide title="Snipe-IT Settings" onClose={()=>setModal(null)}
+          footer={<><button onClick={()=>setModal(null)} className="btn-secondary">Cancel</button>{saveButton}</>}>
+          {fields}
         </Modal>
       )}
     </div>
@@ -2085,7 +1713,7 @@ function IpamImportSection() {
   }
 
   async function doCommit() {
-    if (!confirm('This will create the sections, VLANs, subnets, and addresses shown in the preview. Continue?')) return;
+    if (!await ask({ title: 'Import into IPAM?', text: 'This creates the sections, VLANs, subnets and addresses shown in the preview.', action: 'Import', danger: false })) return;
     setBusy(true); setError('');
     try {
       setCommitted(await api.post('/ipam/import/phpipam-dump?commit=true', { sql: sqlText }));
@@ -2098,6 +1726,7 @@ function IpamImportSection() {
 
   return (
     <div className="flex flex-col gap-4 max-w-2xl">
+      <SectionHeader title="IPAM Import"/>
       <p className="text-sm text-slate-600">
         Upload a PHPiPAM <code className="bg-slate-100 px-1 rounded font-mono text-xs">mysqldump</code> .sql export.
         Sections, VLANs, subnets, and IP addresses are mapped directly — no manual CSV editing needed.
@@ -2110,7 +1739,7 @@ function IpamImportSection() {
       </div>
 
       {!committed && (
-        <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-8 cursor-pointer hover:border-primary-400 transition-colors">
+        <label className="flex flex-col items-center justify-center border-2 bg-white border-dashed border-slate-300 rounded-xl p-8 cursor-pointer hover:border-primary-400 transition-colors">
           <span className="text-sm font-medium text-slate-600">
             {file ? file.name : 'Click to upload PHPiPAM .sql dump'}
           </span>
@@ -2158,18 +1787,18 @@ function IpamImportSection() {
 
       <div className="flex gap-2">
         {!committed && (
-          <button onClick={runPreview} disabled={!sqlText || busy} className="btn btn-secondary text-sm">
+          <button onClick={runPreview} disabled={!sqlText || busy} className="btn-secondary">
             {busy && !preview ? 'Previewing…' : 'Preview'}
           </button>
         )}
         {!committed && preview && (
-          <button onClick={doCommit} disabled={busy} className="btn btn-primary text-sm">
+          <button onClick={doCommit} disabled={busy} className="btn-primary">
             {busy ? 'Importing…' : 'Confirm Import'}
           </button>
         )}
         {committed && (
           <button onClick={() => { setFile(null); setSqlText(null); setPreview(null); setCommitted(null); }}
-            className="btn btn-secondary text-sm">
+            className="btn-secondary">
             Import another file
           </button>
         )}
@@ -2181,28 +1810,29 @@ function IpamImportSection() {
 // ---------------------------------------------------------------------------
 // All-devices view
 // ---------------------------------------------------------------------------
-function AllDevicesTab({ snipeitMacFields = [] }) {
-  const [sourceFilter, setSourceFilter] = useState('');
+function AllDevicesTab({ source = '', snipeitMacFields = [] }) {
+  const [sourceFilter, setSourceFilter] = useState(source);
   const [search, setSearch] = useState('');
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-xs text-slate-500">
+      <SectionHeader title="All Devices"/>
+      <p className="text-sm text-slate-500 max-w-3xl">
         One row per physical device — the same Chromebook or iPad showing up in both Snipe-IT and an MDM
         is merged here, matched by serial number, with live "on network" status overlaid from UniFi by MAC.
         Filtering by source shows devices that have a record there, still with data from every other source too.
       </p>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <select value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500">
-          <option value="">All sources</option>
+          aria-label="Source" className="input w-auto">
+          <option value="">All Sources</option>
           <option value="google_admin">Google Admin</option>
           <option value="mosyle">Mosyle</option>
           <option value="snipeit">Snipe-IT</option>
         </select>
         <input value={search} onChange={e=>setSearch(e.target.value)}
           placeholder="Search name, serial, or assigned user…"
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm flex-1 max-w-sm focus:outline-none focus:ring-1 focus:ring-primary-500"/>
+          className="input flex-1 min-w-48 max-w-sm"/>
       </div>
       <DevicesTable source={sourceFilter||null} search={search||null} snipeitMacFields={snipeitMacFields}/>
     </div>
@@ -2236,7 +1866,7 @@ function InfosecIqSection() {
   }, []);
 
   const turnOff = async () => {
-    if (!window.confirm('Turn off Infosec IQ? This removes the API key. What was already synced stays.')) return;
+    if (!await ask({ title: 'Turn off Infosec IQ?', text: 'This removes the API key. What was already synced stays.', action: 'Turn Off' })) return;
     setSaving(true);
     setSaveError(null);
     try {
@@ -2304,21 +1934,17 @@ function InfosecIqSection() {
   };
 
   return (
-    <div className="flex flex-col gap-5 max-w-xl">
-      <div className="flex items-center gap-3">
-        <StatusDot ok={hasKey}/>
-        <span className="text-sm text-slate-600">{hasKey ? 'Connected' : 'Not configured'}</span>
-        {lastSync && <span className="text-xs text-slate-400">Last sync: {new Date(lastSync).toLocaleString()}</span>}
-        {hasKey && (
-          <div className="ml-auto flex items-center gap-2">
-            {syncMsg && <span className={`text-xs font-medium ${syncMsg.startsWith('Sync failed') ? 'text-red-600' : 'text-green-600'}`}>{syncMsg}</span>}
-            <button onClick={sync} disabled={syncing} className="text-xs px-3 py-1 rounded-lg font-medium bg-primary-50 text-primary-700 hover:bg-primary-100 disabled:opacity-40">
-              {syncing ? 'Starting…' : 'Sync Now'}
-            </button>
-          </div>
-        )}
-      </div>
+    <div className="flex flex-col gap-4 max-w-xl">
+      {hasKey && (
+        <PageActions>
+          <button onClick={sync} disabled={syncing} className="btn-primary">{syncing ? 'Starting…' : 'Sync Now'}</button>
+        </PageActions>
+      )}
+      <SectionHeader title="Infosec IQ">Security awareness training and phishing tests for staff.</SectionHeader>
+      <Connection ok={hasKey} lastSync={lastSync}/>
+      {syncMsg && <p role="status" className={`text-sm font-medium ${syncMsg.startsWith('Sync failed') ? 'text-red-700' : 'text-green-700'}`}>{syncMsg}</p>}
 
+      <div className="card p-5 flex flex-col gap-4">
       <div className="flex flex-col gap-3">
         <Field label="Base URL" hint="Your Infosec IQ API base URL">
           <input
@@ -2343,7 +1969,7 @@ function InfosecIqSection() {
         <div className={`px-3 py-2 rounded-lg text-xs border flex flex-col gap-1 ${testResult.ok
           ? 'bg-green-50 border-green-200 text-green-700'
           : 'bg-red-50 border-red-200 text-red-600'}`}>
-          <span>{testResult.ok ? '✓ ' : '✗ '}{testResult.message}</span>
+          <span>{testResult.message}</span>
           {testResult.url && <span className="font-mono opacity-70 break-all">URL: {testResult.url}</span>}
           {testResult.detail && <span className="font-mono opacity-70 break-all whitespace-pre-wrap">{testResult.detail}</span>}
         </div>
@@ -2357,10 +1983,11 @@ function InfosecIqSection() {
         <button onClick={save} disabled={saving} className="btn-primary text-sm disabled:opacity-40">
           {saving ? 'Saving…' : 'Save'}
         </button>
+        {saved && <span className="text-green-700 text-sm font-medium">Saved!</span>}
         {hasKey && (
-          <button onClick={turnOff} disabled={saving} className="text-sm text-red-600 hover:underline disabled:opacity-40">Turn off</button>
+          <button onClick={turnOff} disabled={saving} className="ml-auto text-sm font-medium text-red-700 hover:underline disabled:opacity-40">Turn Off</button>
         )}
-        {saved && <span className="text-green-600 text-sm font-medium">Saved!</span>}
+      </div>
       </div>
     </div>
   );
@@ -2385,7 +2012,6 @@ function ApiTokensSection() {
   const [form, setForm] = useState({ name: '', label: '', description: '' });
   const [formError, setFormError] = useState(null);
   const [copied, setCopied] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(null);
 
   const copy = (key, text) => {
     navigator.clipboard.writeText(text);
@@ -2395,6 +2021,8 @@ function ApiTokensSection() {
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['api-tokens'] });
 
+  const closeAdd = () => { setShowAdd(false); setFormError(null); };
+
   const create = useMutation({
     mutationFn: () => api.post('/api-tokens', form),
     onSuccess: () => { invalidate(); setForm({ name: '', label: '', description: '' }); setShowAdd(false); setFormError(null); },
@@ -2403,102 +2031,85 @@ function ApiTokensSection() {
 
   const regenerate   = useMutation({ mutationFn: (id) => api.post(`/api-tokens/${id}/regenerate`), onSuccess: invalidate });
   const toggleActive = useMutation({ mutationFn: ({ id, is_active }) => api.put(`/api-tokens/${id}`, { is_active }), onSuccess: invalidate });
-  const remove       = useMutation({ mutationFn: (id) => api.delete(`/api-tokens/${id}`), onSuccess: () => { invalidate(); setConfirmDelete(null); } });
+  const remove       = useMutation({ mutationFn: (id) => api.delete(`/api-tokens/${id}`), onSuccess: invalidate });
 
   return (
-    <div className="flex flex-col gap-5 max-w-3xl">
-      <p className="text-sm text-slate-600">
-        Shared-secret tokens for read-only external integrations that authenticate with a static
-        <code className="bg-slate-100 px-1 rounded font-mono text-xs mx-1">X-ClassGuard-Token</code>
-        header — e.g. PrintOps' IP→MAC lookup. Values are always generated here, never hand-typed;
-        rotate a suspected-compromised token with one click, or deactivate it to kill it instantly
-        without losing its config.
+    <div className="flex flex-col gap-4">
+      <PageActions><button onClick={() => setShowAdd(true)} className="btn-primary">Add Token</button></PageActions>
+      <SectionHeader title="API Tokens"/>
+      <p className="text-sm text-slate-500 max-w-3xl">
+        For other systems that read from ClassGuard, such as a print server looking up who uses an address. They send
+        the token in the <code className="bg-slate-100 px-1 rounded font-mono text-xs">X-ClassGuard-Token</code> header.
+        If someone may have seen a token, regenerate it, or deactivate it to stop it at once and keep its settings.
       </p>
 
-      {isLoading ? (
-        <div className="text-slate-400 text-sm">Loading…</div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {tokens.map(t => (
-            <div key={t.id} className="bg-white border border-slate-200 rounded-xl p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
+      <div className="table-card">
+        <table>
+          <thead><tr><th>Name</th><th>Status</th><th>Token</th><th>Last Used</th><th>Created</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            {tokens.map(t => (
+              <tr key={t.id}>
+                <td className="min-w-48">
+                  <div className="font-medium text-slate-900">{t.label}</div>
+                  <code className="text-xs text-slate-500 font-mono">{t.name}</code>
+                  {t.description && <div className="text-xs text-slate-500 mt-0.5">{t.description}</div>}
+                </td>
+                <td><Status kind={t.is_active ? 'good' : 'off'}>{t.is_active ? 'Active' : 'Off'}</Status></td>
+                <td>
                   <div className="flex items-center gap-2">
-                    <StatusDot ok={t.is_active}/>
-                    <span className="font-semibold text-slate-900 text-sm">{t.label}</span>
-                    <code className="text-xs text-slate-400 font-mono">{t.name}</code>
+                    <code title={t.token} className="font-mono text-xs w-32 truncate">{t.token}</code>
+                    {t.token && (
+                      <button type="button" onClick={() => copy(t.id, t.token)} className="text-sm font-medium text-primary-700 hover:underline">
+                        {copied === t.id ? 'Copied!' : 'Copy'}
+                      </button>
+                    )}
                   </div>
-                  {t.description && <p className="text-xs text-slate-500 mt-1">{t.description}</p>}
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <button
-                    onClick={() => toggleActive.mutate({ id: t.id, is_active: !t.is_active })}
-                    className="text-xs px-3 py-1 rounded-lg font-medium bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  >
-                    {t.is_active ? 'Deactivate' : 'Activate'}
-                  </button>
-                  <button
-                    onClick={() => { if (confirm(`Regenerate the token for "${t.label}"? Anything using the old value will stop working immediately.`)) regenerate.mutate(t.id); }}
-                    className="text-xs px-3 py-1 rounded-lg font-medium bg-primary-50 text-primary-700 hover:bg-primary-100"
-                  >
-                    Regenerate
-                  </button>
-                  {confirmDelete === t.id ? (
-                    <button onClick={() => remove.mutate(t.id)} className="text-xs px-3 py-1 rounded-lg font-medium bg-red-600 text-white hover:bg-red-700">
-                      Confirm Delete
-                    </button>
-                  ) : (
-                    <button onClick={() => setConfirmDelete(t.id)} className="text-xs px-3 py-1 rounded-lg font-medium text-red-600 hover:bg-red-50">
-                      Delete
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 mt-3">
-                <code className={`bg-slate-100 rounded px-2 py-1 text-xs font-mono flex-1 truncate ${!t.is_active ? 'opacity-40' : ''}`}>{t.token}</code>
-                <button onClick={() => copy(t.id, t.token)} className="text-xs bg-slate-600 hover:bg-slate-500 text-white px-2 py-1 rounded flex-shrink-0">
-                  {copied === t.id ? 'Copied!' : 'Copy'}
-                </button>
-              </div>
-              <div className="text-xs text-slate-400 mt-2">
-                {t.last_used_at ? `Last used: ${new Date(t.last_used_at).toLocaleString()}` : 'Never used'}
-                {' · '}Created {new Date(t.created_at).toLocaleDateString()}
-              </div>
-            </div>
-          ))}
-          {tokens.length === 0 && <p className="text-sm text-slate-400">No API tokens yet.</p>}
-        </div>
-      )}
+                </td>
+                <td className="whitespace-nowrap">{t.last_used_at ? new Date(t.last_used_at).toLocaleString() : 'Never'}</td>
+                <td className="whitespace-nowrap">{new Date(t.created_at).toLocaleDateString()}</td>
+                <td className="text-right">
+                  <RowMenu label={t.label} items={[
+                    { label: 'Regenerate', onClick: async () => {
+                      if (await ask({ title: `Regenerate the token for "${t.label}"?`, text: 'Anything using the old one stops working immediately.', action: 'Regenerate' })) regenerate.mutate(t.id);
+                    } },
+                    { label: t.is_active ? 'Deactivate' : 'Activate', onClick: () => toggleActive.mutate({ id: t.id, is_active: !t.is_active }) },
+                    { label: 'Delete', danger: true, onClick: async () => {
+                      if (await ask({ title: `Delete the token for "${t.label}"?`, text: 'Anything using it stops working immediately.' })) remove.mutate(t.id);
+                    } },
+                  ]}/>
+                </td>
+              </tr>
+            ))}
+            {!tokens.length && <tr><td colSpan={6} className="text-center text-slate-500 py-6">{isLoading ? 'Loading…' : 'No API tokens yet'}</td></tr>}
+          </tbody>
+        </table>
+      </div>
 
-      {showAdd ? (
-        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col gap-3">
-          <Field label="Name" hint="Stable slug a backend route checks against — lowercase letters, numbers, underscores only, e.g. some_vendor_lookup">
-            <input className={INPUT} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="some_vendor_lookup"/>
-          </Field>
-          <Field label="Label" hint="Display name">
-            <input className={INPUT} value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} placeholder="Some Vendor Integration"/>
-          </Field>
-          <Field label="Description" hint="What it's used for and who consumes it">
-            <input className={INPUT} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="What is this token for?"/>
-          </Field>
-          {formError && <p className="text-red-500 text-xs">{formError}</p>}
-          <div className="flex items-center gap-3">
-            <button onClick={() => create.mutate()} disabled={create.isPending || !form.name || !form.label} className="btn-primary text-sm disabled:opacity-40">
-              {create.isPending ? 'Creating…' : 'Create Token'}
-            </button>
-            <button onClick={() => { setShowAdd(false); setFormError(null); }} className="btn-secondary text-sm">Cancel</button>
+      {showAdd && (
+        <Modal title="Add Token" onClose={closeAdd} footer={<>
+          <button onClick={closeAdd} className="btn-secondary">Cancel</button>
+          <button onClick={() => create.mutate()} disabled={create.isPending || !form.name || !form.label} className="btn-primary">
+            {create.isPending ? 'Creating…' : 'Create Token'}
+          </button>
+        </>}>
+          <div className="flex flex-col gap-3">
+            <Field label="Name" hint="A short name the other system is known by: lowercase letters, numbers and underscores">
+              <input className={INPUT} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="some_vendor_lookup"/>
+            </Field>
+            <Field label="Label" hint="The name shown here">
+              <input className={INPUT} value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} placeholder="Some Vendor Integration"/>
+            </Field>
+            <Field label="Description" hint="What it's for and who uses it">
+              <input className={INPUT} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="What is this token for?"/>
+            </Field>
+            {formError && <p role="alert" className="text-red-700 text-sm">{formError}</p>}
           </div>
-        </div>
-      ) : (
-        <button onClick={() => setShowAdd(true)} className="btn-secondary text-sm self-start">+ Add Token</button>
+        </Modal>
       )}
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main page
-// ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 // Zabbix monitoring
 // ---------------------------------------------------------------------------
@@ -2596,8 +2207,8 @@ function ZabbixSection() {
     } catch (err) { setError(err.message); }
   }
 
-  function generate() {
-    if (savedToken && !window.confirm('Replace the current token? Zabbix and any wall display link stop working until you give them the new one.')) return;
+  async function generate() {
+    if (savedToken && !await ask({ title: 'Replace the current token?', text: 'Zabbix and any wall display link stop working until you give them the new one.', action: 'Replace' })) return;
     const bytes = crypto.getRandomValues(new Uint8Array(24));
     save('token', { zabbix_metrics_token: Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('') });
   }
@@ -2617,7 +2228,7 @@ function ZabbixSection() {
 
   return (
     <div className="flex flex-col gap-4 max-w-3xl">
-      <Card title="Zabbix Monitoring" icon="📈" subtitle="Watch all of ClassGuard from your Zabbix server">
+      <Card title="Zabbix Monitoring" icon={mdiChartLine} subtitle="Watch all of ClassGuard from your Zabbix server">
         <p className="text-sm text-slate-600 mb-3">
           Zabbix gets totals for filtering, DHCP leases, RADIUS, every server, syncs and backups, with
           a dashboard and alerts. It never gets student names or browsing history.
@@ -2721,7 +2332,7 @@ function ZabbixSection() {
         </details>
       </Card>
 
-      <Card title="Zabbix wall dashboard" icon="📺" subtitle="One ClassGuard screen in Zabbix, for a wall monitor">
+      <Card title="Zabbix wall dashboard" icon={mdiTelevision} subtitle="One ClassGuard screen in Zabbix, for a wall monitor">
         <p className="text-sm text-slate-600">
           Shows whether everything works, the main numbers and the open problems, large enough to read
           from across a room. It includes DHCP and Wi-Fi sign-ins if you use them here. Download it again
@@ -2757,7 +2368,7 @@ function ZabbixSection() {
         </ol>
       </Card>
 
-      <Card title="Wallboard" icon="🖥️" subtitle="Full-screen cluster dashboard for a wall monitor">
+      <Card title="Wallboard" icon={mdiMonitorDashboard} subtitle="Full-screen cluster dashboard for a wall monitor">
         <p className="text-sm text-slate-600 mb-4">
           Live RADIUS, DNS, and per-server hardware dashboard rendered by ClassGuard itself — no
           Zabbix required. Open it as a logged-in user, or point a TV browser at the kiosk link:
@@ -2782,115 +2393,113 @@ function ZabbixSection() {
   );
 }
 
-const TABS = ['Overview','All Devices','Google Workspace','Mosyle','Snipe-IT','Zammad','Zabbix','Infosec IQ','API Tokens','IPAM Import'];
+const BASE = '/admin/integrations';
+const PAGES = [
+  ['Status', [['', 'Overview'], ['devices', 'All Devices']]],
+  ['Accounts and Devices', [['google', 'Google Workspace'], ['mosyle', 'Mosyle'], ['snipe-it', 'Snipe-IT']]],
+  ['Help Desk and Monitoring', [['zammad', 'Zammad'], ['zabbix', 'Zabbix']]],
+  ['Training', [['infosec-iq', 'Infosec IQ']]],
+  ['Other Systems', [['api-tokens', 'API Tokens'], ['ipam-import', 'IPAM Import']]],
+];
 
-// Tabs with their own permission; the rest belong to Integrations.
-const TAB_PERMISSION = { 'Infosec IQ': 'infoseciq.view', 'API Tokens': 'api_tokens.view' };
+function Overview({ status, googlePage }) {
+  // Google syncs people and Chromebooks separately, so this joins the two.
+  const { google, googleDevices, infoseciq } = status;
+  const systems = [
+    ['Google Workspace', googlePage, 'Accounts, groups and Chromebooks', google && {
+      configured: google.configured,
+      lastSync: google.lastSync || googleDevices?.lastSync,
+      lastError: google.lastError || googleDevices?.lastError,
+      deviceCount: googleDevices?.deviceCount,
+    }],
+    ['Mosyle', `${BASE}/mosyle`, 'Apple devices', status.mosyle],
+    ['Snipe-IT', `${BASE}/snipe-it`, 'Inventory', status.snipeit],
+    ['Zammad', `${BASE}/zammad`, 'Help desk tickets', status.zammad],
+    ['Infosec IQ', `${BASE}/infosec-iq`, 'Security awareness training', infoseciq && { ...infoseciq, configured: infoseciq.has_key }],
+  ].filter(([,,, s]) => s);
+  return (
+    <div className="flex flex-col gap-4">
+      <SectionHeader title="Overview">The systems ClassGuard can sync with, and when each one last did.</SectionHeader>
+      <div className="table-card">
+        <table>
+          <thead><tr><th>System</th><th>Status</th><th>Devices</th><th>Last Sync</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            {systems.map(([name, to, what, s]) => (
+              <tr key={name}>
+                <td className="min-w-48">
+                  <Link to={to} className="font-medium text-primary-700 hover:underline">{name}</Link>
+                  <div className="text-xs text-slate-500">{what}</div>
+                </td>
+                <td>
+                  {!s.configured ? <Status kind="off">Not connected</Status>
+                    : s.lastError ? <Status kind="bad">Sync failing</Status>
+                      : <Status kind="good">Connected</Status>}
+                  {s.lastError && <div className="text-xs text-red-700 mt-0.5 max-w-sm break-words">{s.lastError}</div>}
+                </td>
+                <td>{s.deviceCount === undefined ? '—' : s.deviceCount.toLocaleString()}</td>
+                <td className="whitespace-nowrap">{s.lastSync ? new Date(s.lastSync).toLocaleString() : s.configured ? 'Never' : '—'}</td>
+                <td className="text-right whitespace-nowrap">
+                  <Link to={to} className="text-sm font-medium text-primary-700 hover:underline">{s.configured ? 'Open' : 'Set Up'}</Link>
+                </td>
+              </tr>
+            ))}
+            {!systems.length && <tr><td colSpan={5} className="text-center text-slate-500 py-6">Loading…</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
-export default function IntegrationsPage() {
+// page and google (a Google Workspace page) come from the address, see App.jsx.
+export default function IntegrationsPage({ page = '', google }) {
   const { can } = useAuth();
-  const tabs = TABS.filter(t => can(TAB_PERMISSION[t] || 'integrations.view'));
-  const [tab, setTab] = useState(tabs[0]);
+  const { state } = useLocation();
+  const mayView = can('integrations.view');
 
   const { data: status = {} } = useQuery({
     queryKey: ['integrations-status'],
     queryFn:  () => api.get('/integrations/status'),
-    enabled:  can('integrations.view'),
+    enabled:  mayView,
     refetchInterval: 30_000,
   });
 
-  const integrations = [
-    { id:'google',   label:'Google Workspace', icon:'🔵', status },
-    { id:'mosyle',   label:'Mosyle MDM',        icon:'🍎', status },
-    { id:'snipeit',  label:'Snipe-IT',          icon:'📦', status },
-    { id:'zammad',   label:'Zammad Help Desk',  icon:'🎫', status },
-  ];
+  // Someone with only Infosec IQ or API Tokens has no overview to see.
+  if (!page && !google && !mayView) {
+    return <Navigate to={`${BASE}/${can('infoseciq.view') ? 'infosec-iq' : 'api-tokens'}`} replace/>;
+  }
+
+  if (google) {
+    return (
+      <div className="p-6 max-w-7xl mx-auto">
+        <Link to={BASE} className="inline-flex items-center gap-1 mb-2 text-sm font-medium text-primary-700 hover:underline">
+          <Icon path={mdiArrowLeft} size={0.65}/>All Integrations
+        </Link>
+        <PageHeader title="Google Workspace">Accounts, Chromebooks, sign-in and the Chrome extension.</PageHeader>
+        <GoogleWorkspaceTab page={google} status={status}/>
+      </div>
+    );
+  }
+
+  const googlePage = googleLink(status.google && !status.google.configured ? 'service-account' : 'sync');
+  const address = key => (key === 'google' ? googlePage : key ? `${BASE}/${key}` : BASE);
+  const groups = PAGES.map(([heading, pages]) => [heading, pages.filter(([key]) => key || mayView).map(([key, label]) => [address(key), label])]);
+  const macFields = status.snipeit?.macFields || [];
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold text-slate-900">Integrations</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Connect external systems — MDM, helpdesk, inventory, and IP management</p>
-      </div>
-
-      <div className="flex gap-1 border-b border-slate-200 mb-5 overflow-x-auto">
-        {tabs.map(t=>(
-          <button key={t} onClick={()=>setTab(t)}
-            className={`px-4 py-2 text-sm font-medium rounded-t-lg whitespace-nowrap transition-colors
-              ${tab===t ? 'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px' : 'text-slate-500 hover:text-slate-700'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {tab==='Overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {integrations.map(i=>{
-            // Google tracks directory sync (users/groups/OUs) and Chromebook
-            // device sync as two independent operations — merge them for this
-            // summary card; the Google Workspace tab shows them separately.
-            const s = i.id === 'google'
-              ? {
-                  configured: status.google?.configured,
-                  lastSync:   status.google?.lastSync || status.googleDevices?.lastSync,
-                  lastError:  status.google?.lastError || status.googleDevices?.lastError,
-                  deviceCount: status.googleDevices?.deviceCount,
-                }
-              : status[i.id];
-            return (
-              <Card key={i.id} title={i.label} icon={i.icon}
-                subtitle={s?.lastSync ? `Last sync: ${new Date(s.lastSync).toLocaleString()}` : 'Never synced'}>
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-2">
-                    <StatusDot ok={s?.configured && !s?.lastError}/>
-                    <span className="text-sm text-slate-600">
-                      {!s?.configured ? 'Not configured' : s?.lastError ? 'Sync failing' : 'Configured'}
-                    </span>
-                    {s?.deviceCount !== undefined && (
-                      <span className="ml-auto text-xs text-slate-400">{s.deviceCount} devices</span>
-                    )}
-                  </div>
-                  <ErrorBanner message={s?.lastError}/>
-                </div>
-              </Card>
-            );
-          })}
-          <Card title="Infosec IQ" icon="🛡" subtitle="Cybersecurity awareness training &amp; phishing simulation">
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <StatusDot ok={!!(status?.infoseciq?.has_key && !status?.infoseciq?.lastError)}/>
-                <span className="text-sm text-slate-600">
-                  {!status?.infoseciq?.has_key
-                    ? 'Not configured'
-                    : status?.infoseciq?.lastError
-                      ? 'Sync failing'
-                      : 'Connected'}
-                </span>
-              </div>
-              {status?.infoseciq?.lastSync && (
-                <span className="text-xs text-slate-400">Last sync: {new Date(status.infoseciq.lastSync).toLocaleString()}</span>
-              )}
-              <ErrorBanner message={status?.infoseciq?.lastError} />
-            </div>
-          </Card>
-          <Card title="Zabbix Monitoring" icon="📈" subtitle="Watch all of ClassGuard from your Zabbix server">
-            <p className="text-sm text-slate-600">Point your Zabbix server at ClassGuard's metrics endpoint and auto-install the agent on every cluster node.</p>
-          </Card>
-          <Card title="IPAM Import" icon="📥" subtitle="One-time import from PHPiPAM">
-            <p className="text-sm text-slate-600">Seed ClassGuard IPAM from a PHPiPAM mysqldump export — sections, VLANs, subnets, and IP addresses.</p>
-          </Card>
-        </div>
-      )}
-
-      {tab==='All Devices'        && <AllDevicesTab snipeitMacFields={status?.snipeit?.macFields || []}/>}
-      {tab==='Google Workspace'   && <GoogleWorkspaceTab status={status}/>}
-      {tab==='Mosyle'             && <MosyleSection status={status}/>}
-      {tab==='Snipe-IT'           && <SnipeitSection status={status}/>}
-      {tab==='Zammad'             && <ZammadSection status={status}/>}
-      {tab==='Zabbix'             && <ZabbixSection/>}
-      {tab==='Infosec IQ'         && <InfosecIqSection/>}
-      {tab==='API Tokens'         && <ApiTokensSection/>}
-      {tab==='IPAM Import'        && <IpamImportSection/>}
+      <PageHeader title="Integrations">Connect the other systems your school uses.</PageHeader>
+      <SideMenu label="Integrations" groups={groups} current={address(page)}>
+        {page === ''            && <Overview status={status} googlePage={googlePage}/>}
+        {page === 'devices'     && <AllDevicesTab key={state?.source} source={state?.source} snipeitMacFields={macFields}/>}
+        {page === 'mosyle'      && <MosyleSection status={status}/>}
+        {page === 'snipe-it'    && <SnipeitSection status={status}/>}
+        {page === 'zammad'      && <ZammadSection status={status}/>}
+        {page === 'zabbix'      && <ZabbixSection/>}
+        {page === 'infosec-iq'  && <InfosecIqSection/>}
+        {page === 'api-tokens'  && <ApiTokensSection/>}
+        {page === 'ipam-import' && <IpamImportSection/>}
+      </SideMenu>
     </div>
   );
 }

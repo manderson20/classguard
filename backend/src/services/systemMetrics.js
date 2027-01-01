@@ -20,6 +20,8 @@ const replaced = require('./replaced');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
+const sftpBackup = require('./sftpBackup');
+const storedSecrets = require('./storedSecrets');
 const restorePoints = require('./restorePoints');
 const { KEYS: CONFIG_KEYS, configured } = require('./integrationConfig');
 const radiusLdap = require('./radiusLdap');
@@ -107,7 +109,7 @@ const SECTIONS = [
     },
   },
   {
-    id: 'rules', name: 'Filter rules', areas: ['policies', 'blocklists', 'categories', 'dry_run', 'passive_results', 'unblock_requests', 'site_reviews'],
+    id: 'rules', name: 'Filter rules', areas: ['policies', 'policy_inheritance', 'blocklists', 'categories', 'dry_run', 'passive_results', 'unblock_requests', 'site_reviews'],
     metrics: {
       policies_total:           { name: 'Policies' },
       blocklists_active:        { name: 'Blocklists in use' },
@@ -117,6 +119,7 @@ const SECTIONS = [
       unblock_requests_pending: { name: 'Unblock requests waiting' },
       site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
       sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
+      policy_inheritance_on: { name: 'Policy Inheritance', states: ['Off', 'On'], description: 'Each policy adds to the ones above it. While off, only the closest policy counts.' },
       // No alert: a school can run it for months on purpose.
       passive_mode_on: { name: 'Passive Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.' },
       // A Zabbix tile reads one item, so this holds both. Zabbix's whole
@@ -132,7 +135,8 @@ const SECTIONS = [
                     (SELECT COUNT(DISTINCT domain) FROM policy_domain_rules WHERE rule_type = 'deny')::int AS block_rules_total,
                     (SELECT COUNT(*) FROM unblock_requests WHERE status = 'pending')::int AS unblock_requests_pending,
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'review')::int AS site_reviews_waiting,
-                    (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked`),
+                    (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked,
+                    (EXISTS (SELECT 1 FROM settings WHERE key = 'policy_inheritance' AND value = 'on'))::int AS policy_inheritance_on`),
         currentState(),
       ]);
       return { ...r, passive_mode_on: flag(state) };
@@ -140,7 +144,7 @@ const SECTIONS = [
   },
   {
     id: 'activity', name: 'Students and lessons',
-    areas: ['browser_history', 'users', 'classes', 'safety_alerts', 'screenshots', 'ai_chats', 'ai_chats_staff', 'penalty_box', 'lockdown_tests', 'my_classes'],
+    areas: ['browser_history', 'users', 'classes', 'safety_alerts', 'screenshots', 'ai_chats', 'ai_chats_staff', 'penalty_box', 'penalty_box_requests', 'lockdown_tests', 'my_classes'],
     metrics: {
       students_active_15m:   { name: 'Students browsing, last 15 minutes' },
       pages_visited_5m:      { name: 'Pages opened in Chrome, last 5 minutes' },
@@ -149,6 +153,7 @@ const SECTIONS = [
       lessons_active:        { name: 'Lessons running' },
       lockdown_tests_active: { name: 'Students in a lockdown test' },
       penalty_box_active:    { name: 'Students in the Penalty Box' },
+      penalty_box_requests_waiting: { name: 'Penalty Box requests waiting' },
       safety_alerts_new:     { name: 'Safety alerts not reviewed yet' },
       ai_chats_flagged_new:  { name: 'Flagged AI chats not reviewed yet' },
       filter_bypass_open:    { name: 'Possible filter bypasses open' },
@@ -163,6 +168,7 @@ const SECTIONS = [
                     (SELECT COUNT(*) FROM lesson_sessions WHERE is_active)::int AS lessons_active,
                     (SELECT COUNT(*) FROM lockdown_sessions WHERE status = 'active')::int AS lockdown_tests_active,
                     (SELECT COUNT(*) FROM penalty_box WHERE released_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()))::int AS penalty_box_active,
+                    (SELECT COUNT(*) FROM penalty_box_requests WHERE status = 'pending')::int AS penalty_box_requests_waiting,
                     (SELECT COUNT(*) FROM screenshots WHERE status = 'new' AND risk_score IS NOT NULL)::int AS safety_alerts_new,
                     (SELECT COUNT(*) FROM ai_conversations WHERE level IS NOT NULL AND status = 'new')::int AS ai_chats_flagged_new,
                     (SELECT COUNT(*) FROM filter_bypass_alerts WHERE status = 'open')::int AS filter_bypass_open`),
@@ -281,12 +287,15 @@ const SECTIONS = [
     },
   },
   {
-    id: 'devices', name: 'Devices', areas: ['device_fleet', 'device_protection', 'mac_app', 'mac_location'],
+    id: 'devices', name: 'Devices', areas: ['device_fleet', 'device_protection', 'mac_app', 'mac_location', 'pc_app'],
     metrics: {
       chromebooks_total:   { name: 'Chromebooks' },
       mosyle_devices:      { name: 'Apple devices in Mosyle' },
       mac_app_installed:   { name: 'Macs with the ClassGuard app' },
       mac_app_seen_24h:    { name: 'Macs with the ClassGuard app seen in the last 24 hours' },
+      pc_app_installed:    { name: 'Windows and Linux PCs with the ClassGuard app' },
+      pc_app_seen_24h:     { name: 'Windows and Linux PCs with the ClassGuard app seen in the last 24 hours' },
+      pc_app_problems:     { name: 'Windows and Linux PCs where the ClassGuard app can\'t work', description: 'Seen in the last 24 hours. The reason is under Device Fleet > Windows & Linux App.' },
       macs_lost:           { name: 'Macs marked lost' },
       // No alert: until the switch from another filter, devices without it are expected.
       chromebooks_unprotected: { name: 'Student Chromebooks in use with a ClassGuard problem' },
@@ -295,8 +304,11 @@ const SECTIONS = [
     collect: async () => ({ ...await deviceProtection.counts(), ...await one(
       `SELECT (SELECT COUNT(*) FROM integration_devices WHERE source = 'google_admin')::int AS chromebooks_total,
               (SELECT COUNT(*) FROM integration_devices WHERE source = 'mosyle')::int AS mosyle_devices,
-              (SELECT COUNT(*) FROM mac_app_devices)::int AS mac_app_installed,
-              (SELECT COUNT(*) FROM mac_app_devices WHERE last_seen_at > NOW() - INTERVAL '24 hours')::int AS mac_app_seen_24h,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system = 'mac')::int AS mac_app_installed,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system = 'mac' AND last_seen_at > NOW() - INTERVAL '24 hours')::int AS mac_app_seen_24h,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system <> 'mac')::int AS pc_app_installed,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system <> 'mac' AND last_seen_at > NOW() - INTERVAL '24 hours')::int AS pc_app_seen_24h,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system <> 'mac' AND problem IS NOT NULL AND last_seen_at > NOW() - INTERVAL '24 hours')::int AS pc_app_problems,
               (SELECT COUNT(*) FROM mac_lost_reports WHERE found_at IS NULL)::int AS macs_lost`) }),
   },
   {
@@ -355,6 +367,9 @@ const SECTIONS = [
           memory_now:   now(m.os_mem_used_pct),
           disk_now:     now(m.os_disk_used_pct),
           log_backlog:  m.dns_log_stream_backlog,
+          security_updates_on: m.os_updates?.on == null ? null : flag(m.os_updates.on),
+          security_updates_waiting: m.os_updates?.waiting,
+          restart_waiting_days: !m.os_updates ? null : Math.floor((ageSeconds(m.os_updates.restart_since) || 0) / 86400),
           db_lag_bytes: n.db_lag_bytes == null ? null : Number(n.db_lag_bytes),
         };
       });
@@ -417,6 +432,10 @@ const SECTIONS = [
         name: 'Screenshots missing from the last backup', states: ['No', 'Yes'], description: 'The reason is under Backup & Restore in ClassGuard.',
         trigger: { expression: 'last({item})=1', name: 'The screenshots could not be backed up', priority: PAGE.warning },
       },
+      sftp_backup_failed: {
+        name: 'Backups not reaching the SFTP server', states: ['No', 'Yes'], description: 'The reason is under Backup & Restore in ClassGuard. It tries again every hour.',
+        trigger: { expression: 'last({item})=1', name: 'Backups are not reaching the SFTP server', priority: PAGE.average },
+      },
       filtering_reports_unsent: {
         name: 'Monthly filtering reports not emailed', description: 'The reason is under Reports in ClassGuard. It tries again every morning.',
         trigger: { expression: 'last({item})>0', name: 'The monthly filtering report could not be emailed', priority: PAGE.warning },
@@ -424,6 +443,10 @@ const SECTIONS = [
       updates_failed_24h: {
         name: 'ClassGuard updates that failed, last 24 hours',
         trigger: { expression: 'last({item})>0', name: 'A ClassGuard update failed', priority: PAGE.average },
+      },
+      stored_passwords_unreadable: {
+        name: 'Stored passwords that can\'t be read', description: 'Scrambled with another JWT_SECRET. System Health lists them, to enter them again.',
+        trigger: { expression: 'min({item},10m)>0', name: 'ClassGuard can\'t read some of its stored passwords', priority: PAGE.high },
       },
       security_findings_critical: {
         name: 'Critical security findings', description: 'From the latest Security Scan.',
@@ -456,8 +479,10 @@ const SECTIONS = [
         restore_point_servers_behind: points && await restorePoints.serversBehind(),
         screenshots_not_copied: points && await screenshotCopies.behind(),
         screenshots_backup_failed: on ? flag(!!scheduledBackup.screenshotsProblem()) : null,
+        sftp_backup_failed: config.node.runCronJobs ? (f => (f == null ? null : flag(f)))(await sftpBackup.failing()) : null,
         filtering_reports_unsent: r.unsent,
         updates_failed_24h: r.failed,
+        stored_passwords_unreadable: (await storedSecrets.status()).unreadable.length,
         security_findings_critical: r.critical,
       };
     },
@@ -487,6 +512,11 @@ const LISTS = {
       disk_now:   { name: 'disk on screen', units: '%', float: true },
       log_backlog: { name: 'DNS log entries waiting to be saved', trigger: {
         expression: 'min({item},10m)>{$CLASSGUARD.BACKLOG.WARN}', name: 'DNS log entries are piling up on {name}', priority: PAGE.warning } },
+      security_updates_on: { name: "Ubuntu's automatic security updates on", states: ['No', 'Yes'], trigger: {
+        expression: 'max({item},3h)=0', name: "Ubuntu's automatic security updates are off on {name}", priority: PAGE.warning } },
+      security_updates_waiting: { name: 'Ubuntu security updates waiting' },
+      restart_waiting_days: { name: 'days an Ubuntu update has waited for a restart', description: '0 when no restart is needed.', trigger: {
+        expression: 'last({item})>14', name: 'Ubuntu updates on {name} have waited over 14 days for a restart', priority: PAGE.warning } },
       db_lag_bytes: { name: 'database copy behind by', units: 'B', trigger: {
         expression: 'min({item},10m)>{$CLASSGUARD.DBLAG.WARN}', name: 'Database copy on {name} is falling behind', priority: PAGE.average } },
     },
@@ -526,7 +556,7 @@ const LISTS = {
 // can tell a decision from something forgotten.
 const NOT_MONITORED = {
   class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
-  class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
+  class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', penalty_box_ask: 'counted under penalty_box_requests', penalty_box_release: 'access only', penalty_box_place: 'access only', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', pc_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
   my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',

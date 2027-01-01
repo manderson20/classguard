@@ -211,14 +211,14 @@ export default function StudentJoin() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm w-full text-center">
           <div className="text-4xl mb-3">🔒</div>
-          <h1 className="text-lg font-bold text-slate-800 mb-2">Sign in to join</h1>
+          <h1 className="text-lg font-bold text-slate-800 mb-2">Sign In to Join</h1>
           <p className="text-sm text-slate-500 mb-4">
             Sign in with your school account so your answers are recorded under your name.
           </p>
           {session && (
             <div className="bg-indigo-50 rounded-xl p-3 text-sm text-indigo-700 mb-4">
               <span className="font-semibold">{session.lesson_title || 'Untitled Lesson'}</span>
-              {session.class_name ? ` — ${session.class_name}` : ''}
+              {session.class_name ? `, ${session.class_name}` : ''}
             </div>
           )}
           <a
@@ -237,7 +237,7 @@ export default function StudentJoin() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm w-full text-center">
           <div className="text-4xl mb-3">✅</div>
-          <h1 className="text-lg font-bold text-slate-800 mb-2">Session ended</h1>
+          <h1 className="text-lg font-bold text-slate-800 mb-2">Session Ended</h1>
           <p className="text-sm text-slate-500">Your teacher has ended the session. Great work!</p>
         </div>
       </div>

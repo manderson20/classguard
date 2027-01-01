@@ -1,20 +1,14 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Icon } from '@mdi/react';
+import { mdiChevronDown, mdiChevronRight } from '@mdi/js';
 import api from '../../lib/api';
-
-function Modal({ title, onClose, children, wide }) {
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className={`bg-white rounded-xl shadow-xl ${wide ? 'w-full max-w-2xl' : 'w-full max-w-lg'} max-h-[90vh] overflow-y-auto`}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl leading-none">×</button>
-        </div>
-        <div className="px-6 py-4">{children}</div>
-      </div>
-    </div>
-  );
-}
+import { ask, tell } from '../../lib/ask';
+import Modal from '../../components/Modal';
+import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import SideMenu from '../../components/page/SideMenu';
+import Status from '../../components/page/Status';
 
 function Field({ label, hint, children }) {
   return (
@@ -25,13 +19,12 @@ function Field({ label, hint, children }) {
   );
 }
 
-const INPUT = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
-const TABS = ['Phones', 'Caller ID', 'DID Numbers', 'Ring Groups', 'Paging Groups', 'Parking Lots', 'Extension Rules', 'Change Workflow'];
+const INPUT = 'input';
 
 async function downloadFile(path, filename) {
   const token = localStorage.getItem('cg_token');
   const res = await fetch(path, { headers: { Authorization: `Bearer ${token}` } });
-  if (!res.ok) { alert('Download failed'); return; }
+  if (!res.ok) { tell('Download failed'); return; }
   const blob = await res.blob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -84,19 +77,18 @@ function ImportModal({ onClose, onCommitted }) {
     <Modal title="Import Phone System Template" onClose={onClose} wide>
       <div className="flex flex-col gap-4">
         <p className="text-sm text-slate-600">
-          Upload a filled-in copy of the template (use "Download Template" if you don't have one yet). Re-importing
-          later updates existing records (matched by Device ID / Extension / Phone Number etc.) rather than duplicating them.
+          Upload a filled-in template. Importing again updates existing records.
         </p>
         {!committed && (
           <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-8 cursor-pointer hover:border-primary-400 transition-colors">
-            <span className="text-sm font-medium text-slate-600">{file ? file.name : 'Click to upload filled-in template'}</span>
+            <span className="text-sm font-medium text-slate-600">{file ? file.name : 'Click to Upload Filled-In Template'}</span>
             <input type="file" accept=".xlsx" className="hidden" onChange={e => { setFile(e.target.files?.[0] || null); setPreview(null); setError(''); }} />
           </label>
         )}
         {error && <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2">{error}</div>}
         {c && (
           <div className={`rounded-lg p-4 border ${committed ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200'}`}>
-            <p className="text-sm font-semibold text-slate-800 mb-2">{committed ? 'Import complete' : 'Preview — nothing has been saved yet'}</p>
+            <p className="text-sm font-semibold text-slate-800 mb-2">{committed ? 'Import complete' : 'Preview. Nothing is saved yet.'}</p>
             <div className="grid grid-cols-2 gap-2 text-sm text-slate-700">
               <div>Phones: <strong>{c.phones}</strong></div>
               <div>Caller ID profiles: <strong>{c.caller_id_profiles}</strong></div>
@@ -118,12 +110,12 @@ function ImportModal({ onClose, onCommitted }) {
         )}
       </div>
       <div className="flex justify-end gap-2 mt-4">
-        <button onClick={onClose} className="btn-secondary text-sm">{committed ? 'Close' : 'Cancel'}</button>
-        {!committed && <button onClick={() => send(false)} disabled={!file || busy} className="btn-secondary text-sm">{busy ? 'Previewing…' : 'Preview'}</button>}
+        <button onClick={onClose} className="btn-secondary">{committed ? 'Close' : 'Cancel'}</button>
+        {!committed && <button onClick={() => send(false)} disabled={!file || busy} className="btn-secondary">{busy ? 'Previewing…' : 'Preview'}</button>}
         {!committed && preview && (
           <button
-            onClick={() => { if (confirm('This will create/update the records shown in the preview. Continue?')) send(true); }}
-            disabled={busy} className="btn-primary text-sm">
+            onClick={async () => { if (await ask({ title: 'Import this template?', text: 'This will create/update the records shown in the preview.', action: 'Import', danger: false })) send(true); }}
+            disabled={busy} className="btn-primary">
             {busy ? 'Importing…' : 'Confirm Import'}
           </button>
         )}
@@ -151,13 +143,13 @@ function DirectorySettingsModal({ onClose }) {
   return (
     <Modal title="Directory Title" onClose={onClose}>
       <p className="text-xs text-slate-500 mb-2">
-        Shown centered in the directory header. One line per row — use <code>{'{year}'}</code> to insert the school year (e.g. 2026-2027).
+        Shown centered in the directory header. One line per row. <code>{'{year}'}</code> becomes the school year, such as 2026-2027.
       </p>
       <textarea className={INPUT} rows={4} value={value} onChange={e => setTitle(e.target.value)}
         placeholder={'Your District Schools\n{year} Phone Directory'} />
       <div className="flex justify-end gap-2 mt-4">
-        <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
-        <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary text-sm">
+        <button onClick={onClose} className="btn-secondary">Cancel</button>
+        <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary">
           {save.isPending ? 'Saving…' : 'Save'}
         </button>
       </div>
@@ -209,7 +201,7 @@ function ColumnPicker({ visible, setVisible }) {
 
   return (
     <div className="relative">
-      <button className="btn-secondary text-sm" onClick={() => setOpen(o => !o)}>Columns ▾</button>
+      <button className="btn-secondary" onClick={() => setOpen(o => !o)}>Columns<Icon path={mdiChevronDown} size={0.7} className="-mr-1" /></button>
       {open && (
         <>
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
@@ -259,42 +251,44 @@ function PhonesTab() {
     const cmp = typeof av === 'number' ? av - bv : String(av).localeCompare(String(bv), undefined, { numeric: true });
     return sort.dir === 'asc' ? cmp : -cmp;
   });
-  const toggleSort = key => setSort(s => s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' });
+  const toggleSort = key => setSort({ key, dir: sort.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
 
   return (
     <>
+      <SectionHeader title="Phones" actions={<button className="btn-primary" onClick={() => { setForm(EMPTY_PHONE); setModal('add'); }}>Add Phone</button>} />
       <div className="flex items-center gap-3 mb-3 flex-wrap">
-        <input className={`${INPUT} w-64`} placeholder="Search name, extension, building…" value={search} onChange={e => setSearch(e.target.value)} />
+        <input type="search" className="input bg-white flex-1 min-w-48" placeholder="Search name, extension, building…" aria-label="Search phones" value={search} onChange={e => setSearch(e.target.value)} />
         <ColumnPicker visible={visibleColumns} setVisible={setVisibleColumns} />
-        <button className="btn-primary text-sm ml-auto" onClick={() => { setForm(EMPTY_PHONE); setModal('add'); }}>+ Add Phone</button>
       </div>
-      <div className="overflow-x-auto border border-slate-200 rounded-lg">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>
               {columns.map(c => (
-                <th key={c.key} className="text-left px-3 py-2 cursor-pointer hover:text-slate-700 whitespace-nowrap" onClick={() => toggleSort(c.key)}>
+                <th key={c.key} className="cursor-pointer hover:text-slate-700" onClick={() => toggleSort(c.key)}>
                   {c.label}{sort.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
                 </th>
               ))}
-              <th className="px-3 py-2"></th>
+              <th></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {sorted.map(p => (
-              <tr key={p.id} className="hover:bg-slate-50">
+              <tr key={p.id}>
                 {columns.map(c => (
-                  <td key={c.key} className={`px-3 py-2 ${c.mono ? 'font-mono' : ''} ${c.key !== 'display_name' && c.key !== 'extension' ? 'text-slate-500' : ''}`}>
+                  <td key={c.key} className={`${c.mono ? 'font-mono' : ''} ${c.key !== 'display_name' && c.key !== 'extension' ? 'text-slate-500' : ''}`}>
                     {c.render ? c.render(p[c.key], p) : p[c.key]}
                   </td>
                 ))}
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  <button className="text-primary-600 hover:underline mr-3" onClick={() => { setForm({ ...EMPTY_PHONE, ...p }); setModal(p); }}>Edit</button>
-                  <button className="text-red-600 hover:underline" onClick={() => { if (confirm(`Delete phone ${p.device_id}?`)) del.mutate(p.id); }}>Delete</button>
+                <td className="text-right whitespace-nowrap">
+                  <RowMenu label={p.display_name || p.device_id} items={[
+                    { label: 'Edit', onClick: () => { setForm({ ...EMPTY_PHONE, ...p }); setModal(p); } },
+                    { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete phone ${p.device_id}?` })) del.mutate(p.id); } },
+                  ]} />
                 </td>
               </tr>
             ))}
-            {phones.length === 0 && <tr><td colSpan={columns.length + 1} className="px-3 py-6 text-center text-slate-400">No phones yet — download the template or add one.</td></tr>}
+            {phones.length === 0 && <tr><td colSpan={columns.length + 1} className="text-center text-slate-500">No phones yet. Download the template or add one.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -322,12 +316,12 @@ function PhonesTab() {
           <label className="flex items-center gap-2 text-sm text-slate-700 mt-3 cursor-pointer">
             <input type="checkbox" className="w-4 h-4 rounded" checked={form.include_in_directory !== false}
               onChange={e => setF('include_in_directory', e.target.checked)} />
-            Show this phone in the printed directory
+            Show This Phone in the Printed Directory
             <span className="text-slate-400 text-xs">(turn off for speakers / paging-only devices)</span>
           </label>
           <div className="flex justify-end gap-2 mt-4">
-            <button onClick={() => setModal(null)} className="btn-secondary text-sm">Cancel</button>
-            <button onClick={() => save.mutate()} disabled={!form.device_id || save.isPending} className="btn-primary text-sm">
+            <button onClick={() => setModal(null)} className="btn-secondary">Cancel</button>
+            <button onClick={() => save.mutate()} disabled={!form.device_id || save.isPending} className="btn-primary">
               {save.isPending ? 'Saving…' : 'Save'}
             </button>
           </div>
@@ -340,7 +334,7 @@ function PhonesTab() {
 // ---------------------------------------------------------------------------
 // Generic read+delete table for the simpler reference resources
 // ---------------------------------------------------------------------------
-function SimpleTable({ resource, columns, queryKey, emptyLabel }) {
+function SimpleTable({ title, resource, columns, queryKey, emptyLabel }) {
   const qc = useQueryClient();
   const { data = [] } = useQuery({ queryKey: [queryKey], queryFn: () => api.get(`/phones/${resource}`) });
   const del = useMutation({
@@ -349,31 +343,34 @@ function SimpleTable({ resource, columns, queryKey, emptyLabel }) {
   });
 
   return (
-    <div className="overflow-x-auto border border-slate-200 rounded-lg">
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+    <>
+    <SectionHeader title={title} />
+    <div className="table-card">
+      <table>
+        <thead>
           <tr>
-            {columns.map(c => <th key={c.key} className="text-left px-3 py-2">{c.label}</th>)}
-            <th className="px-3 py-2"></th>
+            {columns.map(c => <th key={c.key}>{c.label}</th>)}
+            <th></th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody>
           {data.map(row => (
-            <tr key={row.id} className="hover:bg-slate-50">
+            <tr key={row.id}>
               {columns.map(c => (
-                <td key={c.key} className={`px-3 py-2 ${c.mono ? 'font-mono' : ''}`}>
+                <td key={c.key} className={`${c.mono ? 'font-mono' : ''}`}>
                   {c.render ? c.render(row[c.key], row) : row[c.key]}
                 </td>
               ))}
-              <td className="px-3 py-2 text-right">
-                <button className="text-red-600 hover:underline" onClick={() => { if (confirm('Delete this row?')) del.mutate(row.id); }}>Delete</button>
+              <td className="text-right">
+                <button className="font-medium text-red-700 hover:underline" onClick={async () => { if (await ask({ title: 'Delete this row?' })) del.mutate(row.id); }}>Delete</button>
               </td>
             </tr>
           ))}
-          {data.length === 0 && <tr><td colSpan={columns.length + 1} className="px-3 py-6 text-center text-slate-400">{emptyLabel}</td></tr>}
+          {data.length === 0 && <tr><td colSpan={columns.length + 1} className="text-center text-slate-500">{emptyLabel}</td></tr>}
         </tbody>
       </table>
     </div>
+    </>
   );
 }
 
@@ -404,36 +401,36 @@ function PagingGroupsTab() {
 
   return (
     <>
-      <div className="flex justify-end mb-3">
-        <button className="btn-primary text-sm" onClick={() => { setForm(EMPTY_PAGING_GROUP); setModal('add'); }}>+ Add Paging Group</button>
-      </div>
-      <div className="overflow-x-auto border border-slate-200 rounded-lg">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+      <SectionHeader title="Paging Groups" actions={<button className="btn-primary" onClick={() => { setForm(EMPTY_PAGING_GROUP); setModal('add'); }}>Add Paging Group</button>} />
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>
-              <th className="text-left px-3 py-2">Page Extension</th>
-              <th className="text-left px-3 py-2">Description</th>
-              <th className="text-left px-3 py-2">Group Label</th>
-              <th className="text-left px-3 py-2">Multicast (IPAM)</th>
-              <th className="px-3 py-2"></th>
+              <th>Page Extension</th>
+              <th>Description</th>
+              <th>Group Label</th>
+              <th>Multicast Group</th>
+              <th></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {groups.map(g => (
-              <tr key={g.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-mono">{g.page_extension}</td>
-                <td className="px-3 py-2">{g.description}</td>
-                <td className="px-3 py-2 text-slate-500">{g.polycom_group_label}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-500">
-                  {g.group_address ? `${g.group_address}${g.multicast_port ? `:${g.multicast_port}` : ''}` : <span className="text-slate-300">not linked</span>}
+              <tr key={g.id}>
+                <td className="font-mono">{g.page_extension}</td>
+                <td>{g.description}</td>
+                <td className="text-slate-500">{g.polycom_group_label}</td>
+                <td className="font-mono text-xs text-slate-500">
+                  {g.group_address ? `${g.group_address}${g.multicast_port ? `:${g.multicast_port}` : ''}` : <span className="font-sans">not linked</span>}
                 </td>
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  <button className="text-primary-600 hover:underline mr-3" onClick={() => { setForm({ ...EMPTY_PAGING_GROUP, ...g, multicast_group_id: g.multicast_group_id || '' }); setModal(g); }}>Edit</button>
-                  <button className="text-red-600 hover:underline" onClick={() => { if (confirm(`Delete paging group ${g.page_extension}?`)) del.mutate(g.id); }}>Delete</button>
+                <td className="text-right whitespace-nowrap">
+                  <RowMenu label={g.description || g.page_extension} items={[
+                    { label: 'Edit', onClick: () => { setForm({ ...EMPTY_PAGING_GROUP, ...g, multicast_group_id: g.multicast_group_id || '' }); setModal(g); } },
+                    { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete paging group ${g.page_extension}?` })) del.mutate(g.id); } },
+                  ]} />
                 </td>
               </tr>
             ))}
-            {groups.length === 0 && <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-400">No paging groups yet.</td></tr>}
+            {groups.length === 0 && <tr><td colSpan={5} className="text-center text-slate-500">No paging groups yet.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -444,9 +441,9 @@ function PagingGroupsTab() {
             <Field label="Page Extension"><input className={INPUT} value={form.page_extension} onChange={e => setF('page_extension', e.target.value)} /></Field>
             <Field label="Description"><input className={INPUT} value={form.description || ''} onChange={e => setF('description', e.target.value)} /></Field>
             <Field label="Polycom Group Label"><input className={INPUT} value={form.polycom_group_label || ''} onChange={e => setF('polycom_group_label', e.target.value)} /></Field>
-            <Field label="Multicast Group (IPAM)" hint="Network-side address/VLAN — managed in IPAM, linked here">
+            <Field label="Multicast Group" hint="set up under IP Address Management">
               <select className={INPUT} value={form.multicast_group_id || ''} onChange={e => setF('multicast_group_id', e.target.value || null)}>
-                <option value="">— not linked —</option>
+                <option value="">Not Linked</option>
                 {multicastGroups.map(m => (
                   <option key={m.id} value={m.id}>{m.name} ({m.group_address}{m.port ? `:${m.port}` : ''})</option>
                 ))}
@@ -455,8 +452,8 @@ function PagingGroupsTab() {
             <Field label="Notes"><textarea className={INPUT} rows={2} value={form.notes || ''} onChange={e => setF('notes', e.target.value)} /></Field>
           </div>
           <div className="flex justify-end gap-2 mt-4">
-            <button onClick={() => setModal(null)} className="btn-secondary text-sm">Cancel</button>
-            <button onClick={() => save.mutate()} disabled={!form.page_extension || save.isPending} className="btn-primary text-sm">
+            <button onClick={() => setModal(null)} className="btn-secondary">Cancel</button>
+            <button onClick={() => save.mutate()} disabled={!form.page_extension || save.isPending} className="btn-primary">
               {save.isPending ? 'Saving…' : 'Save'}
             </button>
           </div>
@@ -472,12 +469,7 @@ function PagingGroupsTab() {
 // voicemail reset, user account update, etc.), built from a reusable
 // template or ad-hoc, checked off independently of the others.
 // ---------------------------------------------------------------------------
-const STATUS_BADGE = {
-  pending:     'bg-slate-100 text-slate-600',
-  in_progress: 'bg-amber-100 text-amber-700',
-  completed:   'bg-green-100 text-green-700',
-  cancelled:   'bg-red-50 text-red-500',
-};
+const PERIOD_STATUS = { closed: ['off', 'Closed'], active: ['good', 'Active'] };
 
 function NewPeriodModal({ onClose }) {
   const qc = useQueryClient();
@@ -498,8 +490,8 @@ function NewPeriodModal({ onClose }) {
         <Field label="Notes"><textarea className={INPUT} rows={2} value={form.notes} onChange={e => setF('notes', e.target.value)} /></Field>
       </div>
       <div className="flex justify-end gap-2 mt-4">
-        <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
-        <button onClick={() => save.mutate()} disabled={!form.name || save.isPending} className="btn-primary text-sm">
+        <button onClick={onClose} className="btn-secondary">Cancel</button>
+        <button onClick={() => save.mutate()} disabled={!form.name || save.isPending} className="btn-primary">
           {save.isPending ? 'Creating…' : 'Create'}
         </button>
       </div>
@@ -529,7 +521,7 @@ function ManageTemplatesModal({ onClose }) {
           <div key={t.id} className="border border-slate-200 rounded-lg p-3">
             <div className="flex items-center justify-between mb-1">
               <strong className="text-sm text-slate-800">{t.name}</strong>
-              <button className="text-red-600 hover:underline text-xs" onClick={() => { if (confirm(`Delete "${t.name}"?`)) del.mutate(t.id); }}>Delete</button>
+              <button className="text-red-600 hover:underline text-xs" onClick={async () => { if (await ask({ title: `Delete "${t.name}"?` })) del.mutate(t.id); }}>Delete</button>
             </div>
             <ul className="text-xs text-slate-500 list-disc pl-4">
               {t.items.map(i => <li key={i.id}>{i.label}</li>)}
@@ -539,14 +531,14 @@ function ManageTemplatesModal({ onClose }) {
         {templates.length === 0 && <p className="text-sm text-slate-400">No checklist templates yet.</p>}
       </div>
       <div className="border-t border-slate-200 pt-4">
-        <p className="text-sm font-semibold text-slate-800 mb-2">New checklist template</p>
+        <p className="text-sm font-semibold text-slate-800 mb-2">New Checklist Template</p>
         <Field label="Name" hint='e.g. "Standard Teacher Move"'><input className={INPUT} value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="Tasks" hint="one per line">
           <textarea className={INPUT} rows={5} value={itemsText} onChange={e => setItemsText(e.target.value)}
             placeholder={'Update display name / caller ID\nReset voicemail box\nUpdate user account login'} />
         </Field>
         <div className="flex justify-end mt-3">
-          <button onClick={() => create.mutate()} disabled={!name || !itemsText.trim() || create.isPending} className="btn-primary text-sm">
+          <button onClick={() => create.mutate()} disabled={!name || !itemsText.trim() || create.isPending} className="btn-primary">
             {create.isPending ? 'Creating…' : 'Create Template'}
           </button>
         </div>
@@ -578,10 +570,10 @@ function NewChangeModal({ periodId, onClose }) {
   return (
     <Modal title="New Change" onClose={onClose} wide>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Phone" hint="optional — auto-fills extension/room">
+        <Field label="Phone" hint="optional, fills in the extension and room">
           <select className={INPUT} value={form.phone_id} onChange={e => selectPhone(e.target.value)}>
-            <option value="">— none —</option>
-            {phones.map(p => <option key={p.id} value={p.id}>{p.extension} — {p.display_name}</option>)}
+            <option value="">None</option>
+            {phones.map(p => <option key={p.id} value={p.id}>{p.extension}: {p.display_name}</option>)}
           </select>
         </Field>
         <Field label="Extension"><input className={INPUT} value={form.extension} onChange={e => setF('extension', e.target.value)} /></Field>
@@ -592,14 +584,14 @@ function NewChangeModal({ periodId, onClose }) {
       </div>
       <Field label="Checklist" hint="pre-fills tasks below; you can add more after creating">
         <select className={INPUT} value={form.template_id} onChange={e => setF('template_id', e.target.value)}>
-          <option value="">— none / build custom after creating —</option>
-          {templates.map(t => <option key={t.id} value={t.id}>{t.name} ({t.items.length} tasks)</option>)}
+          <option value="">None (Add Tasks After Creating)</option>
+          {templates.map(t => <option key={t.id} value={t.id}>{t.name} ({t.items.length} Tasks)</option>)}
         </select>
       </Field>
       <Field label="Notes"><textarea className={INPUT} rows={2} value={form.notes} onChange={e => setF('notes', e.target.value)} /></Field>
       <div className="flex justify-end gap-2 mt-4">
-        <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
-        <button onClick={() => create.mutate()} disabled={create.isPending} className="btn-primary text-sm">
+        <button onClick={onClose} className="btn-secondary">Cancel</button>
+        <button onClick={() => create.mutate()} disabled={create.isPending} className="btn-primary">
           {create.isPending ? 'Creating…' : 'Create Change'}
         </button>
       </div>
@@ -634,28 +626,28 @@ function ChangeRow({ change, periodId }) {
   const doneCount = change.tasks.filter(t => t.is_done).length;
 
   return (
-    <div className="border border-slate-200 rounded-lg overflow-hidden">
-      <div className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50" onClick={() => setExpanded(e => !e)}>
-        <span className="text-slate-400 text-xs w-3">{expanded ? '▼' : '▶'}</span>
+    <div className="card overflow-hidden">
+      <div className="flex items-center gap-3 px-4 py-3 hover:bg-slate-50">
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(e => !e)} className="flex flex-1 items-center gap-3 min-w-0 text-left">
+        <Icon path={expanded ? mdiChevronDown : mdiChevronRight} size={0.8} className="flex-shrink-0 text-slate-500" />
         <div className="flex-1 min-w-0">
           <div className="text-sm font-medium text-slate-800">
-            {change.building}{change.room_number ? ` / ${change.room_number}` : ''} {change.extension && <span className="font-mono text-slate-500">— {change.extension}</span>}
+            {change.building}{change.room_number ? ` / ${change.room_number}` : ''} {change.extension && <span className="font-mono text-slate-500">{change.extension}</span>}
           </div>
           <div className="text-xs text-slate-500">
             {change.previous_occupant || '—'} → {change.new_occupant || '—'}
             {change.tasks.length > 0 && <span className="ml-2 text-slate-400">{doneCount}/{change.tasks.length} tasks</span>}
           </div>
         </div>
-        <select
-          className={`text-xs font-medium rounded px-2 py-1 border-0 ${STATUS_BADGE[change.status] || STATUS_BADGE.pending}`}
-          value={change.status} onClick={e => e.stopPropagation()}
-          onChange={e => setStatus.mutate(e.target.value)}>
+        </button>
+        <select className="input bg-white w-auto" aria-label="Status"
+          value={change.status} onChange={e => setStatus.mutate(e.target.value)}>
           <option value="pending">Pending</option>
           <option value="in_progress">In Progress</option>
           <option value="completed">Completed</option>
           <option value="cancelled">Cancelled</option>
         </select>
-        <button className="text-red-500 hover:underline text-xs" onClick={e => { e.stopPropagation(); if (confirm('Delete this change?')) del.mutate(); }}>Delete</button>
+        <button className="text-sm font-medium text-red-700 hover:underline" onClick={async () => { if (await ask({ title: 'Delete this change?' })) del.mutate(); }}>Delete</button>
       </div>
       {expanded && (
         <div className="border-t border-slate-100 px-4 py-3 bg-slate-50">
@@ -691,14 +683,8 @@ function ChangePeriodDetail({ period, onBack }) {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4">
-        <div>
-          <button className="text-xs text-primary-600 hover:underline mb-1" onClick={onBack}>← All periods</button>
-          <h2 className="font-bold text-slate-900">{period.name}</h2>
-          {period.notes && <p className="text-xs text-slate-500">{period.notes}</p>}
-        </div>
-        <button className="btn-primary text-sm" onClick={() => setShowNewChange(true)}>+ New Change</button>
-      </div>
+      <button className="text-sm font-medium text-primary-700 hover:underline mb-2" onClick={onBack}>Back to All Periods</button>
+      <SectionHeader title={period.name} actions={<button className="btn-primary" onClick={() => setShowNewChange(true)}>New Change</button>}>{period.notes}</SectionHeader>
       <div className="flex flex-col gap-2">
         {changes.map(c => <ChangeRow key={c.id} change={c} periodId={period.id} />)}
         {changes.length === 0 && <p className="text-sm text-slate-400 text-center py-8">No changes yet in this period.</p>}
@@ -722,29 +708,29 @@ function ChangeWorkflowTab() {
 
   return (
     <div>
-      <div className="flex justify-end gap-2 mb-3">
-        <button className="btn-secondary text-sm" onClick={() => setShowTemplates(true)}>Manage Checklists</button>
-        <button className="btn-primary text-sm" onClick={() => setShowNewPeriod(true)}>+ New Period</button>
-      </div>
+      <SectionHeader title="Change Workflow" actions={
+        <>
+          <button className="btn-secondary" onClick={() => setShowTemplates(true)}>Manage Checklists</button>
+          <button className="btn-primary" onClick={() => setShowNewPeriod(true)}>New Period</button>
+        </>
+      } />
       <div className="flex flex-col gap-2">
         {periods.map(p => (
-          <div key={p.id} className="border border-slate-200 rounded-lg p-4 flex items-center justify-between cursor-pointer hover:bg-slate-50"
+          <button type="button" key={p.id} className="card p-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50"
             onClick={() => setSelectedPeriod(p)}>
-            <div>
-              <div className="font-medium text-slate-800">{p.name}</div>
-              <div className="text-xs text-slate-500">
+            <span>
+              <span className="block font-medium text-slate-800">{p.name}</span>
+              <span className="block text-xs text-slate-500">
                 {p.start_date ? new Date(p.start_date).toLocaleDateString() : '—'} – {p.end_date ? new Date(p.end_date).toLocaleDateString() : '—'}
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500">{p.completed_changes}/{p.total_changes} completed</span>
-              <span className={`text-xs font-medium rounded px-2 py-1 ${p.status === 'closed' ? 'bg-slate-100 text-slate-500' : p.status === 'active' ? 'bg-amber-100 text-amber-700' : 'bg-blue-50 text-blue-600'}`}>
-                {p.status}
               </span>
-            </div>
-          </div>
+            </span>
+            <span className="flex flex-wrap justify-end items-center gap-x-4 gap-y-1 text-sm">
+              <span className="text-slate-500">{p.completed_changes}/{p.total_changes} completed</span>
+              <Status kind={PERIOD_STATUS[p.status]?.[0] || 'wait'}>{PERIOD_STATUS[p.status]?.[1] || p.status.charAt(0).toUpperCase() + p.status.slice(1)}</Status>
+            </span>
+          </button>
         ))}
-        {periods.length === 0 && <p className="text-sm text-slate-400 text-center py-8">No change periods yet — create one (e.g. "Summer 2026") to start tracking moves.</p>}
+        {periods.length === 0 && <p className="text-sm text-slate-400 text-center py-8">No change periods yet. Create one, such as "Summer 2026", to start tracking moves.</p>}
       </div>
       {showNewPeriod && <NewPeriodModal onClose={() => setShowNewPeriod(false)} />}
       {showTemplates && <ManageTemplatesModal onClose={() => setShowTemplates(false)} />}
@@ -752,82 +738,99 @@ function ChangeWorkflowTab() {
   );
 }
 
-export default function PhoneSystemPage() {
-  const [tab, setTab] = useState('Phones');
+const CallerIDPage = () => (
+  <SimpleTable title="Caller ID" resource="caller-id-profiles" queryKey="phone-caller-id" emptyLabel="No caller ID profiles yet."
+    columns={[
+      { key: 'caller_id_name', label: 'Caller ID' },
+      { key: 'building_department', label: 'Building/Department' },
+      { key: 'phone_number', label: 'Phone', mono: true },
+      { key: 'fax_number', label: 'Fax', mono: true },
+      { key: 'connection_type', label: 'Connection' },
+    ]} />
+);
+
+const DIDNumbersPage = () => (
+  <SimpleTable title="DID Numbers" resource="did-numbers" queryKey="phone-did" emptyLabel="No DID numbers yet."
+    columns={[
+      { key: 'phone_number', label: 'Phone Number', mono: true },
+      { key: 'description', label: 'Description' },
+      { key: 'number_type', label: 'Type' },
+      { key: 'carrier', label: 'Carrier' },
+    ]} />
+);
+
+const RingGroupsPage = () => (
+  <SimpleTable title="Ring Groups" resource="ring-groups" queryKey="phone-ring-groups" emptyLabel="No ring groups yet."
+    columns={[
+      { key: 'extension', label: 'Extension', mono: true },
+      { key: 'description', label: 'Description' },
+      { key: 'members', label: 'Members', render: m => (m || []).map(x => x.description || x.extension).join(', ') },
+    ]} />
+);
+
+const ParkingLotsPage = () => (
+  <SimpleTable title="Parking Lots" resource="parking-lots" queryKey="phone-parking-lots" emptyLabel="No parking lots yet."
+    columns={[
+      { key: 'location_name', label: 'Location' },
+      { key: 'extension', label: 'Extension', mono: true },
+      { key: 'lot_numbers', label: 'Lot Numbers', render: l => (l || []).join(', ') },
+    ]} />
+);
+
+const ExtensionRulesPage = () => (
+  <SimpleTable title="Extension Rules" resource="extension-rules" queryKey="phone-extension-rules" emptyLabel="No extension rules yet."
+    columns={[
+      { key: 'parent_code', label: 'Parent Code' },
+      { key: 'extension_code', label: 'Extension Code', mono: true },
+      { key: 'meaning', label: 'Meaning' },
+    ]} />
+);
+
+// [heading, [[address, label, part], …]]. Each part has its own address, except
+// Phones, which is /admin/phones itself. New ones also go in App.jsx and lib/access.js.
+const PAGES = [
+  ['Phones', [
+    ['phones',          'Phones',          PhonesTab],
+    ['ring-groups',     'Ring Groups',     RingGroupsPage],
+    ['paging-groups',   'Paging Groups',   PagingGroupsTab],
+    ['parking-lots',    'Parking Lots',    ParkingLotsPage],
+  ]],
+  ['Numbers', [
+    ['caller-id',       'Caller ID',       CallerIDPage],
+    ['did-numbers',     'DID Numbers',     DIDNumbersPage],
+    ['extension-rules', 'Extension Rules', ExtensionRulesPage],
+  ]],
+  ['Moves', [
+    ['change-workflow', 'Change Workflow', ChangeWorkflowTab],
+  ]],
+];
+const address = page => page === 'phones' ? '/admin/phones' : `/admin/phones/${page}`;
+
+export default function PhoneSystemPage({ page }) {
   const [importOpen, setImportOpen] = useState(false);
   const [directorySettingsOpen, setDirectorySettingsOpen] = useState(false);
   const qc = useQueryClient();
+  const [, , Page] = PAGES.flatMap(([, pages]) => pages).find(([key]) => key === page);
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-        <h1 className="text-xl font-bold text-slate-900">Phone System</h1>
-        <div className="flex gap-2">
-          <button className="btn-secondary text-sm" onClick={downloadTemplate}>Download Template</button>
-          <button className="btn-secondary text-sm" onClick={() => setImportOpen(true)}>Import Template</button>
-          <button className="btn-secondary text-sm" onClick={() => setDirectorySettingsOpen(true)}>Directory Title</button>
-          <button className="btn-primary text-sm" onClick={downloadDirectory}>Download Directory (.docx)</button>
-        </div>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Phone System" actions={
+        <>
+          <RowMenu text="Template and Title" label="the phone directory" items={[
+            { label: 'Download Template', onClick: downloadTemplate },
+            { label: 'Import Template', onClick: () => setImportOpen(true) },
+            { label: 'Directory Title', onClick: () => setDirectorySettingsOpen(true) },
+          ]} />
+          <button className="btn-secondary" onClick={downloadDirectory}>Download Directory (.docx)</button>
+        </>
+      }>
+        Phones, extensions and numbers, and the printed directory.
+      </PageHeader>
 
-      <div className="flex gap-1 border-b border-slate-200 mb-4 overflow-x-auto">
-        {TABS.map(t => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm font-medium whitespace-nowrap border-b-2 -mb-px ${
-              tab === t ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'Phones' && <PhonesTab />}
-      {tab === 'Caller ID' && (
-        <SimpleTable resource="caller-id-profiles" queryKey="phone-caller-id" emptyLabel="No caller ID profiles yet."
-          columns={[
-            { key: 'caller_id_name', label: 'Caller ID' },
-            { key: 'building_department', label: 'Building/Department' },
-            { key: 'phone_number', label: 'Phone', mono: true },
-            { key: 'fax_number', label: 'Fax', mono: true },
-            { key: 'connection_type', label: 'Connection' },
-          ]} />
-      )}
-      {tab === 'DID Numbers' && (
-        <SimpleTable resource="did-numbers" queryKey="phone-did" emptyLabel="No DID numbers yet."
-          columns={[
-            { key: 'phone_number', label: 'Phone Number', mono: true },
-            { key: 'description', label: 'Description' },
-            { key: 'number_type', label: 'Type' },
-            { key: 'carrier', label: 'Carrier' },
-          ]} />
-      )}
-      {tab === 'Ring Groups' && (
-        <SimpleTable resource="ring-groups" queryKey="phone-ring-groups" emptyLabel="No ring groups yet."
-          columns={[
-            { key: 'extension', label: 'Extension', mono: true },
-            { key: 'description', label: 'Description' },
-            { key: 'members', label: 'Members', render: m => (m || []).map(x => x.description || x.extension).join(', ') },
-          ]} />
-      )}
-      {tab === 'Paging Groups' && <PagingGroupsTab />}
-      {tab === 'Parking Lots' && (
-        <SimpleTable resource="parking-lots" queryKey="phone-parking-lots" emptyLabel="No parking lots yet."
-          columns={[
-            { key: 'location_name', label: 'Location' },
-            { key: 'extension', label: 'Extension', mono: true },
-            { key: 'lot_numbers', label: 'Lot Numbers', render: l => (l || []).join(', ') },
-          ]} />
-      )}
-      {tab === 'Extension Rules' && (
-        <SimpleTable resource="extension-rules" queryKey="phone-extension-rules" emptyLabel="No extension rules yet."
-          columns={[
-            { key: 'parent_code', label: 'Parent Code' },
-            { key: 'extension_code', label: 'Extension Code', mono: true },
-            { key: 'meaning', label: 'Meaning' },
-          ]} />
-      )}
-      {tab === 'Change Workflow' && <ChangeWorkflowTab />}
+      <SideMenu label="Phone System" current={address(page)}
+        groups={PAGES.map(([heading, pages]) => [heading, pages.map(([key, label]) => [address(key), label])])}>
+        <Page key={page} />
+      </SideMenu>
 
       {importOpen && (
         <ImportModal

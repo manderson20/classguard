@@ -123,7 +123,7 @@ export default function ClassPulseHub() {
             </div>
           </div>
           <Link to={`/classpulse/sessions/${s.id}/teach`} className="btn btn-primary text-sm flex-shrink-0">
-            Rejoin session
+            Rejoin Session
           </Link>
         </div>
       ))}
@@ -143,7 +143,7 @@ export default function ClassPulseHub() {
           <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
             <p className="text-slate-400 text-sm mb-3">No published lessons yet</p>
             <Link to="/classpulse/lessons/new" className="btn btn-primary text-sm">
-              Create your first lesson
+              Create Your First Lesson
             </Link>
           </div>
         ) : (
@@ -183,7 +183,7 @@ export default function ClassPulseHub() {
                 <div className="text-right flex-shrink-0">
                   <p className="text-xs text-slate-500">{s.student_count} students · {s.response_count} answers</p>
                   <p className="text-[11px] text-indigo-600 font-medium">
-                    {s.status === 'active' ? 'Rejoin →' : 'View results →'}
+                    {s.status === 'active' ? 'Rejoin →' : 'View Results →'}
                   </p>
                 </div>
               </Link>
@@ -198,14 +198,14 @@ export default function ClassPulseHub() {
           <h3 className="text-sm font-semibold text-indigo-800 mb-1">Lesson Library</h3>
           <p className="text-xs text-indigo-600 mb-3">Browse all your lessons, search by tag, filter by status</p>
           <Link to="/classpulse/lessons" className="text-xs font-semibold text-indigo-700 hover:underline">
-            Open library →
+            Open Library →
           </Link>
         </div>
         <div className="flex-1 min-w-48">
           <h3 className="text-sm font-semibold text-indigo-800 mb-1">New Lesson</h3>
           <p className="text-xs text-indigo-600 mb-3">Build a multi-page lesson with questions from scratch</p>
           <Link to="/classpulse/lessons/new" className="text-xs font-semibold text-indigo-700 hover:underline">
-            Start building →
+            Start Building →
           </Link>
         </div>
       </div>

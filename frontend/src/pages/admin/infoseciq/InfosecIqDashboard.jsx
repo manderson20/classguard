@@ -122,7 +122,7 @@ export default function InfosecIqDashboard() {
           <h2 className="text-lg font-semibold text-slate-700 mb-2">No data yet</h2>
           <p className="text-sm text-slate-500 max-w-md mx-auto">
             Configure your Infosec IQ credentials in{' '}
-            <Link to="/admin/integrations" className="text-primary-600 hover:underline">
+            <Link to="/admin/integrations/infosec-iq" className="text-primary-600 hover:underline">
               Integrations
             </Link>
             , then click Sync Now to pull in your learners and campaigns.

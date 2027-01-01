@@ -1,185 +1,90 @@
-import { useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Icon as MdiIcon } from '@mdi/react';
-import {
-  mdiViewDashboardOutline,
-  mdiMonitor,
-  mdiWifiOff,
-  mdiSync,
-  mdiCalendarClock,
-  mdiRefresh,
-  mdiTablet,
-} from '@mdi/js';
+import { Icon } from '@mdi/react';
+import { mdiCalendarClock, mdiLaptop, mdiMonitor, mdiSync, mdiTablet, mdiWifiOff } from '@mdi/js';
 import api from '../../lib/api';
+import PageHeader from '../../components/page/PageHeader';
 
-function fmtTime(iso) {
-  if (!iso) return 'Never';
-  return new Date(iso).toLocaleString();
-}
+const fmtTime = iso => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
 
-function StatCard({ title, icon, children, to }) {
-  const navigate = useNavigate();
+function Card({ title, icon, to, value, bad, unit, children }) {
   return (
-    <div
-      className={`card p-4 flex flex-col gap-2 ${to ? 'cursor-pointer hover:shadow-md transition-shadow' : ''}`}
-      onClick={to ? () => navigate(to) : undefined}
-    >
-      <div className="flex items-center gap-2 text-slate-500 text-sm font-medium">
-        <MdiIcon path={icon} size="1em" />
-        {title}
-      </div>
-      {children}
-    </div>
+    <Link to={to} className="card p-4 sm:p-5 block hover:border-primary-600 transition-colors">
+      <span className="flex items-center gap-2 text-sm font-semibold text-slate-700"><Icon path={icon} size={0.75} className="text-slate-500" />{title}</span>
+      <span className="block mt-2">
+        <span className={`text-3xl font-bold ${bad && value > 0 ? 'text-red-700' : 'text-slate-900'}`}>{(value ?? 0).toLocaleString()}</span>
+        <span className="text-sm text-slate-600"> {unit}</span>
+      </span>
+      <span className="block text-xs text-slate-500 mt-1">{children}</span>
+    </Link>
   );
 }
 
-function OsBar({ label, count, total, color }) {
+function SystemBar({ label, count, total }) {
   const pct = total > 0 ? Math.round((count / total) * 100) : 0;
   return (
-    <div className="flex items-center gap-3">
-      <span className="text-xs text-slate-500 w-20 text-right flex-shrink-0">{label}</span>
-      <div className="flex-1 bg-slate-100 rounded-full h-2.5 overflow-hidden">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+    <div className="flex items-center gap-3 text-sm">
+      <span className="w-20 text-slate-600">{label}</span>
+      <div className="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden" aria-hidden="true">
+        <div className="h-full rounded-full bg-primary-500" style={{ width: `${pct}%` }} />
       </div>
-      <span className="text-xs font-semibold text-slate-700 w-10 flex-shrink-0">{count.toLocaleString()}</span>
-      <span className="text-xs text-slate-400 w-8 flex-shrink-0">{pct}%</span>
+      <span className="w-24 text-right text-slate-900 font-semibold">{count.toLocaleString()} <span className="text-slate-500 font-normal">({pct}%)</span></span>
     </div>
   );
 }
 
-const OS_COLORS = {
-  ChromeOS: 'bg-blue-500',
-  macOS: 'bg-purple-500',
-  iOS: 'bg-green-500',
-  iPadOS: 'bg-amber-500',
-};
-
 export default function FleetOverview() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['fleet-summary'],
     queryFn: () => api.get('/fleet/summary'),
     staleTime: 60_000,
   });
-
-  const byOs  = data?.byOs  || {};
-  const total = data?.total || 0;
+  const { byOs = {}, total = 0, chromebooks: books = {}, apple = {}, offline, gaps, lastSync = {} } = data || {};
+  const n = value => (value ?? 0).toLocaleString();
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <MdiIcon path={mdiViewDashboardOutline} size="1.2em" className="text-primary-600" />
-          Device Fleet
-        </h1>
-        <p className="text-slate-500 text-sm mt-0.5">Overview of all managed devices across integrations</p>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Device Fleet">Overview of all managed devices across integrations</PageHeader>
 
-      {isLoading ? (
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-          {[...Array(6)].map((_, i) => (
-            <div key={i} className="card p-4 animate-pulse">
-              <div className="h-4 bg-slate-100 rounded mb-3 w-32" />
-              <div className="h-8 bg-slate-100 rounded w-20" />
-            </div>
-          ))}
-        </div>
-      ) : (
+      {isLoading && <p className="text-sm text-slate-500">Loading…</p>}
+      {error && <p role="alert" className="text-sm text-red-600">{error.message}</p>}
+      {data && (
         <>
-          {/* Stat cards — 2×3 grid */}
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-            {/* Total Devices */}
-            <StatCard title="Total Devices" icon={mdiMonitor} to="/fleet/devices">
-              <div className="text-3xl font-bold text-slate-900">{total.toLocaleString()}</div>
-              <div className="text-xs text-slate-400">across all sources</div>
-            </StatCard>
-
-            {/* Chromebook AUP */}
-            <StatCard title="Chromebook AUP" icon={mdiMonitor} to="/fleet/chromebooks">
-              <div className="flex items-baseline gap-2 flex-wrap">
-                <span className="text-2xl font-bold text-red-600">{data?.chromebooks?.expired ?? 0}</span>
-                <span className="text-xs text-red-500">expired</span>
-              </div>
-              <div className="flex gap-3 text-xs mt-1 flex-wrap">
-                <span className="text-amber-600 font-semibold">{data?.chromebooks?.expiringSoon ?? 0} expiring</span>
-                <span className="text-green-600 font-semibold">{data?.chromebooks?.ok ?? 0} ok</span>
-                <span className="text-slate-400">{data?.chromebooks?.unknown ?? 0} unknown</span>
-              </div>
-            </StatCard>
-
-            {/* Apple OS Status */}
-            <StatCard title="Apple OS Status" icon={mdiTablet} to="/fleet/apple">
-              <div className="flex items-baseline gap-2 flex-wrap">
-                <span className="text-2xl font-bold text-green-600">{data?.apple?.upToDate ?? 0}</span>
-                <span className="text-xs text-green-500">up to date</span>
-              </div>
-              <div className="flex gap-3 text-xs mt-1 flex-wrap">
-                <span className="text-amber-600 font-semibold">{data?.apple?.updateAvailable ?? 0} updates available</span>
-                <span className="text-slate-400">{data?.apple?.unknown ?? 0} unknown</span>
-              </div>
-            </StatCard>
-
-            {/* Offline Devices */}
-            <StatCard title="Offline Devices" icon={mdiWifiOff} to="/fleet/offline">
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-bold text-amber-600">{data?.offline ?? 0}</span>
-                <span className="text-xs text-slate-400">not seen 30+ days</span>
-              </div>
-            </StatCard>
-
-            {/* Cross-Sync Gaps */}
-            <StatCard title="Cross-Sync Gaps" icon={mdiSync} to="/fleet/cross-sync">
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-bold text-slate-700">{data?.gaps ?? 0}</span>
-                <span className="text-xs text-slate-400">not in Snipe-IT</span>
-              </div>
-            </StatCard>
-
-            {/* Lifecycle */}
-            <StatCard title="Lifecycle" icon={mdiCalendarClock} to="/fleet/lifecycle">
-              <div className="text-sm text-slate-600">AUP and warranty status</div>
-              <div className="text-xs text-slate-400 mt-1">across all platforms</div>
-            </StatCard>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mb-5">
+            <Card title="Total Devices" icon={mdiLaptop} to="/fleet/devices" value={total} unit={total === 1 ? 'device' : 'devices'}>Across all sources</Card>
+            <Card title="Chromebook AUP" icon={mdiMonitor} to="/fleet/chromebooks" value={books.expired} bad unit="expired">
+              {n(books.expiringSoon)} expiring, {n(books.ok)} current, {n(books.unknown)} unknown
+            </Card>
+            <Card title="Apple OS Status" icon={mdiTablet} to="/fleet/apple" value={apple.updateAvailable} unit={apple.updateAvailable === 1 ? 'update available' : 'updates available'}>
+              {n(apple.upToDate)} up to date, {n(apple.unknown)} unknown
+            </Card>
+            <Card title="Offline Devices" icon={mdiWifiOff} to="/fleet/offline" value={offline} unit="offline">Not seen for 30 days or more</Card>
+            <Card title="Cross-Sync Gaps" icon={mdiSync} to="/fleet/cross-sync" value={gaps} unit="not in Snipe-IT">Found in Google Admin or Mosyle</Card>
+            <Link to="/fleet/lifecycle" className="card p-4 sm:p-5 block hover:border-primary-600 transition-colors">
+              <span className="flex items-center gap-2 text-sm font-semibold text-slate-700"><Icon path={mdiCalendarClock} size={0.75} className="text-slate-500" />Lifecycle &amp; Warranty</span>
+              <span className="block text-sm text-slate-600 mt-2">AUP and warranty dates across all platforms, for planning replacements</span>
+            </Link>
           </div>
 
-          {/* OS Breakdown */}
-          <div className="card p-4 mb-6">
-            <h2 className="text-sm font-semibold text-slate-700 mb-4">Device Breakdown by OS</h2>
-            <div className="space-y-3">
-              {Object.entries(byOs).map(([os, count]) => (
-                <OsBar key={os} label={os} count={count} total={total} color={OS_COLORS[os] || 'bg-slate-400'} />
-              ))}
-              {Object.keys(byOs).length === 0 && (
-                <p className="text-sm text-slate-400 text-center py-4">No data yet — run a sync to populate.</p>
-              )}
-            </div>
-          </div>
-
-          {/* Last sync times */}
-          <div className="card p-4">
-            <h2 className="text-sm font-semibold text-slate-700 mb-3">Last Sync Times</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-              <div>
-                <div className="text-xs text-slate-400 mb-0.5">Mosyle</div>
-                <div className="font-medium text-slate-700">{fmtTime(data?.lastSync?.mosyle)}</div>
+          <div className="grid lg:grid-cols-2 gap-4">
+            <section className="card p-4 sm:p-5">
+              <h2 className="font-semibold text-slate-900 mb-3">Device Breakdown by OS</h2>
+              <div className="space-y-3">
+                {Object.entries(byOs).sort((a, b) => b[1] - a[1]).map(([os, count]) => <SystemBar key={os} label={os} count={count} total={total} />)}
+                {Object.keys(byOs).length === 0 && <p className="text-sm text-slate-500">No data yet. Run a sync first.</p>}
               </div>
-              <div>
-                <div className="text-xs text-slate-400 mb-0.5">Snipe-IT</div>
-                <div className="font-medium text-slate-700">{fmtTime(data?.lastSync?.snipeit)}</div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-400 mb-0.5">Google Devices</div>
-                <div className="font-medium text-slate-700">{fmtTime(data?.lastSync?.googleDevices)}</div>
-              </div>
-            </div>
-            <div className="mt-3 pt-3 border-t border-slate-100">
-              <button
-                className="btn btn-secondary btn-sm flex items-center gap-1.5"
-                onClick={() => window.location.href = '/fleet/cross-sync'}
-              >
-                <MdiIcon path={mdiRefresh} size="0.9em" />
-                Go to Cross-System Sync
-              </button>
-            </div>
+            </section>
+            <section className="card p-4 sm:p-5">
+              <h2 className="font-semibold text-slate-900 mb-3">Last Sync Times</h2>
+              <dl className="text-sm divide-y divide-slate-100">
+                {[['Google Devices', lastSync.googleDevices], ['Mosyle', lastSync.mosyle], ['Snipe-IT', lastSync.snipeit]].map(([name, at]) => (
+                  <div key={name} className="flex justify-between gap-4 py-2 first:pt-0">
+                    <dt className="text-slate-600">{name}</dt><dd className="font-medium text-slate-900">{fmtTime(at)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <Link to="/fleet/cross-sync" className="btn-secondary btn-sm mt-3">Go to Cross-System Sync</Link>
+            </section>
           </div>
         </>
       )}

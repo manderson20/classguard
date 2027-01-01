@@ -7,10 +7,12 @@ import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
 import { filterInWords, lessonSummary, many } from '../lib/filters';
 import { DEVICES, classTitle, clockTime, endChoices, endsText, periodName } from '../lib/classes';
+import { inPenaltyBox, penaltyNote } from '../lib/live';
 import AddStudentsModal from '../components/AddStudentsModal';
 import { EndsSelect, FilterSelect, StartButton, useStartClass } from '../components/classes/StartFields';
 import { GroupsTab, SettingsTab, TeachersTab } from '../components/classes/ClassTabs';
 import { useNow } from '../components/classes/ClassStrip';
+import { RequestPenaltyModal } from '../components/live/LiveModals';
 import { TraceContent } from '../components/WhyBlockedTrace';
 
 function hostnameOf(url) {
@@ -109,7 +111,7 @@ function Sessions({ classId, students }) {
                       {lesson.name && <span className="block text-xs text-slate-500">{lesson.name}</span>}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">{clockTime(lesson.started_at)}{lesson.ended_at && ` to ${clockTime(lesson.ended_at)}`}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">{lesson.is_active ? <span className="badge-green">In session</span> : formatDuration(lesson.started_at, lesson.ended_at)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{lesson.is_active ? <span className="badge-green">In Session</span> : formatDuration(lesson.started_at, lesson.ended_at)}</td>
                     <td className="px-4 py-3">{lessonSummary(lesson)}</td>
                     <td className="px-4 py-3 whitespace-nowrap">{lesson.participant_count} of {students}</td>
                     <td className="px-4 py-3">{blocked > 0 ? <span className="badge-red">{blocked}</span> : <span className="text-slate-500">0</span>}</td>
@@ -164,9 +166,9 @@ function StartPanel({ cls, classId }) {
           <Link to={`/classes/${classId}/lesson`} className="btn-primary w-full justify-center mt-4">View Class</Link>
           {mayTeach && (
             <>
-              <label className={`${label} mt-4`} htmlFor="change-end">Change when it ends</label>
+              <label className={`${label} mt-4`} htmlFor="change-end">Change When It Ends</label>
               <select id="change-end" className="input" value="" disabled={change.isPending} onChange={e => change.mutate(e.target.value)}>
-                <option value="" disabled>Choose a time</option>
+                <option value="" disabled>Choose a Time</option>
                 {endChoices(cls).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
               </select>
               <button type="button" className="btn-secondary !text-red-700 w-full justify-center mt-3" disabled={end.isPending} onClick={() => end.mutate()}>End Class</button>
@@ -180,7 +182,7 @@ function StartPanel({ cls, classId }) {
           <label className={`${label} mt-4`} htmlFor="start-filter">Which filter?</label>
           <FilterSelect id="start-filter" state={state} />
           <p className="text-xs text-slate-500 mt-2">{state.filter ? filterInWords(state.filter) : 'You see what students do. Nothing extra is blocked.'}</p>
-          <label className={`${label} mt-4`} htmlFor="start-name">Session name <span className="font-normal text-slate-500">(optional)</span></label>
+          <label className={`${label} mt-4`} htmlFor="start-name">Session Name <span className="font-normal text-slate-500">(Optional)</span></label>
           <input id="start-name" className="input mb-5" maxLength={255} placeholder="Chapter 7 research" value={name} onChange={e => setName(e.target.value)} />
           <StartButton state={state} name={name} primary />
         </>
@@ -204,11 +206,11 @@ function PolicyBadge({ mode }) {
     penalty_box: 'badge-yellow',
     standard:    'badge-green',
   };
-  const label = { lesson: 'Lesson', penalty_box: 'Restricted', standard: 'Active' };
+  const label = { lesson: 'Lesson', penalty_box: 'Penalty Box', standard: 'Active' };
   return <span className={map[mode] || 'badge-slate'}>{label[mode] || mode}</span>;
 }
 
-function StudentRow({ student, activity, onPenalty, onRelease, canRestrict, penaltyLoading, onRemove, removing }) {
+function StudentRow({ student, activity, onPlace, onAsk, onRelease, penaltyLoading, onRemove, removing }) {
   const url = activity?.url;
   const ts  = activity?.ts;
 
@@ -242,22 +244,16 @@ function StudentRow({ student, activity, onPenalty, onRelease, canRestrict, pena
       </td>
       <td className="px-4 py-3 text-right">
         <div className="flex items-center justify-end gap-2">
-          {!canRestrict ? null : student.policy_mode === 'penalty_box' ? (
-            <button
-              onClick={() => onRelease(student.id)}
-              disabled={penaltyLoading}
-              className="btn btn-sm btn-secondary"
-            >
-              Release
-            </button>
-          ) : (
-            <button
-              onClick={() => onPenalty(student.id)}
-              disabled={penaltyLoading}
-              className="btn btn-sm btn-warning"
-            >
-              Restrict
-            </button>
+          {onRelease && inPenaltyBox(student) && (
+            <button onClick={() => onRelease(student.id)} disabled={penaltyLoading} className="btn btn-sm btn-secondary">Release</button>
+          )}
+          {onPlace ? (
+            <button onClick={() => onPlace(student.id)} disabled={penaltyLoading || inPenaltyBox(student)} className="btn btn-sm btn-warning">Put in Penalty Box</button>
+          ) : onAsk && (
+            <div className="text-center">
+              <button onClick={() => onAsk(student)} disabled={!!penaltyNote(student)} className="btn btn-sm btn-secondary disabled:bg-slate-100">Request Penalty Box</button>
+              {penaltyNote(student) && <div className="text-xs text-slate-500 mt-1">{penaltyNote(student)}</div>}
+            </div>
           )}
           {onRemove && (
             <button onClick={() => onRemove(student.id)} disabled={removing} className="btn btn-sm btn-secondary">
@@ -279,22 +275,27 @@ function Students({ cls, classId }) {
   const [activity, setActivity] = useState({}); // { studentId: { url, title, ts } }
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
+  const [asking, setAsking] = useState(null);
 
   useEffect(() => {
     if (!socket) return;
     socket.emit('join:class', classId);
     const handler = data => setActivity(prev => ({ ...prev, [data.studentId]: data }));
+    const answered = () => qc.invalidateQueries({ queryKey: ['class', classId] });
     socket.on('student:activity', handler);
+    socket.on('penalty:answered', answered);
     return () => {
       socket.off('student:activity', handler);
+      socket.off('penalty:answered', answered);
       socket.emit('leave:class', classId);
     };
-  }, [socket, classId]);
+  }, [socket, classId, qc]);
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['class', classId] });
     qc.invalidateQueries({ queryKey: ['classes'] });
   };
+  const acts = permission => can(permission) && cls.may_teach;
   const place   = useMutation({ mutationFn: id => api.post('/penalty-box', { student_id: id }), onSettled: refresh });
   const release = useMutation({ mutationFn: id => api.delete(`/penalty-box/${id}`), onSettled: refresh });
   const remove  = useMutation({ mutationFn: id => api.delete(`/classes/${classId}/members/${id}`), onSettled: refresh });
@@ -308,7 +309,7 @@ function Students({ cls, classId }) {
         <input type="search" className="input !w-72" placeholder="Search students" aria-label="Search students" value={search} onChange={e => setSearch(e.target.value)} />
         <div className="flex items-center gap-3">
           <p className="text-sm text-slate-500">{many(cls.members.length, 'student')}</p>
-          {can('classes.edit') && <button onClick={() => setAdding(true)} className="btn-secondary">+ Add students</button>}
+          {can('classes.edit') && <button onClick={() => setAdding(true)} className="btn-secondary">+ Add Students</button>}
         </div>
       </div>
       {error && <p role="alert" className="text-sm text-rose-700 mb-3">{error.message}</p>}
@@ -317,19 +318,20 @@ function Students({ cls, classId }) {
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
-                {['Student', 'Device', 'Status', 'Current site', ''].map(h => <th key={h} className="px-4 py-3 text-sm font-semibold text-slate-500">{h}</th>)}
+                {['Student', 'Device', 'Status', 'Current Site', ''].map(h => <th key={h} className="px-4 py-3 text-sm font-semibold text-slate-500">{h}</th>)}
               </tr>
             </thead>
             <tbody>
               {shown.map(student => (
-                <StudentRow key={student.id} student={student} activity={activity[student.id]} canRestrict={can('penalty_box.edit')}
-                  onPenalty={id => place.mutate(id)} onRelease={id => release.mutate(id)} penaltyLoading={place.isPending || release.isPending}
+                <StudentRow key={student.id} student={student} activity={activity[student.id]} onPlace={acts('penalty_box_place.edit') ? id => place.mutate(id) : null}
+                  onAsk={acts('penalty_box_ask.edit') ? setAsking : null} onRelease={acts('penalty_box_release.edit') ? id => release.mutate(id) : null} penaltyLoading={place.isPending || release.isPending}
                   onRemove={can('classes.edit') ? id => remove.mutate(id) : null} removing={remove.isPending} />
               ))}
             </tbody>
           </table>
         )}
       </div>
+      {asking && <RequestPenaltyModal students={[asking]} classId={classId} onClose={() => setAsking(null)} onDone={() => { setAsking(null); refresh(); }} />}
       {adding && <AddStudentsModal classId={classId} onClose={() => setAdding(false)} />}
     </>
   );

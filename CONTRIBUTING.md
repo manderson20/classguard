@@ -19,9 +19,9 @@ that couldn't otherwise afford this kind of tooling.
    automatically.
 5. In the same pull request, add a `CHANGELOG.md` section for a new version
    and set that version in `VERSION`, `backend/package.json`,
-   `frontend/package.json` (and both lockfiles) and `Layout.jsx`. Servers
-   are only offered an update when `VERSION` changes. Merging then publishes
-   the GitHub release and the wiki.
+   `frontend/package.json` (and both lockfiles). A test checks that they
+   match. Servers are only offered an update when `VERSION` changes. Merging
+   then publishes the GitHub release and the wiki.
 6. If the change affects a page an admin or teacher uses, update its help
    article too. See `scripts/wiki/README.md`.
 

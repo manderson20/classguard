@@ -29,7 +29,7 @@ export default function RolePicker({ value, onChange }) {
   return (
     <div className="space-y-4">
       <div>
-        <label className="label" htmlFor="account-type">Account type</label>
+        <label className="label" htmlFor="account-type">Account Type</label>
         <select id="account-type" className="input" value={toValue(value.role, custom?.id)} onChange={e => pick(e.target.value)}>
           <AccountTypeOptions builtin={ACCOUNT_TYPES} types={types} />
         </select>
@@ -38,7 +38,7 @@ export default function RolePicker({ value, onChange }) {
 
       {takesExtra && (
         <fieldset>
-          <legend className="label">Extra roles</legend>
+          <legend className="label">Extra Roles</legend>
           {extra.length === 0 ? (
             <p className="text-sm text-slate-500">No extra roles yet. Create one under Roles &amp; Permissions.</p>
           ) : (

@@ -2,14 +2,19 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import PageHeader from '../../components/page/PageHeader';
+import SideMenu from '../../components/page/SideMenu';
 import TimeZone from '../../components/TimeZone';
 import { useAuth } from '../../contexts/AuthContext';
+import KeepTime from '../../components/KeepTime';
+import EvidenceRetention from '../../components/EvidenceRetention';
+import PasswordSignIn from '../../components/PasswordSignIn';
 import ScreenTimeIdle from '../../components/ScreenTimeIdle';
 
 function Section({ title, children }) {
   return (
     <div className="card p-6 mb-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-4">{title}</h2>
+      <h2 className="font-semibold text-slate-900 mb-4">{title}</h2>
       {children}
     </div>
   );
@@ -17,12 +22,12 @@ function Section({ title, children }) {
 
 function Field({ label, hint, children }) {
   return (
-    <div className="flex items-start gap-4 py-3 border-b border-slate-50 last:border-0">
+    <div className="flex flex-col sm:flex-row items-start gap-x-6 gap-y-2 py-3 border-b border-slate-100 last:border-0">
       <div className="flex-1">
         <div className="text-sm font-medium text-slate-800">{label}</div>
-        {hint && <div className="text-xs text-slate-400 mt-0.5">{hint}</div>}
+        {hint && <div className="text-xs text-slate-500 mt-0.5">{hint}</div>}
       </div>
-      <div className="flex-shrink-0 w-64">{children}</div>
+      <div className="flex-shrink-0 w-full sm:w-72">{children}</div>
     </div>
   );
 }
@@ -113,7 +118,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Settings column */}
         <div className="space-y-4">
-          {appLoading ? <div className="text-slate-400 text-sm">Loading…</div> : (
+          {appLoading ? <div className="text-slate-500 text-sm">Loading…</div> : (
             <>
               {/* Logo upload */}
               <div>
@@ -127,13 +132,12 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
                   {logoPreview ? (
                     <div className="flex flex-col items-center gap-2">
                       <img src={logoPreview} alt="School logo" className="max-h-16 max-w-[200px] object-contain" />
-                      <span className="text-xs text-slate-400">Click or drag to replace</span>
+                      <span className="text-xs text-slate-500">Click or drag to replace</span>
                     </div>
                   ) : (
                     <div className="py-2">
-                      <div className="text-2xl mb-1">🏫</div>
                       <div className="text-sm text-slate-500">Click or drag to upload your school logo</div>
-                      <div className="text-xs text-slate-400 mt-1">PNG, JPG, or SVG · maximum 300 KB</div>
+                      <div className="text-xs text-slate-500 mt-1">PNG, JPG, or SVG · maximum 300 KB</div>
                     </div>
                   )}
                 </div>
@@ -149,7 +153,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
               {/* School name */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">School / District Name</label>
-                <input className="input text-sm" placeholder="e.g. Springfield Unified School District"
+                <input className="input" placeholder="e.g. Springfield Unified School District"
                   value={branding.blockpage_school_name}
                   onChange={e => setBranding(b => ({ ...b, blockpage_school_name: e.target.value }))} />
               </div>
@@ -157,7 +161,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
               {/* Custom message */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Custom Message</label>
-                <textarea className="input text-sm resize-none" rows={3}
+                <textarea className="input resize-none" rows={3}
                   placeholder="This website is not permitted on your school's network."
                   value={branding.blockpage_message}
                   onChange={e => setBranding(b => ({ ...b, blockpage_message: e.target.value }))} />
@@ -165,11 +169,11 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
 
               {/* Contact email */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">IT Contact Email <span className="text-slate-400 font-normal">(optional)</span></label>
-                <input className="input text-sm" type="email" placeholder="helpdesk@school.org"
+                <label className="block text-sm font-medium text-slate-700 mb-1">IT Contact Email <span className="text-slate-500 font-normal">(optional)</span></label>
+                <input className="input" type="email" placeholder="helpdesk@school.org"
                   value={branding.blockpage_contact_email}
                   onChange={e => setBranding(b => ({ ...b, blockpage_contact_email: e.target.value }))} />
-                <p className="text-xs text-slate-400 mt-1">Shown as a contact link students can click</p>
+                <p className="text-xs text-slate-500 mt-1">Shown as a contact link students can click</p>
               </div>
 
               {/* Primary color */}
@@ -187,7 +191,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
                     <input type="color" value={color}
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       onChange={e => setBranding(b => ({ ...b, blockpage_primary_color: e.target.value }))} />
-                    <div className="w-7 h-7 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-400 text-xs">+</div>
+                    <div className="w-7 h-7 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-500 text-xs">+</div>
                   </div>
                 </div>
               </div>
@@ -196,14 +200,14 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
               <div className="pt-2 border-t border-slate-100 space-y-3">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Unblock Requests</label>
-                  <select className="input text-sm bg-white"
+                  <select className="input bg-white"
                     value={branding.blockpage_unblock_who || 'all'}
                     onChange={e => setBranding(b => ({ ...b, blockpage_unblock_who: e.target.value }))}>
                     <option value="all">All users (staff + students)</option>
                     <option value="staff">Staff only</option>
                     <option value="off">Disabled</option>
                   </select>
-                  <p className="text-xs text-slate-400 mt-1">Who can submit "Request Access" from the block page</p>
+                  <p className="text-xs text-slate-500 mt-1">Who can submit "Request Access" from the block page</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <input type="checkbox" id="override-toggle-chk" className="w-4 h-4 rounded"
@@ -228,7 +232,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
 
         {/* Live preview column */}
         <div className="hidden lg:block">
-          <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Live Preview</div>
+          <div className="text-sm font-semibold text-slate-700 mb-3">Live Preview</div>
           <div className="rounded-2xl border border-slate-200 overflow-hidden shadow-sm" style={{ background: '#f1f5f9' }}>
             <div className="p-5 flex flex-col items-center text-center" style={{ fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
 
@@ -256,7 +260,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
               </div>
 
               <div style={{ display: 'inline-block', background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: 6, padding: '4px 10px', fontFamily: 'monospace', fontSize: 11, color: '#334155', marginBottom: 10 }}>
-                🔒 example-site.com
+                example-site.com
               </div>
 
               <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.55, marginBottom: branding.blockpage_contact_email ? 8 : 0 }}>
@@ -328,7 +332,7 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
         The outgoing mail relay used by any ClassGuard feature that sends email — currently Safety Alerts'
         urgent notifications. Configure who receives those under Safety Alerts &gt; Alerting.
       </p>
-      {appLoading ? <div className="text-slate-400 text-sm">Loading…</div> : (
+      {appLoading ? <div className="text-slate-500 text-sm">Loading…</div> : (
         <>
           <Field label="SMTP Host">
             <input className="input" value={smtp.smtp_host} onChange={e => setSmtp(s => ({ ...s, smtp_host: e.target.value }))} placeholder="smtp.gmail.com" />
@@ -359,7 +363,7 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
 
           <div className="mt-6 pt-4 border-t border-slate-100">
             <Field label="Send test email" hint="Verify the mail server above actually works, before relying on it for Safety Alerts or anything else">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-col items-start gap-2">
                 <input className="input" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="you@yourschool.org" />
                 <button
                   className="btn-secondary whitespace-nowrap"
@@ -380,58 +384,19 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
   );
 }
 
-const KEEP_CHOICES = [[90, '90 days'], [180, '180 days'], [365, '1 year'], [730, '2 years'], [1095, '3 years'], [0, 'Forever']];
+// Each part has its own address, except Branding, which is /admin/settings
+// itself. New ones also go in App.jsx and lib/access.js.
+const PAGES = [
+  ['School', [['branding', 'Branding'], ['time-zone', 'Time Zone'], ['sign-in', 'Sign-In']]],
+  ['Data', [['dns', 'DNS'], ['retention', 'Screen Time & Retention']]],
+  ['System', [['communications', 'Communications'], ['about', 'About']]],
+];
+const address = page => page === 'branding' ? '/admin/settings' : `/admin/settings/${page}`;
 
-function UsageRetention() {
-  const qc = useQueryClient();
-  const { can } = useAuth();
-  const [chosen, setChosen] = useState(null);
-  const { data, isError } = useQuery({ queryKey: ['usage-retention'], queryFn: () => api.get('/settings/usage-retention') });
-  const save = useMutation({
-    mutationFn: () => api.put('/settings/usage-retention', { keep_days: chosen }),
-    onSuccess:  (saved) => { qc.setQueryData(['usage-retention'], saved); setChosen(null); },
-  });
-  if (!data) return <p className="text-sm text-slate-500">{isError ? 'This setting couldn\'t be loaded.' : 'Loading…'}</p>;
-
-  const waiting = data.cleanup_from && new Date(data.cleanup_from) > new Date()
-    && new Date(data.cleanup_from).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-  const length  = (days) => (days === 0 ? Infinity : days);
-  const shorter = chosen !== null && length(chosen) < length(data.keep_days);
-  return (
-    <>
-      <Field label="Keep screen time and app use for" hint="Covers the Screen Time and Mac App Use pages and screen time in parent reports.">
-        <select className="input text-sm" aria-label="Keep screen time and app use for" disabled={!can('settings.edit')}
-          value={chosen ?? data.keep_days} onChange={e => { save.reset(); setChosen(Number(e.target.value)); }}>
-          {KEEP_CHOICES.map(([days, label]) => <option key={days} value={days}>{label}</option>)}
-        </select>
-      </Field>
-      <p className="text-sm text-slate-600 mt-3">
-        Anything older is deleted each night and can&apos;t be brought back.
-        {waiting && <strong> Nothing is deleted before {waiting}, so you have time to choose.</strong>}
-      </p>
-      {shorter && (
-        <p role="alert" className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-3">
-          This is shorter than now. Once you save, older history is deleted {waiting ? `from ${waiting}` : 'tonight'}.
-        </p>
-      )}
-      <div className="flex items-center gap-3 pt-4">
-        <button className="btn-primary" onClick={() => save.mutate()}
-          disabled={!can('settings.edit') || chosen === null || chosen === data.keep_days || save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save'}
-        </button>
-        {save.isSuccess && chosen === null && <span className="text-green-600 text-sm font-medium">Saved!</span>}
-        {save.isError && <span className="text-red-600 text-sm">{save.error.message}</span>}
-      </div>
-    </>
-  );
-}
-
-const TABS = ['Branding', 'Time Zone', 'DNS & Retention', 'Communications', 'About'];
-
-export default function SettingsPage() {
+export default function SettingsPage({ page }) {
+  const superadmin = useAuth().user?.role === 'superadmin';
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [tab, setTab] = useState('Branding');
 
   const { data: dnsSettings = {}, isLoading: dnsLoading } = useQuery({
     queryKey: ['dns-settings'],
@@ -475,29 +440,16 @@ export default function SettingsPage() {
   });
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Settings</h1>
-        <p className="text-slate-500 text-sm mt-0.5">System-wide configuration</p>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Settings">Settings for the whole system.</PageHeader>
 
-      <div className="flex gap-1 border-b border-slate-200 mb-5">
-        {TABS.map(t => (
-          <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors
-              ${tab === t
-                ? 'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px'
-                : 'text-slate-500 hover:text-slate-700'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'Branding' && (
+      <SideMenu label="Settings" current={address(page)}
+        groups={PAGES.map(([heading, pages]) => [heading, pages.filter(([key]) => key !== 'sign-in' || superadmin).map(([key, label]) => [address(key), label])])}>
+      {page === 'branding' && (
         <BlockPageBrandingSection appSettings={appSettings} appLoading={appLoading} saved={saved} setSaved={setSaved} />
       )}
 
-      {tab === 'Time Zone' && (
+      {page === 'time-zone' && (
         <Section title="Time Zone">
           <TimeZone />
           <p className="text-sm text-slate-500">
@@ -508,12 +460,12 @@ export default function SettingsPage() {
         </Section>
       )}
 
-      {tab === 'DNS & Retention' && (
+      {page === 'dns' && (
       <>
       {/* DNS Settings */}
       <Section title="DNS Engine">
         {dnsLoading ? (
-          <div className="text-slate-400 text-sm">Loading…</div>
+          <div className="text-slate-500 text-sm">Loading…</div>
         ) : (
           <>
             <Field label="Upstream DNS Servers (IPv4)" hint="Comma-separated, tried in order. Default: 8.8.8.8, 8.8.4.4 (Google) — add as many as you want, e.g. for several internal or regional resolvers.">
@@ -551,7 +503,7 @@ export default function SettingsPage() {
             <Field label="DNS Cache TTL" hint="Seconds to cache upstream responses">
               <input
                 type="number"
-                className="input text-sm"
+                className="input"
                 value={dns.cache_ttl || ''}
                 onChange={e => setDns(d => ({ ...d, cache_ttl: e.target.value }))}
               />
@@ -590,7 +542,7 @@ export default function SettingsPage() {
         </Field>
         <Field label="Target zone" hint="which zone auto-registered hostnames go into">
           <select
-            className="input text-sm"
+            className="input"
             value={dns.dhcp_auto_register_zone_id || ''}
             onChange={e => setDns(d => ({ ...d, dhcp_auto_register_zone_id: e.target.value }))}
           >
@@ -610,11 +562,21 @@ export default function SettingsPage() {
         </div>
       </Section>
 
+      </>
+      )}
+
+      {page === 'retention' && (
+      <>
       <Section title="Screen Time and App Use">
         <Field label="Stop counting after" hint="Time without touching the keyboard, mouse or trackpad">
           <ScreenTimeIdle />
         </Field>
-        <UsageRetention />
+        <KeepTime path="usage-retention" label="Keep Screen Time and App Use For" what="history is"
+          hint="Covers the Screen Time and App Use pages and screen time in parent reports." />
+      </Section>
+
+      <Section title="Screenshots and Chat Files">
+        <EvidenceRetention />
       </Section>
 
       {/* Log retention */}
@@ -634,7 +596,7 @@ export default function SettingsPage() {
             2 days
           </div>
         </Field>
-        <p className="text-xs text-slate-400 mt-3">
+        <p className="text-xs text-slate-500 mt-3">
           To change retention, update the TimescaleDB policy via psql:
           <code className="ml-1 bg-slate-100 px-1.5 py-0.5 rounded font-mono text-xs">
             SELECT alter_data_retention_policy('dns_logs', INTERVAL '90 days');
@@ -644,11 +606,17 @@ export default function SettingsPage() {
       </>
       )}
 
-      {tab === 'Communications' && (
+      {page === 'sign-in' && (
+        <Section title="Sign In with a Password">
+          <PasswordSignIn />
+        </Section>
+      )}
+
+      {page === 'communications' && (
         <CommunicationsSection appSettings={appSettings} appLoading={appLoading} saved={saved} setSaved={setSaved} />
       )}
 
-      {tab === 'About' && (
+      {page === 'about' && (
       <>
       {/* About */}
       <Section title="About">
@@ -667,7 +635,7 @@ export default function SettingsPage() {
       </Section>
       <Section title="General">
         <Field label="Setup Wizard" hint="Re-run the initial configuration wizard to update school information, Google SSO, HTTPS, or safety alert settings.">
-          <button className="btn btn-secondary btn-sm" onClick={async () => {
+          <button className="btn-secondary" onClick={async () => {
             await api.put('/settings', { setup_wizard_complete: 'false' });
             navigate('/wizard');
           }}>
@@ -677,6 +645,7 @@ export default function SettingsPage() {
       </Section>
       </>
       )}
+      </SideMenu>
     </div>
   );
 }

@@ -12,6 +12,522 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.77.0] - 2027-01-01
+
+The Device Fleet pages have the new design and work on a phone.
+
+### Changed
+
+- All pages under **Device Fleet** have the same header, width, tables and **⋯** menus as the rest of ClassGuard. On a phone, each row of a table is a block.
+- **Mac App** and **Windows & Linux App** have three tabs each: the list of computers, **Settings** and **Install**.
+- **Cross-System Sync** shows all warnings in one box, and has the tabs **Current Gaps**, **Run Report** and **History**.
+- **Chromebooks** and **Apple Devices** have one row of filters. On Chromebooks, the filters show how many devices each one has.
+- **Push Certificate Status** starts with the devices that still need to be enrolled again. Blocking them from Wi-Fi now asks first.
+- Buttons that change something are hidden for people who can only look at Device Fleet, the Mac App or the Windows & Linux App.
+
+### Fixed
+
+- **Old Certificate Expires On** wasn't saved, so **Detect Stale Devices** never appeared.
+- **Certificate Created On** was shown one day too early below the form.
+
+---
+
+## [0.76.0] - 2027-01-01
+
+The pages you need for a quick change work well on a phone.
+
+### Changed
+
+- **Unblock Requests**, **Users**, a student's page, **Browser History**, **DNS Query Logs** and the update history show each row as a block on a phone, so nothing is cut off at the side. **Approve** and **Deny** are always in view.
+- The live class page has large buttons on a phone, in two even columns.
+- **Unblock Requests**, **Users**, **Safety Alerts**, **Browser History** and **System Updates** have the new design on a computer too: the same header, tables and **⋯** menus as **DNS & Network** and **System**.
+- **Penalty Box** has the new design, on a computer and on a phone. Its **Email Alerts** window is the same as the one of **Unblock Requests**. Who gets the emails is in that window.
+- On a user's page, **View Browser** is at the top, with the other actions under **More Actions**.
+- Deleting a flagged keyword and turning on an account ask first in ClassGuard's own window.
+
+### Fixed
+
+- **Full Logs** on a student's page opened the DNS logs of everyone instead of that student.
+- **Approve** and **Deny** no longer show for people who can only look at unblock requests.
+
+### Upgrade notes
+
+- One migration (341), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
+---
+
+## [0.75.0] - 2027-01-01
+
+The System pages have the new design too, and work on a phone.
+
+### Changed
+
+- **High Availability** is seven pages instead of one long one, with a side menu. The first page shows every server and, in one line each, whether the shared address, automatic promotion, database copies and TLS certificate are fine or still need something.
+- **Integrations** has a side menu instead of ten tabs, and each page has its own address. The overview is one table with the status of every system. **Mosyle** and **Snipe-IT** show the setup form right away when they aren't connected yet.
+- **Google Workspace** has the same side menu style, with a link back to all integrations.
+- **Settings** has a side menu. **DNS & Retention** is now two pages: **DNS**, and **Screen Time & Retention**.
+- **VPN**, **Backup & Restore** and **NTP** have tabs. **API Tokens** and the sources under **Roster Sync** are tables.
+- All System pages have their title, **Help** and main button in the same place, and ask before deleting in ClassGuard's own window.
+- People who can only look at High Availability no longer see buttons that wouldn't work for them.
+- On a phone, buttons are big enough to tap, and the **⋯** menu of a wide table stays in view. Nothing changes on a computer.
+
+### Fixed
+
+- In **VPN** and **NTP**, lists could look empty while they were loading, and clicking in and out of one then deleted it.
+- In **Roster Sync**, the form for a student information system lost the cursor after every letter.
+
+---
+
+## [0.74.4] - 2027-01-01
+
+The DNS & Network pages use Title Case names, full names instead of abbreviations, and shorter text.
+
+### Changed
+
+- **IPAM** is now called **IP Address Management**, and **RADIUS / NAC** is called **Network Access (RADIUS)**, in the menu, on the pages, in the permissions and in the help articles. The addresses of the pages stay the same.
+- Titles, buttons, labels and choices on the **DNS & Network** pages are written in the same style as the other pages.
+- Long notes on these pages are now one line. The steps are in the help articles: setting up your router for DHCPv6, using ClassGuard with Active Directory, writing a Wi-Fi policy, and setting up switches, access points and UniFi.
+- The pages say "server" and "shared address" instead of "node" and "virtual IP".
+- The **IPAM Subnet Utilization** report is now called **Subnet Utilization**.
+
+### Upgrade notes
+
+- Nothing to do.
+
+---
+
+## [0.74.3] - 2027-01-01
+
+Names on most pages are now written in Title Case, and long explanations are shorter.
+
+### Changed
+
+- Titles, buttons, labels and choices on the classroom, ClassPulse, overview, **Policies & Safety** and **Device Fleet** pages, sign-in, first setup and the shared notices are written in the same style, such as **Needs Attention** and **Change When It Ends**.
+- Long texts on these pages are now one line. Where there is more to know, an **Instructions** link opens the help article.
+- **Show to Class** in ClassPulse now says it is for the classroom display screen.
+- The notices about a server taking over as the primary are in plain words.
+- The help articles use the new names, and **Users** has steps for adding someone by hand, and **Device Fleet** has steps for Apple's push certificate.
+- **DNS & Network** and **System** follow in later versions.
+
+### Developer notes
+
+- A new check (`frontend/eslint-rules/title-case.js`) stops new headings, buttons and labels that aren't in Title Case. Pages that haven't been changed yet are listed in `frontend/eslint.config.js`.
+
+### Upgrade notes
+
+- Nothing to do.
+
+---
+
+## [0.74.2] - 2027-01-01
+
+With three or more servers, the others follow the new primary by themselves after a takeover.
+
+### Added
+
+- **When a standby is promoted, the other standbys copy the database from it** within about a minute. Before, they kept waiting for the old primary, and got no changes.
+- **High Availability shows when a server gets no changes**, and why. If two servers both say that they are the primary, a standby follows neither.
+- **Join Cluster says so when `INTERNAL_SECRET` is missing from `.env`.** Before, it kept waiting.
+- **Join Cluster also works on a standby that can't go on copying**, because it has changes that the new primary never got. It makes a fresh copy, after you confirm that this replaces the data on that server.
+
+### Fixed
+
+- **Backup & Restore** no longer says that a restore replaces the extension key when you can still choose to keep it.
+
+### Upgrade notes
+
+- One migration (313), which updates the High Availability help article. No new permissions, and no change to the Zabbix template: its numbers for the database copy come from the new primary after the switch.
+
+---
+
+## [0.74.1] - 2027-01-01
+
+Restoring a backup on a new server needs no Terminal any more.
+
+### Changed
+
+- **After a restore, the server takes over the keys from the backup by itself** and restarts once. These keep people signed in and Chromebooks connected. Before, the page showed commands with the keys in them to run in Terminal. If the server doesn't start with the keys, it goes back to its own, and the page says so.
+- **Before a restore, the page says plainly when a backup doesn't have those keys**, and what that means.
+- If Chromebooks already use the extension of the server you restore on, you choose which extension key stays. Normally that's the one the server has.
+- A server in a cluster keeps its own keys, because the other servers use them too.
+
+### Upgrade notes
+
+- One migration (312), which updates the Backup & Restore help article. No new permissions: restoring is for super admins only, as before. The Zabbix template stays the same.
+
+---
+
+## [0.74.0] - 2027-01-01
+
+The DNS & Network pages have a new, calmer design with the same layout on every page.
+
+### Changed
+
+- Every page under **DNS & Network** now starts with its title, one line about it, a **Help** link and its buttons in the same place.
+- **RADIUS / NAC**, **IPAM** and **Phone System** have a side menu instead of a row of eight to ten tabs. Each page in it has its own address, so you can bookmark it or send a link.
+- Tables look the same everywhere. What you can do with a row is in the **⋯** menu at its end, with deleting last and in red.
+- A status is an icon with a word, so it no longer depends on color alone.
+- **DNS Records** has **Add Zone** at the top, shows the first zone right away, and its buttons to edit, export or delete a zone are together under **Zone**.
+- **Network Infrastructure** lists your controllers in a table, with the result of the last test or sync.
+- Questions such as "Delete this subnet?" appear in ClassGuard's own window instead of the browser's. Removing a network controller or a DNS forward zone now asks first too.
+- The **Passive Mode** bar is orange now, and is the first thing on every staff page while Passive Mode is on. It stays in view while you scroll and can't be closed. The bar about an internet problem is yellow, so the two don't look alike.
+- These pages work on a phone: bigger buttons to tap, and wide tables scroll inside their own box while the **⋯** menu stays in view. On a computer nothing gets bigger.
+
+### Fixed
+
+- In **RADIUS / NAC**, the form to add a device lost the cursor after every letter.
+- In **IPAM**, **Add IP** opened with a wrong address filled in.
+- **Phone System** remembers how you sorted the phones.
+
+---
+
+## [0.73.6] - 2027-01-01
+
+The administrators of a student's school can get an email when a teacher requests the Penalty Box.
+
+### Added
+
+- **Safety Alerts > Alerting > By School:** check **Penalty Box Requests** for the people who should be emailed about requests for that school's students. The school comes from the student's place in Google, as set up under **Roster Sync > Schools**.
+- **Penalty Box > Email Alerts:** choose who is emailed about the other students: those without a school, and those whose school has nobody chosen.
+- The email names the teacher and the class and links to the page, but leaves out the student and the reason. Nobody is emailed until you choose someone.
+
+### Upgrade notes
+
+- Migration 310. No new permissions: choosing people by school needs **Safety Alerts** (Edit), and the other addresses need **Penalty Box Requests** (Edit). No change to the Zabbix template.
+- Emails need a mail server under **Settings**.
+
+---
+
+## [0.73.5] - 2027-01-01
+
+Automatic Database Promotion is safer with three or more servers, and works when the primary is off.
+
+### Fixed
+
+- **A standby that is cut off from the other servers never promotes itself** when there are three or more. More than half of the servers that aren't the primary have to say that they can't reach it. Before, a standby that got no answers decided alone.
+- **A standby now promotes itself when the primary is really off**, if Automatic Database Promotion is on. It checked a status that only the primary could update, so it kept waiting.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template. Automatic Database Promotion stays off unless you turned it on.
+
+---
+
+## [0.73.3] - 2027-01-01
+
+Scheduled backups can be sent to an SFTP server, such as a NAS.
+
+### Added
+
+- **Copies on an SFTP Server**, under Backup & Restore > Scheduled Backups, for super admins. ClassGuard sends each scheduled backup and the screenshots made with it. They stay encrypted with the backup passphrase.
+- Sign in with a password, or with a key that ClassGuard makes.
+- You accept the server's key once. If another server answers later, nothing is sent to it.
+- You choose how many backups are kept there. A failed copy is tried again every hour, and the reason is on the page.
+- Zabbix: "Backups not reaching the SFTP server", with a warning.
+- After a backup is restored on another server, sending is off there until you turn it on, so that two servers don't use the same folder.
+
+### Fixed
+
+- Device lookups with an API token work on a standby server too.
+
+### Upgrade Notes
+
+- It's off until you set it up. Keep the backup passphrase somewhere outside ClassGuard too.
+- Migration 309 adds to the help article about backups.
+- Import the Zabbix template again for the new item.
+
+---
+
+## [0.73.2] - 2027-01-01
+
+The passwords and tokens that ClassGuard keeps are scrambled in its database.
+
+### Changed
+
+- **Passwords, tokens and keys are scrambled in the database**: those of Google, Mosyle, Snipe-IT, OneRoster, email and the other integrations, network controllers, RADIUS clients, API tokens, and the keys of certificates. A copy of the database, such as a restore point, doesn't show them any more. ClassGuard does this by itself after the update, and with several servers once all of them are updated. Restore points made before this update still hold them readable.
+- The key is `JWT_SECRET` in the `.env` file. If you load a copy of the database on a server with another one, System Health lists what to enter again. The encrypted backup from Backup & Restore works on new hardware as before.
+
+### Added
+
+- **Stored Passwords** on System Health: whether they are scrambled, and which ones can't be read. Zabbix warns about those after you import its template again.
+
+---
+
+## [0.73.1] - 2027-01-01
+
+Old screenshots and chat files are deleted after a year, signing out covers every device, and System Health shows whether Ubuntu's security updates are on.
+
+### Added
+
+- **Settings > Sign-In**, for super admins: let only one emergency account sign in with a password, so that everyone else uses Google and its 2-Step Verification. Off until you turn it on. It asks for that account's password first, and if the account is ever turned off, passwords work for everyone who has one again.
+- **Ubuntu Security Updates** on System Health: for each server, whether Ubuntu installs security updates by itself, when that last ran, how many are waiting and whether a restart is needed. Zabbix warns when they are off, or when a restart has waited for over 14 days. Import the Zabbix template again to get this.
+- **Check the certificate** for each network controller. On Automatic, ClassGuard insists on a valid certificate from the first time the controller has one.
+
+### Changed
+
+- **Screenshots and chat files are kept for one year.** Before, they were kept forever. Nothing is deleted in the first 7 days after this update, and you can choose another time, or forever, under Settings > DNS & Retention. Alerts that are still open stay, however old.
+- **Signing out ends your sign-in on all your devices**, and so does a new password.
+- **The Zabbix agent no longer has access to Docker.** ClassGuard writes the container numbers to a file that the agent reads, with the same checks and alarms. Nothing to import. Zabbix's own "Docker by Zabbix agent 2" template stops working on ClassGuard's servers.
+- **OneRoster syncs check the certificate** of your student information system. If a sync stops because of it, the page says what to do.
+
+---
+
+## [0.73.0] - 2027-01-01
+
+Teachers request the Penalty Box for a student. An administrator decides, and releases the student.
+
+### Changed
+
+- **Live class and class page:** teachers see **Request Penalty Box**, with a reason, instead of putting a student in themselves. It is grayed out, and says why, when the student is already in the Penalty Box or a request is waiting. The server refuses it too.
+- **Releasing a student** is now only for administrators.
+- **Penalty Box page:** administrators approve or decline requests here, and teachers see their own requests and the answers. It is now also in the Admin menu, under **Alerts & Requests**, with the number of waiting requests.
+- **Staff Analytics** counts the students a teacher requested or put in.
+
+### Added
+
+- People who may answer see a line at the top of ClassGuard when a request comes in. The teacher sees the answer in the live class.
+- Permissions: **Request Penalty Box**, **Release from Penalty Box**, **Put in Penalty Box** and **Penalty Box Requests**. They replace **Penalty Box** (Edit).
+- Zabbix: **Penalty Box requests waiting**.
+
+### Upgrade notes
+
+- Migrations 305 (requests) and 306 (help articles).
+- The Teacher role can request. The Admin role can do everything. Your own roles that had **Penalty Box** (Edit) can still put students in and release them.
+- To let teachers do it themselves, add **Put in Penalty Box** or **Release from Penalty Box** to the Teacher role.
+- Students who are in the Penalty Box now stay in it until released.
+- Import the Zabbix template again to see the new number.
+
+---
+
+## [0.72.1] - 2027-01-01
+
+A new server joins a cluster with one click. Nothing has to be typed in Terminal.
+
+### Changed
+
+- **Join Cluster on the new server does everything by itself.** It copies the primary's database, keys and settings, and restarts as a standby, while the page shows how far it is. Before, it gave you a script to run in Terminal.
+- **Joining asks for confirmation first**, because everything stored on the new server is replaced. If something goes wrong or the server is switched off halfway, it goes back to how it was and the page says why. You can then try again with a new invite.
+- A server that joins is always a standby with a copy of the database, so the questions about its role are gone.
+- The primary refuses a server with another version before the invite is used up, and a new server with the same name as another one gets a number behind its name.
+
+### Fixed
+
+- After a certificate was set up, opening ClassGuard by its domain name showed "Site Blocked" until the next update. It now works within about two minutes.
+- A new or renewed certificate reaches the other servers within about two minutes. Before, they used it only after a restart.
+
+### Removed
+
+- Instructions on **High Availability** to set up the shared address by hand. ClassGuard does this by itself.
+
+### Upgrade notes
+
+- One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
+- Servers that are already in a cluster stay as they are.
+
+---
+
+## [0.72.0] - 2027-01-01
+
+All filtering is set in policies: build a policy, then apply it to networks, Google OUs, groups or students.
+
+### Added
+
+- **Networks inherit too.** With Policy Inheritance on, every device on the school network, staff and guests included, gets the District policy, then the policy for **All School Networks**, then the one for its own network. Students' own policies still apply in Chrome on top of that.
+- **Google Managed Bookmarks** in a policy's Websites tab: a switch that opens the websites you bookmark for students in Google Admin. Each student gets the bookmarks of their own OU. ClassGuard reads them again with every Google sync, or with **Sync Now**. District blocks, limited lessons and Penalty Box still win.
+- **Policy Map** has an **Everything** tab with networks and OUs side by side, and a **Networks** tab. **Check** can test a website for a device's address.
+- **Policy Map > Inheritance** previews what would change on each network, and for students on it. **Check** for a student at school also lists the networks where the answer is different.
+
+### Changed
+
+- **The Global Allowlist is now the District Allow List**, in the District policy's Websites tab. It left the AI Classifier page. Its websites moved along and keep working as before.
+- **Stays Open in Lessons** is set for each website on that list. It is on for the websites that were there, and off for new ones. With Policy Inheritance on, a website without it stays closed in Penalty Box too.
+- The policy editor's **Websites** tab shows everything that blocks or allows websites in one place: blocklists, bookmarks, the District Allow List and your own. Type or paste many websites at once. **Blocklists** is no longer a separate tab.
+- **Assignments** is now **Applied To**, and the **DNS Network Policy** setting is the choice **All School Networks** there.
+
+### Upgrade notes
+
+- Migrations 283 and 284. Nothing changes in what opens until you turn Policy Inheritance on.
+- Blocks in the District policy will reach staff and guest devices at school. Put blocks for students only in the policy of the Students OU. The preview shows the difference.
+- The District Allow List needs **Policies** (Edit) instead of **AI Classifier**. No change to the Zabbix template.
+- Bookmarks need the Google scope and the Chrome Policy API from 0.68.5. Bookmarks set for a Google group are not read.
+
+---
+
+## [0.71.1] - 2027-01-01
+
+Saving an integration no longer erases its saved address and token.
+
+### Fixed
+
+- **Integrations > Snipe-IT:** the settings show the saved address, and saving changes only what you typed. Before, choosing the MAC address fields and saving erased the address, the token and the OAuth client.
+- **Integrations > Zammad > Connection** and **AI Classifier > AI Settings** had the same fault. A blank key or token now keeps the saved one.
+- **AI Classifier:** choosing another provider clears the old one's key, model and address, so they never go to the new one.
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same.
+- If an address or token was erased before this update, enter it once more.
+
+---
+
+## [0.71.0] - 2027-01-01
+
+A map shows every filtering policy on your Google OU tree.
+
+### Added
+
+- **Policy Map** (Policies & Safety): the Google OU tree with the District policy on top, the policy at each OU and what it changes. Choose an OU to see everything its students get and which policy each part comes from. Groups and single students with a policy have their own tab.
+- **Move Down** on the map takes a category, website or blocklist out of the District policy and blocks it in another policy, where lower levels can allow it.
+- **The policy editor shows inheritance.** Settings, categories, blocklists and YouTube categories each have **Inherit**, show which policy they come from, and mark what is looser than the level above. Inherited websites and videos are listed too. New policies start with everything on **Inherit**.
+- The **Policy** column in Users and the **Policy** card on a student's page are filled in. They were always empty.
+
+### Changed
+
+- **Check a Student** on the Policy Map replaces the Filter Simulator. It shows what each level says about a website and which one decides, at school or away from school. Old links still work.
+- Policy Inheritance, with its preview, is now the **Inheritance** tab of the Policy Map.
+- Anyone who can edit policies can change a policy's categories. That needed the Categories permission as well.
+- The **Monitor only** choice for a category is gone. It never did anything.
+
+---
+
+## [0.70.0] - 2027-01-01
+
+Filtering policies can inherit from each other, like settings in Google Admin. This arrives switched off.
+
+### Added
+
+- **Policy Inheritance** (Policies & Safety), switched off. Once it's on, policies work like settings in Google Admin: each Google OU, group and student inherits from the levels above and changes only what is set there. The closest level wins, except that what the District policy blocks stays blocked.
+- **A preview before you turn it on.** It shows, for each group of students, which websites, categories, page addresses and settings would change and which policy causes it, which allowed websites the District policy or the DNS Network Policy would still block, and which websites students visited in the last 30 days would open or close. You can also look at one student.
+- While it's on, blocklists belong to policies. All active ones go into the District policy, and a policy lower down can add more.
+- While it's on, **Passive Mode** names the policy that really blocks a website, and the decision trace lists every policy that counts.
+- New permission **Policy Inheritance**: View shows the preview, Edit turns it on or off. Only super admins have it at first.
+- Zabbix: a new item says whether Policy Inheritance is on.
+
+### Fixed
+
+- **Copying a policy copies all of it.** Page address rules, allowlist-only mode, YouTube categories and videos, and the block on addresses made of numbers were left out.
+- **Allowlist-only mode works for a policy assigned to a DNS subnet.** Devices on that network could open everything that wasn't blocked.
+- Changes to the Global Allowlist reach students at once.
+
+### Upgrade notes
+
+- Nothing changes for students until someone turns Policy Inheritance on. Wait for the new policy editor, which comes in a later version, because today's editor can't show what a policy inherits.
+- New Chrome extension (0.0.47). Every Chromebook should have it before you turn Policy Inheritance on.
+- If you assigned an allowlist-only policy to a DNS subnet, that network now opens only the listed websites. Check the list before you update.
+- Migration 280 adds a column to policies, and 281 adds a help article and updates the one about policies.
+- Import the Zabbix template again for the new item.
+
+---
+
+## [0.69.1] - 2027-01-01
+
+ClassGuard is now usable on a phone, and Bell Schedule shows every day again.
+
+### Fixed
+
+- On **Bell Schedule**, the table of periods was cut off: Friday, Saturday and **Delete** could not be reached on any screen size.
+- The menu took up more than half of a phone's screen. On phones, tablets and narrow windows it now folds away behind a button at the top left, and the pages of a category open below it.
+- The bar with your current class and the student search fits on a phone.
+- The version at the bottom of the menu still said 0.68.7. It now always shows the installed version.
+
+### Changed
+
+- On small screens, the Help button is at the top instead of on top of the page.
+
+### Upgrade notes
+
+- Migration 275 runs by itself. It only changes a help article.
+
+## [0.69.0] - 2027-01-01
+
+Student computers with Windows or Linux get their own ClassGuard app.
+
+### Added
+
+- **ClassGuard for Windows and Linux.** Teachers can lock the whole computer, block apps and see the whole screen on student computers with Windows 10 or 11, or with Linux, the same as on Macs. It also records app use and screen time for the student who is signed in, and can close browsers other than Chrome. Download the installers under **Device Fleet > Windows & Linux App**. They already know your server.
+- Blocking a common app, such as Discord or Microsoft Word, in a class with different computers blocks it on all of them.
+- Permissions "Windows & Linux App" and "Update Windows & Linux PCs now". Only super admins have them until you tick them for a role.
+- Zabbix: how many Windows and Linux computers have the app, were seen in the last 24 hours, and have a problem. Import the template again to get them.
+- Help article "Windows & Linux App".
+
+### Fixed
+
+- On the live class page, a student at a Mac with the ClassGuard app was "Not online" while Chrome was closed, and their screen didn't show.
+
+### Changed
+
+- "Mac App Use" is now called "App Use", because it covers Windows and Linux too. The permission is called "App Use on Computers". Roles that have it keep it.
+
+### Upgrade notes
+
+- Migrations 270 and 271 run by themselves. Nothing changes for computers until you install the app on one.
+- Students must not be administrators of the computer. An administrator is never locked.
+- Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
+- The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
+
+---
+
+## [0.68.8] - 2027-01-01
+
+Google Workspace settings have a page for each job.
+
+### Changed
+
+- **Integrations > Google Workspace:** a side menu replaces the second row of tabs, and every page has its own address. **Device & Directory Sync** is now **Sync**, **Account Type Rules** (before: Rules by OU) and **Service Account**. **SSO Login** is now **Google Sign-In**, and **YouTube Data API** is **YouTube Key**.
+- **Sync** shows how many users and groups came from Google.
+- **Service Account** copies all Google permissions with one click. The setup steps are in a new help article, **Google Workspace Setup**.
+- The Chromebook list is only under **All Devices**. **View Chromebooks** opens it there.
+- **Apply to Existing Users** waits until changed rules are saved.
+
+### Upgrade notes
+
+- Migration 269 (help articles). No new permissions: the pages need **Integrations**, view, and **Account Type Rules** is still for super admins. Buttons for syncing and saving are hidden without the edit permission. No change to the Zabbix template.
+
+---
+
+## [0.68.7] - 2027-01-01
+
+System Updates shows the release notes of every version an update brings.
+
+### Changed
+
+- **Release notes before an update** cover every version between the installed one and the offered one, newest first. Each version is one line that opens. Before, only the newest version's notes showed.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
+
+---
+
+## [0.68.6] - 2027-01-01
+
+Nobody has to copy the Chrome extension's key between servers any more.
+
+### Added
+
+- **A new install makes the key that signs the Chrome extension.** Before, someone had to make it in Terminal and add it to every server.
+- **A server in a cluster without the key gets it from the primary**, encrypted, within a few minutes. This also works for a server that joined before the primary had one. A key that is already there is never changed, and only the primary can make one. It makes none while another server could have the key, or when an extension was made with a key that is now missing.
+- **High Availability** shows whether each server has the key, and what it is waiting for if not.
+- **Chrome Extension** shows the extension's ID before the OAuth Client ID is saved, because Google asks for it to make one.
+
+### Fixed
+
+- An update now rebuilds the Chrome extension on every server. Before, a standby went on offering the old version of the extension.
+- **Chrome Extension** shows the settings for Google Admin in the form Google documents, with the server's address inside `Value`, and the current names of Google's menus.
+
+### Removed
+
+- `infrastructure/google-admin/forced-extension-policy.json`, which was out of date. The steps and settings are on the **Chrome Extension** page.
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same.
+- Servers that already have the key keep it, and the extension's ID stays the same.
+- A server that gets the key restarts its API once, which takes a few seconds.
+- In Google Admin, look at **Policy for extensions** of the ClassGuard extension. If it says `{"serverUrl": "https://..."}`, replace it with the text from the **Chrome Extension** page.
+
+---
+
 ## [0.68.5] - 2027-01-01
 
 Reading the bookmarks you manage in Google Admin works.

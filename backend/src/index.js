@@ -77,13 +77,13 @@ app.use('/api/', rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   // Every student Mac checks in all day, often from behind one shared address.
-  // Those routes have their own limits (see routes/macApp.js).
+  // Those routes have their own limits (see routes/macApp.js and routes/pcApp.js).
   // The same goes for a student's sign-in in Chrome (routes/extension.js).
   // ClassGuard's own parts, such as the DNS filter and Wi-Fi sign-in, all come
   // from one address and ask more the more people there are. Refusing them would
   // switch off filtering and Wi-Fi. They show this server's own secret, or the
   // one for Wi-Fi sign-in, and a wrong one still counts.
-  skip: async (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || ['/v1/extension/auth', '/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || !!req.claims
+  skip: async (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || req.path === '/v1/extension/auth' || /^\/v1\/(mac|pc)-app\/(check-in|live|reply|site-filter|override)$/.test(req.path) || !!req.claims
     || (req.path.startsWith('/v1/radius/') && await radiusSecret.check(req.headers['x-internal-secret']).catch(() => false)),
 }));
 
@@ -190,6 +190,7 @@ app.use('/api/v1/network-tools', require('./routes/networkTools'));
 app.use('/api/v1/lookup',        require('./routes/lookup'));
 app.use('/api/v1/api-tokens',    require('./routes/apiTokens'));
 app.use('/api/v1/mac-app',       require('./routes/macApp'));
+app.use('/api/v1/pc-app',        require('./routes/pcApp'));
 app.use('/api/v1/mac-location',  require('./routes/macLocation'));
 app.use('/metrics',              require('./routes/metrics'));
 

@@ -52,6 +52,12 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /extension/ai-chat',
   'POST /extension/liveview-frame',
   'GET /youtube/video-info',
+  'GET /pc-app/update',
+  'GET /pc-app/download/:platform',
+  'POST /pc-app/check-in',
+  'POST /pc-app/live',
+  'POST /pc-app/reply',
+  'POST /pc-app/override',
   'GET /mac-app/update',
   'GET /mac-app/ClassGuard.pkg',
   'GET /mac-app/manifest.plist',
@@ -81,6 +87,7 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /classpulse/sessions/:id/response',
   'GET /classpulse/slide-image/:pageId',
   // Other servers and services: a one-time join token, a shared secret or an API token, or a bare status flag
+  'POST /backup/restore-status', // the one-time ticket from the restore; only says whether it's done
   'GET /ha/role-check',
   'GET /ha/can-reach-primary',
   'GET /ha/vip-report',
@@ -98,7 +105,7 @@ const NO_PERMISSION_NEEDED = new Set([
 
 // Pages with their own sign-in or access check, for students, or the catch-all.
 const OPEN_PAGES = new Set([
-  '/admin/dry-run', '/admin/ipam/subnets/*', // old address, only redirects to Passive Mode
+  '/admin/dry-run', '/admin/policy-simulator', '/admin/policy-inheritance', '/admin/ipam/subnets/*', // old address, only redirects to Passive Mode
   '/setup', '/login', '/auth/callback', '/wallboard', '/wizard', '/pulse/:code', '/*',
 ]);
 

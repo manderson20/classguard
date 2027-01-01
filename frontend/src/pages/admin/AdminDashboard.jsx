@@ -51,7 +51,7 @@ function InternetHealthCard({ data, onCheckNow, checking }) {
           disabled={checking}
           className="text-xs text-primary-600 hover:underline disabled:opacity-50"
         >
-          {checking ? 'Checking…' : 'Check now'}
+          {checking ? 'Checking…' : 'Check Now'}
         </button>
       </div>
 
@@ -60,8 +60,8 @@ function InternetHealthCard({ data, onCheckNow, checking }) {
       ) : (
         <>
           <div className="space-y-2 mb-3">
-            <StatusLine label="DNS resolution"        ok={latest.dns_ok} detail={latest.dns_ok ? `${latest.dns_latency_ms}ms via ${latest.dns_server}` : latest.dns_error} />
-            <StatusLine label="Internet connectivity"  ok={latest.ip_ok}  detail={latest.ip_ok  ? `${latest.ip_latency_ms}ms via ${latest.ip_target}`   : latest.ip_error} />
+            <StatusLine label="DNS Resolution"        ok={latest.dns_ok} detail={latest.dns_ok ? `${latest.dns_latency_ms}ms via ${latest.dns_server}` : latest.dns_error} />
+            <StatusLine label="Internet Connectivity"  ok={latest.ip_ok}  detail={latest.ip_ok  ? `${latest.ip_latency_ms}ms via ${latest.ip_target}`   : latest.ip_error} />
           </div>
           <div className="text-xs text-slate-400 mb-3">
             Last checked {new Date(latest.checked_at).toLocaleTimeString()}

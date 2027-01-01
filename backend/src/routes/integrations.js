@@ -66,7 +66,7 @@ router.get('/zabbix/wall', ...auth, async (req, res) => {
 
 // GET /api/v1/integrations/status  — which integrations are configured
 router.get('/status', ...auth, async (req, res) => {
-  const [{ rows }, { rows: counts }] = await Promise.all([
+  const [{ rows }, { rows: counts }, { rows: [people] }] = await Promise.all([
     pool.query(
       `SELECT key, value FROM settings
        WHERE key IN (
@@ -83,6 +83,10 @@ router.get('/status', ...auth, async (req, res) => {
        )`
     ),
     pool.query(`SELECT source, COUNT(*) AS count FROM integration_devices GROUP BY source`),
+    pool.query(
+      `SELECT (SELECT COUNT(*)::int FROM users WHERE google_id NOT LIKE 'local:%' AND is_active) AS users,
+              (SELECT COUNT(*)::int FROM groups WHERE google_group_email IS NOT NULL) AS groups`
+    ),
   ]);
   const cfg = Object.fromEntries(rows.map(r => [r.key, r.value]));
   const deviceCount = Object.fromEntries(counts.map(r => [r.source, parseInt(r.count, 10)]));
@@ -93,7 +97,7 @@ router.get('/status', ...auth, async (req, res) => {
     zammad:      { configured: on.zammad,    lastSync: cfg.last_zammad_sync  || null, lastError: cfg.last_zammad_error  || null },
     mosyle:      { configured: on.mosyle, lastSync: cfg.last_mosyle_sync  || null, lastError: cfg.last_mosyle_error  || null, deviceCount: deviceCount.mosyle  ?? 0 },
     snipeit:     { configured: on.snipeit, lastSync: cfg.last_snipeit_sync || null, lastError: cfg.last_snipeit_error || null, deviceCount: deviceCount.snipeit ?? 0, macFields: (() => { try { return JSON.parse(cfg.snipeit_mac_fields || '[]'); } catch { return []; } })() },
-    google:      { configured: on.google, lastSync: cfg.last_google_sync || null, lastError: cfg.last_google_error || null, missing: cfg.last_google_error ? parseInt(cfg.last_google_missing, 10) || 0 : 0 },
+    google:      { configured: on.google, lastSync: cfg.last_google_sync || null, lastError: cfg.last_google_error || null, missing: cfg.last_google_error ? parseInt(cfg.last_google_missing, 10) || 0 : 0, users: people.users, groups: people.groups },
     googleDevices: { configured: on.google, lastSync: cfg.last_google_devices_sync || null, lastError: cfg.last_google_devices_error || null, deviceCount: deviceCount.google_admin ?? 0 },
     infoseciq:   { has_key: !!cfg.infoseciq_api_key, configured: on.infoseciq, lastSync: cfg.last_infoseciq_sync || null, lastError: cfg.last_infoseciq_error || null },
   });
@@ -201,6 +205,7 @@ router.post('/sync/google', ...auth, async (req, res) => {
   const turnOff = parseInt(req.body?.turn_off, 10) || 0;
   res.json({ status: 'started' });
   recordSyncOutcome('google', () => google.syncAll(req.user.userId, { turnOff }));
+  require('../services/bookmarks').syncIfUsed().catch(err => console.error('[sync] bookmarks:', err.message));
 });
 
 // GET /api/v1/integrations/google/ou-role-preview — every distinct OU

@@ -112,9 +112,21 @@ docker compose run --rm migrate    # re-run migrations (idempotent, safe)
 `install.sh` leaves Google OAuth commented out in `.env` — Google sign-in,
 Workspace sync, and the Chrome extension all need a real domain and Google
 Cloud OAuth credentials, set up in [§5](#5-google-admin--service-account-and-domain-wide-delegation)
-and [§6](#6-google-admin--force-installing-the-chrome-extension) below. After
-`APP_URL` changes from an IP to a real domain, rebuild the frontend. The
-extension follows the certificate's domain by itself.
+The steps are in one guide, **Chromebook Setup**: in ClassGuard under **Help
+Center**, and on the
+[wiki](https://github.com/manderson20/classguard/wiki/Chromebook-Setup). It covers
+the sign-in client, a test on one student, the settings in Google Admin, rolling
+out to everyone and undoing it.
+
+On the server there is nothing to run. ClassGuard builds and signs the extension
+itself, and serves it at `https://classguard.yourdomain.org/downloads/`. Chrome
+needs a valid certificate at that address, see
+[§7](#7-tls-certificate--lets-encrypt-via-dns-01).
+
+The key that signs the extension is made by itself on a new install, and every
+server that joins the cluster gets the same one. The **High Availability** page shows
+whether each server has it. The Extension ID depends on this key, so include the
+identity keys when you make a configuration backup.
 
 ```bash
 docker compose build frontend
@@ -274,6 +286,7 @@ curl https://classguard.yourdomain.org/api/v1/sync/status \
 
 ## 6. Google Admin — force-installing the Chrome extension
 
+<<<<<<< HEAD
 The steps are in one guide, **Chromebook Setup**: in ClassGuard under **Help
 Center**, and on the
 [wiki](https://github.com/manderson20/classguard/wiki/Chromebook-Setup). It covers
@@ -285,6 +298,20 @@ within about a minute after the client ID is saved under **System > Integrations
 > Google Workspace > Chrome Extension**, and serves it at
 `https://classguard.yourdomain.org/downloads/`. Chrome needs a valid certificate
 at that address, see [§7](#7-tls-certificate--lets-encrypt-via-dns-01).
+=======
+ClassGuard builds and signs the extension itself. Open **Integrations → Google
+Workspace → Chrome Extension**, save the **OAuth Client ID**, and follow the steps on that
+page. It shows the Extension ID, the Update URL and the settings to paste into
+Google Admin for this server.
+
+The key that signs the extension is made by itself on a new install, and every
+server that joins the cluster gets the same one. The **High Availability** page shows
+whether each server has it. The Extension ID depends on this key, so include the
+identity keys when you make a configuration backup.
+
+Students will receive the extension silently on their next Chrome sign-in.
+It cannot be removed or disabled by the user.
+>>>>>>> origin/main
 
 ---
 
@@ -387,12 +414,16 @@ sudo mkdir -p /var/backups/classguard
 0 3 * * * root find /var/backups/classguard -name "*.sql.gz" -mtime +30 -delete
 ```
 
-These dumps hold the database only. Keep a copy of `.env` with them: it has
-the keys that sessions, the Chrome extension and other parts depend on.
+These dumps hold the database only. Keep a copy of `.env` too, but in another
+place: it has the keys that sessions, the Chrome extension and other parts depend
+on. The passwords and tokens of your integrations are scrambled in the dump, and
+only a server with the same `JWT_SECRET` in `.env` can read them. With another one,
+**System Health** lists what has to be entered again.
 Screenshots and chat files are in Docker volumes and aren't in the dump. Standby
 servers copy the screenshots by themselves, and each scheduled backup on the
 **Backup & Restore** page also makes an encrypted file with them
-(`classguard-screenshots-….cgshots`). Chat files have no copy.
+(`classguard-screenshots-….cgshots`). That page can send both to an SFTP server.
+Chat files have no copy.
 
 ### Restore the database
 
@@ -444,13 +475,13 @@ identity keys, but not activity history.
    newer. Finish the setup page with a temporary admin account.
 3. Restore the `.cgbk` file under **Backup & Restore** before you add or sync
    anything. The backup's accounts replace the temporary one, so sign in with
-   your own account afterwards.
-4. Run the `.env` commands the page shows. They put back the keys that keep
-   people signed in and Chromebooks connected to the server.
-5. Check that the domain name points to the new server. Issue a new certificate
+   your own account afterwards. The server takes over the keys that keep people
+   signed in and Chromebooks connected, and restarts once. The page says when it's
+   done, and warns you when the backup doesn't have those keys.
+4. Check that the domain name points to the new server. Issue a new certificate
    under **Settings > TLS** if there isn't one yet.
-6. Run the Google, OneRoster and device syncs, and the category update.
-7. For a pair, add the second server from **High Availability** as a new standby. A
+5. Run the Google, OneRoster and device syncs, and the category update.
+6. For a pair, add the second server from **High Availability** as a new standby. A
    backup doesn't include the old pairing.
 
 ### The old primary comes back after another server took over
@@ -463,9 +494,9 @@ out addresses over DHCP, within two minutes it gives up the shared address, and
 1. On the new primary, click **+ Add Server** under **High Availability** and copy
    the invite.
 2. Open the old server at its own address, go to **High Availability > Join a
-   Primary Cluster**, and enter the new primary's address and the invite. Check
-   both boxes, then run the script it shows. This deletes the old server's own
-   copy of the data, including anything that was changed only there.
+   Primary Cluster**, and enter the new primary's address and the invite. This
+   deletes the old server's own copy of the data, including anything that was
+   changed only there.
 
 If a standby was promoted by mistake, turn that one off first and then restart
 the old primary. What was changed on the promoted server is lost then.

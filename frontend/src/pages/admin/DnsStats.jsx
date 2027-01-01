@@ -5,6 +5,8 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
 import api from '../../lib/api';
+import Choice from '../../components/page/Choice';
+import PageHeader from '../../components/page/PageHeader';
 
 const PRESETS = [
   { label: '1h',  hours: 1,   bucket: '1hour' },
@@ -52,38 +54,28 @@ export default function DnsStats() {
   const topStudents = summary?.top_active_students || [];
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">DNS Statistics</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Aggregated from TimescaleDB continuous aggregate</p>
-        </div>
-        <div className="flex gap-1 bg-slate-100 rounded-lg p-1">
-          {PRESETS.map(p => (
-            <button
-              key={p.label}
-              onClick={() => setPreset(p)}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors
-                ${preset.label === p.label ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader
+        title="DNS Statistics"
+        actions={
+          <Choice label="Time Period" options={PRESETS.map(p => [p.label, p.label])}
+            value={preset.label} onChange={label => setPreset(PRESETS.find(p => p.label === label))} />
+        }
+      >
+        How many website lookups were allowed and blocked.
+      </PageHeader>
 
       {/* Summary cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-5">
         {[
-          { label: 'Total Queries', value: summary?.total,      color: 'text-blue-700',  bg: 'bg-blue-50' },
-          { label: 'Allowed',       value: summary?.allowed,    color: 'text-green-700', bg: 'bg-green-50' },
-          { label: 'Blocked',       value: summary?.blocked,    color: 'text-red-700',   bg: 'bg-red-50' },
-          { label: 'Block Rate',    value: summary ? `${summary.block_rate}%` : null, color: 'text-slate-700', bg: 'bg-slate-50' },
-          { label: 'Cache Hit Rate', value: summary?.cache_hit_rate != null ? `${summary.cache_hit_rate}%` : 'n/a',
-            color: 'text-purple-700', bg: 'bg-purple-50' },
+          { label: 'Total Queries', value: summary?.total },
+          { label: 'Allowed',       value: summary?.allowed },
+          { label: 'Blocked',       value: summary?.blocked },
+          { label: 'Block Rate',    value: summary ? `${summary.block_rate}%` : null },
+          { label: 'Cache Hit Rate', value: summary?.cache_hit_rate != null ? `${summary.cache_hit_rate}%` : 'n/a' },
         ].map(c => (
-          <div key={c.label} className={`${c.bg} rounded-xl p-4 border border-transparent`}>
-            <div className={`text-2xl font-bold ${c.color}`}>
+          <div key={c.label} className="card p-4">
+            <div className="text-2xl font-bold text-slate-900">
               {sLoading ? '…' : (typeof c.value === 'number' ? c.value.toLocaleString() : c.value) ?? '—'}
             </div>
             <div className="text-xs font-semibold text-slate-500 mt-0.5">{c.label}</div>
@@ -93,11 +85,11 @@ export default function DnsStats() {
 
       {/* Trend chart */}
       <div className="card p-5 mb-6">
-        <h2 className="text-sm font-semibold text-slate-700 mb-4">Query Volume</h2>
+        <h2 className="font-semibold text-slate-900 mb-4">Query Volume</h2>
         {tLoading ? (
-          <div className="h-48 flex items-center justify-center text-slate-400 text-sm">Loading…</div>
+          <div className="h-48 flex items-center justify-center text-slate-500 text-sm">Loading…</div>
         ) : chartData.length === 0 ? (
-          <div className="h-48 flex items-center justify-center text-slate-400 text-sm">No data for this period</div>
+          <div className="h-48 flex items-center justify-center text-slate-500 text-sm">No data for this period</div>
         ) : (
           <ResponsiveContainer width="100%" height={220}>
             <AreaChart data={chartData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
@@ -127,9 +119,9 @@ export default function DnsStats() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Top blocked domains */}
         <div className="card p-5">
-          <h2 className="text-sm font-semibold text-slate-700 mb-4">Top Blocked Domains</h2>
+          <h2 className="font-semibold text-slate-900 mb-4">Top Blocked Domains</h2>
           {topDomains.length === 0 ? (
-            <div className="text-slate-400 text-sm py-6 text-center">No blocked queries in this period</div>
+            <div className="text-slate-500 text-sm py-6 text-center">No blocked queries in this period</div>
           ) : (
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={topDomains.slice(0, 8)} layout="vertical" margin={{ left: 8, right: 8 }}>
@@ -144,9 +136,9 @@ export default function DnsStats() {
 
         {/* Top active students */}
         <div className="card p-5">
-          <h2 className="text-sm font-semibold text-slate-700 mb-4">Most Active Students</h2>
+          <h2 className="font-semibold text-slate-900 mb-4">Most Active Students</h2>
           {topStudents.length === 0 ? (
-            <div className="text-slate-400 text-sm py-6 text-center">No student data in this period</div>
+            <div className="text-slate-500 text-sm py-6 text-center">No student data in this period</div>
           ) : (
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={topStudents.slice(0, 8)} layout="vertical" margin={{ left: 8, right: 8 }}>

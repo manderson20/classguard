@@ -454,6 +454,24 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Filter rules"
+        - uuid: "7f300536f958428dbf3d612c8bb17337"
+          name: "ClassGuard: Policy Inheritance"
+          type: "DEPENDENT"
+          key: "classguard.system[policy_inheritance_on]"
+          delay: "0"
+          description: "Each policy adds to the ones above it. While off, only the closest policy counts."
+          valuemap:
+            name: "Off / On"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.policy_inheritance_on"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Filter rules"
         - uuid: "c66ef809ed4a412fb1d0c2b492d36b75"
           name: "ClassGuard: Passive Mode"
           type: "DEPENDENT"
@@ -588,6 +606,21 @@ zabbix_export:
             - type: "JSONPATH"
               parameters:
                 - "$.penalty_box_active"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Students and lessons"
+        - uuid: "838004d542f744cfa468c42fc42fe146"
+          name: "ClassGuard: Penalty Box requests waiting"
+          type: "DEPENDENT"
+          key: "classguard.system[penalty_box_requests_waiting]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.penalty_box_requests_waiting"
               error_handler: "DISCARD_VALUE"
           master_item:
             key: "classguard.system.raw"
@@ -1096,6 +1129,52 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Devices"
+        - uuid: "a9c9055896004f31904dda3d8e66e9e0"
+          name: "ClassGuard: Windows and Linux PCs with the ClassGuard app"
+          type: "DEPENDENT"
+          key: "classguard.system[pc_app_installed]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.pc_app_installed"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
+        - uuid: "534bcbb4eae24062a2633984a8006406"
+          name: "ClassGuard: Windows and Linux PCs with the ClassGuard app seen in the last 24 hours"
+          type: "DEPENDENT"
+          key: "classguard.system[pc_app_seen_24h]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.pc_app_seen_24h"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
+        - uuid: "2444b62d71e54c54aba855481dba037f"
+          name: "ClassGuard: Windows and Linux PCs where the ClassGuard app can't work"
+          type: "DEPENDENT"
+          key: "classguard.system[pc_app_problems]"
+          delay: "0"
+          description: "Seen in the last 24 hours. The reason is under Device Fleet > Windows & Linux App."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.pc_app_problems"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
         - uuid: "66f7558022c84c2386f240611512a62e"
           name: "ClassGuard: Macs marked lost"
           type: "DEPENDENT"
@@ -1535,6 +1614,31 @@ zabbix_export:
               recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[screenshots_backup_failed])=1)"
               name: "ClassGuard: The screenshots could not be backed up"
               priority: "WARNING"
+        - uuid: "78da3b6683ec41eaa8caad42ee5b2fdf"
+          name: "ClassGuard: Backups not reaching the SFTP server"
+          type: "DEPENDENT"
+          key: "classguard.system[sftp_backup_failed]"
+          delay: "0"
+          description: "The reason is under Backup & Restore in ClassGuard. It tries again every hour."
+          valuemap:
+            name: "No / Yes"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.sftp_backup_failed"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "90f25633aa814907b91624988ea5d4d2"
+              expression: "(last(/ClassGuard system by HTTP/classguard.system[sftp_backup_failed])=1) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[sftp_backup_failed])=1)"
+              name: "ClassGuard: Backups are not reaching the SFTP server"
+              priority: "AVERAGE"
         - uuid: "e09c241a8d4b4334abcc5cf558c4fdf3"
           name: "ClassGuard: Monthly filtering reports not emailed"
           type: "DEPENDENT"
@@ -1580,6 +1684,29 @@ zabbix_export:
               recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[updates_failed_24h])>0)"
               name: "ClassGuard: A ClassGuard update failed"
               priority: "AVERAGE"
+        - uuid: "9c420b25221348f8a63914ea8807f262"
+          name: "ClassGuard: Stored passwords that can't be read"
+          type: "DEPENDENT"
+          key: "classguard.system[stored_passwords_unreadable]"
+          delay: "0"
+          description: "Scrambled with another JWT_SECRET. System Health lists them, to enter them again."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.stored_passwords_unreadable"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "7d981c5694b74a8dbf075ba5ff75a540"
+              expression: "(min(/ClassGuard system by HTTP/classguard.system[stored_passwords_unreadable],10m)>0) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (min(/ClassGuard system by HTTP/classguard.system[stored_passwords_unreadable],10m)>0)"
+              name: "ClassGuard: ClassGuard can't read some of its stored passwords"
+              priority: "HIGH"
         - uuid: "7d68eddf6d9f4b69868bc7682781d23c"
           name: "ClassGuard: Critical security findings"
           type: "DEPENDENT"
@@ -1824,6 +1951,74 @@ zabbix_export:
                   recovery_mode: "RECOVERY_EXPRESSION"
                   recovery_expression: "not (min(/ClassGuard system by HTTP/classguard.system.servers[{#ID},log_backlog],10m)>{$CLASSGUARD.BACKLOG.WARN})"
                   name: "ClassGuard: DNS log entries are piling up on {#SERVER}"
+                  priority: "WARNING"
+            - uuid: "d9026e0fd870409d85dffb7070324812"
+              name: "ClassGuard: {#SERVER} Ubuntu's automatic security updates on{#COPY}"
+              type: "DEPENDENT"
+              key: "classguard.system.servers[{#ID},security_updates_on]"
+              delay: "0"
+              valuemap:
+                name: "No / Yes"
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.servers[?(@.id == '{#ID}')].security_updates_on.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "servers"
+                - tag: "servers"
+                  value: "{#SERVER}"
+              trigger_prototypes:
+                - uuid: "00cc54756f40433d92d876724d1004fe"
+                  expression: "(max(/ClassGuard system by HTTP/classguard.system.servers[{#ID},security_updates_on],3h)=0) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+                  recovery_mode: "RECOVERY_EXPRESSION"
+                  recovery_expression: "not (max(/ClassGuard system by HTTP/classguard.system.servers[{#ID},security_updates_on],3h)=0)"
+                  name: "ClassGuard: Ubuntu's automatic security updates are off on {#SERVER}"
+                  priority: "WARNING"
+            - uuid: "64ba08891c23470e9fe1660f53f7280b"
+              name: "ClassGuard: {#SERVER} Ubuntu security updates waiting{#COPY}"
+              type: "DEPENDENT"
+              key: "classguard.system.servers[{#ID},security_updates_waiting]"
+              delay: "0"
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.servers[?(@.id == '{#ID}')].security_updates_waiting.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "servers"
+                - tag: "servers"
+                  value: "{#SERVER}"
+            - uuid: "e1f1148975ee4a2fbf2a65fc431119af"
+              name: "ClassGuard: {#SERVER} days an Ubuntu update has waited for a restart{#COPY}"
+              type: "DEPENDENT"
+              key: "classguard.system.servers[{#ID},restart_waiting_days]"
+              delay: "0"
+              description: "0 when no restart is needed."
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.servers[?(@.id == '{#ID}')].restart_waiting_days.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "servers"
+                - tag: "servers"
+                  value: "{#SERVER}"
+              trigger_prototypes:
+                - uuid: "b37eb289db52422aa2578d35f2d81165"
+                  expression: "(last(/ClassGuard system by HTTP/classguard.system.servers[{#ID},restart_waiting_days])>14) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+                  recovery_mode: "RECOVERY_EXPRESSION"
+                  recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system.servers[{#ID},restart_waiting_days])>14)"
+                  name: "ClassGuard: Ubuntu updates on {#SERVER} have waited over 14 days for a restart"
                   priority: "WARNING"
             - uuid: "5a804abbdc9f4862a853b4d43628c964"
               name: "ClassGuard: {#SERVER} database copy behind by{#COPY}"

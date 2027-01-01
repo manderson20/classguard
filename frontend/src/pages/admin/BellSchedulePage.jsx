@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { ask } from '../../lib/ask';
+import Modal from '../../components/Modal';
+import PageHeader from '../../components/page/PageHeader';
 import TimeZone from '../../components/TimeZone';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -15,7 +18,7 @@ function DayPicker({ value, onChange }) {
             key={i}
             type="button"
             onClick={() => onChange(active ? value.filter(d => d !== i) : [...value, i].sort())}
-            className={`w-9 h-7 rounded text-xs font-medium ${active ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-400'}`}
+            className={`w-8 h-7 rounded text-xs font-medium ${active ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-500'}`}
           >
             {label}
           </button>
@@ -41,14 +44,14 @@ function MatchModeBar() {
   const mode = data?.mode || 'grade_level';
 
   return (
-    <div className="card p-4 mb-6 flex items-center justify-between gap-4">
+    <div className="card p-4 mb-6 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
       <div>
         <div className="text-sm font-semibold text-slate-800">Match students to a schedule by</div>
         <div className="text-xs text-slate-500 mt-0.5">
           Pick one — assignment rules of the other kind still exist but won't be applied until you switch back.
         </div>
       </div>
-      <div className="flex rounded-lg border border-slate-200 overflow-hidden">
+      <div className="flex flex-shrink-0 rounded-lg border border-slate-200 overflow-hidden">
         {[['grade_level', 'Grade Level'], ['ou', 'Google OU']].map(([value, label]) => (
           <button
             key={value}
@@ -117,9 +120,9 @@ function AddAssignmentForm({ scheduleId, matchMode, onClose }) {
       )}
       {create.isError && <p className="text-xs text-red-600">{create.error.message}</p>}
       <div className="flex gap-2">
-        <button className="btn-secondary text-xs" onClick={onClose}>Cancel</button>
+        <button className="btn-secondary" onClick={onClose}>Cancel</button>
         <button
-          className="btn-primary text-xs"
+          className="btn-primary"
           disabled={(matchMode === 'ou' ? !ou.trim() : !grade.trim()) || create.isPending}
           onClick={() => create.mutate()}
         >
@@ -155,17 +158,17 @@ function AssignmentsSection({ scheduleId, matchMode }) {
         <h3 className="text-sm font-semibold text-slate-800">
           Assigned {matchMode === 'ou' ? 'OUs' : 'grade levels'}
         </h3>
-        {!adding && <button className="text-xs text-primary-600 hover:underline" onClick={() => setAdding(true)}>+ Add</button>}
+        {!adding && <button className="text-sm font-medium text-primary-700 hover:underline" onClick={() => setAdding(true)}>+ Add</button>}
       </div>
       <div className="space-y-1.5 mb-2">
         {assignments.map(a => (
           <div key={a.id} className="flex items-center justify-between text-sm bg-slate-50 rounded-lg px-3 py-1.5">
             <span className="font-mono text-xs text-slate-700">{label(a)}</span>
-            <button className="text-xs text-red-500 hover:underline" onClick={() => remove.mutate(a.id)}>Remove</button>
+            <button className="text-sm font-medium text-red-700 hover:underline" onClick={() => remove.mutate(a.id)}>Remove</button>
           </div>
         ))}
         {!assignments.length && !adding && (
-          <p className="text-xs text-slate-400">No assignments yet — only students with no matching rule (or every student, if this is the default schedule) follow this schedule.</p>
+          <p className="text-xs text-slate-500">No assignments yet — only students with no matching rule (or every student, if this is the default schedule) follow this schedule.</p>
         )}
       </div>
       {adding && <AddAssignmentForm scheduleId={scheduleId} matchMode={matchMode} onClose={() => setAdding(false)} />}
@@ -193,7 +196,7 @@ function NewPeriodForm({ scheduleId, onClose }) {
           <label className="label">Period label</label>
           <input className="input" placeholder='e.g. "3" or "Period 3"' value={form.period_label}
             onChange={e => setForm(f => ({ ...f, period_label: e.target.value }))} />
-          <p className="text-xs text-slate-400 mt-1">Must match the period value from your roster sync exactly.</p>
+          <p className="text-xs text-slate-500 mt-1">Must match the period value from your roster sync exactly.</p>
         </div>
         <div>
           <label className="label">Display name (optional)</label>
@@ -250,49 +253,48 @@ function PeriodsSection({ scheduleId }) {
     <div>
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold text-slate-800">Periods</h3>
-        {!adding && <button className="btn-primary text-xs whitespace-nowrap" onClick={() => setAdding(true)}>+ Add period</button>}
+        {!adding && <button className="btn-primary whitespace-nowrap" onClick={() => setAdding(true)}>Add period</button>}
       </div>
 
       {adding && <NewPeriodForm scheduleId={scheduleId} onClose={() => setAdding(false)} />}
 
       {isLoading ? (
-        <div className="text-slate-400 text-sm">Loading…</div>
+        <div className="text-slate-500 text-sm">Loading…</div>
       ) : periods.length === 0 ? (
-        <div className="card p-8 text-center text-slate-400">
-          <div className="text-3xl mb-2">🔔</div>
+        <div className="card p-8 text-center text-slate-500">
           <div className="text-sm">No periods configured yet.</div>
         </div>
       ) : (
-        <div className="card overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-100">
+        <div className="table-card">
+          <table>
+            <thead>
               <tr>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Period label</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Name</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Start</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">End</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Days</th>
-                <th className="px-4 py-2.5" />
+                <th>Period label</th>
+                <th className="w-full">Name</th>
+                <th>Start</th>
+                <th>End</th>
+                <th>Days</th>
+                <th />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-50">
+            <tbody>
               {periods.map(p => (
-                <tr key={p.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-mono font-medium text-slate-800">{p.period_label}</td>
-                  <td className="px-4 py-3 text-slate-600">{p.name || <span className="text-slate-300">—</span>}</td>
-                  <td className="px-4 py-3">
-                    <input type="time" className="input text-xs w-28" defaultValue={p.start_time}
+                <tr key={p.id}>
+                  <td className="font-mono font-medium text-slate-800">{p.period_label}</td>
+                  <td>{p.name || <span className="text-slate-300">—</span>}</td>
+                  <td>
+                    <input type="time" className="input text-xs !px-2 w-26" defaultValue={p.start_time}
                       onBlur={e => update.mutate({ id: p.id, start_time: e.target.value })} />
                   </td>
-                  <td className="px-4 py-3">
-                    <input type="time" className="input text-xs w-28" defaultValue={p.end_time}
+                  <td>
+                    <input type="time" className="input text-xs !px-2 w-26" defaultValue={p.end_time}
                       onBlur={e => update.mutate({ id: p.id, end_time: e.target.value })} />
                   </td>
-                  <td className="px-4 py-3">
+                  <td>
                     <DayPicker value={p.days_of_week} onChange={d => update.mutate({ id: p.id, days_of_week: d })} />
                   </td>
-                  <td className="px-4 py-3 text-right">
-                    <button className="text-xs text-red-500 hover:underline" onClick={() => remove.mutate(p.id)}>Delete</button>
+                  <td className="text-right">
+                    <button className="text-sm font-medium text-red-700 hover:underline" onClick={async () => { if (await ask({ title: `Delete period ${p.period_label}?` })) remove.mutate(p.id); }}>Delete</button>
                   </td>
                 </tr>
               ))}
@@ -313,9 +315,7 @@ function NewScheduleForm({ onClose }) {
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <div className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
-        <h2 className="font-semibold text-slate-900 mb-4">New Bell Schedule</h2>
+    <Modal title="New Bell Schedule" onClose={() => onClose()}>
         <div className="space-y-3 mb-5">
           <div>
             <label className="label">Name</label>
@@ -335,8 +335,7 @@ function NewScheduleForm({ onClose }) {
             {create.isPending ? 'Creating…' : 'Create'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -367,57 +366,49 @@ export default function BellSchedulePage() {
   const schedule = schedules.find(s => s.id === selected);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="mb-2 flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Bell Schedule</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Create one schedule per group of students that runs on different period times (e.g. a Middle
-            School split across two hallway-capacity schedules), and assign each schedule to the students
-            who follow it. Anyone with no matching assignment follows the default schedule.
-          </p>
-        </div>
-        <button className="btn-primary whitespace-nowrap" onClick={() => setCreating(true)}>+ New Schedule</button>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Bell Schedule" actions={<button className="btn-primary" onClick={() => setCreating(true)}>New Schedule</button>}>
+        When each period starts and ends, for each group of students. Students without one follow the default.
+      </PageHeader>
 
       <TimeZone />
       <MatchModeBar />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1 space-y-2">
-          {isLoading && <div className="text-slate-400 text-sm">Loading…</div>}
+      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
+        <div className="space-y-2">
+          {isLoading && <div className="text-slate-500 text-sm">Loading…</div>}
           {schedules.map(s => (
             <button
               key={s.id}
               onClick={() => setSelected(s.id)}
               className={`w-full text-left p-4 rounded-xl border text-sm transition-colors
                 ${selected === s.id
-                  ? 'bg-primary-600 text-white border-primary-600'
-                  : 'card border-transparent hover:border-slate-200'}`}
+                  ? 'bg-primary-100 border-primary-300'
+                  : 'bg-white border-slate-200 hover:border-slate-300'}`}
             >
               <div className="font-medium flex items-center gap-2">
                 {s.name}
                 {s.is_default && (
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${selected === s.id ? 'bg-white/20' : 'bg-emerald-100 text-emerald-700'}`}>
+                  <span className={`text-xs px-1.5 py-0.5 rounded-full bg-green-100 text-green-800`}>
                     default
                   </span>
                 )}
               </div>
               {s.description && (
-                <div className={`text-xs mt-0.5 truncate ${selected === s.id ? 'text-primary-200' : 'text-slate-400'}`}>
+                <div className={`text-xs mt-0.5 truncate text-slate-600`}>
                   {s.description}
                 </div>
               )}
-              <div className={`text-xs mt-1 ${selected === s.id ? 'text-primary-200' : 'text-slate-400'}`}>
+              <div className={`text-xs mt-1 text-slate-600`}>
                 {s.period_count} period{s.period_count === '1' ? '' : 's'} · {s.assignment_count} assignment{s.assignment_count === '1' ? '' : 's'}
               </div>
             </button>
           ))}
         </div>
 
-        <div className="lg:col-span-2 space-y-4">
+        <div className="min-w-0 xl:col-span-3 space-y-4">
           {!selected && (
-            <div className="card p-10 text-center text-slate-400 text-sm">
+            <div className="card p-10 text-center text-slate-500 text-sm">
               Select a schedule to view or edit its periods and assignments
             </div>
           )}
@@ -427,16 +418,16 @@ export default function BellSchedulePage() {
               <div className="card p-4 flex items-center justify-between">
                 <div>
                   <h2 className="font-semibold text-slate-900">{schedule.name}</h2>
-                  {schedule.description && <div className="text-xs text-slate-400 mt-0.5">{schedule.description}</div>}
+                  {schedule.description && <div className="text-xs text-slate-500 mt-0.5">{schedule.description}</div>}
                 </div>
                 {!schedule.is_default && (
                   <div className="flex items-center gap-3">
-                    <button className="text-xs text-primary-600 hover:underline" onClick={() => setDefault.mutate(schedule.id)}>
+                    <button className="text-sm font-medium text-primary-700 hover:underline" onClick={() => setDefault.mutate(schedule.id)}>
                       Set as default
                     </button>
                     <button
-                      className="text-xs text-red-500 hover:underline"
-                      onClick={() => { if (confirm('Delete this schedule and its periods/assignments? Affected students fall back to the default schedule.')) deleteSchedule.mutate(schedule.id); }}
+                      className="text-sm font-medium text-red-700 hover:underline"
+                      onClick={async () => { if (await ask({ title: 'Delete this schedule and its periods/assignments?', text: 'Affected students fall back to the default schedule.' })) deleteSchedule.mutate(schedule.id); }}
                     >
                       Delete
                     </button>

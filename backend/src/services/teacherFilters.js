@@ -7,6 +7,7 @@
 const { query, withTransaction } = require('../db');
 const { normalizeSite, under } = require('./siteSuggest');
 const { canBlock, clean } = require('./macControl');
+const { mainId } = require('./appFamilies');
 const { blockedBySchool, resolveNetworkPolicy } = require('./policyResolver');
 
 const MAX = { filters: 100, sites: 200, categories: 50, pages: 10, tabs: 50, apps: 30, shares: 100 };
@@ -56,11 +57,11 @@ async function settings(body, { loose = false } = {}) {
   if (maxTabs !== null && !(Number.isInteger(maxTabs) && maxTabs >= 1 && maxTabs <= MAX.tabs)) {
     throw fail(400, `The tab limit must be 1 to ${MAX.tabs}`);
   }
-  const apps = new Map(list(body.mac_apps, 'Mac apps', MAX.apps).map((a) => {
+  const apps = new Map(list(body.mac_apps, 'Apps', MAX.apps).map((a) => {
     const id = clean(a?.id, 200);
     const name = clean(a?.name, 100) || id;
-    if (!id) throw fail(400, 'Choose Mac apps from the list');
-    if (!canBlock(id)) throw fail(400, `${name} can't be blocked, because the Mac needs it`);
+    if (!id) throw fail(400, 'Choose apps from the list');
+    if (!canBlock(id)) throw fail(400, `${name} can't be blocked, because the computer needs it`);
     return [id.toLowerCase(), { id, name }];
   }));
 
@@ -270,7 +271,10 @@ async function options() {
       `SELECT app_id AS id, MAX(app_name) AS name FROM app_use a JOIN users u ON u.id = a.user_id AND u.role = 'student'
        WHERE day > CURRENT_DATE - 30 GROUP BY app_id ORDER BY SUM(seconds) DESC LIMIT 300`),
   ]);
-  return { categories, apps: apps.filter(a => canBlock(a.id)).sort((a, b) => a.name.localeCompare(b.name)), max: MAX };
+  // The same app on a Mac and a PC is listed once.
+  const seen = new Set();
+  const once = apps.map(a => ({ ...a, id: mainId(a.id) })).filter(a => !seen.has(a.id) && seen.add(a.id));
+  return { categories, apps: once.filter(a => canBlock(a.id)).sort((a, b) => a.name.localeCompare(b.name)), max: MAX };
 }
 
 // Websites on a list that the school's network blocks. Students can have other

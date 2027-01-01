@@ -1,4 +1,5 @@
-// Locks, app blocks and live screens on students' Macs.
+// Locks, app blocks and live screens on students' Macs, and on Windows and Linux
+// PCs with the ClassGuard app (services/pcApp.js). "Mac" means all of them here.
 //
 // Each Mac keeps one request open here (POST /mac-app/live). It is answered as
 // soon as something changes for its student, or after WAIT_MS with no change,
@@ -11,6 +12,7 @@ const { assignedUser } = require('./macAppUse');
 const { includesNeverLocked } = require('./neverLocked');
 const { isOn } = require('./dryRun');
 const lockHistory = require('./lockHistory');
+const { idsFor, mainId } = require('./appFamilies');
 
 const WAIT_MS       = 25_000;
 const CONNECTED_MS  = 45_000;
@@ -22,13 +24,27 @@ const MAX_APPS      = 200;
 // SQL: names one lock. Locking the same student again makes a new one.
 const LOCK_ID       = 'EXTRACT(EPOCH FROM locked_at)::text';
 
-// Same list as BlockList.swift. Quitting these would break the Mac or a
-// student's accessibility tools.
+// Same lists as BlockList.swift and blocklist.go. Quitting these would break the
+// device or a student's accessibility tools.
+const PC_NEVER_BLOCK = [
+  'classguard.exe', 'explorer.exe', 'dwm.exe', 'winlogon.exe', 'csrss.exe', 'lsass.exe', 'services.exe', 'svchost.exe',
+  'smss.exe', 'wininit.exe', 'logonui.exe', 'sihost.exe', 'taskhostw.exe', 'fontdrvhost.exe', 'ctfmon.exe', 'conhost.exe',
+  'shellexperiencehost.exe', 'startmenuexperiencehost.exe', 'searchhost.exe', 'textinputhost.exe', 'runtimebroker.exe',
+  'applicationframehost.exe', 'lockapp.exe', 'systemsettings.exe', 'taskmgr.exe', 'userinit.exe', 'rdpclip.exe',
+  'msedgewebview2.exe', 'narrator.exe', 'magnify.exe', 'osk.exe', 'tabtip.exe', 'voiceaccess.exe', 'safeexambrowser.exe',
+  'safeexambrowser.client.exe', 'classguard', 'systemd', 'xorg', 'xwayland', 'dbus-daemon', 'dbus-broker', 'pipewire',
+  'wireplumber', 'pulseaudio', 'gnome-shell', 'gnome-session-binary', 'gnome-control-center', 'gsd-xsettings', 'cinnamon',
+  'cinnamon-session', 'nemo-desktop', 'plasmashell', 'kwin_x11', 'ksmserver', 'systemsettings', 'mate-session', 'mate-panel',
+  'marco', 'caja', 'xfce4-session', 'xfce4-panel', 'xfwm4', 'xfdesktop', 'xfsettingsd', 'lxqt-session', 'lxqt-panel',
+  'pcmanfm-qt', 'openbox', 'muffin', 'lightdm', 'gdm-x-session', 'sddm', 'ibus-daemon', 'fcitx5', 'orca', 'onboard',
+  'at-spi-bus-launcher', 'at-spi2-registryd', 'speech-dispatcher', 'bash', 'sh', 'dash', 'zsh', 'python3', 'sudo', 'su',
+];
 const NEVER_BLOCK = new Set([
   'org.classguard.mac', 'com.apple.finder', 'com.apple.dock', 'com.apple.loginwindow',
   'com.apple.systemuiserver', 'com.apple.controlcenter', 'com.apple.notificationcenterui',
   'com.apple.systempreferences', 'com.apple.VoiceOver', 'com.apple.KeyboardViewer',
   'com.apple.inputmethod.AssistiveControl', 'org.safeexambrowser.SafeExamBrowser',
+  ...PC_NEVER_BLOCK,
 ].map(id => id.toLowerCase()));
 const canBlock = (appId) => !NEVER_BLOCK.has(appId.toLowerCase());
 
@@ -45,7 +61,7 @@ lockHistory.addSource(async (studentId) => {
   const serials = [...macs].filter(([, m]) => m.studentId === studentId && Date.now() - m.seenAt < CONNECTED_MS).map(([serial]) => serial);
   if (!serials.length) return [];
   const { rows } = await query(
-    `SELECT 'mac_app' AS place, 'mac' AS system, computer_name AS name, serial_number AS serial FROM mac_app_devices WHERE serial_number = ANY($1)`, [serials]);
+    `SELECT 'mac_app' AS place, CASE system WHEN 'windows' THEN 'win' ELSE system END AS system, computer_name AS name, serial_number AS serial FROM mac_app_devices WHERE serial_number = ANY($1)`, [serials]);
   return rows;
 });
 const isConnected = (studentId) => connectedMacs(studentId).length > 0;
@@ -77,7 +93,7 @@ function notify(serial, text) {
 const NOTHING = { lock: null, blocked_apps: [], chrome_only: false };
 
 async function desiredState(serial) {
-  const { rows: [mac] } = await query('SELECT never_cover FROM mac_app_devices WHERE serial_number = $1', [serial]);
+  const { rows: [mac] } = await query('SELECT never_cover, system FROM mac_app_devices WHERE serial_number = $1', [serial]);
   const user = await assignedUser(serial);
   if (!user || user.role !== 'student') return { studentId: null, ...NOTHING };
   if (mac?.never_cover || await includesNeverLocked([user.id])) return { studentId: user.id, ...NOTHING };
@@ -90,9 +106,11 @@ async function desiredState(serial) {
             CEIL(EXTRACT(EPOCH FROM MAX(expires_at) - NOW()))::int AS seconds
      FROM mac_app_blocks WHERE student_id = $1 AND expires_at > NOW() GROUP BY app_id ORDER BY app_id`, [user.id]
   );
-  const { rows: [config] } = await query('SELECT chrome_only FROM mac_app_config');
+  const system = mac?.system || 'mac';
+  const { rows: [config] } = await query(`SELECT chrome_only FROM ${system === 'mac' ? 'mac_app_config' : 'pc_app_config'}`);
   // Passive mode stops what happens by itself, not what a teacher started.
-  return { studentId: user.id, lock: lock || null, blocked_apps: blocks, chrome_only: config.chrome_only && !(await isOn(user.id)) };
+  const blockedHere = blocks.flatMap(b => idsFor(b.id, system).map(id => ({ ...b, id })));
+  return { studentId: user.id, lock: lock || null, blocked_apps: blockedHere, chrome_only: config.chrome_only && !(await isOn(user.id)) };
 }
 
 const revision = ({ lock, blocked_apps, chrome_only }) =>
@@ -181,8 +199,10 @@ async function openApps(studentIds, waitMs = 4000) {
   for (const mac of targets) {
     if (Date.now() - mac.appsAt > APPS_KEPT_MS) continue;
     for (const app of mac.apps || []) {
-      if (!apps.has(app.id)) apps.set(app.id, { name: app.name, students: new Set() });
-      apps.get(app.id).students.add(mac.studentId);
+      // The same app on another system is listed once.
+      const id = mainId(app.id);
+      if (!apps.has(id)) apps.set(id, { name: app.name, students: new Set() });
+      apps.get(id).students.add(mac.studentId);
     }
   }
   return [...apps].map(([id, a]) => ({ id, name: a.name, students: a.students.size }))

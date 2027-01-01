@@ -35,11 +35,11 @@ export default function LiveViewModal({
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-7xl max-h-[95vh] overflow-hidden flex flex-col"
+      <div role="dialog" aria-modal="true" aria-label="Live View" className="bg-white rounded-2xl shadow-2xl w-full max-w-7xl max-h-[95vh] overflow-hidden flex flex-col"
         onClick={e => e.stopPropagation()}>
         <div className="bg-amber-50 border-b border-amber-200 px-5 py-2.5 flex items-center justify-between flex-shrink-0">
           <p className="text-xs text-amber-800">
-            <strong>Live View</strong> — viewing {student.full_name || student.email}'s {frame?.source === 'mac' ? 'whole Mac screen' : 'browser'}. This session is
+            <strong>Live View</strong>: you are viewing {student.full_name || student.email}'s {frame?.source === 'mac' ? 'whole screen' : 'browser'}. This session is
             logged with your identity and cannot be deleted.
           </p>
           <button onClick={onClose} className="text-amber-700 hover:text-amber-900 text-sm font-medium ml-4 flex-shrink-0">
@@ -62,11 +62,11 @@ export default function LiveViewModal({
                 </div>
                 <div className="mt-2 flex items-center justify-between text-xs text-slate-500">
                   <div className="truncate">
-                    <span className="font-medium text-slate-700">{frame.title || (frame.source === 'mac' ? 'Mac screen' : 'Untitled')}</span>
+                    <span className="font-medium text-slate-700">{frame.title || (frame.source === 'mac' ? 'Computer Screen' : 'Untitled')}</span>
                     {frame.url && <span className="font-mono text-slate-400 ml-2">{frame.url}</span>}
                   </div>
                   <span className={isStale ? 'text-amber-600 flex-shrink-0 ml-3' : 'text-slate-400 flex-shrink-0 ml-3'}>
-                    {isStale ? 'No recent response — device may be offline' : `Updated ${new Date(frame.capturedAt).toLocaleTimeString()}`}
+                    {isStale ? 'No recent response. The device may be offline.' : `Updated ${new Date(frame.capturedAt).toLocaleTimeString()}`}
                   </span>
                 </div>
               </>
@@ -78,24 +78,24 @@ export default function LiveViewModal({
               <section>
                 <div className="flex flex-wrap gap-1.5">
                   {onLock && (
-                    <button onClick={onLock} className="text-xs px-2 py-1 rounded-md border text-slate-600 border-slate-300 hover:bg-slate-50">Lock</button>
+                    <button onClick={onLock} className="btn-secondary btn-sm">Lock</button>
                   )}
                   {onUnlock && (
-                    <button onClick={onUnlock} className="text-xs px-2 py-1 rounded-md border text-slate-600 border-slate-300 hover:bg-slate-50">Unlock</button>
+                    <button onClick={onUnlock} className="btn-secondary btn-sm">Unlock</button>
                   )}
                   {onCloseTab && (
-                    <button onClick={() => onCloseTab(null)} className="text-xs px-2 py-1 rounded-md border text-slate-600 border-slate-300 hover:bg-slate-50">Close Current Tab</button>
+                    <button onClick={() => onCloseTab(null)} className="btn-secondary btn-sm">Close Current Tab</button>
                   )}
                   {onMessage && (
-                    <button onClick={onMessage} className="text-xs px-2 py-1 rounded-md border text-slate-600 border-slate-300 hover:bg-slate-50">Message</button>
+                    <button onClick={onMessage} className="btn-secondary btn-sm">Message</button>
                   )}
                 </div>
                 {onOpenUrl && (
                   <div className="flex gap-1.5 mt-2">
                     <input value={urlInput} onChange={e => setUrlInput(e.target.value)}
                       onKeyDown={e => e.key === 'Enter' && submitUrl()}
-                      placeholder="Open URL: https://…" className="flex-1 min-w-0 text-xs border border-slate-300 rounded-md px-2 py-1" />
-                    <button onClick={submitUrl} className="text-xs px-2 py-1 rounded-md bg-blue-600 text-white">Go</button>
+                      placeholder="https://…" aria-label="Open this address" className="flex-1 min-w-0 input text-sm !py-1.5" />
+                    <button onClick={submitUrl} className="btn-primary btn-sm">Go</button>
                   </div>
                 )}
               </section>
@@ -115,9 +115,9 @@ export default function LiveViewModal({
                     <li key={t.id} className={`flex items-center gap-2 text-xs rounded px-1.5 py-1 ${t.active ? 'bg-blue-50' : ''}`}>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-slate-700">{t.title || hostnameOf(t.url) || 'Untitled'}</div>
-                        <div className="truncate font-mono text-[10px] text-slate-400">{hostnameOf(t.url)}</div>
+                        <div className="truncate font-mono text-xs text-slate-500">{hostnameOf(t.url)}</div>
                       </div>
-                      {t.active && <span className="text-[10px] text-blue-600 flex-shrink-0">viewing</span>}
+                      {t.active && <span className="text-xs text-blue-700 flex-shrink-0">viewing</span>}
                       {onCloseTab && (
                         <button onClick={() => onCloseTab(t)} title="Close this tab"
                           className="text-slate-400 hover:text-red-600 flex-shrink-0 px-1">✕</button>
@@ -130,7 +130,7 @@ export default function LiveViewModal({
 
             {history && (
               <section>
-                <h3 className="text-xs font-semibold text-slate-700 mb-1.5">History this class</h3>
+                <h3 className="text-xs font-semibold text-slate-700 mb-1.5">History This Class</h3>
                 {history}
               </section>
             )}

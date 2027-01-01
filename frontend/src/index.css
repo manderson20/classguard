@@ -66,6 +66,30 @@
            placeholder:text-slate-400;
   }
 
+  /* A table in a <div className="table-card">, which scrolls by itself when the
+     screen is too narrow. */
+  .table-card {
+    @apply relative bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto;
+  }
+  .table-card > table {
+    @apply w-full text-sm text-left text-slate-600;
+  }
+  .table-card > table > thead {
+    @apply border-b border-slate-200;
+  }
+  .table-card > table > thead > tr > th {
+    @apply px-3 first:pl-4 last:pr-4 py-3 text-xs font-semibold text-slate-500 whitespace-nowrap;
+  }
+  .table-card > table > tbody {
+    @apply divide-y divide-slate-100;
+  }
+  .table-card > table > tbody > tr > td {
+    @apply px-3 first:pl-4 last:pr-4 py-3;
+  }
+  .table-card > table > tbody > tr:hover {
+    @apply bg-slate-50;
+  }
+
   .label {
     @apply block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5;
   }
@@ -76,4 +100,71 @@
   .badge-red    { @apply badge bg-red-100 text-red-800; }
   .badge-slate  { @apply badge bg-slate-100 text-slate-700; }
   .badge-purple { @apply badge bg-purple-100 text-purple-800; }
+}
+
+/* Phones and tablets: bigger things to tap. A mouse or trackpad doesn't match
+   this, so computers keep their look. */
+@media (pointer: coarse) {
+  .btn, .btn-primary, .btn-secondary, .btn-danger, .btn-warning,
+  .input, [popovertarget], [popover] button, [role='tab'], [role='group'] > button,
+  [role='dialog'] button, [role='alertdialog'] button {
+    min-height: 2.75rem;
+  }
+  [popovertarget], [role='dialog'] button[aria-label='Close'] {
+    min-width: 2.75rem;
+  }
+  .table-card td :is(a, button):not([popover] *) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    margin-block: -0.625rem;
+  }
+  .table-stack td :is(a, button):not([popover] *) {
+    margin-block: 0;
+  }
+  /* Everything in a part with this class, such as the live class page. */
+  .tap-targets :is(button, a) {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+  input:is([type='checkbox'], [type='radio']) {
+    width: 1.375rem;
+    height: 1.375rem;
+    flex-shrink: 0;
+  }
+  /* iPhones zoom in on a field with smaller text. */
+  input:not([type='checkbox'], [type='radio']), select, textarea {
+    font-size: 1rem;
+  }
+}
+
+/* With table-stack too, each row of a .table-card is a block on a phone, so its
+   buttons and all its columns fit. data-label on a cell shows the column's name. */
+@media (width < 48rem) {
+  .table-stack > table > thead { display: none; }
+  .table-stack > table :is(tbody, tr, td) { display: block; }
+  .table-stack > table > tbody > tr { padding: 0.75rem 1rem; }
+  .table-stack > table > tbody > tr > td:is(td, :first-child, :last-child) {
+    position: static;
+    box-shadow: none;
+    background: none;
+    max-width: none;
+    padding: 0.125rem 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .table-stack td:empty { display: none; }
+  .table-stack td[data-label]::before { content: attr(data-label) ': '; color: var(--color-slate-500); }
+}
+
+/* A wide table scrolls sideways on a phone. The column with the row's buttons
+   stays in view. */
+@media (width < 48rem) {
+  .table-card:not(.table-stack) tr > td:last-child:has(button) {
+    position: sticky;
+    right: 0;
+    background: white;
+    box-shadow: -6px 0 6px -6px rgb(15 23 42 / 0.25);
+  }
 }

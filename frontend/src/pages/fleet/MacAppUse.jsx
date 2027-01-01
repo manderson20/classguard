@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import Choice from '../../components/page/Choice';
+import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
+import Status from '../../components/page/Status';
 
 const localDate = (daysAgo = 0) => {
   const d = new Date();
   d.setDate(d.getDate() - daysAgo);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const PERIODS = [['Today', 0], ['7 days', 6], ['30 days', 29]];
+const PERIODS = [['Today', 0], ['7 Days', 6], ['30 Days', 29]];
 
 function duration(seconds) {
   if (!seconds) return '–';
@@ -32,7 +35,7 @@ const time = seconds => new Date(seconds * 1000).toLocaleTimeString([], { hour: 
 const dayName = day => new Date(`${day}T12:00:00`).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
 const InUse = ({ app }) => (
-  <span className={`badge ${app.seconds ? 'badge-green' : 'badge-slate'}`}>{app.seconds ? 'In use' : 'Background'}</span>
+  <Status kind={app.seconds ? 'good' : 'off'}>{app.seconds ? 'In Use' : 'Background'}</Status>
 );
 
 const SORTS = {
@@ -52,17 +55,17 @@ function Apps({ apps, everyone }) {
     .filter(a => (show === 'all' || (show === 'used') === a.seconds > 0) && `${a.app_name} ${a.app_id}`.toLowerCase().includes(find.trim().toLowerCase()))
     .sort((a, b) => (SORTS[sort.key](a, b) || SORTS.background_seconds(a, b)) * (sort.down ? -1 : 1));
   const most = key => Math.max(...apps.map(a => a[key]));
-  const columns = [['app_name', 'App'], ['kind', 'Type'], ...(everyone ? [['people', 'People']] : []), ['seconds', 'In use'], ['background_seconds', 'In the background']];
+  const columns = [['app_name', 'App'], ['kind', 'Type'], ...(everyone ? [['people', 'People']] : []), ['seconds', 'In Use'], ['background_seconds', 'In the Background']];
   return (
     <Table title="Apps"
-      note="In use: in front, while someone was using the Mac. In the background: open behind another app in that time. It isn't part of screen time."
+      note="In use: in front, while someone was using the computer. In the background: open behind another app in that time. It isn't part of screen time."
       tools={(
         <div className="flex flex-wrap items-center gap-2">
-          <input type="search" className="input text-sm w-40" placeholder="Find an app" aria-label="Find an app" value={find} onChange={e => setFind(e.target.value)} />
-          <select className="input text-sm w-auto" aria-label="Which apps to show" value={show} onChange={e => setShow(e.target.value)}>
-            <option value="all">All apps</option>
-            <option value="used">In use</option>
-            <option value="background">Only in the background</option>
+          <input type="search" className="input sm:w-48!" placeholder="Find an App" aria-label="Find an app" value={find} onChange={e => setFind(e.target.value)} />
+          <select className="input sm:w-48!" aria-label="Which apps to show" value={show} onChange={e => setShow(e.target.value)}>
+            <option value="all">All Apps</option>
+            <option value="used">In Use</option>
+            <option value="background">Only in the Background</option>
           </select>
         </div>
       )}
@@ -75,17 +78,17 @@ function Apps({ apps, everyone }) {
       sorted={[columns.findIndex(([key]) => key === sort.key), sort.down ? 'descending' : 'ascending']}>
       {shown.map(a => (
         <tr key={a.app_id}>
-          <td className="px-5 py-2">
-            <div className="font-medium text-slate-800">{a.app_name}</div>
+          <td>
+            <div className="font-semibold text-slate-900">{a.app_name}</div>
             <div className="text-xs text-slate-500">{a.app_id}</div>
           </td>
-          <td className="px-5 py-2"><InUse app={a} /></td>
-          {everyone && <td className="px-5 py-2">{a.people}</td>}
-          <td className="px-5 py-2 w-56"><Bar value={a.seconds} max={most('seconds')} /></td>
-          <td className="px-5 py-2 w-56"><Bar value={a.background_seconds} max={most('background_seconds')} muted /></td>
+          <td><InUse app={a} /></td>
+          {everyone && <td data-label="People">{a.people}</td>}
+          <td data-label="In Use" className="md:w-56"><Bar value={a.seconds} max={most('seconds')} /></td>
+          <td data-label="In the Background" className="md:w-56"><Bar value={a.background_seconds} max={most('background_seconds')} muted /></td>
         </tr>
       ))}
-      {shown.length === 0 && <tr><td className="px-5 py-4 text-slate-500" colSpan={columns.length}>No apps match.</td></tr>}
+      {shown.length === 0 && <tr><td className="py-8! text-center! text-slate-500" colSpan={columns.length}>No apps match.</td></tr>}
     </Table>
   );
 }
@@ -114,8 +117,8 @@ function Day({ day, query }) {
   return (
     <div className="card overflow-hidden">
       <div className="px-5 py-4">
-        <h2 className="text-sm font-semibold text-slate-800">{dayName(day)}</h2>
-        <p className="text-xs text-slate-500">When each app was in front, to the minute. In each minute, only the app that was in front longest is shown.</p>
+        <h2 className="font-semibold text-slate-900">{dayName(day)}</h2>
+        <p className="text-sm text-slate-500">When each app was in front, to the minute. In each minute, only the app that was in front longest is shown.</p>
       </div>
       <div className="px-5 pb-4 overflow-x-auto">
         <div className="min-w-[36rem]" aria-hidden="true">
@@ -153,7 +156,7 @@ function Day({ day, query }) {
               <tr key={`${s.serial_number} ${s.app_id} ${s.started}`}>
                 <td className="px-5 py-1.5 whitespace-nowrap">{time(s.started)}</td>
                 <td className="px-5 py-1.5 whitespace-nowrap">{time(s.ended)}</td>
-                <td className="px-5 py-1.5">{s.app_name}</td>
+                <td>{s.app_name}</td>
                 <td className="px-5 py-1.5 whitespace-nowrap">{duration(s.ended - s.started)}</td>
               </tr>
             ))}
@@ -166,29 +169,21 @@ function Day({ day, query }) {
 
 function Table({ title, note, tools, columns, sorted = [], children }) {
   return (
-    <div className="card overflow-hidden">
-      <div className="px-5 py-4 flex flex-wrap items-start justify-between gap-3">
-        <div className="flex-1 min-w-60">
-          <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
-          {note && <p className="text-xs text-slate-500">{note}</p>}
-        </div>
-        {tools}
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+    <section>
+      <SectionHeader title={title} actions={tools}>{note}</SectionHeader>
+      <div className="table-card table-stack">
+        <table>
           <thead>
-            <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
-              {columns.map((c, i) => <th key={c.key || c} aria-sort={sorted[0] === i ? sorted[1] : undefined} className="px-5 py-2 font-medium">{c}</th>)}
-            </tr>
+            <tr>{columns.map((c, i) => <th key={c.key || c} aria-sort={sorted[0] === i ? sorted[1] : undefined}>{c}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">{children}</tbody>
+          <tbody>{children}</tbody>
         </table>
       </div>
-    </div>
+    </section>
   );
 }
 
-// Which apps are used on Macs. Teachers get the same page for their own students.
+// Which apps are used on Macs and on Windows and Linux computers. Teachers get the same page for their own students.
 export default function MacAppUse() {
   const { can } = useAuth();
   const [range, setRange]   = useState({ from: localDate(6), to: localDate() });
@@ -221,45 +216,35 @@ export default function MacAppUse() {
   const nameOf = p => p.full_name || p.email || p.computer_name || p.serial_number;
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 mb-1">Mac App Use</h1>
-        <p className="text-slate-500 text-sm">
-          Which apps {everyone ? 'students' : 'your students'} use on their Macs, and when. Counts only while
-          someone is using the Mac, or watching a video on it.
-        </p>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
+      <PageHeader title="App Use">
+        Which apps {everyone ? 'students' : 'your students'} use on Macs, Windows and Linux computers, and when. Counts only while
+        someone is using the computer, or watching a video on it.
+      </PageHeader>
 
-      <div className="card p-4 flex flex-wrap items-end gap-3">
-        <div className="flex gap-1">
-          {PERIODS.map(([label, days]) => {
-            const active = range.from === localDate(days) && range.to === localDate();
-            return (
-              <button key={label} type="button" aria-pressed={active} className={`${active ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                onClick={() => setRange({ from: localDate(days), to: localDate() })}>{label}</button>
-            );
-          })}
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-3">
+        <div className="col-span-2">
+          <Choice label="Period" options={PERIODS.map(([label, days]) => [days, label])} onChange={days => setRange({ from: localDate(days), to: localDate() })}
+            value={range.to === localDate() ? PERIODS.find(([, days]) => range.from === localDate(days))?.[1] : null} />
         </div>
-        <label className="text-xs text-slate-500">From
-          <input type="date" className="input block text-sm" value={range.from} max={range.to}
-            onChange={e => setRange(r => ({ ...r, from: e.target.value }))} />
+        <label><span className="label">From</span>
+          <input type="date" className="input" value={range.from} max={range.to} onChange={e => setRange(r => ({ ...r, from: e.target.value }))} />
         </label>
-        <label className="text-xs text-slate-500">To
-          <input type="date" className="input block text-sm" value={range.to} min={range.from}
-            onChange={e => setRange(r => ({ ...r, to: e.target.value }))} />
+        <label><span className="label">To</span>
+          <input type="date" className="input" value={range.to} min={range.from} onChange={e => setRange(r => ({ ...r, to: e.target.value }))} />
         </label>
         {!person && schools.length > 0 && (
-          <label className="text-xs text-slate-500">School
-            <select className="input block text-sm" value={school} onChange={e => setSchool(e.target.value)}>
-              <option value="">All schools</option>
+          <label><span className="label">School</span>
+            <select className="input sm:w-48!" value={school} onChange={e => setSchool(e.target.value)}>
+              <option value="">All Schools</option>
               {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
         )}
         {!person && classes.length > 0 && (
-          <label className="text-xs text-slate-500">Class
-            <select className="input block text-sm max-w-56" value={classId} onChange={e => setClass(e.target.value)}>
-              <option value="">All classes</option>
+          <label><span className="label">Class</span>
+            <select className="input sm:w-48!" value={classId} onChange={e => setClass(e.target.value)}>
+              <option value="">All Classes</option>
               {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
@@ -271,28 +256,28 @@ export default function MacAppUse() {
       {person && (
         <div className="flex items-center gap-3">
           <h2 className="text-lg font-semibold text-slate-900">{nameOf(person)}</h2>
-          <button className="btn-secondary btn-sm" onClick={() => choose(null)}>Show everyone</button>
+          <button className="btn-secondary" onClick={() => choose(null)}>Show Everyone</button>
         </div>
       )}
       {data && data.apps.length === 0 && (
         <div className="card p-8 text-center text-sm text-slate-500">
-          No app use in this period. Macs need version 0.5.0 of the ClassGuard app, and app use has to be on under
-          Device Fleet &gt; Mac App.
+          No app use in this period. Computers need the ClassGuard app (on Macs, version 0.5.0), and app use has to be on under
+          Device Fleet &gt; Mac App &gt; Settings.
         </div>
       )}
       {data && data.apps.length > 0 && (
         <>
           <p className="text-sm text-slate-600">
-            {duration(data.total.seconds)} of screen time{!person && `, on Macs of ${data.total.people} ${data.total.people === 1 ? 'person' : 'people'}`}.
+            {duration(data.total.seconds)} of screen time{!person && `, on computers of ${data.total.people} ${data.total.people === 1 ? 'person' : 'people'}`}.
           </p>
           {person && (
-            <Table title="Days" note="Screen time on each day. Click a day to see when each app was used." columns={['Day', 'Screen time']}>
+            <Table title="Days" note="Screen time on each day. Click a day to see when each app was used." columns={['Day', 'Screen Time']}>
               {data.days.map(d => (
                 <tr key={d.day} className={d.day === shownDay ? 'bg-slate-50' : ''}>
-                  <td className="px-5 py-2">
-                    <button className="font-medium text-blue-600 hover:underline text-left" aria-pressed={d.day === shownDay} onClick={() => setDay(d.day)}>{dayName(d.day)}</button>
+                  <td>
+                    <button className="font-medium text-primary-700 hover:underline text-left" aria-pressed={d.day === shownDay} onClick={() => setDay(d.day)}>{dayName(d.day)}</button>
                   </td>
-                  <td className="px-5 py-2 w-72"><Bar value={d.seconds} max={Math.max(...data.days.map(x => x.seconds))} /></td>
+                  <td className="md:w-72"><Bar value={d.seconds} max={Math.max(...data.days.map(x => x.seconds))} /></td>
                 </tr>
               ))}
             </Table>
@@ -300,15 +285,15 @@ export default function MacAppUse() {
           {person && shownDay && <Day day={shownDay} query={person.user_id ? `student_id=${person.user_id}` : `serial=${encodeURIComponent(person.serial_number)}`} />}
           <Apps apps={data.apps} everyone={!person} />
           {!person && (
-            <Table title="People" note={data.people.length === 200 ? 'The 200 with the most time.' : null} columns={['Name', 'Days', 'Screen time']}>
+            <Table title="People" note={data.people.length === 200 ? 'The 200 with the most time.' : null} columns={['Name', 'Days', 'Screen Time']}>
               {data.people.map(p => (
                 <tr key={p.user_id || p.serial_number}>
-                  <td className="px-5 py-2">
-                    <button className="font-medium text-blue-600 hover:underline text-left" onClick={() => choose(p)}>{nameOf(p)}</button>
+                  <td>
+                    <button className="font-medium text-primary-700 hover:underline text-left" onClick={() => choose(p)}>{nameOf(p)}</button>
                     <div className="text-xs text-slate-500">{p.user_id ? p.email : `${p.serial_number} · not assigned to anyone`}</div>
                   </td>
-                  <td className="px-5 py-2">{p.days}</td>
-                  <td className="px-5 py-2 w-72"><Bar value={p.seconds} max={data.people[0].seconds} /></td>
+                  <td data-label="Days">{p.days}</td>
+                  <td className="md:w-72"><Bar value={p.seconds} max={data.people[0].seconds} /></td>
                 </tr>
               ))}
             </Table>

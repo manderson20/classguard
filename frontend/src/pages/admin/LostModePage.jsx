@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import PageHeader from '../../components/page/PageHeader';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
 import { useAuth } from '../../contexts/AuthContext';
 import LostMacs from './LostMacs';
 
@@ -50,7 +53,7 @@ function LostChromebooks() {
 
       <input
         type="text"
-        className="input w-full mb-4"
+        className="input bg-white mb-4"
         placeholder="Search by name, serial number, or assigned email…"
         value={search}
         onChange={e => { setSearch(e.target.value); setSelectedKey(null); }}
@@ -66,12 +69,12 @@ function LostChromebooks() {
             >
               <div>
                 <div className="font-medium text-sm text-slate-800">{d.assignedUser || d.serialNumber || d.key}</div>
-                <div className="text-xs text-slate-400">{d.deviceModel || '—'} · {d.serialNumber || 'no serial'}</div>
+                <div className="text-xs text-slate-500">{d.deviceModel || '—'} · {d.serialNumber || 'no serial'}</div>
               </div>
               {d.network ? (
-                <span className="badge-green text-xs">Online</span>
+                <span className="text-sm"><Status kind="good">Online</Status></span>
               ) : (
-                <span className="badge-slate text-xs">Offline</span>
+                <span className="text-sm"><Status kind="off">Offline</Status></span>
               )}
             </button>
           ))}
@@ -83,17 +86,17 @@ function LostChromebooks() {
           <div className="flex items-center justify-between">
             <div>
               <div className="font-semibold text-slate-900">{device.assignedUser || device.serialNumber}</div>
-              <div className="text-xs text-slate-400">{device.deviceModel} · {device.serialNumber}</div>
+              <div className="text-xs text-slate-500">{device.deviceModel} · {device.serialNumber}</div>
             </div>
-            <button className="text-xs text-slate-400 hover:text-slate-600" onClick={() => setSelectedKey(null)}>← Back to search</button>
+            <button className="text-sm font-medium text-primary-700 hover:underline" onClick={() => setSelectedKey(null)}>Back to search</button>
           </div>
 
           <div className="border-t border-slate-100 pt-3">
-            <div className="text-xs font-semibold text-slate-500 uppercase mb-2">Last Known Signal</div>
+            <div className="text-sm font-semibold text-slate-700 mb-2">Last Known Signal</div>
             {device.network ? (
               <div className="text-sm space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="badge-green text-xs">Currently online</span>
+                  <Status kind="good">Currently online</Status>
                   <span className="text-slate-600">via access point <strong>{device.network.apName || 'unknown'}</strong></span>
                 </div>
                 <div className="text-xs text-slate-500">SSID: {device.network.ssid || '—'} · IP: {device.network.ip || '—'} · seen {timeAgo(device.network.lastSeen)}</div>
@@ -110,7 +113,7 @@ function LostChromebooks() {
 
           {device.googleDeviceId ? (
             <div className="border-t border-slate-100 pt-3">
-              <div className="text-xs font-semibold text-slate-500 uppercase mb-2">Lock / Unlock</div>
+              <div className="text-sm font-semibold text-slate-700 mb-2">Lock / Unlock</div>
               <p className="text-xs text-slate-500 mb-2">
                 Disabling shows a black lock screen with whatever message is configured once in Google Admin Console
                 (Devices › Chrome › Settings › Device › Device disabling) — ClassGuard can't set a different message
@@ -119,8 +122,8 @@ function LostChromebooks() {
               {actionError && <p className="text-xs text-red-600 mb-2">{actionError}</p>}
               {!confirmAction ? (
                 <div className="flex gap-2">
-                  <button className="btn-secondary text-sm text-red-600" onClick={() => setConfirmAction('disable')}>Disable Device</button>
-                  <button className="btn-secondary text-sm" onClick={() => setConfirmAction('reenable')}>Re-enable Device</button>
+                  <button className="btn-secondary text-red-600" onClick={() => setConfirmAction('disable')}>Disable Device</button>
+                  <button className="btn-secondary" onClick={() => setConfirmAction('reenable')}>Re-enable Device</button>
                 </div>
               ) : (
                 <div className="bg-amber-50 border border-amber-200 rounded p-3 space-y-2">
@@ -131,7 +134,7 @@ function LostChromebooks() {
                   </p>
                   <div className="flex gap-2">
                     <button
-                      className="btn-primary text-sm"
+                      className="btn-primary"
                       disabled={runAction.isPending}
                       onClick={() => runAction.mutate(confirmAction)}
                     >
@@ -143,7 +146,7 @@ function LostChromebooks() {
               )}
             </div>
           ) : (
-            <div className="border-t border-slate-100 pt-3 text-xs text-slate-400">
+            <div className="border-t border-slate-100 pt-3 text-xs text-slate-500">
               No Google Admin record for this device — lock/unlock only works for Chromebooks managed in Google Workspace.
             </div>
           )}
@@ -163,17 +166,9 @@ export default function LostModePage() {
   const Tab = tabs.find(([key]) => key === active)?.[2];
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <h1 className="text-2xl font-bold text-slate-900 mb-4">Lost Mode</h1>
-      {tabs.length > 1 && (
-        <div className="flex gap-2 mb-5" role="group" aria-label="Device type">
-          {tabs.map(([key, label]) => (
-            <button key={key} className={key === active ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'} aria-pressed={key === active} onClick={() => setActive(key)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Lost Mode">Find a lost device by its last known network or location, and lock it.</PageHeader>
+      {tabs.length > 1 && <Tabs tabs={tabs} value={active} onChange={setActive} />}
       {Tab && <Tab />}
     </div>
   );

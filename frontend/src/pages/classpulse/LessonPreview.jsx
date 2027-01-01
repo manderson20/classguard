@@ -27,7 +27,7 @@ export default function LessonPreview() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center">
           <p className="text-rose-600 text-sm mb-3">{error?.message || 'Lesson not found'}</p>
-          <Link to="/classpulse/lessons" className="btn btn-secondary text-sm">Back to library</Link>
+          <Link to="/classpulse/lessons" className="btn btn-secondary text-sm">Back to Library</Link>
         </div>
       </div>
     );
@@ -41,7 +41,7 @@ export default function LessonPreview() {
     <div className="min-h-screen bg-gradient-to-b from-indigo-50 to-slate-50 flex flex-col">
       {/* Preview banner */}
       <div className="bg-amber-400 text-amber-950 text-center text-xs font-semibold py-1.5 flex-shrink-0">
-        Preview — this is what students see. Responses are not recorded.
+        Preview: this is what students see. Responses are not recorded.
         <Link to={`/classpulse/lessons/${lessonId}/edit`} className="underline ml-2">Back to builder</Link>
       </div>
 

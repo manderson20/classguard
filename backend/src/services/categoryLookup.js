@@ -32,9 +32,12 @@ async function getCategoryForDomain(domain) {
 }
 
 // The blocklists the DNS filter uses (dns-engine/src/blocklistLoader.js).
-async function isBlocklisted(domain) {
+// lists: the ids of a policy's own blocklists, or nothing for every active one.
+async function isBlocklisted(domain, lists = null) {
+  if (lists && !lists.length) return false;
   const pipeline = redis.pipeline();
-  for (const d of getDomainsToCheck(domain)) pipeline.sismember('classguard:blocklist', d);
+  const keys = lists ? lists.map(id => `classguard:blocklist:${id}`) : ['classguard:blocklist'];
+  for (const d of getDomainsToCheck(domain)) for (const key of keys) pipeline.sismember(key, d);
   const results = await pipeline.exec();
   const failed = results.find(([err]) => err);
   if (failed) throw failed[0];

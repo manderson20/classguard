@@ -45,7 +45,7 @@ export default function MonthlyFilteringReport() {
           It holds no student names. Every report stays here and in your backups, and ClassGuard never deletes one.
         </p>
         <div>
-          <label htmlFor="filtering-emails" className="block text-xs font-medium text-slate-600 mb-1">Send to (separate addresses with commas)</label>
+          <label htmlFor="filtering-emails" className="block text-xs font-medium text-slate-600 mb-1">Send To (Separate Addresses with Commas)</label>
           <input id="filtering-emails" className="input w-full text-sm" disabled={!canEdit} placeholder="Nobody: the monthly report is off"
             value={typed ?? emails.join(', ')} onChange={e => setTyped(e.target.value)} />
         </div>

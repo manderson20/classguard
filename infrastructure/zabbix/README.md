@@ -80,9 +80,14 @@ the `zabbix` user to the groups the checks need:
 
 | Group     | Why |
 |-----------|-----|
-| `docker`  | container discovery/stats + `docker exec` for the metrics blob. Note: docker-group membership is root-equivalent; that's the standard trade-off of Zabbix's own Docker monitoring. |
 | `adm`     | journald/syslog readability |
 | `freerad` | traverse `/etc/freeradius` to read the EAP cert's expiry |
+
+Not `docker`: whoever can use Docker has full control of the server. Instead,
+[`write-status.sh`](write-status.sh) runs as root every minute and writes the
+containers' state, restarts and memory, and the metrics blob, into files under
+`/run/classguard-zabbix` that only root can change. Since 0.73.1, ClassGuard also
+takes the group away where an earlier version gave it.
 
 ## Zabbix server setup
 
@@ -97,9 +102,9 @@ the `zabbix` user to the groups the checks need:
    enable the *"VRRP role disagrees with actual VIP ownership"* trigger (it
    ships disabled so it can't misfire before the macro is set).
 4. Recommended: also link Zabbix's stock **Linux by Zabbix agent** template
-   to each host for baseline OS graphs, and **Docker by Zabbix agent 2** if
-   you want per-container CPU graphs (our template covers state / memory /
-   OOM / restarts).
+   to each host for baseline OS graphs. Zabbix's **Docker by Zabbix agent 2**
+   template doesn't work here, because the agent has no access to Docker. Our
+   template covers state / memory / OOM / restarts.
 
 ## How HA is represented
 
@@ -124,9 +129,9 @@ Each node is monitored separately and reports its **own** role:
   values and their triggers fire on each host that carries the template. If
   the duplicate alert bothers you, disable those triggers on one host and
   rely on the system template, which raises them once.
-- **The metrics blob rides through `docker exec`.** The `/metrics` localhost
-  token exemption applies inside the API container only (docker-proxy
-  rewrites the source address of host connections). If you'd rather poll
+- **The metrics blob and the container numbers come from files** that
+  `write-status.sh` writes every minute. When they are older than 3 minutes, the
+  items show no value (`systemctl status classguard-zabbix-status.timer`). If you'd rather poll
   over HTTP directly, use an HTTP agent item against
   `https://<node>/metrics` with the `X-Metrics-Token` header from
   Integrations ▸ Zabbix — the system template polls `/metrics/system` the same way.

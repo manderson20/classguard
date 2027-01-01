@@ -37,6 +37,7 @@ const zabbixStatus = require('../services/zabbixStatus');
 const zabbixHosts = require('../services/zabbixHosts');
 const kea = require('../services/kea');
 const { whoCalls } = require('../services/clusterLink');
+const osUpdates = require('../services/osUpdates');
 const { getResourceUsage } = require('../services/systemResources');
 const config = require('../config');
 
@@ -270,6 +271,7 @@ async function collectMetrics() {
     os_cpu_load_pct:         resources.cpu_load_pct,
     os_disk_total_gb:        resources.disk_total_gb,
     os_disk_used_pct:        resources.disk_used_pct,
+    os_updates:              await osUpdates.get(),
 
     // PostgreSQL
     pg_connections_total:    parseInt(pg.total_connections, 10)  || 0,

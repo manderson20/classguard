@@ -62,6 +62,7 @@ router.post('/:teacherId/start', authenticate, requirePermission('impersonate_us
         role:   'teacher',
         impersonatedBy:         { id: req.user.userId, email: req.user.email, name: adminName },
         impersonationSessionId: sessionId,
+        at: Date.now(),
       },
       config.jwt.secret,
       { expiresIn: IMPERSONATION_TTL }

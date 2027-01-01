@@ -443,7 +443,7 @@ export default function TeachSession() {
       <div className="flex items-center justify-center h-screen bg-slate-50">
         <div className="bg-white rounded-2xl shadow-lg p-10 max-w-sm w-full text-center">
           <div className="text-4xl mb-3">✅</div>
-          <h1 className="text-xl font-bold text-slate-800 mb-2">Session ended</h1>
+          <h1 className="text-xl font-bold text-slate-800 mb-2">Session Ended</h1>
           {pulseScore && (
             <p className="text-sm text-slate-500 mb-1">
               Final Pulse Score: <span className="font-bold" style={{ color: scoreColor(pulseScore.score) }}>{pulseScore.score}</span>
@@ -455,14 +455,14 @@ export default function TeachSession() {
               onClick={() => navigate(`/classpulse/sessions/${sessionId}/results`)}
               className="btn btn-primary w-full text-sm"
             >
-              View results
+              View Results
             </button>
             {dashboard?.session?.class_id && (
               <button
                 onClick={() => navigate(`/classes/${dashboard.session.class_id}/lesson`)}
                 className="btn btn-secondary w-full text-sm"
               >
-                Back to class
+                Back to Class
               </button>
             )}
             <div className="flex gap-3">
@@ -507,7 +507,7 @@ export default function TeachSession() {
           <Link
             to={`/classes/${session.class_id}/lesson`}
             className="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex-shrink-0"
-            title="Back to the live class view — this lesson keeps running"
+            title="Back to the live class. This lesson keeps running."
           >
             ← Class
           </Link>
@@ -521,10 +521,10 @@ export default function TeachSession() {
           </p>
         </div>
 
-        {/* Projector view — anonymous live results for the board */}
+        {/* Classroom display screen view: anonymous live results for the board */}
         <button
           onClick={() => window.open(`/classpulse/sessions/${sessionId}/present`, '_blank', 'noopener')}
-          title="Open the class-facing results screen (word clouds, live bars, big join code) — put it on the projector"
+          title="Open the results screen for the classroom display screen"
           className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition-colors flex-shrink-0"
         >
           Show to Class
@@ -551,7 +551,7 @@ export default function TeachSession() {
               ? 'bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100'
               : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'}`}
         >
-          {locked ? '🔒 Locked' : '🔓 Unlocked'}
+          {locked ? 'Locked' : 'Unlocked'}
         </button>
 
         {/* End session */}
@@ -622,7 +622,7 @@ export default function TeachSession() {
             {helpRequests.length > 0 && (
               <div className="px-3 py-3">
                 <p className="text-[10px] font-semibold text-amber-500 uppercase tracking-widest mb-2">
-                  🤚 Help Requests ({helpRequests.length})
+                  Help Requests ({helpRequests.length})
                 </p>
                 <div className="space-y-1.5">
                   {helpRequests.map((h, i) => (
@@ -645,7 +645,7 @@ export default function TeachSession() {
             {offTaskAlerts.length > 0 && (
               <div className="px-3 py-3">
                 <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-2">
-                  Off-task ({offTaskAlerts.length})
+                  Off-Task ({offTaskAlerts.length})
                 </p>
                 <div className="space-y-1.5">
                   {offTaskAlerts.map((a, i) => {
@@ -711,13 +711,13 @@ export default function TeachSession() {
               )}
               {!currentPage.body && questionAggregates?.length === 0 && (
                 <div className="px-5 py-4">
-                  <p className="text-sm text-slate-400 italic">Content slide — no questions on this page.</p>
+                  <p className="text-sm text-slate-400 italic">This slide has no questions.</p>
                 </div>
               )}
               {/* Teacher notes — never shown to students */}
               {currentPage.teacher_notes && (
                 <div className="mx-5 mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
-                  <p className="text-xs font-semibold text-amber-700 mb-1">Teacher notes (private)</p>
+                  <p className="text-xs font-semibold text-amber-700 mb-1">Teacher Notes (Private)</p>
                   <p className="text-sm text-amber-800 leading-relaxed whitespace-pre-wrap">{currentPage.teacher_notes}</p>
                 </div>
               )}

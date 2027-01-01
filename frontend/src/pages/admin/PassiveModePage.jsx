@@ -6,20 +6,21 @@ import { downloadFile } from '../../lib/download';
 import { useAuth } from '../../contexts/AuthContext';
 import SiteLink from '../../components/SiteLink';
 import { decodeFile, parseTable, findHeaderRow, detectColumns, toCount } from '../../lib/siteList';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const n = v => v.toLocaleString();
 const sites = v => `${n(v)} site${v === 1 ? '' : 's'}`;
 const date = v => new Date(v).toLocaleDateString([], { dateStyle: 'medium' });
-const PERIODS = [[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days'], [400, 'Everything kept']];
+const PERIODS = [[7, 'Last 7 Days'], [30, 'Last 30 Days'], [90, 'Last 90 Days'], [400, 'Everything Kept']];
 
 // Value '' is no end time.
-const LENGTHS = [['', 'Until I turn it off'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours']];
+const LENGTHS = [['', 'Until I turn it off'], [30, '30 Minutes'], [60, '1 Hour'], [120, '2 Hours'], [240, '4 Hours']];
 const time = v => new Date(v).toLocaleTimeString([], { timeStyle: 'short' });
 
 const SOURCES = [
-  { key: 'chrome', label: 'Pages students opened', help: 'Web pages in students’ Chrome. This is the closest match to GoGuardian’s reports.' },
-  { key: 'network', label: 'Network lookups', help: 'Every device that uses ClassGuard’s DNS, staff included. One page can cause many lookups, and ads and trackers count too, so these numbers are much higher.' },
-  { key: 'mac', label: 'Mac apps', help: 'Connections from students’ Macs, if the Mac app’s website filter is on.' },
+  { key: 'chrome', label: 'Pages Students Opened', help: 'Web pages in students’ Chrome. This is the closest match to GoGuardian’s reports.' },
+  { key: 'network', label: 'Network Lookups', help: 'Lookups from every device that uses ClassGuard’s DNS, staff included. One page can cause many.' },
+  { key: 'mac', label: 'Mac Apps', help: 'Connections from students’ Macs, if the Mac app’s website filter is on.' },
 ];
 
 const ErrorNote = ({ error }) => (error
@@ -49,8 +50,8 @@ function Confirm({ turnOn, state, onClose }) {
       onClose();
     },
   });
-  const [title, button] = !turnOn ? ['Turn off Passive Mode', 'Turn off']
-    : state.on ? ['Change when Passive Mode ends', 'Save'] : ['Turn on Passive Mode', 'Turn on'];
+  const [title, button] = !turnOn ? ['Turn Off Passive Mode', 'Turn Off']
+    : state.on ? ['Change When Passive Mode Ends', 'Save'] : ['Turn On Passive Mode', 'Turn On'];
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onKeyDown={e => e.key === 'Escape' && onClose()}>
       <form role="dialog" aria-modal="true" aria-labelledby="passive-title" className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6"
@@ -62,14 +63,14 @@ function Confirm({ turnOn, state, onClose }) {
             : 'ClassGuard starts blocking websites within about two minutes, for every student and for every device that uses its DNS. If another filter is still running, both will block.'}
         </p>
         {turnOn && (
-          <label className="block mb-4"><span className="label">How long</span>
+          <label className="block mb-4"><span className="label">How Long</span>
             <select className="input w-full" value={minutes} onChange={e => setMinutes(e.target.value)}>
               {LENGTHS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
             </select>
             {minutes && <span className="block text-sm text-slate-600 mt-1">Counted from now. Blocking starts by itself when the time is up.</span>}
           </label>
         )}
-        <label htmlFor="passive-confirm" className="label">Type CONFIRM to continue</label>
+        <label htmlFor="passive-confirm" className="label">Type CONFIRM to Continue</label>
         <input id="passive-confirm" className="input w-full" autoFocus autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
         <div className="mt-3"><ErrorNote error={save.error} /></div>
         <div className="flex justify-end gap-2 mt-4">
@@ -90,7 +91,7 @@ function Status({ state, canSwitch }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl min-w-0 break-words">
           <h2 className="font-semibold text-slate-900">
-            {state.on ? `Passive Mode is on: ClassGuard ${state.test_classes.length ? 'only blocks websites for your test classes' : 'isn’t blocking websites'}` : 'Passive Mode is off'}
+            {state.on ? `Passive Mode Is On: ClassGuard ${state.test_classes.length ? 'only blocks websites for your test classes' : 'isn’t blocking websites'}` : 'Passive Mode Is Off'}
           </h2>
           <p className="text-sm text-slate-600 mt-1">
             {state.on
@@ -101,14 +102,14 @@ function Status({ state, canSwitch }) {
         {canSwitch
           ? (state.on
             ? <div className="flex flex-wrap gap-2">
-                <button className="btn-secondary" onClick={() => setAsking('on')}>Change end time</button>
-                <button className="btn-secondary" onClick={() => setAsking('off')}>Turn off</button>
+                <button className="btn-secondary" onClick={() => setAsking('on')}>Change End Time</button>
+                <button className="btn-secondary" onClick={() => setAsking('off')}>Turn Off</button>
               </div>
-            : <button className="btn-primary" onClick={() => setAsking('on')}>Turn on Passive Mode</button>)
+            : <button className="btn-primary" onClick={() => setAsking('on')}>Turn On Passive Mode</button>)
           : <p className="text-sm text-slate-500">Only super admins can change this.</p>}
       </div>
       <details className="mt-3 text-sm text-slate-700">
-        <summary className="cursor-pointer font-medium text-primary-700">What changes while it’s on</summary>
+        <summary className="cursor-pointer font-medium text-primary-700">What Changes While It’s On</summary>
         <div className="grid md:grid-cols-2 gap-x-8 gap-y-3 mt-3">
           <div>
             <h3 className="font-medium text-slate-900">Off</h3>
@@ -121,7 +122,7 @@ function Status({ state, canSwitch }) {
             </ul>
           </div>
           <div>
-            <h3 className="font-medium text-slate-900">Still works</h3>
+            <h3 className="font-medium text-slate-900">Still Works</h3>
             <ul className="list-disc pl-5 mt-1 space-y-0.5">
               <li>History, screenshots, safety alerts, AI chats and Site Review</li>
               <li>Anything a person starts: lessons, Penalty Box, lockdown tests, screen locks and app blocks</li>
@@ -163,13 +164,12 @@ function TestClasses({ state, canEdit }) {
     <section className="card p-5 mb-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl min-w-0 break-words">
-          <h2 className="font-semibold text-slate-900">Test classes</h2>
+          <h2 className="font-semibold text-slate-900">Test Classes</h2>
           <p className="text-sm text-slate-600 mt-1">
-            Students in these classes get real blocking while everyone else stays passive. It applies to the student all day, not only during that class.
-            {!state.on && ' It has no effect while Passive Mode is off, because everyone gets blocking then.'}
+            Students in these classes get real blocking all day, while everyone else stays passive.
           </p>
         </div>
-        {canEdit && <button className="btn-secondary" aria-expanded={adding} onClick={() => setAdding(v => !v)}>{adding ? 'Done' : 'Add a class'}</button>}
+        {canEdit && <button className="btn-secondary" aria-expanded={adding} onClick={() => setAdding(v => !v)}>{adding ? 'Done' : 'Add a Class'}</button>}
       </div>
       {list.length > 0 && (
         <ul className="mt-4 divide-y divide-slate-100 border-t border-slate-100">
@@ -183,7 +183,7 @@ function TestClasses({ state, canEdit }) {
       )}
       {adding && (
         <div className="mt-4 border-t border-slate-200 pt-4">
-          <label className="block"><span className="label">Find a class or teacher</span>
+          <label className="block"><span className="label">Find a Class or Teacher</span>
             <input type="search" className="input w-full max-w-sm" autoFocus value={search} onChange={e => setSearch(e.target.value)} />
           </label>
           <ul className="mt-2 divide-y divide-slate-100">
@@ -201,11 +201,12 @@ function TestClasses({ state, canEdit }) {
       <details className="mt-3 text-sm text-slate-700">
         <summary className="cursor-pointer font-medium text-primary-700">What follows the class, and what doesn’t</summary>
         <ul className="list-disc pl-5 mt-2 space-y-1 max-w-3xl">
-          <li><strong className="font-medium">In Chrome:</strong> everything in the student’s policy, on any device where they’re signed in to Chrome with the ClassGuard extension, at school and at home. Changes take about two minutes.</li>
-          <li><strong className="font-medium">On the network:</strong> only while the student is signed in to that Chrome, and the device uses ClassGuard’s DNS. The DNS filter recognizes the device by its network address, so a device it can’t link to a student stays passive.</li>
+          <li><strong className="font-medium">In Chrome:</strong> everything in the student’s policy, at school and at home.</li>
+          <li><strong className="font-medium">On the network:</strong> only while the student is signed in to Chrome on that device.</li>
           <li><strong className="font-medium">On Macs:</strong> the Mac app’s website filter and the Chrome-only switch, on the Mac assigned to the student.</li>
           <li>Your other filter keeps blocking for these students too, unless you leave them out of it.</li>
         </ul>
+        <p className="mt-2"><InstructionsLink to="passive-mode" /></p>
       </details>
     </section>
   );
@@ -255,7 +256,7 @@ function Results({ days, setDays, canClear }) {
         </label>
         <label className="block"><span className="label">Blocked by</span>
           <select className="input w-auto max-w-xs" value={policy} onChange={e => change(setPolicy)(e.target.value)}>
-            <option value="">Any policy</option>
+            <option value="">Any Policy</option>
             {options.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
@@ -266,7 +267,7 @@ function Results({ days, setDays, canClear }) {
           <button className="btn-secondary" disabled={!data?.total.sites || download.isPending} onClick={() => download.mutate()}>Download CSV</button>
           {canClear && (clearing
             ? <>
-                <button className="btn-danger" disabled={clear.isPending} onClick={() => clear.mutate()}>Delete all results</button>
+                <button className="btn-danger" disabled={clear.isPending} onClick={() => clear.mutate()}>Delete All Results</button>
                 <button className="btn-secondary" onClick={() => setClearing(false)}>Cancel</button>
               </>
             : <button className="btn-secondary" onClick={() => setClearing(true)}>Clear…</button>)}
@@ -296,8 +297,8 @@ function Results({ days, setDays, canClear }) {
               <thead><tr className="text-left text-slate-600 border-b border-slate-200">
                 <th className="px-4 py-2.5 font-medium">Site</th>
                 <th className="px-4 py-2.5 font-medium">Why</th>
-                <th className="px-4 py-2.5 font-medium">Blocked by</th>
-                {pages && <th className="px-4 py-2.5 font-medium">Where it would be blocked</th>}
+                <th className="px-4 py-2.5 font-medium">Blocked By</th>
+                {pages && <th className="px-4 py-2.5 font-medium">Where It Would Be Blocked</th>}
                 <th className="px-4 py-2.5 font-medium text-right">{pages ? 'Tried' : 'Times'}</th>
                 {pages && <th className="px-4 py-2.5 font-medium text-right">Opened</th>}
                 <th className="px-4 py-2.5 font-medium">Last</th>
@@ -334,7 +335,7 @@ function Results({ days, setDays, canClear }) {
 // Compare with another filter's export
 // ---------------------------------------------------------------------------
 const GROUPS = [
-  { key: 'only_theirs', label: 'Only the other filter', help: 'It blocked these, and ClassGuard would let them open. Some may be fine: other filters often block only part of a site, such as the AI features of a search engine.' },
+  { key: 'only_theirs', label: 'Only the Other Filter', help: 'It blocked these, and ClassGuard would let them open. Some may be fine: other filters often block only part of a site, such as the AI features of a search engine.' },
   { key: 'only_ours', label: 'Only ClassGuard', help: 'Students opened these in the chosen period, and ClassGuard would have blocked them. Check these for sites you want to allow.' },
   { key: 'both', label: 'Both', help: 'Both filters block these.' },
 ];
@@ -386,11 +387,11 @@ function Compare({ days, setDays, policies, on }) {
   return (
     <section className="space-y-4">
       <p className="text-sm text-slate-600 max-w-3xl">
-        Export the blocked websites from your other filter as a CSV file. For GoGuardian, that’s the top blocked websites report.
-        ClassGuard checks each site against your rules as they are now. The file isn’t saved.
+        Upload a CSV of blocked websites from your other filter, such as GoGuardian’s top blocked websites report. The file
+        isn’t saved. <InstructionsLink to="passive-mode" />
       </p>
       <div className="flex flex-wrap items-center gap-3">
-        <button className={file ? 'btn-secondary' : 'btn-primary'} onClick={() => input.current.click()}>{file ? 'Choose another file' : 'Choose a CSV file'}</button>
+        <button className={file ? 'btn-secondary' : 'btn-primary'} onClick={() => input.current.click()}>{file ? 'Choose Another File' : 'Choose a CSV File'}</button>
         <input ref={input} type="file" accept=".csv,.tsv,.txt" className="hidden" aria-label="CSV file"
           onChange={e => { if (e.target.files[0]) open(e.target.files[0]); e.target.value = ''; }} />
         {file && <span className="text-sm text-slate-700">{file.name}, {n(guess.rows.length)} rows</span>}
@@ -440,10 +441,10 @@ function Compare({ days, setDays, policies, on }) {
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-slate-600 border-b border-slate-200">
                   <th className="px-4 py-2.5 font-medium">Site</th>
-                  <th className="px-4 py-2.5 font-medium">{group === 'only_theirs' ? 'ClassGuard category' : 'Why ClassGuard blocks it'}</th>
-                  {group !== 'only_theirs' && <th className="px-4 py-2.5 font-medium">Blocked by</th>}
+                  <th className="px-4 py-2.5 font-medium">{group === 'only_theirs' ? 'ClassGuard Category' : 'Why ClassGuard Blocks It'}</th>
+                  {group !== 'only_theirs' && <th className="px-4 py-2.5 font-medium">Blocked By</th>}
                   {group !== 'only_theirs' && <th className="px-4 py-2.5 font-medium">Where</th>}
-                  <th className="px-4 py-2.5 font-medium text-right">{group === 'only_ours' ? 'Opened' : 'Block count'}</th>
+                  <th className="px-4 py-2.5 font-medium text-right">{group === 'only_ours' ? 'Opened' : 'Block Count'}</th>
                 </tr></thead>
                 <tbody>
                   {shown.map(r => (
@@ -459,14 +460,14 @@ function Compare({ days, setDays, policies, on }) {
               </table>
             </div>
           )}
-          {rows.length > shown.length && <button className="btn-secondary" onClick={() => setAll(true)}>Show all {n(rows.length)}</button>}
+          {rows.length > shown.length && <button className="btn-secondary" onClick={() => setAll(true)}>Show All {n(rows.length)}</button>}
         </>
       )}
     </section>
   );
 }
 
-const TABS = [['results', 'What would be blocked'], ['compare', 'Compare with another filter']];
+const TABS = [['results', 'What Would Be Blocked'], ['compare', 'Compare with Another Filter']];
 
 export default function PassiveModePage() {
   const { user, can } = useAuth();
@@ -478,7 +479,7 @@ export default function PassiveModePage() {
     <div className="p-6 max-w-6xl">
       <h1 className="text-2xl font-bold text-slate-900">Passive Mode</h1>
       <p className="text-sm text-slate-600 mt-1 mb-6 max-w-3xl">
-        ClassGuard records what it would have blocked, without blocking it. Use it beside another filter for as long as you like, or for a short time to find out whether ClassGuard is what’s stopping something from working.
+        Records what ClassGuard would have blocked, without blocking it.
       </p>
       <ErrorNote error={error} />
       {state && (

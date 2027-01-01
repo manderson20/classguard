@@ -122,7 +122,7 @@ const ENDING_WORDS = {
   again: 'Locked again', unknown: 'Not recorded',
 };
 const person = (who, admin) => (admin ? `${who || 'Unknown'} (${admin} viewing as them)` : who || '');
-const place  = (d) => [d.name, d.serial, SYSTEMS[d.system], d.place === 'mac_app' ? 'Mac app' : 'Chrome', d.ip].filter(Boolean).join(' / ');
+const place  = (d) => [d.name, d.serial, SYSTEMS[d.system], d.place === 'mac_app' ? 'ClassGuard app' : 'Chrome', d.ip].filter(Boolean).join(' / ');
 
 async function csv(filters) {
   const { entries } = await list({ ...filters, page: 1 }, 20_000);

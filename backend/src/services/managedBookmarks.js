@@ -63,10 +63,10 @@ async function explain(err, scope) {
     return fail(`The ${api.name} is not turned on in Google Cloud.`, { api: enable });
   }
   if (code === 'invalid_grant') {
-    return fail(`Google did not accept the Superadmin Email or the saved key. Check both under Integrations > Google Workspace. Google said: ${text}`);
+    return fail(`Google did not accept the Super Admin Email or the saved key. Check both under Integrations > Google Workspace > Service Account. Google said: ${text}`);
   }
   if (status === 403) {
-    return fail(`Google refused. The Superadmin Email under Integrations > Google Workspace must be a super admin in Google. Google said: ${text}`);
+    return fail(`Google refused. The Super Admin Email under Integrations > Google Workspace > Service Account must be a super admin in Google. Google said: ${text}`);
   }
   return fail(text);
 }

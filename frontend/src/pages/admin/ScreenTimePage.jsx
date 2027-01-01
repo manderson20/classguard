@@ -40,7 +40,7 @@ function toLocalInput(date) {
 }
 
 // 'other' is time from before ClassGuard noted the type of device.
-const DEVICES = { chromebook: 'Chromebook', mac: 'Mac', windows: 'Windows PC', linux: 'Linux PC', other: 'Type not known' };
+const DEVICES = { chromebook: 'Chromebook', mac: 'Mac', windows: 'Windows PC', linux: 'Linux PC', other: 'Type Not Known' };
 const byDevice = (types = {}) => Object.entries(types).sort((a, b) => b[1] - a[1])
   .map(([type, seconds]) => `${DEVICES[type] || type} ${formatDuration(seconds)}`).join(' · ');
 
@@ -113,14 +113,14 @@ export default function ScreenTimePage() {
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
-        <StatCard label="Students with activity" value={students.length} sub="in this range" />
-        <StatCard label="Average active time"     value={formatDuration(avgSecs)} sub="per student" />
-        <StatCard label="Heaviest user"            value={heaviest ? formatDuration(heaviest.active_seconds) : '—'} sub={heaviest?.full_name} />
+        <StatCard label="Students with Activity" value={students.length} sub="in this range" />
+        <StatCard label="Average Active Time"     value={formatDuration(avgSecs)} sub="per student" />
+        <StatCard label="Heaviest User"            value={heaviest ? formatDuration(heaviest.active_seconds) : '—'} sub={heaviest?.full_name} />
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100">
-          <h2 className="text-sm font-semibold text-slate-800">Active time by student</h2>
+          <h2 className="text-sm font-semibold text-slate-800">Active Time by Student</h2>
         </div>
 
         {isLoading ? (
@@ -136,7 +136,7 @@ export default function ScreenTimePage() {
               <tr>
                 <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Student</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">OU</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-80">Active time</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-80">Active Time</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">

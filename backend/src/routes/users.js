@@ -1,5 +1,6 @@
 const { Router } = require('express');
 const crypto = require('crypto');
+const policyLevels = require('../services/policyLevels');
 const { query, withTransaction } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
@@ -10,6 +11,7 @@ const { forChrome } = require('../services/dryRun');
 const { ouWithin } = require('../services/ouMatch');
 const { locationOf } = require('../services/studentLocation');
 const { ACCOUNT_TYPES, can, getAccess, invalidateAccess } = require('../services/permissions');
+const signIns = require('../services/signIns');
 const { hashPassword } = require('../services/passwordHash');
 const { schoolsForUsers, setManualSchools, recompute } = require('../services/schools');
 
@@ -53,7 +55,9 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
   // Append YouTube video rules — not cached in policyResolver to keep cache small
   let youtubeAllowVideos = [];
   let youtubeBlockVideos = [];
-  if (policy?.id) {
+  if (policy?.closest) {
+    ({ youtubeAllowVideos, youtubeBlockVideos } = policy); // from every level
+  } else if (policy?.id) {
     const { rows } = await query(
       'SELECT video_id, action FROM youtube_video_rules WHERE policy_id = $1',
       [policy.id]
@@ -160,8 +164,9 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
     const basic = ({ id, full_name, email, role, google_ou }) => ({ id, full_name, email, role, google_ou });
     return res.json({ users: rows.map(basic), total: parseInt(count, 10) });
   }
-  const schoolMap = await schoolsForUsers(rows.map(r => r.id));
-  res.json({ users: rows.map(r => ({ ...r, schools: schoolMap[r.id] || [] })), total: parseInt(count, 10) });
+  const [schoolMap, nearest] = await Promise.all([
+    schoolsForUsers(rows.map(r => r.id)), policyLevels.nearest(rows.filter(r => r.role === 'student').map(r => r.id))]);
+  res.json({ users: rows.map(r => ({ ...r, schools: schoolMap[r.id] || [], policy: nearest[r.id] || null })), total: parseInt(count, 10) });
 });
 
 // ---------------------------------------------------------------------------
@@ -222,11 +227,13 @@ router.put('/:id/password', authenticate, requireSuperadmin, async (req, res) =>
 
   const hash = hashPassword(password);
   const { rows } = await query(
-    `UPDATE users SET password_hash = $1 WHERE id = $2 RETURNING id`,
+    `UPDATE users SET password_hash = $1 WHERE id = $2 RETURNING id, email, role`,
     [hash, req.params.id]
   );
   if (!rows.length) return res.status(404).json({ error: 'User not found' });
-  res.json({ ok: true });
+  await signIns.endAll(rows[0].id);
+  // Whoever changes their own password stays signed in here.
+  res.json({ ok: true, ...(rows[0].id === req.user.userId && { token: signIns.tokenFor(rows[0]) }) });
 });
 
 // GET /api/v1/users/:id
@@ -360,7 +367,9 @@ router.get('/:id/effective-policy', authenticate, requirePermission('users.view'
   }
 
   const policy = await resolvePolicy(req.params.id, req.query.location);
-  res.json(policy);
+  // The policies it is made of: every level, or only the closest one.
+  const nearest = !policy.levels && (await policyLevels.nearest([req.params.id]))[req.params.id];
+  res.json({ ...policy, levels: policy.levels || (nearest ? [nearest] : []) });
 });
 
 module.exports = router;

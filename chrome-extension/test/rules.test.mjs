@@ -42,10 +42,10 @@ test('the Google account limit applies in every mode, above every allow rule', (
 
 // What Chrome does with a page: the highest priority wins, and at the same
 // priority an allow rule beats a block.
-function decide(policy, url) {
+function decide(policy, url, codes) {
   const { hostname } = new URL(url);
   const on = list => list.some(d => hostname === d || hostname.endsWith(`.${d}`));
-  const hits = buildRules(policy).filter(({ condition: c }) => c.resourceTypes.includes('main_frame') && !c.initiatorDomains
+  const hits = buildRules(policy, codes).filter(({ condition: c }) => c.resourceTypes.includes('main_frame') && !c.initiatorDomains
     && !on(c.excludedRequestDomains || []) && (c.requestDomains ? on(c.requestDomains) : (c.regexFilter && !c.requestDomains) || c.urlFilter === '|http' || (c.urlFilter && url.includes(c.urlFilter.replace('||', '')))));
   hits.sort((a, b) => b.priority - a.priority || (a.action.type === 'allow' ? -1 : 1));
   const { action } = hits[0] || { action: { type: 'allow' } };
@@ -127,4 +127,27 @@ test('a site the teacher let through opens in a class that blocks, unless the sc
   const policy = { mode: 'standard', lessonDenyDomains: ['video.example'], lessonAllowDomains: ['lab.video.example', 'bad.example'], resolvedAllowDomains: [], resolvedDenyDomains: ['bad.example'] };
   const expected = { 'https://lab.video.example/': 'open', 'https://video.example/': 'lesson', 'https://bad.example/': 'policy' };
   for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
+});
+
+// Policies that inherit by level. The same answers as siteRule() on the server.
+test('the most exact address wins when policies inherit by level, in a class too', async () => {
+  const { createRequire } = await import('node:module');
+  const { siteRule } = createRequire(import.meta.url)('../../backend/src/services/siteRules.js');
+  const policy = {
+    mode: 'standard', closest: true, resolvedAllowDomains: ['google.com', 'x.sites.google.com', 'both.com', 'fine.org'],
+    resolvedDenyDomains: ['sites.google.com', 'bad.x.sites.google.com', 'both.com', 'www.both.com', 'fun.org'],
+    resolvedUrlRules: [{ pattern: '||fun.org/ok', rule_type: 'allow', priority: 1303 }, { pattern: '||fun.org/ok/no', rule_type: 'deny', priority: 1304 }, { pattern: '||fine.org/no', rule_type: 'deny', priority: 1500 }],
+  };
+  const lesson = { ...policy, mode: 'lesson', schoolAllowDomains: policy.resolvedAllowDomains, resolvedAllowDomains: [...policy.resolvedAllowDomains, 'sites.google.com', 'fun.org'] };
+  for (const host of ['google.com', 'docs.google.com', 'sites.google.com', 'a.sites.google.com', 'x.sites.google.com', 'bad.x.sites.google.com', 'both.com', 'www.both.com', 'fine.org', 'fun.org']) {
+    const blocked = siteRule(host, policy) === 'deny' ? 'policy' : 'open';
+    for (const p of [policy, lesson]) assert.equal(decide(p, `https://${host}/`), blocked, `${p.mode} ${host}`);
+  }
+  assert.equal(decide(policy, 'https://fun.org/ok'), 'open');
+  assert.equal(decide(policy, 'https://fun.org/ok/no'), 'policy');
+  assert.equal(decide(policy, 'https://fine.org/no'), 'policy');
+  assert.equal(decide(policy, 'https://fine.org/no', ['fine.org']), 'open', 'an override code');
+  assert.equal(decide({ ...policy, lessonDenyDomains: ['google.com'] }, 'https://google.com/'), 'lesson');
+  const rules = buildRules(policy, ['fun.org']);
+  assert.equal(new Set(rules.map(r => r.id)).size, rules.length);
 });

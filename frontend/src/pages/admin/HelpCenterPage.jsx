@@ -120,7 +120,7 @@ export default function HelpCenterPage() {
           <button className="btn-secondary text-sm" onClick={() => navigate('/help/new')}>+ New Article</button>
         )}
       </div>
-      <p className="text-slate-500 text-sm mb-6">Every how-to guide in ClassGuard lives here. Pages also link directly to the relevant article via the help button.</p>
+      <p className="text-slate-500 text-sm mb-6">Instructions for every page.</p>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         <div className="lg:col-span-1">

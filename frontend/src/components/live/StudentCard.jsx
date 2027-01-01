@@ -46,12 +46,12 @@ export default function StudentCard({ s, lesson, selected, onSelect, screens, fr
   const ownFilter = s.filter && lessonSummary(s.filter) !== lessonSummary(lesson);
   return (
     <article aria-label={s.name} className={`bg-white rounded-xl border ${selected ? 'border-primary-600 ring-2 ring-primary-600' : s.blocked && !s.byClass ? 'border-rose-400' : 'border-slate-200'}`}>
-      <div className="px-3 h-10 flex items-center gap-2">
+      <div className="px-3 h-10 pointer-coarse:h-12 flex items-center gap-2">
         <input type="checkbox" className="w-4 h-4 flex-shrink-0" checked={selected} onChange={() => onSelect(student.id)} aria-label={`Select ${s.name}`} />
         <b className="text-sm text-slate-900 truncate" title={s.name}>{s.name}</b>
         {device && <span className="ml-auto text-slate-500 flex-shrink-0" title={device}><Icon path={mac ? mdiApple : mdiLaptop} size={0.7} title={device} /></span>}
         <span className={device ? '' : 'ml-auto'}>
-          <Menu label={`More for ${s.name}`} className="text-slate-500 hover:text-slate-900 flex" items={menu}><Icon path={mdiDotsHorizontal} size={0.8} /></Menu>
+          <Menu label={`More for ${s.name}`} className="text-slate-500 hover:text-slate-900 flex items-center justify-center pointer-coarse:-mr-3" items={menu}><Icon path={mdiDotsHorizontal} size={0.8} /></Menu>
         </span>
       </div>
       {screens && <Screen s={s} frame={frame} now={now} locked={locked} onOpen={onOpen} />}
@@ -66,6 +66,7 @@ export default function StudentCard({ s, lesson, selected, onSelect, screens, fr
         ))}
       {s.offTask && <Note color="bg-orange-100 text-orange-900" icon={mdiTargetVariant}>{s.offTaskText}</Note>}
       {s.restricted && <Note color="bg-amber-50 text-amber-900" icon={mdiFlagOutline}>In the Penalty Box</Note>}
+      {s.penaltyAsked && !s.restricted && <Note color="bg-slate-100 text-slate-700" icon={mdiFlagOutline}>Penalty Box requested</Note>}
       {s.test && <Note color="bg-amber-50 text-amber-900" icon={mdiShieldLockOutline} action={may.endTest && <button className={LINK} onClick={on.endTest}>End Test</button>}>Lockdown test{s.test.escapes > 0 && `, tried to leave ${s.test.escapes === 1 ? 'once' : `${s.test.escapes} times`}`}</Note>}
       {ownFilter && <Note color="bg-emerald-50 text-emerald-900" icon={mdiFilterOutline}>{lessonSummary(s.filter)}</Note>}
       <div className="px-3 py-2 text-xs text-slate-600 flex justify-between gap-2">

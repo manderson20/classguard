@@ -5,13 +5,19 @@ const crypto   = require('crypto');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
+const { fingerprint } = require('../services/secretBox');
+const osUpdates = require('../services/osUpdates');
 const { requirePermission, localOnly } = require('../middleware/permissions');
+const { ownScript } = require('../middleware/ownScript');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
 const { isServerList } = require('../services/hostConfig');
 const vipStatus  = require('../services/vipStatus');
+const primaryVote = require('../services/primaryVote');
+const followPrimary = require('../services/followPrimary');
 const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
+const changelog = require('../services/changelog');
 const restorePoints = require('../services/restorePoints');
 const screenshotCopies = require('../services/screenshotCopies');
 const { findPrimary } = require('../services/primaryNode');
@@ -19,6 +25,8 @@ const clusterLink = require('../services/clusterLink');
 const copyAccess = require('../services/copyAccess');
 const { hostOf } = copyAccess;
 const replaced = require('../services/replaced');
+const extensionKey = require('../services/extensionKey');
+const clusterJoin = require('../services/clusterJoin');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
@@ -134,59 +142,6 @@ async function registerSelf() {
 // countdown blindly). Cleared the instant either condition stops holding.
 let autoPromoteCandidateSince = null;
 
-// Tri-state: true = primary confirmed reachable (or inconclusive — treat
-// the same, since "don't know" must never look like "confirmed down" to the
-// caller), false = quorum-confirmed unreachable. With a 3rd+ node in the
-// cluster, "quorum" means a strict majority of the OTHER nodes (excluding
-// this one and the primary) independently agree they can't reach the
-// primary either — one standby's own view of the network can't be trusted
-// alone, since a partition that isolates just this node looks identical
-// from here to the primary actually being down. With only 2 nodes total
-// (no third node to ask), there's no quorum to take, and this necessarily
-// falls back to this node's own observation alone — meaningfully less safe,
-// which is exactly why the HA page's warning text calls that out and
-// recommends a 3rd node specifically for this.
-async function isPrimaryReachableByQuorum() {
-  const { rows: [primary] } = await pool.query(
-    `SELECT node_id, api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
-  ).catch(() => ({ rows: [] }));
-  if (!primary?.api_url) return true; // no known primary at all -- ambiguous, never treat as confirmed-down
-
-  let selfReachable = true;
-  try {
-    await axios.get(`${primary.api_url}/health`, { timeout: 3000 });
-  } catch {
-    selfReachable = false;
-  }
-
-  const { rows: peers } = await pool.query(
-    `SELECT api_url FROM nodes WHERE node_id != $1 AND node_id != $2 AND api_url IS NOT NULL AND is_active = true`,
-    [config.node.id, primary.node_id]
-  ).catch(() => ({ rows: [] }));
-
-  if (!peers.length) {
-    // 2-node cluster -- no third opinion available, self-only judgment.
-    return selfReachable;
-  }
-
-  const votes = await Promise.allSettled(
-    peers.map(p => axios.get(`${p.api_url}/api/v1/ha/can-reach-primary`, { timeout: 3000 }).then(r => r.data.reachable))
-  );
-  const responded = votes
-    .filter(v => v.status === 'fulfilled' && v.value !== null)
-    .map(v => v.value);
-
-  if (!responded.length) {
-    // Every other node was itself unreachable for a vote -- can't form a
-    // quorum, fall back to self-only (same reduced confidence as 2-node).
-    return selfReachable;
-  }
-
-  const unreachableVotes = responded.filter(v => v === false).length + (selfReachable ? 0 : 1);
-  const totalVotes        = responded.length + 1; // +1 for this node's own vote
-  return unreachableVotes <= totalVotes / 2; // true unless a strict majority says "down"
-}
-
 async function notifyAutoPromotion({ ok, error }) {
   events.emit('system:ha_auto_promote', { ok, error: error || null, node_id: config.node.id, at: new Date().toISOString() });
 
@@ -219,19 +174,18 @@ async function notifyAutoPromotion({ ok, error }) {
 // immediately unless an admin has explicitly opted in (see PUT
 // /ha/auto-promote-config) -- this is off by default precisely because a
 // 2-node cluster can't tell "primary is dead" apart from "I can't currently
-// reach the primary" with full confidence; see isPrimaryReachableByQuorum.
+// reach the primary" with full confidence; see services/primaryVote.js.
 async function maybeAutoPromote() {
   const { rows: [enabledRow] } = await pool.query(
     `SELECT value FROM settings WHERE key = 'ha_auto_promote_enabled'`
   ).catch(() => ({ rows: [] }));
   if (enabledRow?.value !== 'true') { autoPromoteCandidateSince = null; return; }
 
-  const { rows: [selfRow] } = await pool.query(
-    `SELECT vrrp_state FROM nodes WHERE node_id = $1`, [config.node.id]
-  ).catch(() => ({ rows: [] }));
-  if (selfRow?.vrrp_state !== 'MASTER') { autoPromoteCandidateSince = null; return; }
+  // What this server itself reports. nodes.vrrp_state comes from the primary's
+  // database, which can't tell about a takeover any more once the primary is off.
+  if (!(await vipStatus.getLocalReport()).holds) { autoPromoteCandidateSince = null; return; }
 
-  const primaryLooksUp = await isPrimaryReachableByQuorum() || await updateRun.primaryIsUpdating().catch(() => false);
+  const primaryLooksUp = !await primaryVote.primaryIsGone().catch(() => false) || await updateRun.primaryIsUpdating().catch(() => false);
   if (primaryLooksUp) { autoPromoteCandidateSince = null; return; }
 
   if (!autoPromoteCandidateSince) autoPromoteCandidateSince = Date.now();
@@ -261,6 +215,7 @@ async function maybeAutoPromote() {
 function startHeartbeat() {
   registerSelf();
   replaced.start();
+  followPrimary.start();
   setInterval(async () => {
     const { rows: [{ in_recovery }] } = await pool.query('SELECT pg_is_in_recovery() AS in_recovery')
       .catch(() => ({ rows: [{ in_recovery: false }] }));
@@ -283,6 +238,7 @@ function startHeartbeat() {
 
     if (config.node.role === 'primary') {
       await clusterLink.keepUp().catch(err => console.warn('[cluster] upkeep failed:', err.message));
+      await extensionKey.keepUp().catch(err => console.warn('[extension-key] upkeep failed:', err.message));
       clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
     }
   }, 30_000);
@@ -299,9 +255,12 @@ router.get('/nodes', ...auth, async (req, res) => {
     );
     // This server's connection to each of the others it calls.
     const links = new Map(clusterLink.getLinks().map(l => [l.node_id, l]));
+    const keys = await extensionKey.status(clusterLink.getLinks().map(l => [l.node_id, l.extensionId]));
     for (const n of rows) {
       delete n.tls_cert;
       n.link = links.get(n.node_id) || null;
+      n.extension_key = keys.get(n.node_id) || null;
+      n.copy = n.node_id === config.node.id ? followPrimary.getStatus() : links.get(n.node_id)?.copy || null;
     }
 
     const probed = await Promise.allSettled(
@@ -347,13 +306,51 @@ router.get('/role-check', async (req, res) => {
     .catch(() => ({ rows: [{ in_recovery: null }] }));
   res.json({
     node_id: config.node.id, role: config.node.role, in_recovery: row.in_recovery,
-    ...(row.in_recovery === false && await replaced.identity()),
+    ...(row.in_recovery === false && { ...await replaced.identity(), replaced: replaced.getState() === 'replaced' }),
   });
 });
 
 // GET /api/v1/ha/link-check — whether another server in the cluster can reach
-// this one over their encrypted connection (services/clusterLink.js)
-router.get('/link-check', authenticate, requireSuperadmin, (req, res) => res.json({ node_id: config.node.id }));
+// this one over their encrypted connection (services/clusterLink.js), the ID of
+// the extension key this one has, whether it can read the same stored passwords, and
+// how its copy of the database is doing
+router.get('/link-check', authenticate, requireSuperadmin, (req, res) =>
+  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId(), secrets_id: fingerprint(), copy: followPrimary.getStatus() }));
+
+// POST /api/v1/ha/follow — a standby asks the new primary whether it can go on
+// copying from here (services/followPrimary.js)
+router.post('/follow', authenticate, requireSuperadmin, async (req, res) => {
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for other servers of the cluster' });
+  try {
+    const answer = await followPrimary.prepareFor(req.body || {});
+    if (!answer) return res.status(409).json({ error: 'This server can\'t take it as a standby' });
+    res.json(answer);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// The key that signs the Chrome extension, see services/extensionKey.js. Neither
+// of these answers a person, also not a super admin.
+
+// GET /api/v1/ha/extension-key — for infrastructure/extension-key/sync-extension-key.sh
+// on this server, which proves with INTERNAL_SECRET that it can read .env.
+router.get('/extension-key', localOnly, ownScript, async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    if (req.query.only_check) return res.json({ ready: !!extensionKey.ownKey() });
+    const built = /^[a-p]{32}$/.test(req.query.built) ? req.query.built : null;
+    res.json(await extensionKey.getMissing(built));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/v1/ha/extension-key-for — for another server of the cluster that lacks it
+router.get('/extension-key-for', authenticate, requireSuperadmin, (req, res) => {
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for servers in this cluster' });
+  res.set('Cache-Control', 'no-store').json({ key: extensionKey.ownKey() });
+});
 
 // GET /api/v1/ha/split-brain-status — for the UI's warning banner
 router.get('/split-brain-status', ...auth, async (req, res) => {
@@ -574,6 +571,8 @@ async function promoteThisNode() {
 
   const nodeId = config.node.id;
   await pool.query(`UPDATE nodes SET ha_role = 'primary', is_active = true WHERE node_id = $1`, [nodeId]);
+  // The other standbys go on copying from here, see services/followPrimary.js.
+  await followPrimary.keepForOthers().catch(err => console.warn('[ha] keeping changes for the other servers:', err.message));
   // Purely informational on this node's own (now-authoritative) copy —
   // does NOT reach out and touch the old primary, which may not even be
   // reachable right now.
@@ -624,7 +623,8 @@ router.post('/promote', ...superauth, async (req, res) => {
 // bring up the rest of the stack (Kea included, this node is a real primary
 // now).
 router.get('/promote-status', localOnly, async (req, res) => {
-  const { rows: [row] } = await pool.query(`SELECT value FROM settings WHERE key = 'pending_promotion_env_update'`);
+  // A standby that copies its database from the new primary gets this setting too.
+  const { rows: [row] } = await pool.query(`SELECT value FROM settings WHERE key = 'pending_promotion_env_update' AND NOT pg_is_in_recovery()`);
   res.json({ pending: row?.value === 'true' });
 });
 
@@ -772,6 +772,19 @@ router.post('/join', async (req, res) => {
   if (!tlsCert || !pubkey) {
     return res.status(400).json({ error: `Update the new server to ${config.version} first. Then make a new invite here.` });
   }
+  // Checked before anything about this cluster is said. It's only used up below.
+  const { rowCount: valid } = await pool.query(
+    'SELECT 1 FROM ha_invite_tokens WHERE token = $1 AND used_at IS NULL AND expires_at > NOW()', [hashInvite(token)]);
+  if (!valid) return res.status(401).json({ error: 'Invalid, expired, or already-used invite token' });
+  // Its database becomes a copy of this one, which only the same version can read.
+  if (request_replica && version !== config.version) {
+    return res.status(409).json({ error: `This server has version ${version || 'unknown'} and the primary has ${config.version}. Update both to the same version and try again. The invite still works.` });
+  }
+  // The name is what tells servers apart. Installs often share a computer name, so
+  // the new server tries again with another one.
+  const { rows: [namesake] } = await pool.query(
+    'SELECT 1 FROM nodes WHERE node_id = $1 AND api_url IS DISTINCT FROM $2', [node_id, api_url]);
+  if (namesake || node_id === config.node.id) return res.status(409).json({ error: `Another server in the cluster is already called ${node_id}`, name_taken: true });
 
   const client = await pool.connect();
   try {
@@ -894,12 +907,11 @@ router.post('/join', async (req, res) => {
     // join — DB-replicating or not — ends up able to validate this primary's
     // tokens.
     //
-    // EXTENSION_SIGNING_KEY (chrome-extension/scripts/generate-key.js) is
-    // optional — undefined on any install that's never run the one-time
-    // keygen — but when it IS set, every node needs the identical value or
-    // extension-builder would mint a different extension ID on that node,
-    // silently forking the auto-update story between nodes the moment
-    // anyone built the extension there.
+    // EXTENSION_SIGNING_KEY has to be identical on every node, or a node would
+    // sign an extension with another ID. The joining server made its own when it
+    // was installed, so it's replaced here, before it was ever used. Missing only
+    // while this primary has none yet; then both get one afterwards, see
+    // services/extensionKey.js.
     const secrets = {
       jwtSecret:           process.env.JWT_SECRET,
       extensionSigningKey: process.env.EXTENSION_SIGNING_KEY || null,
@@ -916,17 +928,24 @@ router.post('/join', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// POST /api/v1/ha/join-cluster — admin-driven UI action run on THIS node, to
-// join an existing primary's cluster using an invite token generated there.
-// Complements /join (which the PRIMARY exposes for a node to call into) by
-// giving the JOINING node's own admin a button in their own UI instead of
-// needing shell access to run a docker-compose command with env vars.
+// POST /api/v1/ha/join-cluster — run on THIS node from its own UI, to make it a
+// standby of the primary an invite came from. Complements /join, which the
+// primary exposes. The rest happens on the host within a few minutes, see
+// services/clusterJoin.js.
 // ---------------------------------------------------------------------------
 router.post('/join-cluster', ...superauth, async (req, res) => {
-  const { primary_url, token, request_replica, request_active_standby } = req.body;
+  const { primary_url, token } = req.body;
   if (!primary_url || !token) {
     return res.status(400).json({ error: 'primary_url and token are required' });
   }
+  // Without it, the script that does the work can't ask what to do, see middleware/ownScript.js.
+  if (!process.env.INTERNAL_SECRET) return res.status(409).json({ error: 'INTERNAL_SECRET is missing from .env on this server. In the ClassGuard folder, run: echo "INTERNAL_SECRET=$(openssl rand -hex 32)" >> .env && docker compose up -d' });
+  if (clusterJoin.inProgress()) return res.status(409).json({ error: 'This server is already joining a cluster.' });
+  const { rows: [others] } = await pool.query(
+    `SELECT pg_is_in_recovery() AS copy, (SELECT COUNT(*)::int FROM pg_stat_replication) AS copies`);
+  if (others.copy && followPrimary.getStatus().state !== 'needs_copy') return res.status(409).json({ error: 'This server is already a standby in a cluster.' });
+  if (others.copies && replaced.getState() !== 'replaced') return res.status(409).json({ error: 'Other servers copy this one\'s database, so it is the primary of a cluster. Do this on the new server.' });
+
   const cleanUrl = primary_url.trim().replace(/\/+$/, '');
   const invite = clusterLink.readInvite(token);
   if (!invite.cert) {
@@ -935,131 +954,48 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
   const tlsCert = clusterLink.ownCert();
   if (!tlsCert) return res.status(503).json({ error: 'This server isn\'t quite ready yet. Try again in a minute.' });
   try {
-    // NODE_ID (not process.env.HOSTNAME) is what's actually unique here —
-    // every ClassGuard install's api container has the same Docker-level
-    // hostname (hardcoded in docker-compose.yml), so a second node's join
-    // would otherwise collide with the primary's own row on nodes'
-    // hostname unique constraint, regardless of node_id differing.
-
-    // Generate an ephemeral ECDH keypair so the primary can encrypt its
-    // response — secrets never travel plaintext over the wire.
+    // An ephemeral key pair, so that the primary can encrypt its answer.
     const joinEcdh  = crypto.createECDH('prime256v1');
     joinEcdh.generateKeys();
-    const joinPubkey = joinEcdh.getPublicKey('base64');
 
-    const { data } = await clusterLink.callWithInvite(cleanUrl, invite.cert, { method: 'post', path: '/api/v1/ha/join', timeout: 8000, data: {
-      token:    invite.token,
-      tls_cert: tlsCert,
-      node_id:  config.node.id,
-      hostname: config.node.id,
-      api_url:  config.appUrl,
-      version:  config.version,
-      request_replica: !!request_replica,
-      pubkey:   joinPubkey,
-    } });
-    const { jwtSecret, extensionSigningKey, replication: repConfig } = ecdhDecrypt(data.encrypted, joinEcdh);
-
-    // Reflect the role the invite assigned us locally too, so this node's
-    // own self-registration heartbeat (registerSelf) stays consistent with
-    // what the primary now has on record for it.
-    if (data?.node?.ha_role) {
-      await pool.query(
-        `UPDATE nodes SET ha_role = $1 WHERE node_id = $2`,
-        [data.node.ha_role, config.node.id]
-      ).catch(() => {});
-    }
-
-    // We can't safely run docker/volume commands, or write this host's .env,
-    // from inside this container (that needs Docker-socket/filesystem access,
-    // a real security tradeoff we don't make implicitly) — so instead of
-    // doing the pg_basebackup ourselves, hand back a ready-to-run script
-    // with the credentials already filled in. One paste on this server
-    // replaces the manual multi-step dance — including the .env role/cron
-    // flags and DB password resync that pg_basebackup silently requires
-    // (it replicates the actual Postgres role password, so this node's own
-    // previously-generated DB_PASSWORD stops working the moment it becomes
-    // a standby), found by hand the first time this was done for real.
-    let setupScript = null;
-    const lines = ['cd /opt/classguard'];
-
-    // Tracks which containers need restarting purely because a secret was
-    // patched into .env — separate from whatever the replication branch
-    // below already brings up, so we don't double-issue `docker compose up`
-    // for the same service.
-    const restartServices = new Set();
-
-    // Patched in regardless of whether DB replication was requested — a
-    // mismatched JWT_SECRET breaks session continuity on failover even for
-    // a node that isn't a DB replica.
-    if (jwtSecret) {
-      lines.push(`sed -i "s/^JWT_SECRET=.*/JWT_SECRET=${jwtSecret}/" .env`);
-      restartServices.add('api');
-    }
-    // Full base64 (unfiltered RSA key, unlike the alphanumeric-only
-    // JWT_SECRET/DB_PASSWORD) — can contain '/', so this needs a delimiter
-    // sed won't confuse with the substitution syntax. '#' never appears in
-    // base64 output.
-    if (extensionSigningKey) {
-      // A new install has no line for it yet.
-      lines.push(
-        `grep -q '^EXTENSION_SIGNING_KEY=' .env || printf '\\nEXTENSION_SIGNING_KEY=\\n' >> .env`,
-        `sed -i "s#^EXTENSION_SIGNING_KEY=.*#EXTENSION_SIGNING_KEY=${extensionSigningKey}#" .env`,
-      );
-      restartServices.add('extension-builder');
-    }
-
-    if (repConfig) {
-      const { host, port, user, password, slot, appDbPassword } = repConfig;
-      lines.push(
-        // The database version this server runs, so the copy fits it.
-        'DB_IMAGE=$(docker compose config --images | grep timescaledb | head -n1)',
-        // The primary's firewall lets a new server in within a minute.
-        `until docker run --rm "$DB_IMAGE" pg_isready -q -t 3 -h ${host} -p ${port}; do echo "Waiting for ${host} to let this server in..."; sleep 5; done`,
-        'docker compose down',
-        'docker volume rm classguard_postgres-data',
-        'docker volume create classguard_postgres-data',
-        'docker run --rm \\',
-        '  -v classguard_postgres-data:/var/lib/postgresql/data \\',
-        `  -e PGPASSWORD='${password}' \\`,
-        '  -e PGSSLMODE=require -e PGCHANNELBINDING=require \\',
-        '  "$DB_IMAGE" \\',
-        `  pg_basebackup -h ${host} -p ${port} -U ${user} -D /var/lib/postgresql/data -Fp -Xs -c fast -P -R${slot ? ` -S ${slot}` : ''}`,
-      );
-      if (appDbPassword) {
-        lines.push(
-          `sed -i "s/^DB_PASSWORD=.*/DB_PASSWORD=${appDbPassword}/" .env`,
-          `sed -i "s#^DATABASE_URL=.*#DATABASE_URL=postgresql://classguard:${appDbPassword}@postgres:5432/classguard#" .env`,
-        );
+    let data, nodeId;
+    for (let n = 1; !data; n++) {
+      nodeId = n === 1 ? config.node.id : `${config.node.id}-${n}`;
+      try {
+        ({ data } = await clusterLink.callWithInvite(cleanUrl, invite.cert, { method: 'post', path: '/api/v1/ha/join', timeout: 8000, data: {
+          token:    invite.token,
+          tls_cert: tlsCert,
+          node_id:  nodeId,
+          hostname: nodeId,
+          api_url:  config.appUrl,
+          version:  config.version,
+          request_replica: true,
+          pubkey:   joinEcdh.getPublicKey('base64'),
+        } }));
+      } catch (err) {
+        if (!err.response?.data?.name_taken || n === 9) throw err;
       }
-      if (request_active_standby) {
-        lines.push(
-          'sed -i "s/^NODE_ROLE=.*/NODE_ROLE=standby/" .env',
-          'sed -i "s/^RUN_CRON_JOBS=.*/RUN_CRON_JOBS=false/" .env',
-          'sed -i "s/^NODE_ID=.*/NODE_ID=$(hostname)/" .env',
-          'docker compose build api dns frontend migrate kea',
-          'docker compose up -d redis api dns frontend kea',
-        );
-        restartServices.delete('api'); // already covered by the line above
-      } else {
-        lines.push('docker compose up -d postgres');
-      }
-      if (restartServices.size) {
-        lines.push(`docker compose up -d ${[...restartServices].join(' ')}`);
-      }
-    } else if (restartServices.size) {
-      // No DB replication requested — still need to (re)start whichever
-      // containers consume a secret that was just patched into .env.
-      lines.push(`docker compose up -d ${[...restartServices].join(' ')}`);
     }
 
-    if (lines.length > 1) setupScript = lines.join('\n');
-
-    res.json({ joined: true, primary_url: cleanUrl, node: data.node, setup_script: setupScript });
+    clusterJoin.begin(ecdhDecrypt(data.encrypted, joinEcdh), nodeId);
+    res.json({ joined: true, primary_url: cleanUrl, node: data.node });
   } catch (err) {
     const message = err.response?.data?.error || err.message;
     res.status(err.response?.status && err.response.status < 500 ? err.response.status : 502)
       .json({ error: `Failed to join ${cleanUrl}: ${message}` });
   }
+});
+
+// GET /api/v1/ha/join-status — how far this server is with joining, for its own page
+router.get('/join-status', ...superauth, (req, res) => res.json(clusterJoin.status()));
+
+// GET /api/v1/ha/join-plan and POST /api/v1/ha/join-report — for
+// infrastructure/cluster-join/join-cluster.sh on this server, which proves with
+// INTERNAL_SECRET that it can read .env.
+router.get('/join-plan', localOnly, ownScript, (req, res) => res.set('Cache-Control', 'no-store').json({ plan: clusterJoin.plan() }));
+router.post('/join-report', localOnly, ownScript, (req, res) => {
+  clusterJoin.report(req.body || {});
+  res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------------------
@@ -1156,7 +1092,7 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
 // ---------------------------------------------------------------------------
 // GET /api/v1/ha/check-update — compares this node's version against the
 // VERSION file on the GitHub branch of the chosen update channel, and surfaces
-// the relevant CHANGELOG.md section if an update is available. Pure read, no relay
+// the CHANGELOG.md sections of every version the update brings. Pure read, no relay
 // needed — every node can check this independently.
 // ---------------------------------------------------------------------------
 const GITHUB_REPO = 'manderson20/classguard';
@@ -1210,13 +1146,11 @@ router.get('/check-update', ...auth, async (req, res) => {
     const latestVersion = await githubFile('VERSION', branch);
     const available = updateChannel.isNewer(latestVersion, config.version);
 
-    let changelog = null;
+    let changes = [];
     if (available) {
       try {
-        const escaped = latestVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const match = (await githubFile('CHANGELOG.md', branch)).match(new RegExp(`## \\[${escaped}\\][^]*?(?=\\n## \\[|$)`));
-        changelog = match ? match[0].trim() : null;
-      } catch { /* changelog is a nice-to-have, not fatal if GitHub rate-limits this second call */ }
+        changes = changelog.between(await githubFile('CHANGELOG.md', branch), config.version, latestVersion);
+      } catch { /* the notes are a nice-to-have, not fatal if GitHub rate-limits this second call */ }
     }
 
     const { rows: servers } = await pool.query(
@@ -1231,7 +1165,7 @@ router.get('/check-update', ...auth, async (req, res) => {
       latest_version: latestVersion,
       update_available: available,
       installed_is_newer: updateChannel.isNewer(config.version, latestVersion),
-      changelog,
+      changes,
     });
   } catch (err) {
     res.status(502).json(githubError(err));
@@ -1528,6 +1462,17 @@ router.post('/update-complete-for/:nodeId', authenticate, requireSuperadmin, asy
   try {
     await updateRun.recordStatus(req.params.nodeId, status, log);
     res.json({ updated: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/v1/ha/os-updates — whether Ubuntu's security updates are on here,
+// from infrastructure/os-updates/report.sh.
+router.post('/os-updates', localOnly, async (req, res) => {
+  try {
+    await osUpdates.save(req.body || {});
+    res.json({ saved: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

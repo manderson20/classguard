@@ -19,7 +19,7 @@ test('a request reaches staff, and the answer reaches whoever asked', { skip: !H
   const redis = require('../src/redis');
   const events = require('../src/events');
   const notices = require('../src/services/unblockNotices');
-  const WAIT = 'classguard:unblock-notices:wait';
+  const noWait = async () => { for (const key of await redis.keys('classguard:unblock-notices:wait:*')) await redis.del(key); };
   const SETTINGS = ['unblock_request_emails', 'unblock_request_email_error', 'unblock_requests_who'];
   const { rows: before } = await query('SELECT key, value FROM settings WHERE key = ANY($1)', [SETTINGS]);
   const tag = `tell${Date.now().toString(36)}`;
@@ -47,7 +47,7 @@ test('a request reaches staff, and the answer reaches whoever asked', { skip: !H
   const until = async (ready) => { for (let i = 0; i < 50 && !ready(); i++) await new Promise(r => setTimeout(r, 20)); assert.ok(ready()); };
   // Which of this test's requests are in the next email. Other tests make some too.
   const emailed = async () => {
-    await redis.del(WAIT);
+    await noWait();
     const count = mails.length;
     await notices.emailNew();
     return [...(mails[count]?.text || '').matchAll(new RegExp(`^(\\w+)-${tag}\\.example`, 'gm'))].map(m => m[1]);
@@ -88,7 +88,10 @@ test('a request reaches staff, and the answer reaches whoever asked', { skip: !H
     const gone   = (await call(other, 'POST', '', { domain: site('gone') })).body.id;
     await call(other, 'POST', '', { domain: site('third') });
     assert.equal((await notices.emailNew()).sent, false, 'collected after an email');
+    // Told a moment after the reply, so wait, or the next answer is mistaken for this one.
+    const denied = next('unblock:answered');
     await call(admin, 'PATCH', `/${gone}`, { status: 'denied' });
+    assert.equal((await denied).userId, other.id);
     assert.deepEqual(await emailed(), ['second', 'third'], 'answered ones are left out');
 
     // The student's answer: open for them, with the message and never the note
@@ -134,7 +137,7 @@ test('a request reaches staff, and the answer reaches whoever asked', { skip: !H
     await query('DELETE FROM users WHERE id = ANY($1)', [ids]);
     await query('DELETE FROM settings WHERE key = ANY($1)', [SETTINGS]);
     for (const { key, value } of before) await query('INSERT INTO settings (key, value) VALUES ($1, $2)', [key, value]);
-    await redis.del(WAIT);
+    await noWait();
     server.close();
     mock.restoreAll();
   }
