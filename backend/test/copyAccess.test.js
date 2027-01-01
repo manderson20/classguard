@@ -14,7 +14,8 @@ const { pool } = require('../src/db');
 const copyAccess = require('../src/services/copyAccess');
 
 let cluster, reloads;
-pool.query = async (sql) => {
+pool.query = async (sql, args) => {
+  if (cluster.postgres) return cluster.postgres(sql, args);
   if (sql.includes('FROM nodes')) return { rows: cluster.nodes.map(ip => ({ api_url: `https://${ip}` })) };
   if (sql.includes('radius_ha_config')) return { rows: [{ address: '192.0.2.100' }] };
   if (sql.includes('pg_stat_replication')) return { rows: cluster.connected.map(address => ({ address })) };
@@ -64,9 +65,78 @@ test('a single server ends up with an empty list', async () => {
 });
 
 test('joining and removing a server', async () => {
+  postgres([], []);
   await copyAccess.allow('https://192.0.2.5');
   await copyAccess.allow('https://localhost:3001');
   assert.deepEqual(copyAccess.copiers(), ['192.0.2.5', '127.0.0.1']);
-  await copyAccess.remove('https://192.0.2.5');
+  assert.equal(await copyAccess.remove({ node_id: 'five', api_url: 'https://192.0.2.5' }, []), true);
   assert.deepEqual(copyAccess.copiers(), ['127.0.0.1']);
+});
+
+// A postgres with these connections ({ pid, address, slot_name }) and slots.
+// Connections in `stubborn` come back once.
+function postgres(streams, slots, stubborn = []) {
+  const log = { ended: [], dropped: [] };
+  cluster.postgres = async (sql, [arg] = []) => {
+    if (sql.includes('pg_terminate_backend')) {
+      log.ended.push(arg);
+      if (!stubborn.splice(stubborn.indexOf(arg) >>> 0, 1).length) streams = streams.filter(s => s.pid !== arg);
+    } else if (sql.includes('pg_drop_replication_slot')) {
+      if (slots.includes(arg) && !streams.some(s => s.slot_name === arg)) { slots = slots.filter(s => s !== arg); log.dropped.push(arg); }
+    } else if (sql.includes('pg_stat_replication')) return { rows: streams };
+    else if (sql.includes('pg_replication_slots')) return { rows: slots.filter(s => s === arg) };
+    return { rows: [] };
+  };
+  return log;
+}
+const two = { node_id: 'two', api_url: 'https://192.0.2.2' }, three = { node_id: 'three', api_url: 'https://192.0.2.3' };
+const stream = (pid, address, slot_name = null) => ({ pid, address, slot_name });
+
+test('a removed server stops copying and the other one goes on', async () => {
+  list('192.0.2.2', '192.0.2.3');
+  const log = postgres([stream(2, '192.0.2.2', 'cg_two'), stream(3, '192.0.2.3', 'cg_three')], ['cg_two', 'cg_three'], [2]);
+  assert.equal(await copyAccess.remove(two, [three]), true);
+  assert.deepEqual(log, { ended: [2, 2], dropped: ['cg_two'] });
+  assert.deepEqual(copyAccess.copiers(), ['192.0.2.3']);
+});
+
+test('a server that is off leaves no slot behind', async () => {
+  list('192.0.2.2', '192.0.2.3');
+  const log = postgres([stream(3, '192.0.2.3', 'cg_three')], ['cg_two', 'cg_three']);
+  assert.equal(await copyAccess.remove(two, [three]), true);
+  assert.deepEqual(log, { ended: [], dropped: ['cg_two'] });
+});
+
+test('a server that copies without a slot, or from another address, is stopped too', async () => {
+  list('192.0.2.2', '198.51.100.9', '192.0.2.3');
+  const log = postgres([stream(2, '192.0.2.2'), stream(4, '198.51.100.9', 'cg_two'), stream(3, '192.0.2.3')], ['cg_two']);
+  assert.equal(await copyAccess.remove(two, [three]), true);
+  assert.deepEqual(log.ended, [2, 4]);
+  assert.deepEqual(copyAccess.copiers(), ['192.0.2.3']);
+});
+
+test('servers that share an address or a slot name with it stay connected', async () => {
+  list('198.51.100.9');
+  let log = postgres([stream(2, '198.51.100.9', 'cg_two'), stream(3, '198.51.100.9', 'cg_three')], ['cg_two', 'cg_three']);
+  assert.equal(await copyAccess.remove(two, [three]), true);
+  assert.deepEqual(log, { ended: [2], dropped: ['cg_two'] });
+  assert.deepEqual(copyAccess.copiers(), ['198.51.100.9']);
+
+  log = postgres([stream(3, '192.0.2.3', 'cg_a_b')], ['cg_a_b']);
+  assert.equal(await copyAccess.remove({ node_id: 'a.b', api_url: 'https://192.0.2.2' }, [{ node_id: 'a-b', api_url: three.api_url }]), true);
+  assert.deepEqual(log, { ended: [], dropped: [] });
+});
+
+test('each copy is measured by its slot, or by its address without one', async () => {
+  const saved = {};
+  cluster.postgres = async (sql, args = []) => {
+    if (sql.includes('FROM nodes')) return { rows: [two, three, { node_id: 'four', api_url: 'https://192.0.2.4' }] };
+    if (sql.includes('FULL JOIN')) return { rows: [
+      { slot_name: 'cg_two', address: null, behind: '5000' }, { slot_name: null, address: '192.0.2.3', behind: '0' },
+    ] };
+    if (sql.startsWith('UPDATE')) saved[args[0]] = args[1] ?? null;
+    return { rows: [] };
+  };
+  await copyAccess.measure();
+  assert.deepEqual(saved, { two: '5000', three: '0', four: null, one: null });
 });

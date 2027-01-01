@@ -279,6 +279,8 @@ function startHeartbeat() {
       [config.node.id]
     ).catch(() => {});
 
+    copyAccess.measure().catch(err => console.warn('[ha] measuring the database copies failed:', err.message));
+
     if (config.node.role === 'primary') {
       await clusterLink.keepUp().catch(err => console.warn('[cluster] upkeep failed:', err.message));
       clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
@@ -683,17 +685,14 @@ router.delete('/nodes/:nodeId', ...superauth, async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ error: 'Node not found' });
 
-    // Remove the standby's pg_hba replication entry so it can no longer
-    // connect for replication after being removed from the cluster.
-    const deletedApiUrl = rows[0].api_url;
-    if (deletedApiUrl) {
-      try {
-        await copyAccess.remove(deletedApiUrl);
-        await copyAccess.reload();
-      } catch (_) {}
-    }
+    // It must not go on copying the database.
+    const { rows: others } = await pool.query('SELECT node_id, api_url FROM nodes WHERE node_id IS NOT NULL');
+    const stopped = await copyAccess.remove(rows[0], others).catch(err => {
+      console.warn('[ha] ending the copying of a removed server failed:', err.message);
+      return false;
+    });
 
-    res.json({ deleted: true });
+    res.json({ deleted: true, still_copying: !stopped });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -856,7 +855,7 @@ router.post('/join', async (req, res) => {
       // A dedicated replication slot per node retains WAL for that specific
       // standby through a transient disconnect, instead of it being
       // recycled and forcing a full re-basebackup on reconnect.
-      const slotName = `cg_${node_id}`.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 63);
+      const slotName = copyAccess.slotOf(node_id);
       const { rows: slotRows } = await client.query(`SELECT 1 FROM pg_replication_slots WHERE slot_name = $1`, [slotName]);
       if (!slotRows.length) {
         await client.query(`SELECT pg_create_physical_replication_slot($1)`, [slotName]);
@@ -1612,7 +1611,7 @@ router.get('/db-replication', ...auth, async (req, res) => {
       `SELECT application_name, client_addr, state, sync_state,
               pg_wal_lsn_diff(pg_current_wal_lsn(), sent_lsn)   AS sent_lag_bytes,
               pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS replay_lag_bytes,
-              write_lag, flush_lag, replay_lag
+              EXTRACT(EPOCH FROM replay_lag)::float8            AS replay_lag_seconds
        FROM pg_stat_replication
        ORDER BY application_name`
     );
