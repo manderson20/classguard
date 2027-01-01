@@ -68,7 +68,7 @@ function PermissionTable({ section, areas, checked, onChange }) {
             {section}
             <button type="button" className="ml-2 text-xs font-normal text-primary-600 hover:underline" onClick={toggleAll}
               aria-label={`${allOn ? 'Clear' : 'Select'} all in ${section}`}>
-              {allOn ? 'Clear all' : 'Select all'}
+              {allOn ? 'Clear All' : 'Select All'}
             </button>
           </th>
           {ACTIONS.map(a => <th key={a.key} className="w-16 py-2 text-xs font-medium text-slate-500">{a.label}</th>)}
@@ -144,7 +144,7 @@ function RoleDetail({ role, catalog, onDeleted }) {
               if (await ask({ title: `Delete "${role.name}"?`, text: 'The people who have it lose what it gives them and keep what their other roles give.' })) remove.mutate();
             }}
           >
-            Delete role
+            Delete Role
           </button>
         )}
       </div>
@@ -211,9 +211,9 @@ function CreateRoleModal({ roles, onClose, onCreated }) {
             <input id="role-description" className="input" placeholder="Optional" value={form.description} onChange={f('description')} />
           </div>
           <div>
-            <label className="label" htmlFor="role-copy">Start from</label>
+            <label className="label" htmlFor="role-copy">Start From</label>
             <select id="role-copy" className="input" value={form.copy_from} onChange={f('copy_from')}>
-              <option value="">No permissions</option>
+              <option value="">No Permissions</option>
               {roles.filter(r => !r.is_locked).map(r => <option key={r.id} value={r.id}>Same as {r.name}</option>)}
             </select>
           </div>
@@ -256,11 +256,11 @@ export default function CustomRolesPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="space-y-4">
           <div className="space-y-2">
-            <h2 className="text-xs font-semibold text-slate-500 px-1">Built-in roles</h2>
+            <h2 className="text-xs font-semibold text-slate-500 px-1">Built-In Roles</h2>
             {builtin.map(r => <RoleButton key={r.id} role={r} active={selected === r.id} onClick={() => setSelected(r.id)} />)}
           </div>
           <div className="space-y-2">
-            <h2 className="text-xs font-semibold text-slate-500 px-1">Extra roles</h2>
+            <h2 className="text-xs font-semibold text-slate-500 px-1">Extra Roles</h2>
             {isLoading && <div className="text-slate-500 text-sm">Loading…</div>}
             {extra.map(r => <RoleButton key={r.id} role={r} active={selected === r.id} onClick={() => setSelected(r.id)} />)}
             {!isLoading && extra.length === 0 && (

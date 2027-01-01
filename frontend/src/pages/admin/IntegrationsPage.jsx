@@ -19,6 +19,7 @@ import SyncButton from '../../components/admin/SyncButton';
 import AccountTypeRules from './google/AccountTypeRules';
 import GoogleSync from './google/GoogleSync';
 import ServiceAccount from './google/ServiceAccount';
+import InstructionsLink from '../../components/InstructionsLink';
 
 // ---------------------------------------------------------------------------
 // Shared
@@ -229,11 +230,7 @@ function ZammadSection({ status }) {
       {/* ------------------------------------------------------------------ */}
       {tab === 'routing' && (
         <div className="space-y-3">
-          <p className="text-xs text-slate-500">
-            When ClassGuard fires an alarm, it automatically creates a Zammad ticket in the group you configure here.
-            Each alarm type can go to a different group — for example, sensitive safety alerts can go to a private
-            admin-only group while routine IT issues go to your general helpdesk group.
-          </p>
+          <p className="text-xs text-slate-500">Creates a Zammad ticket for each alarm, in the group you choose for that alarm type. <InstructionsLink to="integrations" /></p>
 
           {!configured && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-xs text-amber-700">
@@ -263,11 +260,11 @@ function ZammadSection({ status }) {
                   {/* Controls */}
                   <div className="flex flex-wrap items-end gap-3 sm:shrink-0">
                     <div>
-                      <label className="block text-xs text-slate-500 mb-1">Zammad group</label>
+                      <label className="block text-xs text-slate-500 mb-1">Zammad Group</label>
                       <select className={INPUT + ' w-44'} value={rule.group || ''}
                         disabled={!configured}
                         onChange={e => setRule(evt.id, 'group', e.target.value)}>
-                        <option value="">{configured ? '— select group —' : '— not connected —'}</option>
+                        <option value="">{configured ? 'Select Group' : 'Not Connected'}</option>
                         {groups.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
                       </select>
                     </div>
@@ -307,11 +304,7 @@ function ZammadSection({ status }) {
       {tab === 'stats' && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <p className="text-xs text-slate-500">
-              Ticket counts and time logged per agent, pulled live from Zammad.
-              Time tracking requires the <strong>Time Accounting</strong> feature to be enabled in your Zammad instance
-              (Admin → Settings → Ticket → Time Accounting).
-            </p>
+            <p className="text-xs text-slate-500">Tickets and time logged per agent. Time needs Time Accounting turned on in Zammad. <InstructionsLink to="integrations" /></p>
             <button onClick={() => qc.invalidateQueries({ queryKey: ['zammad-agent-stats'] })}
               className="btn-secondary text-xs shrink-0 ml-4">Refresh</button>
           </div>
@@ -346,9 +339,7 @@ function ZammadSection({ status }) {
                     </tr>
                   ))}
                   {!statsFetching && !agentStats.length && (
-                    <tr><td colSpan={6} className="text-center text-slate-500 py-6">
-                      No agent data — make sure the API token has Admin access so all tickets are visible
-                    </td></tr>
+                    <tr><td colSpan={6} className="text-center text-slate-500 py-6">No tickets to show. The API token needs Admin access to see all of them.</td></tr>
                   )}
                 </tbody>
               </table>
@@ -378,38 +369,38 @@ function ZammadSection({ status }) {
                 onChange={e => { setConnDraft(s => ({...s, zammad_url: e.target.value})); setTestResult(null); }}
                 placeholder="https://helpdesk.example.com"/>
             </Field>
-            <Field label="API Token" hint="Profile → Token Access → Create token">
+            <Field label="API Token" hint="Profile › Token Access › Create token">
               <input type="password" autoComplete="new-password" className={INPUT} value={connSettings.zammad_token}
                 onChange={e => { setConnDraft(s => ({...s, zammad_token: e.target.value})); setTestResult(null); }}
-                placeholder="Paste token here — only shown once in Zammad"/>
+                placeholder="Paste the token here. Zammad shows it only once."/>
             </Field>
           </div>
 
           {!configured && (
             <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-3">
-              <p className="text-xs font-semibold text-slate-700">How to generate a token</p>
+              <p className="text-xs font-semibold text-slate-700">How to Generate a Token</p>
               <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-600">
                 <li>Log in to Zammad as an <strong>Admin</strong></li>
-                <li>Click your avatar (top-right) → <strong>Profile</strong></li>
+                <li>Click your avatar (top right), then <strong>Profile</strong></li>
                 <li>Scroll to <strong>Token Access</strong>, enable it, then click <strong>Create</strong></li>
-                <li>Name it "ClassGuard" — copy the token immediately, it won't be shown again</li>
+                <li>Name it "ClassGuard" and copy the token right away, because it isn't shown again</li>
               </ol>
-              <p className="text-xs font-semibold text-slate-700 pt-1">Required account permissions</p>
+              <p className="text-xs font-semibold text-slate-700 pt-1">Required Account Permissions</p>
               <div className="overflow-x-auto rounded border border-slate-200">
                 <table className="w-full text-xs">
                   <thead className="bg-slate-100 text-slate-500 font-semibold uppercase">
                     <tr>
                       <th className="px-2 py-1.5 text-left">Module</th>
                       <th className="px-2 py-1.5 text-left">Access</th>
-                      <th className="px-2 py-1.5 text-left">Used for</th>
+                      <th className="px-2 py-1.5 text-left">Used For</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {[
-                      ['Ticket', 'Create + Read + Update', 'Create and view tickets'],
-                      ['User',   'Read',                   'Resolve customer email'],
-                      ['Group',  'Read',                   'Populate group picker'],
-                      ['Admin',  'Recommended',            'See all tickets across all groups'],
+                      ['Ticket', 'Create + Read + Update', 'create and view tickets'],
+                      ['User',   'Read',                   'resolve customer email'],
+                      ['Group',  'Read',                   'populate group picker'],
+                      ['Admin',  'Recommended',            'see all tickets across all groups'],
                     ].map(([m, a, u]) => (
                       <tr key={m}>
                         <td className="px-2 py-1.5 font-medium text-slate-700">{m}</td>
@@ -420,9 +411,7 @@ function ZammadSection({ status }) {
                   </tbody>
                 </table>
               </div>
-              <p className="text-xs text-slate-400">
-                Zammad Admin → Roles → edit role → expand each module to set access level.
-              </p>
+              <p className="text-xs text-slate-400">In Zammad, go to Admin › Roles, edit the role, and open each module to set its access.</p>
             </div>
           )}
 
@@ -457,7 +446,7 @@ function ZammadSection({ status }) {
                 onChange={e => setForm(f => ({...f, title: e.target.value}))}
                 placeholder="Brief description"/>
             </Field>
-            <Field label="Customer email" hint="Person this ticket is about or for">
+            <Field label="Customer Email" hint="Person this ticket is about or for">
               <input type="email" className={INPUT} value={form.customer}
                 onChange={e => setForm(f => ({...f, customer: e.target.value}))}
                 placeholder="user@district.org"/>
@@ -634,7 +623,7 @@ function DevicesTable({ source, search, snipeitMacFields = [] }) {
             {devices.map(d=>(
               <tr key={d.key} className="cursor-pointer" onClick={()=>setSelectedDevice(d)}>
                 <td>
-                  <button type="button" className="font-medium text-primary-700 hover:underline text-left">{d.deviceName||'No name'}</button>
+                  <button type="button" className="font-medium text-primary-700 hover:underline text-left">{d.deviceName||'No Name'}</button>
                 </td>
                 <td>{d.deviceModel||'—'}</td>
                 <td>{OS_LABEL[d.osType]||d.osType||'—'}</td>
@@ -661,7 +650,7 @@ function DevicesTable({ source, search, snipeitMacFields = [] }) {
           </span>
           <select value={limit} onChange={e => { setLimit(parseInt(e.target.value, 10)); setPage(1); }}
             aria-label="Devices per page" className="input w-auto">
-            {[50, 100, 200, 500].map(n => <option key={n} value={n}>{n} / page</option>)}
+            {[50, 100, 200, 500].map(n => <option key={n} value={n}>{n} / Page</option>)}
           </select>
           <div className="ml-auto flex items-center gap-2">
             <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1}
@@ -733,12 +722,7 @@ function GoogleSsoSection() {
 
   return (
     <div className="card p-5 flex flex-col gap-4 max-w-xl">
-      <p className="text-sm text-slate-600">
-        Lets teachers and students sign in with their school Google account.{' '}
-        <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="text-primary-600 underline">Google Cloud Console</a>
-        {' '}→ APIs &amp; Services → Credentials → Create OAuth 2.0 Client ID (<strong>Web application</strong>).
-        Add <code className="bg-slate-100 px-1 rounded font-mono text-xs">{window.location.origin}/auth/callback</code> as an Authorized redirect URI.
-      </p>
+      <p className="text-sm text-slate-600">Lets staff and students sign in with their school Google account. <InstructionsLink to="integrations" /></p>
       <div className="flex flex-col gap-3">
         <Field label="Google Client ID">
           <input className={INPUT} value={form.google_client_id} onChange={e=>setForm(f=>({...f, google_client_id:e.target.value}))} placeholder="123456789-xxx.apps.googleusercontent.com"/>
@@ -749,7 +733,7 @@ function GoogleSsoSection() {
         <Field label="Authorized Redirect URI">
           <input className={INPUT} value={form.google_redirect_uri} onChange={e=>setForm(f=>({...f, google_redirect_uri:e.target.value}))}/>
         </Field>
-        <Field label="Allowed Domain(s) (optional)" hint="Comma-separated if your Workspace spans more than one — e.g. staff on one domain, students on a subdomain">
+        <Field label="Allowed Domain(s) (Optional)" hint="Separate with commas if staff and students have different domains">
           <input className={INPUT} value={form.google_workspace_domain} onChange={e=>setForm(f=>({...f, google_workspace_domain:e.target.value}))} placeholder="school.org, students.school.org"/>
         </Field>
       </div>
@@ -785,17 +769,9 @@ function YoutubeApiSection() {
 
   return (
     <div className="card p-5 flex flex-col gap-4 max-w-xl">
-      <p className="text-sm text-slate-600">
-        Required for per-category and per-video YouTube filtering in policy rules. The API key is stored
-        server-side and never sent to student devices. Video category lookups are cached 24 hours in Redis —
-        10,000 free quota units/day covers a large school with heavy YouTube use.
-      </p>
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-700">
-        <strong>Setup:</strong>{' '}
-        <a href="https://console.cloud.google.com" target="_blank" rel="noreferrer" className="underline">Google Cloud Console</a>
-        {' '}→ APIs &amp; Services → Library → search <em>YouTube Data API v3</em> → Enable →
-        Credentials → Create API Key. Restrict the key to YouTube Data API v3 only.
-      </div>
+      <p className="text-sm text-slate-600">Needed to filter YouTube by category and by video. The key stays on the server.</p>
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-700">Create an API key for <strong>YouTube Data API v3</strong> in{' '}
+        <a href="https://console.cloud.google.com/" target="_blank" rel="noreferrer" className="text-primary-600 underline">Google Cloud Console</a>. <InstructionsLink to="integrations" /></div>
       <Field label="YouTube Data API Key">
         <input type="password" className={`${INPUT} font-mono`} value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="AIzaSy…"/>
       </Field>
@@ -939,24 +915,19 @@ function GoogleLdapSection() {
   };
 
   const statusLabel = !configured
-    ? 'Not configured'
+    ? 'Not Configured'
     : !enabled
       ? 'Configured, but disabled'
       : testResult?.ok
         ? 'Configured & working'
         : testResult
-          ? 'Configured & enabled — connection failing'
+          ? "Turned on, but not connecting"
           : 'Configured & enabled';
   const statusOk = configured && enabled && testResult?.ok;
 
   return (
     <div className="flex flex-col gap-5">
-      <p className="text-sm text-slate-500 max-w-3xl">
-        Lets ClassGuard verify a Workspace user's password against Google's directory (search-then-bind, so it
-        works across every domain/OU in this Workspace org, not just one) — used today for FreeRADIUS's
-        EAP-TTLS/PAP authentication on a BYOD SSID (see <a href="/admin/radius" className="text-primary-600 underline">Network Access (RADIUS)</a>).
-        This connects <em>outbound only</em> to Google — no public domain or port-forwarding needed.
-      </p>
+      <p className="text-sm text-slate-500 max-w-3xl">Checks Google passwords for Wi-Fi sign-in (see <a href="/admin/radius" className="text-primary-600 underline">Network Access (RADIUS)</a>). The connection goes out to Google only. <InstructionsLink to="integrations" /></p>
 
       {/* Status card -- the at-a-glance answer to "is this actually working" */}
       <div className="card p-5 flex flex-col gap-3">
@@ -970,7 +941,7 @@ function GoogleLdapSection() {
           <div className="ml-auto flex items-center gap-2">
             {configured && (
               <button onClick={runTest} disabled={testing} className="btn-secondary text-xs">
-                {testing ? 'Testing…' : 'Re-test connection'}
+                {testing ? 'Testing…' : 'Re-Test Connection'}
               </button>
             )}
             {configured && (
@@ -992,9 +963,7 @@ function GoogleLdapSection() {
 
         {configured && testResult?.ok && (
           <div className="border-t border-slate-100 pt-3 flex flex-col gap-2">
-            <div className="text-xs font-medium text-slate-600">
-              Test a real login — confirms an actual account authenticates (any domain/OU in this Workspace org), not just that the connection works.
-            </div>
+            <div className="text-xs font-medium text-slate-600">Signs in with a real account, to check more than the connection.</div>
             <div className="flex items-end gap-2 flex-wrap">
               <Field label="Email">
                 <input className={INPUT} value={testUser} onChange={e=>setTestUser(e.target.value)}
@@ -1004,7 +973,7 @@ function GoogleLdapSection() {
                 <input type="password" className={INPUT} value={testPass} onChange={e=>setTestPass(e.target.value)} style={{minWidth: 160}}/>
               </Field>
               <button onClick={testUserLogin} disabled={testingUser || !testUser || !testPass} className="btn-secondary text-sm">
-                {testingUser ? 'Checking…' : 'Test login'}
+                {testingUser ? 'Checking…' : 'Test Login'}
               </button>
             </div>
             {userTestResult && (
@@ -1024,7 +993,7 @@ function GoogleLdapSection() {
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-xs text-blue-900 space-y-1">
             <div className="font-semibold mb-2">In Google Admin Console:</div>
             <ol className="list-decimal list-inside space-y-1">
-              <li>Go to Account → LDAP → Add LDAP Client</li>
+              <li>Go to Account › LDAP › Add LDAP Client</li>
               <li>Name it e.g. "ClassGuard Secure LDAP"</li>
               <li>Under Access permissions, enable both <strong>Verify user credentials</strong> and <strong>Read user information</strong></li>
               <li>On the client's Authentication tab, click <strong>Generate New Certificate</strong></li>
@@ -1032,17 +1001,17 @@ function GoogleLdapSection() {
               <li>Leave the old certificate in Google until the new one works here</li>
             </ol>
           </div>
-          <Field label="Your Google Workspace domain">
+          <Field label="Your Google Workspace Domain">
             <input className={INPUT} value={domain} onChange={e=>onDomainChange(e.target.value)} placeholder="school.org"/>
           </Field>
-          <Field label="LDAP base DN" hint="auto-filled from domain — edit only if your Workspace setup differs">
+          <Field label="LDAP Base DN" hint="Filled in from the domain. Change it only if yours differs.">
             <input className={INPUT} value={baseDn} onChange={e=>{setBaseDn(e.target.value); setBaseDnEdited(true);}} placeholder="dc=school,dc=org"/>
           </Field>
           <div className="grid md:grid-cols-2 gap-4">
-            <Field label="Certificate file" hint=".crt / .pem from Google">
+            <Field label="Certificate File" hint=".crt / .pem from Google">
               <input type="file" accept=".crt,.pem,.cer" className={INPUT} onChange={e=>setCertFile(e.target.files?.[0]||null)}/>
             </Field>
-            <Field label="Private key file" hint=".key / .pem from Google">
+            <Field label="Private Key File" hint=".key / .pem from Google">
               <input type="file" accept=".key,.pem" className={INPUT} onChange={e=>setKeyFile(e.target.files?.[0]||null)}/>
             </Field>
           </div>
@@ -1059,7 +1028,7 @@ function GoogleLdapSection() {
       ) : (
         <div className="flex justify-end">
           <button onClick={()=>setShowReplaceForm(true)} className="text-xs text-slate-500 hover:text-slate-700 underline">
-            Replace certificate / key
+            Replace Certificate / Key
           </button>
         </div>
       )}
@@ -1114,10 +1083,7 @@ function ExtensionDownloadStatus() {
 
   if (status === 'missing') {
     return (
-      <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800">
-        No build found yet. Set the <strong>OAuth Client ID</strong> above — the builder rebuilds automatically
-        within about a minute of saving.
-      </div>
+      <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800">No build yet. Set the <strong>OAuth Client ID</strong> above. The build starts within about a minute.</div>
     );
   }
 
@@ -1245,7 +1211,7 @@ function ExtensionOAuthSection({ extensionId }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <Status kind={configured ? 'good' : 'warn'}>{configured ? 'Set up' : 'Not set up'}</Status>
+        <Status kind={configured ? 'good' : 'warn'}>{configured ? 'Set Up' : 'Not Set Up'}</Status>
         <span className="text-sm text-slate-600">
           {configured ? 'Rebuilds automatically when changed.' : 'The extension cannot install on any device until this is set.'}
         </span>
@@ -1258,13 +1224,7 @@ function ExtensionOAuthSection({ extensionId }) {
           client ID, enter it under Settings here. If you don't recognize it, there is nothing to do.
         </div>
       )}
-      <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">
-        This is a <strong>different</strong> OAuth client than the one under the Google Workspace tab — that one is
-        for admin/teacher login on the web app ("Web application" type). This one is required for the extension's{' '}
-        <code className="font-mono">chrome.identity</code> Google sign-in and must be type{' '}
-        <strong>Chrome Extension</strong>. Chrome silently rejects the entire extension package — no install, no
-        error shown anywhere — if this is left blank.
-      </div>
+      <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">Needs its own OAuth client, of the type <strong>Chrome Extension</strong>. If this is blank, Chrome doesn't install the extension and shows no error. <InstructionsLink to="chromebook-setup" /></div>
 
       {modal && (
         <Modal wide title="Chrome Extension OAuth Client ID" onClose={()=>setModal(null)}>
@@ -1272,7 +1232,7 @@ function ExtensionOAuthSection({ extensionId }) {
             <li>
               <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer" className="text-primary-600 underline">
                 Google Cloud Console
-              </a> → APIs &amp; Services → Credentials → Create Credentials → OAuth client ID.
+              </a> › APIs &amp; Services › Credentials › Create Credentials › OAuth client ID.
             </li>
             <li>Application type: <strong>Chrome Extension</strong> (not Web application).</li>
             <li>Item ID: <code className="bg-slate-100 px-1 rounded font-mono">{extensionId || '(see Extension ID below)'}</code></li>
@@ -1284,7 +1244,7 @@ function ExtensionOAuthSection({ extensionId }) {
                 onChange={e=>setForm(f=>({...f, extension_oauth_client_id:e.target.value}))}
                 placeholder="123456789-yyy.apps.googleusercontent.com"/>
             </Field>
-            <Field label="Public URL override (optional)">
+            <Field label="Public URL Override (Optional)">
               <input className={INPUT} value={form.extension_public_url}
                 onChange={e=>setForm(f=>({...f, extension_public_url:e.target.value}))}
                 placeholder="Leave blank to use the active TLS domain"/>
@@ -1324,27 +1284,16 @@ function ExtensionSection() {
       <Card title="Deploy to Google Admin Console" icon={mdiPuzzleOutline} subtitle="One-time setup per district">
         <div className="space-y-5">
           <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 1 — Get the extension's identity</div>
-            <p className="text-xs text-slate-500 mb-3">
-              Signed with a permanent key, so Chrome treats this as the same extension forever, even as the code
-              inside it changes. Copy the Extension ID and Update URL below.
-            </p>
+            <div className="text-sm font-semibold text-slate-700 mb-1">Step 1: Copy the Extension's ID</div>
+            <p className="text-xs text-slate-500 mb-3">Chrome treats every build as the same extension. Copy the ID and address below.</p>
             <ExtensionIdentity serverUrl={serverUrl} onExtensionId={setExtensionId} />
             <ExtensionDownloadStatus />
           </div>
 
           <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 2 — Add it as a custom extension in Google Admin Console</div>
+            <div className="text-sm font-semibold text-slate-700 mb-1">Step 2: Copy the Managed Configuration</div>
             <p className="text-xs text-slate-500 mb-2">
-              Google Admin → Devices → Chrome → Apps &amp; Extensions → select your student OU → Add (+) → Add Chrome app or
-              extension by ID. Paste the Extension ID, then choose <strong>"From a custom URL"</strong> and paste the Update URL.
-            </p>
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 3 — Force-install and set managed storage</div>
-            <p className="text-xs text-slate-500 mb-2">
-              Set the install policy to <strong>Force install</strong>. In the same screen's Policy for extensions (JSON), paste:
+              It tells the extension where this server is. It goes in Google Admin under <strong>Policy for extensions</strong>.
             </p>
             <div className="relative">
               <pre className="bg-slate-800 text-green-300 text-xs rounded p-3 overflow-auto leading-5">{policy}</pre>
@@ -1355,37 +1304,18 @@ function ExtensionSection() {
                 {copied === 'policy' ? 'Copied!' : 'Copy'}
               </button>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              The extension reads <code className="font-mono">chrome.storage.managed</code> at runtime to discover the
-              server URL, so you never need to rebuild it just because the address changes.
-            </p>
           </div>
 
           <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 4 — Pre-authorize sign-in so students can't decline it</div>
-            <p className="text-xs text-slate-500 mb-2">
-              Without this, the extension's first run shows a Google "Allow access" consent prompt — and a
-              student who clicks <strong>Deny</strong> blocks monitoring/policy enforcement on that device entirely
-              until they accept (the extension retries every minute, but it can't force a click). Pre-authorizing
-              skips the prompt completely: Chrome grants access silently because the domain already consented on
-              the student's behalf.
+            <div className="text-sm font-semibold text-slate-700 mb-1">Step 3: Follow the Setup Guide</div>
+            <p className="text-sm text-slate-700">
+              <Link to="/help/chromebook-setup" className="text-primary-700 font-medium hover:underline">Chromebook Setup</Link>{' '}
+              has every step in Google Admin, with a test on one student first. Don&apos;t skip allowing the sign-in:
+              a student who clicks <strong>Deny</strong> isn&apos;t filtered or monitored in Chrome.
             </p>
-            <ol className="text-xs text-slate-500 space-y-1.5 list-decimal list-inside">
-              <li>
-                Google Admin → Security → Access and data control → API controls → <strong>Manage App Access</strong> →{' '}
-                <strong>Configure new app</strong>.
-              </li>
-              <li>Search for the OAuth Client ID from the section above and click the app.</li>
-              <li>For the scope, pick the same OU the extension is force-installed in.</li>
-              <li>For access to Google data, choose <strong>Trusted</strong>, then finish.</li>
-            </ol>
           </div>
 
-          <div className="bg-green-50 border border-green-200 rounded p-3 text-xs text-green-800">
-            <strong>Updates:</strong> every ClassGuard update also builds the extension again, on every server. Chrome checks the
-            Update URL by itself and installs the new version, usually within a few hours. Nothing has to be changed in Google
-            Admin. A new OAuth Client ID or public URL is built in within about a minute.
-          </div>
+          <div className="bg-green-50 border border-green-200 rounded p-3 text-xs text-green-800">Chrome installs new versions by itself, usually within a few hours of a ClassGuard update.</div>
         </div>
       </Card>
     </div>
@@ -1435,13 +1365,9 @@ function MosyleSection({ status }) {
 
   const fields = (
     <>
-    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-700 mb-3">
-      Mosyle Manager's token-only auth is deprecated — an admin email/password is required too,
-      so we can trade them for a 24h session token automatically (re-logging in as needed). A
-      dedicated API-only admin account in Mosyle, rather than your personal login, is recommended.
-    </div>
+    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-700 mb-3">Mosyle needs an admin email and password besides the token. Use a separate Mosyle account for ClassGuard. <InstructionsLink to="integrations" /></div>
     <div className="flex flex-col gap-3">
-      <Field label="Access Token" hint="From My School/Organization → API Integration">
+      <Field label="Access Token" hint="From My School/Organization › API Integration">
         <input type="password" className={INPUT} value={form.mosyle_access_token}
           onChange={e=>setForm(f=>({...f, mosyle_access_token:e.target.value}))}
           placeholder={configured ? 'Leave blank to keep the saved one' : undefined}/>
@@ -1580,7 +1506,7 @@ function SnipeitSection({ status }) {
       <Field label="Snipe-IT URL"><input {...input('snipeit_url')}/></Field>
       <Field label="Personal Access Token">
         <input {...secretInput('snipeit_token')}/>
-        <span className="text-[11px] text-slate-500 font-normal normal-case">From your account menu → Manage API Keys → Create New Token (a long JWT)</span>
+        <span className="text-[11px] text-slate-500 font-normal normal-case">From your account menu › Manage API Keys › Create New Token</span>
       </Field>
       <div className="border-t border-slate-200 pt-3 mt-1">
         <p className="text-xs font-semibold text-slate-500 mb-2">
@@ -1601,12 +1527,10 @@ function SnipeitSection({ status }) {
             disabled={loadingFields}
             className="text-xs text-primary-600 hover:text-primary-800 underline disabled:opacity-50"
           >
-            {loadingFields ? 'Loading…' : discoveredFields.length > 0 ? 'Reload fields' : 'Discover custom fields'}
+            {loadingFields ? 'Loading…' : discoveredFields.length > 0 ? 'Reload Fields' : 'Discover Custom Fields'}
           </button>
         </div>
-        <p className="text-[11px] text-slate-500 mb-3">
-          Select every custom field that holds a MAC address. Multiple fields are supported (e.g. one for wired NIC, one for wireless).
-        </p>
+        <p className="text-[11px] text-slate-500 mb-3">Select every custom field that holds a MAC address. You can choose more than one, such as one for the cable and one for Wi-Fi.</p>
         {fieldError && <p className="text-xs text-red-500 mb-2">{fieldError}</p>}
         {displayFields.length > 0 ? (
           <div className="flex flex-col gap-1 max-h-52 overflow-y-auto border border-slate-200 rounded-lg p-2">
@@ -1651,9 +1575,7 @@ function SnipeitSection({ status }) {
       <SectionHeader title="Snipe-IT">Devices, asset tags and who has them, from your inventory.</SectionHeader>
       <Connection ok={configured} lastSync={status?.snipeit?.lastSync}/>
       {configured && savedMacFields.length === 0 && (
-        <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          No MAC address fields configured — choose Settings to pick which custom fields hold MAC addresses.
-        </p>
+        <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">No MAC address fields chosen. Choose Settings to pick them.</p>
       )}
       {configured && savedMacFields.length > 0 && (
         <p className="text-xs text-slate-500">
@@ -1713,7 +1635,7 @@ function IpamImportSection() {
   }
 
   async function doCommit() {
-    if (!await ask({ title: 'Import into IPAM?', text: 'This creates the sections, VLANs, subnets and addresses shown in the preview.', action: 'Import', danger: false })) return;
+    if (!await ask({ title: 'Import into IP Address Management?', text: 'This creates the sections, VLANs, subnets and addresses shown in the preview.', action: 'Import', danger: false })) return;
     setBusy(true); setError('');
     try {
       setCommitted(await api.post('/ipam/import/phpipam-dump?commit=true', { sql: sqlText }));
@@ -1726,22 +1648,14 @@ function IpamImportSection() {
 
   return (
     <div className="flex flex-col gap-4 max-w-2xl">
-      <SectionHeader title="IPAM Import"/>
-      <p className="text-sm text-slate-600">
-        Upload a PHPiPAM <code className="bg-slate-100 px-1 rounded font-mono text-xs">mysqldump</code> .sql export.
-        Sections, VLANs, subnets, and IP addresses are mapped directly — no manual CSV editing needed.
-        PHPiPAM "folder" subnets (organisational labels with no real CIDR) are skipped; their child subnets
-        attach to the section directly instead.
-      </p>
-      <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800">
-        This is a one-time migration tool. Run it once on a fresh ClassGuard IPAM to seed it from your old PHPiPAM database.
-        Importing a second time may create duplicates.
-      </div>
+      <SectionHeader title="phpIPAM Import"/>
+      <p className="text-sm text-slate-600">Upload a phpIPAM .sql export. Sections, VLANs, subnets and addresses are imported. <InstructionsLink to="integrations" /></p>
+      <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800">Use this once, on a new ClassGuard. A second import can create duplicates.</div>
 
       {!committed && (
         <label className="flex flex-col items-center justify-center border-2 bg-white border-dashed border-slate-300 rounded-xl p-8 cursor-pointer hover:border-primary-400 transition-colors">
           <span className="text-sm font-medium text-slate-600">
-            {file ? file.name : 'Click to upload PHPiPAM .sql dump'}
+            {file ? file.name : 'Click to Upload phpIPAM .sql Dump'}
           </span>
           <span className="text-xs text-slate-400 mt-1">Accepts .sql or .txt files</span>
           <input type="file" accept=".sql,.txt" className="hidden" onChange={onFile} />
@@ -1753,7 +1667,7 @@ function IpamImportSection() {
       {c && (
         <div className={`rounded-lg p-4 border ${committed ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200'}`}>
           <p className="text-sm font-semibold text-slate-800 mb-2">
-            {committed ? 'Import complete' : 'Preview — nothing has been saved yet'}
+            {committed ? 'Import complete' : 'Preview. Nothing is saved yet.'}
           </p>
           <div className="grid grid-cols-2 gap-2 text-sm text-slate-700">
             <div>Sections: <strong>{c.sections}</strong></div>
@@ -1776,9 +1690,9 @@ function IpamImportSection() {
           )}
           {!committed && preview.sample?.subnets?.length > 0 && (
             <div className="mt-3">
-              <p className="text-xs font-semibold text-slate-500 uppercase mb-1">Sample subnets</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase mb-1">Sample Subnets</p>
               <ul className="text-xs font-mono text-slate-600 space-y-0.5">
-                {preview.sample.subnets.map((s, i) => <li key={i}>{s.subnet}{s.description && ` — ${s.description}`}</li>)}
+                {preview.sample.subnets.map((s, i) => <li key={i}>{s.subnet}{s.description && `: ${s.description}`}</li>)}
               </ul>
             </div>
           )}
@@ -1799,7 +1713,7 @@ function IpamImportSection() {
         {committed && (
           <button onClick={() => { setFile(null); setSqlText(null); setPreview(null); setCommitted(null); }}
             className="btn-secondary">
-            Import another file
+            Import Another File
           </button>
         )}
       </div>
@@ -1817,11 +1731,7 @@ function AllDevicesTab({ source = '', snipeitMacFields = [] }) {
   return (
     <div className="flex flex-col gap-3">
       <SectionHeader title="All Devices"/>
-      <p className="text-sm text-slate-500 max-w-3xl">
-        One row per physical device — the same Chromebook or iPad showing up in both Snipe-IT and an MDM
-        is merged here, matched by serial number, with live "on network" status overlaid from UniFi by MAC.
-        Filtering by source shows devices that have a record there, still with data from every other source too.
-      </p>
+      <p className="text-sm text-slate-500 max-w-3xl">One row per device, matched by serial number across all your systems.</p>
       <div className="flex flex-wrap items-center gap-3">
         <select value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}
           aria-label="Source" className="input w-auto">
@@ -1903,7 +1813,7 @@ function InfosecIqSection() {
     try {
       const result = await api.post('/infoseciq/test');
       if (result.ok) {
-        setTestResult({ ok: true, message: `Connected — HTTP ${result.status}`, url: result.urlTested });
+        setTestResult({ ok: true, message: `Connected (HTTP ${result.status})`, url: result.urlTested });
       } else {
         setTestResult({
           ok: false,
@@ -1954,7 +1864,7 @@ function InfosecIqSection() {
             placeholder="https://securityiq.infosecinstitute.com/api/v2"
           />
         </Field>
-        <Field label={hasKey ? 'API Key (leave blank to keep current)' : 'API Key'} hint="Your Infosec IQ API key">
+        <Field label={hasKey ? 'API Key (Leave Blank to Keep Current)' : 'API Key'} hint="Your Infosec IQ API key">
           <input
             type="password"
             className={INPUT}
@@ -2037,11 +1947,7 @@ function ApiTokensSection() {
     <div className="flex flex-col gap-4">
       <PageActions><button onClick={() => setShowAdd(true)} className="btn-primary">Add Token</button></PageActions>
       <SectionHeader title="API Tokens"/>
-      <p className="text-sm text-slate-500 max-w-3xl">
-        For other systems that read from ClassGuard, such as a print server looking up who uses an address. They send
-        the token in the <code className="bg-slate-100 px-1 rounded font-mono text-xs">X-ClassGuard-Token</code> header.
-        If someone may have seen a token, regenerate it, or deactivate it to stop it at once and keep its settings.
-      </p>
+      <p className="text-sm text-slate-500 max-w-3xl">Tokens for other programs that read from ClassGuard. Replace a token that may have leaked, or turn it off. <InstructionsLink to="integrations" /></p>
 
       <div className="table-card">
         <table>
@@ -2239,7 +2145,7 @@ function ZabbixSection() {
 
         <ol className="mt-4 list-decimal pl-5 space-y-5 text-sm text-slate-600 marker:font-semibold marker:text-slate-800">
           <li>
-            <p className="font-medium text-slate-800">Make a token</p>
+            <p className="font-medium text-slate-800">Make a Token</p>
             <p>The token is a password that Zabbix uses to read ClassGuard. Nobody else needs it.</p>
             {canEdit ? (
               <>
@@ -2254,7 +2160,7 @@ function ZabbixSection() {
                 />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <button type="button" className={`${savedToken ? 'btn-secondary' : 'btn-primary'} text-sm`} onClick={generate}>
-                    {savedToken ? 'Generate new' : 'Generate'}
+                    {savedToken ? 'Generate New' : 'Generate'}
                   </button>
                   <button type="button" className="btn-secondary text-sm" disabled={!token} onClick={() => setShow(v => !v)}>
                     {show ? 'Hide' : 'Show'}
@@ -2274,26 +2180,17 @@ function ZabbixSection() {
             )}
           </li>
           <li>
-            <p className="font-medium text-slate-800">Download the template and import it</p>
+            <p className="font-medium text-slate-800">Download the Template and Import It</p>
             <p>In Zabbix, go to <b>Data collection ▸ Templates ▸ Import</b> and choose the file. The token is not in the file.</p>
-            <button type="button" className="btn-primary text-sm mt-2" onClick={download}>Download template</button>
+            <button type="button" className="btn-primary text-sm mt-2" onClick={download}>Download Template</button>
           </li>
           <li>
-            <p className="font-medium text-slate-800">Create a host, or use the ones you have</p>
-            <p>
-              Go to <b>Data collection ▸ Hosts ▸ Create host</b>. Name it ClassGuard, choose the
-              template <b>ClassGuard system by HTTP</b>, pick any host group, and leave the interfaces empty.
-              One host covers all your ClassGuard servers. If you already have hosts for the shared address
-              and for each server, you can add the template to all of them. Only one of them raises the alarms.
-            </p>
+            <p className="font-medium text-slate-800">Create a Host, or Use the Ones You Have</p>
+            <p>In Zabbix, create a host named <strong>ClassGuard</strong> with the template <strong>ClassGuard system by HTTP</strong>. <InstructionsLink to="integrations" /></p>
           </li>
           <li>
-            <p className="font-medium text-slate-800">Paste the token into the host</p>
-            <p>
-              On the host's <b>Macros</b> tab, add <code className={code}>{'{$CLASSGUARD.TOKEN}'}</code> and
-              paste the token as its value. Set its type to secret text. Don't put it on the template, because
-              importing a newer template clears it there.
-            </p>
+            <p className="font-medium text-slate-800">Paste the Token into the Host</p>
+            <p>On the host's <strong>Macros</strong> tab, add <code className="font-mono">{'{$CLASSGUARD.TOKEN}'}</code> with the token as <strong>secret text</strong>. Don't put it on the template.</p>
             {status?.address && (
               <p className="mt-1">
                 Under <b>Inherited and host macros</b>, <code className={code}>{'{$CLASSGUARD.URL}'}</code> should
@@ -2302,29 +2199,22 @@ function ZabbixSection() {
             )}
           </li>
           <li>
-            <p className="font-medium text-slate-800">Check that it works</p>
-            <p>
-              Within two minutes the box at the top of this page says that Zabbix is connected. In Zabbix,
-              the numbers are under <b>Monitoring ▸ Hosts ▸ Dashboards</b>.
-            </p>
+            <p className="font-medium text-slate-800">Check That It Works</p>
+            <p>Within two minutes, this page says that Zabbix is connected.</p>
           </li>
         </ol>
 
         <details className="mt-5 border-t border-slate-100 pt-3">
-          <summary className="cursor-pointer text-sm font-medium text-slate-700">Optional: more detail from each server</summary>
+          <summary className="cursor-pointer text-sm font-medium text-slate-700">Optional: More Detail from Each Server</summary>
           <div className="mt-2 flex flex-col gap-2">
-            <p className="text-sm text-slate-600">
-              You don't need this for the steps above. With an address here, every ClassGuard server
-              installs the Zabbix agent, which also reports containers and services. Clearing it leaves the
-              agent installed. See <code className={code}>infrastructure/zabbix/README.md</code> for the agent's own template.
-            </p>
-            <Field label="Zabbix server address">
+            <p className="text-sm text-slate-600">Installs the Zabbix agent on every ClassGuard server. Clearing it leaves the agent installed. <InstructionsLink to="integrations" /></p>
+            <Field label="Zabbix Server Address">
               <input className={INPUT} value={server} disabled={!canEdit} onChange={e => setServerDraft(e.target.value)}
                 placeholder="IP address or name of your Zabbix server" />
             </Field>
             {canEdit && (
               <div className="flex items-center gap-2">
-                <button type="button" className="btn-secondary text-sm" onClick={() => save('server', { zabbix_server_address: server.trim() })}>Save address</button>
+                <button type="button" className="btn-secondary text-sm" onClick={() => save('server', { zabbix_server_address: server.trim() })}>Save Address</button>
                 {saved === 'server' && <span className="text-green-600 text-sm font-medium">Saved</span>}
               </div>
             )}
@@ -2332,54 +2222,36 @@ function ZabbixSection() {
         </details>
       </Card>
 
-      <Card title="Zabbix wall dashboard" icon={mdiTelevision} subtitle="One ClassGuard screen in Zabbix, for a wall monitor">
-        <p className="text-sm text-slate-600">
-          Shows whether everything works, the main numbers and the open problems, large enough to read
-          from across a room. It includes DHCP and Wi-Fi sign-ins if you use them here. Download it again
-          after you start using them, or when you grow past 4 servers. It needs Zabbix 8.0, and the steps above have to be done first.
-        </p>
+      <Card title="Zabbix Wall Dashboard" icon={mdiTelevision} subtitle="One ClassGuard screen in Zabbix, for a wall monitor">
+        <p className="text-sm text-slate-600">A full-screen overview for a wall display. Needs Zabbix 8.0 and the steps above. <InstructionsLink to="integrations" /></p>
         <ol className="mt-3 list-decimal pl-5 space-y-4 text-sm text-slate-600 marker:font-semibold marker:text-slate-800">
           <li>
-            <p className="font-medium text-slate-800">Download the dashboard</p>
+            <p className="font-medium text-slate-800">Download the Dashboard</p>
             <form onSubmit={downloadWall} className="mt-1 flex flex-col gap-2">
-              <Field label="Host name in Zabbix" hint="The Host name field of the host that raises the alarms, not its visible name. Filled in once Zabbix is connected.">
+              <Field label="Host Name in Zabbix" hint="The Host name field of the host that raises the alarms, not its visible name. Filled in once Zabbix is connected.">
                 <input className={INPUT} value={host} onChange={e => setHost(e.target.value)} autoComplete="off" spellCheck={false} />
               </Field>
-              <div><button type="submit" className="btn-primary text-sm" disabled={!host.trim()}>Download wall dashboard</button></div>
+              <div><button type="submit" className="btn-primary text-sm" disabled={!host.trim()}>Download Wall Dashboard</button></div>
               {wallError && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{wallError}</p>}
             </form>
           </li>
           <li>
-            <p className="font-medium text-slate-800">Import it</p>
-            <p>
-              In Zabbix, go to <b>Dashboards ▸ All dashboards</b>, choose <b>Import</b> and pick the file. If
-              Zabbix says that references to missing objects were ignored, the host name was different, or the
-              template is an older one. Correct that and import the file again.
-            </p>
+            <p className="font-medium text-slate-800">Import It</p>
+            <p>In Zabbix, go to <strong>Dashboards ▸ All dashboards</strong>, choose <strong>Import</strong> and pick the file.</p>
           </li>
           <li>
-            <p className="font-medium text-slate-800">Put it on the screen</p>
-            <p>
-              Open <b>ClassGuard wall</b>, choose the full-screen button at the top right, and press F11. It fits a
-              1920 × 1080 screen, and Zabbix's dark theme suits it best. Only you can see it at first. If the screen
-              signs in as another Zabbix user, share the dashboard with that user.
-            </p>
+            <p className="font-medium text-slate-800">Put It on the Screen</p>
+            <p>Open <strong>ClassGuard wall</strong> in full screen and press F11.</p>
           </li>
         </ol>
       </Card>
 
       <Card title="Wallboard" icon={mdiMonitorDashboard} subtitle="Full-screen cluster dashboard for a wall monitor">
-        <p className="text-sm text-slate-600 mb-4">
-          Live RADIUS, DNS, and per-server hardware dashboard rendered by ClassGuard itself — no
-          Zabbix required. Open it as a logged-in user, or point a TV browser at the kiosk link:
-          it carries the metrics token above, so the screen never needs a login session. Add
-          <code className="bg-slate-100 px-1 rounded font-mono text-xs mx-1">rotate=1</code>
-          to cycle the Network / DNS / Servers panels every 20 seconds.
-        </p>
+        <p className="text-sm text-slate-600 mb-4">RADIUS, DNS and server status for a wall display, without Zabbix. The kiosk link needs no sign-in, so keep it private. <InstructionsLink to="integrations" /></p>
         <div className="flex items-center gap-3">
           <a href="/wallboard" target="_blank" rel="noreferrer" className="btn-primary text-sm">Open Wallboard</a>
           {savedToken && canEdit ? (
-            <CopyButton label="Copy kiosk URL"
+            <CopyButton label="Copy Kiosk URL"
               text={`${window.location.origin}/wallboard?token=${encodeURIComponent(savedToken)}&rotate=1`}
               onFail={() => setError('This browser did not allow copying. Open ClassGuard over https and try again.')} />
           ) : (
@@ -2399,7 +2271,7 @@ const PAGES = [
   ['Accounts and Devices', [['google', 'Google Workspace'], ['mosyle', 'Mosyle'], ['snipe-it', 'Snipe-IT']]],
   ['Help Desk and Monitoring', [['zammad', 'Zammad'], ['zabbix', 'Zabbix']]],
   ['Training', [['infosec-iq', 'Infosec IQ']]],
-  ['Other Systems', [['api-tokens', 'API Tokens'], ['ipam-import', 'IPAM Import']]],
+  ['Other Systems', [['api-tokens', 'API Tokens'], ['ipam-import', 'phpIPAM Import']]],
 ];
 
 function Overview({ status, googlePage }) {

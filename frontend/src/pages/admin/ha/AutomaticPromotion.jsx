@@ -1,3 +1,4 @@
+import InstructionsLink from '../../../components/InstructionsLink';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../../lib/api';
@@ -34,14 +35,12 @@ export default function AutomaticPromotion({ may }) {
       <SectionHeader title="Automatic Promotion">Lets a standby become the primary by itself when the primary stays away.</SectionHeader>
       {nodes && (others >= 2 ? (
         <p className="rounded-xl p-4 text-sm bg-blue-50 border border-blue-200 text-blue-900">
-          This cluster has {others + 1} servers. A standby only promotes itself if most of the others can&apos;t reach the primary either.
+          This cluster has {others + 1} servers. A standby promotes itself only if most of the others can&apos;t reach the primary either.
         </p>
       ) : (
         <p className="rounded-xl p-4 text-sm bg-amber-50 border border-amber-300 text-amber-900">
           <span className="font-semibold">{others ? 'With only two servers, this can go wrong.' : 'There is no standby yet.'}</span>{' '}
-          A standby on its own can&apos;t tell a dead primary from a broken network cable. If it promotes itself by mistake,
-          both servers take changes, and you have to choose one and lose what the other saved. A third server prevents
-          this, because the servers then have to agree.
+          A standby can&apos;t tell a failed primary from a broken connection, so a wrong promotion is possible. A third server prevents this. <InstructionsLink to="ha-cluster" />
         </p>
       ))}
       {saved && (

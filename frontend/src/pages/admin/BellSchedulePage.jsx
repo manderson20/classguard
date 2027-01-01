@@ -46,10 +46,8 @@ function MatchModeBar() {
   return (
     <div className="card p-4 mb-6 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
       <div>
-        <div className="text-sm font-semibold text-slate-800">Match students to a schedule by</div>
-        <div className="text-xs text-slate-500 mt-0.5">
-          Pick one — assignment rules of the other kind still exist but won't be applied until you switch back.
-        </div>
+        <div className="text-sm font-semibold text-slate-800">Match Students to a Schedule By</div>
+        <div className="text-xs text-slate-500 mt-0.5">Choose one. Assignments of the other kind are kept, but don't count until you switch back.</div>
       </div>
       <div className="flex flex-shrink-0 rounded-lg border border-slate-200 overflow-hidden">
         {[['grade_level', 'Grade Level'], ['ou', 'Google OU']].map(([value, label]) => (
@@ -126,7 +124,7 @@ function AddAssignmentForm({ scheduleId, matchMode, onClose }) {
           disabled={(matchMode === 'ou' ? !ou.trim() : !grade.trim()) || create.isPending}
           onClick={() => create.mutate()}
         >
-          {create.isPending ? 'Adding…' : 'Add assignment'}
+          {create.isPending ? 'Adding…' : 'Add Assignment'}
         </button>
       </div>
     </div>
@@ -168,7 +166,7 @@ function AssignmentsSection({ scheduleId, matchMode }) {
           </div>
         ))}
         {!assignments.length && !adding && (
-          <p className="text-xs text-slate-500">No assignments yet — only students with no matching rule (or every student, if this is the default schedule) follow this schedule.</p>
+          <p className="text-xs text-slate-500">No assignments yet. Only students without an assignment anywhere follow this schedule, if it's the default.</p>
         )}
       </div>
       {adding && <AddAssignmentForm scheduleId={scheduleId} matchMode={matchMode} onClose={() => setAdding(false)} />}
@@ -193,23 +191,23 @@ function NewPeriodForm({ scheduleId, onClose }) {
     <div className="card p-4 mb-4 border-2 border-primary-200">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
         <div>
-          <label className="label">Period label</label>
+          <label className="label">Period Label</label>
           <input className="input" placeholder='e.g. "3" or "Period 3"' value={form.period_label}
             onChange={e => setForm(f => ({ ...f, period_label: e.target.value }))} />
           <p className="text-xs text-slate-500 mt-1">Must match the period value from your roster sync exactly.</p>
         </div>
         <div>
-          <label className="label">Display name (optional)</label>
+          <label className="label">Display Name (Optional)</label>
           <input className="input" placeholder="3rd Period" value={form.name}
             onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
         </div>
         <div>
-          <label className="label">Start time</label>
+          <label className="label">Start Time</label>
           <input type="time" className="input" value={form.start_time}
             onChange={e => setForm(f => ({ ...f, start_time: e.target.value }))} />
         </div>
         <div>
-          <label className="label">End time</label>
+          <label className="label">End Time</label>
           <input type="time" className="input" value={form.end_time}
             onChange={e => setForm(f => ({ ...f, end_time: e.target.value }))} />
         </div>
@@ -222,7 +220,7 @@ function NewPeriodForm({ scheduleId, onClose }) {
       <div className="flex gap-2">
         <button className="btn-secondary" onClick={onClose}>Cancel</button>
         <button className="btn-primary" disabled={!form.period_label || create.isPending} onClick={() => create.mutate()}>
-          {create.isPending ? 'Adding…' : 'Add period'}
+          {create.isPending ? 'Adding…' : 'Add Period'}
         </button>
       </div>
     </div>
@@ -253,7 +251,7 @@ function PeriodsSection({ scheduleId }) {
     <div>
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold text-slate-800">Periods</h3>
-        {!adding && <button className="btn-primary whitespace-nowrap" onClick={() => setAdding(true)}>Add period</button>}
+        {!adding && <button className="btn-primary whitespace-nowrap" onClick={() => setAdding(true)}>Add Period</button>}
       </div>
 
       {adding && <NewPeriodForm scheduleId={scheduleId} onClose={() => setAdding(false)} />}
@@ -269,7 +267,7 @@ function PeriodsSection({ scheduleId }) {
           <table>
             <thead>
               <tr>
-                <th>Period label</th>
+                <th>Period Label</th>
                 <th className="w-full">Name</th>
                 <th>Start</th>
                 <th>End</th>
@@ -423,7 +421,7 @@ export default function BellSchedulePage() {
                 {!schedule.is_default && (
                   <div className="flex items-center gap-3">
                     <button className="text-sm font-medium text-primary-700 hover:underline" onClick={() => setDefault.mutate(schedule.id)}>
-                      Set as default
+                      Set as Default
                     </button>
                     <button
                       className="text-sm font-medium text-red-700 hover:underline"
@@ -441,12 +439,7 @@ export default function BellSchedulePage() {
               )}
 
               {schedule.is_default ? (
-                <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                  This is the default schedule — it applies to any student with no matching assignment, and
-                  can't be deleted while it's the default (there must always be a fallback). To delete or
-                  replace it, first set a <em>different</em> schedule as default — create one if this is the
-                  only schedule that exists — then come back here.
-                </div>
+                <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">This is the default schedule, so it can't be deleted. Set another schedule as default first.</div>
               ) : (
                 <AssignmentsSection scheduleId={schedule.id} matchMode={matchMode} />
               )}

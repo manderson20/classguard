@@ -2053,7 +2053,7 @@ function MulticastTab({ vlans }) {
                 <td className="font-mono text-slate-800">{g.group_address}</td>
                 <td className="text-slate-700">{g.name}</td>
                 <td>{MULTICAST_APP_LABEL[g.application] || g.application}</td>
-                <td className="text-slate-500">{g.vlan_tag ? `${g.vlan_tag} — ${g.vlan_name || ''}` : '—'}</td>
+                <td className="text-slate-500">{g.vlan_tag ? `${g.vlan_tag}: ${g.vlan_name || ''}` : '—'}</td>
                 <td className="text-slate-500">{g.location_name || '—'}</td>
                 <td className="text-slate-500">{g.port || '—'}</td>
                 <td>

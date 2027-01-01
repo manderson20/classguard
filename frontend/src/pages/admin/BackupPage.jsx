@@ -10,6 +10,7 @@ import TimeZone from '../../components/TimeZone';
 import ScreenshotRestore from '../../components/ScreenshotRestore';
 import { BackupKeys, RestoreFinish } from '../../components/RestoreKeys';
 import SftpBackup from '../../components/SftpBackup';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -137,16 +138,12 @@ function ScheduledSection() {
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Scheduled Backups</h2>
       <p className="text-sm text-slate-500 mb-4">
-        Automatic encrypted backups, written on the primary server and kept to the retention count below. These
-        files include the server identity keys, so access is superadmin-only. They live on the server itself, so
-        send copies to an SFTP server below, or download them regularly. A backup that only exists on the machine
-        it's meant to rebuild won't survive losing that machine.
+        Encrypted backups, saved on the primary server. Download copies or send them to an SFTP server, and keep
+        them somewhere else. Super admins only. <InstructionsLink to="backup-restore" />
       </p>
 
       {data && !data.passphraseSet && schedule !== 'off' && (
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 mb-4">
-          No backup passphrase is set — scheduled backups will be skipped until you set one below.
-        </div>
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 mb-4">No backup passphrase is set. Scheduled backups are skipped until you set one below.</div>
       )}
 
       {schedule !== 'off' && <TimeZone />}
@@ -173,7 +170,7 @@ function ScheduledSection() {
           </div>
         )}
         <div>
-          <label className="label">Keep most recent</label>
+          <label className="label">Keep Most Recent</label>
           <input
             type="number" min="1" max="365" className="input"
             value={retention}
@@ -181,10 +178,10 @@ function ScheduledSection() {
           />
         </div>
         <div className="col-span-2">
-          <label className="label">Backup passphrase</label>
+          <label className="label">Backup Passphrase</label>
           <input
             type="password" className="input"
-            placeholder={data?.passphraseSet ? 'Set — leave blank to keep' : 'Required for scheduled backups'}
+            placeholder={data?.passphraseSet ? "Set, leave blank to keep" : 'Required for scheduled backups'}
             value={passphrase}
             onChange={e => setPassphrase(e.target.value)}
           />
@@ -324,13 +321,7 @@ function ExportSection() {
   return (
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Export Backup</h2>
-      <p className="text-sm text-slate-500 mb-4">
-        Downloads an encrypted file with this district's configuration — policies, settings, roster, network/DHCP/
-        RADIUS/phone config, integrations, etc. — plus the Google LDAP client certificate files and (for superadmin
-        exports) this server's identity keys, so a restore onto new hardware is complete. Deliberately excludes
-        activity history (DNS logs, browser history, chat, audit trails), edits to help articles and cluster topology. Choose a passphrase
-        you'll remember — there is no way to recover this file without it.
-      </p>
+      <p className="text-sm text-slate-500 mb-4">Downloads the configuration as an encrypted file. Activity history isn't included. The file can't be opened without its passphrase. <InstructionsLink to="backup-restore" /></p>
       <div className="space-y-3 max-w-sm">
         <div>
           <label className="label">Passphrase</label>
@@ -343,7 +334,7 @@ function ExportSection() {
           />
         </div>
         <div>
-          <label className="label">Confirm passphrase</label>
+          <label className="label">Confirm Passphrase</label>
           <input
             type="password"
             className="input"
@@ -353,9 +344,9 @@ function ExportSection() {
           {mismatch && <p className="text-xs text-red-600 mt-1">Passphrases don't match</p>}
         </div>
         <button className="btn-primary" onClick={doExport} disabled={!canExport}>
-          {busy ? 'Building backup…' : 'Download Backup'}
+          {busy ? 'Building Backup…' : 'Download Backup'}
         </button>
-        {done && <p className="text-xs text-green-600">Downloaded — store this somewhere safe.</p>}
+        {done && <p className="text-xs text-green-600">Downloaded. Store it somewhere safe.</p>}
         {error && <p className="text-xs text-red-600">{error}</p>}
       </div>
     </div>
@@ -431,12 +422,7 @@ function RestoreSection() {
   return (
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Restore an Encrypted Backup</h2>
-      <p className="text-sm text-slate-500 mb-4">
-        Intended for a freshly-installed, empty server — restoring deletes then re-inserts every table the backup
-        covers. If this server already has activity history (DNS logs, browser history, etc.) referencing existing
-        users or records, restore will fail with a foreign-key error rather than silently destroying that history.
-        This is by design, not a bug to work around. To go back on this server, use a restore point.
-      </p>
+      <p className="text-sm text-slate-500 mb-4">For a new, empty server. Restoring deletes what those tables hold now. To go back on this server, use a restore point. <InstructionsLink to="backup-restore" /></p>
 
       {!result && (
         <div className="max-w-md">
@@ -453,7 +439,7 @@ function RestoreSection() {
             <div className="mt-4 space-y-3">
               <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 space-y-1">
                 <p><strong>Created:</strong> {new Date(preview.createdAt).toLocaleString()}</p>
-                <p><strong>From ClassGuard version:</strong> {preview.classguardVersion} (node {preview.nodeId})</p>
+                <p><strong>From ClassGuard version:</strong> {preview.classguardVersion} (server {preview.nodeId})</p>
                 <p><strong>Tables:</strong> {preview.tables.length} · <strong>Total rows:</strong> {totalRows.toLocaleString()}</p>
                 {preview.files?.length > 0 && (
                   <p><strong>Files:</strong> {preview.files.join(', ')}</p>
@@ -471,7 +457,7 @@ function RestoreSection() {
                 />
               </div>
               <div>
-                <label className="label">Backup passphrase</label>
+                <label className="label">Backup Passphrase</label>
                 <input
                   type="password"
                   className="input"
@@ -481,7 +467,7 @@ function RestoreSection() {
               </div>
               <div className="flex gap-2">
                 <button className="btn-danger" onClick={doRestore} disabled={!canRestore}>
-                  {busy ? 'Restoring…' : 'Restore From This File'}
+                  {busy ? 'Restoring…' : 'Restore from This File'}
                 </button>
                 <button className="btn-secondary" onClick={reset} disabled={busy}>Cancel</button>
               </div>
@@ -513,7 +499,7 @@ function RestoreSection() {
             Settings &gt; TLS if there isn't one yet. Then run the Google, roster and device syncs, and add any second
             server again under High Availability. Synced data and the old pairing aren't in a backup.
           </p>
-          <button className="btn-secondary" onClick={reset}>Restore another file</button>
+          <button className="btn-secondary" onClick={reset}>Restore Another File</button>
         </div>
       )}
     </div>
@@ -550,9 +536,7 @@ export default function BackupPage() {
               <ScreenshotRestore />
             </>
           ) : (
-            <div className="card p-5 text-sm text-slate-500">
-              Restore is superadmin-only — ask a superadmin if you need to restore a backup onto this server.
-            </div>
+            <div className="card p-5 text-sm text-slate-500">Only a super admin can restore a backup on this server.</div>
           )}
         </div>
       )}

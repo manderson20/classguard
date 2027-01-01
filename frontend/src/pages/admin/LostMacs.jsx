@@ -81,7 +81,7 @@ function MacDetails({ serial, mode, onBack }) {
           <p className="text-sm text-slate-500">{mac.serial_number}{mac.assigned_user && ` · ${mac.assigned_user}`}</p>
         </div>
         {mac.report_id && can('mac_location.edit') && (
-          <button className="btn-primary" disabled={change.isPending} onClick={() => change.mutate('found')}>Mark found</button>
+          <button className="btn-primary" disabled={change.isPending} onClick={() => change.mutate('found')}>Mark Found</button>
         )}
       </div>
 
@@ -93,7 +93,7 @@ function MacDetails({ serial, mode, onBack }) {
       )}
 
       <div>
-        <h3 className="text-sm font-semibold text-slate-800 mb-1">Last place</h3>
+        <h3 className="text-sm font-semibold text-slate-800 mb-1">Last Place</h3>
         {latest ? (
           <p className="text-sm"><Place place={latest} /> <span className="text-slate-500">· {when(latest.measured_at)} ({timeAgo(latest.measured_at)})</span></p>
         ) : (
@@ -112,7 +112,7 @@ function MacDetails({ serial, mode, onBack }) {
 
       {earlier.length > 0 && (
         <div>
-          <h3 className="text-sm font-semibold text-slate-800 mb-1">Earlier places</h3>
+          <h3 className="text-sm font-semibold text-slate-800 mb-1">Earlier Places</h3>
           <ul className="text-sm divide-y divide-slate-100 max-h-72 overflow-y-auto">
             {earlier.map(p => (
               <li key={p.id} className="py-1.5 flex flex-wrap justify-between gap-x-4">
@@ -126,7 +126,7 @@ function MacDetails({ serial, mode, onBack }) {
         <p className="text-xs text-slate-500">
           Places from while a Mac was lost are erased {mac.keep_days} days after it's marked found.
           {can('mac_location.delete') && confirm !== 'erase' && (
-            <> <button className="text-red-600 hover:underline" onClick={() => setConfirm('erase')}>Erase now</button></>
+            <> <button className="text-red-600 hover:underline" onClick={() => setConfirm('erase')}>Erase Now</button></>
           )}
         </p>
       )}
@@ -150,14 +150,14 @@ function MacDetails({ serial, mode, onBack }) {
           <p className="text-xs text-slate-500">
             It starts reporting where it is about every 5 minutes, and its ClassGuard menu says it is marked lost. This doesn't lock the Mac. To lock it, use your MDM.
           </p>
-          <button className="btn-primary" disabled={change.isPending}>Mark lost</button>
+          <button className="btn-primary" disabled={change.isPending}>Mark Lost</button>
         </form>
       )}
       {change.isError && <p className="text-sm text-red-600" role="alert">{change.error.message}</p>}
 
       {mac.views.length > 0 && (
         <div className="border-t border-slate-100 pt-4">
-          <h3 className="text-sm font-semibold text-slate-800 mb-1">Who looked</h3>
+          <h3 className="text-sm font-semibold text-slate-800 mb-1">Who Looked</h3>
           <ul className="text-sm text-slate-600">
             {mac.views.map(v => <li key={v.created_at}>{v.name} · {when(v.created_at)}</li>)}
           </ul>
