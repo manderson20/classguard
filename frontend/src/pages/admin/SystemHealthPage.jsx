@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import api from '../../lib/api';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
+import StoredPasswords from '../../components/StoredPasswords';
+import UbuntuUpdates from '../../components/UbuntuUpdates';
 
 const SERVICE_META = {
   postgres: { label: 'PostgreSQL' },
@@ -139,6 +141,9 @@ export default function SystemHealthPage() {
           </div>
         )}
       </div>
+
+      <UbuntuUpdates servers={resources} />
+      <StoredPasswords />
 
       {/* External integrations — different risk (vendor API changes, not a
           version we control), already tracked on the Integrations page. */}

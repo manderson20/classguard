@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { classTitle, clockTime, endChoices } from '../../lib/classes';
-import { nameOf } from '../../lib/live';
+import { nameOf, penaltyNote } from '../../lib/live';
 import Modal from '../Modal';
 
 const Problem = ({ error }) => (error ? <p role="alert" className="text-sm text-rose-700 mt-3">{error.message}</p> : null);
@@ -47,6 +47,32 @@ export function RequestUnblockModal({ cls, classId, student, site, triedAt, onCl
         <label className="label mt-5" htmlFor="unblock-why">Why? <span className="font-normal text-slate-500">(Optional)</span></label>
         <textarea id="unblock-why" className="input" rows={2} maxLength={1000} placeholder="What the class needs it for" value={reason} onChange={e => setReason(e.target.value)} />
         <p className="text-slate-600 mt-4">An administrator decides and chooses how long it stays open. You will see the answer here, and the site is added to this class.</p>
+        <Problem error={send.error} />
+      </div>
+    </Modal>
+  );
+}
+
+// Asks for students to be put in the Penalty Box. Those already in it, or
+// already asked for, are left out.
+export function RequestPenaltyModal({ students, classId, onClose, onDone }) {
+  const [reason, setReason] = useState('');
+  const asking = students.filter(s => !penaltyNote(s));
+  const left = students.length - asking.length;
+  const send = useMutation({
+    mutationFn: () => api.post('/penalty-box/requests', { student_ids: asking.map(s => s.id), class_id: classId, reason: reason.trim() }),
+    onSuccess: onDone,
+  });
+  return (
+    <Modal title="Request Penalty Box" onClose={onClose} footer={<Footer onClose={onClose} label="Send Request" busy={send.isPending || !reason.trim() || !asking.length} onClick={() => send.mutate()} />}>
+      <div className="text-sm">
+        <div className="bg-slate-50 rounded-xl p-3">
+          <b className="text-slate-900">{asking.map(nameOf).join(', ')}</b>
+          {left > 0 && <p className="text-slate-600">{left === 1 ? '1 other is' : `${left} others are`} already in the Penalty Box or waiting for an answer.</p>}
+        </div>
+        <label className="label mt-5" htmlFor="penalty-why">Reason</label>
+        <textarea id="penalty-why" className="input" rows={2} maxLength={1000} autoFocus placeholder="What happened" value={reason} onChange={e => setReason(e.target.value)} />
+        <p className="text-slate-600 mt-4">An administrator decides. You will see the answer here.</p>
         <Problem error={send.error} />
       </div>
     </Modal>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import InstructionsLink from '../../components/InstructionsLink';
@@ -179,9 +179,10 @@ const KINDS = [
   { key: 'safety',        label: 'Flagged Pages', page: 'Screenshots' },
   { key: 'ai_chats',      label: 'AI Chats',      page: 'AI Chats' },
   { key: 'filter_bypass', label: 'Filter Bypass', page: 'Filter Bypass Alerts' },
+  { key: 'penalty_box',   label: 'Penalty Box Requests', page: 'Penalty Box Requests' },
 ];
-const NEW_PERSON = { email: '', safety: true, ai_chats: true, filter_bypass: false, cannot_open: [] };
-const fields = list => JSON.stringify(list.map(p => [p.email.trim(), p.safety, p.ai_chats, p.filter_bypass]));
+const NEW_PERSON = { email: '', safety: true, ai_chats: true, filter_bypass: false, penalty_box: false, cannot_open: [] };
+const fields = list => JSON.stringify(list.map(p => [p.email.trim(), ...KINDS.map(k => p[k.key])]));
 
 function SchoolPeople({ school, mayEdit }) {
   const qc = useQueryClient();
@@ -192,7 +193,7 @@ function SchoolPeople({ school, mayEdit }) {
 
   const save = useMutation({
     mutationFn: () => api.put(`/safety-recipients/schools/${school.id}`, {
-      people: people.filter(p => p.email.trim()).map(({ email, safety, ai_chats, filter_bypass }) => ({ email: email.trim(), safety, ai_chats, filter_bypass })),
+      people: people.filter(p => p.email.trim()).map(p => ({ email: p.email.trim(), ...Object.fromEntries(KINDS.map(k => [k.key, p[k.key]])) })),
     }),
     onSuccess: data => { qc.setQueryData(['safety-recipients'], data); setDraft(null); },
   });
@@ -256,6 +257,7 @@ function SchoolAlerts() {
     <Section title="By School">
       <p className="text-sm text-slate-600 mb-4">
         Add the counselor and principal of each school. They get the email first when one of their own students sets off an urgent alert.
+        Penalty Box requests go to them alone.
       </p>
       {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}
       {data && <>
@@ -282,7 +284,7 @@ function SchoolAlerts() {
 const TABS = ['Flagged Keywords', 'Alerting'];
 
 export default function SafetyAlertsPage() {
-  const [tab, setTab] = useState('Flagged Keywords');
+  const [tab, setTab] = useState(useSearchParams()[0].get('tab') === 'alerting' ? 'Alerting' : 'Flagged Keywords');
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">

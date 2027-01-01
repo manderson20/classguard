@@ -7,7 +7,7 @@ import { mdiCheckCircleOutline, mdiCloseCircleOutline, mdiLockOutline } from '@m
 export const Icon = ({ path, size = 0.75, className = '' }) => <Mdi path={path} size={size} className={`flex-shrink-0 ${className}`} aria-hidden="true" />;
 export const count = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 export const PLACES = { any: 'Everywhere', on_campus: 'At School', off_campus: 'Away From School' };
-export const levelKind = ({ kind, target }) => ({ district: 'District', ou: target ? `OU ${target}` : 'This Policy', group: `Group ${target}`, student: 'This Student' }[kind]);
+export const levelKind = ({ kind, target }) => ({ district: 'District', ou: target ? `OU ${target}` : 'This Policy', group: `Group ${target}`, student: 'This Student', network: 'All School Networks', subnet: `Network ${target}` }[kind]);
 
 // How strict a setting is, as in the server's policyLevels.js.
 const RANK = {
@@ -74,8 +74,9 @@ export function Result({ data, onlyHere = false, onMove }) {
   const sites = [
     ...data.sites.map(s => ({
       key: s.host, name: s.host, blocked: !s.allow, from: s.from, final: s.final, move: !s.allow && { kind: 'site', value: s.host, name: s.host },
-      note: s.always ? 'Global Allowlist' : says(s.above && { blocked: !s.above.allow, from: s.above.from }, !s.allow),
+      note: s.always ? 'District Allow List' : says(s.above && { blocked: !s.above.allow, from: s.above.from }, !s.allow),
     })),
+    ...(data.bookmarks?.total ? [{ key: 'bookmarks', name: 'Google Managed Bookmarks', shown: count(data.bookmarks.total, 'website'), from: data.settings.find(x => x.name === 'managed_bookmarks')?.from ?? null, note: `From ${data.bookmarks.unit} in Google Admin` }] : []),
     ...data.pages.map(p => ({ key: `page ${p.pattern}`, name: p.pattern, blocked: !p.allow, from: p.from })),
   ];
   const lists = data.blocklists.filter(l => l.from !== null).map(l => ({ key: l.id, name: l.name, blocked: true, from: l.from, move: { kind: 'blocklist', value: l.id, name: l.name } }));

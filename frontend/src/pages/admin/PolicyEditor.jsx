@@ -1,9 +1,10 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { useParams, Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { mdiAlertOutline, mdiChevronRight } from '@mdi/js';
 import api from '../../lib/api';
 import { Choice, From, Icon, PLACES, Verdict, count, isLooser } from '../../components/policy/levels';
+import PolicyWebsites from '../../components/policy/PolicyWebsites';
 
 // ---------------------------------------------------------------------------
 // Shared styles
@@ -14,12 +15,7 @@ const BTN_P  = 'px-3 py-1.5 rounded-lg text-sm font-medium bg-primary-600 text-w
 const BTN_S  = 'px-3 py-1.5 rounded-lg text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-40';
 const BTN_D  = 'px-3 py-1.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 border border-red-200 transition-colors';
 
-const RULE_TYPE_COLOR = {
-  allow: 'bg-green-100 text-green-700 border border-green-200',
-  deny:  'bg-red-100 text-red-700 border border-red-200',
-};
-
-const TABS = ['Settings', 'Websites', 'Categories', 'Blocklists', 'YouTube', 'Assignments'];
+const TABS = ['Settings', 'Websites', 'Categories', 'YouTube', 'Applied To'];
 
 // The policy itself, and what each level gives it (the Policy Map shows the same).
 function refresh(qc, policyId) {
@@ -189,7 +185,6 @@ function SettingsTab({ policy, policyId, map }) {
     limit_google_accounts:  policy.limit_google_accounts  || false,
     google_account_domains: policy.google_account_domains || [],
     is_default:         policy.is_default         || false,
-    is_network_policy:  policy.is_network_policy  || false,
   });
   const [saved, setSaved] = useState(false);
   const f = v => setForm(p => ({ ...p, ...v }));
@@ -267,10 +262,7 @@ function SettingsTab({ policy, policyId, map }) {
       <div className="card p-4 space-y-4">
         <h3 className="text-sm font-semibold text-slate-900">Where It Applies</h3>
         <div>
-          {check('is_default', 'District Default Policy', on || map?.district ? 'The top level. What it blocks stays blocked at every level.' : 'For every student with no other policy.')}
-        </div>
-        <div>
-          {check('is_network_policy', 'DNS Network Policy', 'The minimum for every device on the school network, including staff and guests. Only one policy can be it.')}
+          {check('is_default', 'District Default Policy', on || map?.district ? 'The top level, for every network and every student. What it blocks stays blocked at every level.' : 'For every student with no other policy.')}
         </div>
       </div>
 
@@ -288,415 +280,6 @@ function SettingsTab({ policy, policyId, map }) {
 // ---------------------------------------------------------------------------
 // Allow / Block tab
 // ---------------------------------------------------------------------------
-function DomainRulesTab({ policy, policyId, map }) {
-  const qc = useQueryClient();
-  const [newDomain,   setNewDomain]   = useState('');
-  const [newType,     setNewType]     = useState('deny');
-  const [search,      setSearch]      = useState('');
-  const [filterType,  setFilterType]  = useState('');
-  const [importError, setImportError] = useState('');
-  const [ggOpen,       setGgOpen]      = useState(false);
-  const fileRef = useRef();
-
-  const rules = policy.domainRules || [];
-
-  const addRule = useMutation({
-    mutationFn: () => api.post(`/policies/${policyId}/rules`, { domain: newDomain.trim(), rule_type: newType }),
-    onSuccess:  () => { setNewDomain(''); refresh(qc, policyId); },
-  });
-
-  const deleteRule = useMutation({
-    mutationFn: ruleId => api.delete(`/policies/${policyId}/rules/${ruleId}`),
-    onSuccess:  () => refresh(qc, policyId),
-  });
-
-  const importRules = useMutation({
-    mutationFn: rows => api.post(`/policies/${policyId}/rules/import`, rows),
-    onSuccess: data => {
-      refresh(qc, policyId);
-      setImportError(`Imported ${data.imported} rules${data.skipped ? `, ${data.skipped} skipped` : ''}`);
-    },
-    onError: e => setImportError(e.message),
-  });
-
-  const handleFile = e => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const lines = ev.target.result.split('\n').map(l => l.trim()).filter(Boolean);
-      const rows  = [];
-      for (const line of lines) {
-        if (line.startsWith('domain')) continue; // header
-        const [domain, rule_type] = line.split(',').map(s => s.trim());
-        if (domain) rows.push({ domain, rule_type: rule_type || 'deny' });
-      }
-      importRules.mutate(rows);
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  };
-
-  const handleExport = async () => {
-    const token = localStorage.getItem('cg_token');
-    const resp  = await fetch(`/api/v1/policies/${policyId}/rules/export`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const blob = await resp.blob();
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a'); a.href = url;
-    a.download = `policy_rules.csv`; a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const filtered = rules.filter(r => {
-    if (filterType && r.rule_type !== filterType) return false;
-    if (search && !r.domain.includes(search.toLowerCase())) return false;
-    return true;
-  });
-
-  return (
-    <div className="space-y-4">
-      {/* Add rule */}
-      <div className="flex gap-2 items-center">
-        <select className={SELECT + ' w-24'} value={newType} onChange={e => setNewType(e.target.value)}>
-          <option value="allow">Allow</option>
-          <option value="deny">Block</option>
-        </select>
-        <input className={INPUT} placeholder="domain.com or *.domain.com"
-          value={newDomain} onChange={e => setNewDomain(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && newDomain && addRule.mutate()} />
-        <button className={BTN_P + ' whitespace-nowrap'} disabled={!newDomain.trim() || addRule.isPending}
-          onClick={() => addRule.mutate()}>
-          Add Rule
-        </button>
-      </div>
-      <p className="text-xs text-slate-400">
-        A website covers everything under it: github.com also covers api.github.com.
-      </p>
-      {addRule.error && <p className="text-red-600 text-sm">{addRule.error.message}</p>}
-
-      {/* Toolbar */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex gap-2">
-          <input className={INPUT + ' w-48'} placeholder="Search domains…"
-            value={search} onChange={e => setSearch(e.target.value)} />
-          <select className={SELECT + ' w-28'} value={filterType} onChange={e => setFilterType(e.target.value)}>
-            <option value="">All</option>
-            <option value="allow">Allow</option>
-            <option value="deny">Block</option>
-          </select>
-        </div>
-        <div className="flex gap-2">
-          <button className={BTN_S} onClick={() => fileRef.current?.click()}>
-            Import CSV
-          </button>
-          <input ref={fileRef} type="file" accept=".csv,.txt" className="hidden" onChange={handleFile} />
-          <button className={BTN_S} onClick={handleExport} disabled={rules.length === 0}>
-            Export CSV
-          </button>
-          <button className={BTN_S} onClick={() => setGgOpen(true)}>
-            Import from GoGuardian
-          </button>
-        </div>
-      </div>
-
-      {ggOpen && <GoGuardianImportModal policyId={policyId} onClose={() => setGgOpen(false)} />}
-
-      {importError && (
-        <p className={`text-sm ${importError.startsWith('Imported') ? 'text-green-600' : 'text-red-600'}`}>
-          {importError}
-        </p>
-      )}
-
-      <p className="text-xs text-slate-400">
-        CSV format: <code className="bg-slate-100 px-1 rounded">domain,rule_type</code> — rule_type is <em>allow</em> or <em>deny</em>
-      </p>
-
-      {/* Rules table */}
-      {filtered.length === 0 ? (
-        <div className="text-center py-8 text-slate-400 text-sm">
-          {rules.length === 0 ? 'No rules yet. Add a domain above or import a CSV.' : 'No rules match your filter.'}
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-              <tr>
-                <th className="px-4 py-2 text-left">Action</th>
-                <th className="px-4 py-2 text-left">Domain</th>
-                <th className="px-4 py-2 text-left">Added</th>
-                <th className="px-4 py-2"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map(r => (
-                <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2">
-                    <span className={`text-xs px-2 py-0.5 rounded font-semibold ${RULE_TYPE_COLOR[r.rule_type]}`}>
-                      {r.rule_type === 'deny' ? 'Block' : 'Allow'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 text-slate-800"><span className="font-mono">{r.domain}</span><SiteNote map={map} host={r.domain} /></td>
-                  <td className="px-4 py-2 text-xs text-slate-400">
-                    {r.added_at ? new Date(r.added_at).toLocaleDateString() : '—'}
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <button onClick={() => deleteRule.mutate(r.id)}
-                      className="text-xs text-red-500 hover:underline">Remove</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="px-4 py-2 text-xs text-slate-400 border-t border-slate-100">
-            {filtered.length} of {rules.length} rules shown
-          </div>
-        </div>
-      )}
-
-      <InheritedSites map={map} search={search} />
-      <UrlRulesSection policy={policy} policyId={policyId} />
-    </div>
-  );
-}
-
-// Beside a rule of this policy: what the levels above say about the same website.
-function SiteNote({ map, host }) {
-  if (!map?.on) return null;
-  const closed = map.closed.find(c => c.host === host.toLowerCase());
-  if (closed) return <span className="block text-xs text-red-700">Stays Blocked by the District Policy</span>;
-  const row = map.sites.find(s => s.host === host.toLowerCase());
-  if (!row?.above || row.above.allow === row.allow || row.above.from === undefined) return null;
-  return <span className="block text-xs text-slate-600">{map.levels[row.above.from].name} {row.above.allow ? 'allows' : 'blocks'} it</span>;
-}
-
-// Websites and page addresses from the levels above. The District policy also
-// holds the Global Allowlist.
-function InheritedSites({ map, search }) {
-  if (!map?.on) return null;
-  const rows = [
-    ...map.sites.filter(s => s.always || s.from < map.start).map(s => ({ name: s.host, blocked: !s.allow, from: s.from, final: s.final, always: s.always })),
-    ...map.pages.filter(p => p.from < map.start).map(p => ({ name: p.pattern, blocked: !p.allow, from: p.from })),
-  ];
-  if (!rows.length) return null;
-  const text = search.trim().toLowerCase();
-  const found = rows.filter(w => w.name.toLowerCase().includes(text));
-  return (
-    <section className="pt-4">
-      <h3 className="text-sm font-semibold text-slate-700 mb-2">{map.district ? 'Global Allowlist' : 'Inherited Websites'} ({rows.length.toLocaleString()})</h3>
-      <ul className="card divide-y divide-slate-100 max-h-80 overflow-y-auto">
-        {found.slice(0, 300).map(w => (
-          <li key={w.name} className="flex items-center gap-3 px-4 py-2">
-            <span className="flex-1 min-w-0 text-sm font-mono text-slate-800 break-all">{w.name}</span>
-            <span className="w-24"><Verdict blocked={w.blocked} /></span>
-            <span className="w-44">{w.always ? <Link to="/admin/ai" className="text-xs text-primary-600 hover:underline">Global Allowlist</Link> : <From data={map} at={w.from} final={w.final} />}</span>
-          </li>
-        ))}
-        {!found.length && <li className="p-4 text-sm text-slate-600">Nothing Found</li>}
-        {found.length > 300 && <li className="px-4 py-2 text-xs text-slate-600">And {(found.length - 300).toLocaleString()} more. Search to find one.</li>}
-      </ul>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// URL-path rules — extension-only, since DNS never sees a path. Shown below
-// the domain rules in the same tab since they're both "rule lists for this
-// policy", just enforced at different layers.
-// ---------------------------------------------------------------------------
-function UrlRulesSection({ policy, policyId }) {
-  const qc = useQueryClient();
-  const [pattern,  setPattern]  = useState('');
-  const [type,      setType]    = useState('deny');
-  const rules = policy.urlRules || [];
-
-  const addRule = useMutation({
-    mutationFn: () => api.post(`/policies/${policyId}/url-rules`, { pattern: pattern.trim(), rule_type: type }),
-    onSuccess:  () => { setPattern(''); refresh(qc, policyId); },
-  });
-
-  const deleteRule = useMutation({
-    mutationFn: ruleId => api.delete(`/policies/${policyId}/url-rules/${ruleId}`),
-    onSuccess:  () => refresh(qc, policyId),
-  });
-
-  return (
-    <div className="mt-8 pt-6 border-t border-slate-200 space-y-4">
-      <div>
-        <h3 className="text-sm font-semibold text-slate-700">Page Addresses</h3>
-        <p className="text-xs text-slate-400 mt-1">
-          Only Chrome checks these. Use <code className="bg-slate-100 px-1 rounded">*</code> as a wildcard, as in <code className="bg-slate-100 px-1 rounded">*.example.com/games/*</code>.
-        </p>
-      </div>
-
-      <div className="flex gap-2 items-center">
-        <select className={SELECT + ' w-24'} value={type} onChange={e => setType(e.target.value)}>
-          <option value="allow">Allow</option>
-          <option value="deny">Block</option>
-        </select>
-        <input className={INPUT} placeholder="youtube.com/watch*v=BUjeVodnbzA"
-          value={pattern} onChange={e => setPattern(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && pattern && addRule.mutate()} />
-        <button className={BTN_P + ' whitespace-nowrap'} disabled={!pattern.trim() || addRule.isPending}
-          onClick={() => addRule.mutate()}>
-          Add Rule
-        </button>
-      </div>
-      {addRule.error && <p className="text-red-600 text-sm">{addRule.error.message}</p>}
-
-      {rules.length === 0 ? (
-        <div className="text-center py-6 text-slate-400 text-sm">
-          No Page Addresses Yet
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-              <tr>
-                <th className="px-4 py-2 text-left">Action</th>
-                <th className="px-4 py-2 text-left">Pattern</th>
-                <th className="px-4 py-2 text-left">Source</th>
-                <th className="px-4 py-2"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rules.map(r => (
-                <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2">
-                    <span className={`text-xs px-2 py-0.5 rounded font-semibold ${RULE_TYPE_COLOR[r.rule_type]}`}>
-                      {r.rule_type === 'deny' ? 'Block' : 'Allow'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 font-mono text-slate-800 break-all">{r.pattern}</td>
-                  <td className="px-4 py-2 text-xs text-slate-400">
-                    {r.source === 'goguardian_import' ? 'GoGuardian import' : 'Manual'}
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <button onClick={() => deleteRule.mutate(r.id)}
-                      className="text-xs text-red-500 hover:underline">Remove</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="px-4 py-2 text-xs text-slate-400 border-t border-slate-100">
-            {rules.length} rule{rules.length === 1 ? '' : 's'}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// GoGuardian CSV import — upload, preview classification (domain vs URL-path
-// rules, anything skipped), then confirm before writing.
-// ---------------------------------------------------------------------------
-function GoGuardianImportModal({ policyId, onClose }) {
-  const qc = useQueryClient();
-  const [file,    setFile]    = useState(null);
-  const [preview, setPreview] = useState(null);
-  const [error,   setError]   = useState('');
-  const [busy,    setBusy]    = useState(false);
-  const [done,    setDone]    = useState(null);
-
-  const runRequest = async (previewMode) => {
-    const form = new FormData();
-    form.append('file', file);
-    const token = localStorage.getItem('cg_token');
-    const res = await fetch(
-      `${import.meta.env.VITE_API_URL || ''}/api/v1/policies/${policyId}/import-goguardian${previewMode ? '?preview=1' : ''}`,
-      { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form }
-    );
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-    return data;
-  };
-
-  const handlePreview = async () => {
-    if (!file) { setError('Choose a CSV file first'); return; }
-    setError(''); setBusy(true);
-    try {
-      setPreview(await runRequest(true));
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleConfirm = async () => {
-    setError(''); setBusy(true);
-    try {
-      const result = await runRequest(false);
-      setDone(result);
-      refresh(qc, policyId);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-        <h3 className="text-lg font-semibold text-slate-800">Import from GoGuardian</h3>
-
-        {!done ? (
-          <>
-            <p className="text-sm text-slate-500">
-              Upload a GoGuardian filter-policy CSV export (<code className="bg-slate-100 px-1 rounded">action,url,...</code>).
-              Domain-only rows become DNS + extension rules; anything with a URL path or an un-collapsible
-              wildcard becomes an extension-only URL-path rule, since DNS can't see a path.
-            </p>
-            <input type="file" accept=".csv,.txt"
-              onChange={e => { setFile(e.target.files[0] || null); setPreview(null); setError(''); }}
-              className="block w-full text-sm" />
-
-            {error && <p className="text-red-600 text-sm">{error}</p>}
-
-            {preview && (
-              <div className="border border-slate-200 rounded-lg p-3 text-sm space-y-1 bg-slate-50">
-                <p><strong>{preview.totalRows}</strong> rows read</p>
-                <p><strong>{preview.domainRules.length}</strong> domain rules (DNS + extension)</p>
-                <p><strong>{preview.urlRules.length}</strong> URL-path rules (extension only)</p>
-                {preview.skipped.length > 0 && (
-                  <p className="text-amber-600"><strong>{preview.skipped.length}</strong> rows skipped (e.g. bare IP addresses)</p>
-                )}
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button className={BTN_S} onClick={onClose}>Cancel</button>
-              {!preview ? (
-                <button className={BTN_P} disabled={!file || busy} onClick={handlePreview}>
-                  {busy ? 'Reading…' : 'Preview'}
-                </button>
-              ) : (
-                <button className={BTN_P} disabled={busy} onClick={handleConfirm}>
-                  {busy ? 'Importing…' : `Import ${preview.domainRules.length + preview.urlRules.length} rules`}
-                </button>
-              )}
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-green-600">
-              Imported {done.domainImported} domain rules and {done.urlImported} URL-path rules
-              {done.skipped ? ` (${done.skipped} skipped)` : ''}.
-            </p>
-            <div className="flex justify-end">
-              <button className={BTN_P} onClick={onClose}>Done</button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Categories tab
 // ---------------------------------------------------------------------------
@@ -755,47 +338,6 @@ function CategoriesTab({ policy, policyId, map }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Blocklists tab
-// ---------------------------------------------------------------------------
-function BlocklistsTab({ policy, policyId, map }) {
-  const qc = useQueryClient();
-  const toggle = useMutation({
-    mutationFn: ({ id, on }) => (on ? api.post(`/policies/${policyId}/blocklists`, { source_id: id }) : api.delete(`/policies/${policyId}/blocklists/${id}`)),
-    onSuccess: () => refresh(qc, policyId),
-  });
-  if (!map) return <p className="text-sm text-slate-600">Loading…</p>;
-  const own = new Set((policy.blocklists || []).map(b => b.source_id));
-  return (
-    <div className="space-y-3">
-      {!map.on && <p className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-900">While inheritance is off, every active blocklist applies to everyone.</p>}
-      {toggle.error && <p role="alert" className="text-red-700 text-sm">{toggle.error.message}</p>}
-      <ul className="card divide-y divide-slate-100">
-        {map.blocklists.map((b) => {
-          const inherited = map.on && b.from !== null && b.from < map.start;
-          return (
-            <li key={b.id}>
-              <label className={`flex items-center gap-4 px-4 py-3 ${inherited ? '' : 'cursor-pointer hover:bg-slate-50'}`}>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-medium text-slate-800">{b.name}</span>
-                  <span className="block text-xs text-slate-600">{count(b.domain_count || 0, 'website')}</span>
-                </span>
-                {map.on && b.from !== null && <From data={map} at={b.from} />}
-                <input type="checkbox" className="w-5 h-5 accent-primary-600" checked={inherited || own.has(b.id)} disabled={inherited || toggle.isPending}
-                  onChange={e => toggle.mutate({ id: b.id, on: e.target.checked })} />
-              </label>
-            </li>
-          );
-        })}
-        {!map.blocklists.length && <li className="p-8 text-center text-sm text-slate-600">No Active Blocklists</li>}
-      </ul>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Assignments tab
-// ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 // YouTube tab
 // ---------------------------------------------------------------------------
@@ -913,7 +455,7 @@ function YouTubeTab({ policy, policyId, map }) {
           {/* Educational note */}
           {isAllowlist && (
             <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700">
-              📚 <strong>Tip:</strong> Education and Science &amp; Technology are marked as educational — consider keeping them allowed.
+              <strong>Tip:</strong> Education and Science &amp; Technology are educational. Consider keeping them allowed.
             </div>
           )}
 
@@ -1035,7 +577,7 @@ function VideoRulesPanel({ policy, policyId }) {
       if (!video || video.error) { setLookupErr(video?.error || 'Video not found'); return; }
       setLookupData(video);
     } catch (e) {
-      setLookupErr(e.message || 'Lookup failed — check YouTube API key in Settings');
+      setLookupErr(e.message || 'Lookup failed. Check the YouTube key under Integrations.');
     } finally {
       setLooking(false);
     }
@@ -1068,8 +610,7 @@ function VideoRulesPanel({ policy, policyId }) {
       <div className="border-t border-slate-200 pt-6">
         <h3 className="text-sm font-semibold text-slate-700 mb-1">Individual Video Rules</h3>
         <p className="text-xs text-slate-500 mb-4">
-          Explicitly allow or block specific videos by URL or ID. These rules take priority over category settings.
-          Video title and category are fetched from YouTube's API and cached for 24 hours.
+          Blocks or allows single videos by address or ID, ahead of the categories.
         </p>
 
         {/* Search / lookup */}
@@ -1083,7 +624,7 @@ function VideoRulesPanel({ policy, policyId }) {
             onKeyDown={e => e.key === 'Enter' && handleLookup()} />
           <button className={BTN_S + ' whitespace-nowrap'} onClick={handleLookup}
             disabled={looking || !input.trim()}>
-            {looking ? 'Looking up…' : 'Look Up'}
+            {looking ? 'Looking Up…' : 'Look Up'}
           </button>
         </div>
 
@@ -1168,19 +709,21 @@ function VideoRulesPanel({ policy, policyId }) {
 }
 
 // ---------------------------------------------------------------------------
-// Assignments tab — full interactive CRUD
+// Applied To tab — full interactive CRUD
 // ---------------------------------------------------------------------------
 const ASSIGN_TYPE_LABEL = {
-  student: 'Student',
-  group:   'Group',
   ou:      'Organizational Unit (OU)',
-  subnet:  'DNS Subnet',
+  group:   'Group',
+  student: 'Student',
+  network: 'All School Networks',
+  subnet:  'One Network',
 };
 const ASSIGN_TYPE_COLOR = {
   student: 'bg-blue-100 text-blue-700 border border-blue-200',
   group:   'bg-purple-100 text-purple-700 border border-purple-200',
   ou:      'bg-amber-100 text-amber-700 border border-amber-200',
   subnet:  'bg-teal-100 text-teal-700 border border-teal-200',
+  network: 'bg-teal-100 text-teal-700 border border-teal-200',
 };
 
 function AssignmentsTab({ policy, policyId, map }) {
@@ -1212,6 +755,16 @@ function AssignmentsTab({ policy, policyId, map }) {
     select:   d => d.groups || d || [],
   });
 
+  // The networks from IP Address Management, and the policy on all of them.
+  const { data: whole } = useQuery({ queryKey: ['policy-map', 'map'], queryFn: () => api.get('/policies/map') });
+  const others = whole?.network.policy && whole.network.policy.id !== policyId ? whole.network.policy : null;
+
+  const setNetwork = useMutation({
+    mutationFn: on => api.patch(`/policies/${policyId}`, { is_network_policy: on }),
+    onSuccess:  () => { refresh(qc, policyId); qc.invalidateQueries({ queryKey: ['policies'] }); },
+    onError:    e => setAddError(e.message),
+  });
+
   const addAssignment = useMutation({
     mutationFn: body => api.post(`/policies/${policyId}/assignments`, body),
     onSuccess: () => {
@@ -1232,8 +785,8 @@ function AssignmentsTab({ policy, policyId, map }) {
       if (!ouPath.trim()) { setAddError('Enter an OU path'); return; }
       addAssignment.mutate({ target_type: 'ou', target_ou: ouPath.trim(), location });
     } else if (addType === 'subnet') {
-      if (!subnet.trim()) { setAddError('Enter a CIDR (e.g. 192.168.100.0/24)'); return; }
-      if (!/^[\d.]+\/\d+$/.test(subnet.trim())) { setAddError('Invalid CIDR format — use x.x.x.x/nn'); return; }
+      if (!subnet.trim()) { setAddError('Enter a network, such as 10.0.20.0/24'); return; }
+      if (!/^[\d.]+\/\d+$/.test(subnet.trim())) { setAddError('Enter a network, such as 10.0.20.0/24'); return; }
       addAssignment.mutate({ target_type: 'subnet', target_subnet: subnet.trim() });
     } else if (addType === 'student') {
       if (!studentId) { setAddError('Select a student'); return; }
@@ -1273,12 +826,12 @@ function AssignmentsTab({ policy, policyId, map }) {
   return (
     <div className="space-y-6">
       <p className="text-sm text-slate-600">
-        {map?.on ? 'Levels add up from the District policy to OUs, groups and the student. The closest one wins.' : 'The closest policy wins: student, then group, then OU, then the District default.'}{' '}
+        {map?.on ? 'Students: District, then OUs, groups and the student. Networks: District, then all networks and each network. The closest level wins.' : 'The closest policy wins: student, then group, then OU, then the District default.'}{' '}
         <Link to="/help/policies" className="text-primary-600 hover:underline">Learn More</Link>
       </p>
       {/* Add new assignment panel */}
       <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-slate-700">Add Assignment</h3>
+        <h3 className="text-sm font-semibold text-slate-700">Apply To</h3>
 
         {/* Type selector */}
         <div className="flex gap-2 flex-wrap">
@@ -1344,7 +897,7 @@ function AssignmentsTab({ policy, policyId, map }) {
               </div>
             ) : (
               <p className="text-xs text-slate-400">
-                No OUs synced yet — enter a path manually, e.g. <code className="bg-slate-100 px-1 rounded">/Students</code> or <code className="bg-slate-100 px-1 rounded">/Students/Grade 9</code>
+                No OUs synced yet. Enter a path, such as <code className="bg-slate-100 px-1 rounded">/Students</code> or <code className="bg-slate-100 px-1 rounded">/Students/Grade 9</code>
               </p>
             )}
           </div>
@@ -1354,10 +907,10 @@ function AssignmentsTab({ policy, policyId, map }) {
         {addType === 'subnet' && (
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide">
-              Subnet CIDR
+              Network
             </label>
             <div className="flex gap-2">
-              <input className={INPUT} placeholder="192.168.100.0/24"
+              <input className={INPUT} placeholder="10.0.20.0/24" aria-label="Network"
                 value={subnet} onChange={e => setSubnet(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleAdd()} />
               <button className={BTN_P + ' whitespace-nowrap'} onClick={handleAdd}
@@ -1365,23 +918,32 @@ function AssignmentsTab({ policy, policyId, map }) {
                 + Assign
               </button>
             </div>
-            <p className="text-xs text-slate-400">
-              For devices without the extension, such as iPads.
+            {whole?.subnets.length > 0 && (
+              <div className="border border-slate-200 rounded-lg overflow-hidden">
+                <div className="px-3 py-1.5 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wide">Networks in IP Address Management</div>
+                <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
+                  {whole.subnets.map(n => (
+                    <button key={n.subnet} type="button" onClick={() => setSubnet(n.subnet)} style={{ paddingLeft: 12 + n.depth * 16 }}
+                      className={`w-full text-left pr-3 py-2 text-sm hover:bg-primary-50 flex flex-wrap gap-x-3 ${subnet === n.subnet ? 'bg-primary-50' : ''}`}>
+                      <span className="font-medium text-slate-800">{n.name || 'No Name'}</span>
+                      <span className="font-mono text-slate-600">{n.subnet}</span>
+                      {n.policies.length > 0 && <span className="ml-auto text-xs text-slate-600">{n.policies.map(p => p.name).join(', ')}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Every network */}
+        {addType === 'network' && (
+          <div className="space-y-2">
+            <p className="text-sm text-slate-600">
+              For every device that uses the school's DNS, staff and guests included. Only one policy can have this place.
+              {others && ` This replaces ${others.name}.`}
             </p>
-            <div className="grid grid-cols-2 gap-2 mt-2">
-              {[
-                ['192.168.100.0/24', 'Student VLAN'],
-                ['10.0.50.0/24',     'iPad Cart'],
-                ['192.168.150.0/24', 'BYOD WiFi'],
-                ['192.168.200.0/24', 'Guest Network'],
-              ].map(([cidr, label]) => (
-                <button key={cidr} onClick={() => setSubnet(cidr)}
-                  className="text-left px-3 py-2 rounded-lg border border-slate-200 hover:border-primary-400 hover:bg-primary-50 text-xs transition-colors">
-                  <div className="font-mono text-slate-700">{cidr}</div>
-                  <div className="text-slate-400">{label}</div>
-                </button>
-              ))}
-            </div>
+            <button className={BTN_P} disabled={policy.is_network_policy || setNetwork.isPending} onClick={() => setNetwork.mutate(true)}>+ Assign</button>
           </div>
         )}
 
@@ -1393,7 +955,7 @@ function AssignmentsTab({ policy, policyId, map }) {
             </label>
             <div className="flex gap-2">
               <select className={SELECT} value={studentId} onChange={e => setStudentId(e.target.value)}>
-                <option value="">— Select student —</option>
+                <option value="">Select Student</option>
                 {users.map(u => (
                   <option key={u.id} value={u.id}>
                     {u.full_name || u.email}
@@ -1418,7 +980,7 @@ function AssignmentsTab({ policy, policyId, map }) {
             </label>
             <div className="flex gap-2">
               <select className={SELECT} value={groupId} onChange={e => setGroupId(e.target.value)}>
-                <option value="">— Select group —</option>
+                <option value="">Select Group</option>
                 {groups.map(g => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
@@ -1438,12 +1000,12 @@ function AssignmentsTab({ policy, policyId, map }) {
       {/* Current assignments */}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-700">Current Assignments</h3>
-          <span className="text-xs text-slate-400">{assignments.length} total</span>
+          <h3 className="text-sm font-semibold text-slate-700">Applied To</h3>
+          <span className="text-xs text-slate-400">{count(assignments.length + (policy.is_network_policy ? 1 : 0), 'place')}</span>
         </div>
-        {assignments.length === 0 ? (
+        {assignments.length === 0 && !policy.is_network_policy ? (
           <div className="text-center py-10 text-slate-400 text-sm">
-            No assignments yet. Use the panel above to assign this policy.
+            {map?.district ? 'Every Network and Every Student' : 'Not Applied Yet'}
           </div>
         ) : (
           <table className="w-full text-sm">
@@ -1457,6 +1019,17 @@ function AssignmentsTab({ policy, policyId, map }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {policy.is_network_policy && (
+                <tr className="hover:bg-slate-50">
+                  <td className="px-4 py-3"><span className={`text-xs px-2 py-0.5 rounded font-semibold ${ASSIGN_TYPE_COLOR.network}`}>Network</span></td>
+                  <td className="px-4 py-3 font-medium text-slate-800">All School Networks</td>
+                  <td className="px-4 py-3"><span className="text-xs px-2 py-0.5 rounded font-semibold bg-amber-100 text-amber-700">On-Campus</span></td>
+                  <td className="px-4 py-3" />
+                  <td className="px-4 py-3 text-right">
+                    <button onClick={() => setNetwork.mutate(false)} disabled={setNetwork.isPending} className="text-xs text-red-600 hover:underline disabled:opacity-40">Remove</button>
+                  </td>
+                </tr>
+              )}
               {assignments.map(a => (
                 <tr key={a.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3">
@@ -1476,7 +1049,7 @@ function AssignmentsTab({ policy, policyId, map }) {
                       <div>
                         <div className="font-mono text-xs text-slate-700">{a.target_subnet_str || a.target_name}</div>
                         <div className="text-xs text-slate-400 mt-0.5">
-                          DNS filtering for unregistered devices on this subnet
+                          {whole?.subnets.find(n => n.subnet === (a.target_subnet_str || a.target_name))?.name || 'Filtered by DNS, for every device'}
                         </div>
                       </div>
                     ) : (
@@ -1486,7 +1059,7 @@ function AssignmentsTab({ policy, policyId, map }) {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    {a.location === 'on_campus' ? (
+                    {a.location === 'on_campus' || a.target_type === 'subnet' ? (
                       <span className="text-xs px-2 py-0.5 rounded font-semibold bg-amber-100 text-amber-700">On-Campus</span>
                     ) : a.location === 'off_campus' ? (
                       <span className="text-xs px-2 py-0.5 rounded font-semibold bg-sky-100 text-sky-700">Off-Campus</span>
@@ -1536,6 +1109,7 @@ export default function PolicyEditor() {
   if (isLoading || mapLoading) return <div className="p-8 text-slate-600 text-sm">Loading policy…</div>;
   if (error)     return <div className="p-8 text-red-600 text-sm">Policy not found.</div>;
   const place = map?.assignments.find(a => a.id === map.assignment);
+  const places = (policy.assignments?.length || 0) + (policy.is_network_policy ? 1 : 0);
 
   return (
     <div className="flex flex-col h-screen">
@@ -1545,10 +1119,10 @@ export default function PolicyEditor() {
         <div className="flex flex-wrap items-center gap-2 mt-1">
           <h1 className="text-2xl font-bold text-slate-900">{policy.name}</h1>
           {policy.is_default && <span className="badge-blue text-xs">District</span>}
-          {policy.is_network_policy && <span className="badge-yellow text-xs">DNS Network Policy</span>}
+          {policy.is_network_policy && <span className="badge-yellow text-xs">All School Networks</span>}
           <span className="ml-auto flex gap-4 text-sm font-medium">
             <Link to="/admin/policy-map?tab=check" className="text-primary-600 hover:underline">Check a Website</Link>
-            <Link to={`/admin/policy-map${place?.kind === 'ou' ? `?ou=${encodeURIComponent(place.name)}` : ''}`} className="text-primary-600 hover:underline">Show on the Map</Link>
+            <Link to={`/admin/policy-map${place?.kind === 'ou' ? `?tab=units&ou=${encodeURIComponent(place.name)}` : ['network', 'subnet'].includes(place?.kind) ? `?tab=networks&network=${encodeURIComponent(place.id)}` : ''}`} className="text-primary-600 hover:underline">Show on the Map</Link>
           </span>
         </div>
         {map && (
@@ -1566,7 +1140,7 @@ export default function PolicyEditor() {
                 {map.assignments.map(a => <option key={a.id} value={a.id}>{a.name}{a.place !== 'any' ? ` (${PLACES[a.place]})` : ''}</option>)}
               </select>
             )}
-            {map.on && <span>Reaches {count(map.students, 'student')}</span>}
+            {map.on && !['network', 'subnet'].includes(place?.kind) && <span>Reaches {count(map.students, 'student')}</span>}
           </div>
         )}
         {mapError && <p role="alert" className="text-sm text-red-700 mt-2">The levels above couldn’t be loaded: {mapError.message}</p>}
@@ -1592,9 +1166,9 @@ export default function PolicyEditor() {
                 {policy.categoryRules.length}
               </span>
             )}
-            {t === 'Assignments' && policy.assignments?.length > 0 && (
+            {t === 'Applied To' && places > 0 && (
               <span className="ml-1.5 text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">
-                {policy.assignments.length}
+                {places}
               </span>
             )}
           </button>
@@ -1605,11 +1179,10 @@ export default function PolicyEditor() {
       <div className="flex-1 overflow-auto bg-slate-50">
         <div className="max-w-4xl mx-auto px-6 py-6">
           {tab === 0 && <SettingsTab key={policyId} policy={policy} policyId={policyId} map={map} />}
-          {tab === 1 && <DomainRulesTab key={policyId} policy={policy} policyId={policyId} map={map} />}
+          {tab === 1 && <PolicyWebsites key={policyId} policy={policy} policyId={policyId} map={map} />}
           {tab === 2 && <CategoriesTab key={policyId} policy={policy} policyId={policyId} map={map} />}
-          {tab === 3 && <BlocklistsTab key={policyId} policy={policy} policyId={policyId} map={map} />}
-          {tab === 4 && <YouTubeTab key={policyId} policy={policy} policyId={policyId} map={map} />}
-          {tab === 5 && <AssignmentsTab key={policyId} policy={policy} policyId={policyId} map={map} />}
+          {tab === 3 && <YouTubeTab key={policyId} policy={policy} policyId={policyId} map={map} />}
+          {tab === 4 && <AssignmentsTab key={policyId} policy={policy} policyId={policyId} map={map} />}
         </div>
       </div>
     </div>

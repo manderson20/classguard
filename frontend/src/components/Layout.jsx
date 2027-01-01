@@ -72,6 +72,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import PassiveModeBanner from './PassiveModeBanner';
 import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
@@ -208,6 +209,42 @@ function UnblockRequestBanner({ socket, navigate }) {
   );
 }
 
+// A teacher asked for a student to be put in the Penalty Box. Sent only to
+// people who may answer.
+function PenaltyRequestBanner({ socket, navigate }) {
+  const qc = useQueryClient();
+  const [requests, setRequests] = useState([]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const refresh = () => qc.invalidateQueries({ queryKey: ['penalty-requests'] });
+    const onNew  = (r) => { setRequests(list => [...list.filter(x => x.id !== r.id), r]); refresh(); };
+    const onDone = ({ id }) => { setRequests(list => list.filter(x => x.id !== id)); refresh(); };
+    socket.on('penalty:requested', onNew);
+    socket.on('penalty:done', onDone);
+    return () => { socket.off('penalty:requested', onNew); socket.off('penalty:done', onDone); };
+  }, [socket, qc]);
+
+  if (!requests.length) return null;
+  const latest = requests.at(-1);
+
+  return (
+    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+      <span className="font-semibold text-sm">{requests.length > 1 ? `${requests.length} new Penalty Box requests` : 'New Penalty Box request'}:</span>
+      <span className="text-sm min-w-0 break-words">{latest.teacher} asks for {latest.name}{requests.length > 1 && `, and ${requests.length - 1} more`}</span>
+      <button
+        className="ml-auto bg-white text-blue-800 text-xs font-semibold px-3 py-1 rounded hover:bg-blue-50"
+        onClick={() => { setRequests([]); navigate('/penalty-box'); }}
+      >
+        Answer
+      </button>
+      <button className="text-white hover:underline text-xs" onClick={() => setRequests([])}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
 function ImpersonationBanner({ user, navigate }) {
   const { endImpersonation } = useAuth();
   const [ending, setEnding] = useState(false);
@@ -294,7 +331,7 @@ function InternetHealthBanner({ socket, navigate }) {
   if (!alert) return null;
 
   return (
-    <div className="bg-amber-500 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-yellow-200 text-slate-900 px-4 py-2 flex items-center gap-3 flex-wrap">
       <span className="font-semibold text-sm">
         {alert.kind === 'down' ? '⚠ Internet Issue:' : '✓ Internet Back:'}
       </span>
@@ -304,13 +341,13 @@ function InternetHealthBanner({ socket, navigate }) {
           : `${alert.what} is back up.`}
       </span>
       <button
-        className="ml-auto bg-white text-amber-700 text-xs font-semibold px-3 py-1 rounded hover:bg-amber-50"
+        className="ml-auto bg-white text-slate-900 text-xs font-semibold px-3 py-1 rounded hover:bg-slate-50"
         onClick={() => { setAlert(null); navigate('/admin'); }}
       >
         View Dashboard
       </button>
       <button
-        className="text-white/80 hover:text-white text-xs"
+        className="text-slate-700 hover:text-slate-900 text-xs"
         onClick={() => setAlert(null)}
       >
         Dismiss
@@ -484,6 +521,8 @@ const ADMIN_SECTIONS = [
       { to: '/admin/safety-alerts', group: 'Alerts & Requests', icon: mdiBellAlertOutline, label: 'Safety Alerts' },
       { to: '/admin/filter-bypass', group: 'Alerts & Requests', icon: mdiWifiAlert, label: 'Filter Bypass Alerts' },
       { to: '/admin/unblock-requests', group: 'Alerts & Requests', icon: mdiEmailOutline, label: 'Unblock Requests', badge: 'unblock' },
+      // The same page teachers have, for who answers their requests.
+      { to: '/penalty-box', group: 'Alerts & Requests', icon: mdiFlagOutline, label: 'Penalty Box', badge: 'penalty', access: 'penalty_box_requests.view' },
       { to: '/admin/infoseciq', group: 'Lessons & Training', icon: mdiShieldCheckOutline, label: 'Infosec IQ', children: [
         { to: '/admin/infoseciq',              label: 'Dashboard'    },
         { to: '/admin/infoseciq/grade-cards',  label: 'Grade Cards'  },
@@ -800,30 +839,6 @@ function FlyoutPanel({ section, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// PassiveModeBanner — visible to all admins while passive mode is on. It can
-// stay on for months, so it's calm, and has no button that would start blocking.
-// ---------------------------------------------------------------------------
-function PassiveModeBanner({ navigate, can }) {
-  const { data } = useQuery({
-    queryKey: ['passive-mode', 'status'],
-    queryFn:  () => api.get('/passive-mode/status'),
-    refetchInterval: 30_000,
-  });
-  if (!data?.on) return null;
-
-  return (
-    <div className="bg-sky-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-      <MdiIcon path={mdiEyeOutline} size="1.1em" />
-      <span className="font-semibold text-sm">Passive Mode is on: ClassGuard isn’t blocking websites{data.test_classes > 0 && `, except for ${data.test_classes} test class${data.test_classes === 1 ? '' : 'es'}`}</span>
-      {data.ends_at && <span className="text-sm">Ends at {new Date(data.ends_at).toLocaleTimeString([], { timeStyle: 'short' })}</span>}
-      {can('passive_results.view') && (
-        <button className="ml-auto text-white text-xs underline" onClick={() => navigate('/admin/passive-mode')}>Details</button>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Layout
 // ---------------------------------------------------------------------------
 export default function Layout() {
@@ -863,6 +878,12 @@ export default function Layout() {
     enabled:  can('unblock_requests.view'),
     refetchInterval: 60_000,
   });
+  const { data: penaltyData } = useQuery({
+    queryKey: ['penalty-requests', 'count'],
+    queryFn:  () => api.get('/penalty-box/requests/pending-count'),
+    enabled:  can('penalty_box_requests.view'),
+    refetchInterval: 60_000,
+  });
   const canReadAiChats = can('ai_chats.view') || can('ai_chats_staff.view');
   const { data: aiChatData } = useQuery({
     queryKey: ['ai-chats-waiting'],
@@ -876,7 +897,7 @@ export default function Layout() {
     enabled:  can('site_reviews.view'),
     refetchInterval: 60_000,
   });
-  const badgeCounts = { unblock: pendingData?.count || 0, sites: siteData?.count || 0, aiChats: aiChatData?.count || 0 };
+  const badgeCounts = { unblock: pendingData?.count || 0, sites: siteData?.count || 0, aiChats: aiChatData?.count || 0, penalty: penaltyData?.count || 0 };
 
   const navSections = sectionsByView[currentNavView].map(section => ({
     ...section,
@@ -1107,17 +1128,18 @@ export default function Layout() {
 
       {/* Main content */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden" inert={isDrawer}>
+        <PassiveModeBanner />
         <ImpersonationBanner user={user} navigate={navigate} />
         {can('ha_monitoring.view') && <UpdateStatusBar />}
         <UrgentAlertBanner socket={socket} navigate={navigate} />
         {canReadAiChats && <AiChatBanner socket={socket} navigate={navigate} />}
         <UnblockRequestBanner socket={socket} navigate={navigate} />
+        <PenaltyRequestBanner socket={socket} navigate={navigate} />
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
-        {can('dry_run.view') && <PassiveModeBanner navigate={navigate} can={can} />}
         {(can('my_classes.view') || can('classes.view')) && <ClassStrip />}
-        <main className="peer flex-1 overflow-auto bg-slate-100 pb-20">
+        <main className="peer relative flex-1 overflow-auto bg-slate-100 pb-20">
           <PageAccess user={user} />
         </main>
         <DeniedNotice />

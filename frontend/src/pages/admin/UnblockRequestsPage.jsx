@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import EmailAlerts, { EmailProblem } from '../../components/admin/EmailAlerts';
 import PictureTarget from '../../components/admin/PictureTarget';
 import Modal from '../../components/Modal';
 import PageHeader from '../../components/page/PageHeader';
@@ -292,54 +293,6 @@ function PicturesModal({ request, onClose }) {
   );
 }
 
-const useAlerts = () => useQuery({ queryKey: ['unblock-notices'], queryFn: () => api.get('/unblock-requests/notices') });
-
-// Who gets an email when a request comes in.
-function EmailAlerts() {
-  const { can } = useAuth();
-  const qc = useQueryClient();
-  const [typed, setTyped] = useState(null); // null: closed
-  const { data } = useAlerts();
-  const close = () => setTyped(null);
-  const save = useMutation({
-    mutationFn: () => api.put('/unblock-requests/notices', { emails: typed.split(',').map(e => e.trim()).filter(Boolean) }),
-    onSuccess:  saved => { qc.setQueryData(['unblock-notices'], saved); setTyped(null); },
-  });
-  if (!data) return null;
-  const { emails } = data;
-  return (
-    <>
-      <button className="btn-secondary" disabled={!can('unblock_requests.edit')} onClick={() => { save.reset(); setTyped(emails.join(', ')); }}
-        title={emails.length ? `New requests go to ${emails.join(', ')}` : 'Nobody is emailed about new requests'}>
-        Email Alerts: {emails.length || 'Off'}
-      </button>
-      {typed !== null && (
-        <Modal title="Email Alerts" onClose={close} footer={<>
-          <button type="button" className="btn-secondary" onClick={close}>Cancel</button>
-          <button type="submit" form="alerts-form" className="btn-primary" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>
-        </>}>
-          <form id="alerts-form" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
-            <p className="text-sm text-slate-600 mb-4">
-              ClassGuard emails new requests within about a minute. When more follow, it collects them for 10 minutes and sends
-              one email. It names the person who asked, so only add people who may know that.
-            </p>
-            <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="alert-emails">Send To (Separate Addresses with Commas)</label>
-            <input id="alert-emails" autoFocus className="input text-sm" placeholder="Nobody: email alerts are off" value={typed} onChange={e => setTyped(e.target.value)} />
-            {save.error && <p role="alert" className="text-red-600 text-sm mt-3">{save.error.message}</p>}
-          </form>
-        </Modal>
-      )}
-    </>
-  );
-}
-
-// A failed alert email, above the list.
-function EmailProblem() {
-  const { data, error } = useAlerts();
-  const text = error ? `Email alerts couldn’t be loaded: ${error.message}` : data?.error && `The last email alert couldn’t be sent: ${data.error}`;
-  return text ? <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4">{text}</p> : null;
-}
-
 // Sites open now because a request was approved.
 const OPEN_FOR = { district: 'The Whole District' };
 
@@ -418,10 +371,12 @@ export default function UnblockRequestsPage() {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="Unblock Requests" actions={<EmailAlerts />}>
+      <PageHeader title="Unblock Requests" actions={
+        <EmailAlerts url="/unblock-requests/notices" permission="unblock_requests.edit">It names the person who asked, so only add people who may know that.</EmailAlerts>
+      }>
         Requests to open a blocked site or to show pictures ClassGuard blurred
       </PageHeader>
-      <EmailProblem />
+      <EmailProblem url="/unblock-requests/notices" />
 
       <Tabs tabs={[['pending', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['open', 'Open Now']]} value={statusFilter} onChange={setStatusFilter} />
       {approve.error && <p role="alert" className="text-red-600 text-sm mb-3">{approve.error.message}</p>}

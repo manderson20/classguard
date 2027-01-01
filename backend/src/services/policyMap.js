@@ -2,13 +2,15 @@
 // level each part of a policy comes from. Read only, apart from move().
 //
 // While inheritance is off it shows what switching it on would give.
+const net = require('net');
 const { query, withTransaction } = require('../db');
-const { SETTINGS, levelsOf, merge, settle, everyonesLevels, blame } = require('./policyLevels');
+const { SETTINGS, levelsOf, merge, settle, everyonesLevels, everyNetwork, networkLevels, withBookmarks, blame } = require('./policyLevels');
 const { siteRule, districtBlock, closest } = require('./siteRules');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { asInherited, show } = require('./policyInheritance');
 const { invalidateAllPolicies } = require('./policyResolver');
-const { chromeReason, matchesFilter } = require('./passiveMode');
+const { chromeReason, networkReason, matchesFilter } = require('./passiveMode');
+const { openFor, stillOpen } = require('./siteAccess');
 
 const LOOKUP = { isBlocklisted, category: getCategoryForDomain, chromeSites: async () => new Set() };
 const MAX_ROWS = 2000;
@@ -39,20 +41,33 @@ const assignments = async () => (await query(`
 // What a policy sets by itself, in numbers.
 function sums(policy, isDistrict) {
   const count = (map, allow) => [...map.values()].filter(v => v === allow).length;
-  const set = isDistrict ? [] : Object.keys(SETTINGS).filter(name => !policy.inherits.includes(name));
+  const own = Object.keys(SETTINGS).filter(name => isDistrict || !policy.inherits.includes(name));
+  const set = isDistrict ? [] : own.filter(name => name !== 'managed_bookmarks');
   return {
     id: policy.id, name: policy.name,
     sites: count(policy.sites, false) + count(policy.pages, false), categories: count(policy.categories, false), blocklists: policy.lists.length,
     allows: count(policy.sites, true) + count(policy.pages, true) + count(policy.categories, true), settings: set.length,
+    bookmarks: own.includes('managed_bookmarks') && policy.allow_bookmarks ? 'on' : own.includes('managed_bookmarks') && !isDistrict ? 'off' : null,
     open: policy.mode === 'open' && (isDistrict || set.includes('mode')),
     only_allowed: policy.default_action === 'block' && policy.mode !== 'open' && (isDistrict || set.includes('default_action')),
   };
 }
 
-// The OU tree with its policies, and the groups and students that have one.
+// Subnets that are documented or have a policy, each under the one that holds it.
+const SUBNETS = `
+  WITH all_subnets AS (
+    SELECT DISTINCT ON (subnet) subnet, name FROM (
+      SELECT subnet, name, 0 AS n FROM ipam_subnets UNION ALL SELECT target_subnet, NULL, 1 FROM policy_assignments WHERE target_type = 'subnet' AND target_subnet IS NOT NULL
+    ) s ORDER BY subnet, n)
+  SELECT a.subnet::text AS subnet, a.name, (SELECT COUNT(*)::int FROM all_subnets b WHERE a.subnet << b.subnet) AS depth,
+         ARRAY(SELECT policy_id FROM policy_assignments p WHERE p.target_type = 'subnet' AND p.target_subnet = a.subnet ORDER BY policy_id) AS policies
+  FROM all_subnets a ORDER BY a.subnet`;
+const isNetworkPolicy = async id => !!(await query('SELECT 1 FROM policies WHERE id = $1 AND is_network_policy', [id || null])).rows[0];
+
+// The OU tree with its policies, the networks with theirs, and the groups and students that have one.
 // names: may the students without an OU policy be named?
 async function map({ names = false } = {}) {
-  const [r, all, paths, { rows: counts }, { rows: members }] = await Promise.all([asInherited(), assignments(), ouPaths(),
+  const [r, all, paths, chains, { rows: subnets }, { rows: counts }, { rows: members }] = await Promise.all([asInherited(), assignments(), ouPaths(), everyNetwork(), query(SUBNETS),
     query(`SELECT google_ou AS ou, COUNT(*)::int AS students FROM users WHERE role = 'student' AND is_active IS NOT FALSE GROUP BY 1`),
     query(`SELECT gm.group_id, COUNT(*)::int AS students FROM group_members gm JOIN users u ON u.id = gm.user_id AND u.role = 'student' AND u.is_active IS NOT FALSE
            WHERE gm.group_id IN (SELECT target_id FROM policy_assignments WHERE target_type = 'group') GROUP BY 1`)]);
@@ -93,6 +108,8 @@ async function map({ names = false } = {}) {
   return {
     on: r.now === 'on', district: top, students,
     ous: [...ous.values()].sort(order), uncovered: { total: uncovered, students: without },
+    network: { policy: chains[0].levels.filter(l => l.kind === 'network').map(l => policies.get(l.policy_id))[0] || null, same: chains[0].levels.length === 1 && await isNetworkPolicy(r.district?.id) },
+    subnets: subnets.map(s => ({ ...s, policies: s.policies.map(id => policies.get(id)) })),
     groups: all.filter(a => a.kind === 'group').map(a => ({ id: a.target_id, name: a.name, priority: a.priority, students: perGroup.get(a.target_id) || 0, policy: at(a) }))
       .sort((a, b) => b.priority - a.priority || byName(a, b)),
     singles: all.filter(a => a.kind === 'student').map(a => ({ id: a.target_id, name: a.name, policy: at(a) })).sort(byName),
@@ -101,10 +118,12 @@ async function map({ names = false } = {}) {
 
 const districtLevel = r => (r.district ? [{ kind: 'district', policy_id: r.district.id, target: null, tie: null }] : []);
 // The District policy and the OU policies down to one OU, as levelsOf() orders them.
-const levelsAt = (ou, place, all, r) => [...districtLevel(r), ...all
+const levelsAt = (ou, place, all, r) => withBookmarks([...districtLevel(r), ...all
   .filter(a => a.kind === 'ou' && within(ou, a.target_ou) && [place, 'any'].includes(a.place))
   .sort((a, b) => a.target_ou.length - b.target_ou.length || (a.place !== 'any') - (b.place !== 'any') || a.policy_id.localeCompare(b.policy_id))
-  .map(a => ({ kind: 'ou', policy_id: a.policy_id, target: a.target_ou, tie: null, assignment: a.id }))];
+  .map(a => ({ kind: 'ou', policy_id: a.policy_id, target: a.target_ou, tie: null, assignment: a.id }))],
+// The unit whose Google bookmarks count there: the nearest one up that has its own.
+[...r.data.bookmarks.keys()].filter(unit => within(ou, clean(unit))).sort((a, b) => b.length - a.length)[0]);
 
 // The OU that all students of a group are in.
 async function sharedOu(groupId) {
@@ -140,7 +159,8 @@ async function explain(levels, r, start = null) {
   const allowed = new Set(merged.resolvedAllowDomains), finalSites = new Set(merged.final.deny);
   const global = new Set(r.data.global);
   const own = levels.slice(start ?? levels.length).map(l => r.data.policies.get(l.policy_id));
-  const hosts = Object.keys(merged.from.sites).sort();
+  const marks = new Set(merged.from.bookmarks); // listed apart, they are not typed in here
+  const hosts = Object.keys(merged.from.sites).filter(h => !marks.has(h)).sort();
   const mine = h => here(merged.from.sites[h]);
   const sites = [...hosts.filter(mine), ...hosts.filter(h => !mine(h))].slice(0, MAX_ROWS).map((host) => {
     const rule = mine(host) && above && siteRule(host, above);
@@ -163,7 +183,8 @@ async function explain(levels, r, start = null) {
       above: above ? { blocked: blockedAbove.has(slug), from: above.from.categories[slug] ?? null } : null,
     })),
     sites, site_total: hosts.length, closed,
-    pages: Object.entries(merged.from.pages).slice(0, MAX_ROWS).map(([pattern, from]) => ({ pattern, allow: !!ruleOf.get(pattern), from })),
+    bookmarks: { unit: levels.findLast(l => l.bookmarks)?.bookmarks ?? null, total: marks.size, list: [...marks].sort().slice(0, MAX_ROWS) },
+    pages: Object.entries(merged.from.pages).filter(([pattern]) => !marks.has(pattern)).slice(0, MAX_ROWS).map(([pattern, from]) => ({ pattern, allow: !!ruleOf.get(pattern), from })),
     blocklists: lists.map(l => ({ ...l, from: merged.from.blocklists[l.id] ?? null })),
     videos: Object.entries(merged.from.videos).slice(0, MAX_ROWS).map(([id, from]) => ({ id, title: titles.get(id) || null, allow: openVideos.has(id), from })),
   };
@@ -180,20 +201,53 @@ async function forOu(path, place) {
   return { on: r.now === 'on', ...await explain(levels, r, start < 0 ? null : start) };
 }
 
+// An address or a subnet as typed, or null for none.
+function networkAddress(text) {
+  const at = String(text || '').trim();
+  if (!at) return null;
+  const [ip, size, more] = at.split('/');
+  const good = net.isIP(ip) && more === undefined && (size === undefined || (/^\d{1,3}$/.test(size) && Number(size) <= (net.isIPv6(ip) ? 128 : 32)));
+  if (!good) throw fail(400, 'Enter an address such as 10.0.0.25, or a network such as 10.0.0.0/24');
+  return at;
+}
+
+// What a device on the school network gets, before anyone signs in: by its address
+// or a subnet, or on any network.
+async function forNetwork(address, site) {
+  const at = networkAddress(address);
+  const [r, levels] = await Promise.all([asInherited(), networkLevels(at)]);
+  // For a network with its own policy, what is above it can be shown beside it.
+  const own = levels.at(-1)?.kind === 'network' ? !at : levels.at(-1)?.kind === 'subnet' && levels.at(-1).target === at;
+  const result = { on: r.now === 'on', address: at, ...await explain(levels, r, own ? levels.findIndex(l => l.kind === levels.at(-1).kind && l.target === levels.at(-1).target) : null), sums: levels.map(l => sums(r.data.policies.get(l.policy_id), l.kind === 'district')) };
+  if (!site) return result;
+  const host = hostOf(site), merged = merge(levels, r.data);
+  const reason = await networkReason(host, merged, [], LOOKUP);
+  const rules = await Promise.all(levels.map(l => says(r.data.policies.get(l.policy_id), l.kind, host, r.data.always)));
+  return { ...result, site: { host, blocked: !!reason, reason, levels: rules, decides: await decides({ ...merged, resolvedUrlRules: [] }, reason, host, r.data) } };
+}
+
 // A policy with the levels above it. It can be assigned in more than one place;
 // assignment chooses which.
 async function forPolicy(id, assignment) {
-  const [r, all, everyone] = await Promise.all([asInherited(), assignments(), everyonesLevels()]);
+  const [r, all, everyone, networks] = await Promise.all([asInherited(), assignments(), everyonesLevels(), everyNetwork()]);
   if (!r.data.policies.has(id)) throw fail(404, 'Policy not found');
   const reached = new Set([...everyone].filter(([, levels]) => levels.some(l => l.policy_id === id)).map(([key]) => key.split(' ')[0])).size;
   const order = ['ou', 'group', 'student'];
   const places = all.filter(a => a.policy_id === id)
     .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || (a.target_ou || '').length - (b.target_ou || '').length || (a.name || a.target_ou).localeCompare(b.name || b.target_ou));
+  // For a policy on networks, the whole chain is known already.
+  for (const { subnet, levels: chain } of networks) {
+    const last = chain.at(-1);
+    if (last?.kind === (subnet ? 'subnet' : 'network') && chain.some(l => l.policy_id === id && l.kind === last.kind && l.target === last.target)) {
+      places.push({ id: subnet || 'network', kind: last.kind, name: subnet || 'All School Networks', place: 'on_campus', chain: [...chain.filter(l => l.policy_id !== id), chain.find(l => l.policy_id === id && l.kind === last.kind)] });
+    }
+  }
   const chosen = places.find(a => a.id === assignment) || places[0];
   const self = { kind: chosen?.kind || 'ou', policy_id: id, target: chosen ? chosen.target_ou || chosen.name : null, tie: null };
   let levels;
   if (id === r.district?.id) levels = [self];
   else if (!chosen) levels = [...districtLevel(r), self];
+  else if (chosen.chain) levels = chosen.chain;
   else if (chosen.kind === 'ou') {
     levels = levelsAt(chosen.target_ou, chosen.place, all, r);
     levels = levels.slice(0, levels.findIndex(l => l.assignment === chosen.id) + 1);
@@ -239,8 +293,13 @@ async function forStudent(id, place, site) {
   const host = hostOf(site);
   const merged = await settle(merge(levels, r.data));
   const reason = await chromeReason(`https://${host}/`, host, merged, [], LOOKUP);
+  // At school, a website must also be open on the network the student is on.
+  const open = stillOpen(await openFor(student.id, levels.map(l => l.policy_id)));
+  const [school, ...subnets] = place === 'off_campus' ? [] : await Promise.all((await everyNetwork()).map(async n => (
+    { subnet: n.subnet, reason: await networkReason(host, merge(n.levels, r.data), [...open, ...stillOpen(await openFor(null, n.levels.map(l => l.policy_id)))], LOOKUP) })));
+  const onNetwork = school?.reason ?? null;
   const rules = await Promise.all(levels.map(l => says(r.data.policies.get(l.policy_id), l.kind, host, r.data.always)));
-  return { ...result, site: { host, blocked: !!reason, reason, levels: rules, decides: await decides(merged, reason, host, r.data) } };
+  return { ...result, site: { host, blocked: !!reason, reason, levels: rules, bookmark: merged.from.bookmarks.includes(closest(host, merged.resolvedAllowDomains)), on_network: onNetwork, other_networks: subnets.filter(n => !n.reason !== !onNetwork), decides: await decides(merged, reason, host, r.data) } };
 }
 
 // The place in `levels` of the one whose rule counts, or null if none has a rule.
@@ -300,4 +359,4 @@ async function move({ kind, value, policy_id: to }, userId) {
   return { moved: value, to: found.name };
 }
 
-module.exports = { map, ouPaths, forOu, forPolicy, forStudent, move, hostOf };
+module.exports = { map, ouPaths, forOu, forPolicy, forNetwork, forStudent, move, hostOf, networkAddress };

@@ -5,11 +5,16 @@ const crypto   = require('crypto');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
+const { fingerprint } = require('../services/secretBox');
+const osUpdates = require('../services/osUpdates');
 const { requirePermission, localOnly } = require('../middleware/permissions');
+const { ownScript } = require('../middleware/ownScript');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
 const { isServerList } = require('../services/hostConfig');
 const vipStatus  = require('../services/vipStatus');
+const primaryVote = require('../services/primaryVote');
+const followPrimary = require('../services/followPrimary');
 const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
 const changelog = require('../services/changelog');
@@ -137,59 +142,6 @@ async function registerSelf() {
 // countdown blindly). Cleared the instant either condition stops holding.
 let autoPromoteCandidateSince = null;
 
-// Tri-state: true = primary confirmed reachable (or inconclusive — treat
-// the same, since "don't know" must never look like "confirmed down" to the
-// caller), false = quorum-confirmed unreachable. With a 3rd+ node in the
-// cluster, "quorum" means a strict majority of the OTHER nodes (excluding
-// this one and the primary) independently agree they can't reach the
-// primary either — one standby's own view of the network can't be trusted
-// alone, since a partition that isolates just this node looks identical
-// from here to the primary actually being down. With only 2 nodes total
-// (no third node to ask), there's no quorum to take, and this necessarily
-// falls back to this node's own observation alone — meaningfully less safe,
-// which is exactly why the HA page's warning text calls that out and
-// recommends a 3rd node specifically for this.
-async function isPrimaryReachableByQuorum() {
-  const { rows: [primary] } = await pool.query(
-    `SELECT node_id, api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
-  ).catch(() => ({ rows: [] }));
-  if (!primary?.api_url) return true; // no known primary at all -- ambiguous, never treat as confirmed-down
-
-  let selfReachable = true;
-  try {
-    await axios.get(`${primary.api_url}/health`, { timeout: 3000 });
-  } catch {
-    selfReachable = false;
-  }
-
-  const { rows: peers } = await pool.query(
-    `SELECT api_url FROM nodes WHERE node_id != $1 AND node_id != $2 AND api_url IS NOT NULL AND is_active = true`,
-    [config.node.id, primary.node_id]
-  ).catch(() => ({ rows: [] }));
-
-  if (!peers.length) {
-    // 2-node cluster -- no third opinion available, self-only judgment.
-    return selfReachable;
-  }
-
-  const votes = await Promise.allSettled(
-    peers.map(p => axios.get(`${p.api_url}/api/v1/ha/can-reach-primary`, { timeout: 3000 }).then(r => r.data.reachable))
-  );
-  const responded = votes
-    .filter(v => v.status === 'fulfilled' && v.value !== null)
-    .map(v => v.value);
-
-  if (!responded.length) {
-    // Every other node was itself unreachable for a vote -- can't form a
-    // quorum, fall back to self-only (same reduced confidence as 2-node).
-    return selfReachable;
-  }
-
-  const unreachableVotes = responded.filter(v => v === false).length + (selfReachable ? 0 : 1);
-  const totalVotes        = responded.length + 1; // +1 for this node's own vote
-  return unreachableVotes <= totalVotes / 2; // true unless a strict majority says "down"
-}
-
 async function notifyAutoPromotion({ ok, error }) {
   events.emit('system:ha_auto_promote', { ok, error: error || null, node_id: config.node.id, at: new Date().toISOString() });
 
@@ -222,19 +174,18 @@ async function notifyAutoPromotion({ ok, error }) {
 // immediately unless an admin has explicitly opted in (see PUT
 // /ha/auto-promote-config) -- this is off by default precisely because a
 // 2-node cluster can't tell "primary is dead" apart from "I can't currently
-// reach the primary" with full confidence; see isPrimaryReachableByQuorum.
+// reach the primary" with full confidence; see services/primaryVote.js.
 async function maybeAutoPromote() {
   const { rows: [enabledRow] } = await pool.query(
     `SELECT value FROM settings WHERE key = 'ha_auto_promote_enabled'`
   ).catch(() => ({ rows: [] }));
   if (enabledRow?.value !== 'true') { autoPromoteCandidateSince = null; return; }
 
-  const { rows: [selfRow] } = await pool.query(
-    `SELECT vrrp_state FROM nodes WHERE node_id = $1`, [config.node.id]
-  ).catch(() => ({ rows: [] }));
-  if (selfRow?.vrrp_state !== 'MASTER') { autoPromoteCandidateSince = null; return; }
+  // What this server itself reports. nodes.vrrp_state comes from the primary's
+  // database, which can't tell about a takeover any more once the primary is off.
+  if (!(await vipStatus.getLocalReport()).holds) { autoPromoteCandidateSince = null; return; }
 
-  const primaryLooksUp = await isPrimaryReachableByQuorum() || await updateRun.primaryIsUpdating().catch(() => false);
+  const primaryLooksUp = !await primaryVote.primaryIsGone().catch(() => false) || await updateRun.primaryIsUpdating().catch(() => false);
   if (primaryLooksUp) { autoPromoteCandidateSince = null; return; }
 
   if (!autoPromoteCandidateSince) autoPromoteCandidateSince = Date.now();
@@ -264,6 +215,7 @@ async function maybeAutoPromote() {
 function startHeartbeat() {
   registerSelf();
   replaced.start();
+  followPrimary.start();
   setInterval(async () => {
     const { rows: [{ in_recovery }] } = await pool.query('SELECT pg_is_in_recovery() AS in_recovery')
       .catch(() => ({ rows: [{ in_recovery: false }] }));
@@ -308,6 +260,7 @@ router.get('/nodes', ...auth, async (req, res) => {
       delete n.tls_cert;
       n.link = links.get(n.node_id) || null;
       n.extension_key = keys.get(n.node_id) || null;
+      n.copy = n.node_id === config.node.id ? followPrimary.getStatus() : links.get(n.node_id)?.copy || null;
     }
 
     const probed = await Promise.allSettled(
@@ -353,24 +306,32 @@ router.get('/role-check', async (req, res) => {
     .catch(() => ({ rows: [{ in_recovery: null }] }));
   res.json({
     node_id: config.node.id, role: config.node.role, in_recovery: row.in_recovery,
-    ...(row.in_recovery === false && await replaced.identity()),
+    ...(row.in_recovery === false && { ...await replaced.identity(), replaced: replaced.getState() === 'replaced' }),
   });
 });
 
 // GET /api/v1/ha/link-check — whether another server in the cluster can reach
-// this one over their encrypted connection (services/clusterLink.js), and the ID
-// of the extension key this one has
+// this one over their encrypted connection (services/clusterLink.js), the ID of
+// the extension key this one has, whether it can read the same stored passwords, and
+// how its copy of the database is doing
 router.get('/link-check', authenticate, requireSuperadmin, (req, res) =>
-  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId() }));
+  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId(), secrets_id: fingerprint(), copy: followPrimary.getStatus() }));
+
+// POST /api/v1/ha/follow — a standby asks the new primary whether it can go on
+// copying from here (services/followPrimary.js)
+router.post('/follow', authenticate, requireSuperadmin, async (req, res) => {
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for other servers of the cluster' });
+  try {
+    const answer = await followPrimary.prepareFor(req.body || {});
+    if (!answer) return res.status(409).json({ error: 'This server can\'t take it as a standby' });
+    res.json(answer);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // The key that signs the Chrome extension, see services/extensionKey.js. Neither
 // of these answers a person, also not a super admin.
-
-// For scripts on this server: INTERNAL_SECRET proves that they can read .env.
-const ownScript = async (req, res, next) => {
-  if (await clusterLink.whoCalls(req).catch(() => null) !== 'local') return res.status(403).json({ error: 'Only for this server itself' });
-  next();
-};
 
 // GET /api/v1/ha/extension-key — for infrastructure/extension-key/sync-extension-key.sh
 // on this server, which proves with INTERNAL_SECRET that it can read .env.
@@ -610,6 +571,8 @@ async function promoteThisNode() {
 
   const nodeId = config.node.id;
   await pool.query(`UPDATE nodes SET ha_role = 'primary', is_active = true WHERE node_id = $1`, [nodeId]);
+  // The other standbys go on copying from here, see services/followPrimary.js.
+  await followPrimary.keepForOthers().catch(err => console.warn('[ha] keeping changes for the other servers:', err.message));
   // Purely informational on this node's own (now-authoritative) copy —
   // does NOT reach out and touch the old primary, which may not even be
   // reachable right now.
@@ -660,7 +623,8 @@ router.post('/promote', ...superauth, async (req, res) => {
 // bring up the rest of the stack (Kea included, this node is a real primary
 // now).
 router.get('/promote-status', localOnly, async (req, res) => {
-  const { rows: [row] } = await pool.query(`SELECT value FROM settings WHERE key = 'pending_promotion_env_update'`);
+  // A standby that copies its database from the new primary gets this setting too.
+  const { rows: [row] } = await pool.query(`SELECT value FROM settings WHERE key = 'pending_promotion_env_update' AND NOT pg_is_in_recovery()`);
   res.json({ pending: row?.value === 'true' });
 });
 
@@ -974,10 +938,12 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
   if (!primary_url || !token) {
     return res.status(400).json({ error: 'primary_url and token are required' });
   }
+  // Without it, the script that does the work can't ask what to do, see middleware/ownScript.js.
+  if (!process.env.INTERNAL_SECRET) return res.status(409).json({ error: 'INTERNAL_SECRET is missing from .env on this server. In the ClassGuard folder, run: echo "INTERNAL_SECRET=$(openssl rand -hex 32)" >> .env && docker compose up -d' });
   if (clusterJoin.inProgress()) return res.status(409).json({ error: 'This server is already joining a cluster.' });
   const { rows: [others] } = await pool.query(
     `SELECT pg_is_in_recovery() AS copy, (SELECT COUNT(*)::int FROM pg_stat_replication) AS copies`);
-  if (others.copy) return res.status(409).json({ error: 'This server is already a standby in a cluster.' });
+  if (others.copy && followPrimary.getStatus().state !== 'needs_copy') return res.status(409).json({ error: 'This server is already a standby in a cluster.' });
   if (others.copies && replaced.getState() !== 'replaced') return res.status(409).json({ error: 'Other servers copy this one\'s database, so it is the primary of a cluster. Do this on the new server.' });
 
   const cleanUrl = primary_url.trim().replace(/\/+$/, '');
@@ -1496,6 +1462,17 @@ router.post('/update-complete-for/:nodeId', authenticate, requireSuperadmin, asy
   try {
     await updateRun.recordStatus(req.params.nodeId, status, log);
     res.json({ updated: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/v1/ha/os-updates — whether Ubuntu's security updates are on here,
+// from infrastructure/os-updates/report.sh.
+router.post('/os-updates', localOnly, async (req, res) => {
+  try {
+    await osUpdates.save(req.body || {});
+    res.json({ saved: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
