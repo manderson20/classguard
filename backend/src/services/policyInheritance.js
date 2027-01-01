@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { query, withTransaction } = require('../db');
 const levelsService = require('./policyLevels');
-const { SETTING, SETTINGS, setting, everyonesLevels, everyNetwork, networkPolicyFor, load, merge, settle, blame } = levelsService;
+const { SETTING, SETTINGS, setting, everyonesLevels, everyNetwork, load, merge, settle, blame } = levelsService;
 const { siteRule, districtBlock } = require('./siteRules');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { buildResolvedPolicy, invalidateAllPolicies, closestPolicies, withChromeSites } = require('./policyResolver');
