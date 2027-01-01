@@ -1,5 +1,4 @@
 const cron   = require('node-cron');
-const axios  = require('axios');
 const redis  = require('../redis');
 const { query } = require('../db');
 const { ouWithin } = require('./ouMatch');
@@ -36,6 +35,7 @@ const macControl = require('./macControl');
 const staffCodes = require('./staffCodes');
 const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
+const { findPrimary } = require('./primaryNode');
 
 // ---------------------------------------------------------------------------
 // DNS log drain  — every 30 seconds
@@ -142,18 +142,9 @@ async function insertOrForwardDnsLogs(records) {
     return insertDnsLogBatch(records);
   }
 
-  const { rows: [primary] } = await query(
-    `SELECT api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
-  );
-  const { rows: [secretRow] } = await query(`SELECT value FROM settings WHERE key = 'internal_secret'`);
-  if (!primary?.api_url || !secretRow?.value) {
-    throw new Error('cannot forward dns logs to primary — node/secret not found in replicated data yet');
-  }
-
-  await axios.post(`${primary.api_url}/api/v1/dns/internal/dns-logs/bulk`, { records }, {
-    headers: { 'x-internal-secret': secretRow.value },
-    timeout: 8000,
-  });
+  const primary = await findPrimary();
+  if (!primary) throw new Error('cannot forward dns logs to primary — not found in replicated data yet');
+  await primary.request({ method: 'post', path: '/api/v1/dns/internal/dns-logs/bulk', data: { records }, timeout: 8000 });
 }
 
 async function drainDnsLog() {
@@ -255,18 +246,9 @@ async function insertOrForwardBrowserHistory(records) {
     return insertBrowserHistoryBatch(records);
   }
 
-  const { rows: [primary] } = await query(
-    `SELECT api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
-  );
-  const { rows: [secretRow] } = await query(`SELECT value FROM settings WHERE key = 'internal_secret'`);
-  if (!primary?.api_url || !secretRow?.value) {
-    throw new Error('cannot forward browser history to primary — node/secret not found in replicated data yet');
-  }
-
-  await axios.post(`${primary.api_url}/api/v1/extension/internal/tab-events/bulk`, { records }, {
-    headers: { 'x-internal-secret': secretRow.value },
-    timeout: 8000,
-  });
+  const primary = await findPrimary();
+  if (!primary) throw new Error('cannot forward browser history to primary — not found in replicated data yet');
+  await primary.request({ method: 'post', path: '/api/v1/extension/internal/tab-events/bulk', data: { records }, timeout: 8000 });
 }
 
 async function drainTabEvents() {

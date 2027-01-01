@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 import FailoverPriorityList from '../../components/FailoverPriorityList';
 import SharedAddressStatus from '../../components/SharedAddressStatus';
 
@@ -675,6 +676,22 @@ function StatusDot({ healthy, secondsSinceSeen }) {
   return <span className="text-xs font-medium text-red-500 flex items-center gap-1"><span className="w-2 h-2 bg-red-400 rounded-full" />Offline</span>;
 }
 
+// This server's connection to that one. Only the servers it calls have one.
+const LINKS = {
+  encrypted: ['text-green-700 bg-green-50', 'Encrypted connection'],
+  waiting:   ['text-amber-700 bg-amber-50', 'Connection not encrypted yet. Update every server to the same version.'],
+  failed:    ['text-red-700 bg-red-50',     'No encrypted connection, so nothing is sent to this server'],
+};
+function LinkStatus({ link }) {
+  const [style, text] = LINKS[link?.state] || [];
+  if (!text) return null;
+  return (
+    <div className={`mt-2 mr-2 inline-flex items-center text-xs rounded px-2 py-0.5 ${style}`}>
+      {text}{link.problem ? ` (${link.problem})` : ''}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Add Server Modal
 // ---------------------------------------------------------------------------
@@ -735,6 +752,7 @@ function AddServerModal({ onClose, qc }) {
                 </div>
               </div>
             </div>
+            {create.error && <p role="alert" className="text-sm text-red-600 mb-3">{create.error.message}</p>}
             <div className="flex justify-end gap-2">
               <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
               <button
@@ -749,7 +767,7 @@ function AddServerModal({ onClose, qc }) {
         ) : (
           <>
             <div className="bg-green-50 border border-green-200 rounded-lg px-4 py-3 mb-4 text-sm text-green-800">
-              Invite token generated — valid for <strong>7 days</strong>, single-use.
+              Invite token generated — valid for <strong>7 days</strong>, single-use. Copy it now: it isn't shown again. It gives full access to this cluster, so only share it with whoever sets up the new server.
             </div>
 
             <p className="text-sm text-slate-600 mb-3">
@@ -765,7 +783,7 @@ function AddServerModal({ onClose, qc }) {
               <div>
                 <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Invite Token</label>
                 <div className="relative">
-                  <pre className="bg-slate-900 text-green-300 text-xs rounded-lg p-3 overflow-x-auto whitespace-pre-wrap break-all">
+                  <pre className="bg-slate-900 text-green-300 text-xs rounded-lg p-3 pr-20 max-h-32 overflow-y-auto whitespace-pre-wrap break-all">
                     {invite.token}
                   </pre>
                   <button
@@ -779,6 +797,8 @@ function AddServerModal({ onClose, qc }) {
             </div>
 
             <p className="text-xs text-slate-500 mt-3">
+              Use the button to copy all of it: it also holds this server's certificate, so the new server knows
+              it's talking to the right one. Both servers need the same version of ClassGuard.
               Once that server submits the form, it'll call back here using the token and appear in this cluster
               list automatically. You can also revoke the token from the Pending Invites section below if unused.
             </p>
@@ -945,6 +965,7 @@ function FirewallSection() {
 // ---------------------------------------------------------------------------
 export default function HaPage() {
   const qc = useQueryClient();
+  const isSuperAdmin = useAuth().user?.role === 'superadmin';
   const [showAdd, setShowAdd]       = useState(false);
   const [roleModal, setRoleModal]   = useState(null);
 
@@ -963,6 +984,7 @@ export default function HaPage() {
   const { data: invites = [] } = useQuery({
     queryKey: ['ha-invites'],
     queryFn:  () => api.get('/ha/invites'),
+    enabled:  isSuperAdmin,
     refetchInterval: 30_000,
   });
 
@@ -987,9 +1009,11 @@ export default function HaPage() {
           <h1 className="text-2xl font-bold text-slate-900">High Availability</h1>
           <p className="text-slate-500 text-sm mt-0.5">Multi-server cluster management and health monitoring</p>
         </div>
-        <button onClick={() => setShowAdd(true)} className="btn-primary text-sm">
-          + Add Server
-        </button>
+        {isSuperAdmin && (
+          <button onClick={() => setShowAdd(true)} className="btn-primary text-sm">
+            + Add Server
+          </button>
+        )}
       </div>
 
       <PromoteSection />
@@ -1043,13 +1067,14 @@ export default function HaPage() {
                   <div><span className="font-medium">Last seen:</span> {n.seconds_since_seen == null ? 'Never' : n.seconds_since_seen < 60 ? 'Just now' : `${Math.round(n.seconds_since_seen / 60)}m ago`}</div>
                   <div><span className="font-medium">Database lag:</span> {n.db_lag_bytes != null ? `${n.db_lag_bytes}B` : '—'}</div>
                 </div>
+                <LinkStatus link={n.link} />
                 {n.healthy && n.probe && (
                   <div className="mt-2 inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 rounded px-2 py-0.5">
                     /health: {n.probe.status}
                   </div>
                 )}
               </div>
-              <div className="flex flex-col gap-1 items-end flex-shrink-0">
+              {isSuperAdmin && <div className="flex flex-col gap-1 items-end flex-shrink-0">
                 <button
                   onClick={() => setRoleModal(n)}
                   className="text-xs text-primary-600 hover:underline"
@@ -1062,7 +1087,7 @@ export default function HaPage() {
                 >
                   Remove
                 </button>
-              </div>
+              </div>}
             </div>
           </div>
         ))}
@@ -1070,7 +1095,7 @@ export default function HaPage() {
         {!isLoading && nodes.length === 0 && (
           <div className="text-center py-12 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl">
             No nodes registered yet.{' '}
-            <button onClick={() => setShowAdd(true)} className="text-primary-600 hover:underline">Add the first server →</button>
+            {isSuperAdmin && <button onClick={() => setShowAdd(true)} className="text-primary-600 hover:underline">Add the first server →</button>}
           </div>
         )}
       </div>
@@ -1086,9 +1111,6 @@ export default function HaPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-slate-800 text-sm">{inv.label || 'Unnamed invite'}</span>
                     <RoleBadge role={inv.ha_role} />
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5 font-mono truncate">
-                    Token: {inv.token.slice(0, 16)}…
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
                     Created by {inv.created_by_name || 'admin'} · expires {new Date(inv.expires_at).toLocaleDateString()}

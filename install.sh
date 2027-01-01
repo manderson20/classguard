@@ -474,6 +474,25 @@ else
   info "Database verified healthy"
 fi
 
+# A standby's database copy has to prove it comes from the primary, not only be
+# encrypted. Tried out first, so that it can't interrupt the copy.
+if [[ "$NODE_ROLE_CURRENT" == "standby" ]]; then
+  CONNINFO=$(timeout 30 docker exec classguard-postgres psql -U classguard classguard -XtAc "SHOW primary_conninfo" 2>/dev/null || true)
+  if [[ -n "$CONNINFO" && "$CONNINFO" != *channel_binding=require* ]]; then
+    NEW_CONNINFO="$(sed -E 's/ *(channel_binding|sslmode)=[^ ]*//g' <<< "$CONNINFO") sslmode=require channel_binding=require"
+    if timeout 30 docker exec -e PGCONNECT_TIMEOUT=10 classguard-postgres psql "$NEW_CONNINFO replication=true" -XtAc "IDENTIFY_SYSTEM" >/dev/null 2>&1 \
+      && timeout 30 docker exec -i classguard-postgres psql -U classguard classguard -Xq -v ON_ERROR_STOP=1 -v c="$NEW_CONNINFO" >/dev/null 2>&1 <<'SQL'
+ALTER SYSTEM SET primary_conninfo = :'c';
+SELECT pg_reload_conf();
+SQL
+    then
+      info "The database copy now checks that it comes from the primary"
+    else
+      warn "The database copy is encrypted, but doesn't check yet that it comes from the primary. The next update tries again."
+    fi
+  fi
+fi
+
 # What the running containers were built from, for the next restore point.
 [[ ! -d .git ]] || git rev-parse HEAD > "$STATE_DIR/installed-commit"
 

@@ -1,16 +1,15 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { getAccess } = require('../services/permissions');
+const { whoCalls } = require('../services/clusterLink');
 
 // Internal services (dns-engine) call a handful of routes server-to-server
 // with no user session — e.g. resolving a student's effective policy on a
 // DNS query. They authenticate with a shared secret instead of a JWT, same
 // pattern as routes/radius.js's radiusSecret middleware. Granted the highest
-// role so permission checks downstream pass naturally.
-function isInternalRequest(req) {
-  const secret = process.env.INTERNAL_SECRET;
-  return !!secret && req.headers['x-internal-secret'] === secret;
-}
+// role so permission checks downstream pass naturally. ClassGuard's other
+// servers use a secret of their own, see services/clusterLink.js.
+const isInternalRequest = (req) => whoCalls(req).catch(() => null);
 
 // Adds the person's current account type and permissions to a verified token.
 // The token's own role is only a snapshot from sign-in, so taking a role away
@@ -27,7 +26,9 @@ async function loadUser(claims) {
 }
 
 const authenticate = async (req, res, next) => {
-  if (isInternalRequest(req)) {
+  const caller = await isInternalRequest(req);
+  if (caller) {
+    req.fromCluster = caller === 'cluster';
     req.user = { userId: null, email: 'internal-service', role: 'superadmin' };
     return next();
   }
@@ -55,4 +56,4 @@ const authenticate = async (req, res, next) => {
 };
 authenticate.access = { authenticated: true };
 
-module.exports = { authenticate, loadUser, isInternalRequest };
+module.exports = { authenticate, loadUser };

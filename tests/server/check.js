@@ -24,7 +24,9 @@ const tables = sql(`SELECT relname FROM pg_class WHERE relnamespace = 'public'::
 const rows = Object.fromEntries(sql(tables.map(t => `SELECT '${t} ' || count(*) FROM "${t}"`).join(' UNION ALL '))
   .split('\n').map(line => line.split(' ')).map(([table, count]) => [table, Number(count)]));
 if (old) {
-  const lost = Object.entries(old.rows).filter(([table, count]) => !(rows[table] >= count)).map(([table, count]) => `${table}: ${count}, now ${rows[table] ?? 'gone'}`);
+  // 0.58.1 takes two permissions that no longer exist away from the Admin role (migration 245).
+  const meant = version === '0.58.1' ? { custom_role_permissions: 2 } : {};
+  const lost = Object.entries(old.rows).filter(([table, count]) => !(rows[table] >= count - (meant[table] || 0))).map(([table, count]) => `${table}: ${count}, now ${rows[table] ?? 'gone'}`);
   check('no table lost rows', !lost.length, lost.join(', '));
 }
 

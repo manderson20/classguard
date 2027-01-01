@@ -14,6 +14,8 @@ const keepalived = require('../services/keepalived');
 const ca         = require('../services/ca');
 const radiusCerts = require('../services/radiusCertificates');
 const nasSecrets = require('../services/nasSecrets');
+const { hasControl } = require('../services/hostConfig');
+const { same } = require('../services/clusterLink');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 } });
 const CERT_DIR = process.env.TLS_CERT_DIR || '/app/certs';
@@ -23,10 +25,11 @@ const superauth = [authenticate, requireSuperadmin];
 const secretsAuth = [authenticate, requirePermission('radius_secrets.edit')];
 
 // Internal-secret middleware for FreeRADIUS rlm_rest calls
-function radiusSecret(req, res, next) {
-  const secret = process.env.INTERNAL_SECRET;
-  if (!secret) return next(); // not configured → allow (dev mode)
-  if (req.headers['x-internal-secret'] === secret) return next();
+async function radiusSecret(req, res, next) {
+  if (!process.env.INTERNAL_SECRET) return next(); // not configured → allow (dev mode)
+  // FreeRADIUS installed from the downloaded setup calls this server's address, so
+  // it comes in through nginx with this server's own secret. That stays allowed here.
+  if (same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET)) return next();
   // Also allow requests from localhost without secret (useful in testing)
   const ip = req.ip || req.socket?.remoteAddress || '';
   if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return next();
@@ -414,11 +417,16 @@ router.get('/nas', ...auth, async (req, res) => {
   res.json(rows);
 });
 
+// These end up in FreeRADIUS's clients.conf on the server.
+const badNasText = (b) => ['name', 'shortname', 'vendor', 'description', 'shared_secret'].some(k => hasControl(b[k]))
+  && 'Line breaks are not allowed in a NAS client.';
+
 router.post('/nas', ...auth, async (req, res) => {
   const { name, shortname, ip_address, shared_secret, vendor, description, default_vlan, coa_port } = req.body;
   if (!name || !ip_address || !shared_secret) {
     return res.status(400).json({ error: 'name, ip_address, shared_secret required' });
   }
+  if (badNasText(req.body)) return res.status(400).json({ error: badNasText(req.body) });
   try {
     const { rows } = await pool.query(
       `INSERT INTO radius_nas (name, shortname, ip_address, shared_secret, vendor, description, default_vlan, coa_port)
@@ -432,6 +440,7 @@ router.post('/nas', ...auth, async (req, res) => {
 
 router.put('/nas/:id', ...auth, async (req, res) => {
   const { name, shortname, ip_address, shared_secret, vendor, description, default_vlan, coa_port, is_active } = req.body;
+  if (badNasText(req.body)) return res.status(400).json({ error: badNasText(req.body) });
   try {
     const { rows } = await pool.query(
       `UPDATE radius_nas SET

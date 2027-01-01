@@ -13,7 +13,7 @@ const config          = require('./config');
 const setupSockets    = require('./sockets');
 const { startScheduler } = require('./services/scheduler');
 const { startHeartbeat } = require('./routes/ha');
-const { isInternalRequest } = require('./middleware/auth');
+const { same } = require('./services/clusterLink');
 
 const app    = express();
 const server = http.createServer(app);
@@ -69,8 +69,9 @@ app.use('/api/', rateLimit({
   // The same goes for a student's sign-in in Chrome (routes/extension.js).
   // ClassGuard's own parts, such as the DNS filter and Wi-Fi sign-in, all come
   // from one address and ask more the more people there are. Refusing them would
-  // switch off filtering and Wi-Fi.
-  skip: (req) => isInternalRequest(req) || ['/v1/extension/auth', '/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || hasValidToken(req),
+  // switch off filtering and Wi-Fi. They show this server's own secret, and a
+  // wrong one still counts.
+  skip: (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || ['/v1/extension/auth', '/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || hasValidToken(req),
 }));
 
 // ---------------------------------------------------------------------------
@@ -228,6 +229,9 @@ const shutdown = async (signal) => {
   });
   setTimeout(() => process.exit(1), 10_000);
 };
+
+// Background work that fails on its own must not take the whole server down.
+process.on('unhandledRejection', (err) => console.error('[server] unhandled error:', err));
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT',  () => shutdown('SIGINT'));

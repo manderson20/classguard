@@ -30,6 +30,16 @@ const setupSockets = (io) => {
   io.on('connection', (socket) => {
     const { userId, role } = socket.user;
 
+    // Anyone signed in can send anything here, and an error nobody catches
+    // stops the server for the whole school. So every event goes through this.
+    const on = (event, handler) => socket.on(event, async (...args) => {
+      try {
+        await handler(...args);
+      } catch (err) {
+        console.warn(`[socket] ${event} from ${userId}: ${err.message}`);
+      }
+    });
+
     // A connection can stay open all day, so permissions are looked up again
     // for each room instead of trusting what was true when it connected.
     const currentUser = () => loadUser(socket.user).catch(() => null);
@@ -63,7 +73,7 @@ const setupSockets = (io) => {
 
     // Teachers and admins join class rooms on demand (called by the dashboard)
     // Same rule as opening the class page (routes/classes.js).
-    socket.on('join:class', async (classId) => {
+    on('join:class', async (classId) => {
       try {
         const user = await currentUser();
         if (!can(user, 'classes.view')) {
@@ -75,7 +85,7 @@ const setupSockets = (io) => {
       } catch {}
     });
 
-    socket.on('leave:class', (classId) => {
+    on('leave:class', (classId) => {
       socket.leave(`class:${classId}`);
     });
 
@@ -85,7 +95,7 @@ const setupSockets = (io) => {
     // room lets a socket silently receive another viewer's frames for the
     // same student without ever calling /start themselves, so a teacher
     // must be verified to own the roster before they can even join.
-    socket.on('join:liveview', async (studentId) => {
+    on('join:liveview', async (studentId) => {
       try {
         const user = await currentUser();
         if (can(user, 'live_view.view')
@@ -95,12 +105,12 @@ const setupSockets = (io) => {
       } catch {}
     });
 
-    socket.on('leave:liveview', (studentId) => {
+    on('leave:liveview', (studentId) => {
       socket.leave(`liveview:${studentId}`);
     });
 
     // ClassPulse: teacher joins their session's live dashboard room
-    socket.on('classpulse:join_dashboard', async (sessionId) => {
+    on('classpulse:join_dashboard', async (sessionId) => {
       try {
         const user = await currentUser();
         if (!can(user, 'lessons.view')) return;
@@ -112,12 +122,12 @@ const setupSockets = (io) => {
       } catch {}
     });
 
-    socket.on('classpulse:leave_dashboard', (sessionId) => {
+    on('classpulse:leave_dashboard', (sessionId) => {
       socket.leave(`classpulse:dashboard:${sessionId}`);
     });
 
     // ClassPulse: student joins an active session room after calling POST /join/:code
-    socket.on('classpulse:join_session', async (sessionId) => {
+    on('classpulse:join_session', async (sessionId) => {
       try {
         const { rows: [ss] } = await query(
           `SELECT 1 FROM classpulse_session_students WHERE session_id = $1 AND student_id = $2`,
@@ -134,7 +144,7 @@ const setupSockets = (io) => {
     });
 
     // ClassPulse: periodic heartbeat from student tab
-    socket.on('classpulse:heartbeat', async ({ sessionId }) => {
+    on('classpulse:heartbeat', async ({ sessionId } = {}) => {
       if (!sessionId) return;
       try {
         await query(
@@ -146,7 +156,7 @@ const setupSockets = (io) => {
     });
 
     // ClassPulse: student raises a help request — forwarded to teacher dashboard only
-    socket.on('classpulse:help_request', async ({ sessionId, message }) => {
+    on('classpulse:help_request', async ({ sessionId, message } = {}) => {
       if (!sessionId) return;
       try {
         const { rows: [ss] } = await query(
@@ -166,7 +176,7 @@ const setupSockets = (io) => {
       } catch {}
     });
 
-    socket.on('disconnect', () => {});
+    on('disconnect', () => {});
   });
 
   // ---------------------------------------------------------------------------

@@ -217,8 +217,11 @@ test('a Chromebook whose student has a new address still signs in', options, asy
   app.use(require('../src/routes/extension'));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
-  globalThis.fetch = async (url, ...rest) => (new URL(url).hostname === 'www.googleapis.com'
-    ? { ok: true, json: async () => ({ sub: who[0], email: at(who[1]), name: who[1] }) } : realFetch(url, ...rest));
+  const { google } = require('../src/config');
+  const clientBefore = google.clientId;
+  google.clientId = '1-test.apps.googleusercontent.com';
+  globalThis.fetch = async (url, ...rest) => (new URL(url).hostname.endsWith('.googleapis.com')
+    ? { ok: true, json: async () => ({ aud: google.clientId, sub: who[0], email: at(who[1]), email_verified: true, name: who[1] }) } : realFetch(url, ...rest));
   const signIn = async (...w) => {
     who = w;
     const res = await fetch(`http://127.0.0.1:${server.address().port}/auth`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"access_token":"t"}' });
@@ -228,5 +231,5 @@ test('a Chromebook whose student has a new address still signs in', options, asy
     assert.equal(await signIn(`${tag}-1`, 'ann.new'), ann);
     assert.equal(await signIn(`${tag}-9`, 'kim'), kim);
     assert.equal((await get(ann)).email, at('ann.new'));
-  } finally { globalThis.fetch = realFetch; server.close(); }
+  } finally { globalThis.fetch = realFetch; google.clientId = clientBefore; server.close(); }
 });

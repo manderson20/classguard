@@ -1605,6 +1605,12 @@ function ExtensionOAuthSection({ extensionId }) {
     queryFn:  () => api.get('/settings').catch(() => ({})),
   });
 
+  const { data: build } = useQuery({
+    queryKey: ['extension-build-config'],
+    queryFn:  () => api.get('/extension/build-config').catch(() => null),
+  });
+  const refused = build?.refusedClient;
+
   const configured = !!appSettings?.extension_oauth_client_id;
 
   const openModal = () => {
@@ -1639,6 +1645,13 @@ function ExtensionOAuthSection({ extensionId }) {
         </span>
         <button onClick={openModal} className="ml-auto text-xs text-slate-500 hover:text-slate-700 underline">Settings</button>
       </div>
+      {refused && (
+        <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800">
+          <strong>A sign-in was refused</strong> on {new Date(refused.at).toLocaleString()} because it was made for another
+          app: <code className="font-mono break-all">{refused.client_id || 'unknown'}</code>. If that is your own extension's
+          client ID, enter it under Settings here. If you don't recognize it, there is nothing to do.
+        </div>
+      )}
       <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">
         This is a <strong>different</strong> OAuth client than the one under the Google Workspace tab — that one is
         for admin/teacher login on the web app ("Web application" type). This one is required for the extension's{' '}

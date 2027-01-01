@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
 
 // Every node in the cluster runs VRRP as BACKUP and advertises its own
 // priority — whichever live node has the highest number becomes MASTER
@@ -8,6 +9,7 @@ import api from '../lib/api';
 // scales to however many nodes are actually in the cluster.
 export default function FailoverPriorityList() {
   const qc = useQueryClient();
+  const isSuperAdmin = useAuth().user?.role === 'superadmin';
   const { data: nodes = [] } = useQuery({
     queryKey: ['ha-nodes'],
     queryFn:  () => api.get('/ha/nodes'),
@@ -37,6 +39,7 @@ export default function FailoverPriorityList() {
             <span className="text-sm text-slate-800 flex-1 truncate">{n.hostname || n.node_id}</span>
             <input
               type="number"
+              disabled={!isSuperAdmin}
               className="border border-slate-300 rounded-lg px-2 py-1 text-xs w-20 text-right focus:outline-none focus:ring-1 focus:ring-primary-500"
               defaultValue={n.failover_priority ?? 100}
               min={1}
