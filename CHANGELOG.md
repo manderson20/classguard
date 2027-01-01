@@ -46,6 +46,9 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - Migration 200 updates four help articles. No new permissions.
 - Students' Chrome needs version 0.0.36 of the extension, which updates by itself.
+
+---
+
 ## [0.55.0] - 2027-01-01
 
 ### Added
