@@ -13,7 +13,8 @@ CREATE INDEX IF NOT EXISTS unblock_requests_answers ON unblock_requests (student
   WHERE status <> 'pending' AND answer_seen_at IS NULL;
 
 -- Only replaces shipped text.
-UPDATE kb_articles SET content_version = '0.64.0', updated_at = NOW(), content = replace(replace(content,
+UPDATE kb_articles SET content_version = '0.64.0', updated_at = NOW(), content = replace(replace(replace(content,
+  ' A teacher who asked from a class does see it.', ''),
   'The reason you enter isn''t shown to the student.',
   'You can write a message for the person who asked, and a note only staff can see.'),
   '**Open now** lists the sites',
