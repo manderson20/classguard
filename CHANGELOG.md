@@ -29,10 +29,8 @@ The System pages have the new design too, and work on a phone.
 
 ### Fixed
 
-- Saving the **Snipe-IT** or **Zammad** settings with an empty address or token no longer removes the saved one. Picking Snipe-IT's MAC address fields used to disconnect it.
 - In **VPN** and **NTP**, lists could look empty while they were loading, and clicking in and out of one then deleted it.
 - In **Roster Sync**, the form for a student information system lost the cursor after every letter.
-
 
 ---
 
