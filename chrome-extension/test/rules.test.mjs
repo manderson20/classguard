@@ -105,5 +105,5 @@ test('a code opens what the policy blocks, but nothing in a lesson, the Penalty 
     assert.equal(!!rule, mode === 'standard', mode);
   }
   const rules = buildRules(policies.standard, ['example.org']);
-  assert.ok(rules.every(r => !r.condition.requestDomains?.includes('example.org') || r.id === 20000 || r.priority < 20));
+  assert.ok(rules.every(r => !r.condition.requestDomains?.some(d => d === 'example.org') || r.id === 20000 || r.priority < 20));
 });

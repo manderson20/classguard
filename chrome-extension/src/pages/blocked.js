@@ -122,11 +122,10 @@ document.getElementById('code-form').addEventListener('submit', async (event) =>
   const result = document.getElementById('code-result');
   btn.disabled = true;
   result.textContent = '';
-  const reply = await chrome.runtime.sendMessage({ type: 'CG_VERIFY_OVERRIDE', code, domain }).catch(() => null);
+  const reply = await chrome.runtime.sendMessage({ type: 'CG_VERIFY_OVERRIDE', code, domain, url: address }).catch(() => null);
   if (reply?.valid) {
     result.className = 'ok';
     result.textContent = 'Opening the site…';
-    window.location.replace(address);
     return;
   }
   btn.disabled = false;
