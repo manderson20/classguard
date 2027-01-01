@@ -170,6 +170,15 @@ test('a lock and an app block reach the student who is signed in, and nobody els
   }
 });
 
+test('a student at a PC without Chrome open is online on the class page', options, async () => {
+  const { snapshot } = require('../src/services/liveClass');
+  await signIn('ONLINE', 'kid');
+  await live('ONLINE');
+  const { students } = await snapshot(classId);
+  assert.equal(students[people.kid.id].online, true);
+  assert.equal(students[people.kid.id].page, null);
+});
+
 test('someone who surely isn\'t the student a PC is assigned to is never locked', options, async () => {
   await pool.query(
     `INSERT INTO integration_devices (source, external_id, serial_number, assigned_email) VALUES ('snipeit', $1, $1, $2)`, [`${tag}-OWN`, people.kid.email]);

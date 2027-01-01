@@ -22,6 +22,10 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - Zabbix: how many Windows and Linux computers have the app, were seen in the last 24 hours, and have a problem. Import the template again to get them.
 - Help article "Windows & Linux App".
 
+### Fixed
+
+- On the live class page, a student at a Mac with the ClassGuard app was "Not online" while Chrome was closed, and their screen didn't show.
+
 ### Changed
 
 - "Mac App Use" is now called "App Use", because it covers Windows and Linux too. The permission is called "App Use on Computers". Roles that have it keep it.

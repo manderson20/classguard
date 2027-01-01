@@ -8,6 +8,7 @@ const { getCategoryForDomain } = require('./categoryLookup');
 const { resolvePolicy, invalidatePoliciesForClass, blockedBySchool } = require('./policyResolver');
 const dryRun = require('./dryRun');
 const { lessonFields, fail } = require('./teacherFilters');
+const macControl = require('./macControl');
 
 const KEEP_S    = 12 * 60 * 60;
 const ONLINE_MS = 2 * 60_000; // Chrome checks in every 30 seconds
@@ -67,10 +68,13 @@ async function snapshot(classId) {
     members.forEach(({ id }, i) => {
       const live = found[i][1] || {};
       const now = live.now ? JSON.parse(live.now) : null;
-      const off = Number(live.off) || null;
+      const inChrome = Date.now() - Number(live.seen || 0) < ONLINE_MS;
+      // At a Mac or a PC without Chrome open. What Chrome said last is over then.
+      const inApp = !inChrome && macControl.isConnected(id);
+      const off = (!inApp && Number(live.off)) || null;
       students[id] = {
-        online: Date.now() - Number(live.seen || 0) < ONLINE_MS, seen_at: Number(live.seen) || null,
-        page: now, off_task_since: off && Math.max(off, since), hand_at: Number(live.hand) >= since ? Number(live.hand) || null : null,
+        online: inChrome || inApp, seen_at: inApp ? Date.now() : Number(live.seen) || null,
+        page: inApp ? null : now, off_task_since: off && Math.max(off, since), hand_at: Number(live.hand) >= since ? Number(live.hand) || null : null,
       };
     });
   }
