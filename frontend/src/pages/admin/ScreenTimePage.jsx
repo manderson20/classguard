@@ -14,10 +14,11 @@ function StatCard({ label, value, sub }) {
 }
 
 function formatDuration(seconds) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
+  const minutes = Math.round(seconds / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
   if (h === 0) return `${m}m`;
-  return `${h}h ${m}m`;
+  return m ? `${h}h ${m}m` : `${h}h`;
 }
 
 function UsageBar({ value, max }) {
@@ -135,7 +136,7 @@ export default function ScreenTimePage() {
               <tr>
                 <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Student</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">OU</th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-56">Active time</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-80">Active time</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
