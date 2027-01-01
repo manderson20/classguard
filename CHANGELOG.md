@@ -27,6 +27,44 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.1] - 2027-01-01
+
+### Removed
+
+- The Classic DHCP view, an old page linked from IP Address Management. The DHCP and IP Address Management pages do its work, and its address now opens the DHCP page. Its colored map of addresses is gone; the address list of each subnet shows the same information.
+
+### Added
+
+- A subnet under IP Address Management now warns when an address you documented is inside the DHCP pool but isn't reserved, because DHCP could give it to another device.
+
+### Fixed
+
+- Addresses reserved on the DHCP page now show in their subnet under IP Address Management right away.
+
+### Upgrade notes
+
+- Addresses without a subnet are moved into the subnet that holds them (migration 193). Nothing is deleted.
+
+---
+
+## [0.56.0] - 2027-01-01
+
+### Added
+
+- **Copies on Other Servers** under **Backup & Restore**. Always shows for each server whether its copies of the restore points are up to date, how many it has, when it last checked, and what is wrong if it isn't up to date. Says so when there is no other server.
+- A server that can't connect to the primary's database, or whose copying job has stopped, now reports why. Until now that was only in its own log.
+- The page says that scheduled encrypted backups aren't copied to other servers.
+
+### Changed
+
+- The button to go back to a restore point is now called **Restore**. The one for an encrypted backup file is called **Restore From This File**.
+
+### Fixed
+
+- A server whose role isn't "standby" was left out of the list of copies without a word.
+
+---
+
 ## [0.55.0] - 2027-01-01
 
 ### Added

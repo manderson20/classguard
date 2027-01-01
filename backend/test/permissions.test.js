@@ -96,7 +96,7 @@ const NO_PERMISSION_NEEDED = new Set([
 
 // Pages with their own sign-in or access check, for students, or the catch-all.
 const OPEN_PAGES = new Set([
-  '/admin/dry-run', // old address, only redirects to Passive Mode
+  '/admin/dry-run', '/admin/ipam/subnets/*', // old address, only redirects to Passive Mode
   '/setup', '/login', '/auth/callback', '/wallboard', '/wizard', '/pulse/:code', '/*',
 ]);
 
