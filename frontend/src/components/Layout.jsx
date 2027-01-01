@@ -102,7 +102,7 @@ function UrgentAlertBanner({ socket, navigate }) {
   if (!alerts.length) return null;
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">⚠ Urgent Safety Alert{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">
         {alerts[alerts.length - 1].category} content flagged (risk {alerts[alerts.length - 1].riskScore}). Review it now.
@@ -151,7 +151,7 @@ function AiChatBanner({ socket, navigate }) {
   const latest = alerts.at(-1);
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">⚠ Urgent AI Chat{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">{latest.category}, on {latest.service}. Review it now.</span>
       <button
@@ -190,7 +190,7 @@ function UnblockRequestBanner({ socket, navigate }) {
   const latest = requests.at(-1);
 
   return (
-    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">{requests.length > 1 ? `${requests.length} new unblock requests` : 'New unblock request'}:</span>
       <span className="text-sm min-w-0 break-words">
         {latest.name}{latest.className && `, for ${latest.className},`} asks {latest.kind === 'pictures' ? 'to see the pictures on' : 'for'} {latest.domain}
@@ -199,6 +199,42 @@ function UnblockRequestBanner({ socket, navigate }) {
       <button
         className="ml-auto bg-white text-blue-800 text-xs font-semibold px-3 py-1 rounded hover:bg-blue-50"
         onClick={() => { setRequests([]); navigate('/admin/unblock-requests'); }}
+      >
+        Answer
+      </button>
+      <button className="text-white hover:underline text-xs" onClick={() => setRequests([])}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
+// A teacher asked for a student to be put in the Penalty Box. Sent only to
+// people who may answer.
+function PenaltyRequestBanner({ socket, navigate }) {
+  const qc = useQueryClient();
+  const [requests, setRequests] = useState([]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const refresh = () => qc.invalidateQueries({ queryKey: ['penalty-requests'] });
+    const onNew  = (r) => { setRequests(list => [...list.filter(x => x.id !== r.id), r]); refresh(); };
+    const onDone = ({ id }) => { setRequests(list => list.filter(x => x.id !== id)); refresh(); };
+    socket.on('penalty:requested', onNew);
+    socket.on('penalty:done', onDone);
+    return () => { socket.off('penalty:requested', onNew); socket.off('penalty:done', onDone); };
+  }, [socket, qc]);
+
+  if (!requests.length) return null;
+  const latest = requests.at(-1);
+
+  return (
+    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
+      <span className="font-semibold text-sm">{requests.length > 1 ? `${requests.length} new Penalty Box requests` : 'New Penalty Box request'}:</span>
+      <span className="text-sm min-w-0 break-words">{latest.teacher} asks for {latest.name}{requests.length > 1 && `, and ${requests.length - 1} more`}</span>
+      <button
+        className="ml-auto bg-white text-blue-800 text-xs font-semibold px-3 py-1 rounded hover:bg-blue-50"
+        onClick={() => { setRequests([]); navigate('/penalty-box'); }}
       >
         Answer
       </button>
@@ -221,7 +257,7 @@ function ImpersonationBanner({ user, navigate }) {
   };
 
   return (
-    <div className="bg-purple-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-purple-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <MdiIcon path={mdiIncognito} size="1.1em" className="flex-shrink-0" />
       <span className="font-semibold text-sm">
         Viewing as {user.full_name || user.email} (Teacher)
@@ -257,7 +293,7 @@ function FilterBypassBanner({ socket, navigate }) {
   const latest = alerts[alerts.length - 1];
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">⚠ Possible Filter Bypass{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">
         {latest.studentName}'s device ({latest.ipAddress}) has generated no web traffic through the filter for several minutes.
@@ -295,7 +331,7 @@ function InternetHealthBanner({ socket, navigate }) {
   if (!alert) return null;
 
   return (
-    <div className="bg-yellow-200 text-slate-900 px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-yellow-200 text-slate-900 px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">
         {alert.kind === 'down' ? '⚠ Internet Issue:' : '✓ Internet Back:'}
       </span>
@@ -379,7 +415,7 @@ function HaAutoPromoteBanner({ socket, navigate }) {
   if (!alert) return null;
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">
         {alert.ok ? '⚠ High Availability promoted a server:' : '⚠ High Availability could not promote a server:'}
       </span>
@@ -485,6 +521,8 @@ const ADMIN_SECTIONS = [
       { to: '/admin/safety-alerts', group: 'Alerts & Requests', icon: mdiBellAlertOutline, label: 'Safety Alerts' },
       { to: '/admin/filter-bypass', group: 'Alerts & Requests', icon: mdiWifiAlert, label: 'Filter Bypass Alerts' },
       { to: '/admin/unblock-requests', group: 'Alerts & Requests', icon: mdiEmailOutline, label: 'Unblock Requests', badge: 'unblock' },
+      // The same page teachers have, for who answers their requests.
+      { to: '/penalty-box', group: 'Alerts & Requests', icon: mdiFlagOutline, label: 'Penalty Box', badge: 'penalty', access: 'penalty_box_requests.view' },
       { to: '/admin/infoseciq', group: 'Lessons & Training', icon: mdiShieldCheckOutline, label: 'Infosec IQ', children: [
         { to: '/admin/infoseciq',              label: 'Dashboard'    },
         { to: '/admin/infoseciq/grade-cards',  label: 'Grade Cards'  },
@@ -840,6 +878,12 @@ export default function Layout() {
     enabled:  can('unblock_requests.view'),
     refetchInterval: 60_000,
   });
+  const { data: penaltyData } = useQuery({
+    queryKey: ['penalty-requests', 'count'],
+    queryFn:  () => api.get('/penalty-box/requests/pending-count'),
+    enabled:  can('penalty_box_requests.view'),
+    refetchInterval: 60_000,
+  });
   const canReadAiChats = can('ai_chats.view') || can('ai_chats_staff.view');
   const { data: aiChatData } = useQuery({
     queryKey: ['ai-chats-waiting'],
@@ -853,7 +897,7 @@ export default function Layout() {
     enabled:  can('site_reviews.view'),
     refetchInterval: 60_000,
   });
-  const badgeCounts = { unblock: pendingData?.count || 0, sites: siteData?.count || 0, aiChats: aiChatData?.count || 0 };
+  const badgeCounts = { unblock: pendingData?.count || 0, sites: siteData?.count || 0, aiChats: aiChatData?.count || 0, penalty: penaltyData?.count || 0 };
 
   const navSections = sectionsByView[currentNavView].map(section => ({
     ...section,
@@ -1090,6 +1134,7 @@ export default function Layout() {
         <UrgentAlertBanner socket={socket} navigate={navigate} />
         {canReadAiChats && <AiChatBanner socket={socket} navigate={navigate} />}
         <UnblockRequestBanner socket={socket} navigate={navigate} />
+        <PenaltyRequestBanner socket={socket} navigate={navigate} />
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}

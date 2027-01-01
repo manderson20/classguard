@@ -182,3 +182,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sudo ./infrastructure/firewall/test.sh
+
+  zabbix-agent:
+    name: Zabbix agent — same numbers without access to Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo ./infrastructure/zabbix/test.sh

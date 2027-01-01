@@ -597,21 +597,19 @@ async function explainPolicyChain(studentId, location = 'any') {
     // Every level counts, from the top down.
     ...(inherit && { inherited_levels: levels.map(({ kind, id, name, target }) => ({ kind, id, name, target })) }),
     tiers: [
-      { tier: 'lockdown',    label: 'Active lockdown test',   active: lockdownActive, target_url: lockdownRows[0]?.target_url || null },
-      { tier: 'penalty_box', label: 'Active penalty box',     active: penaltyActive },
-      { tier: 'lesson',      label: 'Filter for the class going on',  active: lessonActive },
-      { tier: 'student',     label: 'Student-assigned policy', policy: studentTier },
-      { tier: 'group',       label: groupRows[0]?.group_name ? `Group policy (${groupRows[0].group_name})` : 'Group policy', policy: groupRows[0] || null },
-      { tier: 'ou',          label: ou ? `OU policy (${ou})` : 'OU policy', policy: ouRow },
-      { tier: 'default',     label: 'District default policy', policy: defaultRow },
+      { tier: 'lockdown',    label: 'Lockdown Test',   active: lockdownActive, target_url: lockdownRows[0]?.target_url || null },
+      { tier: 'penalty_box', label: 'Penalty Box',     active: penaltyActive },
+      { tier: 'lesson',      label: 'Filter of the Current Class',  active: lessonActive },
+      { tier: 'student',     label: 'Student Policy', policy: studentTier },
+      { tier: 'group',       label: groupRows[0]?.group_name ? `Group Policy (${groupRows[0].group_name})` : 'Group Policy', policy: groupRows[0] || null },
+      { tier: 'ou',          label: ou ? `OU Policy (${ou})` : 'OU Policy', policy: ouRow },
+      { tier: 'default',     label: 'District Default Policy', policy: defaultRow },
     ],
     note: (resolvedTier === 'lockdown' || resolvedTier === 'lesson' || resolvedTier === 'penalty_box')
       ? null
-      : 'This precedence chain only controls DNS-level blocking while a lesson or penalty box is active. ' +
-        'Otherwise the network-wide DNS floor (shown in the trace above) decides DNS blocks for everyone; ' +
-        (resolvedTier === 'none'
-          ? "this student has no assigned policy at any tier (no student/group/OU/default match)."
-          : `the student's own resolved policy (the "${resolvedTier}" tier above) is enforced separately by the Chrome extension, not DNS.`),
+      : resolvedTier === 'none'
+        ? "This student has no policy, so only the rules of the school network apply."
+        : 'On the school network, the rules for everyone decide. The policy of this student works in Chrome.',
   };
 }
 

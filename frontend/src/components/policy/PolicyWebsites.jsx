@@ -7,6 +7,7 @@ import Modal from '../Modal';
 import EmptyRow from '../page/EmptyRow';
 import Status from '../page/Status';
 import { Choice, From, Icon, Verdict, count } from './levels';
+import InstructionsLink from '../InstructionsLink';
 
 // The Websites tab of a policy: everything that blocks or allows websites in it,
 // from its own lists and from the levels above.
@@ -510,9 +511,8 @@ function GoGuardianImportModal({ policyId, onClose }) {
       ) : (
         <div className="space-y-4 text-sm text-slate-600">
           <p>
-            Upload a GoGuardian filter-policy CSV export (<code className="bg-slate-100 px-1 rounded">action,url,...</code>).
-            Domain-only rows become DNS + extension rules; anything with a URL path or an un-collapsible
-            wildcard becomes an extension-only URL-path rule, since DNS can&apos;t see a path.
+            Upload a GoGuardian policy export (.csv). Rules for single pages work only with the Chrome extension.{' '}
+            <InstructionsLink to="policies" />
           </p>
           <input type="file" accept=".csv,.txt" aria-label="CSV file" className="block w-full"
             onChange={e => { setFile(e.target.files[0] || null); setPreview(null); setError(''); }} />

@@ -16,14 +16,14 @@ const ACCESS_TTL = 60; // seconds; role changes made in the UI clear it at once
 const ACCOUNT_TYPES = ['student', 'staff', 'teacher', 'admin', 'superadmin'];
 const accessKey = (userId) => `user:access:${userId}`;
 
-// { role, active, permissions: [] } or null if the user doesn't exist.
+// { role, active, since, permissions: [] }, where sign-ins from before `since` are over, or null if the user doesn't exist.
 async function getAccess(userId) {
   const cached = await redis.get(accessKey(userId)).catch(() => null);
   if (cached) {
     try { return JSON.parse(cached); } catch { /* fall through to the database */ }
   }
 
-  const { rows: [user] } = await query('SELECT role, is_active FROM users WHERE id = $1', [userId]);
+  const { rows: [user] } = await query('SELECT role, is_active, signed_out_at FROM users WHERE id = $1', [userId]);
   if (!user) return null;
 
   let permissions = [];
@@ -41,7 +41,7 @@ async function getAccess(userId) {
     permissions = rows.map(r => r.permission_key);
   }
 
-  const access = { role: user.role, active: user.is_active !== false, permissions };
+  const access = { role: user.role, active: user.is_active !== false, since: user.signed_out_at?.getTime() || null, permissions };
   await redis.set(accessKey(userId), JSON.stringify(access), 'EX', ACCESS_TTL).catch(() => {});
   return access;
 }

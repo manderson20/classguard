@@ -66,6 +66,7 @@ export default function StudentCard({ s, lesson, selected, onSelect, screens, fr
         ))}
       {s.offTask && <Note color="bg-orange-100 text-orange-900" icon={mdiTargetVariant}>{s.offTaskText}</Note>}
       {s.restricted && <Note color="bg-amber-50 text-amber-900" icon={mdiFlagOutline}>In the Penalty Box</Note>}
+      {s.penaltyAsked && !s.restricted && <Note color="bg-slate-100 text-slate-700" icon={mdiFlagOutline}>Penalty Box requested</Note>}
       {s.test && <Note color="bg-amber-50 text-amber-900" icon={mdiShieldLockOutline} action={may.endTest && <button className={LINK} onClick={on.endTest}>End Test</button>}>Lockdown test{s.test.escapes > 0 && `, tried to leave ${s.test.escapes === 1 ? 'once' : `${s.test.escapes} times`}`}</Note>}
       {ownFilter && <Note color="bg-emerald-50 text-emerald-900" icon={mdiFilterOutline}>{lessonSummary(s.filter)}</Note>}
       <div className="px-3 py-2 text-xs text-slate-600 flex justify-between gap-2">

@@ -18,6 +18,7 @@ const { query }    = require('../db');
 const configBackup = require('./configBackup');
 const schoolTime   = require('./schoolTime');
 const screenshotBackup = require('./screenshotBackup');
+const sftpBackup = require('./sftpBackup');
 
 const BACKUP_DIR = path.resolve(process.env.BACKUP_DIR || '/app/backups');
 
@@ -83,7 +84,10 @@ async function runBackup(settings) {
   const pruned = pruneBackups(s.retention);
   console.log(`[backup] wrote ${name} (${buffer.length} bytes, ${Date.now() - started}ms)` +
     (pruned.length ? `, pruned ${pruned.join(', ')}` : ''));
-  return { name, size: buffer.length, pruned, screenshots: await backUpScreenshots(s.passphrase) };
+  const screenshots = await backUpScreenshots(s.passphrase);
+  // Not waited for: it can take long, and the page shows how it went.
+  sftpBackup.send(BACKUP_DIR).catch(err => console.error('[backup] SFTP error:', err.message));
+  return { name, size: buffer.length, pruned, screenshots };
 }
 
 // A problem here never costs the backup above. It's kept in a file, because
@@ -175,6 +179,7 @@ function deleteBackup(name) {
 }
 
 module.exports = {
+  sendCopies: () => sftpBackup.maybeSend(BACKUP_DIR),
   BACKUP_DIR, maybeRun, runBackup, listBackupFiles, deleteBackup,
   resolveBackupFile, getScheduleSettings, screenshotsProblem,
   listScreenshotFiles: () => screenshotBackup.list(BACKUP_DIR),

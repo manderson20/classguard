@@ -24,6 +24,9 @@ const { rosterAddress, saveRecord, report } = require('./peopleSync');
 // OAuth2 client credentials token fetch
 // ---------------------------------------------------------------------------
 
+const { explain } = require('./tlsCheck');
+const TURN_OFF = 'turn off Check the certificate for this source under Roster Sync';
+
 const tokenCache = new Map(); // sourceId → { token, expiresAt }
 
 async function getToken(source) {
@@ -47,7 +50,7 @@ async function getToken(source) {
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     httpsAgent: agent,
     timeout: 15_000,
-  });
+  }).catch(err => { throw explain(err, TURN_OFF); });
 
   const token      = res.data.access_token;
   const expiresIn  = res.data.expires_in || 3600;
@@ -77,7 +80,7 @@ async function orGet(source, path, params = {}) {
       params:     { ...params, limit, offset },
       httpsAgent: agent,
       timeout:    30_000,
-    });
+    }).catch(err => { throw explain(err, TURN_OFF); });
 
     // OneRoster wraps results in an object keyed by the resource name
     const data = res.data;

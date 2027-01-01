@@ -74,6 +74,12 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
+    // Signing out while viewing as a teacher ends the administrator's sign-in too.
+    const own = localStorage.getItem('cg_admin_token');
+    if (own) {
+      await api.post('/impersonation/end', {}).catch(() => {});
+      localStorage.setItem('cg_token', own);
+    }
     await api.delete('/auth/logout').catch(() => {});
     localStorage.removeItem('cg_token');
     localStorage.removeItem('cg_admin_token');

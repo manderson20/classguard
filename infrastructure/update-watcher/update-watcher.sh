@@ -41,6 +41,11 @@ fi
 # Availability page. Does nothing otherwise. See infrastructure/cluster-join.
 bash "$REPO_DIR/infrastructure/cluster-join/join-cluster.sh" >/dev/null 2>&1 || true
 
+# --- Keys of a restored backup -------------------------------------------
+# Puts them into .env after a backup was restored on the Backup & Restore page.
+# Does nothing otherwise. See infrastructure/restored-keys.
+bash "$REPO_DIR/infrastructure/restored-keys/apply-restored-keys.sh" >/dev/null 2>&1 || true
+
 # --- Firewall sync ------------------------------------------------------
 # Keeps ufw in sync with this node's current role + cluster membership
 # every tick — a new node joining (or one leaving) changes the desired
@@ -72,6 +77,11 @@ bash "$REPO_DIR/infrastructure/freeradius/sync-freeradius.sh" || true
 # a Zabbix server address (Integrations → Zabbix). See
 # infrastructure/zabbix/sync-zabbix-agent.sh.
 bash "$REPO_DIR/infrastructure/zabbix/sync-zabbix-agent.sh" || true
+
+# --- Ubuntu's security updates ------------------------------------------------
+# Reports once an hour whether they are on, for System Health. Changes nothing.
+# See infrastructure/os-updates/report.sh.
+bash "$REPO_DIR/infrastructure/os-updates/report.sh" >/dev/null 2>&1 || true
 
 # --- Chrome extension key ---------------------------------------------------
 # Gives a server without the key that signs the Chrome extension the cluster's
