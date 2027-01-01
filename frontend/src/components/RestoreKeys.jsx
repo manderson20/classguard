@@ -48,7 +48,7 @@ export function BackupKeys({ preview, replaceExtension, onReplaceExtension }) {
       )}
       {inUse && !others && has.includes('EXTENSION_SIGNING_KEY') && (
         <fieldset className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 space-y-1.5">
-          <legend className="sr-only">Chrome extension key</legend>
+          <legend className="sr-only">Chrome Extension Key</legend>
           <p className="font-semibold">Chromebooks already use the extension of this server.</p>
           <label className="flex items-start gap-2">
             <input type="radio" name="extension-key" checked={!replaceExtension} onChange={() => onReplaceExtension(false)} />

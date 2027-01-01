@@ -571,7 +571,7 @@ export default function SettingsPage({ page }) {
         <Field label="Stop counting after" hint="Time without touching the keyboard, mouse or trackpad">
           <ScreenTimeIdle />
         </Field>
-        <KeepTime path="usage-retention" label="Keep screen time and app use for" what="history is"
+        <KeepTime path="usage-retention" label="Keep Screen Time and App Use For" what="history is"
           hint="Covers the Screen Time and App Use pages and screen time in parent reports." />
       </Section>
 
