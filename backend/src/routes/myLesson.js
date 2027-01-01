@@ -6,6 +6,7 @@ const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const cards = require('../services/studentCards');
 const signIns = require('../services/lessonSignIns');
+const { toFinish } = require('../services/classpulseRun');
 
 const router = Router();
 
@@ -55,12 +56,18 @@ router.get('/', authenticate, async (req, res) => {
   const { rows: [me] } = await query(
     `SELECT COALESCE(given_name, split_part(full_name, ' ', 1), email) AS first_name, COALESCE(full_name, email) AS name FROM users WHERE id = $1`, [req.user.userId]);
   // Not while the student is in the Penalty Box, as on other devices.
-  const { rows: [lesson] } = await query(
-    `SELECT s.join_code AS code FROM classpulse_sessions s JOIN class_members m ON m.class_id = s.class_id AND m.student_id = $1
-     WHERE s.status = 'active' AND NOT s.is_practice AND s.started_at > NOW() - INTERVAL '12 hours'
-       AND NOT EXISTS (SELECT 1 FROM penalty_box p WHERE p.student_id = $1 AND p.released_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > NOW()))
-     ORDER BY s.started_at DESC LIMIT 1`, [req.user.userId]);
-  res.json({ ...me, lesson: lesson || null });
+  const { rows: boxed } = await query(
+    'SELECT 1 FROM penalty_box p WHERE p.student_id = $1 AND p.released_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > NOW())', [req.user.userId]);
+  if (boxed.length) return res.json({ ...me, lesson: null, to_finish: [] });
+  const [{ rows: [lesson] }, open] = await Promise.all([
+    query(
+      `SELECT s.join_code AS code FROM classpulse_sessions s JOIN class_members m ON m.class_id = s.class_id AND m.student_id = $1
+       WHERE s.status = 'active' AND NOT s.is_practice AND s.started_at > NOW() - INTERVAL '12 hours'
+         AND (s.due_at IS NULL OR s.lesson_session_id IN (SELECT id FROM lesson_sessions WHERE is_active))
+       ORDER BY s.started_at DESC LIMIT 1`, [req.user.userId]),
+    toFinish(req.user.userId),
+  ]);
+  res.json({ ...me, lesson: lesson || null, to_finish: open.filter(l => l.code !== lesson?.code) });
 });
 
 router.post('/sign-out', authenticate, async (req, res) => {

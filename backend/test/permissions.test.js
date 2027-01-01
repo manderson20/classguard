@@ -84,6 +84,8 @@ const NO_PERMISSION_NEEDED = new Set([
   'GET /classpulse/join/:code',
   'POST /classpulse/join/:code',
   'GET /classpulse/sessions/:id/current',
+  'POST /classpulse/sessions/:id/my-slide',
+  'POST /classpulse/sessions/:id/check',
   'POST /classpulse/sessions/:id/response',
   'GET /classpulse/sessions/:id/cards', // flashcards: only a student who joined, and their own marks
   'POST /classpulse/sessions/:id/cards/:cardId',

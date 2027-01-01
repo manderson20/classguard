@@ -1,4 +1,4 @@
-import { mdiCursorMove, mdiDraw, mdiFormTextbox, mdiFormatListBulleted, mdiNumeric, mdiPoll, mdiScaleBalance, mdiTicketOutline } from '@mdi/js';
+import { mdiCursorMove, mdiDraw, mdiEmoticonConfusedOutline, mdiEmoticonHappyOutline, mdiEmoticonNeutralOutline, mdiFormTextbox, mdiFormatListBulleted, mdiNumeric, mdiPoll, mdiScaleBalance, mdiTicketOutline } from '@mdi/js';
 
 // How students can answer a slide. `prompt` is the text a new question starts with.
 export const KINDS = [
@@ -22,3 +22,10 @@ export const ON_SLIDE = ['draw', 'drag'];
 export const INK = [['Red', '#dc2626'], ['Blue', '#1d4ed8'], ['Green', '#16803c'], ['Orange', '#ea7a0c'], ['Black', '#0f172a']];
 const MARKERS = ['#dc2626', '#1d4ed8', '#16803c', '#7c3aed', '#b45309', '#be185d', '#0e7490', '#4d7c0f', '#475569', '#0f172a'];
 export const markerColor = i => MARKERS[i % MARKERS.length];
+
+// What students can tap at any moment
+export const FEELINGS = [
+  { value: 'got_it',   label: 'Got It',   icon: mdiEmoticonHappyOutline,    color: 'text-green-700' },
+  { value: 'not_sure', label: 'Not Sure', icon: mdiEmoticonNeutralOutline,  color: 'text-amber-700' },
+  { value: 'lost',     label: 'Lost',     icon: mdiEmoticonConfusedOutline, color: 'text-red-700' },
+];

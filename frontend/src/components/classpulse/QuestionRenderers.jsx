@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@mdi/react';
-import { mdiCheck, mdiCheckCircleOutline, mdiEmoticonConfusedOutline, mdiEmoticonExcitedOutline, mdiEmoticonHappyOutline, mdiEmoticonNeutralOutline } from '@mdi/js';
+import { mdiCheck, mdiCheckCircleOutline, mdiLockOutline, mdiEmoticonConfusedOutline, mdiEmoticonExcitedOutline, mdiEmoticonHappyOutline, mdiEmoticonNeutralOutline } from '@mdi/js';
 
 import { DragAnswer, DrawAnswer } from './SlideAnswers';
 
@@ -22,10 +22,11 @@ function Choices({ question, value, onChange }) {
       {multiple && <p className="text-sm text-slate-500">You can choose more than one.</p>}
       {question.options.map(o => {
         const on = picked.includes(o.id);
+        const right = question.right?.option_ids?.includes(o.id);
         return (
           <button key={o.id} type="button" role={multiple ? 'checkbox' : 'radio'} aria-checked={on} onClick={() => pick(o.id)}
             className={`w-full flex items-center gap-3 text-left px-4 py-3 rounded-xl border-2 text-base font-medium
-              ${on ? 'border-primary-600 bg-primary-50 text-primary-900' : 'border-slate-200 bg-white text-slate-800 enabled:hover:border-slate-400'}`}>
+              ${right ? 'border-green-600 bg-green-50 text-green-900' : on ? 'border-primary-600 bg-primary-50 text-primary-900' : 'border-slate-200 bg-white text-slate-800 enabled:hover:border-slate-400'}`}>
             <span className={`w-6 h-6 inline-flex items-center justify-center flex-shrink-0 border-2 ${multiple ? 'rounded-md' : 'rounded-full'} ${on ? 'bg-primary-600 border-primary-600 text-white' : 'border-slate-300'}`}>
               {on && <Icon path={mdiCheck} size={0.65} />}
             </span>
@@ -93,22 +94,44 @@ function start({ question_type: kind, my_answer: mine }) {
   return { text_value: mine.text_value, ...(kind === 'exit_ticket' && { numeric_value: Number(mine.numeric_value) }) };
 }
 
-// onSubmit gives back true once the answer is in.
-export function QuestionCard({ question, picture, alt, ink, submitted, onSubmit }) {
-  const [value, setValue] = useState(() => start(question));
-  const [changing, setChanging] = useState(false);
+// What the teacher shows once the answers are closed
+function Right({ question }) {
+  const { right, mine_right: mine } = question;
+  if (!right) return null;
+  return (
+    <div role="status" className="mt-4 rounded-xl bg-green-50 border border-green-200 px-4 py-3 text-green-900">
+      <p>Right answer: <strong>{right.text}</strong></p>
+      {mine === true && <p className="font-semibold inline-flex items-center gap-1.5 mt-1"><Icon path={mdiCheckCircleOutline} size={0.9} />You got it right!</p>}
+    </div>
+  );
+}
+
+// onSubmit gives back true once the answer is in. closed: nothing can be handed in
+// any more. drafts: a Map that keeps what wasn't handed in yet while another slide is open.
+export function QuestionCard({ question, picture, alt, ink, submitted, closed, drafts, onSubmit }) {
+  const [value, setValue] = useState(() => drafts?.get(question.id) ?? start(question));
+  const [changing, setChanging] = useState(() => !!drafts?.get(question.id));
   const [sending, setSending] = useState(false);
   const kind = question.question_type;
-  const locked = (submitted && !changing) || sending;
+  const handedIn = submitted && !changing;
+  const locked = handedIn || sending || closed;
+  const change = next => { drafts?.set(question.id, next); setValue(next); };
 
   const send = async () => {
     setSending(true);
     const ok = await onSubmit({ question_id: question.id, ...value });
     setSending(false);
-    if (ok) setChanging(false);
+    if (ok) { drafts?.delete(question.id); setChanging(false); }
   };
-  const drawing = { picture, alt, locked, ink, value: value?.drawing, onChange: d => setValue(d && { drawing: d }) };
-  const input = { question, value, onChange: setValue };
+  // When the time is up, what they have so far is handed in
+  const wasOpen = useRef(!closed);
+  useEffect(() => {
+    if (closed && wasOpen.current && value && !handedIn && !sending && !question.turned_off) send();
+    wasOpen.current = !closed;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closed]);
+  const drawing = { picture, alt, locked, ink, value: value?.drawing, onChange: d => change(d && { drawing: d }) };
+  const input = { question, value, onChange: change };
 
   return (
     <section className="card p-4 sm:p-5">
@@ -123,11 +146,14 @@ export function QuestionCard({ question, picture, alt, ink, submitted, onSubmit 
               : kind === 'exit_ticket' ? <ExitTicket {...input} />
               : <Text {...input} />}
           </fieldset>
-          {submitted && !changing ? (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-green-50 border border-green-200 px-4 py-2">
+          <Right question={question} />
+          {handedIn ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-green-50 border border-green-200 px-4 py-2 min-h-15">
               <span className="inline-flex items-center gap-2 font-semibold text-green-800"><Icon path={mdiCheckCircleOutline} size={0.9} />Handed In</span>
-              <button type="button" onClick={() => setChanging(true)} className="min-h-11 font-medium text-primary-700 hover:underline">Change My Answer</button>
+              {!closed && <button type="button" onClick={() => setChanging(true)} className="min-h-11 font-medium text-primary-700 hover:underline">Change My Answer</button>}
             </div>
+          ) : closed && !sending ? (
+            <p role="status" className="mt-4 flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-3 font-medium text-slate-700"><Icon path={mdiLockOutline} size={0.8} />Answers are closed.</p>
           ) : (
             <button type="button" onClick={send} disabled={!value || sending} className="btn-primary w-full justify-center py-3! text-base! mt-4">{sending ? 'Sending…' : 'Hand In'}</button>
           )}
@@ -136,4 +162,3 @@ export function QuestionCard({ question, picture, alt, ink, submitted, onSubmit 
     </section>
   );
 }
-

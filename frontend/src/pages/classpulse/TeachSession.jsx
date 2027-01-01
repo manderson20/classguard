@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useSocket } from '../../contexts/SocketContext';
 import { Icon } from '@mdi/react';
-import { mdiCheck, mdiCheckCircleOutline, mdiClose, mdiLockOpenVariantOutline, mdiLockOutline, mdiPencil } from '@mdi/js';
+import { mdiAccountMultipleOutline, mdiCheck, mdiCheckCircleOutline, mdiClose, mdiLockOpenVariantOutline, mdiLockOutline, mdiPencil } from '@mdi/js';
 import api from '../../lib/api';
 import useInk from '../../lib/useInk';
 import { ask, tell } from '../../lib/ask';
@@ -12,8 +12,10 @@ import JoinCode from '../../components/classpulse/JoinCode';
 import LessonAccess from '../../components/classpulse/LessonAccess';
 import { kindLabel, ON_SLIDE } from '../../lib/pulseKinds';
 import { HelpLink } from '../../components/page/PageHeader';
-import { AnswerButtons, DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
+import Choice from '../../components/page/Choice';
+import { AnswerButtons, NumberBars, SlideAnswers } from '../../components/classpulse/AnswerViews';
 import { CardsBoard } from '../../components/classpulse/CardsBoard';
+import { AnswerControls, ClassTools, dueText, OwnPace, PaceModal } from '../../components/classpulse/RunControls';
 import { DrawAnswer } from '../../components/classpulse/SlideAnswers';
 import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
@@ -129,7 +131,7 @@ function McBarChart({ options, totalResponses }) {
 // ---------------------------------------------------------------------------
 // Response feed (short answer / exit ticket)
 // ---------------------------------------------------------------------------
-function ResponseFeed({ responses, onFlag, onHide }) {
+function ResponseFeed({ responses, ...buttons }) {
   return (
     <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
       {responses.length === 0 && (
@@ -139,7 +141,7 @@ function ResponseFeed({ responses, onFlag, onHide }) {
         <div key={r.id || i} className={`flex items-start gap-3 text-sm px-3 py-2 rounded-lg border ${r.is_flagged ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
           <span className="text-slate-500">#{r.anonymousOrder}</span>
           <p className="text-slate-800 flex-1 min-w-0 break-words">{r.text_value}</p>
-          {r.id && <AnswerButtons answer={r} onFlag={onFlag} onHide={onHide} />}
+          {r.id && <AnswerButtons answer={r} {...buttons} />}
         </div>
       ))}
     </div>
@@ -149,8 +151,10 @@ function ResponseFeed({ responses, onFlag, onHide }) {
 // ---------------------------------------------------------------------------
 // Question aggregate panel
 // ---------------------------------------------------------------------------
-function QuestionPanel({ agg, liveResponses, joinedCount, picture, onBoard, onBoardChange }) {
+function QuestionPanel({ agg, liveResponses, joinedCount, picture, session, onBoardChange, onShow }) {
   const { question, responses: restResponses, hidden = [], aggregate } = agg;
+  const onBoard = session.board_question_ids?.includes(question.id);
+  const flipped = session.flipped_question_ids?.includes(question.id) || false;
 
   // Merge REST responses with any live socket responses that arrived since the last poll.
   // Socket payloads use camelCase (studentId/textValue) while REST rows use
@@ -207,6 +211,10 @@ function QuestionPanel({ agg, liveResponses, joinedCount, picture, onBoard, onBo
     setHiding(h => ({ ...h, [resp.id]: false }));
   }, [hiding]);
 
+  const buttons = { onFlag: handleFlag, onHide: handleHide, onShow, shown: session.shown_response_id };
+  const onSlide = ['draw', 'drag'].includes(aggregate?.type);
+  const together = (aggregate?.type === 'drag') !== flipped;
+
   return (
     <section className="card p-5 space-y-3">
       <div className="flex items-start justify-between gap-2">
@@ -227,23 +235,21 @@ function QuestionPanel({ agg, liveResponses, joinedCount, picture, onBoard, onBo
       )}
 
       {(aggregate?.type === 'list') && (
-        <ResponseFeed responses={merged} onFlag={handleFlag} onHide={handleHide} />
+        <ResponseFeed responses={merged} {...buttons} />
       )}
 
       {aggregate?.type === 'number' && <NumberBars answers={restResponses} showRight />}
 
-      {aggregate?.type === 'drag' && <MarkersOnSlide answers={restResponses} picture={picture} markers={question.settings?.markers} nameOf={a => a.student_name} />}
+      {question.right && <p className="text-sm text-slate-600">Right answer: <strong className="text-green-700">{question.right.text}</strong></p>}
 
-      {aggregate?.type === 'draw' && (
+      {onSlide && restResponses.length > 0 && (
         <>
-          {restResponses.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200 px-4 py-2.5">
-              <p className="text-sm text-slate-600">{onBoard ? 'The class screen shows these drawings, without names.' : 'Only you see these. Hide any you don\'t want on the class screen first.'}</p>
-              <button type="button" onClick={() => onBoardChange(question.id, !onBoard)} className={onBoard ? 'btn-secondary' : 'btn-primary'}>{onBoard ? 'Take off the Class Screen' : 'Show on the Class Screen'}</button>
-            </div>
-          )}
-          <DrawingGrid answers={restResponses} picture={picture} nameOf={a => a.student_name}
-            actions={a => <AnswerButtons answer={a} onFlag={handleFlag} onHide={handleHide} />} />
+          <div className="flex flex-wrap items-center gap-3">
+            <Choice label="Show the answers" options={[[false, 'Side by Side'], [true, 'On One Slide']]} value={together} onChange={next => next !== together && onBoardChange(question.id, { flipped: !flipped })} />
+            {aggregate.type === 'draw' && <button type="button" onClick={() => onBoardChange(question.id, { show: !onBoard })} className={onBoard ? 'btn-secondary' : 'btn-primary'}>{onBoard ? 'Take off the Class Screen' : 'Show on the Class Screen'}</button>}
+            {aggregate.type === 'draw' && <p className="text-sm text-slate-600 basis-full">{onBoard ? 'The class screen shows these drawings, without names.' : 'Only you see these. Hide any you don\'t want on the class screen first.'}</p>}
+          </div>
+          <SlideAnswers answers={restResponses} picture={picture} markers={question.settings?.markers} together={together} nameOf={a => a.student_name} actions={a => <AnswerButtons answer={a} {...buttons} />} />
         </>
       )}
 
@@ -251,8 +257,8 @@ function QuestionPanel({ agg, liveResponses, joinedCount, picture, onBoard, onBo
         <details>
           <summary className="text-sm font-medium text-slate-700 cursor-pointer select-none pointer-coarse:py-3">Hidden from the Class ({hidden.length})</summary>
           <div className="mt-2 opacity-80">
-            {aggregate?.type === 'draw'
-              ? <DrawingGrid answers={hidden} picture={picture} nameOf={a => a.student_name} actions={a => <AnswerButtons answer={a} hidden onHide={handleHide} />} />
+            {onSlide
+              ? <SlideAnswers answers={hidden} picture={picture} markers={question.settings?.markers} nameOf={a => a.student_name} actions={a => <AnswerButtons answer={a} hidden onHide={handleHide} />} />
               : hidden.map(a => (
                 <div key={a.id} className="flex items-center justify-between gap-3 text-sm py-1.5">
                   <span className="min-w-0 break-words">{a.text_value ?? a.numeric_value ?? a.student_name}</span><AnswerButtons answer={a} hidden onHide={handleHide} />
@@ -334,6 +340,7 @@ export default function TeachSession({ sessionId: given, practice }) {
   const [asking,        setAsking]        = useState(null); // 'access' or 'code'
   const [elsewhere,     setElsewhere]     = useState({});   // { studentId: { title, url } }
   const [now,           setNow]           = useState(Date.now());
+  const [pacing,        setPacing]        = useState(false);
 
   const pollRef = useRef(null);
 
@@ -391,11 +398,11 @@ export default function TeachSession({ sessionId: given, practice }) {
       });
     };
 
-    // Drawings, markers and numbers don't come along with the message, so read
-    // them, at most once a second.
+    // Drawings, markers, numbers and the id that the buttons need don't come along
+    // with the message, so read them, at most once a second.
     let soon = null;
     const readSoon = () => { soon ||= setTimeout(() => { soon = null; fetchDashboard(); }, 1000); };
-    const onAnswer = payload => { onResponse(payload); if (['drawing', 'numeric'].includes(payload.responseType)) readSoon(); };
+    const onAnswer = payload => { onResponse(payload); readSoon(); };
 
     const onPulseScore = (score) => setPulseScore(score);
 
@@ -430,6 +437,8 @@ export default function TeachSession({ sessionId: given, practice }) {
     socket.on('classpulse:response',       onAnswer);
     socket.on('classpulse:answers_changed', fetchDashboard);
     socket.on('classpulse:cards_changed', readSoon);
+    socket.on('classpulse:check_changed', readSoon);
+    socket.on('classpulse:run_changed', fetchDashboard);
     socket.on('classpulse:cards_step', fetchDashboard);
     socket.on('classpulse:pulse_score',    onPulseScore);
     socket.on('classpulse:student_joined', onStudentJoined);
@@ -446,6 +455,8 @@ export default function TeachSession({ sessionId: given, practice }) {
       socket.off('classpulse:response',       onAnswer);
       socket.off('classpulse:answers_changed', fetchDashboard);
       socket.off('classpulse:cards_changed', readSoon);
+      socket.off('classpulse:check_changed', readSoon);
+      socket.off('classpulse:run_changed', fetchDashboard);
       socket.off('classpulse:cards_step', fetchDashboard);
       socket.off('classpulse:pulse_score',    onPulseScore);
       socket.off('classpulse:student_joined', onStudentJoined);
@@ -481,8 +492,13 @@ export default function TeachSession({ sessionId: given, practice }) {
     }
   }, [sessionId]);
 
-  const setOnBoard = useCallback(async (questionId, show) => {
-    await api.post(`/classpulse/sessions/${sessionId}/board`, { question_id: questionId, show }).catch(e => tell('The class screen wasn\'t changed', e.message));
+  const setOnBoard = useCallback(async (questionId, change) => {
+    await api.post(`/classpulse/sessions/${sessionId}/board`, { question_id: questionId, ...change }).catch(e => tell('The class screen wasn\'t changed', e.message));
+    fetchDashboard();
+  }, [sessionId, fetchDashboard]);
+
+  const showAnswer = useCallback(async id => {
+    await api.post(`/classpulse/sessions/${sessionId}/show-answer`, { response_id: id }).catch(e => tell('The class screen wasn\'t changed', e.message));
     fetchDashboard();
   }, [sessionId, fetchDashboard]);
 
@@ -573,7 +589,8 @@ export default function TeachSession({ sessionId: given, practice }) {
   // ---------------------------------------------------------------------------
   // Derive display values
   // ---------------------------------------------------------------------------
-  const { session, students, absent, pages, questionAggregates, cards } = dashboard || {};
+  const { session, students, absent, pages, questionAggregates, cards, run, checks, progress } = dashboard || {};
+  const ownPace = session?.mode === 'student_paced';
   const pulse = pulseScore || { score: 0, participation: 0, comprehension: 0, focus: 100 };
 
   const currentPageIdx = pages?.findIndex(p => p.id === session?.current_page_id) ?? -1;
@@ -603,7 +620,7 @@ export default function TeachSession({ sessionId: given, practice }) {
 
       {/* ── Header ───────────────────────────────────────────────────────── */}
       <header className="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-3 flex-shrink-0">
-        <div className="min-w-0 flex-1 max-lg:basis-full">
+        <div className="min-w-0 flex-1 max-xl:basis-full">
           {/* Way back to the live class view this lesson was launched from */}
           {session?.class_id && (
             <Link
@@ -635,7 +652,10 @@ export default function TeachSession({ sessionId: given, practice }) {
           title="Open the results screen for the classroom display screen">
           Show to Class
         </button>
-        {!practice && <button type="button" onClick={() => setAsking('access')} title="Choose what students can use besides the lesson"
+        {!(practice && cards) && <button type="button" onClick={() => setPacing(true)} className="btn-secondary">
+          <Icon path={mdiAccountMultipleOutline} size={0.8} />{session?.due_at ? `Until ${dueText(session.due_at)}` : ownPace && !cards ? 'Own Pace' : 'Pace'}
+        </button>}
+        {!practice && !session?.due_at && <button type="button" onClick={() => setAsking('access')} title="Choose what students can use besides the lesson"
           className={access === 'tab' ? 'btn-secondary' : 'btn bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100'}>
           <Icon path={access === 'tab' ? mdiLockOpenVariantOutline : mdiLockOutline} size={0.7} />{NAMES[access]}
         </button>}
@@ -763,6 +783,9 @@ export default function TeachSession({ sessionId: given, practice }) {
         {/* Main content */}
         <main className="flex-1 min-w-0 md:overflow-y-auto p-4 sm:p-6 space-y-5">
 
+          <ClassTools sessionId={sessionId} checks={checks} onChange={fetchDashboard} />
+          {progress && <OwnPace students={students} pages={pages} progress={progress} />}
+
           {cards && <CardsBoard sessionId={sessionId} cards={cards} joined={students.length} onChange={fetchDashboard} />}
 
           {/* No page yet */}
@@ -780,7 +803,7 @@ export default function TeachSession({ sessionId: given, practice }) {
                   <p className="text-sm text-primary-100">Slide {currentPageIdx + 1} of {pages?.length ?? 0}</p>
                   {currentPage.title && <h2 className="text-white font-bold text-lg leading-snug mt-0.5">{currentPage.title}</h2>}
                 </div>
-                <button type="button" aria-pressed={writing} title="The class sees what you write right away" onClick={() => setWriting(w => !w)} className="btn-secondary flex-shrink-0">
+                <button type="button" aria-pressed={writing} title={ownPace ? 'Students see it when they open this slide' : 'The class sees what you write right away'} onClick={() => setWriting(w => !w)} className="btn-secondary flex-shrink-0">
                   <Icon path={writing ? mdiCheck : mdiPencil} size={0.7} />{writing ? 'Done Writing' : currentPage.image_url ? 'Write on the Slide' : 'Write on a Sheet'}
                 </button>
               </div>
@@ -807,6 +830,7 @@ export default function TeachSession({ sessionId: given, practice }) {
                   <p className="text-sm text-slate-500">This slide has no questions.</p>
                 </div>
               )}
+              {questionAggregates?.length > 0 && <AnswerControls sessionId={sessionId} pageId={currentPage.id} run={run} ownPace={ownPace} hasRight={questionAggregates.some(a => a?.question.right)} onChange={fetchDashboard} />}
               {/* Teacher notes — never shown to students */}
               {currentPage.teacher_notes && (
                 <div className="m-5 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
@@ -826,8 +850,9 @@ export default function TeachSession({ sessionId: given, practice }) {
                 liveResponses={liveResponses}
                 joinedCount={studentCount}
                 picture={currentPage?.image_url ? slidePicture : null}
-                onBoard={session?.board_question_ids?.includes(agg.question.id)}
+                session={session}
                 onBoardChange={setOnBoard}
+                onShow={showAnswer}
               />
             )
           ))}
@@ -842,6 +867,8 @@ export default function TeachSession({ sessionId: given, practice }) {
           )}
         </main>
       </div>
+
+      {pacing && <PaceModal session={session} onClose={() => setPacing(false)} onChange={fetchDashboard} />}
 
       {/* ── Navigation footer ────────────────────────────────────────────── */}
       {!cards && <footer className={`bg-white border-t border-slate-200 px-4 py-3 flex items-center gap-3 flex-shrink-0 ${practice ? 'sticky bottom-0' : 'max-md:sticky max-md:-bottom-20 max-md:-mb-20'}`}>

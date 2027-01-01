@@ -7,6 +7,7 @@ import { useSocket } from '../../contexts/SocketContext';
 import api from '../../lib/api';
 import { googleSignInUrl } from '../../lib/googleSignIn';
 import { cardInAddress, thisIpad } from '../../lib/myLesson';
+import { dueText } from '../../components/classpulse/RunControls';
 import CardScanner from '../../components/classpulse/CardScanner';
 import GoogleLogo from '../../components/GoogleLogo';
 import StudentJoin from './StudentJoin';
@@ -121,7 +122,8 @@ function Waiting({ ipad, onSignOut }) {
   const [me, setMe] = useState(null);
   const [failed, setFailed] = useState(false);
   const [done, setDone] = useState(null); // the code of the lesson that just ended
-  const code = me?.lesson?.code;
+  const [chosen, setChosen] = useState(null); // one that stays open until a date
+  const code = me?.lesson?.code || (me?.to_finish.some(l => l.code === chosen) ? chosen : null);
 
   // Google's sign-in lasts a few hours. This iPad stays signed in, for lessons only.
   const look = useCallback(async () => {
@@ -164,13 +166,23 @@ function Waiting({ ipad, onSignOut }) {
   if (!me) return <Screen><p className="text-slate-600">{failed ? 'No connection. Trying again…' : 'Loading…'}</p></Screen>;
   const switchLabel = ipad.shared ? 'Switch Student' : `Not ${me.first_name}?`;
   if (code && code !== done) {
-    return <StudentJoin key={code} code={code} mine={{ name: me.first_name, switchLabel, onSwitch: onSignOut, onOver: over }} />;
+    return <StudentJoin key={code} code={code} mine={{ name: me.first_name, switchLabel, onSwitch: onSignOut, onOver: over, ...(code === chosen && !me.lesson && { onBack: () => setChosen(null) }) }} />;
   }
   return (
     <Screen>
       {finished ? <Icon path={mdiCheckCircleOutline} size={3} className="text-green-600" /> : <img src={logo} alt="ClassGuard" className="w-40 h-auto" />}
       <h1 className="text-4xl font-bold text-slate-900">{finished ? `All Done, ${me.first_name}!` : `Hi, ${me.first_name}!`}</h1>
       <p className="text-xl text-slate-600">{finished ? 'Thank you for your answers.' : 'Your lesson opens here.'}</p>
+      {me.to_finish.length > 0 && (
+        <div className="w-full space-y-3">
+          {me.to_finish.map(l => (
+            <button key={l.code} type="button" onClick={() => { setDone(null); setChosen(l.code); }} className="card w-full min-h-16 px-5 py-3 text-left">
+              <span className="block text-lg font-bold text-slate-900">{l.title || 'Lesson'}</span>
+              <span className="block text-slate-600">{l.class_name} · Open until {dueText(l.due_at)}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {failed && <p className="text-slate-600">No connection. Trying again…</p>}
       <button type="button" onClick={onSignOut} className="btn-secondary min-h-12 px-6 text-base!">{switchLabel}</button>
     </Screen>
