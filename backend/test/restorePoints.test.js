@@ -80,13 +80,13 @@ test('one task at a time, and no update during a restore', options, async () => 
 test('shows what each standby has copied, and deletes what only a standby has', options, async () => {
   await pool.query(`UPDATE restore_point_tasks SET status = 'completed', completed_at = NOW()`);
   await pool.query(`INSERT INTO nodes (node_id, hostname, ip, ha_role, is_active) VALUES
-    ('rp-two', 'rp-two', '10.9.0.2', 'standby', true), ('rp-three', 'rp-three', '10.9.0.3', 'standby', true)`);
+    ('rp-two', 'rp-two', '10.9.0.2', 'standby', true), ('rp-three', 'rp-three', '10.9.0.3', 'standby', true), ('rp-wrong', 'rp-wrong', '10.9.0.4', 'primary', true)`);
   const point = (id) => ({ id, version: '0.45.0', created_at: '2026-12-01T00:00:00Z', reason: 'manual', size: 5 });
   await pool.query(`INSERT INTO restore_point_copies (node_id, points, state) VALUES ('rp-two', $1, 'ok')`,
     [JSON.stringify([point('20261202T000000Z'), point('20261101T000000Z')])]);
   const mine = async () => (await call('GET', '/restore-points')).body.copies.filter(s => s.node_id.startsWith('rp-'));
-  assert.deepEqual((await mine()).map(s => [s.name, s.state, s.stale, s.points.length]), [['rp-three', null, false, 0], ['rp-two', 'ok', false, 2]]);
-  assert.equal(await restorePoints.serversBehind(), (await restorePoints.copies()).length - 1);
+  assert.deepEqual((await mine()).map(s => [s.name, s.state, s.stale, s.points.length]), [['rp-three', null, false, 0], ['rp-two', 'ok', false, 2], ['rp-wrong', null, false, 0]]);
+  assert.equal(await restorePoints.serversBehind(), (await restorePoints.copies()).filter(s => s.role === 'standby').length - 1);
   await pool.query(`UPDATE restore_point_copies SET updated_at = NOW() - INTERVAL '1 hour'`);
   assert.equal((await mine())[1].stale, true);
 
@@ -94,6 +94,25 @@ test('shows what each standby has copied, and deletes what only a standby has', 
   assert.equal((await call('DELETE', '/restore-points/20261101T000000Z')).status, 202);
   const local = await call('GET', '/restore-points/local');
   assert.deepEqual(local.body.points.map(p => p.id), ['20261202T000000Z', '20261201T000000Z']);
+});
+
+test('a standby that cannot reach the database says why through its API', options, async () => {
+  const file = path.join(dir, 'copy-status');
+  const write = (at, problem) => fs.writeFileSync(file, JSON.stringify({ at, problem }));
+  assert.equal(restorePoints.copyProblem(1000), null);
+  assert.match(restorePoints.copyProblem(3_600_000), /isn't running/);
+  write(new Date().toISOString(), '');
+  assert.equal(restorePoints.copyProblem(3_600_000), null);
+  write(new Date().toISOString(), 'No connection');
+  assert.equal(restorePoints.copyProblem(3_600_000), 'No connection');
+  write('2026-01-01T00:00:00Z', '');
+  assert.match(restorePoints.copyProblem(3_600_000), /isn't running/);
+
+  const two = async () => (await restorePoints.copies()).find(s => s.node_id === 'rp-two');
+  const held = (await two()).points.length;
+  await restorePoints.noteCopyProblem('rp-two', 'No connection');
+  const { state, error, stale, points } = await two();
+  assert.deepEqual([state, error, stale, points.length], ['failed', 'No connection', false, held]);
 });
 
 test('needs an account', options, async () => {
