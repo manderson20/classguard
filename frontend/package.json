@@ -1,6 +1,6 @@
 {
   "name": "classguard-frontend",
-  "version": "0.54.0-dev.3",
+  "version": "0.54.0-dev.2",
   "private": true,
   "type": "module",
   "scripts": {
