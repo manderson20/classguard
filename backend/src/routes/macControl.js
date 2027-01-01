@@ -7,6 +7,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { can }    = require('../services/permissions');
 const macControl = require('../services/macControl');
 const { mainId } = require('../services/appFamilies');
+const { teachesClass } = require('../services/teacherRoster');
 
 const router = Router();
 const auth = [authenticate, requirePermission('class_control.edit')];
@@ -17,9 +18,9 @@ const MINUTES = [30, 60, 120, 240];
 async function ownClass(req, res, next) {
   const classId = req.params.classId;
   if (!UUID.test(classId)) return res.status(400).json({ error: 'Unknown class' });
-  const { rows: [cls] } = await query('SELECT teacher_id FROM classes WHERE id = $1', [classId]);
+  const { rows: [cls] } = await query('SELECT 1 FROM classes WHERE id = $1', [classId]);
   if (!cls) return res.status(404).json({ error: 'Class not found' });
-  if (cls.teacher_id !== req.user.userId && !can(req.user, 'any_class.edit')) {
+  if (!can(req.user, 'any_class.edit') && !(await teachesClass(req.user.userId, classId))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   const { rows } = await query('SELECT student_id FROM class_members WHERE class_id = $1', [classId]);

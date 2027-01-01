@@ -165,13 +165,7 @@ async function workOutPolicy(studentId, location, isCurrent) {
   // result (below) so DNS and browser history get tagged with the class
   // session either way.
   const { rows: lessonRows } = await query(
-    `SELECT ls.id, ls.allowed_domains, ls.restriction_mode, ls.blocked_domains, ls.blocked_categories, ls.open_urls, ls.max_tabs
-     FROM lesson_sessions ls
-     JOIN class_members cm ON cm.class_id = ls.class_id
-     WHERE cm.student_id = $1
-       AND ls.is_active = true
-     ORDER BY ls.started_at DESC
-     LIMIT 1`,
+    'SELECT * FROM lesson_rules WHERE student_id = $1 ORDER BY started_at DESC LIMIT 1',
     [studentId]
   );
 
@@ -321,7 +315,8 @@ async function blockedBySchool(hosts, policy) {
 
 // What a teacher set for the class that is going on, on top of the student's
 // own policy.
-//   block: the policy stays as it is, and more is blocked.
+//   block: the policy stays as it is, and more is blocked, apart from sites the
+//          teacher let through (lessonAllowDomains).
 //   focus: only the teacher's sites open, apart from the school's always-allowed
 //          ones, and of the teacher's only what the school doesn't block.
 async function applyLesson(policy, lesson) {
@@ -330,6 +325,7 @@ async function applyLesson(policy, lesson) {
   if (lesson.restriction_mode === 'block') {
     policy.lessonDenyDomains = lesson.blocked_domains;
     policy.lessonBlockedCategories = lesson.blocked_categories;
+    policy.lessonAllowDomains = lesson.allowed_domains;
     return;
   }
   const listed  = lesson.allowed_domains;
@@ -493,11 +489,8 @@ async function explainPolicyChain(studentId, location = 'any') {
   // only a session with a filter takes part in the policy chain — a 'monitor'
   // session leaves the student's normal policy in effect.
   const { rows: focusLessonRows } = await query(
-    `SELECT ls.id FROM lesson_sessions ls
-     JOIN class_members cm ON cm.class_id = ls.class_id
-     WHERE cm.student_id = $1 AND ls.is_active = true
-       AND ls.restriction_mode != 'monitor'
-     ORDER BY ls.started_at DESC LIMIT 1`,
+    `SELECT id FROM lesson_rules WHERE student_id = $1 AND restriction_mode != 'monitor'
+     ORDER BY started_at DESC LIMIT 1`,
     [studentId]
   );
   const activeLessonSessionId = focusLessonRows[0]?.id || null;

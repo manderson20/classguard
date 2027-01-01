@@ -46,7 +46,7 @@ function decide(policy, url) {
   const { hostname } = new URL(url);
   const on = list => list.some(d => hostname === d || hostname.endsWith(`.${d}`));
   const hits = buildRules(policy).filter(({ condition: c }) => c.resourceTypes.includes('main_frame') && !c.initiatorDomains
-    && (c.requestDomains ? on(c.requestDomains) : (c.regexFilter && !c.requestDomains) || c.urlFilter === '|http' || (c.urlFilter && url.includes(c.urlFilter.replace('||', '')))));
+    && !on(c.excludedRequestDomains || []) && (c.requestDomains ? on(c.requestDomains) : (c.regexFilter && !c.requestDomains) || c.urlFilter === '|http' || (c.urlFilter && url.includes(c.urlFilter.replace('||', '')))));
   hits.sort((a, b) => b.priority - a.priority || (a.action.type === 'allow' ? -1 : 1));
   const { action } = hits[0] || { action: { type: 'allow' } };
   return action.type === 'allow' ? 'open' : (action.redirect.extensionPath || action.redirect.regexSubstitution).match(/reason=([a-z-]+)/)[1];
@@ -81,7 +81,7 @@ test('"Block by default" opens only the allow list, the server and private addre
   const allowOnly = { mode: 'standard', defaultAction: 'block', resolvedAllowDomains: ['ok.example'] };
   const rules = buildRules(allowOnly, [], 'classguard.example');
   const all = rules.filter(r => r.id === 1 || r.id === 2);
-  assert.deepEqual(all.map(r => r.condition.resourceTypes), [['main_frame'], ['sub_frame']]);
+  assert.deepEqual(all.map(r => r.condition.resourceTypes), [['main_frame'], ['sub_frame', 'object']]);
   const allow = rules.find(r => r.id === 2000);
   assert.deepEqual(allow.condition.requestDomains, ['ok.example', 'classguard.example']);
   assert.ok(all.every(r => r.priority < allow.priority && r.priority < rules.find(x => x.id === 10).priority));
@@ -105,5 +105,26 @@ test('a code opens what the policy blocks, but nothing in a lesson, the Penalty 
     assert.equal(!!rule, mode === 'standard', mode);
   }
   const rules = buildRules(policies.standard, ['example.org']);
-  assert.ok(rules.every(r => !r.condition.requestDomains?.some(d => d === 'example.org') || r.id === 20000 || r.priority < 20));
+  assert.ok(rules.every(r => !r.condition.requestDomains?.some(d => d === 'example.org') || r.id === 20000 || r.priority < 16));
+});
+
+test('a code opens nothing that the teacher blocks for the class', () => {
+  const rules = buildRules({ ...policies.standard, lessonDenyDomains: ['example.org'] }, ['example.org']);
+  const code  = rules.find(r => r.id === 20000);
+  assert.ok(rules.filter(r => r.id >= 3900 && r.id < 4000).every(r => r.priority > code.priority));
+});
+
+test('a blocked site can\'t be shown inside another page in any way', () => {
+  for (const mode of ['standard', 'lesson', 'penalty_box', 'lockdown']) {
+    const blocks = buildRules(policies[mode]).filter(r => r.action.type === 'block' && !r.condition.urlFilter?.startsWith('||'));
+    assert.ok(blocks.length && blocks.every(r => r.condition.resourceTypes.includes('object')), mode);
+  }
+  const listed = buildRules({ mode: 'standard', defaultAction: 'block' });
+  assert.deepEqual(listed.find(r => r.id === 2).condition.resourceTypes, ['sub_frame', 'object']);
+});
+
+test('a site the teacher let through opens in a class that blocks, unless the school blocks it', () => {
+  const policy = { mode: 'standard', lessonDenyDomains: ['video.example'], lessonAllowDomains: ['lab.video.example', 'bad.example'], resolvedAllowDomains: [], resolvedDenyDomains: ['bad.example'] };
+  const expected = { 'https://lab.video.example/': 'open', 'https://video.example/': 'lesson', 'https://bad.example/': 'policy' };
+  for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
 });

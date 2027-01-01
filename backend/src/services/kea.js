@@ -1,5 +1,6 @@
 const axios  = require('axios');
 const config = require('../config');
+const ipv4   = require('./ipv4');
 
 const KEA_URL = () => config.kea.controlAgentUrl;
 
@@ -19,7 +20,7 @@ async function keaCommand(command, service, args) {
     });
     data = res.data;
   } catch (err) {
-    throw new Error(`Kea request failed (${command}): ${err.message}`, { cause: err });
+    throw Object.assign(new Error(`Kea request failed (${command}): ${err.message}`, { cause: err }), { unreachable: true });
   }
 
   // Kea returns an array; the first element carries the result for our service
@@ -54,12 +55,23 @@ const withoutLoopback = (addresses) =>
 // (reservations embedded per-subnet) gets rebuilt and pushed via config-set
 // instead, which is a core command available without any hooks.
 // ---------------------------------------------------------------------------
+function poolsOf(row) {
+  const whole = ipv4.parseRange(`${row.pool_start}-${row.pool_end}`);
+  const excluded = (row.excluded_ranges || []).map(ipv4.parseRange).filter(Boolean);
+  if (!whole || !excluded.length) return [{ pool: `${row.pool_start} - ${row.pool_end}` }];
+  return ipv4.without(whole, excluded).map(p => ({ pool: `${ipv4.toIp(p.first)} - ${ipv4.toIp(p.last)}` }));
+}
+
+// Option 43 is a string of bytes that each vendor fills in its own way.
+const optionData = (name, data) => (
+  name === 'vendor-encapsulated-options' ? { name, data, 'csv-format': false } : { name, data });
+
 function dbRowToKeaSubnet(row, options = [], reservations = [], server = {}) {
   const subnet4 = {
     id:               row.kea_subnet_id,
     subnet:           row.subnet,
     'valid-lifetime': row.valid_lifetime_seconds || row.lease_time_seconds || 86400,
-    pools: [{ pool: `${row.pool_start} - ${row.pool_end}` }],
+    pools: poolsOf(row),
     'option-data':    [],
   };
 
@@ -80,7 +92,7 @@ function dbRowToKeaSubnet(row, options = [], reservations = [], server = {}) {
   for (const opt of options) {
     if (!opt.is_active) continue;
     if (seen.has(opt.option_name)) continue; // first-class fields take priority
-    subnet4['option-data'].push({ name: opt.option_name, data: opt.option_data });
+    subnet4['option-data'].push(optionData(opt.option_name, opt.option_data));
     seen.add(opt.option_name);
   }
 
@@ -118,10 +130,24 @@ async function getRunningConfig() {
 // config-write is best-effort — it only survives until the next container
 // recreate anyway, which is why scheduler.js also re-runs this periodically.
 // ---------------------------------------------------------------------------
+// Kea starts without subnets and refuses to renew an address that is in none of
+// them, and then the device drops its connection. So the configuration files have
+// it listen to nobody, until it has its subnets. Silence is harmless: the device
+// keeps its address and asks again later.
+const listen = (running, subnets) => ({ ...running['interfaces-config'], interfaces: subnets.length ? ['*'] : [] });
+const isListening = (running) => running['interfaces-config']?.interfaces?.length > 0;
+
 async function applySubnets(subnet4) {
-  const current = await getRunningConfig();
-  await keaCommand('config-set', 'dhcp4', { Dhcp4: { ...current.Dhcp4, subnet4 } });
+  const { Dhcp4 } = await getRunningConfig();
+  await keaCommand('config-set', 'dhcp4', { Dhcp4: { ...Dhcp4, subnet4, 'interfaces-config': listen(Dhcp4, subnet4) } });
   try { await keaCommand('config-write', 'dhcp4', {}); } catch { /* best-effort */ }
+}
+
+// Asks Kea whether it would take these subnets, without using them. Throws with
+// Kea's own words when it wouldn't.
+async function testSubnets(subnet4) {
+  const current = await getRunningConfig();
+  await keaCommand('config-test', 'dhcp4', { Dhcp4: { ...current.Dhcp4, subnet4 } });
 }
 
 // ---------------------------------------------------------------------------
@@ -150,6 +176,14 @@ async function getLease(ip) {
   // sit directly on `arguments`, not nested under an `arguments.lease` key.
   const res = await keaCommand('lease4-get', 'dhcp4', { 'ip-address': ip });
   return res.arguments ?? null;
+}
+
+// Writes down a lease that another DHCP server gave out. expires: epoch seconds
+async function saveLease({ ip, mac, subnetId, hostname, expires, seconds }) {
+  await keaCommand('lease4-update', 'dhcp4', {
+    'ip-address': ip, 'hw-address': mac, 'subnet-id': subnetId, 'valid-lft': seconds, expire: expires,
+    ...(hostname ? { hostname } : {}), 'force-create': true,
+  });
 }
 
 async function deleteLease(ip) {
@@ -261,8 +295,8 @@ async function getRunningConfig6() {
 }
 
 async function applySubnets6(subnet6) {
-  const current = await getRunningConfig6();
-  await keaCommand('config-set', 'dhcp6', { Dhcp6: { ...current.Dhcp6, subnet6 } });
+  const { Dhcp6 } = await getRunningConfig6();
+  await keaCommand('config-set', 'dhcp6', { Dhcp6: { ...Dhcp6, subnet6, 'interfaces-config': listen(Dhcp6, subnet6) } });
   try { await keaCommand('config-write', 'dhcp6', {}); } catch { /* best-effort */ }
 }
 
@@ -292,9 +326,12 @@ module.exports = {
   dbRowToKeaSubnet,
   getRunningConfig,
   applySubnets,
+  isListening,
+  testSubnets,
   getLeases,
   getLease,
   deleteLease,
+  saveLease,
   getStats,
   getHAStatus,
   dbRowToKeaSubnet6,

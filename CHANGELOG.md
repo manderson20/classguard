@@ -28,6 +28,248 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.67.1] - 2027-01-01
+
+### Changed
+
+- **Pages that are already open follow the class too.** When a class with a filter or the Penalty Box starts, an open page that isn't allowed is covered by the usual message and muted. Nothing on it is lost, and it comes back when it's allowed again. The same goes for websites saved for offline use. Local web pages and `data:` addresses get the block page while only chosen websites are open.
+- **The lock screen stays in front of everything in Chrome**, including full-screen video and games, pop-ups of the website, new tabs and Chrome's own pages. **Teacher Override** works as before.
+- A code from staff no longer opens a website that the teacher blocks for the class.
+- Blocked websites can't be shown inside another page in any form.
+- The page shown for a website blocked by DNS says "your school account" instead of the name and email address.
+- **Repeated urgent alerts are one alert.** If the same student has the same category again within ten minutes, **Screenshots** counts it on the first alert instead of sending another email, ticket and banner. After that alert is resolved or dismissed, the next one alerts again.
+- **Limits for each student** on messages to the server, pictures, files, unblock requests and wrong codes, so that one device can't slow ClassGuard down for everyone. They are far above normal use, and count per account, so a school behind one address isn't affected. Unblock requests from people who aren't signed in have a wider limit for each address.
+- The Chrome extension is now 0.0.45.
+
+### Upgrade notes
+
+- Chromebooks get the new extension by themselves within a few hours. A page that is open at that moment is covered or locked as well.
+
+---
+
+## [0.67.0] - 2027-01-01
+
+### Added
+
+- **Screenshots are copied to every server.** Until now the pictures were only on the server that received them, so losing it meant losing them. Each standby server now copies them within a minute or two, and catches up by itself after it was off. **Backup & Restore** shows how many each server has. If a picture is missing on the primary after a switch, it gets it back from the other server.
+- **A deleted screenshot is deleted everywhere.** When ClassGuard deletes one, for example together with a test account, every server also removes the picture. It used to stay on the disk.
+- **Screenshots are backed up.** Each scheduled backup now also makes a second encrypted file with the screenshots, using the same passphrase. Only the newest two are kept. Pictures of blocked pages that nobody started to review are left out.
+- **Restore Screenshots**, for super admins. It only adds what is missing, so it's safe on a server in use.
+- **Two totals in Zabbix**, each with a warning: screenshots that a server is still missing after an hour, and screenshots that could not be backed up.
+
+---
+
+## [0.66.0] - 2027-01-01
+
+### Added
+
+- **Safety alerts by school.** Under **Safety Alerts**, on the **Alerting** tab, add the counselor and principal of each school. They get the email first when one of their own students sets off an urgent alert, and you choose which alerts each of them gets: flagged pages, AI chats and filter bypass.
+- **The district list hears later, if nobody has started on it.** That is 15 minutes unless you change it, or at the same time if you prefer. If the school's email can't be sent, the district list hears right away.
+- The page shows who gets the email but can't open the alert in ClassGuard, and how many students have no school.
+
+### Changed
+
+- Nothing changes for a school until someone is added for it. The list you already have is now called **District List**.
+- An email to the district list that fails is tried again for a day when it follows one to a school.
+
+---
+
+## [0.65.0] - 2027-01-01
+
+### Added
+
+- **Unprotected Devices.** A new page under **Device Fleet** lists the student Chromebooks and Macs that are in use while ClassGuard isn't working on them, with the student, the school and what to do. Devices of staff are left out.
+  - **Chromebooks:** the extension never checked in, stopped checking in, or is an old version.
+  - **Macs:** no ClassGuard app, the app stopped checking in or is old, Screen Recording or Location is off, or the website filter is off.
+  - Devices that are only lying in a drawer are kept apart, and so are devices whose owner ClassGuard doesn't know.
+- **Permission "Unprotected Devices".** Super admins have it. Add it to the other roles that need the page.
+- **Two totals in Zabbix:** student Chromebooks and student Macs in use with a ClassGuard problem.
+
+### Changed
+
+- The Chrome extension, now 0.0.44, tells the server which Chromebook it's on. Chromebooks that don't report are listed from 3 days after the first one does, so all of them have time to update.
+
+---
+
+## [0.64.0] - 2027-01-01
+
+### Added
+
+- **Staff hear about unblock requests right away.** People who may answer them see a line at the top of ClassGuard, on any page, as soon as a request comes in. It goes away when someone answers.
+- **Email alerts for unblock requests.** Choose the addresses with **Email Alerts** on the **Unblock Requests** page. The first request is emailed within about a minute, and later ones are collected for 10 minutes.
+- **The person who asked gets an answer.** It appears in Chrome within about half a minute, or the next time they use Chrome, for up to 7 days. Staff also get it by email. You can add a message when you approve or deny.
+
+### Changed
+
+- The note on a denied request is now labeled as a note for staff. What the student reads is a separate message.
+- A request can only be answered once. A second answer used to replace the first.
+- The Chrome extension is now 0.0.43.
+
+---
+
+## [0.63.0] - 2027-01-01
+
+### Added
+
+- **The live class page has a new layout.** Every student's screen shows with their full name and device, and a line that says what needs the teacher: a raised hand, a blocked website or off task. Show only some of the students, sort them, and choose the size of the screens.
+- **Request Unblock.** When the school blocks a website during class, the teacher asks for it on the student's card, for the class or only that student. The answer shows on the page, and an approved website is added to the class. This is the new permission "Ask for an unblock", which the built-in Teacher and Admin roles get.
+- **Allow in Class.** When the class's own filter blocks a website, the teacher lets it through with one click.
+- **A filter for some students.** Select them and choose **Change Filter**. It lasts until the class ends.
+- **Off-task alerts** and **Student chat** switches for each class.
+- **Timelines**, **Screenshots**, **Chat** and **ClassPulse** tabs.
+- Open and close tabs, lock, and take screenshots for several students at once.
+
+### Changed
+
+- Where students are, raised hands and off task stay after the page is reloaded.
+- Student screens show from the start. **Size > No screens** hides them.
+
+### Fixed
+
+- A raised hand or a new screenshot didn't always reach the teacher's page if the student hadn't opened a website for a few minutes.
+
+### Upgrade notes
+
+- Migrations 217 and 218 run by themselves. Custom roles don't get the new permission until you add it.
+- Update the Chrome extension to 0.0.42. Until then, **Allow in Class** doesn't open a website in a class that blocks websites.
+
+---
+
+## [0.62.0] - 2027-01-01
+
+### Added
+
+- **My Classes** has a new layout. Each card shows the period, how many students use a Chromebook or a MacBook, and, while the class is going on, the time left. Choose when a class ends and its filter on the card itself. The card keeps both for next time.
+- **A class can end by itself**: at the bell, after a number of minutes, or when the teacher ends it. The time can be changed during class.
+- **The strip along the top** of the classroom pages shows the class in session, the next class today, and a search through the teacher's own students.
+- **Co-teachers.** A teacher can let other staff teach a class with them. They see and help the same students. This is the new permission "Co-teachers", which the built-in Teacher and Admin roles get.
+- **Import from Google Classroom.** Teachers can bring in the courses they teach. This is the new permission "Import from Google Classroom", which the built-in Teacher and Admin roles get.
+- **Check a Website** shows whether a website opens for a class, and whether the school or the class's filter blocks it.
+- **Student Groups** on the class page, such as lab tables.
+- **Archive** a class, or **combine** two classes and separate them again.
+
+### Changed
+
+- The class page has the tabs Sessions, Students, Student Groups, Teachers and Settings. Past sessions have a table with the date, time, length, filter, students and blocked websites. Blurred pictures moved to Settings.
+- **Administrators get the same class pages as teachers**, also from the new **Classes** in the Admin menu. Who can see every class starts with the ones they teach, and finds the others under **All classes**, with a search by class or teacher.
+- Administrators also see classes that have no teacher yet.
+
+### Fixed
+
+- My Classes never showed that a class was in session.
+
+### Upgrade notes
+
+- Migrations 215 and 216 run by themselves. Custom roles don't get the two new permissions until you add them.
+
+---
+
+## [0.61.0] - 2027-01-01
+
+Wi-Fi sign-in (RADIUS) keeps working on every server.
+
+### Added
+
+- **A warning 30 days before Google's certificate for Secure LDAP expires**, on the RADIUS / NAC and Secure LDAP pages and in Zabbix. Without it, Wi-Fi sign-in with Google accounts would stop from one day to the next.
+- The Secure LDAP page refuses a certificate and key that don't belong together.
+
+### Changed
+
+- **Google's certificate for Secure LDAP reaches every server.** It was only on the server where it was uploaded. It is now kept encrypted in the database that the servers share, and ClassGuard moves an existing one there by itself.
+- **FreeRADIUS has its own secret for asking ClassGuard about sign-ins**, kept encrypted and shared by the servers. It can't be used for anything else. An existing setup keeps working with the old secret until you turn that off on the RADIUS / NAC page.
+- The sign-in addresses for FreeRADIUS always need a secret.
+- The downloadable FreeRADIUS package asks the ClassGuard server it runs on, instead of going over the network.
+- **PEAP is no longer offered for Wi-Fi sign-in.** It never worked with ClassGuard: it needs password hashes, which Google doesn't give out and ClassGuard doesn't keep. Devices use TTLS, as before.
+
+### Fixed
+
+- **A standby server refused every Wi-Fi sign-in**, because it tried to save a record in its read-only database first. It now answers by itself and sends its records to the primary server within seconds, or once the primary is back.
+- **Access points that were offline during a sync were dropped** and couldn't sign anyone in once they were back. The update also brings back the ones dropped earlier.
+- On the server, only FreeRADIUS can read its files with secrets now.
+- Turning off an access point or switch under NAS Clients was undone by the next sync.
+
+### Upgrade notes
+
+- Migration 261. No new permissions.
+- FreeRADIUS restarts once on each server to take its new secret. Then open RADIUS / NAC and follow the notice about the old secret. Only super admins see it.
+- If you turned off an access point or switch that was found through your network controller, check it under NAS Clients after the update.
+- Import the Zabbix template again to get the new certificate warning.
+
+---
+
+## [0.60.0] - 2027-01-01
+
+Move DHCP and DNS from a Windows server, with a preview first.
+
+### Added
+
+- **Windows Import**, under DNS & Network. A script that only reads saves the setup of a Windows server to one file. ClassGuard shows what is in it and what can't be copied, and imports it switched off. **Import and turn on** brings along the addresses that devices are using at that moment, so they keep them.
+- **Turn on** and **Turn off** for a DHCP subnet. If the DHCP server refuses a subnet, it stays off and the page says why.
+- **Excluded Addresses** on a DHCP subnet: addresses ClassGuard never gives out.
+- DNS records named `*`, which answer for every name without a record of its own.
+
+### Changed
+
+- The two older imports for a Windows scope and a Windows zone are replaced by Windows Import. They guessed the size of the network, left out excluded addresses and lease times, and started giving out addresses right away.
+- A reservation can use any address in its subnet, not only one from the pool.
+
+### Fixed
+
+- The address of a reservation couldn't be changed.
+- Turning a DNS zone back on had no effect until the next restart.
+- A CNAME record only worked when it pointed to an IPv4 address in the same server's zones, one step away. It now also works for IPv6, across several steps and for names outside your zones.
+- DNS records for services (SRV and MX) with a port, weight or priority above 32767 were refused.
+
+### Upgrade notes
+
+- Migration 260. No new permissions: each part of Windows Import needs Edit for DHCP, DNS Records or Network Infrastructure.
+- Nothing is imported or turned on by the update.
+
+---
+
+## [0.59.0] - 2027-01-01
+
+Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an update.
+
+### Changed
+
+- **With more than one server, updates go one server at a time**, the primary first. The next server starts when the one before it has finished and answers DNS again. Before, all servers restarted at about the same moment.
+- **If the update fails on one server, the rest don't start** and keep their version. System Updates then shows which servers are behind, with a button to update just those.
+- An update only counts as successful when DNS works on that server again.
+- Automatic Database Promotion waits for a primary that is being updated, for up to 20 minutes. If it then takes over, the old primary's unfinished update is marked as failed, so it doesn't hold up later updates.
+
+### Fixed
+
+- When the backend or the database is down, such as during an update, DNS keeps using the last policies it received, for as long as it takes. Before, it went back to an empty policy after about a minute. A student's own policy is kept for an hour.
+- When Redis, which holds the website lists, is down or stuck, DNS keeps answering from memory: your own DNS records, your allowed and blocked sites, and every site that was looked up in the last day. For any other site it answers "server failed", so devices ask their next DNS server.
+- A server that has never received a policy answers the same way, until the backend is up for the first time. Your own DNS records and forward zones still work, and Passive Mode still blocks nothing.
+- For a few seconds after the DHCP server restarted, such as during an update, it refused devices that renewed their address, and those had to connect again. Now it only answers once it has its networks back, so a device keeps its address and renews a little later.
+- After a restart, the DHCP server has its networks back within about 5 seconds instead of 15.
+
+### Upgrade notes
+
+- Migration 256. No new permissions.
+- The update to this version still runs on all servers at once. It works one at a time from the next version on.
+
+---
+
+## [0.58.5] - 2027-01-01
+
+### Fixed
+
+- **An old primary server that comes back** after another server took over no longer gives out DHCP addresses next to the new one, and no longer takes the shared address. It stops DHCP within about half a minute and gives up the address within two minutes. **High Availability** says so on both servers, with the steps to add the old one again.
+- **A server that is promoted** becomes the first in line for the shared address, so the address stays with the primary after the old one is added again.
+- **Adding a second server** starts copying the database right away instead of after up to five minutes, and uses the database version that ClassGuard installs.
+
+### Changed
+
+- The High Availability warning in Zabbix also counts two primary servers. The template doesn't have to be imported again.
+- The steps to move to a new server say to turn the old ones off first, because the backup also holds the shared address.
+
+### Upgrade notes
+
+- Update all servers. A server with an older version still shows that there are two primaries, but doesn't stop DHCP.
+
 ## [0.58.4] - 2027-01-01
 
 ### Fixed

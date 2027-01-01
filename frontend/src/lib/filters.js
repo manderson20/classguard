@@ -26,6 +26,18 @@ export function lessonSummary(lesson) {
   return block ? 'School filtering, with extra limits' : 'Every website is blocked';
 }
 
+// "Only 6 websites are allowed. Opens usgs.gov for everyone."
+export function filterInWords(f) {
+  const blocks = [many(f.blocked_domains.length, 'website'), many(f.blocked_categories.length, 'category', 'categories')].filter(t => !t.startsWith('0 '));
+  return [
+    f.kind === 'allow' ? `Only ${many(f.allowed_domains.length, 'website')} ${f.allowed_domains.length === 1 ? 'is' : 'are'} allowed.`
+      : blocks.length ? `Blocks ${blocks.join(' and ')}.` : null,
+    f.open_urls.length ? `Opens ${f.open_urls.length === 1 ? shortPage(f.open_urls[0]) : many(f.open_urls.length, 'website')} for everyone.` : null,
+    f.max_tabs ? `${many(f.max_tabs, 'tab')} at most.` : null,
+    f.mac_apps.length ? `Blocks ${many(f.mac_apps.length, 'app')}.` : null,
+  ].filter(Boolean).join(' ');
+}
+
 export function exportFilters(filters, filename) {
   const data = { [FILE_MARK]: 1, filters: filters.map(f => Object.fromEntries(SAVED.map(k => [k, f[k]]))) };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));

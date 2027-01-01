@@ -33,9 +33,12 @@ const PERMISSION_CATALOG = [
   // Classroom: limited to the person's own classes and students, unless they
   // also hold "All classes" below.
   { key: 'my_classes',     label: 'My Classes',       section: 'Classroom', actions: VIEW_EDIT, teacher: true, hint: 'Own classes only, including the site each student has open. Edit starts and ends lessons.' },
+  { key: 'co_teachers',    label: 'Co-teachers',      section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Let other staff teach their own classes with them. They then see and help the same students.' },
+  { key: 'classroom_import', label: 'Import from Google Classroom', section: 'Classroom', actions: ['edit'], teacher: true, hint: 'Bring in the Google Classroom courses they teach themselves, with their students.' },
   { key: 'class_screens',  label: 'Student screens',  section: 'Classroom', actions: VIEW_EDIT, teacher: true, hint: 'Live view and screenshots of their own students. Edit updates a screenshot\'s review status.' },
   { key: 'class_activity', label: 'Student activity', section: 'Classroom', actions: VIEW,      teacher: true, hint: 'Browsing, DNS, screen time and Mac app history of their own students.' },
   { key: 'class_control',  label: 'Device controls',  section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Lock screens and computers, block apps on computers, open and close tabs, and share their screen with the class. Their own override code unlocks any student\'s device.' },
+  { key: 'class_unblock',  label: 'Ask for an unblock', section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Ask, from a class of their own, for a blocked site to be opened for the class or one of its students. An administrator decides.' },
   { key: 'class_chat',     label: 'Class chat',       section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Start conversations with students.' },
   { key: 'class_reports',  label: 'Parent reports',   section: 'Classroom', actions: VIEW,      teacher: true, hint: 'Reports for their own students.' },
   { key: 'my_filters',     label: 'My Filters',       section: 'Classroom', actions: ALL,       teacher: true, hint: 'Make filters for their classes, share them, and use the ones shared with them. Delete removes their own.' },
@@ -73,8 +76,8 @@ const PERMISSION_CATALOG = [
   { key: 'ai_chats_staff',    label: 'AI chats: staff',      section: 'Policies & Safety', actions: ALL, sensitive: true, hint: 'The same for staff chats. Nobody can open their own.' },
   { key: 'ai_chat_settings',  label: 'AI chat recording',    section: 'Policies & Safety', actions: VIEW_EDIT, sensitive: true, hint: 'Turn recording on or off, choose who gets alerts, and set how long chats are kept. Doesn\'t show any chats.' },
   { key: 'school_filters',    label: 'School Filters',       section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Filters every teacher can use in class. Edit also answers teachers\' suggestions.' },
-  { key: 'unblock_requests',  label: 'Unblock Requests',     section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Edit opens blocked sites for a class, group or student, and makes override codes. Opening one for a policy or the whole district also needs Policies (Edit).' },
-  { key: 'safety_alerts',     label: 'Safety Alerts',        section: 'Policies & Safety', actions: ALL, hint: 'Keywords, alert recipients and filter bypass alerts.' },
+  { key: 'unblock_requests',  label: 'Unblock Requests',     section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Edit opens blocked sites for a class, group or student, makes override codes, shows a notice when a request comes in, and chooses who is emailed. Opening one for a policy or the whole district also needs Policies (Edit).' },
+  { key: 'safety_alerts',     label: 'Safety Alerts',        section: 'Policies & Safety', actions: ALL, hint: 'Keywords, who gets alert emails (by school and for the district), and filter bypass alerts.' },
   { key: 'infoseciq',         label: 'Infosec IQ',           section: 'Policies & Safety', actions: VIEW_EDIT },
   { key: 'classpulse',        label: 'ClassPulse settings',  section: 'Policies & Safety', actions: VIEW_EDIT },
 
@@ -89,6 +92,7 @@ const PERMISSION_CATALOG = [
   { key: 'phones',            label: 'Phone System',         section: 'DNS & Network', actions: ALL },
 
   { key: 'device_fleet',      label: 'Device Fleet',         section: 'Device Fleet', actions: ALL, hint: 'Edit disables and re-enables devices. Delete deprovisions Chromebooks, which can\'t be undone here.' },
+  { key: 'device_protection', label: 'Unprotected Devices',  section: 'Device Fleet', actions: VIEW, hint: 'Student Chromebooks and Macs that ClassGuard isn\'t working on, who has them and why.' },
   { key: 'mac_app',           label: 'Mac App',              section: 'Device Fleet', actions: ALL, sensitive: true },
   { key: 'mac_app_use',       label: 'App Use on Computers', section: 'Device Fleet', actions: VIEW, sensitive: true, hint: 'Which apps every student uses on their Mac, Windows or Linux computer, when and for how long.' },
   { key: 'mac_app_update',    label: 'Update Macs now',      section: 'Device Fleet', actions: ['edit'], sensitive: true, hint: 'Installs the Mac app right away instead of within the hour, also during school. Also needs Mac App View.' },

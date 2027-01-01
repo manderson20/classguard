@@ -16,6 +16,7 @@ const MACROS = [
   ['{$CLASSGUARD.TOKEN}', null, 'The metrics token from Integrations > Zabbix in ClassGuard.'],
   ['{$CLASSGUARD.BACKLOG.WARN}', '50000', 'DNS log entries waiting on one server.'],
   ['{$CLASSGUARD.CERT.DAYS}', '14', 'Days before the web certificate expires.'],
+  ['{$CLASSGUARD.LDAP.CERT.DAYS}', '30', 'Days before the Google Secure LDAP certificate expires.'],
   ['{$CLASSGUARD.CPU.WARN}', '90', 'CPU use in %.'],
   ['{$CLASSGUARD.DBLAG.WARN}', '100M', 'How far a database copy may fall behind.'],
   ['{$CLASSGUARD.DHCP.WARN}', '90', 'DHCP pool use in %.'],

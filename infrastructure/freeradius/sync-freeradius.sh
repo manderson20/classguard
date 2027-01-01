@@ -55,10 +55,13 @@ sync_file() {
   fi
 }
 
-sync_file clients_conf    "$FR_DIR/clients.conf"
+sync_file clients_conf    "$FR_DIR/clients.conf" 640
 sync_file rest_conf       "$FR_DIR/mods-available/rest"
 sync_file eap_conf        "$FR_DIR/mods-available/eap"
-sync_file classguard_conf "$FR_DIR/sites-available/classguard"
+sync_file classguard_conf "$FR_DIR/sites-available/classguard" 640
+# These two hold secrets, so only FreeRADIUS may read them.
+chown root:freerad "$FR_DIR/clients.conf" "$FR_DIR/sites-available/classguard" 2>/dev/null &&
+  chmod 640 "$FR_DIR/clients.conf" "$FR_DIR/sites-available/classguard"
 
 # The CA for device certificates (RADIUS / NAC > Certificates). The eap config
 # names this file when that is turned on, so it has to be in place before the

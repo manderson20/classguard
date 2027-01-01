@@ -17,6 +17,7 @@ const path = require('path');
 const { query }    = require('../db');
 const configBackup = require('./configBackup');
 const schoolTime   = require('./schoolTime');
+const screenshotBackup = require('./screenshotBackup');
 
 const BACKUP_DIR = path.resolve(process.env.BACKUP_DIR || '/app/backups');
 
@@ -82,7 +83,33 @@ async function runBackup(settings) {
   const pruned = pruneBackups(s.retention);
   console.log(`[backup] wrote ${name} (${buffer.length} bytes, ${Date.now() - started}ms)` +
     (pruned.length ? `, pruned ${pruned.join(', ')}` : ''));
-  return { name, size: buffer.length, pruned };
+  return { name, size: buffer.length, pruned, screenshots: await backUpScreenshots(s.passphrase) };
+}
+
+// A problem here never costs the backup above. It's kept in a file, because
+// it is about the files of this server and not of the whole cluster.
+const PROBLEM_FILE = path.join(BACKUP_DIR, 'screenshots-problem.txt');
+let screenshotsRunning = null;
+function backUpScreenshots(passphrase) {
+  screenshotsRunning ||= (async () => {
+    try {
+      const made = await screenshotBackup.create(passphrase, BACKUP_DIR);
+      fs.rmSync(PROBLEM_FILE, { force: true });
+      if (made) console.log(`[backup] wrote ${made.name} (${made.pictures} screenshots, ${made.missing} without a picture)`);
+      return made;
+    } catch (err) {
+      console.error('[backup] screenshots error:', err.message);
+      fs.writeFileSync(PROBLEM_FILE, err.message);
+      return { error: err.message };
+    } finally {
+      screenshotsRunning = null;
+    }
+  })();
+  return screenshotsRunning;
+}
+
+function screenshotsProblem() {
+  try { return fs.readFileSync(PROBLEM_FILE, 'utf8'); } catch { return null; }
 }
 
 // Keep the N newest scheduled files, delete the rest. Only files matching
@@ -135,7 +162,7 @@ function readHeader(fullPath) {
 }
 
 function resolveBackupFile(name) {
-  if (!NAME_RE.test(name)) return null;
+  if (!NAME_RE.test(name) && !screenshotBackup.NAME_RE.test(name)) return null;
   const full = path.join(BACKUP_DIR, name);
   return fs.existsSync(full) ? full : null;
 }
@@ -149,5 +176,6 @@ function deleteBackup(name) {
 
 module.exports = {
   BACKUP_DIR, maybeRun, runBackup, listBackupFiles, deleteBackup,
-  resolveBackupFile, getScheduleSettings,
+  resolveBackupFile, getScheduleSettings, screenshotsProblem,
+  listScreenshotFiles: () => screenshotBackup.list(BACKUP_DIR),
 };

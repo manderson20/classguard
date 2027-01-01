@@ -108,7 +108,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     trace.push({ step: 'lesson_mode', result: 'blocked', reason: school ? 'On the class filter, but the school blocks it' : 'Not on the class filter' });
     return send({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });
   }
-  if (lesson?.mode !== 'lesson' && (inList(lesson?.lessonDenyDomains)
+  if (lesson?.mode !== 'lesson' && !inList(lesson?.lessonAllowDomains) && (inList(lesson?.lessonDenyDomains)
       || (lesson?.lessonBlockedCategories?.length && lesson.lessonBlockedCategories.includes(await getCategoryForDomain(domain))))) {
     trace.push({ step: 'lesson_mode', result: 'blocked', reason: 'Blocked by the class filter' });
     return send({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });

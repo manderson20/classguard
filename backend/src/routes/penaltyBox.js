@@ -6,6 +6,7 @@ const { invalidatePolicy } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const events = require('../events');
+const unblockNotices = require('../services/unblockNotices');
 
 const router = Router();
 
@@ -57,7 +58,7 @@ router.get('/', async (req, res) => {
     sql += ` AND EXISTS (
       SELECT 1 FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE cm.student_id = pb.student_id AND c.teacher_id = $1
+      WHERE cm.student_id = pb.student_id AND c.id IN (SELECT class_id FROM class_staff WHERE user_id = $1)
     )`;
     values.push(userId);
   }
@@ -134,6 +135,7 @@ router.post('/:studentId/allow-request', async (req, res) => {
         active.id,
       ]
     );
+    unblockNotices.asked(request.id);
     res.status(201).json(request);
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'A pending request for this domain already exists' });

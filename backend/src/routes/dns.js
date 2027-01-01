@@ -108,7 +108,7 @@ router.get('/logs', authenticate, requirePermission('dns_logs.view', 'class_acti
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }
@@ -180,7 +180,7 @@ router.get('/logs/unique-domains', authenticate, requirePermission('dns_logs.vie
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }
@@ -249,7 +249,7 @@ router.get('/stats', authenticate, requirePermission('dns_logs.view', 'class_act
       userFilter += ` AND user_id IN (
         SELECT cm.student_id FROM class_members cm
         JOIN classes c ON c.id = cm.class_id
-        WHERE c.teacher_id = $${values.length}
+        WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length})
       )`;
     }
 
@@ -293,7 +293,7 @@ router.get('/stats', authenticate, requirePermission('dns_logs.view', 'class_act
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }

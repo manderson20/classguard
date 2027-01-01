@@ -17,7 +17,7 @@ import {
   mdiCameraOutline,
   mdiLockOutline,
   mdiLock,
-  mdiRobotOutline, mdiSchoolOutline,
+  mdiHumanMaleBoard, mdiRobotOutline, mdiSchoolOutline,
   mdiForumOutline,
   mdiIpNetworkOutline,
   mdiDnsOutline,
@@ -71,9 +71,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
+import ClassStrip from './classes/ClassStrip';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.58.4';
+const VERSION = '0.67.1';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -154,6 +155,48 @@ function AiChatBanner({ socket, navigate }) {
         Review now
       </button>
       <button className="text-white/80 hover:text-white text-xs" onClick={() => setAlerts([])}>
+        Dismiss
+      </button>
+    </div>
+  );
+}
+
+// New unblock requests. The server only sends them to people who may answer.
+// Blue, because nothing is wrong: someone is waiting for an answer.
+function UnblockRequestBanner({ socket, navigate }) {
+  const qc = useQueryClient();
+  const [requests, setRequests] = useState([]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const refresh = () => {
+      qc.invalidateQueries({ queryKey: ['unblock-requests'] });
+      qc.invalidateQueries({ queryKey: ['unblock-pending-count'] });
+    };
+    const onNew  = (r) => { setRequests(list => [...list.filter(x => x.id !== r.id), r]); refresh(); };
+    const onDone = ({ id }) => { setRequests(list => list.filter(x => x.id !== id)); refresh(); };
+    socket.on('unblock:requested', onNew);
+    socket.on('unblock:done', onDone);
+    return () => { socket.off('unblock:requested', onNew); socket.off('unblock:done', onDone); };
+  }, [socket, qc]);
+
+  if (!requests.length) return null;
+  const latest = requests.at(-1);
+
+  return (
+    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+      <span className="font-semibold text-sm">{requests.length > 1 ? `${requests.length} new unblock requests` : 'New unblock request'}:</span>
+      <span className="text-sm min-w-0 break-words">
+        {latest.name}{latest.className && `, for ${latest.className},`} asks {latest.kind === 'pictures' ? 'to see the pictures on' : 'for'} {latest.domain}
+        {requests.length > 1 && `, and ${requests.length - 1} more`}
+      </span>
+      <button
+        className="ml-auto bg-white text-blue-800 text-xs font-semibold px-3 py-1 rounded hover:bg-blue-50"
+        onClick={() => { setRequests([]); navigate('/admin/unblock-requests'); }}
+      >
+        Answer
+      </button>
+      <button className="text-white hover:underline text-xs" onClick={() => setRequests([])}>
         Dismiss
       </button>
     </div>
@@ -411,6 +454,8 @@ const ADMIN_SECTIONS = [
     icon: mdiViewDashboardOutline,
     items: [
       { to: '/admin',                 icon: mdiViewDashboardOutline,   label: 'Dashboard',      end: true },
+      // The same page teachers have as My Classes, for who can see every class.
+      { to: '/classes',               icon: mdiHumanMaleBoard,         label: 'Classes', access: 'classes.view' },
       { to: '/admin/staff-analytics', icon: mdiChartLine,              label: 'Staff Analytics' },
       { to: '/admin/screen-time',     icon: mdiClockOutline,           label: 'Screen Time'     },
       { to: '/admin/users',           icon: mdiAccountMultipleOutline, label: 'Users' },
@@ -462,6 +507,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/ipam', group: 'Network Addresses', icon: mdiIpNetworkOutline, label: 'IPAM' },
       { to: '/admin/dhcp', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCP' },
       { to: '/admin/dhcpv6', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCPv6' },
+      { to: '/admin/windows-import', group: 'Network Addresses', icon: mdiFileImportOutline, label: 'Windows Import' },
       { to: '/admin/network', group: 'Equipment & Access', icon: mdiSitemap, label: 'Network Infrastructure' },
       { to: '/admin/network-tools', group: 'Equipment & Access', icon: mdiNetworkOutline, label: 'Network Tools' },
       { to: '/admin/phones', group: 'Equipment & Access', icon: mdiPhoneOutline, label: 'Phone System' },
@@ -473,6 +519,7 @@ const ADMIN_SECTIONS = [
     items: [
       { to: '/fleet', group: 'Devices', icon: mdiViewDashboardOutline, label: 'Overview', end: true },
       { to: '/fleet/devices', group: 'Devices', icon: mdiLaptop, label: 'All Devices' },
+      { to: '/fleet/unprotected', group: 'Devices', icon: mdiShieldAlertOutline, label: 'Unprotected Devices' },
       { to: '/fleet/chromebooks', group: 'Devices', icon: mdiMonitor, label: 'Chromebooks' },
       { to: '/fleet/apple', group: 'Devices', icon: mdiTablet, label: 'Apple Devices' },
       { to: '/fleet/mac-app', group: 'Computer Apps & Codes', icon: mdiLaptop, label: 'Mac App' },
@@ -510,7 +557,7 @@ const ADMIN_SECTIONS = [
 // them drop out, and so does a view that would only hold the Help Center.
 function visibleSections(user, sections) {
   const visible = sections
-    .map(section => ({ ...section, items: section.items.filter(item => hasAccess(user, PAGE_ACCESS[item.to])) }))
+    .map(section => ({ ...section, items: section.items.filter(item => hasAccess(user, item.access ?? PAGE_ACCESS[item.to])) }))
     .filter(section => section.items.length > 0);
   return visible.some(section => section.items.some(item => item.to !== '/help')) ? visible : [];
 }
@@ -1003,10 +1050,12 @@ export default function Layout() {
         {can('ha_monitoring.view') && <UpdateStatusBar />}
         <UrgentAlertBanner socket={socket} navigate={navigate} />
         {canReadAiChats && <AiChatBanner socket={socket} navigate={navigate} />}
+        <UnblockRequestBanner socket={socket} navigate={navigate} />
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
         {can('dry_run.view') && <PassiveModeBanner navigate={navigate} can={can} />}
+        {(can('my_classes.view') || can('classes.view')) && <ClassStrip />}
         <main className="flex-1 overflow-auto bg-slate-100 pb-20">
           <PageAccess user={user} />
         </main>

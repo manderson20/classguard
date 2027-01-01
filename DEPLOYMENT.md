@@ -424,7 +424,10 @@ sudo mkdir -p /var/backups/classguard
 
 These dumps hold the database only. Keep a copy of `.env` with them: it has
 the keys that sessions, the Chrome extension and other parts depend on.
-Screenshots and chat files are in Docker volumes and aren't in the dump.
+Screenshots and chat files are in Docker volumes and aren't in the dump. Standby
+servers copy the screenshots by themselves, and each scheduled backup on the
+**Backup & Restore** page also makes an encrypted file with them
+(`classguard-screenshots-….cgshots`). Chat files have no copy.
 
 ### Restore the database
 
@@ -468,15 +471,36 @@ Use the encrypted backup from **Admin > Backup & Restore** (`.cgbk`). It holds
 the settings, people, classes, policies and network setup, plus the server's
 identity keys, but not activity history.
 
-1. Install ClassGuard on the new server, at the same version as the backup or
+1. Turn the old servers off, if they still run. The backup also holds the shared
+   address (VIP), so the new server takes it a minute or two after the restore,
+   and DHCP starts on it. While the old ones are on, two servers would answer on
+   the same address. To only try a backup out, do it on a network of its own.
+2. Install ClassGuard on the new server, at the same version as the backup or
    newer. Finish the setup page with a temporary admin account.
-2. Restore the `.cgbk` file under **Backup & Restore** before you add or sync
+3. Restore the `.cgbk` file under **Backup & Restore** before you add or sync
    anything. The backup's accounts replace the temporary one, so sign in with
    your own account afterwards.
-3. Run the `.env` commands the page shows. They put back the keys that keep
+4. Run the `.env` commands the page shows. They put back the keys that keep
    people signed in and Chromebooks connected to the server.
-4. Check that the domain name points to the new server. Issue a new certificate
+5. Check that the domain name points to the new server. Issue a new certificate
    under **Settings > TLS** if there isn't one yet.
-5. Run the Google, OneRoster and device syncs, and the category update.
-6. For a pair, add the second server from **High Availability** as a new standby. A
+6. Run the Google, OneRoster and device syncs, and the category update.
+7. For a pair, add the second server from **High Availability** as a new standby. A
    backup doesn't include the old pairing.
+
+### The old primary comes back after another server took over
+
+Both servers now have their own copy of the data, and the old one no longer gets
+any changes. It notices this by itself. Within about half a minute it stops giving
+out addresses over DHCP, within two minutes it gives up the shared address, and
+**High Availability** says so on both servers. To make it a standby again:
+
+1. On the new primary, click **+ Add Server** under **High Availability** and copy
+   the invite.
+2. Open the old server at its own address, go to **High Availability > Join a
+   Primary Cluster**, and enter the new primary's address and the invite. Check
+   both boxes, then run the script it shows. This deletes the old server's own
+   copy of the data, including anything that was changed only there.
+
+If a standby was promoted by mistake, turn that one off first and then restart
+the old primary. What was changed on the promoted server is lost then.

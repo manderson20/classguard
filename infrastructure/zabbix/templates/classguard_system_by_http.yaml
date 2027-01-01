@@ -854,6 +854,30 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Wi-Fi sign-in and network"
+        - uuid: "22e30b8c0ce04e0bbee5d0588db7c6f9"
+          name: "ClassGuard: Google Secure LDAP certificate days left"
+          type: "DEPENDENT"
+          key: "classguard.system[ldap_certificate_days_left]"
+          delay: "0"
+          value_type: "FLOAT"
+          description: "Nobody can sign in to Wi-Fi with a Google account after it expires."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.ldap_certificate_days_left"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Wi-Fi sign-in and network"
+          triggers:
+            - uuid: "98c3a8a20d884eb2a302e300d79394eb"
+              expression: "(last(/ClassGuard system by HTTP/classguard.system[ldap_certificate_days_left])<{$CLASSGUARD.LDAP.CERT.DAYS}) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[ldap_certificate_days_left])<{$CLASSGUARD.LDAP.CERT.DAYS})"
+              name: "ClassGuard: Google Secure LDAP certificate expires in under {$CLASSGUARD.LDAP.CERT.DAYS} days"
+              priority: "HIGH"
         - uuid: "2154c46f9b8340028915eb9a04fd2667"
           name: "ClassGuard: Devices online on the network controllers"
           type: "DEPENDENT"
@@ -1102,6 +1126,36 @@ zabbix_export:
             - type: "JSONPATH"
               parameters:
                 - "$.macs_lost"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
+        - uuid: "1dad7d01d7564beb9ab2931e186d598e"
+          name: "ClassGuard: Student Chromebooks in use with a ClassGuard problem"
+          type: "DEPENDENT"
+          key: "classguard.system[chromebooks_unprotected]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.chromebooks_unprotected"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
+        - uuid: "85a32281b5804b4e841decb26165d405"
+          name: "ClassGuard: Student Macs in use with a ClassGuard problem"
+          type: "DEPENDENT"
+          key: "classguard.system[macs_unprotected]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.macs_unprotected"
               error_handler: "DISCARD_VALUE"
           master_item:
             key: "classguard.system.raw"
@@ -1453,6 +1507,54 @@ zabbix_export:
               recovery_mode: "RECOVERY_EXPRESSION"
               recovery_expression: "not (min(/ClassGuard system by HTTP/classguard.system[restore_point_servers_behind],15m)>0)"
               name: "ClassGuard: The newest restore point has not been copied to every server"
+              priority: "WARNING"
+        - uuid: "9eb3d9b9583b437f9fef1506ab9f7a56"
+          name: "ClassGuard: Screenshots missing on another server"
+          type: "DEPENDENT"
+          key: "classguard.system[screenshots_not_copied]"
+          delay: "0"
+          description: "Every standby server keeps a copy. Counted after an hour, and only on the primary server."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.screenshots_not_copied"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "9902c9d192d84fd892630f25de665bde"
+              expression: "(min(/ClassGuard system by HTTP/classguard.system[screenshots_not_copied],15m)>0) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (min(/ClassGuard system by HTTP/classguard.system[screenshots_not_copied],15m)>0)"
+              name: "ClassGuard: Screenshots have not been copied to every server"
+              priority: "WARNING"
+        - uuid: "df9966847ec347fc9d2857b41c6d2ea3"
+          name: "ClassGuard: Screenshots missing from the last backup"
+          type: "DEPENDENT"
+          key: "classguard.system[screenshots_backup_failed]"
+          delay: "0"
+          description: "The reason is under Backup & Restore in ClassGuard."
+          valuemap:
+            name: "No / Yes"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.screenshots_backup_failed"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "c856e868ca5a4b21840855a67ae56279"
+              expression: "(last(/ClassGuard system by HTTP/classguard.system[screenshots_backup_failed])=1) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[screenshots_backup_failed])=1)"
+              name: "ClassGuard: The screenshots could not be backed up"
               priority: "WARNING"
         - uuid: "e09c241a8d4b4334abcc5cf558c4fdf3"
           name: "ClassGuard: Monthly filtering reports not emailed"
@@ -2114,6 +2216,9 @@ zabbix_export:
         - macro: "{$CLASSGUARD.CERT.DAYS}"
           value: "14"
           description: "Days before the web certificate expires."
+        - macro: "{$CLASSGUARD.LDAP.CERT.DAYS}"
+          value: "30"
+          description: "Days before the Google Secure LDAP certificate expires."
         - macro: "{$CLASSGUARD.CPU.WARN}"
           value: "90"
           description: "CPU use in %."

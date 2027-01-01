@@ -1,5 +1,10 @@
+import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
+
 const params       = new URLSearchParams(window.location.search);
 const reason       = params.get('reason') || 'policy';
+// In front of a page that was already open (content-script.js), not instead of it.
+const covering     = params.has('open') && window.top !== window;
+if (covering) window.parent.postMessage('cg-cover-ready', '*');
 
 // The address that was blocked, never the page before it (document.referrer).
 // Most rules put it after the # (see rules.js), and the service worker knows
@@ -63,7 +68,8 @@ const cfg = CONFIGS[reason] || CONFIGS.policy;
 document.getElementById('badge').textContent = cfg.badge;
 document.getElementById('badge').classList.add(cfg.cls);
 document.getElementById('heading').textContent = cfg.heading;
-document.getElementById('message').textContent  = cfg.message;
+document.getElementById('message').textContent  = covering
+  ? `${cfg.message} This page is still open, and comes back when it's allowed again.` : cfg.message;
 
 if (reason === 'lesson' || reason === 'penalty' || reason === 'lockdown') {
   document.getElementById('icon').textContent = cfg.emoji;
@@ -78,6 +84,17 @@ domainReady.then(() => {
   const el = document.getElementById('domain');
   el.textContent = domain;
   el.style.display = 'inline-block';
+});
+
+// The answer to a request, when this is the page the student is looking at.
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  if (msg.type !== 'CG_UNBLOCK_ANSWERS') return;
+  chrome.tabs.getCurrent((tab) => {
+    if (tab?.id !== msg.tabId) return;
+    drawUnblockAnswers(msg.answers);
+    respond({ shown: true });
+  });
+  return true;
 });
 
 // Toggle the reason textarea visible when button is clicked
@@ -105,7 +122,7 @@ document.getElementById('submit-req').addEventListener('click', () => {
       resultEl.className = 'err';
       resultEl.style.display = 'block';
     } else {
-      resultEl.textContent = 'Request submitted — IT will review it shortly.';
+      resultEl.textContent = 'Request sent. You\'ll see the answer here in Chrome.';
       resultEl.className = 'ok';
       resultEl.style.display = 'block';
       btn.disabled = true;
@@ -125,7 +142,7 @@ document.getElementById('code-form').addEventListener('submit', async (event) =>
   const reply = await chrome.runtime.sendMessage({ type: 'CG_VERIFY_OVERRIDE', code, domain, url: address }).catch(() => null);
   if (reply?.valid) {
     result.className = 'ok';
-    result.textContent = 'Opening the site…';
+    result.textContent = 'Opening the site…'; // a cover goes away by itself
     return;
   }
   btn.disabled = false;

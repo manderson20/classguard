@@ -11,20 +11,27 @@
 // remembering to click "Sync to Kea".
 const { pool } = require('../db');
 const kea = require('./kea');
+const replaced = require('./replaced');
 const serverAddresses = require('./serverAddresses');
 
-async function run() {
-  const { rows: subnets } = await pool.query('SELECT * FROM dhcp_subnets WHERE is_active = true');
-  const { rows: globalOpts } = await pool.query(
+async function clearSubnets() {
+  const running = await kea.getRunningConfig();
+  if (running.Dhcp4.subnet4?.length) await kea.applySubnets([]);
+}
+
+// db: a client inside a transaction, to see what it would change
+async function buildSubnets(db = pool) {
+  const { rows: subnets } = await db.query('SELECT * FROM dhcp_subnets WHERE is_active = true');
+  const { rows: globalOpts } = await db.query(
     `SELECT * FROM dhcp_options WHERE scope='global' AND is_active=true`
   );
-  const { rows: allReservations } = await pool.query('SELECT * FROM dhcp_reservations');
+  const { rows: allReservations } = await db.query('SELECT * FROM dhcp_reservations');
 
   const server = { address: serverAddresses.ownAddress(), dnsServers: await serverAddresses.dnsServers() };
 
   const subnet4 = [];
   for (const subnet of subnets) {
-    const { rows: subnetOpts } = await pool.query(
+    const { rows: subnetOpts } = await db.query(
       `SELECT * FROM dhcp_options WHERE scope='subnet' AND dhcp_subnet_id=$1 AND is_active=true`,
       [subnet.id]
     );
@@ -34,19 +41,27 @@ async function run() {
     subnet4.push(kea.dbRowToKeaSubnet(subnet, merged, reservations, server));
   }
 
+  return subnet4;
+}
+
+async function run() {
+  if (!await replaced.mayServeDhcp(clearSubnets)) throw new Error(replaced.whyNot());
+
+  const subnet4 = await buildSubnets();
   await kea.applySubnets(subnet4);
-  return { subnets: subnets.length, reservations: allReservations.length };
+  return { subnets: subnet4.length, reservations: subnet4.reduce((n, s) => n + (s.reservations?.length || 0), 0) };
 }
 
 // Kea forgets its subnets when it restarts, and gives out no addresses until
 // they are sent again. → true when they were missing and had to be sent.
 async function restoreIfEmpty() {
+  if (!await replaced.mayServeDhcp(clearSubnets)) return false;
   const { rows: [{ active }] } = await pool.query('SELECT COUNT(*)::int AS active FROM dhcp_subnets WHERE is_active = true');
   if (!active) return false;
   const running = await kea.getRunningConfig();
-  if (running.Dhcp4.subnet4?.length) return false;
+  if (running.Dhcp4.subnet4?.length && kea.isListening(running.Dhcp4)) return false;
   await run();
   return true;
 }
 
-module.exports = { run, restoreIfEmpty };
+module.exports = { run, buildSubnets, restoreIfEmpty };

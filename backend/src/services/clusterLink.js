@@ -72,11 +72,11 @@ function secureOrigin(apiUrl) {
   return `https://${url.hostname}:${(url.protocol === 'https:' && url.port) || 443}`;
 }
 
-const send = (apiUrl, cert, { method = 'get', path: where, data, headers, timeout = 5000, validateStatus }) => axios.request({
+const send = (apiUrl, cert, { method = 'get', path: where, data, headers, timeout = 5000, validateStatus, responseType, maxContentLength }) => axios.request({
   method, url: secureOrigin(apiUrl) + where, data, timeout,
   headers: { ...headers, Host: LINK_NAME },
   httpsAgent: agentFor(cert), maxRedirects: 0, proxy: false,
-  ...(validateStatus && { validateStatus }),
+  ...(validateStatus && { validateStatus }), ...(responseType && { responseType }), ...(maxContentLength && { maxContentLength }),
 });
 
 // ---------------------------------------------------------------------------

@@ -52,7 +52,7 @@ export async function forgetBlocked(host) {
 
 // Other rules may give other answers.
 const rulesOf = p => JSON.stringify(p && [p.id, p.mode, p.dryRun, p.blockedCategories, p.resolvedAllowDomains, p.resolvedUrlRules,
-  p.lessonSessionId, p.lessonBlockedCategories]);
+  p.lessonSessionId, p.lessonBlockedCategories, p.lessonAllowDomains]);
 export async function forgetIfChanged(before, after) {
   if (rulesOf(before) === rulesOf(after)) return;
   await chrome.storage.session.remove(OPEN_KEY);
@@ -100,10 +100,12 @@ export async function checkOpening({ tabId, url }, policy, onBlocked) {
   const known = await blockedSites(policy);
   if (on(known.teacher) || (on(known.school) && !teacher)) return; // a rule already stops it
   const { cg_overrides = [] } = await chrome.storage.local.get('cg_overrides');
-  if (cg_overrides.some(o => new Date(o.expires_at).getTime() > Date.now() && under(host, o.domain))) return;
+  const code = cg_overrides.some(o => new Date(o.expires_at).getTime() > Date.now() && under(host, o.domain));
+  if (code && !teacher) return;
 
   const listed = await isListed(host, url, policy);
-  if (!listed) return;
+  // A code opens what the school blocks, not what the teacher does for the class.
+  if (!listed || (code && !listed.byTeacher)) return;
   await rememberBlocked({ host, ...listed });
   await onBlocked();
   const tab = await chrome.tabs.get(tabId).catch(() => null);

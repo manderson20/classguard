@@ -29,7 +29,9 @@ test('Zabbix hears about each sync that is set up, and no longer once it is turn
   const { query } = require('../src/db');
   const { recordOutcome, syncOneRoster } = require('../src/services/rosterSync');
   const { collect, clearCache } = require('../src/services/systemMetrics');
-  const { rows: before } = await query('SELECT key, value FROM settings');
+  // Only what this test changes: other tests use this table at the same time.
+  const MINE = '^(google_service|google_superadmin|infoseciq|last_google|last_infoseciq)';
+  const { rows: before } = await query('SELECT key, value FROM settings WHERE key ~ $1', [MINE]);
   const set = (key, value) => query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = $2', [key, value]);
   const read = async (id) => {
     clearCache();
@@ -68,7 +70,7 @@ test('Zabbix hears about each sync that is set up, and no longer once it is turn
     assert.equal(await read(`oneroster-${source}`), undefined);
   } finally {
     if (source) await query('DELETE FROM oneroster_sources WHERE id = $1', [source]);
-    await query('DELETE FROM settings WHERE key <> ALL($1)', [before.map(r => r.key)]);
+    await query('DELETE FROM settings WHERE key ~ $1', [MINE]);
     for (const r of before) await set(r.key, r.value);
     clearCache();
   }

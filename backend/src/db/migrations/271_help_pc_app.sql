@@ -86,13 +86,16 @@ UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content =
 - **Personal computers:** while Chrome is running with the student's school account.$kb$)
 WHERE slug = 'screen-time';
 
-UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content = replace(replace(content,
-  'A card says **Lock Mac** when the app is running.', 'A card says **Lock computer** when the app is running.'),
-  'These never apply to Macs assigned to staff',
-  $kb$All of this works the same on Windows and Linux computers with the ClassGuard app, and no permission has to be turned on there.
+UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content =
+  replace(replace(replace(replace(content,
+    'Mac apps are blocked for the class, not by a filter for some students.', 'Apps are blocked for the class, not by a filter for some students.'),
+    '- **Block Apps** closes apps on Macs.', '- **Block Apps** closes apps on computers with the ClassGuard app.'),
+    'allows blocked Mac apps again', 'allows blocked apps again'),
+    'These never apply to Macs assigned to staff',
+    $kb$All of this works the same on Windows and Linux computers with the ClassGuard app, and no permission has to be turned on there. It applies only while a student is signed in.
 
 These never apply to Macs assigned to staff$kb$)
-WHERE slug = 'my-classes' AND strpos(content, 'A card says **Lock Mac** when the app is running.') > 0;
+WHERE slug = 'my-classes' AND strpos(content, '- **Block Apps** closes apps on Macs.') > 0;
 
 UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content = replace(replace(content,
   $kb$for Chromebooks and MacBooks together.$kb$, $kb$for Chromebooks, Macs, Windows and Linux computers together.$kb$),

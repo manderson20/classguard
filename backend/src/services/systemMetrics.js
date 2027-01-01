@@ -15,11 +15,15 @@ const config = require('../config');
 const kea    = require('./kea');
 const vipStatus = require('./vipStatus');
 const { linksNotEncrypted } = require('./clusterLink');
+const replaced = require('./replaced');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
 const restorePoints = require('./restorePoints');
 const { KEYS: CONFIG_KEYS, configured } = require('./integrationConfig');
+const radiusLdap = require('./radiusLdap');
+const screenshotCopies = require('./screenshotCopies');
+const deviceProtection = require('./deviceProtection');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
 const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
@@ -30,6 +34,7 @@ const one = async (sql, params) => (await query(sql, params)).rows[0] || {};
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 10000) / 100 : 0);
 const ageSeconds = (at) => (at ? Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 1000)) : null);
 const flag = (value) => (value ? 1 : 0);
+const daysLeft = (date) => (date ? Math.round((new Date(date) - Date.now()) / 8_640_000) / 10 : null);
 
 // Kea's own client waits 10 seconds, too long for a standby where it never runs.
 function within(ms, promise) {
@@ -218,6 +223,11 @@ const SECTIONS = [
       radius_sessions:        { name: 'RADIUS sessions open' },
       radius_devices_pending: { name: 'RADIUS devices waiting for approval' },
       radius_nas:             { name: 'Access points and switches using RADIUS' },
+      ldap_certificate_days_left: {
+        name: 'Google Secure LDAP certificate days left', float: true,
+        description: 'Nobody can sign in to Wi-Fi with a Google account after it expires.',
+        trigger: { expression: 'last({item})<{$CLASSGUARD.LDAP.CERT.DAYS}', name: 'Google Secure LDAP certificate expires in under {$CLASSGUARD.LDAP.CERT.DAYS} days', priority: PAGE.high },
+      },
       network_clients_online: { name: 'Devices online on the network controllers' },
       ip_addresses_tracked:   { name: 'IP addresses tracked' },
       vpn_clients_connected:  { name: 'VPN clients connected' },
@@ -236,7 +246,7 @@ const SECTIONS = [
       internet_latency_ms: { name: 'Internet response time (ms)' },
     },
     async collect() {
-      const [r, ntp, net] = await Promise.all([
+      const [r, ntp, net, ldapCert] = await Promise.all([
         one(`SELECT (SELECT COUNT(*) FROM radius_auth_log WHERE logged_at > NOW() - INTERVAL '5 minutes' AND result = 'accepted')::int AS radius_accepts_5m,
                     (SELECT COUNT(*) FROM radius_auth_log WHERE logged_at > NOW() - INTERVAL '5 minutes' AND result = 'rejected')::int AS radius_rejects_5m,
                     (SELECT COUNT(*) FROM radius_sessions WHERE is_active)::int AS radius_sessions,
@@ -249,9 +259,11 @@ const SECTIONS = [
              FROM ntp_peer_status WHERE checked_at > NOW() - INTERVAL '10 minutes'`),
         one(`SELECT ip_ok, dns_ok, ip_latency_ms FROM internet_health_checks
              WHERE checked_at > NOW() - INTERVAL '10 minutes' ORDER BY checked_at DESC LIMIT 1`),
+        radiusLdap.certExpiry(),
       ]);
       return {
         ...r,
+        ldap_certificate_days_left: daysLeft(ldapCert),
         ntp_servers_reachable: ntp.checked ? ntp.reachable : null,
         internet_up:         net.ip_ok == null ? null : flag(net.ip_ok),
         internet_dns_up:     net.dns_ok == null ? null : flag(net.dns_ok),
@@ -260,7 +272,7 @@ const SECTIONS = [
     },
   },
   {
-    id: 'devices', name: 'Devices', areas: ['device_fleet', 'mac_app', 'mac_location', 'pc_app'],
+    id: 'devices', name: 'Devices', areas: ['device_fleet', 'device_protection', 'mac_app', 'mac_location', 'pc_app'],
     metrics: {
       chromebooks_total:   { name: 'Chromebooks' },
       mosyle_devices:      { name: 'Apple devices in Mosyle' },
@@ -270,8 +282,11 @@ const SECTIONS = [
       pc_app_seen_24h:     { name: 'Windows and Linux PCs with the ClassGuard app seen in the last 24 hours' },
       pc_app_problems:     { name: 'Windows and Linux PCs where the ClassGuard app can\'t work', description: 'Seen in the last 24 hours. The reason is under Device Fleet > Windows & Linux App.' },
       macs_lost:           { name: 'Macs marked lost' },
+      // No alert: until the switch from another filter, devices without it are expected.
+      chromebooks_unprotected: { name: 'Student Chromebooks in use with a ClassGuard problem' },
+      macs_unprotected:        { name: 'Student Macs in use with a ClassGuard problem' },
     },
-    collect: () => one(
+    collect: async () => ({ ...await deviceProtection.counts(), ...await one(
       `SELECT (SELECT COUNT(*) FROM integration_devices WHERE source = 'google_admin')::int AS chromebooks_total,
               (SELECT COUNT(*) FROM integration_devices WHERE source = 'mosyle')::int AS mosyle_devices,
               (SELECT COUNT(*) FROM mac_app_devices WHERE system = 'mac')::int AS mac_app_installed,
@@ -279,7 +294,7 @@ const SECTIONS = [
               (SELECT COUNT(*) FROM mac_app_devices WHERE system <> 'mac')::int AS pc_app_installed,
               (SELECT COUNT(*) FROM mac_app_devices WHERE system <> 'mac' AND last_seen_at > NOW() - INTERVAL '24 hours')::int AS pc_app_seen_24h,
               (SELECT COUNT(*) FROM mac_app_devices WHERE system <> 'mac' AND problem IS NOT NULL AND last_seen_at > NOW() - INTERVAL '24 hours')::int AS pc_app_problems,
-              (SELECT COUNT(*) FROM mac_lost_reports WHERE found_at IS NULL)::int AS macs_lost`),
+              (SELECT COUNT(*) FROM mac_lost_reports WHERE found_at IS NULL)::int AS macs_lost`) }),
   },
   {
     id: 'cluster', name: 'Servers', areas: ['ha_monitoring', 'system_health'],
@@ -348,7 +363,7 @@ const SECTIONS = [
         server_versions: new Set(nodes.map(n => n.version).filter(Boolean)).size,
         shared_address_holders: everyoneAnswered ? vip.holders.length : null,
         server_links_not_encrypted: linksNotEncrypted(),
-        server_warnings: vip.failed ? null : (vip.alerts || []).length,
+        server_warnings: vip.failed ? null : (vip.alerts || []).length + flag(replaced.hasConflict()),
         lists: { servers },
       };
     },
@@ -391,6 +406,14 @@ const SECTIONS = [
         name: 'Servers without the newest restore point', description: 'Every standby server keeps a copy. Counted from two hours after it was made, and only on the primary server.',
         trigger: { expression: 'min({item},15m)>0', name: 'The newest restore point has not been copied to every server', priority: PAGE.warning },
       },
+      screenshots_not_copied: {
+        name: 'Screenshots missing on another server', description: 'Every standby server keeps a copy. Counted after an hour, and only on the primary server.',
+        trigger: { expression: 'min({item},15m)>0', name: 'Screenshots have not been copied to every server', priority: PAGE.warning },
+      },
+      screenshots_backup_failed: {
+        name: 'Screenshots missing from the last backup', states: ['No', 'Yes'], description: 'The reason is under Backup & Restore in ClassGuard.',
+        trigger: { expression: 'last({item})=1', name: 'The screenshots could not be backed up', priority: PAGE.warning },
+      },
       filtering_reports_unsent: {
         name: 'Monthly filtering reports not emailed', description: 'The reason is under Reports in ClassGuard. It tries again every morning.',
         trigger: { expression: 'last({item})>0', name: 'The monthly filtering report could not be emailed', priority: PAGE.warning },
@@ -420,7 +443,7 @@ const SECTIONS = [
       const limit = (backup.schedule === 'weekly' ? 8 * 24 : 26) * HOUR;
       const points = config.node.role === 'primary' ? restorePoints.list() : null;
       return {
-        certificate_days_left: r.cert ? Math.round((new Date(r.cert) - Date.now()) / 8_640_000) / 10 : null,
+        certificate_days_left: daysLeft(r.cert),
         backup_age: age,
         // No file yet may only mean backups were switched on today.
         backup_overdue: age == null ? null : flag(age > limit),
@@ -428,6 +451,8 @@ const SECTIONS = [
         restore_point_age: ageSeconds(points?.[0]?.created_at),
         restore_points_failed_24h: r.restore_failed,
         restore_point_servers_behind: points && await restorePoints.serversBehind(),
+        screenshots_not_copied: points && await screenshotCopies.behind(),
+        screenshots_backup_failed: on ? flag(!!scheduledBackup.screenshotsProblem()) : null,
         filtering_reports_unsent: r.unsent,
         updates_failed_24h: r.failed,
         security_findings_critical: r.critical,
@@ -498,7 +523,7 @@ const LISTS = {
 // can tell a decision from something forgotten.
 const NOT_MONITORED = {
   class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
-  class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', pc_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
+  class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', pc_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
   my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',

@@ -9,7 +9,7 @@ const code = el('code'), result = el('result'), button = el('teacher');
 const show = (lock) => {
   if (!lock) return;
   for (const [id, text] of Object.entries(lockText(lock))) el(id).textContent = text;
-  window.parent.postMessage('cg-lock-ready', '*');
+  window.parent.postMessage('cg-cover-ready', '*');
 };
 chrome.storage.local.get('cg_locked', (data) => show(data.cg_locked));
 chrome.storage.onChanged.addListener((changes, area) => {

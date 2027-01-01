@@ -70,7 +70,7 @@ async function totals({ from, to, teacherId = null, limit, offset }) {
        FROM screen_time_intervals s
        WHERE s.started_at < $2 AND ${END} > $1 AND ${END} > s.started_at
          AND ($3::uuid IS NULL OR s.student_id IN (
-           SELECT cm.student_id FROM class_members cm JOIN classes c ON c.id = cm.class_id WHERE c.teacher_id = $3))
+           SELECT cm.student_id FROM class_members cm JOIN classes c ON c.id = cm.class_id WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $3)))
      ),
      total AS (
        SELECT student_id, SUM(EXTRACT(EPOCH FROM upper(span) - lower(span))) AS seconds

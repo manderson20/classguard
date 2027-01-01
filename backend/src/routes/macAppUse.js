@@ -24,7 +24,7 @@ function scope(req, res, asked = req.query) {
   const where  = ['a.day BETWEEN $1::date AND $2::date'];
   const add = (sql, value) => { params.push(value); where.push(sql.replace('?', `$${params.length}`)); };
   if (!can(req.user, 'mac_app_use.view')) {
-    add(`a.user_id IN (SELECT cm.student_id FROM class_members cm JOIN classes c ON c.id = cm.class_id WHERE c.teacher_id = ?)`, req.user.userId);
+    add(`a.user_id IN (SELECT cm.student_id FROM class_members cm JOIN classes c ON c.id = cm.class_id WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = ?))`, req.user.userId);
   }
   if (school_id)  add('a.user_id IN (SELECT user_id FROM user_schools WHERE school_id = ?)', school_id);
   if (class_id)   add('a.user_id IN (SELECT student_id FROM class_members WHERE class_id = ?)', class_id);

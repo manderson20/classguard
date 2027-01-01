@@ -63,6 +63,19 @@ test('picking up a crashed update keeps its start time', options, async () => {
   assert.equal((await current(B)).cancelled, true);
 });
 
+test('a primary that was replaced during its update does not hold up later ones', options, async () => {
+  await schedule(A);
+  await schedule(B);
+  await run.recordStatus(A, 'in_progress');
+  assert.equal(await run.taskFor(B), null);
+  await run.abandon(A);
+  assert.match((await current(A)).error, /another one took over/);
+  assert.match((await current(B)).error, /^Not started/);
+  await schedule(B);
+  assert.equal((await run.taskFor(B)).node_id, B);
+  await run.recordStatus(B, 'completed');
+});
+
 test('history has pages, newest first, without running updates', options, async () => {
   await pool.query(
     `INSERT INTO update_schedule (node_id, target_version, scheduled_at, status, created_at, completed_at)
@@ -76,6 +89,40 @@ test('history has pages, newest first, without running updates', options, async 
   assert.ok(first.total >= 14);
   assert.ok(!first.rows.concat(second.rows).some(r => r.status === 'pending'));
   assert.equal((await run.history('nonsense')).page, 1);
+});
+
+test('servers update one at a time, the primary first, and a failure stops the rest', options, async () => {
+  const at = (id, role, seen = 'NOW()') => pool.query(`UPDATE nodes SET ha_role = $2, last_seen = ${seen} WHERE node_id = $1`, [id, role]);
+  await pool.query(`DELETE FROM update_schedule WHERE node_id = ANY($1)`, [[A, B]]);
+  await at(A, 'standby'); await at(B, 'primary');
+  const turn = async () => (await Promise.all([A, B].map(id => run.taskFor(id)))).map(Boolean);
+
+  await schedule(A, `NOW() + INTERVAL '1 hour'`); await schedule(B, `NOW() + INTERVAL '1 hour'`);
+  assert.deepEqual(await turn(), [false, false]);
+  await pool.query(`UPDATE update_schedule SET scheduled_at = NOW() WHERE node_id = ANY($1)`, [[A, B]]);
+  assert.deepEqual(await turn(), [false, true]);
+  assert.equal((await current(A)).waiting_for, B);
+
+  await run.recordStatus(B, 'in_progress');
+  assert.deepEqual(await turn(), [false, true]); // B again, in case it crashed
+  assert.equal(await run.primaryIsUpdating(), true);
+  await run.recordStatus(B, 'completed');
+  assert.deepEqual(await turn(), [true, false]);
+  assert.equal(await run.primaryIsUpdating(), false);
+  await run.recordStatus(A, 'completed');
+
+  await schedule(A); await schedule(B);
+  await run.recordStatus(B, 'in_progress');
+  await run.recordStatus(B, 'failed', '[ERROR] disk full');
+  assert.deepEqual(await turn(), [false, false]);
+  assert.equal((await current(A)).error, `Not started, because the update failed on ${B}.`);
+
+  // A standby that is switched off doesn't hold up the others.
+  await at(A, 'standby', `NOW() - INTERVAL '1 day'`); await at(B, 'standby');
+  await schedule(A); await schedule(B);
+  assert.deepEqual(await turn(), [false, true]);
+  await run.recordStatus(B, 'completed');
+  assert.deepEqual(await turn(), [true, false]);
 });
 
 test('only accepts plain step names', () => {

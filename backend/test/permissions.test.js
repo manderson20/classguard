@@ -69,6 +69,7 @@ const NO_PERMISSION_NEEDED = new Set([
   // Block page and login page, before anyone signs in
   'GET /branding',
   'POST /unblock-requests',
+  'POST /unblock-requests/answers/seen', // marks the signed-in person's own answers
   'POST /override-codes/verify',
   // Chat members only, checked per thread in the handlers
   'GET /chat/threads',

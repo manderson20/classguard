@@ -4,22 +4,24 @@ const { pool }            = require('../db');
 const { authenticate }    = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const kea = require('../services/kea');
-const windowsDhcpImport = require('../services/windowsDhcpImport');
 const dhcpKeaSync = require('../services/dhcpKeaSync');
 const dhcpIpamSync = require('../services/dhcpIpamSync');
 const dhcpReservations = require('../services/dhcpReservations');
 const dhcpLeaseIpamSync = require('../services/dhcpLeaseIpamSync');
 const serverAddresses = require('../services/serverAddresses');
+const ipv4 = require('../services/ipv4');
 
 const auth  = [authenticate, requirePermission('dhcp')];
 
-// Validate that an IP string falls within [pool_start, pool_end] using PostgreSQL
-async function ipInPool(ip, poolStart, poolEnd) {
-  const { rows } = await pool.query(
-    `SELECT ($1::inet >= $2::inet AND $1::inet <= $3::inet) AS ok`,
-    [ip, poolStart, poolEnd]
-  );
-  return rows[0]?.ok === true;
+// Ranges inside the pool that are never given out, as an admin types them
+// ("10.0.0.5-10.0.0.9, 10.0.0.20") or as a list. Throws on anything else.
+function readExcluded(value) {
+  const parts = (Array.isArray(value) ? value : String(value || '').split(',')).map(s => String(s).trim()).filter(Boolean);
+  return parts.map((part) => {
+    const range = ipv4.parseRange(part);
+    if (!range) throw Object.assign(new Error(`"${part}" is not an address or a range like 10.0.0.5-10.0.0.9`), { status: 400 });
+    return ipv4.writeRange(range);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -73,7 +75,7 @@ router.get('/subnets', ...auth, async (req, res) => {
 // POST /api/v1/dhcp/subnets
 router.post('/subnets', ...auth, async (req, res) => {
   const { kea_subnet_id, subnet, label, pool_start, pool_end,
-          gateway, dns_servers, domain_name, lease_time_seconds, notes } = req.body;
+          gateway, dns_servers, domain_name, lease_time_seconds, notes, excluded_ranges } = req.body;
 
   if (!kea_subnet_id || !subnet || !pool_start || !pool_end) {
     return res.status(400).json({ error: 'kea_subnet_id, subnet, pool_start, pool_end required' });
@@ -83,12 +85,12 @@ router.post('/subnets', ...auth, async (req, res) => {
     const { rows } = await pool.query(
       `INSERT INTO dhcp_subnets
          (kea_subnet_id, subnet, label, pool_start, pool_end, gateway,
-          dns_servers, domain_name, lease_time_seconds, valid_lifetime_seconds, notes, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11)
+          dns_servers, domain_name, lease_time_seconds, valid_lifetime_seconds, notes, created_by, excluded_ranges)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12)
        RETURNING *`,
       [kea_subnet_id, subnet, label, pool_start, pool_end, gateway ?? null,
        dns_servers?.length ? dns_servers : null, domain_name ?? null,
-       lease_time_seconds ?? 86400, notes ?? null, req.user.id]
+       lease_time_seconds ?? 86400, notes ?? null, req.user.id, readExcluded(excluded_ranges)]
     );
 
     const row = rows[0];
@@ -101,6 +103,7 @@ router.post('/subnets', ...auth, async (req, res) => {
 
     res.status(201).json(row);
   } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
     console.error('[dhcp] POST /subnets:', err);
     res.status(500).json({ error: 'Failed to create subnet' });
   }
@@ -121,11 +124,14 @@ router.get('/subnets/:id', ...auth, async (req, res) => {
 // PUT /api/v1/dhcp/subnets/:id
 router.put('/subnets/:id', ...auth, async (req, res) => {
   const allowed = ['label','pool_start','pool_end','gateway','dns_servers',
-                   'domain_name','lease_time_seconds','valid_lifetime_seconds','notes','is_active'];
+                   'domain_name','lease_time_seconds','valid_lifetime_seconds','notes','is_active','excluded_ranges'];
   const changes = Object.fromEntries(Object.entries(req.body).filter(([k]) => allowed.includes(k)));
   if (!Object.keys(changes).length) return res.status(400).json({ error: 'No updatable fields provided' });
   // Kea is sent valid_lifetime_seconds, and the page only edits the lease time.
   if (changes.lease_time_seconds) changes.valid_lifetime_seconds ??= changes.lease_time_seconds;
+  try {
+    if ('excluded_ranges' in changes) changes.excluded_ranges = readExcluded(changes.excluded_ranges);
+  } catch (err) { return res.status(err.status).json({ error: err.message }); }
   const fields = Object.keys(changes);
 
   const sets   = fields.map((f, i) => `"${f}" = $${i + 2}`).join(', ');
@@ -140,10 +146,19 @@ router.put('/subnets/:id', ...auth, async (req, res) => {
 
     const row = rows[0];
     try { await dhcpKeaSync.run(); } catch (kerr) {
+      if (changes.is_active) {
+        await pool.query('UPDATE dhcp_subnets SET is_active = false WHERE id = $1', [row.id]);
+        return res.status(502).json({ error: `The DHCP server did not take this subnet, so it is still off. ${kerr.message}` });
+      }
       console.warn('[dhcp] Kea sync failed:', kerr.message);
     }
-    try { await dhcpIpamSync.syncSubnetToIpam(row); } catch (ierr) {
-      console.warn('[dhcp] IPAM syncSubnet failed:', ierr.message);
+    if (row.is_active) {
+      try { await dhcpIpamSync.syncSubnetToIpam(row); } catch (ierr) {
+        console.warn('[dhcp] IPAM syncSubnet failed:', ierr.message);
+      }
+    } else {
+      // or the next save there would turn it on again
+      await pool.query('UPDATE ipam_subnets SET dhcp_enabled = false WHERE dhcp_subnet_id = $1', [row.id]);
     }
 
     res.json(row);
@@ -221,7 +236,7 @@ router.post('/reservations', ...auth, async (req, res) => {
 router.put('/reservations/:id', ...auth, async (req, res) => {
   try {
     const { rows: existing } = await pool.query(
-      `SELECT r.*, s.kea_subnet_id
+      `SELECT r.*, s.kea_subnet_id, s.subnet
        FROM dhcp_reservations r
        JOIN dhcp_subnets s ON s.id = r.subnet_id
        WHERE r.id = $1`,
@@ -233,9 +248,8 @@ router.put('/reservations/:id', ...auth, async (req, res) => {
     const { mac_address, ip_address, hostname, notes } = req.body;
 
     if (ip_address) {
-      const inPool = await ipInPool(ip_address, old.pool_start, old.pool_end);
-      if (!inPool) {
-        return res.status(400).json({ error: `IP ${ip_address} is not within the subnet pool` });
+      if (!await dhcpReservations.ipInSubnet(ip_address, old.subnet)) {
+        return res.status(400).json({ error: `IP ${ip_address} is not in ${old.subnet}` });
       }
     }
 
@@ -498,26 +512,6 @@ router.delete('/subnets/:id/options/:optId', ...auth, async (req, res) => {
   );
   if (!rows[0]) return res.status(404).json({ error: 'Option not found' });
   res.json({ deleted: true });
-});
-
-// ---------------------------------------------------------------------------
-// POST /dhcp/import-windows-scope
-// Imports one Windows DHCP scope from its exported tab-separated files
-// (Address Pool, Scope Options, Reservations, Leases, Policies — all
-// optional except Pool). commit=false previews inside a rolled-back
-// transaction; commit=true also pushes the subnet/reservations live to Kea.
-// ---------------------------------------------------------------------------
-router.post('/import-windows-scope', ...auth, async (req, res) => {
-  const { scopeName, poolText, optionsText, reservationsText, leasesText, policiesText, commit } = req.body;
-  try {
-    const result = await windowsDhcpImport.run(
-      { scopeName, poolText, optionsText, reservationsText, leasesText, policiesText },
-      !!commit
-    );
-    res.json(result);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
 });
 
 module.exports = router;

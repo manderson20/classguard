@@ -6,8 +6,11 @@ const { requirePermission, ownClassesOnly } = require('../middleware/permissions
 const zammad   = require('../services/zammad');
 const { grantApprovedPenaltyRequest } = require('../services/penaltyGrants');
 const { can } = require('../services/permissions');
+const { teachesClass } = require('../services/teacherRoster');
 const pictureExceptions = require('../services/pictureExceptions');
 const siteAccess = require('../services/siteAccess');
+const { Allowance } = require('../services/fairUse');
+const unblockNotices = require('../services/unblockNotices');
 
 // Authenticated admin middleware
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
@@ -19,12 +22,21 @@ const adminAuth = [authenticate, requirePermission('unblock_requests')];
 // block page, with email + name as identifier).
 // kind 'pictures' asks for a site's blurred pictures to be shown instead. That
 // needs a signed-in student, or a teacher asking for one of their classes.
+// A teacher can also ask for a site to be opened for a class (class_id), or for
+// one of its students (for_student_id with class_id).
 // ---------------------------------------------------------------------------
+// For one person, and for one address when nobody is signed in: the page that DNS
+// shows can't say who it is, and a whole school may share an address.
+const perPerson  = new Allowance({ burst: 20, perSecond: 1 / 60 });
+const perAddress = new Allowance({ burst: 150, perSecond: 0.25 });
+const words = (value, most) => (typeof value === 'string' && value.trim().slice(0, most)) || null;
+
 router.post('/', async (req, res) => {
-  const { reason, requester_email, requester_name, kind = 'site', class_id: classId = null } = req.body;
+  const { kind = 'site', class_id: classId = null, for_student_id: forStudent = null } = req.body;
+  const reason = words(req.body.reason, 2000), requester_name = words(req.body.requester_name, 200), requester_email = words(req.body.requester_email, 254);
   let { domain } = req.body;
 
-  if (!domain || domain.length > 255) {
+  if (typeof domain !== 'string' || !domain || domain.length > 255) {
     return res.status(400).json({ error: 'domain is required' });
   }
 
@@ -60,13 +72,13 @@ router.post('/', async (req, res) => {
   }
 
   const pictures = kind === 'pictures';
-  if (!pictures && (kind !== 'site' || classId)) return res.status(400).json({ error: 'Unknown kind of request' });
-  if (pictures) {
+  if ((!pictures && kind !== 'site') || (forStudent && (pictures || !classId))) return res.status(400).json({ error: 'Unknown kind of request' });
+  if (pictures || classId) {
     if (!studentId) return res.status(401).json({ error: 'Sign in to ask for this' });
     try {
       domain = pictureExceptions.siteOf(domain);
-      if (!String(reason || '').trim()) throw Object.assign(new Error('Say what the pictures are for'), { status: 400 });
-      await checkPictureRequester(req, claims, classId);
+      if (pictures && !String(reason || '').trim()) throw Object.assign(new Error('Say what the pictures are for'), { status: 400 });
+      await checkRequester(claims, { method: req.method, classId, forStudent, pictures });
     } catch (err) {
       if (!err.status) throw err;
       return res.status(err.status).json({ error: err.message });
@@ -78,13 +90,17 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'requester_email is required for anonymous requests' });
   }
 
+  if (!(studentId ? perPerson.take(studentId) : perAddress.take(req.ip))) {
+    return res.status(429).json({ error: 'That\'s a lot of requests in a short time. Wait a few minutes, then try again.' });
+  }
+
   const sourceIp = req.headers['x-real-ip'] || req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress;
 
   try {
     const { rows: [request] } = await pool.query(
       `INSERT INTO unblock_requests
-         (domain, student_id, requester_email, requester_name, reason, source_ip, kind, class_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         (domain, student_id, requester_email, requester_name, reason, source_ip, kind, class_id, for_student_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING id, domain, status, requested_at`,
       [
         domain.toLowerCase().trim(),
@@ -95,6 +111,7 @@ router.post('/', async (req, res) => {
         sourceIp || null,
         kind,
         classId,
+        forStudent,
       ]
     );
     const requesterDisplay = requester_name || requester_email || `user #${studentId}`;
@@ -104,6 +121,7 @@ router.post('/', async (req, res) => {
       customerEmail: requester_email || '',
     }).catch(err => console.error('[zammad/unblock-request]', err.message));
 
+    unblockNotices.asked(request.id);
     res.status(201).json(request);
   } catch (err) {
     if (err.code === '23505') { // unique_violation
@@ -115,7 +133,7 @@ router.post('/', async (req, res) => {
 });
 
 // A student asks for themselves. Staff ask for a class they may change.
-async function checkPictureRequester(req, claims, classId) {
+async function checkRequester(claims, { method, classId, forStudent, pictures }) {
   const user = await loadUser(claims);
   const refuse = (status, message) => { throw Object.assign(new Error(message), { status }); };
   if (!user) refuse(401, 'Account is no longer active');
@@ -123,9 +141,12 @@ async function checkPictureRequester(req, claims, classId) {
     if (classId) refuse(400, 'Only a teacher can ask for a class');
     return;
   }
-  if (!can(user, 'my_classes.edit')) refuse(403, 'Insufficient permissions');
-  const { rows: [cls] } = await pool.query('SELECT teacher_id FROM classes WHERE id::text = $1', [String(classId)]);
-  if (!cls || (ownClassesOnly({ user, method: req.method }) && cls.teacher_id !== user.userId)) refuse(404, 'Choose one of your classes');
+  if (!can(user, pictures ? 'my_classes.edit' : 'class_unblock.edit')) refuse(403, 'Insufficient permissions');
+  const { rows: [cls] } = await pool.query('SELECT 1 FROM classes WHERE id::text = $1', [String(classId)]);
+  if (!cls || (ownClassesOnly({ user, method }) && !(await teachesClass(user.userId, classId)))) refuse(404, 'Choose one of your classes');
+  if (!forStudent) return;
+  const { rows } = await pool.query('SELECT 1 FROM class_members WHERE class_id = $1 AND student_id::text = $2', [classId, String(forStudent)]);
+  if (!rows[0]) refuse(404, 'That student is not in this class');
 }
 
 // ---------------------------------------------------------------------------
@@ -146,6 +167,7 @@ router.get('/', ...adminAuth, async (req, res) => {
          u.role       AS requester_role,
          r.full_name  AS reviewer_name,
          c.name       AS class_name,
+         COALESCE(f.full_name, f.email) AS for_student_name,
          -- Classes a student's request could be approved for
          CASE WHEN ur.class_id IS NULL AND ur.status = 'pending' THEN
            (SELECT json_agg(json_build_object('id', mc.id, 'name', mc.name) ORDER BY mc.name)
@@ -155,6 +177,7 @@ router.get('/', ...adminAuth, async (req, res) => {
        LEFT JOIN users u ON u.id = ur.student_id
        LEFT JOIN users r ON r.id = ur.reviewed_by
        LEFT JOIN classes c ON c.id = ur.class_id
+       LEFT JOIN users f ON f.id = ur.for_student_id
        ${status ? 'WHERE ur.status = $3' : ''}
        ORDER BY
          CASE ur.status WHEN 'pending' THEN 0 ELSE 1 END,
@@ -189,6 +212,12 @@ router.get('/pending-count', ...adminAuth, async (req, res) => {
   }
 });
 
+// Answers Chrome has shown to the person signed in.
+router.post('/answers/seen', authenticate, async (req, res) => {
+  await unblockNotices.markSeen(req.user.userId, req.body.ids);
+  res.json({ ok: true });
+});
+
 // Sites that are open now because a request was approved, and closing one early.
 const handle = fn => async (req, res) => {
   try {
@@ -198,6 +227,10 @@ const handle = fn => async (req, res) => {
     res.status(err.status).json({ error: err.message });
   }
 };
+// Who gets an email about new requests.
+router.get('/notices', ...adminAuth, handle(() => unblockNotices.getSettings()));
+router.put('/notices', authenticate, requirePermission('unblock_requests.edit'), handle(req => unblockNotices.setEmails(req.body.emails)));
+
 router.get('/open', ...adminAuth, handle(() => siteAccess.list()));
 router.delete('/open/:id', authenticate, requirePermission('unblock_requests.edit'), handle(req => siteAccess.close(req.params.id, { mayWide: can(req.user, 'policies.edit') })));
 
@@ -217,12 +250,16 @@ router.get('/:id/policies', authenticate, requirePermission('unblock_requests.ed
 // PATCH /api/v1/unblock-requests/:id  — approve or deny
 // Approving a blocked site opens it: { target: class|group|student|policy|district,
 // target_id (target_ids for policies), duration: 1h|4h|today|7d|forever, reason }.
+// review_note and reason are for staff; message is shown to whoever asked.
 // ---------------------------------------------------------------------------
 router.patch('/:id', ...adminAuth, async (req, res) => {
   const { status, review_note } = req.body;
   if (!['approved', 'denied'].includes(status)) {
     return res.status(400).json({ error: 'status must be approved or denied' });
   }
+
+  const message = unblockNotices.cleanMessage(req.body.message);
+  const reply = (answer) => { unblockNotices.answered(req.params.id); res.json(answer); };
 
   try {
     const { rows: [found] } = await pool.query('SELECT kind, penalty_box_id FROM unblock_requests WHERE id::text = $1', [req.params.id]);
@@ -232,28 +269,28 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
         return res.status(403).json({ error: 'You need the "Unblurred Pictures" permission (Edit) to approve this' });
       }
       const { target, target_id: targetId, everywhere } = req.body;
-      return res.json(await pictureExceptions.approve(req.params.id, { target, targetId, everywhere, userId: req.user.userId }));
+      return reply(await pictureExceptions.approve(req.params.id, { target, targetId, everywhere, message, userId: req.user.userId }));
     }
     if (status === 'approved' && !found.penalty_box_id) {
       const { target, target_id: targetId, target_ids: targetIds = targetId, duration, reason } = req.body;
       if (siteAccess.isWide(target) && !can(req.user, 'policies.edit')) return res.status(403).json({ error: siteAccess.WIDE_NEEDS });
-      return res.json(await siteAccess.approve(req.params.id, { target, targetIds, duration, reason, userId: req.user.userId }));
+      return reply(await siteAccess.approve(req.params.id, { target, targetIds, duration, reason, message, userId: req.user.userId }));
     }
 
     const { rows: [request] } = await pool.query(
       `UPDATE unblock_requests
-         SET status = $1, reviewed_by = $2, reviewed_at = NOW(), review_note = $3
-       WHERE id = $4
+         SET status = $1, reviewed_by = $2, reviewed_at = NOW(), review_note = $3, answer_message = $5
+       WHERE id = $4 AND status = 'pending'
        RETURNING *`,
-      [status, req.user.userId, review_note || null, req.params.id]
+      [status, req.user.userId, review_note || null, req.params.id, message]
     );
-    if (!request) return res.status(404).json({ error: 'Request not found' });
+    if (!request) return res.status(409).json({ error: 'Someone already answered this request' });
 
     // A Penalty Box "Allow site…" request: approving it lets the student
     // reach that site for the rest of the restriction it was made for (not
     // a later one).
     const granted = status === 'approved' ? await grantApprovedPenaltyRequest(request) : false;
-    res.json({ ...request, granted });
+    reply({ ...request, granted });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error('[unblock-requests] PATCH error:', err);

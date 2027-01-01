@@ -3,6 +3,7 @@
 const { Router }          = require('express');
 const jwt                 = require('jsonwebtoken');
 const rateLimit           = require('express-rate-limit');
+const crypto              = require('crypto');
 const fs                  = require('fs');
 const path                = require('path');
 const config              = require('../config');
@@ -11,9 +12,13 @@ const redis               = require('../redis');
 const { authenticate }    = require('../middleware/auth');
 const { requireSuperadmin }  = require('../middleware/roles');
 const { can } = require('../services/permissions');
+const { Allowance, roomOnDisk, firstAlert, forgetAlert } = require('../services/fairUse');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const deviceProtection = require('../services/deviceProtection');
+const unblockNotices = require('../services/unblockNotices');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const liveClass = require('../services/liveClass');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const { logDeviceView }   = require('../services/deviceViewAudit');
 const { getCategoryForDomain } = require('../services/categoryLookup');
@@ -194,7 +199,7 @@ router.post('/register', authenticate, async (req, res) => {
 // POST /api/v1/extension/heartbeat
 // Periodic liveness signal from the extension (~every 30 s).
 // Also re-registers the IP → student mapping so it doesn't expire.
-// Body: { url?, title?, socket?, screen_time? }
+// Body: { url?, title?, socket?, screen_time?, device_id?, extension_version? }
 // ---------------------------------------------------------------------------
 router.post('/heartbeat', authenticate, async (req, res) => {
   const studentId  = req.user.userId;
@@ -202,8 +207,12 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   const idleState  = req.body.idle_state;
 
   const deviceId = await registerDevice(studentId, ip).catch(() => null);
+  liveClass.online(studentId).catch(() => {});
   // Refresh IP → student mapping
   await redis.set(`device:${ip}`, JSON.stringify({ studentId, deviceId, at: Date.now() }), 'EX', 8 * 60 * 60);
+
+  deviceProtection.sawChromebook({ deviceId: req.body.device_id, version: req.body.extension_version, userId: studentId })
+    .catch(err => console.error('[device-protection]', err.message));
 
   if (idleState) {
     recordScreenTimeHeartbeat(studentId, deviceId, idleState).catch(
@@ -222,6 +231,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   const recordAiChats = await aiChats.isRecording(req.user.role).catch(() => false);
   res.json({
     ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime,
+    unblock_answers: await unblockNotices.answersFor(studentId).catch(() => []),
     // Left out when it couldn't be read: Chrome goes on with what it had.
     screen_time_idle_minutes: await screenTimeIdle.getIdleMinutes().catch(() => undefined),
   });
@@ -563,11 +573,15 @@ router.post('/image-hit', authenticate, async (req, res) => {
 // No-ops (still 200) if the student isn't actually in an active lesson right
 // now, so a stale client can't spam a request that goes nowhere.
 // ---------------------------------------------------------------------------
+const hands = new Allowance({ burst: 5, perSecond: 0.1 });
 router.post('/raise-hand', authenticate, async (req, res) => {
   const studentId = req.user.userId;
+  if (!hands.take(studentId)) return res.json({ ok: true }); // the teacher already knows
   const lessonSessionId = await getActiveLessonSessionId(studentId).catch(() => null);
   if (lessonSessionId) {
-    events.emit('student:raise_hand', { studentId, ts: Date.now() });
+    const ts = Date.now();
+    await liveClass.raiseHand(studentId, ts).catch(() => {});
+    events.emit('student:raise_hand', { studentId, ts });
   }
   res.json({ ok: true });
 });
@@ -645,7 +659,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }
@@ -803,10 +817,13 @@ router.delete('/keywords/:id', authenticate, requirePermission('safety_alerts'),
 // Body: { data_url, url, title, trigger, trigger_detail, site_review? }
 // site_review is the host, when the picture is for the Site Review page.
 // ---------------------------------------------------------------------------
+// About what a page with flagged words on every visit causes in a busy hour.
+const pictures = new Allowance({ burst: 40, perSecond: 0.05 });
+
 router.post('/screenshot', authenticate, async (req, res) => {
   const { data_url, url, title, trigger = 'manual', trigger_detail, site_review } = req.body;
 
-  if (!data_url || !url) return res.status(400).json({ error: 'data_url and url required' });
+  if (typeof data_url !== 'string' || typeof url !== 'string' || !data_url || !url) return res.status(400).json({ error: 'data_url and url required' });
 
   // Strip the data URL header and decode
   const matches = data_url.match(/^data:image\/(png|jpeg|webp);base64,(.+)$/);
@@ -829,11 +846,9 @@ router.post('/screenshot', authenticate, async (req, res) => {
   );
   fs.mkdirSync(dateDir, { recursive: true });
 
-  const filename  = `${Date.now()}-${req.user.userId.slice(0, 8)}.${ext}`;
+  const filename  = `${Date.now()}-${req.user.userId.slice(0, 8)}-${crypto.randomBytes(3).toString('hex')}.${ext}`;
   const filePath  = path.join(dateDir, filename);
   const relPath   = path.relative(SCREENSHOT_DIR, filePath);
-
-  fs.writeFileSync(filePath, buffer);
 
   // Rule-based risk score — works with zero AI configured. content_violation's
   // category is embedded in trigger_detail as "keyword:foo (category)";
@@ -851,13 +866,41 @@ router.post('/screenshot', authenticate, async (req, res) => {
     if (site_review) riskScore = Math.min(riskScore, 84);
   }
 
+  // An urgent alert always gets through. The same again soon after is counted on
+  // that alert. Anything else has to fit in what one student can send.
+  // If staff already dealt with that one, this is a new alert.
+  const urgent = riskScore >= 85;
+  let subject = riskCategory;
+  let alert = urgent && await firstAlert(req.user.userId, subject);
+  if (urgent && !alert) {
+    const { rows: [last] } = await query(
+      `SELECT id, status FROM screenshots
+       WHERE student_id = $1 AND risk_category IS NOT DISTINCT FROM $2 AND alerted_at IS NOT NULL
+       ORDER BY created_at DESC LIMIT 1`, [req.user.userId, riskCategory]);
+    if (['resolved', 'dismissed'].includes(last?.status)) {
+      subject = `${riskCategory}:${last.id}`;
+      alert = await firstAlert(req.user.userId, subject);
+    } else if (last) {
+      await query('UPDATE screenshots SET repeats = repeats + 1, last_repeat_at = NOW() WHERE id = $1', [last.id]);
+    }
+  }
+  if (!alert) {
+    const fits = pictures.take(req.user.userId) && await roomOnDisk(req.user.userId, buffer.length).catch(() => true);
+    if (!fits) return res.json({ ok: true, id: null, kept: false });
+  }
+
+  fs.writeFileSync(filePath, buffer);
   const { rows } = await query(
     `INSERT INTO screenshots
-       (student_id, url, page_title, trigger, trigger_detail, file_path, file_size, risk_score, risk_category)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, created_at`,
+       (student_id, url, page_title, trigger, trigger_detail, file_path, file_size, risk_score, risk_category, alerted_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $10 THEN NOW() END) RETURNING id, created_at`,
     [req.user.userId, url.substring(0, 2000), title?.substring(0, 500) || null,
-     trigger, trigger_detail || null, relPath, buffer.length, riskScore, riskCategory]
-  );
+     trigger, trigger_detail || null, relPath, buffer.length, riskScore, riskCategory, alert]
+  ).catch(async (err) => {
+    // So that the next try alerts.
+    if (alert) await forgetAlert(req.user.userId, subject);
+    throw err;
+  });
 
   const screenshot = rows[0];
   if (site_review) {
@@ -865,13 +908,12 @@ router.post('/screenshot', authenticate, async (req, res) => {
       .catch(err => console.error('[site-review/screenshot]', err.message));
   }
 
-  if (riskScore >= 85) {
-    query(`UPDATE screenshots SET alerted_at = NOW() WHERE id = $1`, [screenshot.id]).catch(() => {});
+  if (alert) {
     query(`SELECT full_name, email FROM users WHERE id = $1`, [req.user.userId]).then(({ rows: u }) => {
       const studentName = u[0]?.full_name || 'Unknown student';
       const studentEmail = u[0]?.email || '';
       sendSafetyAlert({
-        studentName, category: riskCategory, riskScore, url, screenshotId: screenshot.id,
+        studentId: req.user.userId, studentName, category: riskCategory, riskScore, url, screenshotId: screenshot.id,
       }).catch(err => console.error('[safety-alert/email]', err.message));
       zammad.createTicketForEvent('safety_alert', {
         title: `Safety Alert — ${riskCategory} (Score: ${riskScore}) — ${studentName}`,
@@ -965,7 +1007,7 @@ async function analyseScreenshot(screenshotId, filePath, buffer) {
 // GET /api/v1/extension/screenshots  — admin/teacher list
 // ---------------------------------------------------------------------------
 router.get('/screenshots', authenticate, requirePermission('screenshots.view', 'class_screens.view'), async (req, res) => {
-  const { student_id, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
+  const { student_id, class_id, from, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
 
   // A teacher could previously browse ANY student's screenshots, not just
   // their own roster — the old role check only looked at role, never
@@ -986,6 +1028,8 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
   const params     = [];
 
   if (student_id) { conditions.push(`s.student_id = $${params.length+1}`); params.push(student_id); }
+  if (class_id)   { conditions.push(`s.student_id IN (SELECT student_id FROM class_members WHERE class_id::text = $${params.length+1})`); params.push(String(class_id)); }
+  if (from && !Number.isNaN(Date.parse(from))) { conditions.push(`s.created_at >= $${params.length+1}`); params.push(new Date(from)); }
   if (trigger)    { conditions.push(`s.trigger = $${params.length+1}`);    params.push(trigger); }
   if (flagged !== undefined) {
     conditions.push(`s.ai_flagged = $${params.length+1}`);
@@ -996,7 +1040,7 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
     conditions.push(`s.student_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${params.length+1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${params.length+1})
     )`);
     params.push(req.user.userId);
   }
@@ -1182,7 +1226,7 @@ router.post('/liveview-frame', authenticate, async (req, res) => {
 async function classFor(req, student_id) {
   const { rows } = await query(
     `SELECT c.id FROM class_members cm JOIN classes c ON c.id = cm.class_id
-     WHERE cm.student_id = $1 AND (c.id::text = $3 OR c.teacher_id = $2) ORDER BY (c.id::text = $3) DESC NULLS LAST LIMIT 1`,
+     WHERE cm.student_id = $1 AND (c.id::text = $3 OR c.id IN (SELECT class_id FROM class_staff WHERE user_id = $2)) ORDER BY (c.id::text = $3) DESC NULLS LAST LIMIT 1`,
     [student_id, req.user.userId, typeof req.body.class_id === 'string' ? req.body.class_id : null]
   );
   return rows[0]?.id || null;
@@ -1267,29 +1311,29 @@ router.post('/unlock-request', authenticate, requirePermission('class_control.ed
 });
 
 router.post('/open-tab-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
-  const { student_id, url } = req.body;
-  if (!student_id) return res.status(400).json({ error: 'student_id required' });
-  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
-    return res.status(403).json({ error: 'This student is not on one of your rosters' });
+  const { url } = req.body;
+  const target = await targets(req, res);
+  if (!target) return;
+  for (const id of target.ids) {
+    events.emit('teacher:open_tab_request', { studentId: id, url: url || null });
+    await logTeacherAction(req, id, 'open_tab', url || null);
   }
-  events.emit('teacher:open_tab_request', { studentId: student_id, url: url || null });
-  await logTeacherAction(req, student_id, 'open_tab', url || null);
-  res.json({ ok: true });
+  res.json({ ok: true, students: target.ids.length });
 });
 
 // Body: { student_id, tab_id?, url? } — tab_id closes that specific tab (ids
 // come from a Live View frame's tabs list); without it the active tab closes.
 // url is only recorded in the action log.
 router.post('/close-tab-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
-  const { student_id, tab_id, url } = req.body;
-  if (!student_id) return res.status(400).json({ error: 'student_id required' });
+  const { tab_id, url } = req.body;
   if (tab_id != null && !Number.isInteger(tab_id)) return res.status(400).json({ error: 'tab_id must be an integer' });
-  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
-    return res.status(403).json({ error: 'This student is not on one of your rosters' });
+  const target = await targets(req, res);
+  if (!target) return;
+  for (const id of target.ids) {
+    events.emit('teacher:close_tab_request', { studentId: id, tabId: target.group ? null : tab_id ?? null });
+    await logTeacherAction(req, id, 'close_tab', typeof url === 'string' ? url.slice(0, 2000) : null);
   }
-  events.emit('teacher:close_tab_request', { studentId: student_id, tabId: tab_id ?? null });
-  await logTeacherAction(req, student_id, 'close_tab', typeof url === 'string' ? url.slice(0, 2000) : null);
-  res.json({ ok: true });
+  res.json({ ok: true, students: target.ids.length });
 });
 
 module.exports = router;

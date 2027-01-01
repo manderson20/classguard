@@ -24,7 +24,8 @@
     "webNavigation",
     "idle",
     "downloads",
-    "offscreen"
+    "offscreen",
+    "enterprise.deviceAttributes"
   ],
 
   "content_security_policy": {

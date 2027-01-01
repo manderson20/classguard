@@ -2,12 +2,15 @@ const { Router }          = require('express');
 const fs                  = require('fs');
 const path                = require('path');
 const multer              = require('multer');
+const crypto              = require('crypto');
 const { query }           = require('../db');
 const { authenticate }    = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { can }             = require('../services/permissions');
+const { roomOnDisk }      = require('../services/fairUse');
 const events              = require('../events');
+const { chatIsOff }       = require('../services/liveClass');
 
 const router = Router();
 router.use(authenticate);
@@ -73,13 +76,16 @@ async function notifyNewMessage(threadId, message, excludeUserId) {
 }
 
 // ---------------------------------------------------------------------------
-// GET /threads — every thread the caller belongs to, with last message
-// preview and unread count.
+// GET /threads?class_id= — every thread the caller belongs to, with last message
+// preview and unread count. class_id: only those with a student of that class.
 // ---------------------------------------------------------------------------
 router.get('/threads', async (req, res) => {
   const { rows } = await query(
     `SELECT t.id, t.type, t.name, t.class_id, t.created_at, t.archived_at,
             m.last_read_at,
+            (SELECT json_agg(COALESCE(u.full_name, u.email) ORDER BY u.full_name)
+             FROM chat_thread_members o JOIN users u ON u.id = o.user_id
+             WHERE o.thread_id = t.id AND o.user_id <> $1) AS names,
             (SELECT body FROM chat_messages
               WHERE thread_id = t.id AND deleted_at IS NULL
               ORDER BY created_at DESC LIMIT 1)            AS last_message,
@@ -92,8 +98,11 @@ router.get('/threads', async (req, res) => {
      FROM chat_thread_members m
      JOIN chat_threads t ON t.id = m.thread_id
      WHERE m.user_id = $1
+       AND ($2::text IS NULL OR EXISTS (
+         SELECT 1 FROM chat_thread_members o JOIN class_members cm ON cm.student_id = o.user_id AND cm.class_id::text = $2
+         WHERE o.thread_id = t.id))
      ORDER BY last_message_at DESC NULLS LAST, t.created_at DESC`,
-    [req.user.userId]
+    [req.user.userId, req.query.class_id || null]
   );
   res.json(rows);
 });
@@ -234,6 +243,9 @@ router.post('/threads/:id/messages', async (req, res) => {
   if (!(await isThreadMember(req.params.id, req.user.userId))) {
     return res.status(403).json({ error: 'Not a member of this thread' });
   }
+  if (req.user.role === 'student' && await chatIsOff(req.params.id, req.user.userId)) {
+    return res.status(403).json({ error: 'Your teacher turned chat off for now' });
+  }
   const { body } = req.body;
   if (!body || !body.trim()) return res.status(400).json({ error: 'body required' });
   if (body.length > MAX_BODY_LENGTH) return res.status(400).json({ error: 'message too long' });
@@ -262,9 +274,16 @@ router.post('/threads/:id/messages/attachment', upload.single('file'), async (re
   if (!(await isThreadMember(req.params.id, req.user.userId))) {
     return res.status(403).json({ error: 'Not a member of this thread' });
   }
+  if (req.user.role === 'student' && await chatIsOff(req.params.id, req.user.userId)) {
+    return res.status(403).json({ error: 'Your teacher turned chat off for now' });
+  }
   if (!req.file) return res.status(400).json({ error: 'file required' });
   const body = (req.body.body || '').trim() || null;
   if (body && body.length > MAX_BODY_LENGTH) return res.status(400).json({ error: 'caption too long' });
+
+  if (req.user.role === 'student' && !await roomOnDisk(req.user.userId, req.file.size).catch(() => true)) {
+    return res.status(429).json({ error: 'You\'ve sent a lot of files today. Try again tomorrow, or ask your teacher.' });
+  }
 
   // Date-sharded directory, same layout as extension.js's screenshot storage.
   const now     = new Date();
@@ -276,7 +295,7 @@ router.post('/threads/:id/messages/attachment', upload.single('file'), async (re
   fs.mkdirSync(dateDir, { recursive: true });
 
   const safeExt  = path.extname(req.file.originalname).replace(/[^a-zA-Z0-9.]/g, '').slice(0, 10);
-  const filename = `${Date.now()}-${req.user.userId.slice(0, 8)}${safeExt}`;
+  const filename = `${Date.now()}-${req.user.userId.slice(0, 8)}-${crypto.randomBytes(3).toString('hex')}${safeExt}`;
   const filePath = path.join(dateDir, filename);
   const relPath  = path.relative(CHAT_FILES_DIR, filePath);
   fs.writeFileSync(filePath, req.file.buffer);

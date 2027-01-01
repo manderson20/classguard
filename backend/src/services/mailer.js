@@ -33,27 +33,22 @@ async function sendMail({ to, subject, text, html, attachments }) {
   return { sent: true };
 }
 
-async function sendSafetyAlert({ studentName, category, riskScore, url, screenshotId }) {
-  const cfg = await getSmtpSettings();
-  const recipients = (cfg.safety_alert_emails || '')
-    .split(',').map(s => s.trim()).filter(Boolean);
-  if (!recipients.length || !cfg.smtp_host) return { sent: false, reason: 'no recipients or SMTP not configured' };
+async function toSchoolThenDistrict(kind, studentId, refId, mail) {
+  const recipients = require('./safetyRecipients');
+  return recipients.deliver({ kind, studentId, refId, mail, district: await recipients.districtList() });
+}
 
+async function sendSafetyAlert({ studentId, studentName, category, riskScore, url, screenshotId }) {
   const subject = `[ClassGuard] Urgent safety alert — ${category} (risk ${riskScore})`;
   const text =
     `A high-severity safety event was just captured for ${studentName || 'a student'}.\n\n` +
     `Category: ${category}\nRisk score: ${riskScore}/100\nPage: ${url}\n\n` +
     `Review it now in ClassGuard under Screenshots (incident ${screenshotId}).`;
 
-  return sendMail({ to: recipients.join(','), subject, text });
+  return toSchoolThenDistrict('safety', studentId, screenshotId, { subject, text });
 }
 
-async function sendFilterBypassAlert({ studentName, deviceName, ipAddress }) {
-  const cfg = await getSmtpSettings();
-  const recipients = (cfg.safety_alert_emails || '')
-    .split(',').map(s => s.trim()).filter(Boolean);
-  if (!recipients.length || !cfg.smtp_host) return { sent: false, reason: 'no recipients or SMTP not configured' };
-
+async function sendFilterBypassAlert({ alertId, studentId, studentName, deviceName, ipAddress }) {
   const subject = `[ClassGuard] Possible filter bypass — ${studentName || 'a student'}`;
   const text =
     `${studentName || 'A student'}'s Chromebook has been connected to school WiFi for several minutes ` +
@@ -61,7 +56,7 @@ async function sendFilterBypassAlert({ studentName, deviceName, ipAddress }) {
     `This usually means the filter has been circumvented — a different DNS server, a VPN, or similar. ` +
     `Review it now in ClassGuard under Filter Bypass Alerts.`;
 
-  return sendMail({ to: recipients.join(','), subject, text });
+  return toSchoolThenDistrict('filter_bypass', studentId, alertId, { subject, text });
 }
 
 // Fleet cross-sync report / monthly digest -- IT infrastructure, superadmins

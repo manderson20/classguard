@@ -121,9 +121,10 @@ async function runDetection() {
         );
         newAlerts++;
 
-        const { rows: [student] } = await pool.query(`SELECT full_name FROM users WHERE email = $1`, [device.assignedEmail]);
+        const { rows: [student] } = await pool.query(`SELECT id, full_name FROM users WHERE email = $1`, [device.assignedEmail]);
         const bypassStudentName = student?.full_name || device.assignedEmail || 'Unknown';
         sendFilterBypassAlert({
+          alertId: existing.id, studentId: student?.id,
           studentName: bypassStudentName,
           deviceName: device.deviceModel || device.serialNumber,
           ipAddress: device.network.ip,

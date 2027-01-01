@@ -14,8 +14,10 @@ const vipStatus  = require('../services/vipStatus');
 const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
 const restorePoints = require('../services/restorePoints');
+const screenshotCopies = require('../services/screenshotCopies');
 const { findPrimary } = require('../services/primaryNode');
 const clusterLink = require('../services/clusterLink');
+const replaced = require('../services/replaced');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
@@ -271,7 +273,7 @@ async function notifyAutoPromotion({ ok, error }) {
       : `[ClassGuard] Auto-promotion attempt on ${config.node.id} FAILED`;
     const text = ok
       ? `This node held VRRP MASTER and could not reach the old primary for the configured grace period, so it auto-promoted itself to a writable primary.\n\n` +
-        `If the old primary comes back online, check the High Availability page for a split-brain warning before assuming the two copies still agree -- they may have diverged during the outage.`
+        `If the old primary comes back online, it leaves DHCP and the shared address to this node, but it still has its own copy of the data. Add it to the cluster again under High Availability before anyone uses it.`
       : `This node attempted to auto-promote itself to primary but the attempt failed: ${error}\n\nIt remains a read-only standby. Manual intervention (High Availability page -> Promote) is likely needed.`;
     await mailer.sendMail({ to: recipients.join(','), subject, text });
   } catch (err) {
@@ -295,7 +297,7 @@ async function maybeAutoPromote() {
   ).catch(() => ({ rows: [] }));
   if (selfRow?.vrrp_state !== 'MASTER') { autoPromoteCandidateSince = null; return; }
 
-  const primaryLooksUp = await isPrimaryReachableByQuorum();
+  const primaryLooksUp = await isPrimaryReachableByQuorum() || await updateRun.primaryIsUpdating().catch(() => false);
   if (primaryLooksUp) { autoPromoteCandidateSince = null; return; }
 
   if (!autoPromoteCandidateSince) autoPromoteCandidateSince = Date.now();
@@ -324,12 +326,14 @@ async function maybeAutoPromote() {
 
 function startHeartbeat() {
   registerSelf();
+  replaced.start();
   setInterval(async () => {
     const { rows: [{ in_recovery }] } = await pool.query('SELECT pg_is_in_recovery() AS in_recovery')
       .catch(() => ({ rows: [{ in_recovery: false }] }));
 
     if (in_recovery) {
-      await relayToPrimary({ node_id: config.node.id, version: config.version, copy_problem: restorePoints.copyProblem() });
+      await relayToPrimary({ node_id: config.node.id, version: config.version, copy_problem: restorePoints.copyProblem(),
+        screenshots: await screenshotCopies.status().catch(() => null) });
       await deliverUpdateResult().catch(() => {}); // tried again with the next heartbeat
       clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
       return maybeAutoPromote();
@@ -343,33 +347,6 @@ function startHeartbeat() {
     if (config.node.role === 'primary') {
       await clusterLink.keepUp().catch(err => console.warn('[cluster] upkeep failed:', err.message));
       clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
-    }
-
-    // Split-brain probe — only meaningful for a node that believes it's an
-    // active primary. The scenario this exists for: this node was the
-    // primary, lost contact with the rest of the cluster, another node got
-    // promoted in its place, and now this node is back — its own Postgres
-    // never received that news (it's a separate, diverged writable cluster
-    // now, not a standby of anything), so the only way it can find out is
-    // by asking another node directly over the network. api_url is a
-    // stable IP regardless of how stale this node's own ha_role data is.
-    if (config.node.role === 'primary') {
-      const { rows: peers } = await pool.query(
-        `SELECT api_url FROM nodes WHERE node_id != $1 AND api_url IS NOT NULL`,
-        [config.node.id]
-      ).catch(() => ({ rows: [] }));
-      let conflict = false;
-      for (const { api_url } of peers) {
-        try {
-          const { data } = await axios.get(`${api_url}/api/v1/ha/role-check`, { timeout: 3000 });
-          if (data.role === 'primary' && data.in_recovery === false) { conflict = true; break; }
-        } catch { /* peer unreachable — not evidence either way, keep checking others */ }
-      }
-      await pool.query(
-        `INSERT INTO settings (key, value) VALUES ('split_brain_detected', $1)
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-        [conflict ? 'true' : 'false']
-      ).catch(() => {});
     }
   }, 30_000);
 }
@@ -423,15 +400,18 @@ router.get('/nodes/:nodeId', ...auth, async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // GET /api/v1/ha/role-check — unauthenticated by design (no secrets in the
-// response), called by OTHER nodes' heartbeats to detect a split-brain: two
-// nodes both believing they're an active, writable primary at the same
-// time. Must work even if the caller's view of this node is completely
-// stale, so it can't depend on anything replicated.
+// response), called by the other servers to find out that two of them are
+// primaries, and which one took over last (services/replaced.js). Must work
+// even if the caller's view of this node is completely stale, so it can't
+// depend on anything replicated.
 // ---------------------------------------------------------------------------
 router.get('/role-check', async (req, res) => {
   const { rows: [row] } = await pool.query('SELECT pg_is_in_recovery() AS in_recovery')
     .catch(() => ({ rows: [{ in_recovery: null }] }));
-  res.json({ node_id: config.node.id, role: config.node.role, in_recovery: row.in_recovery });
+  res.json({
+    node_id: config.node.id, role: config.node.role, in_recovery: row.in_recovery,
+    ...(row.in_recovery === false && await replaced.identity()),
+  });
 });
 
 // GET /api/v1/ha/link-check — whether another server in the cluster can reach
@@ -441,7 +421,7 @@ router.get('/link-check', authenticate, requireSuperadmin, (req, res) => res.jso
 // GET /api/v1/ha/split-brain-status — for the UI's warning banner
 router.get('/split-brain-status', ...auth, async (req, res) => {
   const { rows: [row] } = await pool.query(`SELECT value FROM settings WHERE key = 'split_brain_detected'`);
-  res.json({ detected: row?.value === 'true' });
+  res.json({ detected: row?.value === 'true', replaced_by: replaced.getReplacedBy(), replaces: replaced.getReplaces() });
 });
 
 // ---------------------------------------------------------------------------
@@ -642,7 +622,20 @@ async function promoteThisNode() {
   // Purely informational on this node's own (now-authoritative) copy —
   // does NOT reach out and touch the old primary, which may not even be
   // reachable right now.
-  await pool.query(`UPDATE nodes SET ha_role = 'demoted' WHERE node_id != $1 AND ha_role = 'primary'`, [nodeId]);
+  const { rows: replaced } = await pool.query(`UPDATE nodes SET ha_role = 'demoted' WHERE node_id != $1 AND ha_role = 'primary' RETURNING node_id`, [nodeId]);
+  // An update it was in the middle of won't be reported any more, and would
+  // keep every later update waiting.
+  for (const { node_id } of replaced) await updateRun.abandon(node_id);
+  // The shared address belongs with the primary, so this server trades
+  // priorities with the one that was first in line.
+  await pool.query(
+    `WITH me AS (SELECT node_id, failover_priority AS p FROM nodes WHERE node_id = $1),
+          top AS (SELECT node_id, failover_priority AS p FROM nodes
+                  WHERE is_active AND node_id IS NOT NULL ORDER BY failover_priority DESC, node_id = $1 DESC LIMIT 1)
+     UPDATE nodes n SET failover_priority = CASE WHEN n.node_id = me.node_id THEN top.p ELSE me.p END
+     FROM me, top WHERE n.node_id IN (me.node_id, top.node_id)`,
+    [nodeId]
+  );
 
   await pool.query(
     `INSERT INTO settings (key, value) VALUES ('pending_promotion_env_update', 'true')
@@ -1074,12 +1067,14 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
         'docker compose down',
         'docker volume rm classguard_postgres-data',
         'docker volume create classguard_postgres-data',
+        // The database version this server runs, so the copy fits it.
+        'DB_IMAGE=$(docker compose config --images | grep timescaledb | head -n1)',
         'docker run --rm \\',
         '  -v classguard_postgres-data:/var/lib/postgresql/data \\',
         `  -e PGPASSWORD='${password}' \\`,
         '  -e PGSSLMODE=require -e PGCHANNELBINDING=require \\',
-        '  timescale/timescaledb:latest-pg15 \\',
-        `  pg_basebackup -h ${host} -p ${port} -U ${user} -D /var/lib/postgresql/data -Fp -Xs -P -R${slot ? ` -S ${slot}` : ''}`,
+        '  "$DB_IMAGE" \\',
+        `  pg_basebackup -h ${host} -p ${port} -U ${user} -D /var/lib/postgresql/data -Fp -Xs -c fast -P -R${slot ? ` -S ${slot}` : ''}`,
       );
       if (appDbPassword) {
         lines.push(
@@ -1184,7 +1179,7 @@ router.post('/vrrp-local', localOnly, async (req, res) => {
 // clobbers hostname/ha_role/api_url with nulls.
 // ---------------------------------------------------------------------------
 router.post('/self-report', authenticate, requireSuperadmin, async (req, res) => {
-  const { node_id, hostname, ha_role, api_url, version, copy_problem } = req.body;
+  const { node_id, hostname, ha_role, api_url, version, copy_problem, screenshots } = req.body;
   if (!node_id) return res.status(400).json({ error: 'node_id is required' });
   try {
     const { rows } = await pool.query(
@@ -1202,6 +1197,7 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
     if (!rows.length) return res.status(404).json({ error: 'Node not found' });
     if (req.fromCluster) await clusterLink.rememberCert(node_id, req.body.tls_cert);
     if (copy_problem) await restorePoints.noteCopyProblem(node_id, copy_problem);
+    if (screenshots) await screenshotCopies.noteStatus(node_id, screenshots);
     res.json({ updated: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1274,8 +1270,14 @@ router.get('/check-update', ...auth, async (req, res) => {
       } catch { /* changelog is a nice-to-have, not fatal if GitHub rate-limits this second call */ }
     }
 
+    const { rows: servers } = await pool.query(
+      `SELECT hostname, version FROM nodes WHERE is_active AND node_id IS NOT NULL ORDER BY hostname`);
+
     res.json({
       channel,
+      server_count: servers.length,
+      // Only when this server is up to date itself; otherwise it's offered an update anyway.
+      behind: config.version === latestVersion ? servers.filter(s => s.version && updateChannel.isNewer(latestVersion, s.version)) : [],
       current_version: config.version,
       latest_version: latestVersion,
       update_available: available,
@@ -1343,7 +1345,11 @@ async function doScheduleUpdate(scheduledAt, targetVersion, requestedBy) {
   if (await restorePoints.isRestoring()) {
     throw new Error('ClassGuard is being restored to an earlier version. Try again when that has finished.');
   }
-  const { rows: nodeRows } = await pool.query(`SELECT node_id FROM nodes WHERE is_active = true`);
+  // Without the servers that have this version, such as after a failed update
+  // on one of them.
+  const { rows: nodeRows } = await pool.query(
+    `SELECT node_id FROM nodes WHERE is_active = true AND version IS DISTINCT FROM $1`, [targetVersion]);
+  if (!nodeRows.length) throw new Error(`Every server already has version ${targetVersion}.`);
   const results = [];
   for (const { node_id } of nodeRows) {
     const { rows } = await pool.query(
@@ -1496,7 +1502,7 @@ router.get('/update-schedule', ...auth, async (req, res) => {
 // GET /api/v1/ha/update-status — called by THIS node's own host-level
 // update-watcher (see infrastructure/update-watcher), no auth needed
 // (localhost-only trust boundary, same as /vrrp-local and the keepalived
-// health check). Returns this node's own pending update, if any —
+// health check). Returns this node's own update once it's its turn —
 // relayed through the primary if this node is a standby, since
 // update_schedule only exists on the primary's writable DB.
 // ---------------------------------------------------------------------------
@@ -1504,12 +1510,7 @@ router.get('/update-status', localOnly, async (req, res) => {
   const nodeId = config.node.id;
   try {
     if (config.node.role === 'primary') {
-      const { rows } = await pool.query(
-        `SELECT * FROM update_schedule WHERE node_id = $1 AND status IN ('pending','in_progress')
-         ORDER BY scheduled_at LIMIT 1`,
-        [nodeId]
-      );
-      return res.json({ pending: rows[0] || null });
+      return res.json({ pending: await updateRun.taskFor(nodeId) });
     }
 
     const primary = await findPrimary();
@@ -1527,12 +1528,7 @@ router.get('/update-status', localOnly, async (req, res) => {
 // target of the relay above
 router.get('/update-status-for/:nodeId', authenticate, requireSuperadmin, async (req, res) => {
   try {
-    const { rows } = await pool.query(
-      `SELECT * FROM update_schedule WHERE node_id = $1 AND status IN ('pending','in_progress')
-       ORDER BY scheduled_at LIMIT 1`,
-      [req.params.nodeId]
-    );
-    res.json({ pending: rows[0] || null });
+    res.json({ pending: await updateRun.taskFor(req.params.nodeId) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1704,6 +1700,9 @@ router.get('/vrrp', ...auth, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.get('/vrrp-sync', localOnly, async (req, res) => {
   try {
+    // The watcher leaves everything as it is on an error, and asks again.
+    if (replaced.getState() === 'unknown') return res.status(503).json({ error: replaced.whyNot() });
+    if (replaced.getState() === 'replaced') return res.json({ enabled: false });
     const cfg = await keepalived.getHaConfig();
     if (!cfg.vip_address) return res.json({ enabled: false });
 
