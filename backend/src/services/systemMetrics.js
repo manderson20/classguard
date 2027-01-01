@@ -140,7 +140,7 @@ const SECTIONS = [
   },
   {
     id: 'activity', name: 'Students and lessons',
-    areas: ['browser_history', 'users', 'classes', 'safety_alerts', 'screenshots', 'ai_chats', 'ai_chats_staff', 'penalty_box', 'lockdown_tests', 'my_classes'],
+    areas: ['browser_history', 'users', 'classes', 'safety_alerts', 'screenshots', 'ai_chats', 'ai_chats_staff', 'penalty_box', 'penalty_box_requests', 'lockdown_tests', 'my_classes'],
     metrics: {
       students_active_15m:   { name: 'Students browsing, last 15 minutes' },
       pages_visited_5m:      { name: 'Pages opened in Chrome, last 5 minutes' },
@@ -149,6 +149,7 @@ const SECTIONS = [
       lessons_active:        { name: 'Lessons running' },
       lockdown_tests_active: { name: 'Students in a lockdown test' },
       penalty_box_active:    { name: 'Students in the Penalty Box' },
+      penalty_box_requests_waiting: { name: 'Penalty Box requests waiting' },
       safety_alerts_new:     { name: 'Safety alerts not reviewed yet' },
       ai_chats_flagged_new:  { name: 'Flagged AI chats not reviewed yet' },
       filter_bypass_open:    { name: 'Possible filter bypasses open' },
@@ -163,6 +164,7 @@ const SECTIONS = [
                     (SELECT COUNT(*) FROM lesson_sessions WHERE is_active)::int AS lessons_active,
                     (SELECT COUNT(*) FROM lockdown_sessions WHERE status = 'active')::int AS lockdown_tests_active,
                     (SELECT COUNT(*) FROM penalty_box WHERE released_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()))::int AS penalty_box_active,
+                    (SELECT COUNT(*) FROM penalty_box_requests WHERE status = 'pending')::int AS penalty_box_requests_waiting,
                     (SELECT COUNT(*) FROM screenshots WHERE status = 'new' AND risk_score IS NOT NULL)::int AS safety_alerts_new,
                     (SELECT COUNT(*) FROM ai_conversations WHERE level IS NOT NULL AND status = 'new')::int AS ai_chats_flagged_new,
                     (SELECT COUNT(*) FROM filter_bypass_alerts WHERE status = 'open')::int AS filter_bypass_open`),
@@ -526,7 +528,7 @@ const LISTS = {
 // can tell a decision from something forgotten.
 const NOT_MONITORED = {
   class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
-  class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
+  class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', penalty_box_ask: 'counted under penalty_box_requests', penalty_box_release: 'access only', penalty_box_place: 'access only', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
   my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',

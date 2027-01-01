@@ -19,7 +19,7 @@ export const PAGE_ACCESS = {
   '/classes/:classId':        ['my_classes.view', 'classes.view'],
   '/classes/:classId/lesson': ['my_classes.view', 'classes.view'],
   '/filters':                 'my_filters.view',
-  '/penalty-box':             'penalty_box.view',
+  '/penalty-box':             ['penalty_box.view', 'penalty_box_requests.view'],
   '/mac-app-use':             'class_activity.view',
   '/override-code':           ['class_control.edit', 'mac_setup_pause.edit'],
   '/phone-directory':         ['phone_directory.view', 'phones.view'],
