@@ -12,6 +12,28 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.75.0] - 2027-01-01
+
+The System pages have the new design too, and work on a phone.
+
+### Changed
+
+- **High Availability** is seven pages instead of one long one, with a side menu. The first page shows every server and, in one line each, whether the shared address, automatic promotion, database copies and TLS certificate are fine or still need something.
+- **Integrations** has a side menu instead of ten tabs, and each page has its own address. The overview is one table with the status of every system. **Mosyle** and **Snipe-IT** show the setup form right away when they aren't connected yet.
+- **Google Workspace** has the same side menu style, with a link back to all integrations.
+- **Settings** has a side menu. **DNS & Retention** is now two pages: **DNS**, and **Screen Time & Retention**.
+- **VPN**, **Backup & Restore** and **NTP** have tabs. **API Tokens** and the sources under **Roster Sync** are tables.
+- All System pages have their title, **Help** and main button in the same place, and ask before deleting in ClassGuard's own window.
+- People who can only look at High Availability no longer see buttons that wouldn't work for them.
+- On a phone, buttons are big enough to tap, and the **⋯** menu of a wide table stays in view. Nothing changes on a computer.
+
+### Fixed
+
+- In **VPN** and **NTP**, lists could look empty while they were loading, and clicking in and out of one then deleted it.
+- In **Roster Sync**, the form for a student information system lost the cursor after every letter.
+
+---
+
 ## [0.74.4] - 2027-01-01
 
 The DNS & Network pages use Title Case names, full names instead of abbreviations, and shorter text.

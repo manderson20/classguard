@@ -96,7 +96,7 @@ export function RestoreFinish({ keys }) {
           </>
         )}
         {status.state === 'done' && (
-          <p>Done. Now <a href="/login" className="text-blue-600 underline">sign in</a> with an account from the backup.</p>
+          <p>Done. Now <a href="/login" className="text-primary-700 hover:underline">sign in</a> with an account from the backup.</p>
         )}
         {status.state === 'failed' && (
           <p className="text-red-700">The data is restored, but not the keys. {status.error} To retry, sign in with an account from the backup and restore the same file again.</p>

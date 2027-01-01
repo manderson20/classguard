@@ -23,12 +23,12 @@ export default function KeepTime({ path, label, hint, what, children }) {
   const shorter = chosen !== null && length(chosen) < length(data.keep_days);
   return (
     <>
-      <div className="flex items-start gap-4 py-3">
+      <div className="flex flex-col sm:flex-row items-start gap-x-6 gap-y-2 py-3">
         <div className="flex-1">
           <div className="text-sm font-medium text-slate-800">{label}</div>
           <div className="text-xs text-slate-500 mt-0.5">{hint}</div>
         </div>
-        <select className="input text-sm flex-shrink-0 w-64" aria-label={label} disabled={!can('settings.edit')}
+        <select className="input flex-shrink-0 sm:w-72!" aria-label={label} disabled={!can('settings.edit')}
           value={chosen ?? data.keep_days} onChange={e => { save.reset(); setChosen(Number(e.target.value)); }}>
           {CHOICES.map(([days, name]) => <option key={days} value={days}>{name}</option>)}
         </select>

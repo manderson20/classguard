@@ -81,6 +81,7 @@ import useHelpArticle from '../lib/useHelpArticle';
 import useSmallScreen from '../lib/useSmallScreen';
 import { version } from '../../package.json';
 
+
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
 }

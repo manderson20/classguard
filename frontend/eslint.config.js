@@ -46,7 +46,6 @@ export default [
       'src/pages/admin/BackupPage.jsx',
       'src/pages/admin/BellSchedulePage.jsx',
       'src/pages/admin/CustomRolesPage.jsx',
-      'src/pages/admin/HaPage.jsx',
       'src/pages/admin/IntegrationsPage.jsx',
       'src/pages/admin/LostMacs.jsx',
       'src/pages/admin/LostModePage.jsx',

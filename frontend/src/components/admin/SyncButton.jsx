@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { ask } from '../../lib/ask';
 
 // Starts a sync on the server, then rereads the status until it has finished.
 // className replaces the small style.
-export default function SyncButton({ label, endpoint, body, confirmText, className }) {
+export default function SyncButton({ label, endpoint, body, confirmText, confirmDetail, className }) {
   const qc = useQueryClient();
   const [state, setState] = useState('idle');
   const run = async () => {
-    if (confirmText && !window.confirm(confirmText)) return;
+    if (confirmText && !await ask({ title: confirmText, text: confirmDetail, action: label })) return;
     setState('running');
     try {
       await api.post(endpoint, body); // server responds immediately, then syncs in the background

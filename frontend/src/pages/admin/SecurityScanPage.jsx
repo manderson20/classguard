@@ -1,21 +1,10 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import PageHeader from '../../components/page/PageHeader';
+import Status from '../../components/page/Status';
 
-const SEVERITY_COLOR = {
-  critical: 'bg-red-100 text-red-700',
-  high:     'bg-red-100 text-red-700',
-  moderate: 'bg-amber-100 text-amber-700',
-  low:      'bg-slate-100 text-slate-600',
-};
-
-function SeverityBadge({ severity }) {
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium capitalize ${SEVERITY_COLOR[severity] || 'bg-slate-100 text-slate-600'}`}>
-      {severity}
-    </span>
-  );
-}
+const SEVERITY = { critical: ['bad', 'Critical'], high: ['bad', 'High'], moderate: ['warn', 'Moderate'], low: ['info', 'Low'] };
 
 function StatCard({ label, value, accent }) {
   return (
@@ -46,32 +35,18 @@ export default function SecurityScanPage() {
   const summary  = scan?.summary || {};
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Security Scan</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Backend npm dependency vulnerabilities, cross-referenced against CISA's Known Exploited Vulnerabilities
-            (KEV) catalog. Runs automatically every night — KEV is almost entirely enterprise/network-appliance CVEs,
-            not application libraries, so a match here is rare; that's expected, not a sign the scan isn't working.
-            Frontend dependencies are covered separately by GitHub Dependabot on the repo.
-          </p>
-        </div>
-        <button
-          className="btn-secondary text-sm flex-shrink-0"
-          onClick={() => runScan.mutate()}
-          disabled={runScan.isPending}
-        >
-          {runScan.isPending ? 'Scanning…' : 'Run Scan Now'}
-        </button>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Security Scan"
+        actions={<button className="btn-primary" onClick={() => runScan.mutate()} disabled={runScan.isPending}>{runScan.isPending ? 'Scanning…' : 'Run Scan Now'}</button>}>
+        Known security problems in the software packages the server uses. Runs every night.
+      </PageHeader>
 
       {error && <div className="card p-4 text-red-600 text-sm mb-4">Error: {error}</div>}
 
       {isLoading ? (
-        <div className="text-slate-400 text-sm">Loading…</div>
+        <div className="text-slate-500 text-sm">Loading…</div>
       ) : !scan ? (
-        <div className="card p-8 text-center text-slate-400 text-sm">
+        <div className="card p-8 text-center text-slate-500 text-sm">
           No scan has run yet — click "Run Scan Now" or wait for tonight's scheduled scan (5:30am).
         </div>
       ) : (
@@ -84,54 +59,54 @@ export default function SecurityScanPage() {
             <StatCard label="CISA KEV Matches" value={summary.kevCount ?? 0} accent={summary.kevCount > 0 ? 'text-red-700' : 'text-green-700'} />
           </div>
 
-          <p className="text-xs text-slate-400 mb-4">
+          <p className="text-xs text-slate-500 mb-4">
             Last scanned {new Date(scan.started_at).toLocaleString()}
             {scan.status === 'failed' && <span className="text-red-600 ml-2">— scan failed: {scan.error}</span>}
           </p>
 
-          <div className="card overflow-hidden">
+          <div className="table-card">
             {findings.length === 0 ? (
-              <div className="p-12 text-center text-slate-400">
+              <div className="p-12 text-center text-slate-500">
                 <div className="font-medium">No known vulnerabilities found</div>
               </div>
             ) : (
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 border-b border-slate-100">
+              <table>
+                <thead>
                   <tr>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Package</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Severity</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Issue</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">CVE / GHSA</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Fix</th>
+                    <th>Package</th>
+                    <th>Severity</th>
+                    <th>Issue</th>
+                    <th>CVE / GHSA</th>
+                    <th>Fix</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-50">
+                <tbody>
                   {findings.map(f => (
-                    <tr key={f.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-mono text-xs text-slate-700">{f.package_name}</td>
-                      <td className="px-4 py-3">
+                    <tr key={f.id}>
+                      <td className="font-mono text-xs text-slate-700">{f.package_name}</td>
+                      <td>
                         <div className="flex items-center gap-1.5">
-                          <SeverityBadge severity={f.severity} />
+                          <Status kind={SEVERITY[f.severity]?.[0] || 'info'}>{SEVERITY[f.severity]?.[1] || f.severity}</Status>
                           {f.is_kev && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-red-600 text-white" title={`CISA KEV — required action by ${f.kev_due_date}`}>
+                            <span className="text-xs font-bold text-red-700" title={`CISA KEV — required action by ${f.kev_due_date}`}>
                               KEV
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-600 max-w-md">
+                      <td className="max-w-md">
                         <a href={f.url} target="_blank" rel="noreferrer" className="hover:underline hover:text-primary-600">
                           {f.title}
                         </a>
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-400 font-mono whitespace-nowrap">
+                      <td className="text-xs text-slate-500 font-mono whitespace-nowrap">
                         {f.cve_id || f.ghsa_id || '—'}
                       </td>
-                      <td className="px-4 py-3 text-xs">
+                      <td>
                         {f.fix_available_version ? (
-                          <span className="text-green-600 font-medium">→ {f.fix_available_version}</span>
+                          <span className="text-green-600 font-medium">{f.fix_available_version}</span>
                         ) : (
-                          <span className="text-slate-400">no fix yet</span>
+                          <span className="text-slate-500">no fix yet</span>
                         )}
                       </td>
                     </tr>

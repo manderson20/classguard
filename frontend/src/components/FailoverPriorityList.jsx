@@ -24,21 +24,22 @@ export default function FailoverPriorityList() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-2">
-        <label className="text-xs font-medium text-slate-600">Failover Order</label>
-        <span className="text-xs text-slate-400">The primary holds the shared address whenever it works. If it stops, the highest number takes over.</span>
+      <div className="mb-3">
+        <h3 className="font-semibold text-slate-900">Failover Order</h3>
+        <span className="text-sm text-slate-500">The primary holds the shared address whenever it works. If it stops, the highest number takes over.</span>
       </div>
-      <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
+      <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-w-xl">
         {sorted.length === 0 && (
-          <div className="px-3 py-3 text-xs text-slate-400">No active nodes yet</div>
+          <div className="px-3 py-3 text-xs text-slate-500">No active nodes yet</div>
         )}
         {sorted.map((n, i) => (
           <div key={n.node_id} className="flex items-center gap-3 px-3 py-2">
-            <span className="text-xs font-mono text-slate-400 w-6 flex-shrink-0">#{i + 1}</span>
+            <span className="text-xs font-mono text-slate-500 w-6 flex-shrink-0">#{i + 1}</span>
             <span className="text-sm text-slate-800 flex-1 truncate">{n.hostname || n.node_id}</span>
             {n.ha_role === 'primary' ? <span className="text-xs text-slate-500">Primary, always first</span> : (
               <input
                 type="number"
+                aria-label={`Priority of ${n.hostname || n.node_id}`}
                 disabled={!isSuperAdmin}
                 className="border border-slate-300 rounded-lg px-2 py-1 text-xs w-20 text-right focus:outline-none focus:ring-1 focus:ring-primary-500"
                 defaultValue={n.failover_priority ?? 100}
