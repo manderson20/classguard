@@ -44,7 +44,7 @@ const PERMISSION_CATALOG = [
   { key: 'my_filters',     label: 'My Filters',       section: 'Classroom', actions: ALL,       teacher: true, hint: 'Make filters for their classes, share them, and use the ones shared with them. Delete removes their own.' },
   { key: 'penalty_box',    label: 'Penalty Box',      section: 'Classroom', actions: VIEW,      teacher: true, hint: 'See which of their own students are in it.' },
   { key: 'penalty_box_ask', label: 'Request Penalty Box', section: 'Classroom', actions: ['edit'], teacher: true, hint: 'Ask for one of their own students to be put in, or for a site to open for a student who is in it. An administrator decides.' },
-  { key: 'penalty_box_release', label: 'Release from Penalty Box', section: 'Classroom', actions: ['edit'], teacher: true, hint: 'Release their own students, whoever put them in.' },
+  { key: 'penalty_box_release', label: 'Release from Penalty Box', section: 'Classroom', actions: ['edit'], hint: 'Release their own students, whoever put them in.' },
   { key: 'penalty_box_place', label: 'Put in Penalty Box', section: 'Classroom', actions: ['edit'], hint: 'Put their own students in without asking.' },
   { key: 'lockdown_tests', label: 'Lockdown Tests',   section: 'Classroom', actions: VIEW_EDIT, teacher: true },
   { key: 'lessons',        label: 'ClassPulse lessons', section: 'Classroom', actions: ALL,     teacher: true, hint: 'Build lessons and teach them live.' },

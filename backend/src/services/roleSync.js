@@ -35,7 +35,7 @@ const LEGACY_EVERY_ADMIN = [
 // `teacher`. Done here and not in a migration, so that it also covers a backup
 // from an older version.
 const SPLIT_PERMISSIONS = {
-  'penalty_box.edit': ['penalty_box_release.edit', 'penalty_box_place.edit'], // 0.73.0: teachers ask instead
+  'penalty_box.edit': ['penalty_box_release.edit', 'penalty_box_place.edit'], // 0.73.0: teachers ask, administrators place and release
 };
 
 async function splitPermissions(client, seen) {

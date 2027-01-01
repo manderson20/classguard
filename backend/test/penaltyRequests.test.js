@@ -104,9 +104,9 @@ test('a teacher asks, and an administrator puts the student in', { skip: !HAS_DB
     assert.equal((await call(admin, 'POST', '/penalty-box', { student_id: bob.id })).status, 201);
     assert.ok((await call(teacher, 'GET', '/penalty-box/requests')).body.every(r => r.status !== 'pending'));
 
-    // Teachers still release their own students
-    assert.equal((await call(other, 'DELETE', `/penalty-box/${bob.id}`)).status, 403);
-    assert.equal((await call(teacher, 'DELETE', `/penalty-box/${bob.id}`)).status, 200);
+    // Only administrators release
+    assert.equal((await call(teacher, 'DELETE', `/penalty-box/${bob.id}`)).status, 403);
+    assert.equal((await call(admin, 'DELETE', `/penalty-box/${bob.id}`)).status, 200);
   } finally {
     server.close();
     await query('DELETE FROM penalty_box WHERE student_id = ANY($1)', [ids]);
@@ -132,7 +132,7 @@ test('roles from before 0.73.0 keep what they could do, except that teachers now
     await syncRoles(client);
     const held = async where => (await client.query(
       `SELECT permission_key FROM custom_role_permissions WHERE role_id = (SELECT id FROM custom_roles WHERE ${where}) AND permission_key LIKE 'penalty_box%' AND permission_key <> 'penalty_box.view'`)).rows.map(r => r.permission_key).sort();
-    assert.deepEqual(await held(`base_role = 'teacher'`), ['penalty_box_ask.edit', 'penalty_box_release.edit']);
+    assert.deepEqual(await held(`base_role = 'teacher'`), ['penalty_box_ask.edit']);
     assert.deepEqual(await held(`base_role = 'admin'`), [...NEW].sort());
     assert.deepEqual(await held(`id = '${custom.id}'`), ['penalty_box_place.edit', 'penalty_box_release.edit']);
     assert.deepEqual((await syncRoles(client)).added, []);

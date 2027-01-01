@@ -1,7 +1,7 @@
 -- Teachers request the Penalty Box, and an administrator decides (v0.73.0).
 -- Only replaces text that ClassGuard shipped.
 UPDATE kb_articles SET content_version = '0.73.0', updated_at = NOW(), content =
-  $kb$The Penalty Box blocks a student's web browsing until someone releases them. It's a behavioral step, separate from **Lockdown Tests**. Teachers request it, and an administrator decides.
+  $kb$The Penalty Box blocks a student's web browsing until someone releases them. It's a behavioral step, separate from **Lockdown Tests**. Teachers request it. An administrator decides, and releases the student.
 
 **What the student sees.**
 - Every website is blocked. The student sees a page titled **Your Internet Access Is Restricted** that tells them to see their teacher. Pages that were already open are covered by it until the student is released, and keep what was typed on them.
@@ -21,14 +21,14 @@ The button is grayed out while the student is already in the Penalty Box, or whi
 - On the **Penalty Box** page, click **Approve** to put the student in, or **Decline**. With **Decline** you can add a message for the teacher.
 - There's no timer. The student stays in, across class periods and days, until someone releases them.
 
-**Releasing a student.** Click **Release** on the **Penalty Box** page or the class page, or **Release from Penalty Box** in the live class. Normal filtering comes back right away. Teachers can release students in their own classes, whoever put them in.
+**Releasing a student.** Administrators click **Release** on the **Penalty Box** page or the class page, or **Release from Penalty Box** in the live class. Normal filtering comes back right away. Teachers ask an administrator.
 
 **Opening one site.** **Request Site Access** on the **Penalty Box** page asks for one site for a student who is in it. The request appears under **Unblock Requests**, marked **Penalty Box**. Once it's approved, the student can open that site until they're released.
 
 **Permissions** (**System > Roles & Permissions**).
 - **Penalty Box:** see which students are in it. Teachers see their own students.
 - **Request Penalty Box:** ask for a student, or for a site for a student who is in it. The Teacher role has it.
-- **Release from Penalty Box:** the Teacher role has it. Take it away if only administrators should release students.
+- **Release from Penalty Box:** the Admin role has it. The Teacher role doesn't. Add it if your teachers should release their own students.
 - **Put in Penalty Box:** put a student in without asking. The Teacher role doesn't have it. Add it if your teachers should decide themselves.
 - **Penalty Box Requests:** see and answer requests, for every student. The Admin role has it.
 
