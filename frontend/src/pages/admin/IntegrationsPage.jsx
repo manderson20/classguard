@@ -2648,7 +2648,7 @@ function ZabbixSection() {
             <button type="button" className="btn-primary text-sm mt-2" onClick={download}>Download template</button>
           </li>
           <li>
-            <p className="font-medium text-slate-800">Create one host</p>
+            <p className="font-medium text-slate-800">Create a host, or use the ones you have</p>
             <p>
               Go to <b>Data collection ▸ Hosts ▸ Create host</b>. Name it ClassGuard, choose the
               template <b>ClassGuard system by HTTP</b>, pick any host group, and leave the interfaces empty.
