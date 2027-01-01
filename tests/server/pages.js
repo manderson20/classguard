@@ -12,6 +12,8 @@ const ids = JSON.parse(process.env.EXAMPLES);
 const REDIRECTS = {
   '/admin/ipam/subnets/*': /^\/admin\/dhcp$/,
   '/admin/dry-run': /^\/admin\/passive-mode$/,
+  '/admin/policy-simulator': /^\/admin\/policy-map$/,
+  '/admin/policy-inheritance': /^\/admin\/policy-map$/,
   '/classpulse/lessons/new': /^\/classpulse\/lessons\/[^/]+\/edit$/,
 };
 // API errors a page expects. Each needs a reason.

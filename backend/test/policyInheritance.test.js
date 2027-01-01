@@ -112,6 +112,9 @@ test('a student gets every level in Chrome, on the Mac, in the network filter an
   const tag = `i${Date.now().toString(36)}`;
   const site = name => `${name}.${tag}.example`;
   const one = async (sql, values) => (await query(sql, values)).rows[0];
+  // The tests that switch it share one database, so they take turns.
+  const turn = await pool.connect();
+  await turn.query(`SELECT pg_advisory_lock(hashtext('test:policy_inheritance'))`);
   const saved = (await query(`SELECT key, value FROM settings WHERE key IN ('default_policy_id', 'policy_inheritance')`)).rows;
   const made = {};
   const policy = async name => (made[name] = (await one('INSERT INTO policies (name, safe_search) VALUES ($1, $2) RETURNING id', [`${tag} ${name}`, name !== 'high'])).id);
@@ -202,5 +205,7 @@ test('a student gets every level in Chrome, on the Mac, in the network filter an
     for (const id of lists) await redis.del(`classguard:blocklist:${id}`);
     await redis.srem('classguard:blocklist', site('listed'), site('young'));
     await invalidateAllPolicies();
+    await turn.query('SELECT pg_advisory_unlock_all()');
+    turn.release();
   }
 });

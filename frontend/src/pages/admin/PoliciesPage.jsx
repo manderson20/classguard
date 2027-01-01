@@ -29,8 +29,6 @@ export default function PoliciesPage() {
   const createDefault = useMutation({
     mutationFn: name => api.post('/policies', {
       name,
-      description: '',
-      mode: 'standard',
       is_default: false,
     }),
     onSuccess: data => {
@@ -47,10 +45,8 @@ export default function PoliciesPage() {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Policies</h1>
         <div className="flex items-center gap-3">
-          <Link to="/admin/policy-simulator"
-            className="text-sm text-primary-600 hover:underline font-medium">
-            ⚡ Filter Simulator
-          </Link>
+          <Link to="/admin/policy-map" className="text-sm text-primary-600 hover:underline font-medium">Policy Map</Link>
+          <Link to="/admin/policy-map?tab=check" className="text-sm text-primary-600 hover:underline font-medium">Check a Website</Link>
           <button className="btn-primary" onClick={() => { setCreateError(''); setNewName(''); setCreating(true); }}>
             + New Policy
           </button>
@@ -72,9 +68,9 @@ export default function PoliciesPage() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
                   <span className="font-semibold text-slate-900">{p.name}</span>
-                  {p.is_default && <span className="badge-blue text-xs">Default</span>}
+                  {p.is_default && <span className="badge-blue text-xs">District</span>}
                   <span className="badge-slate text-xs capitalize">{p.mode}</span>
-                  {p.student_count !== undefined && <span className="badge-yellow text-xs">Blocks by default</span>}
+                  {p.student_count !== undefined && <span className="badge-yellow text-xs">Blocks by Default</span>}
                 </div>
                 {p.description && <div className="text-sm text-slate-500 truncate">{p.description}</div>}
                 <div className="text-xs text-slate-400 mt-1">
@@ -126,7 +122,7 @@ export default function PoliciesPage() {
       {creating && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
           <div className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
-            <h2 className="font-semibold text-slate-900 mb-2">Name this policy</h2>
+            <h2 className="font-semibold text-slate-900 mb-2">Name This Policy</h2>
             <input
               autoFocus
               className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full focus:outline-none focus:ring-1 focus:ring-primary-500"

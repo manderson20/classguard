@@ -268,9 +268,11 @@ router.get('/policy-rules', ...adminOnly, async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // PUT /api/v1/categories/policy-rules
-// Upsert a category rule for a policy
+// Upsert a category rule for a policy. It is part of the policy, so editing
+// policies is enough.
 // ---------------------------------------------------------------------------
-router.put('/policy-rules', ...adminOnly, async (req, res) => {
+const policyEditor = [authenticate, requirePermission('categories.edit', 'policies.edit')];
+router.put('/policy-rules', ...policyEditor, async (req, res) => {
   const { policy_id, category_slug, action } = req.body;
   if (!policy_id || !category_slug || !action) {
     return res.status(400).json({ error: 'policy_id, category_slug, action are required' });
@@ -298,7 +300,7 @@ router.put('/policy-rules', ...adminOnly, async (req, res) => {
 // ---------------------------------------------------------------------------
 // DELETE /api/v1/categories/policy-rules/:id
 // ---------------------------------------------------------------------------
-router.delete('/policy-rules/:id', ...adminOnly, async (req, res) => {
+router.delete('/policy-rules/:id', ...policyEditor, async (req, res) => {
   const { rows: [row] } = await query(
     'DELETE FROM policy_category_rules WHERE id = $1 RETURNING *',
     [req.params.id]
