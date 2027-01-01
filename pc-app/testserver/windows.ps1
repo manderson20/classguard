@@ -134,6 +134,9 @@ WaitFor 120 'the student has a desktop' { (Theirs 'explorer.exe') -ge 1 }
 Start-Sleep 10
 [void][Win]::ShowWindow((Window), 1); [void][Win]::MoveWindow((Window), 0, 0, 1016, 739, $true); Start-Sleep 2
 
+# A message of GitHub's Windows about its paging file, which covers the apps.
+Get-Process SystemPropertiesPerformance -ErrorAction SilentlyContinue | Stop-Process -Force
+
 # ---- The tests ----
 AsStudent 'notepad.exe'
 WaitFor 30 'an app opens' { (Theirs 'notepad.exe') -ge 1 }
@@ -176,13 +179,15 @@ WaitFor 30 'a blocked app closes' { (Theirs 'notepad.exe') -eq 0 }
 AsStudent 'notepad.exe'; Start-Sleep 4
 WaitFor 5 'and closes at once when it is opened again' { (Theirs 'notepad.exe') -eq 0 }
 Tell @{ control = @{ blocked_apps = @() } }; Start-Sleep 2
-AsStudent 'notepad.exe'; Start-Sleep 4
+Set-Content C:\try\typed.txt ''
+AsStudent 'notepad.exe C:\try\typed.txt'; Start-Sleep 4
 WaitFor 2 'it opens again when the block is over' { (Theirs 'notepad.exe') -ge 1 }
 Get-CimInstance Win32_Process -Filter "name='classguard.exe'" | Where-Object CommandLine -match 'agent' | ForEach-Object { Stop-Process -Force $_.ProcessId }
 Lock 3
 WaitFor 15 'the part on the screen comes back after a crash, and locks' { Covered }
 Unlock; WaitFor 10 'and unlocks' { -not (Covered) }
-Click 300 300
+Start-Sleep 2; Click 300 300; TypeText 'hello'; Key @(0x11, 0x53); Start-Sleep 1; Picture after-unlocking
+WaitFor 5 'the mouse and the keyboard reach the app again' { (Get-Content -Raw C:\try\typed.txt) -match 'hello' }
 WaitFor 130 'app use arrives' { @((State).app_use.entries | Where-Object { $_.id -eq 'notepad.exe' -and $_.seconds -gt 0 }).Count -gt 0 }
 
 $release = Get-Content "$Build\newer\release.json" | ConvertFrom-Json
