@@ -201,6 +201,7 @@ export default function LessonBuilder() {
   const [loading,    setLoading]    = useState(true);
   const [error,      setError]      = useState(null);
   const [creating,   setCreating]   = useState(false);
+  const [updated, setUpdated] = useState(null); // what the last update from Google Slides changed
 
   // Create a brand-new lesson then redirect into edit mode
   useEffect(() => {
@@ -288,6 +289,18 @@ export default function LessonBuilder() {
     setAdding(false);
   };
 
+  const updateSlides = async () => {
+    setAdding(true);
+    try {
+      const result = await api.post(`/classpulse/lessons/${lessonId}/update-slides`, {});
+      setPages(result.pages);
+      setUpdated(result);
+    } catch (e) {
+      tell('The slides weren’t updated', e.message);
+    }
+    setAdding(false);
+  };
+
   const onPage = (id, change) => setPages(prev => prev.map(p => p.id === id ? change(p) : p));
 
   const onPageDeleted = id => {
@@ -368,16 +381,29 @@ export default function LessonBuilder() {
         </div>
       )}
 
+      {updated && (
+        <div role="status" className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 mb-5 text-sm text-green-900 flex items-start gap-4">
+          <p className="flex-1">
+            {updated.changed || updated.added
+              ? <><strong>Updated from Google Slides.</strong> {[updated.changed && `${updated.changed} new ${updated.changed === 1 ? 'picture' : 'pictures'}`, updated.added && `${updated.added} ${updated.added === 1 ? 'slide' : 'slides'} added`].filter(Boolean).join(', ')}. Your questions are still there.</>
+              : <strong>Nothing changed in Google Slides.</strong>}
+            {updated.gone.length > 0 && ` ${updated.gone.length === 1 ? 'Slide' : 'Slides'} ${updated.gone.map(p => p.number).join(', ')} ${updated.gone.length === 1 ? 'isn’t' : 'aren’t'} in Google Slides any more. Delete ${updated.gone.length === 1 ? 'it' : 'them'} here if you don’t need ${updated.gone.length === 1 ? 'it' : 'them'}.`}
+          </p>
+          <button type="button" onClick={() => setUpdated(null)} className="font-semibold hover:underline">Close</button>
+        </div>
+      )}
+
       {pages.length > 0 && (
         <div className="grid lg:grid-cols-[12.5rem_minmax(0,1fr)] gap-5 items-start">
           <div className={activePage ? 'max-lg:hidden' : ''}>
             <div className="card p-1.5 lg:max-h-[calc(100vh-15rem)] lg:overflow-y-auto">
               <SlideThumbs pages={pages} selected={activePage?.id} onSelect={setActivePid} />
             </div>
-            <div className="mt-3"><RowMenu text={adding ? 'Adding…' : 'Add Slide'} items={[
+            <div className="mt-3"><RowMenu text={adding ? 'Working…' : 'Add Slide'} items={[
               { label: 'Empty Slide', disabled: adding, onClick: () => addSlides([]) },
               { label: 'Pictures', disabled: adding, onClick: () => pictures.current.click() },
               { label: 'From Google Slides', disabled: adding, onClick: () => setShowSlidesImport(true) },
+              pages.some(p => p.google_slide_id || (p.image_url && lesson?.google_presentation_id)) && { label: 'Update from Google Slides', disabled: adding, onClick: updateSlides },
             ]} /></div>
           </div>
           {activePage && (

@@ -12,6 +12,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.82.0] - 2027-01-01
+
+A ClassPulse lesson can follow its Google Slides presentation after you change it.
+
+### Added
+
+- **Update from Google Slides** under **Add Slide** in the lesson builder. Every slide gets its new picture and keeps its questions, and new slides come in at the same place as in the presentation. Slides you deleted in Google Slides stay in the lesson, and ClassGuard names them so that you can delete them.
+
+### Changed
+
+- Imported slides no longer get a title such as **Slide 3**, which was also on the class screen.
+
+### Fixed
+
+- After you changed the picture of a slide, browsers could show the old one for a day.
+
+### Upgrade notes
+
+- One migration (363), which also updates the help article. Lessons you imported before can be updated too, as long as the presentation still has as many slides as the lesson.
+- It uses the same access to Google Slides as importing does, so nothing changes in Google Admin. No new permissions, and the Zabbix template stays the same.
+
 ## [0.81.0] - 2027-01-02
 
 ClassPulse lessons are interactive slideshows now: students draw, drag and answer on the slide, and a lesson opens by itself on your class's devices.

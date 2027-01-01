@@ -238,7 +238,7 @@ async function buildSessionReport(sessionId) {
     ),
     query(
       `SELECT r.*, q.prompt, q.question_type, q.settings, q.points, p.title AS page_title, p.position,
-              p.id AS page_id, p.image_url IS NOT NULL AS has_image
+              p.id AS page_id, p.image_url
        FROM classpulse_responses r
        JOIN classpulse_questions q ON q.id = r.question_id
        JOIN classpulse_pages p ON p.id = q.page_id
@@ -288,7 +288,7 @@ async function buildSessionReport(sessionId) {
         page_title:    r.page_title,
         page_position: r.position,
         page_id:       r.page_id,
-        has_image:     r.has_image,
+        image_url:     r.image_url,
         settings:      r.settings,
         points:        r.points === null ? null : Number(r.points),
         options:       optionsByQuestion[r.question_id] || [],

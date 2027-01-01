@@ -482,6 +482,21 @@ router.post('/lessons/:lessonId/import-slides', ownGoogleFiles, async (req, res)
     res.status(201).json(result);
   } catch (err) {
     res.status(502).json({ error: `Slides import failed: ${err.message}` });
+
+// Newer pictures and new slides from the presentations this lesson came from.
+router.post('/lessons/:lessonId/update-slides', ownGoogleFiles, async (req, res) => {
+  const { lessonId } = req.params;
+  if (!await ownsLesson(lessonId, req.user.userId, !ownClassesOnly(req))) return res.status(403).json({ error: 'Forbidden' });
+  const { rows: [live] } = await query(
+    "SELECT 1 FROM classpulse_sessions WHERE lesson_id = $1 AND status = 'active' AND NOT is_practice LIMIT 1", [lessonId]);
+  if (live) return res.status(409).json({ error: 'Students are in this lesson right now. End it first, then update the slides.' });
+  try {
+    const result = await googleSlides.updateFromGoogle(req.user.email, lessonId);
+    res.json({ ...result, pages: (await getLessonDetail(lessonId)).pages });
+  } catch (err) {
+    res.status(err.status || 502).json({ error: err.status ? err.message : `Google Slides didn’t answer as expected: ${err.message}` });
+  }
+});
   }
 });
 
@@ -588,12 +603,13 @@ router.post('/lessons/:lessonId/duplicate', async (req, res) => {
     for (const page of original.pages) {
       const { rows: [newPage] } = await client.query(
         `INSERT INTO classpulse_pages
-           (lesson_id, position, content_type, title, body, teacher_notes, student_instructions, image_url)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+           (lesson_id, position, content_type, title, body, teacher_notes, student_instructions, image_url, google_presentation_id, google_slide_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
          RETURNING id`,
         [lesson.id, page.position, page.content_type, page.title,
          page.body, page.teacher_notes, page.student_instructions,
-         page.image_url && googleSlides.copyLessonImage(page.image_url, lesson.id)]
+         page.image_url && googleSlides.copyLessonImage(page.image_url, lesson.id),
+         page.google_presentation_id, page.google_slide_id]
       );
 
       for (const q of page.questions) {
