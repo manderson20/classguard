@@ -12,6 +12,29 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.46.0] - 2027-01-01
+
+### Added
+
+- **Integrations ▸ Zabbix** can make a token for you with **Generate**, and has **Show** and **Copy** buttons. Only people who can change settings see the token.
+- The page says whether Zabbix is connected, when it last read ClassGuard, and whether a request was turned away for a wrong token.
+
+### Changed
+
+- **One way to set up Zabbix.** The page now has one template and one set of steps. The Zabbix server address, used only for the optional agent, moved to a section you can open.
+- The template download needs the **Integrations** permission instead of the token in its link.
+
+### Fixed
+
+- Zabbix showed no data and no error when its address led to a web page instead of ClassGuard's totals. It now shows an error that says what to check. Download and import the template again to get this.
+- A browser could fill a saved password into the token field.
+
+### Removed
+
+- The per-server Zabbix hosts file, the separate Zabbix 8.0 dashboard file and `create-dashboard.py`. The system template has its own dashboard. Hosts you already made keep working, and you can delete them once the new one shows data.
+
+---
+
 ## [0.45.1] - 2027-01-01
 
 ### Security
