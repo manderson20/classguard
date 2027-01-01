@@ -1763,8 +1763,10 @@ zabbix_export:
               trigger_prototypes:
                 - uuid: "ed71d4b8136c497cb207d9f528dce6f9"
                   expression: "min(/ClassGuard system by HTTP/classguard.system.syncs[{#ID},failed],1h)=1"
-                  name: "ClassGuard: {#SYNC}: sync is failing"
-                  priority: "WARNING"
+                  name: "ClassGuard: {#SYNC}: sync is failing. See {#WHERE} in ClassGuard"
+                  priority: "HIGH"
+                  url_name: "Open in ClassGuard"
+                  url: "{$CLASSGUARD.URL}{#PATH}"
             - uuid: "d16522b0b2224c2ca0f04da972016096"
               name: "ClassGuard: Sync {#SYNC} overdue"
               type: "DEPENDENT"
@@ -1787,9 +1789,67 @@ zabbix_export:
                   value: "{#SYNC}"
               trigger_prototypes:
                 - uuid: "62d8cf7c9ad1418f920dc5ec7b9f71ee"
-                  expression: "last(/ClassGuard system by HTTP/classguard.system.syncs[{#ID},overdue])=1"
-                  name: "ClassGuard: {#SYNC}: no successful sync for too long"
+                  expression: "last(/ClassGuard system by HTTP/classguard.system.syncs[{#ID},overdue])=1 and min(/ClassGuard system by HTTP/classguard.system.syncs[{#ID},failed],1h)=0"
+                  name: "ClassGuard: {#SYNC}: no successful sync for too long. See {#WHERE} in ClassGuard"
+                  priority: "HIGH"
+                  url_name: "Open in ClassGuard"
+                  url: "{$CLASSGUARD.URL}{#PATH}"
+            - uuid: "6f30d1b4784543ad8b80db8fdc264bb7"
+              name: "ClassGuard: Sync {#SYNC} stopped because many accounts are missing"
+              type: "DEPENDENT"
+              key: "classguard.system.syncs[{#ID},held]"
+              delay: "0"
+              description: "People are updated, but nobody is turned off until someone agrees."
+              valuemap:
+                name: "No / Yes"
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.syncs[?(@.id == '{#ID}')].held.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "syncs"
+                - tag: "syncs"
+                  value: "{#SYNC}"
+              discover: "NO_DISCOVER"
+              trigger_prototypes:
+                - uuid: "b55935effd19400ea278536f6ab171ea"
+                  expression: "last(/ClassGuard system by HTTP/classguard.system.syncs[{#ID},held])=1"
+                  name: "ClassGuard: {#SYNC}: many accounts are missing, so nobody was turned off. See {#WHERE} in ClassGuard"
+                  priority: "HIGH"
+                  url_name: "Open in ClassGuard"
+                  url: "{$CLASSGUARD.URL}{#PATH}"
+            - uuid: "9bb3415f7b584216afe331873baf6795"
+              name: "ClassGuard: Sync {#SYNC} left some out"
+              type: "DEPENDENT"
+              key: "classguard.system.syncs[{#ID},skipped]"
+              delay: "0"
+              description: "The rest is up to date."
+              valuemap:
+                name: "No / Yes"
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.syncs[?(@.id == '{#ID}')].skipped.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "syncs"
+                - tag: "syncs"
+                  value: "{#SYNC}"
+              discover: "NO_DISCOVER"
+              trigger_prototypes:
+                - uuid: "584296d84861437abdfa8b65c90aaf5e"
+                  expression: "last(/ClassGuard system by HTTP/classguard.system.syncs[{#ID},skipped])=1"
+                  name: "ClassGuard: {#SYNC}: some people or groups were left out. See {#WHERE} in ClassGuard"
                   priority: "WARNING"
+                  url_name: "Open in ClassGuard"
+                  url: "{$CLASSGUARD.URL}{#PATH}"
           master_item:
             key: "classguard.system.raw"
           lld_macro_paths:
@@ -1797,6 +1857,12 @@ zabbix_export:
               path: "$.id"
             - lld_macro: "{#SYNC}"
               path: "$.name"
+            - lld_macro: "{#WHERE}"
+              path: "$.where"
+            - lld_macro: "{#PATH}"
+              path: "$.path"
+            - lld_macro: "{#KIND}"
+              path: "$.kind"
           preprocessing:
             - type: "JSONPATH"
               parameters:
@@ -1805,6 +1871,35 @@ zabbix_export:
             - type: "DISCARD_UNCHANGED_HEARTBEAT"
               parameters:
                 - "1h"
+          overrides:
+            - name: "kind: people"
+              step: "1"
+              filter:
+                conditions:
+                  - macro: "{#KIND}"
+                    value: "^people$"
+                    formulaid: "A"
+              operations:
+                - operationobject: "ITEM_PROTOTYPE"
+                  operator: "LIKE"
+                  value: "stopped because many accounts are missing"
+                  discover: "DISCOVER"
+                - operationobject: "ITEM_PROTOTYPE"
+                  operator: "LIKE"
+                  value: "left some out"
+                  discover: "DISCOVER"
+            - name: "kind: list"
+              step: "2"
+              filter:
+                conditions:
+                  - macro: "{#KIND}"
+                    value: "^list$"
+                    formulaid: "A"
+              operations:
+                - operationobject: "TRIGGER_PROTOTYPE"
+                  operator: "LIKE"
+                  value: "sync"
+                  severity: "WARNING"
       macros:
         - macro: "{$CLASSGUARD.URL}"
           description: "Address of ClassGuard, such as https://classguard.example.org. With two servers, use the shared address, not one server."
@@ -2091,6 +2186,9 @@ zabbix_export:
                     - type: "INTEGER"
                       name: "show"
                       value: "3"
+                    - type: "INTEGER"
+                      name: "sort_triggers"
+                      value: "1"
                     - type: "INTEGER"
                       name: "show_timeline"
                       value: "0"

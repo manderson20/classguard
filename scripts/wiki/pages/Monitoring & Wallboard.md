@@ -50,6 +50,19 @@ In Passive Mode nothing is blocked, so the dashboard also shows what would have 
 
 It alerts on what is broken, not on ordinary use. Limits such as disk or DHCP pool use are macros you can change. DHCP and backup numbers come from the server that answers, so they stop while a standby server holds the shared address.
 
+### Alarms for syncs
+
+Every integration that is set up has an error (High) when its sync keeps failing for an hour or hasn't worked for too long. The alarm names the page in ClassGuard that shows the reason. It never holds names of people.
+
+| Alarm | Level |
+|---|---|
+| Google, Google Classroom, OneRoster, Mosyle, Snipe-IT, Zammad, Infosec IQ or a network controller: sync is failing, or no successful sync for too long | High |
+| Many accounts are missing from Google, so nobody was turned off | High |
+| Some people or groups were left out of a sync | Warning |
+| A blocklist or category list could not be downloaded. The last download stays in use | Warning |
+
+Zammad and Infosec IQ only sync when someone asks, so they are never overdue. An integration that is not set up has no alarms. To turn one off, clear its settings under **Integrations**: the superadmin email for Google, the admin email for Mosyle, the address for Snipe-IT or Zammad, and **Turn off** for Infosec IQ. Delete a network controller or a OneRoster source on its own page.
+
 ### Items left from before 0.46.0
 
 Older versions had a file that made one Zabbix host for each server, with the items directly on the host. If you linked the new template to such a host, it has both. The old items have names in lower case, such as "dhcp kea reachable", and no tags. To remove them, go to **Data collection ▸ Hosts** and choose **Items** beside the host. In the filter, set **Inherited** to **No** and **Discovered** to **No**, and choose **Apply**. Check that only such items are listed, select them all and choose **Delete**. Their history and alerts go too. The new items are not touched.

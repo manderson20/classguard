@@ -42,6 +42,7 @@ function buildTrigger(t, key, id, label = (s) => s) {
     name: `ClassGuard: ${label(t.name)}`,
     priority: t.priority,
     ...(t.manualClose && { manual_close: 'YES' }),
+    ...(t.path && { url_name: 'Open in ClassGuard', url: '{$CLASSGUARD.URL}{#PATH}' }),
   };
 }
 
@@ -79,8 +80,22 @@ function systemItem(key, m, component) {
   };
 }
 
-function discoveryRule(list, { name, macro, prefix = '', metrics }) {
-  const label = (s) => s.replaceAll('{name}', `{#${macro}}`);
+// fields: more about each entry, as {#WHERE} for where.
+// only: a metric for one kind of entry. lower: a kind with less serious alarms.
+function discoveryRule(list, { name, macro, prefix = '', metrics, fields = [], lower }) {
+  const label = (s) => s.replaceAll('{name}', `{#${macro}}`).replaceAll('{where}', '{#WHERE}');
+  const expression = (t) => Object.keys(metrics).reduce((e, key) => e.replaceAll(`{${key}}`, `/${TEMPLATE}/classguard.system.${list}[{#ID},${key}]`), t.expression);
+  const forKind = (kind, operations) => ({
+    name: `kind: ${kind}`,
+    filter: { conditions: [{ macro: '{#KIND}', value: `^${kind}$`, formulaid: 'A' }] },
+    operations,
+  });
+  const only = Object.values(metrics).filter(m => m.only);
+  const overrides = [
+    ...[...new Set(only.map(m => m.only))].map(kind => forKind(kind, only.filter(m => m.only === kind)
+      .map(m => ({ operationobject: 'ITEM_PROTOTYPE', operator: 'LIKE', value: m.name, discover: 'DISCOVER' })))),
+    ...(lower ? [forKind(lower.kind, [{ operationobject: 'TRIGGER_PROTOTYPE', operator: 'LIKE', value: 'sync', severity: lower.priority }])] : []),
+  ].map((o, i) => ({ name: o.name, step: String(i + 1), filter: o.filter, operations: o.operations }));
   return {
     uuid: uuid(`rule:${list}`),
     name: `ClassGuard: ${name}`,
@@ -103,18 +118,21 @@ function discoveryRule(list, { name, macro, prefix = '', metrics }) {
         preprocessing: [jsonPath(`$.${list}[?(@.id == '{#ID}')].${key}.first()`)],
         master_item: { key: MASTER },
         tags: [{ tag: 'component', value: list }, { tag: list, value: `{#${macro}}` }],
-        ...(m.trigger && { trigger_prototypes: [buildTrigger(m.trigger, protoKey, `${list}.${key}`, label)] }),
+        ...(m.only && { discover: 'NO_DISCOVER' }),
+        ...(m.trigger && { trigger_prototypes: [buildTrigger({ ...m.trigger, expression: expression(m.trigger) }, protoKey, `${list}.${key}`, label)] }),
       };
     }),
     master_item: { key: MASTER },
     lld_macro_paths: [
       { lld_macro: '{#ID}', path: '$.id' },
       { lld_macro: `{#${macro}}`, path: '$.name' },
+      ...fields.map(f => ({ lld_macro: `{#${f.toUpperCase()}}`, path: `$.${f}` })),
     ],
     preprocessing: [
       jsonPath(`$.${list}`),
       { type: 'DISCARD_UNCHANGED_HEARTBEAT', parameters: ['1h'] },
     ],
+    ...(overrides.length && { overrides }),
   };
 }
 
@@ -181,8 +199,10 @@ function discoveredGraph(x, y, width, name, pattern, ref) {
   };
 }
 
+// Only what is open now, the worst first, because only the top of the list fits.
+const OPEN_PROBLEMS = [int('show', 3), int('sort_triggers', 1), int('show_timeline', 0)];
 const problems = (x, y, width, height) => ({
-  type: 'problems', name: 'Open Problems', ...place(x, y, width, height), fields: [str('reference', 'PRBLM'), int('show', 3), int('show_timeline', 0)], // 3: only what is open now
+  type: 'problems', name: 'Open Problems', ...place(x, y, width, height), fields: [str('reference', 'PRBLM'), ...OPEN_PROBLEMS],
 });
 
 const ALERT = { thresholds: [['1', AMBER]] };
@@ -364,7 +384,7 @@ function wallDashboard(host, { dhcp = true, radius = true, servers = 2 } = {}) {
     wallValue(24, 3, 24, 3, 'dns_queries_24h', 'DNS Queries, 24 Hours', count),
     wallValue(48, 3, 24, 3, 'dns_blocked_24h', 'Blocked, 24 Hours', count),
     { type: 'problems', name: 'Open Problems', ...place(44, 6, 28, 6),
-      fields: [str('reference', 'WPRBL'), hostField, int('show', 3), int('show_timeline', 0)] },
+      fields: [str('reference', 'WPRBL'), hostField, ...OPEN_PROBLEMS] },
     wallValue(0, 12, 12, 3, 'lessons_active', 'Lessons Running', count),
     wallValue(12, 12, 12, 3, 'network_clients_online', 'Devices Online', count),
     dhcp ? wallValue(24, 12, 12, 3, 'dhcp_leases_active', 'DHCP Leases', count)

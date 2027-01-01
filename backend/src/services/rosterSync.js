@@ -12,14 +12,20 @@ async function setSetting(key, value) {
 }
 
 // Syncs run after the response is sent or at night, so the page can only tell
-// from last_<key>_error whether one worked. Never throws.
+// from last_<key>_error whether one worked. last_<key>_error_kind says what the
+// message is about: 'failed', or what the sync put in err.kind ('skipped': some
+// were left out, 'held': too many accounts were missing to turn them off).
+// Returns the error, or null. Never throws.
 async function recordOutcome(key, run) {
   try {
     await run();
     await setSetting(`last_${key}_error`, '');
+    return null;
   } catch (err) {
     console.error(`[sync] ${key}:`, err.message);
+    await setSetting(`last_${key}_error_kind`, err.kind || 'failed').catch(() => {});
     await setSetting(`last_${key}_error`, err.message).catch(() => {});
+    return err;
   }
 }
 
@@ -31,7 +37,7 @@ async function syncOneRoster(id) {
     await require('./oneRoster').syncOneRoster(id, msg => console.log('[oneroster]', msg));
   } catch (err) {
     console.error(`[oneroster] sync ${id}:`, err.message);
-    await pool.query('UPDATE oneroster_sources SET last_error = $1 WHERE id = $2', [err.message, id]).catch(() => {});
+    await pool.query(`UPDATE oneroster_sources SET last_error = $1, last_error_kind = 'failed' WHERE id = $2`, [err.message, id]).catch(() => {});
   }
 }
 

@@ -18,6 +18,7 @@ const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
 const restorePoints = require('./restorePoints');
+const { KEYS: CONFIG_KEYS, configured } = require('./integrationConfig');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
 const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
@@ -446,14 +447,23 @@ const LISTS = {
         expression: 'min({item},5m)>{$CLASSGUARD.DHCP.WARN}', name: 'DHCP pool {name} is over {$CLASSGUARD.DHCP.WARN}% used', priority: PAGE.average } },
     },
   },
+  // kind: 'people', 'device' or 'list' (websites). A failed sync is an error in Zabbix,
+  // except for a website list, which keeps blocking with its last download.
   syncs: {
-    name: 'Syncs', macro: 'SYNC', prefix: 'Sync ',
+    name: 'Syncs', macro: 'SYNC', prefix: 'Sync ', fields: ['where', 'path', 'kind'],
     metrics: {
       age:     { name: 'time since it last worked', units: 's' },
-      failed:  { name: 'last run failed', states: ['No', 'Yes'], trigger: { expression: 'min({item},1h)=1', name: '{name}: sync is failing', priority: PAGE.warning } },
+      failed:  { name: 'last run failed', states: ['No', 'Yes'], trigger: {
+        expression: 'min({item},1h)=1', name: '{name}: sync is failing. See {where} in ClassGuard', priority: PAGE.high, path: true } },
+      // Not while it is failing, so one broken sync gives one alarm.
       overdue: { name: 'overdue', states: ['No', 'Yes'], description: 'Only for syncs that run by themselves.', trigger: {
-        expression: 'last({item})=1', name: '{name}: no successful sync for too long', priority: PAGE.warning } },
+        expression: 'last({item})=1 and min({failed},1h)=0', name: '{name}: no successful sync for too long. See {where} in ClassGuard', priority: PAGE.high, path: true } },
+      held:    { name: 'stopped because many accounts are missing', states: ['No', 'Yes'], only: 'people', description: 'People are updated, but nobody is turned off until someone agrees.', trigger: {
+        expression: 'last({item})=1', name: '{name}: many accounts are missing, so nobody was turned off. See {where} in ClassGuard', priority: PAGE.high, path: true } },
+      skipped: { name: 'left some out', states: ['No', 'Yes'], only: 'people', description: 'The rest is up to date.', trigger: {
+        expression: 'last({item})=1', name: '{name}: some people or groups were left out. See {where} in ClassGuard', priority: PAGE.warning, path: true } },
     },
+    lower: { kind: 'list', priority: PAGE.warning },
   },
 };
 
@@ -472,40 +482,49 @@ const NOT_MONITORED = {
   reports: 'made on request', knowledge_base: 'help text',
 };
 
-// Only what is set up, so nothing alerts for a service a school doesn't use.
-// maxHours is set for syncs that run by themselves.
+// Only what is set up, so nothing alerts for a service a school doesn't use, and
+// turning one off ends its alarm. maxHours is set for syncs that run by themselves.
 async function collectSyncs() {
   const [{ rows: settings }, { rows: controllers }, { rows: rosters }, { rows: blocklists }, { rows: categories }] = await Promise.all([
-    query(`SELECT key, value FROM settings WHERE value <> '' AND key IN (
-             'last_google_devices_sync', 'last_google_devices_error', 'last_mosyle_sync', 'last_mosyle_error', 'last_snipeit_sync', 'last_snipeit_error',
-             'last_google_sync', 'last_google_error', 'last_classroom_sync', 'last_classroom_error',
-             'google_superadmin_email', 'mosyle_access_token', 'snipeit_url')`),
+    query(`SELECT key, value FROM settings WHERE value <> '' AND (key = ANY($1) OR key ~ '^last_(google|google_devices|classroom|mosyle|snipeit|zammad|infoseciq)_(sync|error|error_kind)$')`, [CONFIG_KEYS]),
     query('SELECT id, name, last_sync, last_error FROM network_controllers WHERE is_active ORDER BY created_at'),
-    query('SELECT id, name, last_sync, last_error FROM oneroster_sources WHERE is_active ORDER BY created_at'),
+    query('SELECT id, name, last_sync, last_error, last_error_kind FROM oneroster_sources WHERE is_active ORDER BY created_at'),
     query('SELECT id, name, last_synced_at, last_error, created_at FROM blocklist_sources WHERE is_active ORDER BY name'),
     query('SELECT slug, name, last_synced_at, last_error, created_at FROM category_sources WHERE is_active ORDER BY name'),
   ]);
   const s = Object.fromEntries(settings.map(r => [r.key, r.value]));
+  const on = configured(s);
+  const INTEGRATIONS = { where: 'Integrations', path: '/admin/integrations' };
+  const ROSTER       = { where: 'Roster Sync', path: '/admin/roster' };
   const out = [];
-  const add = (id, name, at, error, maxHours) => {
-    const age = ageSeconds(at);
-    out.push({ id, name, age, failed: error === undefined ? null : flag(error), overdue: maxHours && age != null ? flag(age > maxHours * HOUR) : null });
+  const add = (id, name, kind, page, { at, error, errorKind }, maxHours) => {
+    const age  = ageSeconds(at);
+    const what = error ? (kind === 'people' && errorKind) || 'failed' : null;
+    out.push({
+      id, name, kind, ...page, age, failed: flag(what === 'failed'), overdue: flag(maxHours && age > maxHours * HOUR),
+      ...(kind === 'people' && { held: flag(what === 'held'), skipped: flag(what === 'skipped') }),
+    });
   };
-  if (s.google_superadmin_email || process.env.SUPERADMIN_EMAIL) add('google_devices', 'Google devices', s.last_google_devices_sync, s.last_google_devices_error || '', 36);
-  // These join the nightly run after the first sync by hand.
-  if (s.last_google_sync)    add('google', 'Google users and groups', s.last_google_sync, s.last_google_error || '', 36);
-  if (s.last_classroom_sync) add('classroom', 'Google Classroom', s.last_classroom_sync, s.last_classroom_error || '', 36);
-  if (s.mosyle_access_token) add('mosyle', 'Mosyle', s.last_mosyle_sync, s.last_mosyle_error || '', 36);
-  if (s.snipeit_url)         add('snipeit', 'Snipe-IT', s.last_snipeit_sync, s.last_snipeit_error || '', 36);
-  for (const c of controllers) add(`network-${c.id}`, c.name, c.last_sync, c.last_error, 1);
-  for (const r of rosters)     add(`oneroster-${r.id}`, r.name, r.last_sync, r.last_error, 36);
+  const saved = (key) => ({ at: s[`last_${key}_sync`], error: s[`last_${key}_error`], errorKind: s[`last_${key}_error_kind`] });
+  const tried = (key) => !!(s[`last_${key}_sync`] || s[`last_${key}_error`]);
+  // People and classes join the nightly run after the first sync by hand.
+  if (on.google && tried('google'))    add('google', 'Google users and groups', 'people', INTEGRATIONS, saved('google'), 36);
+  if (on.google && tried('classroom')) add('classroom', 'Google Classroom', 'people', ROSTER, saved('classroom'), 36);
+  if (on.google)    add('google_devices', 'Google devices', 'device', INTEGRATIONS, saved('google_devices'), 36);
+  if (on.mosyle)    add('mosyle', 'Mosyle', 'device', INTEGRATIONS, saved('mosyle'), 36);
+  if (on.snipeit)   add('snipeit', 'Snipe-IT', 'device', INTEGRATIONS, saved('snipeit'), 36);
+  // These two only sync when someone asks.
+  if (on.zammad)    add('zammad', 'Zammad', 'device', INTEGRATIONS, saved('zammad'));
+  if (on.infoseciq) add('infoseciq', 'Infosec IQ', 'device', INTEGRATIONS, saved('infoseciq'));
+  for (const c of controllers) add(`network-${c.id}`, c.name, 'device', { where: 'Network Infrastructure', path: '/admin/network' }, { at: c.last_sync, error: c.last_error }, 1);
+  for (const r of rosters)     add(`oneroster-${r.id}`, r.name, 'people', ROSTER, { at: r.last_sync, error: r.last_error, errorKind: r.last_error_kind }, 36);
   // One each, so an alert says which list. A list that was added long ago and
   // never downloaded is overdue too.
-  const addList = (id, name, l, maxHours) => out.push({
-    id, name, age: ageSeconds(l.last_synced_at), failed: flag(l.last_error), overdue: flag(ageSeconds(l.last_synced_at || l.created_at) > maxHours * HOUR),
+  const addList = (id, name, page, l, maxHours) => out.push({
+    id, name, kind: 'list', ...page, age: ageSeconds(l.last_synced_at), failed: flag(l.last_error), overdue: flag(ageSeconds(l.last_synced_at || l.created_at) > maxHours * HOUR),
   });
-  for (const b of blocklists) addList(`blocklist-${b.id}`, `Blocklist ${b.name}`, b, 50);
-  for (const c of categories) addList(`category-${c.slug}`, `Category list ${c.name}`, c, 9 * 24);
+  for (const b of blocklists) addList(`blocklist-${b.id}`, `Blocklist ${b.name}`, { where: 'Blocklists', path: '/admin/blocklists' }, b, 50);
+  for (const c of categories) addList(`category-${c.slug}`, `Category list ${c.name}`, { where: 'Categories', path: '/admin/categories' }, c, 9 * 24);
   return out;
 }
 

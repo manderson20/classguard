@@ -2193,6 +2193,7 @@ function AllDevicesTab({ snipeitMacFields = [] }) {
 // Infosec IQ
 // ---------------------------------------------------------------------------
 function InfosecIqSection() {
+  const qc = useQueryClient();
   const [settings, setSettings] = useState({ base_url: '', api_key: '' });
   const [hasKey, setHasKey]     = useState(false);
   const [lastSync, setLastSync] = useState(null);
@@ -2213,6 +2214,21 @@ function InfosecIqSection() {
       })
       .catch(() => {});
   }, []);
+
+  const turnOff = async () => {
+    if (!window.confirm('Turn off Infosec IQ? This removes the API key. What was already synced stays.')) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await api.put('/infoseciq/settings', { base_url: settings.base_url, remove_key: true });
+      setHasKey(false);
+      qc.invalidateQueries({ queryKey: ['integrations-status'] });
+    } catch (e) {
+      setSaveError(e.message || 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -2321,6 +2337,9 @@ function InfosecIqSection() {
         <button onClick={save} disabled={saving} className="btn-primary text-sm disabled:opacity-40">
           {saving ? 'Saving…' : 'Save'}
         </button>
+        {hasKey && (
+          <button onClick={turnOff} disabled={saving} className="text-sm text-red-600 hover:underline disabled:opacity-40">Turn off</button>
+        )}
         {saved && <span className="text-green-600 text-sm font-medium">Saved!</span>}
       </div>
     </div>

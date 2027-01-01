@@ -181,7 +181,7 @@ async function syncClassroom(actorId, onProgress = () => {}) {
   const summary = { classesSynced, studentsSynced, teachersSynced };
   onProgress(`Classroom sync complete: ${JSON.stringify(summary)}`);
   const problem = await report(problems);
-  if (problem) throw new Error(problem); // shown on the Roster Sync page
+  if (problem) throw Object.assign(new Error(problem), { kind: 'skipped' }); // shown on the Roster Sync page
   return summary;
 }
 

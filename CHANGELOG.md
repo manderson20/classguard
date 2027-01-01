@@ -12,6 +12,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.9] - 2027-01-01
+
+### Changed
+
+- Zabbix shows a failed or overdue sync as an error (High) instead of a warning: Google users and groups, Google devices, Google Classroom, OneRoster, Mosyle, Snipe-IT, Zammad, Infosec IQ and network controllers. Website lists stay a warning, because they keep blocking with their last download.
+- Only integrations that are set up count. Turning one off ends its alarm within a few minutes.
+- A failed sync that is also overdue gives one alarm instead of two. Each alarm names the page in ClassGuard with the reason and links to it.
+- The Open Problems lists on both Zabbix dashboards show the worst problem first. They showed the newest first, so an older problem could be pushed out of sight.
+- Mosyle, Snipe-IT and Google devices are also read every 30 minutes for RADIUS. That now counts as a sync, so an error clears as soon as one works again, and a new problem shows the same day.
+
+### Added
+
+- Zabbix has an alarm when a Google sync turned nobody off because many accounts are missing (High), and when a sync left some people or groups out (Warning).
+- A failed Infosec IQ sync shows its reason on the Integrations page, and Infosec IQ can be turned off there.
+
+### Upgrade notes
+
+- Under Integrations ▸ Zabbix, download the template and the wall dashboard again and import both. Migration 228 adds a column for OneRoster problems.
+
+---
+
 ## [0.56.7] - 2027-01-01
 
 ### Fixed
