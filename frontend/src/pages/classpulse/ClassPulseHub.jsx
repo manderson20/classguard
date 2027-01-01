@@ -17,6 +17,7 @@ function LessonCard({ lesson, onStart }) {
         <h3 className="font-semibold text-slate-900 line-clamp-2">{lesson.title}</h3>
         <LessonStatus status={lesson.status} />
       </div>
+      {lesson.kind === 'cards' && <p className="text-slate-600">{lesson.card_count} flashcards</p>}
       {lesson.subject && (
         <p className="text-slate-500">{lesson.subject}{lesson.grade_level ? ` · ${lesson.grade_level}` : ''}</p>
       )}
@@ -61,6 +62,7 @@ export default function ClassPulseHub() {
       <PageHeader title="ClassPulse" actions={(
         <>
           <Link to="/classpulse/lessons" className="btn-secondary">Lesson Library</Link>
+          <Link to="/classpulse/lessons/new?kind=cards" className="btn-secondary">New Flashcards</Link>
           <Link to="/classpulse/lessons/new" className="btn-primary">New Lesson</Link>
         </>
       )}>

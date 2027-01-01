@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '@mdi/react';
-import { mdiFolderOutline } from '@mdi/js';
+import { mdiCardsOutline, mdiFolderOutline } from '@mdi/js';
 import { useAuth } from '../../contexts/AuthContext';
 import { canInAnyClass } from '../../lib/access';
 import api from '../../lib/api';
@@ -211,7 +211,7 @@ export default function LessonLibrary() {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="Lesson Library" actions={<Link to="/classpulse/lessons/new" className="btn-primary">New Lesson</Link>} />
+      <PageHeader title="Lesson Library" actions={<><Link to="/classpulse/lessons/new?kind=cards" className="btn-secondary">New Flashcards</Link><Link to="/classpulse/lessons/new" className="btn-primary">New Lesson</Link></>} />
 
       <div className="flex flex-wrap gap-3 mb-4">
         <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search lessons…" aria-label="Search lessons"
@@ -252,8 +252,9 @@ export default function LessonLibrary() {
                 <td className="max-md:pr-12!">
                   <Link to={`/classpulse/lessons/${lesson.id}/edit`} className="font-medium text-primary-700 hover:underline">{lesson.title}</Link>
                   {lesson.description && <p className="text-slate-500 line-clamp-1">{lesson.description}</p>}
-                  {(lesson.folder || lesson.is_shared_with_me) && (
+                  {(lesson.folder || lesson.is_shared_with_me || lesson.kind === 'cards') && (
                     <p className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500 mt-0.5">
+                      {lesson.kind === 'cards' && <span className="inline-flex items-center gap-1"><Icon path={mdiCardsOutline} size={0.6} />Flashcards</span>}
                       {lesson.folder && <span className="inline-flex items-center gap-1"><Icon path={mdiFolderOutline} size={0.6} />{lesson.folder}</span>}
                       {lesson.is_shared_with_me && <span>Shared by {lesson.teacher_name}</span>}
                     </p>

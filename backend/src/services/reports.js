@@ -477,6 +477,12 @@ async function generateClasspulseSession({ session_id }) {
   );
   doc.moveDown(0.8);
 
+  if (data.cards) {
+    doc.fontSize(10).font('Helvetica-Bold').text('Flashcards').font('Helvetica').fontSize(9);
+    for (const card of data.cards.list) doc.text(`${card.term}: ${card.known} of ${participation.responded} students know it`);
+    doc.moveDown(0.8);
+  }
+
   // Questions
   doc.fontSize(10).font('Helvetica-Bold').text('Questions & Responses').font('Helvetica');
   doc.moveDown(0.3);

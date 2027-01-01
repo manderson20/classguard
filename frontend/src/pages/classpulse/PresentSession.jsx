@@ -5,6 +5,7 @@ import { useSocket } from '../../contexts/SocketContext';
 import api from '../../lib/api';
 import useInk from '../../lib/useInk';
 import { DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
+import { CardsOnScreen } from '../../components/classpulse/CardsBoard';
 import JoinCode from '../../components/classpulse/JoinCode';
 import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
@@ -135,12 +136,16 @@ export default function PresentSession() {
 
     socket.on('classpulse:response', onAnswer);
     socket.on('classpulse:answers_changed', onChanged);
+    socket.on('classpulse:cards_changed', readSoon);
+    socket.on('classpulse:cards_step', onChanged);
     socket.on('classpulse:page_changed', onPageChanged);
     return () => {
       clearTimeout(soon);
       socket.off('connect', back);
       socket.off('classpulse:response', onAnswer);
       socket.off('classpulse:answers_changed', onChanged);
+      socket.off('classpulse:cards_changed', readSoon);
+      socket.off('classpulse:cards_step', onChanged);
       socket.off('classpulse:page_changed', onPageChanged);
       socket.emit('classpulse:leave_dashboard', sessionId);
     };
@@ -187,7 +192,8 @@ export default function PresentSession() {
       </header>
 
       <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 max-w-5xl mx-auto w-full space-y-6">
-        {!currentPage && (
+        {dashboard?.cards && <CardsOnScreen cards={dashboard.cards} joined={joinedCount} />}
+        {!currentPage && !dashboard?.cards && (
           <div className="text-center py-24 text-slate-400 text-2xl">Waiting for the first slide…</div>
         )}
 

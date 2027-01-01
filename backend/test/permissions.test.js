@@ -85,6 +85,9 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /classpulse/join/:code',
   'GET /classpulse/sessions/:id/current',
   'POST /classpulse/sessions/:id/response',
+  'GET /classpulse/sessions/:id/cards', // flashcards: only a student who joined, and their own marks
+  'POST /classpulse/sessions/:id/cards/:cardId',
+  'PUT /classpulse/sessions/:id/cards/:cardId/example',
   'GET /classpulse/slide-image/:pageId',
   // Other servers and services: a one-time join token, a shared secret or an API token, or a bare status flag
   'POST /backup/restore-status', // the one-time ticket from the restore; only says whether it's done

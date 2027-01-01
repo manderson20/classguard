@@ -1,5 +1,6 @@
 const { randomInt } = require('crypto');
 const { query } = require('../db');
+const { forTeacher } = require('./classpulseCards');
 const { isRight, parseDrawing } = require('./classpulseAnswers');
 
 // ---------------------------------------------------------------------------
@@ -219,7 +220,7 @@ async function buildSessionReport(sessionId) {
   const [{ rows: [session] }, { rows: students }, { rows: allResponses }] = await Promise.all([
     query(
       `SELECT s.*, u.full_name AS teacher_name,
-              l.title AS lesson_title, c.name AS class_name
+              l.title AS lesson_title, l.kind, c.name AS class_name
        FROM classpulse_sessions s
        JOIN users u ON u.id = s.teacher_id
        LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
@@ -272,7 +273,10 @@ async function buildSessionReport(sessionId) {
     : Date.now() - new Date(session.started_at);
   const durationMin = Math.round(durationMs / 60_000);
 
-  const respondingStudents = new Set(allResponses.map(r => r.student_id)).size;
+  const flashcards = session.kind === 'cards' ? await forTeacher(session) : null;
+  const { rows: marked } = flashcards
+    ? await query('SELECT person, COUNT(*)::int AS cards FROM classpulse_card_progress WHERE session_id = $1 GROUP BY person', [sessionId]) : { rows: [] };
+  const respondingStudents = new Set([...allResponses.map(r => r.student_id), ...marked.map(m => m.person)]).size;
   const participationPct = students.length > 0
     ? Math.round((respondingStudents / students.length) * 100)
     : 0;
@@ -308,6 +312,7 @@ async function buildSessionReport(sessionId) {
   }
 
   return {
+    ...(flashcards && { cards: flashcards }),
     session: {
       id:               session.id,
       join_code:        session.join_code,
@@ -328,7 +333,7 @@ async function buildSessionReport(sessionId) {
     },
     students,
     questions: Object.values(byQuestion).sort((a, b) => a.page_position - b.page_position),
-    total_responses: allResponses.length,
+    total_responses: allResponses.length + marked.reduce((n, m) => n + m.cards, 0),
     flagged_count:   allResponses.filter(r => r.is_flagged).length,
   };
 }

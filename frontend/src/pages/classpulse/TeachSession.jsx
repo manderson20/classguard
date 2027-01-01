@@ -13,6 +13,7 @@ import LessonAccess from '../../components/classpulse/LessonAccess';
 import { kindLabel, ON_SLIDE } from '../../lib/pulseKinds';
 import { HelpLink } from '../../components/page/PageHeader';
 import { AnswerButtons, DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
+import { CardsBoard } from '../../components/classpulse/CardsBoard';
 import { DrawAnswer } from '../../components/classpulse/SlideAnswers';
 import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
@@ -273,7 +274,7 @@ function timeSince(ts, now) {
   return `${Math.round(diff / 60)}m ago`;
 }
 
-function StudentRow({ name, dot, note, onBringBack }) {
+function StudentRow({ name, dot, note, count, onBringBack }) {
   return (
     <li className="flex items-start gap-2 text-sm">
       <span className={`w-2 h-2 mt-1.5 rounded-full flex-shrink-0 ${dot}`} />
@@ -281,6 +282,7 @@ function StudentRow({ name, dot, note, onBringBack }) {
         <span className="block text-slate-800 truncate">{name}</span>
         {note && <span className="block text-slate-600 line-clamp-2 break-words" title={note}>{note}</span>}
       </span>
+      {count && <span className="text-slate-600 whitespace-nowrap">{count}</span>}
       {onBringBack && <button type="button" onClick={onBringBack} aria-label={`Bring back ${name}`} className="font-medium text-primary-700 hover:underline flex-shrink-0 pointer-coarse:min-h-11">Bring Back</button>}
     </li>
   );
@@ -427,6 +429,8 @@ export default function TeachSession({ sessionId: given, practice }) {
 
     socket.on('classpulse:response',       onAnswer);
     socket.on('classpulse:answers_changed', fetchDashboard);
+    socket.on('classpulse:cards_changed', readSoon);
+    socket.on('classpulse:cards_step', fetchDashboard);
     socket.on('classpulse:pulse_score',    onPulseScore);
     socket.on('classpulse:student_joined', onStudentJoined);
     socket.on('classpulse:help_request',   onHelpRequest);
@@ -441,6 +445,8 @@ export default function TeachSession({ sessionId: given, practice }) {
       socket.off('connect', back);
       socket.off('classpulse:response',       onAnswer);
       socket.off('classpulse:answers_changed', fetchDashboard);
+      socket.off('classpulse:cards_changed', readSoon);
+      socket.off('classpulse:cards_step', fetchDashboard);
       socket.off('classpulse:pulse_score',    onPulseScore);
       socket.off('classpulse:student_joined', onStudentJoined);
       socket.off('classpulse:help_request',   onHelpRequest);
@@ -567,7 +573,7 @@ export default function TeachSession({ sessionId: given, practice }) {
   // ---------------------------------------------------------------------------
   // Derive display values
   // ---------------------------------------------------------------------------
-  const { session, students, absent, pages, questionAggregates } = dashboard || {};
+  const { session, students, absent, pages, questionAggregates, cards } = dashboard || {};
   const pulse = pulseScore || { score: 0, participation: 0, comprehension: 0, focus: 100 };
 
   const currentPageIdx = pages?.findIndex(p => p.id === session?.current_page_id) ?? -1;
@@ -644,7 +650,7 @@ export default function TeachSession({ sessionId: given, practice }) {
 
             {/* Pulse gauge — neutral placeholder until someone joins, so the
                 teacher isn't greeted by an alarming red 0 on an empty room */}
-            <div className="p-4 flex flex-col items-center">
+            {!cards && <div className="p-4 flex flex-col items-center">
               <p className="text-sm font-semibold text-slate-900 mb-2">Pulse Score</p>
               {studentCount === 0 || (currentPage && questionAggregates?.length === 0) ? (
                 <div className="h-32 flex flex-col items-center justify-center text-center">
@@ -663,7 +669,7 @@ export default function TeachSession({ sessionId: given, practice }) {
                   focus={pulse.focus}
                 />
               )}
-            </div>
+            </div>}
 
             {/* Students */}
             <div className="p-4">
@@ -677,6 +683,7 @@ export default function TeachSession({ sessionId: given, practice }) {
                   return (
                     <StudentRow key={s.student_id} name={s.full_name || s.email} dot={page ? 'bg-amber-500' : away ? 'bg-slate-300' : 'bg-green-500'}
                       note={page ? `On another tab: ${page.title || page.url}` : away && 'Away'}
+                      count={cards && `${cards.known_by[s.student_id] || 0} of ${cards.list.length}`}
                       onBringBack={opensByItself && page && (() => bringBack(s.student_id))} />
                   );
                 })}
@@ -690,6 +697,7 @@ export default function TeachSession({ sessionId: given, practice }) {
                 <ul className="space-y-2 max-h-72 overflow-y-auto">
                   {absent.map(s => (
                     <StudentRow key={s.id} name={s.full_name} dot="bg-slate-300" note={s.in_test ? 'Lockdown test' : s.penalty_box ? 'Penalty Box' : s.online ? 'Online' : 'Offline'}
+                      count={cards && `${cards.known_by[s.student_id] || 0} of ${cards.list.length}`}
                       onBringBack={opensByItself && s.online && !s.in_test && !s.penalty_box && (() => bringBack(s.id))} />
                   ))}
                 </ul>
@@ -755,8 +763,10 @@ export default function TeachSession({ sessionId: given, practice }) {
         {/* Main content */}
         <main className="flex-1 min-w-0 md:overflow-y-auto p-4 sm:p-6 space-y-5">
 
+          {cards && <CardsBoard sessionId={sessionId} cards={cards} joined={students.length} onChange={fetchDashboard} />}
+
           {/* No page yet */}
-          {!currentPage && (
+          {!currentPage && !cards && (
             <div className="card p-10 text-center">
               <p className="text-slate-500 text-sm">No slide selected. Use the navigation below to start.</p>
             </div>
@@ -834,7 +844,7 @@ export default function TeachSession({ sessionId: given, practice }) {
       </div>
 
       {/* ── Navigation footer ────────────────────────────────────────────── */}
-      <footer className={`bg-white border-t border-slate-200 px-4 py-3 flex items-center gap-3 flex-shrink-0 ${practice ? 'sticky bottom-0' : 'max-md:sticky max-md:-bottom-20 max-md:-mb-20'}`}>
+      {!cards && <footer className={`bg-white border-t border-slate-200 px-4 py-3 flex items-center gap-3 flex-shrink-0 ${practice ? 'sticky bottom-0' : 'max-md:sticky max-md:-bottom-20 max-md:-mb-20'}`}>
         <button
           onClick={() => navigate_('previous')}
           disabled={navigating || atStart}
@@ -882,7 +892,7 @@ export default function TeachSession({ sessionId: given, practice }) {
         >
           Next →
         </button>
-      </footer>
+      </footer>}
     </div>
   );
 }

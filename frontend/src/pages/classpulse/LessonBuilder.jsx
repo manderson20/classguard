@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Link, useParams, useNavigate } from 'react-router';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router';
 import api from '../../lib/api';
 import { tell } from '../../lib/ask';
 import LessonStatus from '../../components/classpulse/LessonStatus';
 import Modal from '../../components/Modal';
 import PageHeader from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
+import CardsEditor from '../../components/classpulse/CardsEditor';
 import SlideEditor from '../../components/classpulse/SlideEditor';
 import SlideThumbs from '../../components/classpulse/SlideThumbs';
 import StartSessionModal from '../../components/StartPulseSessionModal';
@@ -78,7 +79,8 @@ function SlidesImportModal({ lessonId, onImported, onClose }) {
 // ---------------------------------------------------------------------------
 // Lesson header (title / metadata editor)
 // ---------------------------------------------------------------------------
-function LessonHeader({ lesson, onSaved, canPresent }) {
+function LessonHeader({ lesson, onSaved, canPresent, children }) {
+  const first = `Add at least one ${lesson.kind === 'cards' ? 'card' : 'slide'} first`;
   const [open,        setOpen]        = useState(false);
   const [presenting,  setPresenting]  = useState(false);
   const navigate = useNavigate();
@@ -119,10 +121,11 @@ function LessonHeader({ lesson, onSaved, canPresent }) {
       <PageHeader title={lesson.title} actions={(
         <>
           <button type="button" onClick={() => setOpen(true)} className="btn-secondary">Edit Details</button>
+          {children}
           <button type="button" onClick={() => navigate(`/classpulse/lessons/${lesson.id}/practice`)} disabled={!canPresent}
-            title={canPresent ? 'Try it with made-up students. Nothing is saved.' : 'Add at least one slide first'} className="btn-secondary">Practice</button>
+            title={canPresent ? 'Try it with made-up students. Nothing is saved.' : first} className="btn-secondary">Practice</button>
           <button type="button" onClick={() => setPresenting(true)} disabled={!canPresent}
-            title={canPresent ? 'Start this lesson with a class' : 'Add at least one slide first'} className="btn-primary">Start</button>
+            title={canPresent ? 'Start this lesson with a class' : first} className="btn-primary">Start</button>
         </>
       )}>
         <span className="inline-flex flex-wrap items-center gap-x-3">
@@ -197,6 +200,9 @@ export default function LessonBuilder() {
   const [activePageId, setActivePid] = useState(null);
   const [adding, setAdding] = useState(false);
   const pictures = useRef(null);
+  const [params] = useSearchParams();
+  const kind = params.get('kind') === 'cards' ? 'cards' : 'slides';
+  const [cardCount, setCardCount] = useState(0);
   const [showSlidesImport, setShowSlidesImport] = useState(false);
   const [loading,    setLoading]    = useState(true);
   const [error,      setError]      = useState(null);
@@ -207,7 +213,7 @@ export default function LessonBuilder() {
   useEffect(() => {
     if (!isNew) return;
     setCreating(true);
-    api.post('/classpulse/lessons', { title: 'Untitled Lesson', status: 'draft' })
+    api.post('/classpulse/lessons', { title: kind === 'cards' ? 'Untitled Flashcards' : 'Untitled Lesson', kind })
       .then(created => {
         // React Router preserves this component's state across the
         // /lessons/new -> /lessons/:id/edit navigate() (it doesn't remount),
@@ -223,7 +229,7 @@ export default function LessonBuilder() {
         setCreating(false);
         setLoading(false);
       });
-  }, [isNew, navigate]);
+  }, [isNew, navigate, kind]);
 
   // Fetch lesson (only when we have a real ID).
   // Guard on isNew only — not on creating, which stays true until the component
@@ -236,6 +242,7 @@ export default function LessonBuilder() {
         // API returns the lesson object directly with pages already nested
         // (each page has .questions, each question has .options — see getLessonDetail()).
         setLesson(data);
+        setCardCount(data.cards?.length || 0);
         const sorted = [...(data.pages || [])].sort((a, b) => a.position - b.position);
         setPages(sorted);
         setActivePid(sorted[0]?.id || null);
@@ -337,6 +344,19 @@ export default function LessonBuilder() {
             Back to Library
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (lesson?.kind === 'cards') {
+    const quiz = () => api.post(`/classpulse/lessons/${lesson.id}/quiz`, {})
+      .then(made => navigate(`/classpulse/lessons/${made.id}/edit`), e => tell('The quiz wasn’t made', e.message));
+    return (
+      <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+        <LessonHeader lesson={lesson} onSaved={onLessonSaved} canPresent={cardCount > 0}>
+          <button type="button" onClick={quiz} disabled={cardCount < 2} title="A new lesson with a multiple choice question for each card" className="btn-secondary">Make a Quiz</button>
+        </LessonHeader>
+        <CardsEditor key={lesson.id} lesson={lesson} onCount={setCardCount} />
       </div>
     );
   }

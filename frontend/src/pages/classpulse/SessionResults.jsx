@@ -7,6 +7,8 @@ import Numbers from '../../components/page/Numbers';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
 import { DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
+import { CardExample } from '../../components/classpulse/CardParts';
+import { CardsTable } from '../../components/classpulse/CardsBoard';
 import { useSlidePicture } from '../../components/classpulse/SlideBox';
 import { kindLabel } from '../../lib/pulseKinds';
 
@@ -145,7 +147,7 @@ export default function SessionResults() {
     );
   }
 
-  const { session, participation, students, questions } = report;
+  const { session, participation, students, questions, cards } = report;
   const studentsById = Object.fromEntries(students.map(s => [s.student_id, s]));
 
   return (
@@ -165,7 +167,31 @@ export default function SessionResults() {
         ['Participation', `${participation.participation_pct}%`],
       ]} />
 
-      {questions.length === 0 && (
+      {cards && (
+        <div className="space-y-6">
+          <CardsTable cards={cards.list} of={participation.total_joined} />
+          <section>
+            <h2 className="text-lg font-bold text-slate-900 mb-3">Cards Each Student Knows</h2>
+            <ul className="card divide-y divide-slate-100">
+              {students.map(s => <li key={s.student_id} className="flex justify-between gap-4 px-4 py-2.5 text-sm"><span className="text-slate-900">{s.full_name}</span><span className="text-slate-700">{cards.known_by[s.student_id] || 0} of {cards.list.length}</span></li>)}
+            </ul>
+          </section>
+          {cards.list.some(c => c.examples.length) && (
+            <section>
+              <h2 className="text-lg font-bold text-slate-900 mb-3">Examples</h2>
+              <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))]">
+                {cards.list.flatMap(c => c.examples.map(e => (
+                  <figure key={e.id} className="card overflow-hidden flex flex-col">
+                    <div className="flex-1"><CardExample example={e} /></div>
+                    <figcaption className="border-t border-slate-200 px-3 py-2 text-sm text-slate-700"><strong className="block text-slate-900">{c.term}</strong>{e.name}</figcaption>
+                  </figure>
+                )))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+      {questions.length === 0 && !cards && (
         <p className="card p-8 text-center text-sm text-slate-500">No responses were recorded in this session.</p>
       )}
       <div className="grid lg:grid-cols-2 gap-5 items-start">
