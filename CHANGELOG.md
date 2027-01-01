@@ -12,6 +12,28 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.52.0] - 2027-01-01
+
+### Changed
+
+- **Passive Mode and Dry Run Mode are now one thing: Passive Mode.** When you turn it on, choose how long: 30 minutes, 1, 2 or 4 hours, or until you turn it off. With a time, blocking starts again by itself. While it's on, **Change end time** gives it a new end, or none, without blocking anything in between.
+- It always works the same way, so a short Passive Mode also turns off safe search, YouTube limits and the limit to school Google accounts in Chrome, and your test classes still get blocking. Dry Run Mode left those settings on and had no test classes.
+- The bar at the top shows when Passive Mode ends.
+- The "Dry Run status" permission is now called "Passive Mode status". It lets someone see that bar, and every role keeps it as it was.
+
+### Removed
+
+- The **System ▸ Dry Run Mode** page and its `/api/v1/dry-run` address. Old links to the page open Passive Mode.
+- The Dry Run Mode item and its alert in the Zabbix system template. Passive Mode is still there.
+
+### Upgrade notes
+
+- If Dry Run Mode is on while you update, it becomes Passive Mode and still ends at the time you chose.
+- If you use the Zabbix system template, import the new one from **Integrations ▸ Zabbix** with **Delete missing** ticked. With the old one, an alert about Dry Run Mode that is open during the update stays open.
+- One migration, for the help articles.
+
+---
+
 ## [0.51.0] - 2027-01-01
 
 ### Added

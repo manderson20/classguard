@@ -86,7 +86,7 @@ function ConfirmRestore({ point, onConfirm, onCancel, busy }) {
         <li>Scheduled updates are cancelled. DHCP leases, screenshots and chat files stay as they are.</li>
         {beforePassiveMode(point.version)
           ? <li className="font-semibold">Version {point.version} has no Passive Mode. If it&apos;s on now, blocking starts for everyone.</li>
-          : <li>Passive Mode and Dry Run Mode stay as they are now.</li>}
+          : <li>Passive Mode stays as it is now.</li>}
       </ul>
       <label className="label" htmlFor="confirm-restore">Type RESTORE to confirm</label>
       <div className="flex gap-2">

@@ -29,7 +29,7 @@ The template **ClassGuard system by HTTP** watches everything from one Zabbix ho
 
 | Covers | Examples |
 |---|---|
-| Filtering | DNS queries and blocks, different sites blocked, sites on blocklists, sites waiting for review, Dry Run and Passive Mode |
+| Filtering | DNS queries and blocks, different sites blocked, sites on blocklists, sites waiting for review, Passive Mode |
 | Students and lessons | students browsing, lessons running, safety alerts not reviewed (counts only) |
 | DHCP | leases in use, free and declined addresses, for each subnet |
 | Network | RADIUS sign-ins and sessions, devices online, VPN clients, internet, upstream DNS, time servers |
@@ -46,7 +46,7 @@ To set it up:
 
 If Zabbix shows no data, **Integrations ▸ Zabbix** says whether a request was turned away for a wrong token. In Zabbix, look at the host's item **ClassGuard: system totals (raw)**, which shows the error.
 
-In Passive Mode or Dry Run Mode nothing is blocked, so the dashboard also shows what would have been blocked.
+In Passive Mode nothing is blocked, so the dashboard also shows what would have been blocked.
 
 It alerts on what is broken, not on ordinary use. Limits such as disk or DHCP pool use are macros you can change. DHCP and backup numbers come from the server that answers, so they stop while a standby server holds the shared address.
 

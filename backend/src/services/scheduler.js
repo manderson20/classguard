@@ -550,12 +550,12 @@ function startScheduler() {
     drainTabEvents().catch(err => console.error('[scheduler] tab-events drain error:', err.message));
   });
 
-  // Dry run and passive mode — every node, for the same reason: see
+  // Passive mode — every node, for the same reason: see
   // services/dryRun.js. Also right away, so a restart with an empty Redis
   // doesn't start blocking while passive mode is on.
-  const syncDryRun = () => require('./dryRun').syncState().catch(err => console.error('[scheduler] dry run sync error:', err.message));
-  syncDryRun();
-  cron.schedule('*/15 * * * * *', syncDryRun);
+  const syncPassiveMode = () => require('./dryRun').syncState().catch(err => console.error('[scheduler] passive mode sync error:', err.message));
+  syncPassiveMode();
+  cron.schedule('*/15 * * * * *', syncPassiveMode);
 
   // DNS filtering caches — every node, regardless of RUN_CRON_JOBS. Each
   // node's DNS engine reads its OWN local Redis, but the jobs that fill it

@@ -45,7 +45,7 @@ const SECTIONS = [
     metrics: {
       dns_queries_5m:         { name: 'DNS queries, last 5 minutes' },
       dns_blocked_5m:         { name: 'DNS queries blocked, last 5 minutes' },
-      dns_would_block_5m:     { name: 'DNS queries recorded but not blocked, last 5 minutes', description: 'What would have been blocked without Dry Run or Passive Mode.' },
+      dns_would_block_5m:     { name: 'DNS queries recorded but not blocked, last 5 minutes', description: 'What would have been blocked without Passive Mode.' },
       dns_block_rate_pct:     { name: 'DNS block rate, last 5 minutes', units: '%', float: true },
       dns_cache_hit_pct:      { name: 'DNS cache hit rate, last 5 minutes', units: '%', float: true },
       dns_engine_up: {
@@ -77,7 +77,7 @@ const SECTIONS = [
       dns_blocked_24h:       { name: 'DNS queries blocked, last 24 hours' },
       dns_would_block_24h:   { name: 'DNS queries recorded but not blocked, last 24 hours' },
       dns_blocked_sites_24h: { name: 'Different sites blocked, last 24 hours' },
-      dns_would_block_sites_24h: { name: 'Different sites recorded but not blocked, last 24 hours', description: 'What would have been blocked without Dry Run or Passive Mode.' },
+      dns_would_block_sites_24h: { name: 'Different sites recorded but not blocked, last 24 hours', description: 'What would have been blocked without Passive Mode.' },
     },
     async collect() {
       const [d, sites] = await Promise.all([
@@ -102,10 +102,6 @@ const SECTIONS = [
       unblock_requests_pending: { name: 'Unblock requests waiting' },
       site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
       sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
-      dry_run_on: {
-        name: 'Dry Run Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.',
-        trigger: { expression: 'last({item})=1', name: 'Dry Run Mode is on, so policies block nothing', priority: PAGE.info },
-      },
       // No alert: a school can run it for months on purpose.
       passive_mode_on: { name: 'Passive Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.' },
     },
@@ -120,7 +116,7 @@ const SECTIONS = [
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked`),
         currentState(),
       ]);
-      return { ...r, dry_run_on: flag(state && !state.passive), passive_mode_on: flag(state?.passive) };
+      return { ...r, passive_mode_on: flag(state) };
     },
   },
   {
