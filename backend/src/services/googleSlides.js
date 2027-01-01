@@ -157,9 +157,16 @@ function saveLessonImage(lessonId, buffer, ext) {
   return path.join('classpulse-slides', lessonId, fileName);
 }
 
+// For a copied lesson. Null if the picture is gone.
+function copyLessonImage(relPath, lessonId) {
+  const abs = resolveSlideImagePath(relPath);
+  if (!abs || !fs.existsSync(abs)) return null;
+  return saveLessonImage(lessonId, fs.readFileSync(abs), abs.endsWith('.jpg') ? 'jpg' : 'png');
+}
+
 function deleteLessonImage(relPath) {
   const abs = resolveSlideImagePath(relPath);
   if (abs && fs.existsSync(abs)) fs.unlinkSync(abs);
 }
 
-module.exports = { listPresentations, importPresentation, resolveSlideImagePath, saveLessonImage, deleteLessonImage };
+module.exports = { listPresentations, importPresentation, resolveSlideImagePath, saveLessonImage, copyLessonImage, deleteLessonImage };

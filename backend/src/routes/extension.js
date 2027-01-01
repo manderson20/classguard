@@ -7,6 +7,7 @@ const fs                  = require('fs');
 const path                = require('path');
 const config              = require('../config');
 const { query, pool }     = require('../db');
+const { publicUrl } = require('../services/publicUrl');
 const redis               = require('../redis');
 const { authenticate }    = require('../middleware/auth');
 const { requireSuperadmin }  = require('../middleware/roles');
@@ -717,30 +718,13 @@ router.get('/managed-config', (req, res) => {
 // -> APP_URL as a last-resort dev fallback.
 // ---------------------------------------------------------------------------
 router.get('/build-config', authenticate, requirePermission('integrations.view'), async (req, res) => {
-  const { rows } = await query(
-    `SELECT key, value FROM settings WHERE key IN ('extension_oauth_client_id','extension_public_url')`
-  );
-  const map = Object.fromEntries(rows.map(r => [r.key, r.value]));
-
-  let publicUrl = map.extension_public_url || null;
-  let urlSource  = 'override';
-  if (!publicUrl) {
-    const { rows: tls } = await query(
-      `SELECT domain FROM tls_config WHERE enabled = true AND domain IS NOT NULL LIMIT 1`
-    );
-    if (tls[0]?.domain) {
-      publicUrl = `https://${tls[0].domain}`;
-      urlSource = 'tls_config';
-    } else {
-      publicUrl = process.env.APP_URL || '';
-      urlSource = 'app_url_fallback';
-    }
-  }
+  const { rows: [client] } = await query("SELECT value FROM settings WHERE key = 'extension_oauth_client_id'");
+  const { url, source: urlSource } = await publicUrl();
 
   res.json({
-    googleClientId: map.extension_oauth_client_id || '',
+    googleClientId: client?.value || '',
     refusedClient: JSON.parse(await redis.get('extension:refused-client').catch(() => null) || 'null'),
-    publicUrl,
+    publicUrl: url,
     urlSource,
     // Known before the first build, which needs the client ID that Google only
     // gives out for an extension ID.

@@ -3,7 +3,8 @@ import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useSocket } from '../../contexts/SocketContext';
 import api from '../../lib/api';
-import AuthedImage from '../../components/AuthedImage';
+import { DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
+import SlideBox, { useSlidePicture } from '../../components/classpulse/SlideBox';
 
 // Classroom display screen view ("Show to Class") — a clean, anonymous, full-screen results
 // display the teacher puts on the board while students answer on their own
@@ -120,24 +121,37 @@ export default function PresentSession() {
       });
     };
 
-    socket.on('classpulse:response', onResponse);
+    // Drawings, markers and numbers don't come along with the message
+    let soon = null;
+    const readSoon = () => { soon ||= setTimeout(() => { soon = null; refetch(); }, 1000); };
+    const onAnswer = payload => { onResponse(payload); if (['drawing', 'numeric'].includes(payload.responseType)) readSoon(); };
+    const onChanged = () => { setLiveResponses({}); refetch(); };
+
+    socket.on('classpulse:response', onAnswer);
+    socket.on('classpulse:answers_changed', onChanged);
     socket.on('classpulse:page_changed', onPageChanged);
     return () => {
-      socket.off('classpulse:response', onResponse);
+      clearTimeout(soon);
+      socket.off('classpulse:response', onAnswer);
+      socket.off('classpulse:answers_changed', onChanged);
       socket.off('classpulse:page_changed', onPageChanged);
       socket.emit('classpulse:leave_dashboard', sessionId);
     };
-  }, [socket, sessionId, onPageChanged]);
+  }, [socket, sessionId, onPageChanged, refetch]);
 
   const { session, students, pages, questionAggregates } = dashboard || {};
   const currentPage = pages?.find(p => p.id === session?.current_page_id) || null;
+  const picture = useSlidePicture(currentPage);
+  const slide = currentPage?.image_url ? picture : null;
+  const onBoard = id => session?.board_question_ids?.includes(id);
+  const answersOnSlide = questionAggregates?.some(a => (a?.question.type === 'drag' && a.responses.length) || (a?.question.type === 'draw' && onBoard(a.question.id)));
   const joinCode = session?.join_code?.toUpperCase() ?? '';
   const joinedCount = students?.length ?? 0;
 
   if (dashboard && session?.status === 'ended') {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-        <p className="text-3xl font-bold text-slate-300">Session Ended</p>
+        <p className="text-3xl font-bold text-slate-300">The Lesson Is Over</p>
       </div>
     );
   }
@@ -153,7 +167,7 @@ export default function PresentSession() {
         </div>
         <div className="flex items-center gap-6 flex-shrink-0">
           <div className="sm:text-right">
-            <p className="text-primary-200 text-xs uppercase tracking-widest">Join at {window.location.host}/Pulse</p>
+            <p className="text-primary-200 text-xs tracking-wide">Join at {window.location.host}/pulse</p>
             <p className="font-mono font-black text-4xl tracking-[0.3em]">{joinCode}</p>
           </div>
           <div className="text-center bg-primary-500/60 rounded-xl px-4 py-2">
@@ -168,25 +182,19 @@ export default function PresentSession() {
           <div className="text-center py-24 text-slate-400 text-2xl">Waiting for the first slide…</div>
         )}
 
-        {currentPage && (
+        {currentPage && (currentPage.title || currentPage.body || !answersOnSlide) && (
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
             {currentPage.title && (
               <div className="px-8 pt-6">
                 <h2 className="text-3xl font-bold text-slate-800">{currentPage.title}</h2>
               </div>
             )}
-            {currentPage.image_url && (
-              <AuthedImage
-                src={`/api/v1/classpulse/slide-image/${currentPage.id}`}
-                alt={currentPage.title || 'Slide'}
-                className="w-full max-h-[52vh] object-contain mt-4"
-              />
-            )}
+            {currentPage.image_url && !answersOnSlide && <SlideBox picture={picture} alt={currentPage.title || 'Slide'} className="mx-auto mt-4 max-w-[92vh]" />}
             {currentPage.body && (
               <p className="px-8 py-5 text-xl text-slate-700 leading-relaxed whitespace-pre-wrap">{currentPage.body}</p>
             )}
             {!currentPage.body && !currentPage.image_url && !questionAggregates?.length && (
-              <p className="px-8 py-6 text-slate-400 italic">Content slide</p>
+              <p className="px-8 py-6 text-slate-400 italic">No text on this slide</p>
             )}
             <div className="pb-4" />
           </div>
@@ -198,7 +206,7 @@ export default function PresentSession() {
           // Merge REST rows with live socket payloads (normalized), exclude
           // anything flagged or hidden — this screen faces the class.
           const live = (liveResponses[question.id] || [])
-            .filter(r => !restResponses.some(rr => rr.student_id === r.studentId));
+            .filter(r => !r.isHidden && !restResponses.some(rr => rr.student_id === r.studentId));
           const cleanRest = restResponses.filter(r => !r.is_flagged);
           const total = cleanRest.length + live.length;
 
@@ -231,6 +239,12 @@ export default function PresentSession() {
                 // teacher's call, on their own dashboard.
                 <BigBars options={displayOptions.map(o => ({ ...o, is_correct: undefined }))} total={total} />
               )}
+
+              {aggregate?.type === 'number' && <NumberBars answers={cleanRest} large />}
+              {aggregate?.type === 'drag' && cleanRest.length > 0 && <MarkersOnSlide answers={cleanRest} picture={slide} markers={question.settings?.markers} />}
+              {aggregate?.type === 'draw' && (onBoard(question.id)
+                ? <DrawingGrid answers={cleanRest} picture={slide} large />
+                : <p className="text-center text-slate-500 text-xl py-6">{total ? 'The drawings are on their way.' : 'Draw on your own screen.'}</p>)}
 
               {aggregate?.type === 'list' && (
                 texts.length

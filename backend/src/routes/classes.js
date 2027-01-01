@@ -5,6 +5,7 @@ const { requirePermission, ownClassesOnly } = require('../middleware/permissions
 const { invalidatePolicy, invalidatePoliciesForClass } = require('../services/policyResolver');
 const { screenLockKey } = require('../services/screenLock');
 const macControl = require('../services/macControl');
+const { adopt, endForClass } = require('../services/classpulseClass');
 const { can } = require('../services/permissions');
 const { bells } = require('../services/classSchedule');
 const { lessonFields, answerError, fail } = require('../services/teacherFilters');
@@ -461,6 +462,7 @@ router.post('/:id/lessons', requirePermission('my_classes.edit'), async (req, re
     return { lesson: rows[0], before: closed.flatMap(l => l.mac_apps) };
   });
   await changeMacApps(classId, before, lesson.mac_apps, userId);
+  await adopt(classId, lesson.id);
 
   await policiesChanged(classId);
 
@@ -551,6 +553,7 @@ async function afterClass(req, classId) {
     events.emit('teacher:unlock_request', { studentId: sid, how: 'class_ended', staffId: req.user.userId, adminId: req.user.impersonatedBy?.id });
   }
   await macControl.unblockApps({ classId });
+  await endForClass(classId, { classOver: true, staffId: req.user.userId, adminId: req.user.impersonatedBy?.id });
 }
 
 async function endLessons(req, classId) {

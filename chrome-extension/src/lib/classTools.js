@@ -14,7 +14,9 @@ export async function openClassPages(policy) {
   if (!next.length) return;
   // Saved first: two syncs close together must not open them twice.
   await chrome.storage.local.set({ [OPENED_KEY]: { id, urls: [...done, ...next] } });
-  for (const url of next) await openTab({ url, active: url === next[0] });
+  // A lock that came with a ClassPulse lesson may have opened it already.
+  const open = (await chrome.tabs.query({})).map(t => t.pendingUrl || t.url || '');
+  for (const url of next.filter(u => !open.includes(u))) await openTab({ url, active: url === next[0] });
 }
 
 // Opens a tab for the teacher, which the limit below lets through.

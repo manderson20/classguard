@@ -1,0 +1,216 @@
+import { useRef, useState } from 'react';
+import { Icon } from '@mdi/react';
+import { mdiCheck, mdiClose, mdiPlus } from '@mdi/js';
+import api from '../../lib/api';
+import { ask, tell } from '../../lib/ask';
+import { KINDS, kindOf } from '../../lib/pulseKinds';
+import useAutosave from '../../lib/useAutosave';
+import Choice from '../page/Choice';
+import { Dot } from './SlideBox';
+
+const LINK = 'inline-flex items-center gap-1 text-sm font-medium text-primary-700 hover:underline disabled:opacity-40 pointer-coarse:min-h-11';
+const WITH_OPTIONS = ['multiple_choice', 'poll', 'true_false'];
+const graded = kind => !['poll', 'exit_ticket'].includes(kind);
+const MAX_OPTIONS = 8, MAX_MARKERS = 10;
+
+// Every row needs a key of its own, because a new one has no id yet
+let rows = 0;
+const option = (text = '', is_correct = false) => ({ key: `new-${++rows}`, text, is_correct });
+const keyOf = o => o.key || o.id;
+const firstOptions = (kind, old = []) => {
+  if (kind === 'true_false') return [option('True'), option('False')];
+  if (!WITH_OPTIONS.includes(kind)) return [];
+  return old.length ? old.map(o => ({ ...o, is_correct: kind !== 'poll' && o.is_correct })) : [option(), option()];
+};
+
+function Remove({ label, onClick }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title="Remove" className="inline-flex items-center justify-center rounded-lg p-2 text-slate-500 hover:bg-slate-100 pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+      <Icon path={mdiClose} size={0.7} />
+    </button>
+  );
+}
+
+function Options({ kind, options, onChange }) {
+  const set = (i, patch) => onChange(options.map((o, n) => n === i ? { ...o, ...patch } : o));
+  const marked = kind !== 'poll', fixed = kind === 'true_false';
+  return (
+    <div className="space-y-2">
+      {marked && <p className="text-sm text-slate-500">Click the circle of the right answer.</p>}
+      {options.map((o, i) => (
+        <div key={keyOf(o)} className="flex items-center gap-2">
+          {marked && (
+            <button type="button" aria-pressed={!!o.is_correct} aria-label={`${o.text || `Option ${i + 1}`} is right`} title="Right answer"
+              onClick={() => onChange(options.map((x, n) => ({ ...x, is_correct: n === i && !x.is_correct })))}
+              className="inline-flex items-center justify-center flex-shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-9">
+              <span className={`w-6 h-6 rounded-full border-2 inline-flex items-center justify-center text-white ${o.is_correct ? 'bg-green-600 border-green-600' : 'border-slate-300 hover:border-green-600'}`}>
+                {o.is_correct && <Icon path={mdiCheck} size={0.65} />}
+              </span>
+            </button>
+          )}
+          {fixed ? <span className="py-1.5 font-medium text-slate-800">{o.text}</span>
+            : <input value={o.text} maxLength={300} placeholder={`Option ${i + 1}`} aria-label={`Option ${i + 1}`} className="input" onChange={e => set(i, { text: e.target.value })} />}
+          {!fixed && options.length > 2 && <Remove label={`Remove option ${i + 1}`} onClick={() => onChange(options.filter((_, n) => n !== i))} />}
+        </div>
+      ))}
+      {!fixed && options.length < MAX_OPTIONS && <button type="button" className={LINK} onClick={() => onChange([...options, option()])}><Icon path={mdiPlus} size={0.7} />Add Option</button>}
+    </div>
+  );
+}
+
+function Markers({ markers, onChange }) {
+  return (
+    <div className="space-y-2">
+      <span className="label mb-0!">Markers Each Student Gets</span>
+      {markers.map((m, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <Dot index={i} />
+          <input value={m} maxLength={40} placeholder="Label (optional)" aria-label={`Label of marker ${i + 1}`} className="input" onChange={e => onChange(markers.map((x, n) => n === i ? e.target.value : x))} />
+          {markers.length > 1 && <Remove label={`Remove marker ${i + 1}`} onClick={() => onChange(markers.filter((_, n) => n !== i))} />}
+        </div>
+      ))}
+      {markers.length < MAX_MARKERS && <button type="button" className={LINK} onClick={() => onChange([...markers, ''])}><Icon path={mdiPlus} size={0.7} />Add Marker</button>}
+    </div>
+  );
+}
+
+// What belongs to one kind of answer. Saves by itself.
+function Details({ question, onChange, register }) {
+  const newest = useRef(question);
+  const { touch, flush, state } = useAutosave(async () => {
+    const { id, prompt, settings, points, options = [] } = newest.current;
+    const sent = options.filter(o => o.text.trim());
+    const saved = await api.put(`/classpulse/questions/${id}`, { prompt, settings, points: points || null, options: sent });
+    // New options now have an id. What was typed in the meantime stays.
+    const ids = new Map(sent.map((o, i) => [keyOf(o), saved.options[i]?.id]));
+    if (sent.some(o => !o.id)) update({ options: newest.current.options.map(o => ({ ...o, id: o.id || ids.get(keyOf(o)) })) });
+  }, 'The question');
+  register(flush);
+
+  const update = patch => { newest.current = { ...newest.current, ...patch }; onChange(newest.current); };
+  const change = patch => { update(patch); touch(); };
+  const set = patch => change({ settings: { ...newest.current.settings, ...patch } });
+  const { question_type: kind, prompt, options = [], settings = {}, points } = question;
+
+  return (
+    <div className="space-y-4">
+      <label className="block">
+        <span className="label">Question or Instructions</span>
+        <textarea value={prompt} rows={2} className="input resize-y" onChange={e => change({ prompt: e.target.value })} />
+      </label>
+      {WITH_OPTIONS.includes(kind) && <Options kind={kind} options={options} onChange={o => change({ options: o })} />}
+      {kind === 'poll' && (
+        <label className="flex items-center gap-3 text-sm text-slate-800 cursor-pointer pointer-coarse:min-h-11">
+          <input type="checkbox" className="w-4 h-4 accent-primary-600" checked={!!settings.multiple} onChange={e => set({ multiple: e.target.checked })} />
+          Students Can Choose More Than One
+        </label>
+      )}
+      {kind === 'drag' && <Markers markers={settings.markers?.length ? settings.markers : ['']} onChange={markers => set({ markers })} />}
+      {kind === 'number' && (
+        <div className="grid grid-cols-2 gap-3">
+          <label><span className="label">Right Answer</span>
+            <input type="number" step="any" placeholder="Optional" className="input" value={settings.answer ?? ''} onChange={e => set({ answer: e.target.value })} /></label>
+          <label><span className="label">May Be Off By</span>
+            <input type="number" step="any" min="0" placeholder="0" className="input" disabled={(settings.answer ?? '') === ''} value={settings.margin || ''} onChange={e => set({ margin: e.target.value })} /></label>
+        </div>
+      )}
+      {kind === 'short_answer' && (
+        <label className="block"><span className="label">Right Answers (Optional, One per Line)</span>
+          <textarea rows={2} className="input resize-y" value={(settings.accept || []).join('\n')} onChange={e => set({ accept: e.target.value ? e.target.value.split('\n') : [] })} /></label>
+      )}
+      {(kind === 'short_answer' || graded(kind)) && (
+        <div className="grid grid-cols-2 gap-3">
+          {graded(kind) && (
+            <label><span className="label">Points</span>
+              <input type="number" min="0" max="1000" step="any" placeholder="Not graded" className="input" value={points ?? ''} onChange={e => change({ points: e.target.value })} /></label>
+          )}
+          {kind === 'short_answer' && (
+            <label><span className="label">Most Characters</span>
+              <input type="number" min={50} max={2000} className="input" value={settings.max_chars ?? 500} onChange={e => set({ max_chars: e.target.value })} /></label>
+          )}
+        </div>
+      )}
+      <p role="status" className="text-sm text-slate-500">
+        {{ saved: 'Saved', saving: 'Saving…' }[state] || <button type="button" className={LINK} onClick={flush}>Not Saved. Try Again</button>}
+      </p>
+    </div>
+  );
+}
+
+// The side of the lesson editor where the teacher picks how students answer this slide.
+export default function QuestionEditor({ page, drawingAllowed, onQuestions }) {
+  const questions = page.questions || [];
+  const [index, setIndex] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const save = useRef(async () => true);
+  const question = adding ? null : questions[Math.min(index, questions.length - 1)];
+  const put = next => onQuestions(list => list.some(q => q.id === next.id) ? list.map(q => q.id === next.id ? next : q) : [...list, next]);
+
+  const pick = async value => {
+    if (busy || question?.question_type === value) return;
+    setBusy(true);
+    try {
+      const kind = kindOf(value);
+      if (!question) {
+        const options = firstOptions(value);
+        const made = await api.post(`/classpulse/pages/${page.id}/questions`, { question_type: value, prompt: kind.prompt, options, points: 1 });
+        put({ ...made, options: options.map((o, i) => ({ ...o, id: made.options[i]?.id })) });
+        setIndex(questions.length);
+        setAdding(false);
+      } else if (await save.current()) {
+        const own = question.prompt.trim() && question.prompt !== kindOf(question.question_type).prompt;
+        const options = firstOptions(value, question.question_type === 'true_false' ? [] : question.options);
+        const made = await api.put(`/classpulse/questions/${question.id}`, { question_type: value, prompt: own ? question.prompt : kind.prompt, options, settings: {}, points: question.points || 1 });
+        const sent = options.filter(o => o.text.trim());
+        put({ ...made, options: options.map(o => ({ ...o, id: made.options[sent.indexOf(o)]?.id })) });
+      }
+    } catch (e) {
+      tell('The answer type wasn\'t changed', e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!await ask({ title: 'Remove the question from this slide?', text: 'The slide stays. Answers students gave to this question in earlier lessons are deleted too.', action: 'Remove' })) return;
+    try {
+      await save.current();
+      await api.delete(`/classpulse/questions/${question.id}`);
+      onQuestions(list => list.filter(q => q.id !== question.id));
+      setIndex(0);
+    } catch (e) { tell('The question wasn\'t removed', e.message); }
+  };
+
+  return (
+    <div className="card p-4">
+      <h2 className="font-semibold text-slate-900 mb-3">Students Answer By</h2>
+      {(questions.length > 1 || adding) && (
+        <div className="mb-3"><Choice label="Questions on this slide" value={adding ? 'new' : Math.min(index, questions.length - 1)}
+          onChange={v => { setAdding(v === 'new'); if (v !== 'new') setIndex(v); }}
+          options={[...questions.map((_, i) => [i, `Question ${i + 1}`]), ...(adding ? [['new', 'New']] : [])]} /></div>
+      )}
+      <div role="group" aria-label="Students answer by" className="grid grid-cols-2 gap-2">
+        {KINDS.map(k => {
+          const on = question?.question_type === k.value;
+          const off = k.value === 'draw' && !drawingAllowed;
+          return (
+            <button key={k.value} type="button" aria-pressed={on} disabled={busy || (off && !on)} onClick={() => pick(k.value)} title={off ? 'Turned off in ClassPulse Admin' : undefined}
+              className={`flex items-center gap-2 rounded-lg border px-2.5 min-h-11 text-sm font-medium text-left disabled:opacity-50 ${on ? 'border-primary-600 bg-primary-50 text-primary-800' : 'border-slate-200 text-slate-700 hover:border-slate-400'}`}>
+              <Icon path={k.icon} size={0.75} className="flex-shrink-0" />{k.label}
+            </button>
+          );
+        })}
+      </div>
+      {question ? (
+        <div className="border-t border-slate-200 mt-4 pt-4">
+          <Details key={`${question.id}-${question.question_type}`} question={question} onChange={put} register={flush => { save.current = flush; }} />
+          <div className="flex flex-wrap justify-between gap-x-4 mt-2">
+            <button type="button" className={LINK} onClick={() => setAdding(true)}>Add Another Question</button>
+            <button type="button" className={`${LINK} text-red-700!`} onClick={remove}>Remove</button>
+          </div>
+        </div>
+      ) : !adding && <p className="text-sm text-slate-500 mt-3">Nothing chosen: students only look at this slide.</p>}
+    </div>
+  );
+}

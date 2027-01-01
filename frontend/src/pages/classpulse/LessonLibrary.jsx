@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '@mdi/react';
 import { mdiFolderOutline } from '@mdi/js';
@@ -142,6 +142,7 @@ export default function LessonLibrary() {
   const [filterStatus, setStatus] = useState('');
   const [filterTag, setTag]       = useState('');
   const [filterFolder, setFolder] = useState('');
+  const navigate = useNavigate();
   const [startLesson, setStart]   = useState(null);
   const [shareLesson, setShareLesson]     = useState(null);
   const [moveLesson, setMoveLesson]       = useState(null);
@@ -269,6 +270,7 @@ export default function LessonLibrary() {
                 </td>
                 <td className="text-right md:w-px max-md:absolute! max-md:right-2 max-md:top-2">
                   <RowMenu label={lesson.title} items={[
+                    { label: 'Practice', onClick: () => navigate(`/classpulse/lessons/${lesson.id}/practice`) },
                     { label: 'Duplicate', onClick: () => duplicate.mutate(lesson.id), disabled: duplicate.isPending },
                     mayChange(lesson) && { label: 'Share with Staff', onClick: () => setShareLesson(lesson) },
                     mayChange(lesson) && { label: 'Move to Folder', onClick: () => setMoveLesson(lesson) },

@@ -28,7 +28,7 @@ export const PAGE_ACCESS = {
   '/classpulse/lessons':              'lessons.view',
   '/classpulse/lessons/new':          'lessons.edit',
   '/classpulse/lessons/:id/edit':     'lessons.edit',
-  '/classpulse/lessons/:id/preview':  'lessons.view',
+  '/classpulse/lessons/:id/practice': 'lessons.edit',
   '/classpulse/sessions/:id/teach':   'lessons.edit',
   '/classpulse/sessions/:id/present': 'lessons.view',
   '/classpulse/sessions/:id/results': 'lessons.view',

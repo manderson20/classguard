@@ -481,7 +481,7 @@ const setupSockets = (io) => {
 
   // New student response: push to teacher dashboard with student name,
   // then recalculate and broadcast the Pulse Score.
-  events.on('classpulse:new_response', async ({ sessionId, questionId, studentId, studentName, responseType, textValue, optionIds, responseCount }) => {
+  events.on('classpulse:new_response', async ({ sessionId, questionId, studentId, studentName, responseType, textValue, optionIds, isHidden, responseCount }) => {
     io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:response', {
       questionId,
       studentId,
@@ -489,6 +489,7 @@ const setupSockets = (io) => {
       responseType,
       textValue,
       optionIds,
+      isHidden,
       responseCount,
       ts: Date.now(),
     });
@@ -502,6 +503,11 @@ const setupSockets = (io) => {
       const score = await calcPulseScore(sessionId, focusData);
       io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:pulse_score', score);
     } catch {}
+  });
+
+  // The teacher hid or flagged an answer, or put drawings on the class screen
+  events.on('classpulse:answers_changed', ({ sessionId }) => {
+    io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:answers_changed', {});
   });
 
   // Student joined the session: notify teacher dashboard

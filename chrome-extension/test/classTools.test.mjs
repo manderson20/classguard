@@ -27,6 +27,15 @@ test('websites open once for each class, and count as opened by the teacher', as
   assert.equal(tabs.length, 3);
 });
 
+test('a page that is already open is not opened twice', async () => {
+  const before = tabs;
+  tabs = [{ id: 1, url: 'https://a.example/' }];
+  await openClassPages({ ...policy, lessonSessionId: 'three' });
+  assert.deepEqual(urls(), ['https://a.example/', 'https://b.example/']);
+  await limitTabs(tabs.at(-1), policy, assert.fail);
+  tabs = before;
+});
+
 test('only a new tab over the limit closes, and the student is told', async () => {
   const told = [];
   const tell = (id, text) => told.push([id, text]);

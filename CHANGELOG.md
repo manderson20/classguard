@@ -12,6 +12,41 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.81.0] - 2027-01-01
+
+ClassPulse lessons are interactive slideshows now: students draw, drag and answer on the slide, and a lesson opens by itself on your class's devices.
+
+### Added
+
+- New ways to answer, on any slide: **Draw** on it, **Drag** markers onto it, type a **Number**, or vote in a **Poll**.
+- Right answers and points for a question. A number can have a margin, and a short answer can have several spellings that count.
+- Start a lesson from **ClassPulse** on the live class page, and it opens on every student's device without a code. It opens when your filter allows only a few websites too, and for students who arrive late. Students in the Penalty Box or in a lockdown test don't get it.
+- **Not in the Lesson** shows who didn't open it, and **Open It for Them Again** opens it for the ones who are online.
+- **Practice** in the lesson builder and library: your page and a student's page side by side, with a few made-up students who answer. Nothing is saved, and no student's device opens anything. It warns you about websites on your slides that are blocked for your students.
+- Each class has a **ClassPulse** tab with its lessons and results. Co-teachers see and teach them too.
+- **Show on the Class Screen** puts the drawings on the class screen, without names. Until then only the teacher sees them.
+- A page to type a code: **/pulse** on your ClassGuard address.
+
+### Changed
+
+- The lesson builder shows your slides in a row with the one you work on beside it, and saves by itself. **Add Slide** also brings in Google Slides.
+- There is one kind of slide. **Content**, **Question** and **Exit Ticket** slides are all just slides now, and existing lessons keep working.
+- Students click **Hand In**, and can change their answer while the slide is open.
+- **Practice** takes the place of **Preview**.
+- A lesson that was started in a class ends with the class, and one class has one lesson at a time.
+- Duplicating a lesson copies its pictures too.
+
+### Fixed
+
+- Leaving the title or text of a slide empty didn't save.
+- A short answer with more than the allowed length, or an answer of the wrong kind, is refused by the server too.
+
+### Upgrade notes
+
+- Three migrations (360 to 362), which also update the help article. Chrome extension 0.0.48.
+- **Drawing** under **Policies & Safety > ClassPulse** is on after the update. Turn it off there if your school doesn't want it.
+- No new permissions: **ClassPulse lessons** covers all of this, and the Zabbix template stays the same.
+
 ## [0.79.0] - 2027-01-01
 
 The Overview, ClassPulse and Help Center pages have the new design and work on a phone.

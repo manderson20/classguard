@@ -8,6 +8,7 @@ const { blockedSites } = require('./blockedSites');
 const { openFor, openForPolicy, CLOSEST_POLICY } = require('./siteAccess');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const policyLevels = require('./policyLevels');
+const { openIn: pulseIn } = require('./classpulseClass');
 const { siteRule, districtBlock } = require('./siteRules');
 
 const POLICY_TTL = 60; // seconds
@@ -283,6 +284,7 @@ async function workOutPolicy(studentId, location, isCurrent) {
   if (lesson) await applyLesson(result, lesson);
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;
+    if (!mode) await applyPulse(result, lessonSessionId).catch(() => {});
   }
   if (policy?.limit_google_accounts) {
     const { rows } = await query('SELECT email FROM users WHERE id = $1', [studentId]);
@@ -335,6 +337,16 @@ async function schoolBlocks(host, policy) {
 async function blockedBySchool(hosts, policy) {
   const answers = await Promise.all(hosts.map(h => schoolBlocks(h, policy).catch(() => true)));
   return hosts.filter((_, i) => answers[i]);
+}
+
+// A ClassPulse lesson that runs in this class opens first, and ClassGuard's own
+// pages get through whatever the class allows or blocks.
+async function applyPulse(policy, lessonSessionId) {
+  const open = await pulseIn(lessonSessionId);
+  if (!open) return;
+  policy.lessonOpenUrls = [open.url, ...(policy.lessonOpenUrls || [])];
+  const list = policy.mode === 'lesson' ? 'resolvedAllowDomains' : 'lessonAllowDomains';
+  policy[list] = [...new Set([...(policy[list] || []), open.host])];
 }
 
 // What a teacher set for the class that is going on, on top of the student's
