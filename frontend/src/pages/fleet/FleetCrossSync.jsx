@@ -465,7 +465,7 @@ export default function FleetCrossSync() {
       {/* Selected run report */}
       <div className="card p-4 mb-6">
         <h2 className="text-sm font-semibold text-slate-700 mb-3">
-          {run?.dry_run ? 'Preview' : 'Run'} report
+          {run?.dry_run ? 'Preview' : 'Run'} Report
         </h2>
         {!runId ? <p className="text-sm text-slate-400">No runs yet.</p>
           : !run ? <div className="animate-pulse h-24 bg-slate-100 rounded" />
