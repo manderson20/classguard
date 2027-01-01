@@ -182,7 +182,7 @@ test('a Chromebook whose student has a new address still signs in', options, asy
   app.use(require('../src/routes/extension'));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
-  globalThis.fetch = async (url, ...rest) => (String(url).startsWith('https://www.googleapis.com')
+  globalThis.fetch = async (url, ...rest) => (new URL(url).hostname === 'www.googleapis.com'
     ? { ok: true, json: async () => ({ sub: who[0], email: at(who[1]), name: who[1] }) } : realFetch(url, ...rest));
   const signIn = async (...w) => {
     who = w;
