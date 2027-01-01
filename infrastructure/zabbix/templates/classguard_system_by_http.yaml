@@ -1086,6 +1086,36 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Devices"
+        - uuid: "1dad7d01d7564beb9ab2931e186d598e"
+          name: "ClassGuard: Student Chromebooks in use with a ClassGuard problem"
+          type: "DEPENDENT"
+          key: "classguard.system[chromebooks_unprotected]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.chromebooks_unprotected"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
+        - uuid: "85a32281b5804b4e841decb26165d405"
+          name: "ClassGuard: Student Macs in use with a ClassGuard problem"
+          type: "DEPENDENT"
+          key: "classguard.system[macs_unprotected]"
+          delay: "0"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.macs_unprotected"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Devices"
         - uuid: "2e9d1f082b8a4683aacf7a67e78fd50f"
           name: "ClassGuard: Servers"
           type: "DEPENDENT"

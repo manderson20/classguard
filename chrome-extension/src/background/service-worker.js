@@ -13,6 +13,7 @@ import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/
 import { checkOpening, forgetBlocked, forgetIfChanged, rememberBlocked } from '../lib/siteLists.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
 import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
+import { deviceId } from '../lib/deviceId.js';
 import { showUnblockAnswers } from '../lib/unblockAnswers.js';
 import { limitTabs, openClassPages, openTab as createTab } from '../lib/classTools.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
@@ -719,6 +720,8 @@ async function sendHeartbeat() {
         title:  tab?.title || null,
         socket: isConnected(),
         screen_time: screenTime,
+        device_id:   await deviceId(),
+        extension_version: chrome.runtime.getManifest().version,
       },
     });
     await screenTimeSent(screenTime, reply);

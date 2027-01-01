@@ -155,6 +155,7 @@ app.use('/api/v1/radius',        require('./routes/radius'));
 app.use('/api/v1/tls',           require('./routes/tls'));
 app.use('/api/v1/analytics',     require('./routes/analytics'));
 app.use('/api/v1/fleet',         require('./routes/fleet'));
+app.use('/api/v1/device-protection', require('./routes/deviceProtection'));
 app.use('/api/v1/passive-mode',  require('./routes/passiveMode'));
 app.use('/api/v1/filter-groups', require('./routes/filterGroups'));
 app.use('/api/v1/infoseciq',     require('./routes/infosecIq'));

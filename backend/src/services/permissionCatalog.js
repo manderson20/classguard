@@ -92,6 +92,7 @@ const PERMISSION_CATALOG = [
   { key: 'phones',            label: 'Phone System',         section: 'DNS & Network', actions: ALL },
 
   { key: 'device_fleet',      label: 'Device Fleet',         section: 'Device Fleet', actions: ALL, hint: 'Edit disables and re-enables devices. Delete deprovisions Chromebooks, which can\'t be undone here.' },
+  { key: 'device_protection', label: 'Unprotected Devices',  section: 'Device Fleet', actions: VIEW, hint: 'Student Chromebooks and Macs that ClassGuard isn\'t working on, who has them and why.' },
   { key: 'mac_app',           label: 'Mac App',              section: 'Device Fleet', actions: ALL, sensitive: true },
   { key: 'mac_app_use',       label: 'Mac App Use',          section: 'Device Fleet', actions: VIEW, sensitive: true, hint: 'Which apps every student uses on their Mac, when and for how long.' },
   { key: 'mac_app_update',    label: 'Update Macs now',      section: 'Device Fleet', actions: ['edit'], sensitive: true, hint: 'Installs the Mac app right away instead of within the hour, also during school. Also needs Mac App View.' },
