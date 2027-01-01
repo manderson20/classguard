@@ -11,7 +11,11 @@ const path   = require('path');
 const DATA_DIR     = path.join(__dirname, '../data/mac-app');
 const PACKAGE_PATH = path.join(DATA_DIR, 'ClassGuard.pkg');
 const PACKAGE_ID   = 'org.classguard.mac.pkg';
-const MIN_UNLOCK_CODE_LENGTH = 10;
+
+// What the downloads are called. The profile's name without underscores is also
+// what an MDM and a Mac's list of profiles show.
+const packageFile = () => `ClassGuard_Mac_App_v${release.version}.pkg`;
+const profileName = (number) => `ClassGuard_MDM_Profile_v${release.version}-${number}`;
 
 // { version, team_id, sha256 }, or null in a build without the installer.
 function readRelease() {
@@ -23,11 +27,6 @@ function readRelease() {
   }
 }
 const release = readRelease();
-
-// Must match UnlockCode.swift. The Mac checks the code itself so that it
-// works offline.
-const hashUnlockCode = (code) =>
-  crypto.createHash('sha256').update(`classguard-unlock:${code}`).digest('hex');
 
 // Macs refuse plain HTTP and untrusted certificates, so only https is useful.
 function normalizeServerUrl(value) {
@@ -51,16 +50,28 @@ const escapeXml = (v) => String(v)
 const packageUrl  = (serverUrl) => `${serverUrl}/api/v1/mac-app/ClassGuard.pkg`;
 const manifestUrl = (serverUrl) => `${serverUrl}/api/v1/mac-app/manifest.plist`;
 
-function buildProfile({ config, teamId }) {
+// What the school's profile says, without its name. The same settings give the
+// same hash.
+const profileHash = (config) =>
+  crypto.createHash('sha256').update(buildProfile({ config, teamId: release?.team_id })).digest('hex');
+
+// The identifier never changes, because that is how a new profile replaces the
+// old one.
+function buildProfile({ config, teamId, name }) {
   const values = {
     CLASSGUARD_TEAM_ID:        teamId,
     CLASSGUARD_SERVER_URL:     config.server_url,
     CLASSGUARD_ENROLLMENT_KEY: config.enrollment_key,
     CLASSGUARD_GATE_ENABLED:   config.gate_enabled ? 'true' : 'false',
+    CLASSGUARD_GATE_LOCATION:       config.gate_location ? 'true' : 'false',
+    CLASSGUARD_GATE_ADMINISTRATORS: config.gate_administrators ? 'true' : 'false',
     CLASSGUARD_ORGANIZATION:   config.organization_name,
-    CLASSGUARD_UNLOCK_HASH:    config.unlock_code_hash || '',
   };
-  return fs.readFileSync(path.join(DATA_DIR, 'profile.mobileconfig'), 'utf8')
+  let profile = fs.readFileSync(path.join(DATA_DIR, 'profile.mobileconfig'), 'utf8');
+  // Macs only get the network filter when the school uses it.
+  if (!config.site_filter) profile = profile.replace(/ *<!-- SITE FILTER -->[\s\S]*?<!-- END SITE FILTER -->\n/g, '');
+  if (name) profile = profile.replace('<string>ClassGuard for Mac</string>', `<string>${escapeXml(name.replaceAll('_', ' '))}</string>`);
+  return profile
     .replace(/CLASSGUARD_[A-Z_]+/g, (name) => escapeXml(values[name]));
 }
 
@@ -107,6 +118,7 @@ set -euo pipefail
 prefs=/Library/Preferences/org.classguard.mac
 defaults write "$prefs" ServerURL '${config.server_url}'
 defaults write "$prefs" EnrollmentKey '${config.enrollment_key}'
+defaults write "$prefs" SiteFilter -bool ${config.site_filter ? 'true' : 'false'}
 chmod 644 "$prefs.plist"
 
 work=$(mktemp -d)
@@ -130,7 +142,13 @@ echo "ClassGuard $latest is installed."
 `;
 }
 
+const isOlder = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0;
+// 0.5.0 was the first version that can be told to update right away.
+const canUpdateNow = ({ app_version: version, filter_update: filter }) =>
+  !!release && !!version && !isOlder(version, '0.5.0') && (isOlder(version, release.version) || filter === 'waiting');
+
 module.exports = {
-  release, PACKAGE_PATH, MIN_UNLOCK_CODE_LENGTH, hashUnlockCode, normalizeServerUrl, keyMatches,
-  packageUrl, manifestUrl, buildProfile, buildManifest, buildInstallScript,
+  canUpdateNow,
+  release, PACKAGE_PATH, normalizeServerUrl, keyMatches,
+  packageUrl, manifestUrl, buildProfile, profileHash, packageFile, profileName, buildManifest, buildInstallScript,
 };

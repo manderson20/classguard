@@ -31,6 +31,10 @@ const { syncAppleOsVersions } = require('./appleOsSync');
 const fleetSync = require('./fleetSync');
 const aiChats = require('./aiChats');
 const macLocation = require('./macLocation');
+const macAppUse = require('./macAppUse');
+const macControl = require('./macControl');
+const staffCodes = require('./staffCodes');
+const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
 
 // ---------------------------------------------------------------------------
@@ -451,8 +455,9 @@ async function endScheduledLessons() {
     const studentIds = await invalidatePoliciesForClass(class_id);
     for (const sid of studentIds) {
       events.emit('policy:updated', { studentId: sid });
-      events.emit('teacher:unlock_request', { studentId: sid });
+      events.emit('teacher:unlock_request', { studentId: sid, how: 'class_ended' });
     }
+    await macControl.unblockApps({ classId: class_id });
   }
   console.log(`[scheduler] ended ${rows.length} class session(s) at their scheduled end`);
 }
@@ -799,6 +804,14 @@ function startScheduler() {
   // Found Macs — daily 3:40am. Deletes where they were while lost.
   nightly('03:40', () => {
     macLocation.pruneTrails().catch(err => console.error('[scheduler] mac-location prune error:', err.message));
+  });
+
+  // Mac app use and uses of override codes — daily 3:45am. Deletes them after a year.
+  nightly('03:45', () => {
+    macAppUse.prune().catch(err => console.error('[scheduler] mac-app-use prune error:', err.message));
+    macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
+    staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));
+    lockHistory.prune().catch(err => console.error('[scheduler] lock-history prune error:', err.message));
   });
 
   // Passive mode results older than 400 days — daily 5:35am.

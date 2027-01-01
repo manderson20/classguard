@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import Avatar from '../components/Avatar';
 import { TraceContent } from '../components/WhyBlockedTrace';
 import LiveViewModal from '../components/LiveViewModal';
+import BlockAppsPanel from '../components/BlockAppsPanel';
 import useLiveFrames, { frameAgeMs } from '../lib/useLiveFrames';
 import StartLessonModal from '../components/StartLessonModal';
 import { Icon as MdiIcon } from '@mdi/react';
@@ -14,6 +15,7 @@ import {
   mdiEyeOutline, mdiTarget, mdiPresentationPlay, mdiChatOutline,
   mdiShieldLockOutline, mdiAccountQuestionOutline, mdiViewGridOutline,
   mdiMonitorShare, mdiMonitorOff, mdiStopCircleOutline,
+  mdiLockOutline, mdiLockOpenVariantOutline, mdiCancel,
 } from '@mdi/js';
 
 // Neutral toolbar button for the live-class top bar — translucent on the
@@ -506,8 +508,9 @@ function StudentTile({ student, activity, lesson, selected, onToggleSelect, onRe
       <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-slate-100">
         {canControl && <>
         <button onClick={toggleLock}
+          title={student.mac_connected ? 'The whole Mac, not only Chrome' : undefined}
           className={`text-xs px-2 py-1 rounded-md border ${locked ? 'bg-slate-700 text-white border-slate-700' : 'text-slate-600 border-slate-300 hover:bg-slate-50'}`}>
-          {locked ? 'Unlock' : 'Lock'}
+          {locked ? 'Unlock' : 'Lock'}{student.mac_connected ? ' Mac' : ''}
         </button>
         <button onClick={() => onOpenTab(student.id)}
           className="text-xs px-2 py-1 rounded-md border text-slate-600 border-slate-300 hover:bg-slate-50">
@@ -822,7 +825,7 @@ export default function ActiveLesson() {
       members: (prev.members || []).map(m => (m.id === studentId ? { ...m, screen_locked: screenLocked } : m)),
     }));
   const lock        = useMutation({
-    mutationFn: (studentId) => api.post('/extension/lock-request', { student_id: studentId }),
+    mutationFn: (studentId) => api.post('/extension/lock-request', { student_id: studentId, class_id: classId }),
     onMutate:   (studentId) => setScreenLocked(studentId, true),
     onSettled:  () => queryClient.invalidateQueries({ queryKey: ['class', classId] }),
   });
@@ -831,6 +834,13 @@ export default function ActiveLesson() {
     onMutate:   (studentId) => setScreenLocked(studentId, false),
     onSettled:  () => queryClient.invalidateQueries({ queryKey: ['class', classId] }),
   });
+  // For the selected students, or the whole class.
+  const lockMany     = useMutation({
+    mutationFn: ({ ids, on }) => api.post(`/extension/${on ? 'lock' : 'unlock'}-request`, { student_ids: ids, class_id: classId }),
+    onMutate:   ({ ids, on }) => ids.forEach(id => setScreenLocked(id, on)),
+    onSettled:  () => queryClient.invalidateQueries({ queryKey: ['class', classId] }),
+  });
+  const [appsOpen, setAppsOpen] = useState(false);
   const openTab      = useMutation({ mutationFn: (studentId) => api.post('/extension/open-tab-request', { student_id: studentId }) });
   const openTabUrl   = useMutation({ mutationFn: ({ studentId, url }) => api.post('/extension/open-tab-request', { student_id: studentId, url }) });
   const closeTab     = useMutation({ mutationFn: ({ studentId, tabId, url }) => api.post('/extension/close-tab-request', { student_id: studentId, tab_id: tabId, url }) });
@@ -845,6 +855,9 @@ export default function ActiveLesson() {
   const allowed    = lesson?.allowed_domains || [];
   const activeCount = members.filter(m => activity[m.id]).length;
   const onlineMembers = members.filter(m => activity[m.id]);
+  const targets    = members.filter(m => selected.size === 0 || selected.has(m.id));
+  const allLocked  = targets.length > 0 && targets.every(m => m.screen_locked);
+  const targetName = selected.size ? `(${selected.size})` : 'All';
 
   // Random student picker — prefers currently-online students (no point
   // calling on someone not there), falls back to the full roster if nobody
@@ -932,7 +945,7 @@ export default function ActiveLesson() {
         {/* Toolbar — neutral translucent buttons with MDI icons; color is
             reserved for state (restriction mode, live share) and the one
             destructive action (End Class). */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <ToolbarButton
             icon={lesson?.restriction_mode === 'monitor' ? mdiEyeOutline : mdiTarget}
             label={lesson?.restriction_mode === 'monitor'
@@ -954,6 +967,21 @@ export default function ActiveLesson() {
             label={`Chat${selected.size > 0 ? ` (${selected.size})` : ''}`}
             onClick={openChat}
             disabled={selected.size === 0 || !can('class_chat.edit')}
+          />
+          <ToolbarButton
+            icon={allLocked ? mdiLockOpenVariantOutline : mdiLockOutline}
+            label={`${allLocked ? 'Unlock' : 'Lock'} ${targetName}`}
+            title="Lock Chrome, and the whole Mac on Macs with the ClassGuard app"
+            onClick={() => lockMany.mutate({ ids: targets.map(m => m.id), on: !allLocked })}
+            disabled={targets.length === 0 || !canControl || lockMany.isPending}
+            accent={allLocked ? 'emerald' : null}
+          />
+          <ToolbarButton
+            icon={mdiCancel}
+            label={`Block Apps${selected.size > 0 ? ` (${selected.size})` : ''}`}
+            title="Block apps on your students' Macs"
+            onClick={() => setAppsOpen(true)}
+            disabled={members.length === 0 || !canControl}
           />
           <ToolbarButton
             icon={mdiShieldLockOutline}
@@ -1105,6 +1133,10 @@ export default function ActiveLesson() {
             <SessionHistoryPanel studentId={fullScreenStudent.id} lesson={lesson} limit={100} live className="max-h-72" />
           ) : null}
         />
+      )}
+
+      {appsOpen && (
+        <BlockAppsPanel classId={classId} members={members} selected={selected} onClose={() => setAppsOpen(false)} />
       )}
 
       {focusEditorOpen && lesson && (

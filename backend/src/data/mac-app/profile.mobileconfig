@@ -65,8 +65,42 @@
         </dict>
       </array>
     </dict>
-    <!-- Where to find the server. The last three are only used until the Mac
-         first reaches it; after that the server's own settings win. -->
+    <!-- SITE FILTER -->
+    <!-- Lets the filter load without asking anyone, and turns it on. The first
+         part only works when an MDM installs this profile. -->
+    <dict>
+      <key>PayloadType</key><string>com.apple.system-extension-policy</string>
+      <key>PayloadIdentifier</key><string>org.classguard.mac.profile.systemextension</string>
+      <key>PayloadUUID</key><string>9B1C4D0E-4A7F-4B7C-9C57-3C1B2C0D7A41</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>AllowedSystemExtensions</key>
+      <dict>
+        <key>CLASSGUARD_TEAM_ID</key>
+        <array><string>org.classguard.mac.filter</string></array>
+      </dict>
+      <key>RemovableSystemExtensions</key>
+      <dict>
+        <key>CLASSGUARD_TEAM_ID</key>
+        <array><string>org.classguard.mac.filter</string></array>
+      </dict>
+    </dict>
+    <dict>
+      <key>PayloadType</key><string>com.apple.webcontent-filter</string>
+      <key>PayloadIdentifier</key><string>org.classguard.mac.profile.sitefilter</string>
+      <key>PayloadUUID</key><string>E2A6F6B3-0D52-4E0B-8E5C-6D0A7F1C9B25</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>FilterType</key><string>Plugin</string>
+      <key>UserDefinedName</key><string>ClassGuard</string>
+      <key>PluginBundleID</key><string>org.classguard.mac</string>
+      <key>FilterSockets</key><true/>
+      <key>FilterPackets</key><false/>
+      <key>FilterGrade</key><string>firewall</string>
+      <key>FilterDataProviderBundleIdentifier</key><string>org.classguard.mac.filter</string>
+      <key>FilterDataProviderDesignatedRequirement</key><string>identifier "org.classguard.mac.filter" and anchor apple generic and certificate leaf[subject.OU] = "CLASSGUARD_TEAM_ID"</string>
+    </dict>
+    <!-- END SITE FILTER -->
+    <!-- Where to find the server. The rest is only used until the Mac first
+         reaches it; after that the server's own settings win. -->
     <dict>
       <key>PayloadType</key><string>org.classguard.mac</string>
       <key>PayloadIdentifier</key><string>org.classguard.mac.profile.settings</string>
@@ -75,8 +109,12 @@
       <key>ServerURL</key><string>CLASSGUARD_SERVER_URL</string>
       <key>EnrollmentKey</key><string>CLASSGUARD_ENROLLMENT_KEY</string>
       <key>GateEnabled</key><CLASSGUARD_GATE_ENABLED/>
+      <key>GateLocation</key><CLASSGUARD_GATE_LOCATION/>
+      <key>GateAdministrators</key><CLASSGUARD_GATE_ADMINISTRATORS/>
+      <!-- SITE FILTER -->
+      <key>SiteFilter</key><true/>
+      <!-- END SITE FILTER -->
       <key>OrganizationName</key><string>CLASSGUARD_ORGANIZATION</string>
-      <key>UnlockCodeHash</key><string>CLASSGUARD_UNLOCK_HASH</string>
     </dict>
   </array>
 </dict>

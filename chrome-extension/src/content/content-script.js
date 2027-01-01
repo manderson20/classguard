@@ -1,6 +1,8 @@
 // ClassGuard content script — injected into every http/https page.
 // Scans page text for flagged keywords and reports violations to the service worker.
 
+import { lockText } from '../lib/lockText.js';
+
 (function () {
   if (window.__classguardInjected) return;
   window.__classguardInjected = true;
@@ -133,7 +135,7 @@
       // Re-scan with new keyword list
       runScan();
     } else if (msg.type === 'CG_LOCK_SCREEN') {
-      if (!isPulseExempt(msg)) showLockOverlay(msg.message);
+      if (!isPulseExempt(msg)) showLockOverlay(msg);
     } else if (msg.type === 'CG_UNLOCK_SCREEN') {
       hideLockOverlay();
     } else if (msg.type === 'CG_CHAT_MESSAGE') {
@@ -163,13 +165,13 @@
   }
 
   chrome.storage.local.get('cg_locked', (data) => {
-    if (data.cg_locked && !isPulseExempt(data.cg_locked)) showLockOverlay(data.cg_locked.message);
+    if (data.cg_locked && !isPulseExempt(data.cg_locked)) showLockOverlay(data.cg_locked);
   });
   if (chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local' || !changes.cg_locked) return;
       if (changes.cg_locked.newValue) {
-        if (!isPulseExempt(changes.cg_locked.newValue)) showLockOverlay(changes.cg_locked.newValue.message);
+        if (!isPulseExempt(changes.cg_locked.newValue)) showLockOverlay(changes.cg_locked.newValue);
       } else hideLockOverlay();
     });
   }
@@ -222,24 +224,41 @@
   // equivalent has. Intentionally idempotent (re-locking just updates the
   // message) since it's reachable from both a live message and a storage
   // change event for the same lock.
+  //
+  // What shows is pages/lock.html in a frame, because this website's own
+  // scripts could read a staff member's code if it were typed in the page.
+  // Until that has loaded, or on a website that won't let it, there is plain text.
   // ---------------------------------------------------------------------------
   let _prevOverflow = null;
 
-  function showLockOverlay(message) {
+  function showLockOverlay(lock) {
     let overlay = document.getElementById('cg-lock-overlay');
     if (!overlay) {
       overlay = document.createElement('div');
       overlay.id = 'cg-lock-overlay';
       overlay.style.cssText = [
         'position:fixed', 'inset:0', 'z-index:2147483647',
-        'background:rgba(15,23,42,0.96)', 'color:#fff',
+        'background:#0f1a2e', 'color:#fff',
         'display:flex', 'flex-direction:column', 'align-items:center', 'justify-content:center',
         'font:600 20px/1.5 system-ui,sans-serif', 'text-align:center', 'padding:32px',
         'pointer-events:auto', 'user-select:none',
       ].join(';');
       const text = document.createElement('div');
       text.id = 'cg-lock-overlay-text';
-      overlay.appendChild(text);
+      const frame = document.createElement('iframe');
+      frame.src = chrome.runtime.getURL('lock.html');
+      frame.title = 'Screen locked';
+      frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden';
+      window.addEventListener('message', function ready(e) {
+        if (!overlay.isConnected) return window.removeEventListener('message', ready);
+        if (e.source !== frame.contentWindow || e.data !== 'cg-lock-ready') return;
+        window.removeEventListener('message', ready);
+        frame.style.visibility = 'visible';
+        text.style.visibility = 'hidden';
+        // So that typing no longer reaches the website.
+        if (document.hasFocus()) frame.focus();
+      });
+      overlay.append(text, frame);
       document.documentElement.appendChild(overlay);
 
       // Swallow clicks/keys so they never reach the page underneath.
@@ -250,8 +269,8 @@
       _prevOverflow = document.documentElement.style.overflow;
       document.documentElement.style.overflow = 'hidden';
     }
-    overlay.querySelector('#cg-lock-overlay-text').textContent =
-      message || 'Your screen has been locked by your teacher.';
+    const { title, why } = lockText(lock);
+    overlay.querySelector('#cg-lock-overlay-text').textContent = `${title}. ${why}`;
   }
 
   function hideLockOverlay() {

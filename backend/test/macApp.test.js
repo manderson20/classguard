@@ -7,13 +7,8 @@ const macApp = require('../src/services/macApp');
 
 const config = {
   server_url: 'https://classguard.example.org', enrollment_key: 'abc123',
-  gate_enabled: true, organization_name: 'Smith & Sons <High>', unlock_code_hash: 'ff00',
+  gate_enabled: true, organization_name: 'Smith & Sons <High>',
 };
-
-test('the unlock code hash matches the Mac app', () => {
-  // mac-app/Tests checks the same value.
-  assert.equal(macApp.hashUnlockCode('example-code-123'), 'a38a15f3f1dc95c671744b8643bbb0bdfea2f6455486b964b7890ac5abbd0c47');
-});
 
 test('server address: https only, trimmed to the origin', () => {
   assert.equal(macApp.normalizeServerUrl(' https://cg.example.org/admin?x=1 '), 'https://cg.example.org');
@@ -34,7 +29,18 @@ test('the profile is filled in and escaped', () => {
   assert.match(profile, /<string>https:\/\/classguard\.example\.org<\/string>/);
   assert.match(profile, /Smith &amp; Sons &lt;High&gt;/);
   assert.match(profile, /<key>GateEnabled<\/key><true\/>/);
+  assert.match(profile, /<key>GateLocation<\/key><false\/>/);
+  assert.match(macApp.buildProfile({ config: { ...config, gate_location: true }, teamId: 'T' }), /<key>GateLocation<\/key><true\/>/);
   assert.equal(profile.match(/TEAM123456/g).length, 3);
+});
+
+test('the profile has its version in its name, and always the same identifier', { skip: !macApp.release && 'no installer in this build' }, () => {
+  const name = macApp.profileName(2);
+  const profile = macApp.buildProfile({ config, teamId: 'T', name });
+  assert.ok(profile.includes(`<key>PayloadDisplayName</key><string>ClassGuard MDM Profile v${macApp.release.version}-2</string>`));
+  assert.match(profile, /<key>PayloadIdentifier<\/key><string>org\.classguard\.mac\.profile<\/string>/);
+  assert.equal(macApp.profileHash(config), macApp.profileHash({ ...config }));
+  assert.notEqual(macApp.profileHash(config), macApp.profileHash({ ...config, site_filter: true }));
 });
 
 test('the install script is valid bash', () => {

@@ -41,7 +41,7 @@ async function getScreenTimeByDay(studentId, from, to, zone) {
     `SELECT (started_at AT TIME ZONE $4)::date::text AS day,
             SUM(EXTRACT(EPOCH FROM (COALESCE(ended_at, NOW()) - started_at)))::int AS active_seconds
      FROM screen_time_intervals
-     WHERE student_id = $1 AND started_at >= $2 AND started_at < $3
+     WHERE student_id = $1 AND source = 'chrome' AND started_at >= $2 AND started_at < $3
      GROUP BY day ORDER BY day`,
     [studentId, from, to, zone]
   );

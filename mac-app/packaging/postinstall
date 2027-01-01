@@ -1,4 +1,11 @@
 #!/bin/bash
+# This Mac's own key, made once and kept by later versions. The app runs as the
+# student, so it has to be readable, but it only speaks for this Mac.
+key=/Library/ClassGuard/device-key
+if [ ! -s "$key" ]; then
+  openssl rand -hex 32 > "$key.new" && chmod 644 "$key.new" && mv -f "$key.new" "$key"
+fi
+
 # Starts the updater on a first install. Otherwise it is left alone: it may be
 # what is running this install.
 updater=org.classguard.mac.updater

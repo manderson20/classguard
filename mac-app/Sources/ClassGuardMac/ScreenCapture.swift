@@ -1,42 +1,47 @@
 import AppKit
+import ClassGuardCore
 import ScreenCaptureKit
 
-/// Test capture of every display. Files stay on this Mac. They
-/// are never sent to the server.
+/// One picture of the screen, for a teacher who is looking at it right now. It
+/// is never saved on this Mac or on the server.
 enum ScreenCapture {
-    static var folder: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/ClassGuard/Test captures", isDirectory: true)
-    }
+    enum Failure: Error { case noDisplay, encoding }
 
-    enum Failure: LocalizedError {
-        case noDisplay, encoding
-        var errorDescription: String? {
-            self == .noDisplay ? "No display was found to capture." : "The picture could not be saved."
-        }
-    }
-
-    static func captureAll() async throws -> [URL] {
+    static func picture(_ size: LiveAnswer.ScreenSize) async throws -> Data {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard !content.displays.isEmpty else { throw Failure.noDisplay }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var displays = content.displays.sorted { $0.frame.minX < $1.frame.minX }
+        // The small picture shows the display with the menu bar only.
+        if size == .thumb, let main = displays.first(where: { $0.displayID == CGMainDisplayID() }) { displays = [main] }
+        guard !displays.isEmpty else { throw Failure.noDisplay }
 
-        var files: [URL] = []
-        for (index, display) in content.displays.enumerated() {
+        let widest = size == .thumb ? 480.0 : (displays.count > 1 ? 1200 : 1600)
+        var images: [CGImage] = []
+        for display in displays {
             let configuration = SCStreamConfiguration()
-            // Same idea as the extension's live view: readable, but small.
-            let scale = min(1, 1600 / Double(max(display.width, 1)))
+            let scale = min(1, widest / Double(max(display.width, 1)))
             configuration.width = Int(Double(display.width) * scale)
             configuration.height = Int(Double(display.height) * scale)
-            let image = try await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(display: display, excludingWindows: []), configuration: configuration)
-            guard let jpeg = NSBitmapImageRep(cgImage: image)
-                .representation(using: .jpeg, properties: [.compressionFactor: 0.6]) else { throw Failure.encoding }
-            // Fixed names, so each test replaces the last one.
-            let file = folder.appendingPathComponent("display-\(index + 1).jpg")
-            try jpeg.write(to: file, options: .atomic)
-            files.append(file)
+            images.append(try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(display: display, excludingWindows: []), configuration: configuration))
         }
-        return files
+        guard let image = sideBySide(images),
+              let jpeg = NSBitmapImageRep(cgImage: image)
+                .representation(using: .jpeg, properties: [.compressionFactor: 0.55]) else { throw Failure.encoding }
+        return jpeg
+    }
+
+    private static func sideBySide(_ images: [CGImage]) -> CGImage? {
+        guard images.count > 1 else { return images.first }
+        let width = images.map(\.width).reduce(0, +)
+        let height = images.map(\.height).max() ?? 0
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        var x = 0
+        for image in images {
+            context.draw(image, in: CGRect(x: x, y: height - image.height, width: image.width, height: image.height))
+            x += image.width
+        }
+        return context.makeImage()
     }
 }

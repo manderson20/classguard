@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Screen locked — ClassGuard</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 20px;
+      padding: 24px; overflow: auto; text-align: center; user-select: none;
+      background: #0f1a2e; color: #fff; font: 15px/1.4 system-ui, sans-serif;
+    }
+    .logo { background: #fff; border-radius: 12px; padding: 4px 16px; }
+    .logo img { display: block; height: 104px; max-width: 100%; }
+    h1 { margin: 0; max-width: 720px; font-size: 34px; line-height: 1.2; overflow-wrap: anywhere; }
+    #why { margin: 0; max-width: 620px; font-size: 24px; color: #d9d9d9; overflow-wrap: anywhere; }
+    #ending { margin: 0; color: #b3b3b3; }
+    form { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    input {
+      width: 260px; padding: 8px 10px; border: 1px solid #64748b; border-radius: 6px;
+      background: #26324a; color: #fff; font: inherit; -webkit-text-security: disc;
+    }
+    #result { margin: 0; color: #d9d9d9; }
+    #result.wrong { color: #ffb4a8; }
+    button {
+      padding: 9px 18px; border: 0; border-radius: 7px; background: #4b5568; color: #fff;
+      font: inherit; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: #5b667b; }
+    button:disabled { opacity: .6; cursor: default; }
+    input:focus-visible, button:focus-visible { outline: 2px solid #7cb0ff; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <div class="logo"><img src="icons/logo.png" alt="ClassGuard" /></div>
+  <h1 id="title"></h1>
+  <p id="why"></p>
+  <p id="ending"></p>
+  <form id="override">
+    <input id="code" type="text" hidden autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40"
+      placeholder="Your override code" aria-label="Your override code" />
+    <p id="result" role="status" hidden></p>
+    <button id="teacher">Teacher Override</button>
+  </form>
+  <script src="lock.bundle.js"></script>
+</body>
+</html>

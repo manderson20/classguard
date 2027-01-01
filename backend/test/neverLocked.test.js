@@ -51,13 +51,13 @@ before(async () => {
   macTurn = await pool.connect();
   await macTurn.query(`SELECT pg_advisory_lock(hashtext('test:mac_app_config'))`);
   ({ rows: [savedConfig] } = await pool.query('SELECT * FROM mac_app_config'));
-  await pool.query(`UPDATE mac_app_config SET gate_enabled = true, gate_location = true, unlock_code_hash = 'x'`);
+  await pool.query(`UPDATE mac_app_config SET gate_enabled = true, gate_location = true`);
 });
 
 after(async () => {
   if (!HAS_DB) return;
-  const { gate_enabled, gate_location, unlock_code_hash } = savedConfig;
-  await pool.query('UPDATE mac_app_config SET gate_enabled = $1, gate_location = $2, unlock_code_hash = $3', [gate_enabled, gate_location, unlock_code_hash]);
+  const { gate_enabled, gate_location } = savedConfig;
+  await pool.query('UPDATE mac_app_config SET gate_enabled = $1, gate_location = $2', [gate_enabled, gate_location]);
   await macTurn.query('SELECT pg_advisory_unlock_all()');
   macTurn.release();
   await pool.query('DELETE FROM mac_app_devices WHERE serial_number LIKE $1', [`${tag}%`]);
