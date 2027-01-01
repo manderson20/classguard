@@ -39,6 +39,67 @@ Teachers request the Penalty Box for a student. An administrator decides, and re
 
 ---
 
+## [0.69.0] - 2027-01-01
+
+Student computers with Windows or Linux get their own ClassGuard app.
+
+### Added
+
+- **ClassGuard for Windows and Linux.** Teachers can lock the whole computer, block apps and see the whole screen on student computers with Windows 10 or 11, or with Linux, the same as on Macs. It also records app use and screen time for the student who is signed in, and can close browsers other than Chrome. Download the installers under **Device Fleet > Windows & Linux App**. They already know your server.
+- Blocking a common app, such as Discord or Microsoft Word, in a class with different computers blocks it on all of them.
+- Permissions "Windows & Linux App" and "Update Windows & Linux PCs now". Only super admins have them until you tick them for a role.
+- Zabbix: how many Windows and Linux computers have the app, were seen in the last 24 hours, and have a problem. Import the template again to get them.
+- Help article "Windows & Linux App".
+
+### Fixed
+
+- On the live class page, a student at a Mac with the ClassGuard app was "Not online" while Chrome was closed, and their screen didn't show.
+
+### Changed
+
+- "Mac App Use" is now called "App Use", because it covers Windows and Linux too. The permission is called "App Use on Computers". Roles that have it keep it.
+
+### Upgrade notes
+
+- Migrations 270 and 271 run by themselves. Nothing changes for computers until you install the app on one.
+- Students must not be administrators of the computer. An administrator is never locked.
+- Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
+- The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
+
+---
+
+## [0.68.8] - 2027-01-01
+
+Google Workspace settings have a page for each job.
+
+### Changed
+
+- **Integrations > Google Workspace:** a side menu replaces the second row of tabs, and every page has its own address. **Device & Directory Sync** is now **Sync**, **Account Type Rules** (before: Rules by OU) and **Service Account**. **SSO Login** is now **Google Sign-In**, and **YouTube Data API** is **YouTube Key**.
+- **Sync** shows how many users and groups came from Google.
+- **Service Account** copies all Google permissions with one click. The setup steps are in a new help article, **Google Workspace Setup**.
+- The Chromebook list is only under **All Devices**. **View Chromebooks** opens it there.
+- **Apply to Existing Users** waits until changed rules are saved.
+
+### Upgrade notes
+
+- Migration 269 (help articles). No new permissions: the pages need **Integrations**, view, and **Account Type Rules** is still for super admins. Buttons for syncing and saving are hidden without the edit permission. No change to the Zabbix template.
+
+---
+
+## [0.68.7] - 2027-01-01
+
+System Updates shows the release notes of every version an update brings.
+
+### Changed
+
+- **Release notes before an update** cover every version between the installed one and the offered one, newest first. Each version is one line that opens. Before, only the newest version's notes showed.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
+
+---
+
 ## [0.68.6] - 2027-01-01
 
 Nobody has to copy the Chrome extension's key between servers any more.

@@ -52,7 +52,7 @@ async function refusal(profile, workspaceDomain, { extension = false } = {}) {
 
   const { rows: [known] } = await pool.query(
     'SELECT EXISTS (SELECT 1 FROM users WHERE google_id = $1 OR lower(email) = lower($2)) AS yes', [sub, email]);
-  return known.yes ? null : `${WRONG_DOMAIN}. Set the school's domain under Integrations > Google Workspace.`;
+  return known.yes ? null : `${WRONG_DOMAIN}. Set the school's domain under Integrations > Google Workspace > Google Sign-In.`;
 }
 
 // Client IDs start with the number of the Google Cloud project they're in.

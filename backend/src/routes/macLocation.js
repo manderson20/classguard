@@ -26,7 +26,7 @@ const MACS = `
 // shows the place, and that is recorded.
 router.get('/', ...auth, async (req, res) => {
   const { rows: [config] } = await query('SELECT location_mode AS mode FROM mac_app_config');
-  const { rows: macs } = await query(`${MACS} ORDER BY r.lost_at DESC NULLS LAST, m.computer_name, m.serial_number`);
+  const { rows: macs } = await query(`${MACS} WHERE m.system = 'mac' ORDER BY r.lost_at DESC NULLS LAST, m.computer_name, m.serial_number`);
   res.json({ mode: config.mode, macs });
 });
 
@@ -66,7 +66,7 @@ router.post('/:serial/lost', ...auth, async (req, res) => {
   const marked = await withTransaction(async (client) => {
     const { rowCount } = await client.query(
       `INSERT INTO mac_lost_reports (serial_number, note, lost_by)
-       SELECT serial_number, $2::text, $3::text FROM mac_app_devices WHERE serial_number = $1
+       SELECT serial_number, $2::text, $3::text FROM mac_app_devices WHERE serial_number = $1 AND system = 'mac'
        ON CONFLICT (serial_number) WHERE found_at IS NULL DO NOTHING`,
       [serial, note, req.user.email]
     );

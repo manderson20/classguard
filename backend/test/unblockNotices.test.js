@@ -88,7 +88,10 @@ test('a request reaches staff, and the answer reaches whoever asked', { skip: !H
     const gone   = (await call(other, 'POST', '', { domain: site('gone') })).body.id;
     await call(other, 'POST', '', { domain: site('third') });
     assert.equal((await notices.emailNew()).sent, false, 'collected after an email');
+    // Told a moment after the reply, so wait, or the next answer is mistaken for this one.
+    const denied = next('unblock:answered');
     await call(admin, 'PATCH', `/${gone}`, { status: 'denied' });
+    assert.equal((await denied).userId, other.id);
     assert.deepEqual(await emailed(), ['second', 'third'], 'answered ones are left out');
 
     // The student's answer: open for them, with the message and never the note

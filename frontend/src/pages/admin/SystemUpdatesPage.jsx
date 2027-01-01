@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import ReactMarkdown from 'react-markdown';
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
@@ -146,11 +147,7 @@ export default function SystemUpdatesPage() {
             <p className="text-sm font-medium text-blue-900 mb-2">
               Update available: {check.current_version} → {check.latest_version}
             </p>
-            {check.changelog && (
-              <pre className="text-xs text-blue-800 whitespace-pre-wrap bg-white border border-blue-100 rounded p-2 mb-3 max-h-48 overflow-y-auto">
-                {check.changelog}
-              </pre>
-            )}
+            {check.changes?.length > 0 && <ReleaseNotes changes={check.changes} />}
             {hasActive ? (
               <p className="text-sm text-blue-900 bg-white border border-blue-100 rounded p-2">
                 {!run.running
@@ -229,6 +226,48 @@ export default function SystemUpdatesPage() {
         <UpdateServers run={run} onCancel={nodeId => cancelUpdate.mutate(nodeId)} cancelling={cancelUpdate.isPending} />
 
         <UpdateHistory />
+      </div>
+    </div>
+  );
+}
+
+const NOTES_MARKDOWN = {
+  h3: ({ node: _, ...p }) => <h4 className="font-semibold text-slate-800 mt-3 mb-1" {...p} />,
+  p:  ({ node: _, ...p }) => <p className="my-1.5" {...p} />,
+  ul: ({ node: _, ...p }) => <ul className="list-disc pl-5 space-y-1" {...p} />,
+  ol: ({ node: _, ...p }) => <ol className="list-decimal pl-5 space-y-1" {...p} />,
+  a:  ({ node: _, ...p }) => <a className="text-primary-600 hover:underline" target="_blank" rel="noreferrer" {...p} />,
+  code: ({ node: _, ...p }) => <code className="bg-slate-100 rounded px-1 font-mono" {...p} />,
+};
+
+// Every version the update brings, newest first. An update can bring dozens,
+// so each is one line that opens.
+function ReleaseNotes({ changes }) {
+  const [allOpen, setAllOpen] = useState(false);
+  return (
+    <div className="mb-3">
+      {changes.length > 1 && (
+        <div className="flex items-center justify-between text-xs mb-1.5">
+          <span className="text-blue-900">{changes.length} new versions, newest first</span>
+          <button onClick={() => setAllOpen(open => !open)} className="text-blue-600 hover:underline">
+            {allOpen ? 'Close All' : 'Open All'}
+          </button>
+        </div>
+      )}
+      <div className="bg-white border border-blue-100 rounded max-h-80 overflow-y-auto divide-y divide-slate-100">
+        {changes.map(({ version, date, summary, notes }) => (
+          <details key={`${version}-${allOpen}`} open={allOpen || changes.length === 1} className="group text-xs text-slate-700">
+            <summary className="flex items-baseline gap-2 px-3 py-2 cursor-pointer hover:bg-slate-50 list-none [&::-webkit-details-marker]:hidden">
+              <span aria-hidden="true" className="text-slate-400 transition-transform group-open:rotate-90">›</span>
+              <strong className="text-slate-900">{version}</strong>
+              {date && <span className="text-slate-500 whitespace-nowrap">{new Date(`${date}T00:00`).toLocaleDateString()}</span>}
+              <span className="truncate group-open:invisible">{summary}</span>
+            </summary>
+            <div className="pl-7 pr-3 pb-3">
+              <ReactMarkdown components={NOTES_MARKDOWN}>{notes}</ReactMarkdown>
+            </div>
+          </details>
+        ))}
       </div>
     </div>
   );

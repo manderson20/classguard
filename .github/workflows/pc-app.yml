@@ -1,0 +1,173 @@
+name: Windows and Linux app
+
+on:
+  pull_request:
+    branches: [main, dev]
+    paths: ['pc-app/**', 'backend/src/data/pc-app/**', 'backend/src/services/pcApp.js', '.github/workflows/pc-app.yml']
+  push:
+    branches: [main, dev]
+    paths: ['pc-app/**', 'backend/src/data/pc-app/**', 'backend/src/services/pcApp.js', '.github/workflows/pc-app.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Windows and Linux app — test & build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pc-app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: pc-app/go.mod
+          cache-dependency-path: pc-app/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Test
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./... && GOOS=windows go vet ./...
+          go test -race ./...
+      - name: The programs in the server are built from this source
+        run: |
+          if [ ! -e ../backend/src/data/pc-app/release.json ]; then echo "::notice::The server doesn't include the app yet."; exit 0; fi
+          ./build.sh /tmp/release
+          for f in classguard classguard.exe; do cmp "/tmp/release/$f" "../backend/src/data/pc-app/$f"; done
+          if [ -e release-key.pub ]; then go run ./release check ../backend/src/data/pc-app; fi
+      - name: Build what the tests install
+        run: |
+          go run ./release key > /tmp/key
+          export RELEASE_KEY=$(awk '/^public/{print $2}' /tmp/key) CLASSGUARD_SIGNING_KEY=$(awk '/^private/{print $2}' /tmp/key)
+          ./build.sh /tmp/build
+          VERSION=9.0.0 ./build.sh /tmp/build/newer
+          VERSION=9.0.0 go run ./release make /tmp/build/newer
+          go build -o /tmp/build/testserver ./testserver
+          GOOS=windows go build -o /tmp/build/testserver.exe ./testserver
+          go run ./release make /tmp/build
+          # The installers exactly as the server makes them.
+          mkdir -p ../backend/src/data/pc-app
+          cp /tmp/build/{classguard,classguard.exe,release.json} ../backend/src/data/pc-app/
+          (cd ../backend && npm ci --omit=dev --ignore-scripts >/dev/null)
+          DATABASE_URL=postgresql://nobody@127.0.0.1:1/none JWT_SECRET=x DB_WATCHDOG=off node -e '
+            const { installers } = require("../backend/src/services/pcApp");
+            for (const make of Object.values(installers)) {
+              const { name, content } = make({ server_url: "http://127.0.0.1:8088", enrollment_key: "k".repeat(32) });
+              require("fs").writeFileSync("/tmp/build/" + name, content);
+            }
+            process.exit();'
+          mkdir /tmp/build/drawn && go run . pictures /tmp/build/drawn
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pc-app-build
+          path: /tmp/build
+          retention-days: 5
+
+  linux:
+    name: Windows and Linux app — try it on Linux
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: pc-app-build
+          path: /tmp/build
+      - name: Sign a student in to an X11 desktop
+        run: |
+          sudo apt-get update -q >/dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends lightdm xserver-xorg-core xserver-xorg-video-dummy \
+            xserver-xorg-input-libinput openbox xterm xdotool imagemagick jq x11-utils xauth >/dev/null
+          sudo useradd -m -s /bin/bash student
+          sudo tee /etc/X11/xorg.conf >/dev/null <<'E'
+          Section "Device"
+            Identifier "d"
+            Driver "dummy"
+            VideoRam 32000
+          EndSection
+          Section "Monitor"
+            Identifier "m"
+            HorizSync 5-200
+            VertRefresh 5-200
+          EndSection
+          Section "Screen"
+            Identifier "s"
+            Device "d"
+            Monitor "m"
+            DefaultDepth 24
+            SubSection "Display"
+              Modes "1280x800" "1024x768"
+            EndSubSection
+          EndSection
+          E
+          sudo mkdir -p /etc/lightdm/lightdm.conf.d
+          printf '[Seat:*]\nautologin-user=student\nautologin-session=openbox\nautologin-user-timeout=0\n' | sudo tee /etc/lightdm/lightdm.conf.d/50-test.conf
+          sudo groupadd -f autologin; sudo usermod -aG autologin student
+          sudo systemctl restart lightdm; sleep 8
+          loginctl; loginctl show-seat seat0 || true
+          loginctl show-session "$(loginctl show-seat seat0 -p ActiveSession --value)" || true
+      - name: Install ClassGuard and try everything
+        run: |
+          chmod +x /tmp/build/{testserver,classguard,newer/classguard}
+          mkdir -p /tmp/pictures; /tmp/build/testserver "$(printf 'k%.0s' {1..32})" /tmp/pictures &
+          sleep 1
+          curl -fsS http://127.0.0.1:8088/test -d '{"files":{"linux-amd64":"/tmp/build/classguard"}}'
+          sudo sh /tmp/build/install-classguard.sh
+          sudo env DISPLAY=:0 XAUTHORITY=/home/student/.Xauthority pc-app/testserver/linux.sh student /tmp/pictures /tmp/build/newer
+          sudo /opt/classguard/classguard uninstall
+          test ! -e /opt/classguard && test ! -e /var/lib/classguard && ! systemctl is-active classguard
+      - if: failure()
+        run: |
+          sudo journalctl -u classguard --no-pager | tail -50
+          sudo tail -n 30 /var/log/lightdm/lightdm.log /var/log/Xorg.0.log /var/log/lightdm/x-0.log
+      - name: The pictures, small, for whoever can only read this log
+        if: always()
+        run: |
+          cd /tmp/pictures
+          for f in *.png; do echo "picture $f $(convert "$f" -resize 1000x -quality 60 jpg:- | base64 -w0)"; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pc-app-linux-pictures
+          path: /tmp/pictures
+          retention-days: 14
+
+  windows:
+    name: Windows and Linux app — try it on Windows
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: pc-app-build
+          path: ${{ runner.temp }}/build
+      - name: Install ClassGuard and try everything
+        shell: powershell
+        run: pc-app/testserver/windows.ps1 "$env:RUNNER_TEMP\build" "$env:RUNNER_TEMP\pictures"
+      - name: The pictures, small, for whoever can only read this log
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem "$env:RUNNER_TEMP\pictures\*.png" | ForEach-Object {
+            $img = [System.Drawing.Image]::FromFile($_.FullName); $m = New-Object System.IO.MemoryStream
+            $img.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            [Console]::WriteLine("picture $($_.Name) " + [Convert]::ToBase64String($m.ToArray())); $img.Dispose()
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pc-app-windows-pictures
+          path: ${{ runner.temp }}/pictures
+          retention-days: 14

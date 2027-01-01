@@ -1235,7 +1235,7 @@ function HaConfigTab() {
 
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-800">
         Looking for Google Secure LDAP setup? It moved to{' '}
-        <a href="/admin/integrations" className="underline font-medium">Integrations → Google Workspace → Secure LDAP</a>{' '}
+        <a href="/admin/integrations/google/secure-ldap" className="underline font-medium">Integrations → Google Workspace → Secure LDAP</a>{' '}
         — it's a Workspace-level credential other features can use too, not a RADIUS-specific one.
       </div>
 

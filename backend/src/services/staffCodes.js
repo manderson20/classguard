@@ -99,18 +99,20 @@ const audit = (client, actorId, action, userId) => client.query(
 // student in Chrome and on the class page too. A Mac that was offline reports
 // it later. Returns an error, or null.
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-async function report(serial, body) {
+// `about`: whose screen it was, when that isn't who uses the device now.
+async function report(serial, body, about) {
   const { id, screen, lock_id: lockId, used_at: usedAt, ok, proof } = body;
   if (typeof id !== 'string' || !UUID.test(id) || !SCREENS.includes(screen) || !Number.isInteger(usedAt) || typeof ok !== 'boolean') {
     return 'id, screen, used_at and ok are required';
   }
   // The Mac's own clock, which can be wrong.
   const at = new Date(Math.min(Math.max(usedAt * 1000, Date.now() - KEEP_DAYS * 86_400_000), Date.now()));
-  const student = await assignedUser(serial);
+  const student = about === undefined ? await assignedUser(serial) : about;
   const studentId = student?.role === 'student' ? student.id : null;
   const staff = ok ? await whoSigned(proof, { id, serial, screen, usedAt }) : null;
   const { rowCount } = await query(
-    `INSERT INTO staff_override_log (id, place, system, serial_number, student_id, staff_id, screen, ok, used_at) VALUES ($1, 'mac_app', 'mac', $2, $3, $4, $5, $6, $7)
+    `INSERT INTO staff_override_log (id, place, system, serial_number, student_id, staff_id, screen, ok, used_at)
+     VALUES ($1, 'mac_app', (SELECT CASE system WHEN 'windows' THEN 'win' ELSE system END FROM mac_app_devices WHERE serial_number = $2), $2, $3, $4, $5, $6, $7)
      ON CONFLICT (id) DO NOTHING`, [id, serial, studentId, staff?.id || null, screen, ok, at]
   );
   if (!rowCount || !staff || screen !== 'lock' || !studentId) return null;
@@ -123,7 +125,7 @@ async function report(serial, body) {
             EXISTS (SELECT 1 FROM mac_screen_locks WHERE student_id = $2 AND ${LOCK_ID} = $3) AS locked`,
     [staff.code_hash, studentId, String(lockId)]
   );
-  if (now.works && now.locked) await unlock(studentId, staff.id, 'Teacher Override on the Mac', at);
+  if (now.works && now.locked) await unlock(studentId, staff.id, 'Teacher Override on the computer', at);
   return null;
 }
 
