@@ -1,15 +1,14 @@
 import { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Icon as MdiIcon } from '@mdi/react';
-import {
-  mdiMagnify,
-  mdiDownload,
-  mdiChevronLeft,
-  mdiChevronRight,
-} from '@mdi/js';
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { downloadFile } from '../../lib/download';
+import { tell } from '../../lib/ask';
+import PageHeader from '../../components/page/PageHeader';
+import Pager from '../../components/page/Pager';
+import Status from '../../components/page/Status';
+import { DeviceName, EmptyRow, SOURCE_LABEL, fmtDate } from './parts';
 
-const OS_OPTIONS   = ['', 'ChromeOS', 'macOS', 'iOS', 'iPadOS'];
+const OS_OPTIONS = ['ChromeOS', 'macOS', 'iOS', 'iPadOS'];
 
 function useDebounced(value, delay = 300) {
   const [d, setD] = useState(value);
@@ -20,52 +19,10 @@ function useDebounced(value, delay = 300) {
   return d;
 }
 
-async function exportCsv() {
-  const token = localStorage.getItem('cg_token');
-  const res = await fetch('/api/v1/fleet/export.csv', {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!res.ok) return;
-  const blob = await res.blob();
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href     = url;
-  a.download = 'Fleet Devices.csv';
-  a.click();
-  URL.revokeObjectURL(url);
-}
+const exportCsv = () => downloadFile('/fleet/export.csv', 'Fleet Devices.csv').catch(err => tell('The export didn\'t work', err.message));
 
-function SourceBadge({ source }) {
-  const colors = {
-    mosyle:       'bg-blue-100 text-blue-700',
-    snipeit:      'bg-purple-100 text-purple-700',
-    google_admin: 'bg-green-100 text-green-700',
-  };
-  const labels = {
-    mosyle:       'Mosyle',
-    snipeit:      'Snipe-IT',
-    google_admin: 'Google',
-  };
-  return (
-    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${colors[source] || 'bg-slate-100 text-slate-500'}`}>
-      {labels[source] || source}
-    </span>
-  );
-}
-
-function NetworkDot({ status }) {
-  return (
-    <span
-      className={`inline-block w-2 h-2 rounded-full ${status === 'online' ? 'bg-green-400' : 'bg-slate-300'}`}
-      title={status === 'online' ? 'Online' : 'Offline'}
-    />
-  );
-}
-
-function fmtDate(iso) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleDateString();
-}
+// Google sends its statuses in capitals, such as ACTIVE.
+const statusText = text => (text && text === text.toUpperCase() ? text[0] + text.slice(1).toLowerCase() : text);
 
 const LIMIT = 100;
 
@@ -86,11 +43,11 @@ export default function FleetDevices() {
   params.set('limit',  String(LIMIT));
   params.set('offset', String(offset));
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['fleet-devices', os, source, q, offset],
     queryFn:  () => api.get(`/fleet/devices?${params.toString()}`),
     staleTime: 30_000,
-    keepPreviousData: true,
+    placeholderData: keepPreviousData,
   });
 
   const devices = data?.devices || [];
@@ -98,151 +55,61 @@ export default function FleetDevices() {
   const pages   = Math.ceil(total / LIMIT);
   const page    = Math.floor(offset / LIMIT) + 1;
 
+  const some = os || source || q;
+
   return (
-    <div className="p-6">
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">All Devices</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            {total > 0 ? `${total.toLocaleString()} devices` : 'All managed devices across integrations'}
-          </p>
-        </div>
-        <button onClick={exportCsv} className="btn btn-secondary flex items-center gap-1.5 flex-shrink-0">
-          <MdiIcon path={mdiDownload} size="1em" />
-          Export CSV
-        </button>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="All Devices" actions={<button className="btn-secondary" onClick={exportCsv}>Export CSV</button>}>
+        {total > 0 ? `${total.toLocaleString()} ${total === 1 ? 'device' : 'devices'}${some ? ' found' : ''}` : 'All managed devices across integrations'}
+      </PageHeader>
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 mb-4">
-        <select
-          value={os}
-          onChange={e => setOs(e.target.value)}
-          className="input"
-          style={{ width: 'auto' }}
-        >
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-3 mb-4">
+        <input type="search" className="input col-span-2 sm:w-72" placeholder="Search Name, Serial or Email" aria-label="Search name, serial or email"
+          value={search} onChange={e => setSearch(e.target.value)} />
+        <select className="input sm:w-44" aria-label="OS" value={os} onChange={e => setOs(e.target.value)}>
           <option value="">All OS</option>
-          {OS_OPTIONS.filter(Boolean).map(o => <option key={o} value={o}>{o}</option>)}
+          {OS_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
         </select>
-
-        <select
-          value={source}
-          onChange={e => setSource(e.target.value)}
-          className="input"
-          style={{ width: 'auto' }}
-        >
+        <select className="input sm:w-44" aria-label="Source" value={source} onChange={e => setSource(e.target.value)}>
           <option value="">All Sources</option>
           <option value="mosyle">Mosyle</option>
           <option value="snipeit">Snipe-IT</option>
           <option value="google_admin">Google Admin</option>
         </select>
-
-        <div className="relative flex-1 min-w-[200px]">
-          <MdiIcon
-            path={mdiMagnify}
-            size="1em"
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
-          />
-          <input
-            type="text"
-            placeholder="Search name, serial, email…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="input w-full pl-9"
-          />
-        </div>
       </div>
 
-      {/* Table */}
-      <div className="card overflow-hidden">
-        {isLoading ? (
-          <div className="p-8 space-y-3">
-            {[...Array(8)].map((_, i) => (
-              <div key={i} className="animate-pulse h-8 bg-slate-100 rounded" />
+      {error && <p role="alert" className="text-sm text-red-600 mb-3">{error.message}</p>}
+      <div className="table-card table-stack">
+        <table>
+          <thead>
+            <tr><th>Device</th><th>Model</th><th>OS</th><th>Assigned</th><th>Status</th><th>Sources</th><th>Network</th></tr>
+          </thead>
+          <tbody>
+            {(isLoading || devices.length === 0) && !error && <EmptyRow columns={7} loading={isLoading}>No devices match your filters.</EmptyRow>}
+            {devices.map(d => (
+              <tr key={d.serialNumber}>
+                <td><DeviceName device={d} /></td>
+                <td className="max-md:hidden!">{d.deviceModel || '—'}</td>
+                <td className="whitespace-nowrap">{[d.osType, d.osVersion].filter(Boolean).join(' ') || '—'}</td>
+                <td data-label="Assigned">
+                  {d.assignedUser || d.assignedEmail || '—'}
+                  {d.assignedUser && d.assignedEmail && <span className="block text-xs text-slate-500 break-all">{d.assignedEmail}</span>}
+                </td>
+                <td data-label="Status">{statusText(d.status) || '—'}</td>
+                <td className="max-md:hidden!">{(d.sources || []).map(s => SOURCE_LABEL[s.source] || s.source).join(', ')}</td>
+                <td className="whitespace-nowrap">
+                  {d.network?.status === 'online' ? <Status kind="good">Online</Status> : <Status kind="off">Offline</Status>}
+                  {(d.network?.apName || d.network?.lastSeen) && (
+                    <span className="block text-xs text-slate-500">{[d.network.apName, d.network.lastSeen && fmtDate(d.network.lastSeen)].filter(Boolean).join(' · ')}</span>
+                  )}
+                </td>
+              </tr>
             ))}
-          </div>
-        ) : devices.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 text-sm">No devices match your filters.</div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase tracking-wide">
-                  <th className="px-4 py-2 text-left">Device Name</th>
-                  <th className="px-4 py-2 text-left">Serial</th>
-                  <th className="px-4 py-2 text-left">Model</th>
-                  <th className="px-4 py-2 text-left">OS</th>
-                  <th className="px-4 py-2 text-left">Version</th>
-                  <th className="px-4 py-2 text-left">Assigned</th>
-                  <th className="px-4 py-2 text-left">Status</th>
-                  <th className="px-4 py-2 text-left">Sources</th>
-                  <th className="px-4 py-2 text-left">Network</th>
-                  <th className="px-4 py-2 text-left">Last Seen</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {devices.map(d => (
-                  <tr key={d.serialNumber} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-4 py-2 font-medium text-slate-900">{d.deviceName || '—'}</td>
-                    <td className="px-4 py-2 font-mono text-xs text-slate-600">{d.serialNumber}</td>
-                    <td className="px-4 py-2 text-slate-600">{d.deviceModel || '—'}</td>
-                    <td className="px-4 py-2 text-slate-600">{d.osType || '—'}</td>
-                    <td className="px-4 py-2 text-slate-600">{d.osVersion || '—'}</td>
-                    <td className="px-4 py-2 text-slate-600 text-xs">
-                      <div>{d.assignedUser || '—'}</div>
-                      {d.assignedEmail && <div className="text-slate-400">{d.assignedEmail}</div>}
-                    </td>
-                    <td className="px-4 py-2 text-slate-600">{d.status || '—'}</td>
-                    <td className="px-4 py-2">
-                      <div className="flex flex-wrap gap-1">
-                        {(d.sources || []).map(s => (
-                          <SourceBadge key={s.source} source={s.source} />
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-1.5">
-                        <NetworkDot status={d.network?.status} />
-                        <span className="text-xs text-slate-500">{d.network?.apName || ''}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-2 text-xs text-slate-500">
-                      {fmtDate(d.network?.lastSeen)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+          </tbody>
+        </table>
       </div>
 
-      {/* Pagination */}
-      {total > LIMIT && (
-        <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
-          <span>
-            Page {page} of {pages}, {total.toLocaleString()} total
-          </span>
-          <div className="flex gap-2">
-            <button
-              className="btn btn-secondary btn-sm flex items-center gap-1"
-              disabled={offset === 0}
-              onClick={() => setOffset(Math.max(0, offset - LIMIT))}
-            >
-              <MdiIcon path={mdiChevronLeft} size="1em" />
-              Prev
-            </button>
-            <button
-              className="btn btn-secondary btn-sm flex items-center gap-1"
-              disabled={offset + LIMIT >= total}
-              onClick={() => setOffset(offset + LIMIT)}
-            >
-              Next
-              <MdiIcon path={mdiChevronRight} size="1em" />
-            </button>
-          </div>
-        </div>
-      )}
+      <Pager page={page} pages={pages} onChange={n => setOffset((n - 1) * LIMIT)} />
     </div>
   );
 }

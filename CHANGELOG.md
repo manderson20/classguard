@@ -12,6 +12,26 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.77.0] - 2027-01-01
+
+The Device Fleet pages have the new design and work on a phone.
+
+### Changed
+
+- All pages under **Device Fleet** have the same header, width, tables and **⋯** menus as the rest of ClassGuard. On a phone, each row of a table is a block.
+- **Mac App** and **Windows & Linux App** have three tabs each: the list of computers, **Settings** and **Install**.
+- **Cross-System Sync** shows all warnings in one box, and has the tabs **Current Gaps**, **Run Report** and **History**.
+- **Chromebooks** and **Apple Devices** have one row of filters. On Chromebooks, the filters show how many devices each one has.
+- **Push Certificate Status** starts with the devices that still need to be enrolled again. Blocking them from Wi-Fi now asks first.
+- Buttons that change something are hidden for people who can only look at Device Fleet, the Mac App or the Windows & Linux App.
+
+### Fixed
+
+- **Old Certificate Expires On** wasn't saved, so **Detect Stale Devices** never appeared.
+- **Certificate Created On** was shown one day too early below the form.
+
+---
+
 ## [0.76.0] - 2027-01-01
 
 The pages you need for a quick change work well on a phone.

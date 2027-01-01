@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import Status from '../../components/page/Status';
 
 function timeAgo(iso) {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -16,14 +17,14 @@ const mapUrl = (p) => `https://www.google.com/maps/search/?api=1&query=${p.latit
 const nameOf = (mac) => mac.computer_name || mac.serial_number;
 
 const STATUS = {
-  granted:      ['badge-green', 'On'],
-  denied:       ['badge-red', 'Off'],
-  not_asked:    ['badge-yellow', 'Not turned on yet'],
-  services_off: ['badge-red', 'Location Services off'],
+  granted:      ['good', 'On'],
+  denied:       ['bad', 'Off'],
+  not_asked:    ['warn', 'Not Turned On Yet'],
+  services_off: ['bad', 'Location Services Off'],
 };
 export function LocationBadge({ value }) {
-  const [style, text] = STATUS[value] || ['badge-slate', 'Needs a newer app'];
-  return <span className={style}>{text}</span>;
+  const [kind, text] = STATUS[value] || ['off', 'Needs a Newer App'];
+  return <Status kind={kind}>{text}</Status>;
 }
 
 // Why there may be no location to show, in the order worth checking.

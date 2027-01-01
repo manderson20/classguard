@@ -1,54 +1,42 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Icon as MdiIcon } from '@mdi/react';
-import {
-  mdiSync,
-  mdiPencil,
-  mdiEyeOutline,
-  mdiCheckCircleOutline,
-  mdiAlertCircleOutline,
-  mdiAlertOutline,
-  mdiInformationOutline,
-} from '@mdi/js';
 import api from '../../lib/api';
+import { ask } from '../../lib/ask';
+import { useAuth } from '../../contexts/AuthContext';
 import InstructionsLink from '../../components/InstructionsLink';
+import Modal from '../../components/Modal';
+import Choice from '../../components/page/Choice';
+import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
+import { EmptyRow, SOURCE_LABEL, fmtDate as fmtDay } from './parts';
 
 function fmtDate(iso) {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString();
+  return new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-const SOURCE_LABEL = { google_admin: 'Google', mosyle: 'Mosyle', snipeit: 'Snipe-IT' };
+// Everything that could keep the nightly run from working, in one box.
+const LEVELS = { error: [0, 'bad', 'Problem'], warn: [1, 'warn', 'Check'], info: [2, 'info', 'Note'] };
+const levelOf = item => LEVELS[item.level] || LEVELS.info;
 
-// ---------------------------------------------------------------------------
-// Health banner — the reasons the nightly job could be doing nothing
-// ---------------------------------------------------------------------------
-function HealthBanner({ items }) {
-  if (!items?.length) return null;
-  const style = {
-    error: { box: 'bg-red-50 border-red-200 text-red-800', icon: mdiAlertCircleOutline },
-    warn:  { box: 'bg-amber-50 border-amber-200 text-amber-800', icon: mdiAlertOutline },
-    info:  { box: 'bg-slate-50 border-slate-200 text-slate-600', icon: mdiInformationOutline },
-  };
-  const order = { error: 0, warn: 1, info: 2 };
+function Warnings({ items }) {
+  if (!items.length) return null;
   return (
-    <div className="space-y-2 mb-6">
-      {[...items].sort((a, b) => order[a.level] - order[b.level]).map((h, i) => {
-        const s = style[h.level] || style.info;
+    <ul className="card divide-y divide-slate-100 text-sm mb-6">
+      {[...items].sort((a, b) => levelOf(a)[0] - levelOf(b)[0]).map((item, i) => {
+        const [, kind, word] = levelOf(item);
         return (
-          <div key={`${h.code}-${i}`} className={`flex items-start gap-2 p-3 border rounded-lg text-sm ${s.box}`}>
-            <MdiIcon path={s.icon} size="1em" className="mt-0.5 flex-shrink-0" />
-            <span>{h.message}</span>
-          </div>
+          <li key={`${item.code}-${i}`} className="flex flex-col sm:flex-row gap-x-4 gap-y-1 px-4 sm:px-5 py-3">
+            <span className="sm:w-24 flex-shrink-0"><Status kind={kind}>{word}</Status></span>
+            <span className="text-slate-700">{item.message}</span>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Settings modal
-// ---------------------------------------------------------------------------
 function SettingsModal({ current, onClose }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({
@@ -92,50 +80,52 @@ function SettingsModal({ current, onClose }) {
       <input type="checkbox" className="mt-1" checked={!!form[k]} onChange={e => set(k, e.target.checked)} />
       <span>
         {label}
-        {hint && <span className="block text-xs text-slate-400">{hint}</span>}
+        {hint && <span className="block text-xs text-slate-500">{hint}</span>}
       </span>
     </label>
   );
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">Cross-Sync Settings</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl">×</button>
-        </div>
-        <div className="px-6 py-4 space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Status for New Snipe-IT Assets</label>
-            <select className="input w-full" value={form.defaultStatusId ?? ''} onChange={e => set('defaultStatusId', e.target.value)}>
+    <Modal title="Cross-Sync Settings" onClose={onClose} footer={(
+      <>
+        <button type="button" className="btn-secondary" onClick={onClose} disabled={saveMutation.isPending}>Cancel</button>
+        <button type="button" className="btn-primary" onClick={handleSave} disabled={saveMutation.isPending}>
+          {saveMutation.isPending ? 'Saving…' : 'Save Settings'}
+        </button>
+      </>
+    )}>
+        <div className="space-y-4">
+          <label className="block">
+            <span className="label">Status for New Snipe-IT Assets</span>
+            <select className="input" value={form.defaultStatusId ?? ''} onChange={e => set('defaultStatusId', e.target.value)}>
               <option value="">Not Set (Status ID 1)</option>
               {statuses.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <p className="text-xs text-slate-400 mt-1">
+            <span className="block text-xs text-slate-500 mt-1">
               The model is matched from similar assets, then by name. Devices without a match are reported, not created. <InstructionsLink to="cross-system-sync" />
-            </p>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Active Window (Days)</label>
-              <input type="number" min="1" className="input w-full" value={form.activeWindowDays}
+            </span>
+          </label>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="block">
+              <span className="label">Active Window (Days)</span>
+              <input type="number" min="1" className="input" value={form.activeWindowDays}
                 onChange={e => set('activeWindowDays', e.target.value)} />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Maximum New Assets per Run</label>
-              <input type="number" min="0" className="input w-full" value={form.maxCreatesPerRun}
+            </label>
+            <label className="block">
+              <span className="label">Maximum New Assets per Run</span>
+              <input type="number" min="0" className="input" value={form.maxCreatesPerRun}
                 onChange={e => set('maxCreatesPerRun', e.target.value)} />
-            </div>
+            </label>
           </div>
-          <p className="text-xs text-slate-400 -mt-2">
+          <p className="text-xs text-slate-500 -mt-2">
             Creates only active devices that checked in within this window. Above the limit, none are created. 0 means no
             limit.
           </p>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Snipe-IT AUP Field (Name or Database Column)</label>
-            <input type="text" className="input w-full" value={form.aupFieldName}
+          <label className="block">
+            <span className="label">Snipe-IT AUP Field (Name or Database Column)</span>
+            <input type="text" className="input" value={form.aupFieldName}
               onChange={e => set('aupFieldName', e.target.value)} />
-          </div>
+          </label>
           <div className="space-y-2">
             {toggle('autoCreate', 'Create missing devices in Snipe-IT')}
             {toggle('aupWriteback', 'Fill and correct the AUP field from Google Admin',
@@ -143,188 +133,146 @@ function SettingsModal({ current, onClose }) {
             {toggle('googleTagOverwrite', "Snipe-IT asset tag overwrites Google's asset ID",
               'Off: only blank asset IDs are filled; differences are listed for review.')}
           </div>
-          {saveMutation.isError && <p className="text-sm text-red-600">{saveMutation.error.message}</p>}
+          {saveMutation.isError && <p role="alert" className="text-sm text-red-600">{saveMutation.error.message}</p>}
         </div>
-        <div className="px-6 py-4 border-t border-slate-100 flex gap-3">
-          <button className="btn btn-secondary flex-1" onClick={onClose} disabled={saveMutation.isPending}>Cancel</button>
-          <button className="btn btn-primary flex-1" onClick={handleSave} disabled={saveMutation.isPending}>
-            {saveMutation.isPending ? 'Saving…' : 'Save Settings'}
-          </button>
-        </div>
+    </Modal>
+  );
+}
+
+// A table behind a row of choices, each with its number of lines. Choices without
+// lines can't be picked, except the one that is open.
+function Lists({ label, lists, empty }) {
+  const filled = lists.filter(l => l.count > 0);
+  const [key, setKey] = useState((filled[0] || lists[0]).key);
+  const open = lists.find(l => l.key === key);
+  const rows = open.rows || [];
+  if (!filled.length) return <p className="card p-8 text-center text-sm text-slate-500">{empty}</p>;
+  return (
+    <>
+      <div className="mb-4">
+        <Choice label={label} options={filled.map(l => [l.key, `${l.label} (${l.count.toLocaleString()})`])} value={key} onChange={setKey} />
       </div>
-    </div>
+      <div className="table-card table-stack max-h-[36rem] overflow-y-auto">
+        <table>
+          <thead className="sticky top-0 bg-white"><tr>{open.columns.map(([name]) => <th key={name}>{name}</th>)}</tr></thead>
+          <tbody>
+            {rows.length === 0 && <EmptyRow columns={open.columns.length}>Nothing here.</EmptyRow>}
+            {rows.map((r, i) => (
+              <tr key={`${r.serial || ''}-${i}`}>
+                {open.columns.map(([name, show]) => <td key={name} data-label={name}>{(typeof show === 'function' ? show(r) : r[show]) ?? '—'}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {open.total && <p className="text-xs text-slate-500 mt-2">Showing the first rows of {open.total}.</p>}
+    </>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Generic tabbed tables
-// ---------------------------------------------------------------------------
-function Tabs({ tabs, active, onChange }) {
-  return (
-    <div className="flex flex-wrap gap-1 border-b border-slate-200 mb-3">
-      {tabs.map(t => (
-        <button
-          key={t.key}
-          onClick={() => onChange(t.key)}
-          className={`px-3 py-1.5 text-xs font-medium rounded-t ${active === t.key
-            ? 'bg-primary-50 text-primary-700 border-b-2 border-primary-600'
-            : 'text-slate-500 hover:text-slate-800'}`}
-        >
-          {t.label} <span className="text-slate-400">({t.count})</span>
-        </button>
-      ))}
-    </div>
-  );
-}
+// Columns that several lists have.
+const serial   = ['Serial', r => <span className="font-mono text-xs">{r.serial}</span>];
+const assetTag = ['Asset Tag', 'assetTag'];
+const model    = ['Model', 'deviceModel'];
+const source   = ['Source', r => SOURCE_LABEL[r.source] || r.source];
+const lastSeen = ['Last Check-In', r => fmtDay(r.lastSeen)];
+const why      = reasons => ['Why', r => (reasons?.[r.reason] || r.reason) + (r.detail ? `: ${r.detail}` : '')];
+const from     = name => [name, r => r.from || 'blank'];
 
-function Table({ columns, rows, empty = 'Nothing here.', note }) {
-  if (!rows?.length) return <p className="text-sm text-slate-400 text-center py-6">{empty}</p>;
-  return (
-    <div className="overflow-x-auto max-h-[28rem] overflow-y-auto">
-      <table className="w-full text-sm">
-        <thead className="sticky top-0">
-          <tr className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase tracking-wide">
-            {columns.map(c => <th key={c.label} className="px-3 py-2 text-left">{c.label}</th>)}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {rows.map((r, i) => (
-            <tr key={`${r.serial || ''}-${i}`} className="hover:bg-slate-50">
-              {columns.map(c => (
-                <td key={c.label} className={`px-3 py-2 ${c.mono ? 'font-mono text-xs text-slate-600' : 'text-slate-700'}`}>
-                  {c.render ? c.render(r) : (r[c.key] ?? '—')}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {note && <p className="text-xs text-slate-400 mt-2">{note}</p>}
-    </div>
-  );
-}
-
-const reasonText = (reasons, r) => (reasons?.[r.reason] || r.reason) + (r.detail ? `: ${r.detail}` : '');
-const truncNote = (truncated, key) => truncated?.[key] ? `Showing the first rows of ${truncated[key]}.` : null;
-
-// ---------------------------------------------------------------------------
-// One run's report
-// ---------------------------------------------------------------------------
 function RunReport({ run, reasons }) {
-  const [tab, setTab] = useState('created');
-  const rep = run?.report;
-  if (!run) return null;
-  if (!rep) {
-    return <p className="text-sm text-slate-400">This run is from before reports were kept.</p>;
-  }
+  const rep = run.report;
+  if (!rep) return <p className="text-sm text-slate-500">This run is from before reports were kept.</p>;
   const c = rep.counts || {};
-  const verb = rep.dryRun ? 'Would ' : '';
-  const tiles = [
-    { label: `${verb}create`, value: c.created, color: 'text-green-700' },
-    { label: 'AUP Filled', value: c.aupFilled, color: 'text-blue-700' },
-    { label: 'AUP Corrected', value: c.aupCorrected, color: 'text-blue-700' },
-    { label: 'Google IDs', value: c.googleTagsWritten, color: 'text-indigo-700' },
-    { label: 'Mosyle Tags', value: c.mosyleTagsWritten, color: 'text-purple-700' },
-    { label: 'Needs Review', value: c.needsReview, color: 'text-amber-700' },
-    { label: 'Errors', value: c.errors, color: c.errors ? 'text-red-700' : 'text-slate-400' },
-  ];
+  const t = rep.truncated || {};
   const problems = (rep.health || []).filter(h => h.level === 'error');
-
-  const tabs = [
-    { key: 'created', label: rep.dryRun ? 'Would Create' : 'Created', count: c.created || 0 },
-    { key: 'review', label: 'Needs Review', count: c.needsReview || 0 },
-    { key: 'aup', label: 'AUP', count: (c.aupFilled || 0) + (c.aupCorrected || 0) },
-    { key: 'google', label: 'Google IDs', count: c.googleTagsWritten || 0 },
-    { key: 'mosyle', label: 'Mosyle Tags', count: c.mosyleTagsWritten || 0 },
-    { key: 'skipped', label: 'Not Created', count: c.skipped || 0 },
-    { key: 'errors', label: 'Errors', count: c.errors || 0 },
-  ];
-
   return (
-    <div>
-      <p className="text-xs text-slate-500 mb-3">
+    <>
+      <SectionHeader title={rep.dryRun ? 'Preview Report' : 'Run Report'}>
         {rep.dryRun ? 'Preview (dry run): nothing was changed. ' : ''}
         {run.run_trigger === 'nightly' ? 'Nightly run' : `Run by ${run.triggered_by_name || 'an admin'}`}, {fmtDate(run.run_at)}
-      </p>
-      <div className="grid grid-cols-3 sm:grid-cols-7 gap-2 mb-4">
-        {tiles.map(t => (
-          <div key={t.label} className="text-center p-2 bg-slate-50 rounded-lg">
-            <div className={`text-xl font-bold ${t.color}`}>{t.value ?? 0}</div>
-            <div className="text-[11px] text-slate-500">{t.label}</div>
-          </div>
-        ))}
-      </div>
-      {problems.length > 0 && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800 space-y-1">
-          {problems.map((h, i) => <p key={i}>{h.message}</p>)}
-        </div>
-      )}
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
-      {tab === 'created' && (
-        <Table rows={rep.created} note={truncNote(rep.truncated, 'created')} columns={[
-          { label: 'Serial', key: 'serial', mono: true },
-          { label: 'Asset Tag', render: r => r.assetTag || (rep.dryRun ? 'auto' : '—') },
-          { label: 'Snipe-IT Model', render: r => `${r.modelName} (${r.modelVia})` },
-          { label: 'MDM Model', key: 'mdmModel' },
-          { label: 'Source', render: r => SOURCE_LABEL[r.source] || r.source },
-          { label: 'AUP', render: r => r.aupSet || '—' },
-        ]} />
-      )}
-      {tab === 'review' && (
-        <Table rows={rep.needsReview} note={truncNote(rep.truncated, 'needsReview')} columns={[
-          { label: 'Serial', key: 'serial', mono: true },
-          { label: 'Asset Tag', key: 'assetTag' },
-          { label: 'Model', key: 'deviceModel' },
-          { label: 'Why', render: r => reasonText(reasons, r) },
-        ]} />
-      )}
-      {tab === 'aup' && (
-        <Table rows={rep.aupChanges} note={truncNote(rep.truncated, 'aupChanges')} columns={[
-          { label: 'Asset Tag', key: 'assetTag' },
-          { label: 'Serial', key: 'serial', mono: true },
-          { label: 'Was', render: r => r.from || 'blank' },
-          { label: 'Now', key: 'to' },
-          { label: '', render: r => r.archived ? 'archived' : '' },
-        ]} />
-      )}
-      {tab === 'google' && (
-        <Table rows={rep.googleTagWrites} note={truncNote(rep.truncated, 'googleTagWrites')} columns={[
-          { label: 'Serial', key: 'serial', mono: true },
-          { label: 'Was', render: r => r.from || 'blank' },
-          { label: 'Now', key: 'to' },
-        ]} />
-      )}
-      {tab === 'mosyle' && (
-        <Table rows={rep.mosyleTagWrites} columns={[
-          { label: 'Serial', key: 'serial', mono: true },
-          { label: 'Asset Tag', key: 'to' },
-        ]} />
-      )}
-      {tab === 'skipped' && (
-        <Table rows={rep.skipped} note={truncNote(rep.truncated, 'skipped')} columns={[
-          { label: 'Serial', key: 'serial', mono: true },
-          { label: 'Model', key: 'deviceModel' },
-          { label: 'Last Check-In', render: r => r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : '—' },
-          { label: 'Why', render: r => reasonText(reasons, r) },
-        ]} />
-      )}
-      {tab === 'errors' && (
-        <Table rows={(rep.errors || []).map(e => ({ e }))} columns={[{ label: 'Error', key: 'e' }]} />
-      )}
+      </SectionHeader>
+      <Warnings items={problems} />
+      <Lists label="Part of the report" empty={problems.length ? 'Nothing was changed.' : 'Nothing needed to change.'} lists={[
+        { key: 'created', label: rep.dryRun ? 'Would Create' : 'Created', count: c.created || 0, rows: rep.created, total: t.created, columns: [
+          serial, ['Asset Tag', r => r.assetTag || (rep.dryRun ? 'auto' : '—')], ['Snipe-IT Model', r => `${r.modelName} (${r.modelVia})`],
+          ['MDM Model', 'mdmModel'], source, ['AUP', r => r.aupSet || '—'],
+        ] },
+        { key: 'review', label: 'Needs Review', count: c.needsReview || 0, rows: rep.needsReview, total: t.needsReview, columns: [serial, assetTag, model, why(reasons)] },
+        { key: 'aup', label: 'AUP', count: (c.aupFilled || 0) + (c.aupCorrected || 0), rows: rep.aupChanges, total: t.aupChanges, columns: [
+          assetTag, serial, from('Was'), ['Now', r => r.to + (r.archived ? ' (archived)' : '')],
+        ] },
+        { key: 'google', label: 'Google IDs', count: c.googleTagsWritten || 0, rows: rep.googleTagWrites, total: t.googleTagWrites, columns: [serial, from('Was'), ['Now', 'to']] },
+        { key: 'mosyle', label: 'Mosyle Tags', count: c.mosyleTagsWritten || 0, rows: rep.mosyleTagWrites, columns: [serial, ['Asset Tag', 'to']] },
+        { key: 'skipped', label: 'Not Created', count: c.skipped || 0, rows: rep.skipped, total: t.skipped, columns: [serial, model, lastSeen, why(reasons)] },
+        { key: 'errors', label: 'Errors', count: c.errors || 0, rows: (rep.errors || []).map(e => ({ e })), columns: [['Error', 'e']] },
+      ]} />
+    </>
+  );
+}
+
+// What the next run would do, from the data of the last one.
+function Gaps({ gaps }) {
+  const c = gaps.counts || {};
+  const { stats, reasons } = gaps;
+  return (
+    <>
+      <SectionHeader title="Current Gaps">
+        From the last synced data{stats ? ` (${stats.serials} MDM devices, ${stats.inSnipe} in Snipe-IT, ${stats.archivedInSnipe} of them archived)` : ''}.
+        The model shown for new devices is from the vote; name matching happens during a run.
+      </SectionHeader>
+      <Lists label="Kind of gap" empty="Every in-use MDM device is in Snipe-IT." lists={[
+        { key: 'creates', label: 'Would Create', count: c.wouldCreate || 0, rows: gaps.creates, columns: [serial, ['MDM Model', 'mdmModel'], ['Snipe-IT Model', 'snipeModel'], source, lastSeen] },
+        { key: 'review', label: 'Needs Review', count: c.needsReview || 0, rows: gaps.needsReview, columns: [serial, assetTag, model, why(reasons)] },
+        { key: 'skipped', label: 'Not Created', count: c.skipped || 0, rows: gaps.skipped, columns: [
+          serial, model, ['In', r => (r.sources || []).map(s => SOURCE_LABEL[s] || s).join(', ')], lastSeen, why(reasons),
+        ] },
+        { key: 'aup', label: 'AUP Pending', count: c.aupWrites || 0, rows: gaps.aupWrites, columns: [
+          assetTag, serial, from('Snipe-IT Has'), ['Google Says', r => r.to + (r.archived ? ' (archived)' : '')],
+        ] },
+        { key: 'google', label: 'Google IDs Pending', count: c.googleTagWrites || 0, rows: gaps.googleTagWrites, columns: [serial, from('Google Has'), ['Snipe-IT Tag', 'to']] },
+        { key: 'mosyle', label: 'Mosyle Tags Pending', count: c.mosyleTagWrites || 0, rows: gaps.mosyleTagWrites, columns: [serial, ['Snipe-IT Tag', 'to']] },
+      ]} />
+    </>
+  );
+}
+
+function History({ runs, loading, onOpen }) {
+  return (
+    <div className="table-card table-stack">
+      <table>
+        <thead><tr><th>When</th><th>Type</th><th>Created</th><th>AUP</th><th>Google</th><th>Mosyle</th><th>Review</th><th>Problems</th></tr></thead>
+        <tbody>
+          {runs.length === 0 && <EmptyRow columns={8} loading={loading}>No sync runs yet.</EmptyRow>}
+          {runs.map(h => {
+            const bad = (h.errors?.length || 0) + (h.health_errors || 0);
+            return (
+              <tr key={h.id}>
+                <td className="whitespace-nowrap"><button type="button" className="font-medium text-primary-700 hover:underline" onClick={() => onOpen(h.id)}>{fmtDate(h.run_at)}</button></td>
+                <td>{h.dry_run ? 'Preview' : h.run_trigger === 'nightly' ? 'Nightly' : `Manual${h.triggered_by_name ? ` (${h.triggered_by_name})` : ''}`}</td>
+                <td data-label="Created">{h.created_in_snipeit}</td>
+                <td data-label="AUP">{(h.aup_filled || 0) + (h.aup_corrected || 0)}</td>
+                <td data-label="Google">{h.wrote_back_to_google}</td>
+                <td data-label="Mosyle">{h.wrote_back_to_mosyle}</td>
+                <td data-label="Review">{h.needs_review || 0}</td>
+                <td data-label="Problems">{bad > 0 ? <Status kind="bad">{bad}</Status> : <Status kind="good">None</Status>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main page
-// ---------------------------------------------------------------------------
 export default function FleetCrossSync() {
   const [showSettings,  setShowSettings]  = useState(false);
   const [syncing,       setSyncing]       = useState(null); // null | 'run' | 'preview'
   const [syncStartedAt, setSyncStartedAt] = useState(null);
   const [startError,    setStartError]    = useState(null);
   const [selectedRunId, setSelectedRunId] = useState(null);
-  const [gapTab,        setGapTab]        = useState('creates');
+  const [tab,           setTab]           = useState('gaps');
+  const { can } = useAuth();
+  const mayEdit = can('device_fleet.edit');
   const qc = useQueryClient();
 
   const { data: settings } = useQuery({
@@ -368,6 +316,7 @@ export default function FleetCrossSync() {
       setSyncing(null);
       setSyncStartedAt(null);
       setSelectedRunId(latest.id);
+      setTab('report');
       qc.invalidateQueries({ queryKey: ['fleet-cross-sync-gaps'] });
       qc.invalidateQueries({ queryKey: ['fleet-cross-sync-health'] });
       qc.invalidateQueries({ queryKey: ['fleet-summary'] });
@@ -375,10 +324,10 @@ export default function FleetCrossSync() {
   }, [history, syncing, syncStartedAt, qc]);
 
   const start = async (dryRun) => {
-    if (!dryRun && !window.confirm(
-      'Refresh Google, Mosyle and Snipe-IT, then create missing devices and write asset tags and AUP dates? ' +
-      'Use Preview first to see what would change.'
-    )) return;
+    if (!dryRun && !await ask({
+      title: 'Run the sync now?', action: 'Run Now', danger: false,
+      text: 'It refreshes Google, Mosyle and Snipe-IT, then creates missing devices and writes asset tags and AUP dates. Use Preview first to see what would change.',
+    })) return;
     setStartError(null);
     setSyncing(dryRun ? 'preview' : 'run');
     setSyncStartedAt(new Date(Date.now() - 2000));
@@ -391,201 +340,48 @@ export default function FleetCrossSync() {
     }
   };
 
-  const gc = gaps?.counts || {};
-  const reasons = gaps?.reasons;
-  const gapTabs = [
-    { key: 'creates', label: 'Would Create', count: gc.wouldCreate || 0 },
-    { key: 'review', label: 'Needs Review', count: gc.needsReview || 0 },
-    { key: 'skipped', label: 'Not Created', count: gc.skipped || 0 },
-    { key: 'aup', label: 'AUP Pending', count: gc.aupWrites || 0 },
-    { key: 'google', label: 'Google IDs Pending', count: gc.googleTagWrites || 0 },
-    { key: 'mosyle', label: 'Mosyle Tags Pending', count: gc.mosyleTagWrites || 0 },
+  const facts = settings && [
+    ['New Asset Status', settings.defaultStatusName || (settings.defaultStatusId ? `#${settings.defaultStatusId}` : 'Not Set')],
+    ['Active Window', `${settings.activeWindowDays} Days`],
+    ['Limit per Run', settings.maxCreatesPerRun || 'None'],
+    ['AUP Field', settings.aupWriteback ? settings.aupFieldName : 'Off'],
+    ['Create Automatically', settings.autoCreate ? 'On' : 'Off'],
+    ['Google Asset ID', settings.googleTagOverwrite ? 'Snipe-IT Wins' : 'Fill Blanks Only'],
   ];
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <MdiIcon path={mdiSync} size="1.2em" className="text-primary-600" />
-          Cross-System Sync
-        </h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          Keeps Snipe-IT complete from Google Admin (Chromebooks) and Mosyle (Apple). Runs nightly at 2:30am.
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Cross-System Sync" actions={mayEdit && (
+        <>
+          <button type="button" className="btn-secondary" disabled={!settings} onClick={() => setShowSettings(true)}>Settings</button>
+          <button type="button" className="btn-secondary" onClick={() => start(true)} disabled={!!syncing}>{syncing === 'preview' ? 'Previewing…' : 'Preview'}</button>
+          <button type="button" className="btn-primary" onClick={() => start(false)} disabled={!!syncing}>{syncing === 'run' ? 'Running…' : 'Run Now'}</button>
+        </>
+      )}>
+        Keeps Snipe-IT complete from Google Admin (Chromebooks) and Mosyle (Apple). Runs nightly at 2:30 AM.
+      </PageHeader>
+
+      {syncing && (
+        <p role="status" className="text-sm text-slate-600 mb-4">
+          Refreshing Google, Mosyle and Snipe-IT, then {syncing === 'preview' ? 'previewing' : 'syncing'}… this can take several minutes
+          (Snipe-IT is limited to 120 requests a minute).
         </p>
-      </div>
+      )}
+      {startError && <p role="alert" className="text-sm text-red-600 mb-4">{startError}</p>}
 
-      <HealthBanner items={health} />
+      <Warnings items={health} />
 
-      {/* Settings + actions */}
-      <div className="card p-4 mb-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex flex-wrap gap-6 text-sm text-slate-600">
-            {settings ? (
-              <>
-                <div><span className="text-xs text-slate-400 block">New Asset Status</span><span className="font-medium">{settings.defaultStatusName || (settings.defaultStatusId ? `#${settings.defaultStatusId}` : 'Not Set')}</span></div>
-                <div><span className="text-xs text-slate-400 block">Active Window</span><span className="font-medium">{settings.activeWindowDays} Days</span></div>
-                <div><span className="text-xs text-slate-400 block">Limit per Run</span><span className="font-medium">{settings.maxCreatesPerRun || 'None'}</span></div>
-                <div><span className="text-xs text-slate-400 block">AUP Field</span><span className="font-medium">{settings.aupWriteback ? settings.aupFieldName : 'Off'}</span></div>
-                <div><span className="text-xs text-slate-400 block">Create Automatically</span><span className="font-medium">{settings.autoCreate ? 'On' : 'Off'}</span></div>
-                <div><span className="text-xs text-slate-400 block">Google Asset ID</span><span className="font-medium">{settings.googleTagOverwrite ? 'Snipe-IT Wins' : 'Fill Blanks Only'}</span></div>
-              </>
-            ) : <div className="animate-pulse h-8 bg-slate-100 rounded w-64" />}
-          </div>
-          <div className="flex gap-2 flex-shrink-0">
-            <button className="btn btn-secondary btn-sm flex items-center gap-1.5" onClick={() => setShowSettings(true)}>
-              <MdiIcon path={mdiPencil} size="0.9em" /> Settings
-            </button>
-            <button className="btn btn-secondary btn-sm flex items-center gap-1.5" onClick={() => start(true)} disabled={!!syncing}>
-              {syncing === 'preview'
-                ? <div className="w-4 h-4 border-2 border-slate-400 border-t-transparent rounded-full animate-spin" />
-                : <MdiIcon path={mdiEyeOutline} size="0.9em" />}
-              Preview
-            </button>
-            <button className="btn btn-primary btn-sm flex items-center gap-1.5" onClick={() => start(false)} disabled={!!syncing}>
-              {syncing === 'run'
-                ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                : <MdiIcon path={mdiSync} size="0.9em" />}
-              Run Now
-            </button>
-          </div>
-        </div>
-        {syncing && (
-          <p className="text-xs text-slate-500 mt-3">
-            Refreshing Google, Mosyle and Snipe-IT, then {syncing === 'preview' ? 'previewing' : 'syncing'}… this can take several minutes
-            (Snipe-IT is limited to 120 requests a minute).
-          </p>
-        )}
-        {startError && (
-          <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-2 text-red-700 text-sm">
-            <MdiIcon path={mdiAlertCircleOutline} size="1em" /> {startError}
-          </div>
-        )}
-      </div>
+      {facts && (
+        <dl className="card px-4 sm:px-5 py-4 mb-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-6 gap-y-3 text-sm">
+          {facts.map(([name, value]) => <div key={name}><dt className="text-xs text-slate-500">{name}</dt><dd className="font-medium text-slate-900">{value}</dd></div>)}
+        </dl>
+      )}
 
-      {/* Selected run report */}
-      <div className="card p-4 mb-6">
-        <h2 className="text-sm font-semibold text-slate-700 mb-3">
-          {run?.dry_run ? 'Preview' : 'Run'} Report
-        </h2>
-        {!runId ? <p className="text-sm text-slate-400">No runs yet.</p>
-          : !run ? <div className="animate-pulse h-24 bg-slate-100 rounded" />
-          : <RunReport key={run.id} run={run} reasons={reasons} />}
-      </div>
-
-      {/* Current state from last synced data */}
-      <div className="card p-4 mb-6">
-        <h2 className="text-sm font-semibold text-slate-700">Current Gaps</h2>
-        <p className="text-xs text-slate-400 mt-0.5 mb-3">
-          From the last synced data{gaps?.stats ? ` (${gaps.stats.serials} MDM devices, ${gaps.stats.inSnipe} in Snipe-IT, ${gaps.stats.archivedInSnipe} of them archived)` : ''}.
-          The model shown for new devices is from the vote; name matching happens during a run.
-        </p>
-        {gapsLoading ? (
-          <div className="space-y-2">{[...Array(4)].map((_, i) => <div key={i} className="animate-pulse h-8 bg-slate-100 rounded" />)}</div>
-        ) : (
-          <>
-            <Tabs tabs={gapTabs} active={gapTab} onChange={setGapTab} />
-            {gapTab === 'creates' && (
-              <Table rows={gaps?.creates} empty="Every in-use MDM device is in Snipe-IT." columns={[
-                { label: 'Serial', key: 'serial', mono: true },
-                { label: 'MDM Model', key: 'mdmModel' },
-                { label: 'Snipe-IT Model', key: 'snipeModel' },
-                { label: 'Source', render: r => SOURCE_LABEL[r.source] || r.source },
-                { label: 'Last Check-In', render: r => r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : '—' },
-              ]} />
-            )}
-            {gapTab === 'review' && (
-              <Table rows={gaps?.needsReview} columns={[
-                { label: 'Serial', key: 'serial', mono: true },
-                { label: 'Asset Tag', key: 'assetTag' },
-                { label: 'Model', key: 'deviceModel' },
-                { label: 'Why', render: r => reasonText(reasons, r) },
-              ]} />
-            )}
-            {gapTab === 'skipped' && (
-              <Table rows={gaps?.skipped} columns={[
-                { label: 'Serial', key: 'serial', mono: true },
-                { label: 'Model', key: 'deviceModel' },
-                { label: 'In', render: r => (r.sources || []).map(s => SOURCE_LABEL[s] || s).join(', ') },
-                { label: 'Last Check-In', render: r => r.lastSeen ? new Date(r.lastSeen).toLocaleDateString() : '—' },
-                { label: 'Why', render: r => reasonText(reasons, r) },
-              ]} />
-            )}
-            {gapTab === 'aup' && (
-              <Table rows={gaps?.aupWrites} columns={[
-                { label: 'Asset Tag', key: 'assetTag' },
-                { label: 'Serial', key: 'serial', mono: true },
-                { label: 'Snipe-IT Has', render: r => r.from || 'blank' },
-                { label: 'Google Says', key: 'to' },
-                { label: '', render: r => r.archived ? 'archived' : '' },
-              ]} />
-            )}
-            {gapTab === 'google' && (
-              <Table rows={gaps?.googleTagWrites} columns={[
-                { label: 'Serial', key: 'serial', mono: true },
-                { label: 'Google Has', render: r => r.from || 'blank' },
-                { label: 'Snipe-IT Tag', key: 'to' },
-              ]} />
-            )}
-            {gapTab === 'mosyle' && (
-              <Table rows={gaps?.mosyleTagWrites} columns={[
-                { label: 'Serial', key: 'serial', mono: true },
-                { label: 'Snipe-IT Tag', key: 'to' },
-              ]} />
-            )}
-          </>
-        )}
-      </div>
-
-      {/* History */}
-      <div className="card p-4">
-        <h2 className="text-sm font-semibold text-slate-700 mb-4">History</h2>
-        {histLoading ? (
-          <div className="space-y-2">{[...Array(4)].map((_, i) => <div key={i} className="animate-pulse h-8 bg-slate-100 rounded" />)}</div>
-        ) : history.length === 0 ? (
-          <p className="text-sm text-slate-400 text-center py-4">No sync runs yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase tracking-wide">
-                  <th className="px-3 py-2 text-left">When</th>
-                  <th className="px-3 py-2 text-left">Type</th>
-                  <th className="px-3 py-2 text-left">Created</th>
-                  <th className="px-3 py-2 text-left">AUP</th>
-                  <th className="px-3 py-2 text-left">Google</th>
-                  <th className="px-3 py-2 text-left">Mosyle</th>
-                  <th className="px-3 py-2 text-left">Review</th>
-                  <th className="px-3 py-2 text-left">Problems</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {history.map(h => {
-                  const bad = (h.errors?.length || 0) + (h.health_errors || 0);
-                  return (
-                    <tr key={h.id} onClick={() => setSelectedRunId(h.id)}
-                      className={`cursor-pointer hover:bg-slate-50 ${h.id === runId ? 'bg-primary-50' : ''}`}>
-                      <td className="px-3 py-2 text-xs text-slate-600">{fmtDate(h.run_at)}</td>
-                      <td className="px-3 py-2 text-xs text-slate-600">
-                        {h.dry_run ? 'Preview' : h.run_trigger === 'nightly' ? 'Nightly' : `Manual${h.triggered_by_name ? ` (${h.triggered_by_name})` : ''}`}
-                      </td>
-                      <td className="px-3 py-2 text-slate-700 font-medium">{h.created_in_snipeit}</td>
-                      <td className="px-3 py-2 text-slate-700">{(h.aup_filled || 0) + (h.aup_corrected || 0)}</td>
-                      <td className="px-3 py-2 text-slate-700">{h.wrote_back_to_google}</td>
-                      <td className="px-3 py-2 text-slate-700">{h.wrote_back_to_mosyle}</td>
-                      <td className="px-3 py-2 text-slate-700">{h.needs_review || 0}</td>
-                      <td className="px-3 py-2">
-                        {bad > 0
-                          ? <span className="text-xs text-red-600 font-medium">{bad}</span>
-                          : <span className="text-xs text-green-600 flex items-center gap-1"><MdiIcon path={mdiCheckCircleOutline} size="0.9em" />None</span>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <Tabs tabs={[['gaps', 'Current Gaps'], ['report', run?.dry_run ? 'Preview Report' : 'Run Report'], ['history', 'History']]} value={tab} onChange={setTab} />
+      {tab === 'gaps' && (gapsLoading ? <p className="text-sm text-slate-500">Loading…</p> : gaps && <Gaps gaps={gaps} />)}
+      {tab === 'report' && (!runId ? <p className="text-sm text-slate-500">No runs yet.</p>
+        : run ? <RunReport key={run.id} run={run} reasons={gaps?.reasons} /> : <p className="text-sm text-slate-500">Loading…</p>)}
+      {tab === 'history' && <History runs={history} loading={histLoading} onOpen={id => { setSelectedRunId(id); setTab('report'); }} />}
 
       {showSettings && <SettingsModal current={settings} onClose={() => setShowSettings(false)} />}
     </div>
