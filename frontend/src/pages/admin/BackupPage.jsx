@@ -3,10 +3,12 @@ import { useAuth } from '../../contexts/AuthContext';
 import { can } from '../../lib/access';
 import RestorePoints from '../../components/RestorePoints';
 import TimeZone from '../../components/TimeZone';
+import ScreenshotRestore from '../../components/ScreenshotRestore';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function fmtSize(bytes) {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${bytes} B`;
@@ -236,6 +238,27 @@ function ScheduledSection() {
       ) : (
         data && <p className="text-xs text-slate-400">No scheduled backups yet.</p>
       )}
+
+      <h3 className="text-xs font-semibold text-slate-700 mt-5 mb-1">Screenshots</h3>
+      <p className="text-xs text-slate-500 mb-2">
+        Made together with each backup, with the same passphrase. Only the newest two are kept, because each one holds
+        all screenshots. Pictures of blocked pages that nobody started to review are left out.
+      </p>
+      {data?.screenshotsProblem && (
+        <p role="alert" className="text-xs text-red-700 mb-2">The last one failed: {data.screenshotsProblem}</p>
+      )}
+      {data?.screenshotFiles?.map(f => (
+        <div key={f.name} className="flex flex-wrap gap-x-4 text-xs py-1.5 border-b border-slate-100">
+          <span className="font-mono">{f.name}</span>
+          <span>{new Date(f.createdAt).toLocaleString()}</span>
+          <span>{fmtSize(f.size)}</span>
+          <span className="ml-auto">
+            <button className="text-brand-600 hover:underline mr-3" onClick={() => download(f.name)}>Download</button>
+            <button className="text-red-600 hover:underline" onClick={() => remove(f.name)}>Delete</button>
+          </span>
+        </div>
+      ))}
+      {data && !data.screenshotFiles?.length && <p className="text-xs text-slate-500">No screenshots backed up yet.</p>}
     </div>
   );
 }
@@ -521,7 +544,10 @@ export default function BackupPage() {
       {can(user, 'backup_export.edit') && <ExportSection />}
       {isSuperAdmin && <ScheduledSection />}
       {isSuperAdmin ? (
-        <RestoreSection />
+        <>
+          <RestoreSection />
+          <ScreenshotRestore />
+        </>
       ) : can(user, 'backup_export.edit') && (
         <div className="card p-5 text-sm text-slate-500">
           Restore is superadmin-only — ask a superadmin if you need to restore a backup onto this server.
