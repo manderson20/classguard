@@ -40,7 +40,8 @@ export default function PeopleTab({ search, params, show, time }) {
     .sort(feature ? (a, b) => b.uses[feature.key] - a.uses[feature.key] || byName(a, b) : ORDER[sort]);
   const pages = Math.max(1, Math.ceil(found.length / SIZE));
   const page  = Math.min(pages, Math.max(1, Number(params.get('page')) || 1));
-  const columns = feature ? 8 : 7;
+  const extra   = feature && !['live_class', 'classpulse'].includes(feature.key); // those have a column already
+  const columns = extra ? 8 : 7;
 
   return (
     <>
@@ -69,7 +70,7 @@ export default function PeopleTab({ search, params, show, time }) {
           <thead>
             <tr>
               <th>Name</th><th>Building</th><th>Last Used</th>
-              {feature && <th>{feature.name}</th>}
+              {extra && <th>{feature.name}</th>}
               <th>Classes Started</th><th>ClassPulse Sessions</th><th>Uses Most</th>
               <th title="How much of their scheduled periods students were active on a device">Device Activity</th>
             </tr>
@@ -90,7 +91,7 @@ export default function PeopleTab({ search, params, show, time }) {
                 </td>
                 <td data-label="Building">{p.schools.join(', ') || '—'}</td>
                 <td data-label="Last Used" className="whitespace-nowrap">{lastUsed(p.last_used_at)}</td>
-                {feature && <td data-label={feature.name}>{p.uses[feature.key].toLocaleString()} {feature.unit[p.uses[feature.key] === 1 ? 0 : 1]}</td>}
+                {extra && <td data-label={feature.name}>{p.uses[feature.key].toLocaleString()} {feature.unit[p.uses[feature.key] === 1 ? 0 : 1]}</td>}
                 <td data-label="Classes Started">{(p.uses.live_class || 0).toLocaleString()}</td>
                 <td data-label="ClassPulse Sessions">{(p.uses.classpulse || 0).toLocaleString()}</td>
                 <td data-label="Uses Most">{p.most.join(', ') || '—'}</td>
