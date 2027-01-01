@@ -82,7 +82,7 @@ function HaStatus() {
 // ---------------------------------------------------------------------------
 const EMPTY_SUBNET = {
   kea_subnet_id: '', subnet: '', label: '', pool_start: '', pool_end: '',
-  gateway: '', dns_servers: '127.0.0.1', domain_name: '', lease_time_seconds: 86400,
+  gateway: '', dns_servers: '', domain_name: '', lease_time_seconds: 86400,
 };
 
 function SubnetsTab() {
@@ -166,7 +166,9 @@ function SubnetsTab() {
                 </td>
                 <td className="px-3 py-2 text-slate-600">{s.gateway || '—'}</td>
                 <td className="px-3 py-2 text-slate-600 text-xs">
-                  {Array.isArray(s.dns_servers) ? s.dns_servers.join(', ') : s.dns_servers}
+                  {s.dns_servers?.length
+                    ? s.dns_servers.join(', ')
+                    : <>{s.default_dns_servers?.join(', ') || '—'} <span className="text-slate-400">(automatic)</span></>}
                 </td>
                 <td className="px-3 py-2 text-slate-600">{s.lease_time_seconds}s</td>
                 <td className="px-3 py-2">
@@ -214,6 +216,7 @@ function SubnetsTab() {
                 <label key={key} className="col-span-1 flex flex-col gap-1 text-xs font-medium text-slate-600">
                   {label}
                   <input type={type} value={form[key] ?? ''}
+                    placeholder={key === 'dns_servers' ? 'Empty: your ClassGuard servers' : undefined}
                     onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
                     className="border border-slate-300 rounded-md px-2 py-1.5 text-sm text-slate-800 focus:outline-none focus:ring-1 focus:ring-primary-500" />
                 </label>
@@ -506,7 +509,7 @@ const COMMON_OPTIONS = [
   { label: 'NTP Server',   option_name: 'ntp-servers',         option_code: 42, placeholder: '192.168.1.1' },
   { label: 'Domain Name',  option_name: 'domain-name',         option_code: 15, placeholder: 'school.local' },
   { label: 'TFTP Server',  option_name: 'tftp-server-name',    option_code: 66, placeholder: '192.168.1.10' },
-  { label: 'Boot File',    option_name: 'bootfile-name',       option_code: 67, placeholder: 'pxelinux.0' },
+  { label: 'Boot File',    option_name: 'boot-file-name',      option_code: 67, placeholder: 'pxelinux.0' },
 ];
 const EMPTY_OPT = { option_name: '', option_label: '', option_data: '', option_code: '' };
 

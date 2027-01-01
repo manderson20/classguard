@@ -52,7 +52,7 @@ async function runNightly() {
   );
   const synced = new Set(rows.map(r => r.key));
   if (synced.has('last_google_sync')) {
-    await recordOutcome('google', () => require('./google').syncAll(null, { unattended: true }));
+    await recordOutcome('google', () => require('./google').syncAll(null));
   }
   if (synced.has('last_classroom_sync')) await syncClassroom(null);
 

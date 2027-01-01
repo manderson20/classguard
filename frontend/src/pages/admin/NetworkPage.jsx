@@ -383,7 +383,7 @@ function ForwardZonesTab() {
     <div className="flex flex-col gap-4">
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
         <strong>Windows Active Directory DNS</strong> — Add your AD internal domain here (e.g. <code className="bg-amber-100 px-1 rounded font-mono text-xs">school.local</code>
-        ) and point it at your Domain Controller's IP. ClassGuard will forward all AD DNS queries directly to the DC without filtering.
+        ) and point it at your domain controllers' addresses. ClassGuard will forward all AD DNS queries directly to them without filtering.
         Windows PCs can then use ClassGuard as their primary DNS server and still receive Group Policy, Kerberos tickets, and SYSVOL access normally.
         <div className="mt-2 font-semibold">PC DNS setting: ClassGuard IP → AD queries auto-forwarded to DC transparently.</div>
       </div>
@@ -396,13 +396,14 @@ function ForwardZonesTab() {
             <Field label="Internal Domain (e.g. school.local)">
               <input className={INPUT} value={form.domain} onChange={e=>setForm(f=>({...f,domain:e.target.value}))} placeholder="school.local"/>
             </Field>
-            <Field label="Forward to (Domain Controller IP)">
-              <input className={INPUT} value={form.forward_to} onChange={e=>setForm(f=>({...f,forward_to:e.target.value}))} placeholder="10.0.0.10"/>
+            <Field label="DNS servers (tried in this order)">
+              <input className={INPUT} value={form.forward_to} onChange={e=>setForm(f=>({...f,forward_to:e.target.value}))} placeholder="10.0.0.10, 10.0.0.11"/>
             </Field>
             <Field label="Description (optional)">
               <input className={INPUT} value={form.description} onChange={e=>setForm(f=>({...f,description:e.target.value}))} placeholder="Main AD domain controller"/>
             </Field>
           </div>
+          {add.isError && <p className="text-red-500 text-xs mt-2">{add.error.message}</p>}
           <div className="flex gap-2 mt-3">
             <button onClick={()=>setShow(false)} className="btn-secondary text-sm">Cancel</button>
             <button onClick={()=>add.mutate()} disabled={add.isPending} className="btn-primary text-sm">{add.isPending?'Saving…':'Add Zone'}</button>
@@ -418,7 +419,7 @@ function ForwardZonesTab() {
             {zones.map(z=>(
               <tr key={z.id} className="hover:bg-slate-50">
                 <td className="px-3 py-2 font-mono font-semibold text-slate-800">{z.domain}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{z.forward_to}</td>
+                <td className="px-3 py-2 font-mono text-xs text-slate-600">{[z.forward_to, ...(z.forward_to_backup || [])].join(', ')}</td>
                 <td className="px-3 py-2 text-xs text-slate-500">{z.description||'—'}</td>
                 <td className="px-3 py-2">
                   <button onClick={()=>toggle.mutate({id:z.id,is_active:!z.is_active})}

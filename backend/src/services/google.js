@@ -33,6 +33,7 @@
 
 const { google }  = require('googleapis');
 const { pool }    = require('../db');
+const { googleAddress, saveRecord, report } = require('./peopleSync');
 
 async function getSetting(key) {
   const { rows } = await pool.query('SELECT value FROM settings WHERE key = $1', [key]);
@@ -208,7 +209,26 @@ async function paginate(fn, params = {}) {
 // ---------------------------------------------------------------------------
 // syncUsers
 // ---------------------------------------------------------------------------
-async function syncUsers(admin, actorId, { unattended = false } = {}) {
+// Helps to tell a summer's graduates from a mistake.
+async function whoIsMissing(idList) {
+  const { rows } = await pool.query(
+    `SELECT COALESCE(NULLIF(google_ou, ''), '(none)') AS ou, role = 'student' AS student, COUNT(*)::int AS n
+     FROM users WHERE google_id != ALL($1::text[]) AND google_id NOT LIKE 'local:%' AND is_active = true
+     GROUP BY 1, 2 ORDER BY n DESC, ou`,
+    [idList]
+  );
+  const count  = list => list.reduce((sum, r) => sum + r.n, 0);
+  const people = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const staff  = rows.filter(r => !r.student);
+  const top    = list => list.slice(0, 5).map(r => `${r.ou} (${r.n})`).join(', ') + (list.length > 5 ? ` and ${list.length - 5} more` : '');
+  const parts  = [[rows.filter(r => r.student), 'student'], [staff, 'staff account']]
+    .filter(([list]) => list.length).map(([list, word]) => `${people(count(list), word)}, last in ${top(list)}`);
+  return `They are ${parts.join('; and ')}.`;
+}
+
+// turnOff: how many accounts someone agreed to turn off, when that is a big part
+// of the school.
+async function syncUsers(admin, actorId, { turnOff = 0 } = {}) {
   // customer (whole Workspace account), not domain — a single domain misses
   // every user on a secondary domain or subdomain (e.g. students issued
   // accounts under students.example.org while staff are on example.org).
@@ -223,6 +243,7 @@ async function syncUsers(admin, actorId, { unattended = false } = {}) {
 
   const rules     = await getOuRoleRules();
   const googleIds = new Set();
+  const people    = [];
 
   for (const gu of googleUsers) {
     googleIds.add(gu.id);
@@ -240,56 +261,65 @@ async function syncUsers(admin, actorId, { unattended = false } = {}) {
     // set it via PUT /users/:id/role) — otherwise it's re-derived from the
     // OU rules every sync, so a student moved to a staff OU picks up the
     // right role on the next run without anyone having to fix it by hand.
-    await pool.query(
-      `INSERT INTO users
-         (google_id, email, full_name, given_name, photo_url, google_ou, role, account_type_id, role_source, last_synced_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::varchar,${ACCOUNT_TYPE_SQL('$8', '$7')},'auto',NOW(),NOW())
-       ON CONFLICT (email) DO UPDATE SET
-         google_id      = EXCLUDED.google_id,
-         full_name      = EXCLUDED.full_name,
-         given_name     = EXCLUDED.given_name,
-         photo_url      = EXCLUDED.photo_url,
-         google_ou      = EXCLUDED.google_ou,
-         role           = CASE WHEN users.role_source = 'manual' THEN users.role ELSE EXCLUDED.role END,
-         account_type_id = CASE WHEN users.role_source = 'manual' THEN users.account_type_id ELSE EXCLUDED.account_type_id END,
-         is_active      = true,
-         last_synced_at = NOW(),
-         updated_at     = NOW()`,
-      [
-        gu.id,
-        gu.primaryEmail,
-        gu.name?.fullName    ?? null,
-        gu.name?.givenName   ?? null,
-        gu.thumbnailPhotoUrl ?? null,
-        gu.orgUnitPath       ?? null,
-        role,
-        typeId,
-      ]
-    );
+    await saveRecord(people, gu.primaryEmail, async () => {
+      const { email, problem: moved } = await googleAddress(gu.id, gu.primaryEmail);
+      if (moved) people.push(moved);
+      await pool.query(
+        `INSERT INTO users
+           (google_id, email, full_name, given_name, photo_url, google_ou, role, account_type_id, role_source, last_synced_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::varchar,${ACCOUNT_TYPE_SQL('$8', '$7')},'auto',NOW(),NOW())
+         ON CONFLICT (email) DO UPDATE SET
+           google_id      = EXCLUDED.google_id,
+           full_name      = EXCLUDED.full_name,
+           given_name     = EXCLUDED.given_name,
+           photo_url      = EXCLUDED.photo_url,
+           google_ou      = EXCLUDED.google_ou,
+           role           = CASE WHEN users.role_source = 'manual' THEN users.role ELSE EXCLUDED.role END,
+           account_type_id = CASE WHEN users.role_source = 'manual' THEN users.account_type_id ELSE EXCLUDED.account_type_id END,
+           is_active      = true,
+           last_synced_at = NOW(),
+           updated_at     = NOW()`,
+        [
+          gu.id,
+          email,
+          gu.name?.fullName    ?? null,
+          gu.name?.givenName   ?? null,
+          gu.thumbnailPhotoUrl ?? null,
+          gu.orgUnitPath       ?? null,
+          role,
+          typeId,
+        ]
+      );
+    });
   }
 
-  // Deactivate users no longer in Google. Nobody is watching the nightly run,
-  // so it leaves everyone alone when a big part of the school seems to be gone:
-  // more likely a changed customer ID or permission than real.
+  // Deactivate users no longer in Google, but not the ones made in ClassGuard,
+  // which are there for when Google sign-in doesn't work. When more than
+  // 5% of the school seems to be gone, leave everyone alone until someone agrees: more
+  // likely a changed customer ID or permission than real.
   let problem = null;
+  let missing = 0;
   const idList = [...googleIds];
   const { rows: [{ gone, total }] } = await pool.query(
     `SELECT COUNT(*) FILTER (WHERE google_id != ALL($1::text[]))::int AS gone, COUNT(*)::int AS total
-     FROM users WHERE google_id IS NOT NULL AND is_active = true`,
+     FROM users WHERE google_id NOT LIKE 'local:%' AND is_active = true`,
     [idList]
   );
-  if (unattended && gone > Math.max(20, total * 0.25)) {
-    problem = `${gone} of ${total} accounts are missing from Google's list, so the nightly sync didn't turn any off. If that's right, click "Sync users/groups".`;
+  if (gone > Math.max(20, total * 0.05) && (gone > turnOff || !googleIds.size)) {
+    missing = googleIds.size ? gone : 0;
+    problem = googleIds.size
+      ? `${gone} of ${total} accounts are missing from Google's list of ${googleIds.size} people, so nobody was turned off. ${await whoIsMissing(idList)} Everyone in Google's list was updated.`
+      : 'Google answered with an empty list, so nobody was turned off. Check the customer ID and the superadmin email.';
   } else if (googleIds.size > 0) {
     await pool.query(
       `UPDATE users SET is_active = false, updated_at = NOW()
-       WHERE google_id != ALL($1::text[]) AND is_active = true`,
+       WHERE google_id != ALL($1::text[]) AND google_id NOT LIKE 'local:%' AND is_active = true`,
       [idList]
     );
   }
 
   await _auditLog(actorId, 'google_sync_users', { count: googleUsers.length });
-  return { count: googleUsers.length, problem };
+  return { count: googleUsers.length, problem: [problem, await report(people)].filter(Boolean).join(' ') || null, missing };
 }
 
 // ---------------------------------------------------------------------------
@@ -303,52 +333,55 @@ async function syncGroups(admin, actorId) {
     { customer: customerId, maxResults: 200 }
   );
 
+  const bad = [];
   for (const gg of googleGroups) {
-    // Upsert group row
-    const { rows } = await pool.query(
-      `INSERT INTO groups (name, description, google_group_email, group_type)
-       VALUES ($1, $2, $3, 'google')
-       ON CONFLICT (google_group_email) WHERE google_group_email IS NOT NULL DO UPDATE SET
-         name        = EXCLUDED.name,
-         description = EXCLUDED.description,
-         group_type  = 'google'
-       RETURNING id`,
-      [gg.name, gg.description ?? null, gg.email]
-    );
-    const groupId = rows[0].id;
-
-    // Fetch members with pagination
-    const members = await paginate(
-      (p) => admin.members.list(p),
-      { groupKey: gg.email, maxResults: 200 }
-    ).catch(() => null); // access denied, or the group was just deleted
-    if (!members) continue;
-
-    // People who left the group in Google leave it here too.
-    await pool.query(
-      `DELETE FROM group_members gm USING users u
-       WHERE gm.group_id = $1 AND u.id = gm.user_id AND lower(u.email) != ALL($2::text[])`,
-      [groupId, members.map(m => m.email?.toLowerCase()).filter(Boolean)]
-    );
-
-    for (const m of members) {
-      // Only sync members that exist in our users table
-      const userRow = await pool.query(
-        'SELECT id FROM users WHERE email = $1', [m.email]
+    await saveRecord(bad, `The group ${gg.email}`, async () => {
+      // Upsert group row
+      const { rows } = await pool.query(
+        `INSERT INTO groups (name, description, google_group_email, group_type)
+         VALUES ($1, $2, $3, 'google')
+         ON CONFLICT (google_group_email) WHERE google_group_email IS NOT NULL DO UPDATE SET
+           name        = EXCLUDED.name,
+           description = EXCLUDED.description,
+           group_type  = 'google'
+         RETURNING id`,
+        [gg.name, gg.description ?? null, gg.email]
       );
-      if (!userRow.rows.length) continue;
+      const groupId = rows[0].id;
 
+      // Fetch members with pagination
+      const members = await paginate(
+        (p) => admin.members.list(p),
+        { groupKey: gg.email, maxResults: 200 }
+      ).catch(() => null); // access denied, or the group was just deleted
+      if (!members) return;
+
+      // People who left the group in Google leave it here too.
       await pool.query(
-        `INSERT INTO group_members (group_id, user_id)
-         VALUES ($1, $2)
-         ON CONFLICT (group_id, user_id) DO NOTHING`,
-        [groupId, userRow.rows[0].id]
+        `DELETE FROM group_members gm USING users u
+         WHERE gm.group_id = $1 AND u.id = gm.user_id AND lower(u.email) != ALL($2::text[])`,
+        [groupId, members.map(m => m.email?.toLowerCase()).filter(Boolean)]
       );
-    }
+
+      for (const m of members) {
+        // Only sync members that exist in our users table
+        const userRow = await pool.query(
+          'SELECT id FROM users WHERE email = $1', [m.email]
+        );
+        if (!userRow.rows.length) continue;
+
+        await pool.query(
+          `INSERT INTO group_members (group_id, user_id)
+           VALUES ($1, $2)
+           ON CONFLICT (group_id, user_id) DO NOTHING`,
+          [groupId, userRow.rows[0].id]
+        );
+      }
+    });
   }
 
   await _auditLog(actorId, 'google_sync_groups', { count: googleGroups.length });
-  return googleGroups.length;
+  return { count: googleGroups.length, problem: await report(bad) };
 }
 
 // ---------------------------------------------------------------------------
@@ -389,17 +422,17 @@ async function syncAll(actorId = null, options = {}) {
   const admin = await initGoogleAdmin();
 
   // Users first: a group only gets the members who already have an account.
-  const { count: userCount, problem } = await syncUsers(admin, actorId, options);
-  const [groupCount, ouCount] = await Promise.all([
+  const { count: userCount, problem: userProblem, missing } = await syncUsers(admin, actorId, options);
+  const [{ count: groupCount, problem: groupProblem }, ouCount] = await Promise.all([
     syncGroups(admin, actorId),
     syncOrgUnits(admin, actorId),
   ]);
 
   await pool.query(
     `INSERT INTO settings (key, value, updated_at)
-     VALUES ('last_google_sync', $1, NOW())
+     VALUES ('last_google_sync', $1, NOW()), ('last_google_missing', $2, NOW())
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-    [new Date().toISOString()]
+    [new Date().toISOString(), String(missing)]
   );
 
   await _auditLog(actorId, 'google_sync_complete', { userCount, groupCount, ouCount });
@@ -410,6 +443,7 @@ async function syncAll(actorId = null, options = {}) {
   await require('./schools').recompute()
     .catch(err => console.error('[google] schools recompute after sync failed:', err.message));
 
+  const problem = [userProblem, groupProblem].filter(Boolean).join(' ');
   if (problem) throw new Error(problem); // shown on the Integrations page
   return { userCount, groupCount, ouCount };
 }

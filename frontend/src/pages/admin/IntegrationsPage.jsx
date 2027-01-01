@@ -65,18 +65,20 @@ function Modal({ title, onClose, children }) {
 // ---------------------------------------------------------------------------
 // Sync button
 // ---------------------------------------------------------------------------
-function SyncButton({ label, endpoint }) {
+function SyncButton({ label, endpoint, body, confirmText }) {
   const qc = useQueryClient();
   const [state, setState] = useState('idle');
   const run = async () => {
+    if (confirmText && !window.confirm(confirmText)) return;
     setState('running');
     try {
-      await api.post(endpoint); // server responds immediately, then syncs in the background
+      await api.post(endpoint, body); // server responds immediately, then syncs in the background
       setState('ok');
       // Re-check status a couple of times to pick up the real outcome
       // (success/failure + device count) once the background sync finishes.
       setTimeout(() => qc.invalidateQueries({ queryKey: ['integrations-status'] }), 2500);
-      setTimeout(() => qc.invalidateQueries({ queryKey: ['integrations-status'] }), 6000);
+      // A sync of a whole district takes minutes.
+      for (const wait of [6, 20, 60, 120, 240]) setTimeout(() => qc.invalidateQueries({ queryKey: ['integrations-status'] }), wait * 1000);
       setTimeout(() => qc.invalidateQueries({ queryKey: ['int-devices'] }), 6000);
       setTimeout(()=>setState('idle'), 3000);
     }
@@ -89,7 +91,7 @@ function SyncButton({ label, endpoint }) {
           state==='err' ? 'bg-red-100 text-red-600' :
           state==='running' ? 'bg-slate-100 text-slate-400 cursor-wait' :
           'bg-primary-50 text-primary-700 hover:bg-primary-100'}`}>
-      {state==='running'?'Syncing…':state==='ok'?'Synced!':state==='err'?'Failed':label}
+      {state==='running'?'Syncing…':state==='ok'?'Started':state==='err'?'Failed':label}
     </button>
   );
 }
@@ -1052,6 +1054,15 @@ function GoogleSyncSection({ status }) {
         </div>
         {configured && <p className="text-xs text-slate-500">{status?.google?.lastSync ? 'Updates every night at 1:00 in the school\'s time zone.' : 'Sync once with the button. After that it updates every night.'}</p>}
         <ErrorBanner message={status?.google?.lastError}/>
+        {status?.google?.missing > 0 && (
+          <div className="flex items-center gap-3">
+            <p className="text-xs text-slate-600">Many missing accounts are normal when it has been months since the last sync, or after a school year ends. If these are people who left, turn their accounts off. They can&apos;t sign in after that. You can turn an account on again on the Users page. If you see groups that are still at your school, don&apos;t. Check the customer ID and the superadmin email below first.</p>
+            <div className="ml-auto shrink-0">
+              <SyncButton label={`Turn off ${status.google.missing} accounts`} endpoint="/integrations/sync/google" body={{ turn_off: status.google.missing }}
+                confirmText={`Turn off ${status.google.missing} accounts that are missing from Google's list? Those people can't sign in to ClassGuard any more.`}/>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
@@ -2608,14 +2619,17 @@ function ZabbixSection() {
             <p>
               Go to <b>Data collection ▸ Hosts ▸ Create host</b>. Name it ClassGuard, choose the
               template <b>ClassGuard system by HTTP</b>, pick any host group, and leave the interfaces empty.
-              One host covers all your ClassGuard servers.
+              One host covers all your ClassGuard servers. If you already have a host for the shared address,
+              add the template to that one. Don't add it to a host for each server too, or every alert comes
+              more than once.
             </p>
           </li>
           <li>
             <p className="font-medium text-slate-800">Paste the token into the host</p>
             <p>
               On the host's <b>Macros</b> tab, add <code className={code}>{'{$CLASSGUARD.TOKEN}'}</code> and
-              paste the token as its value. Set its type to secret text.
+              paste the token as its value. Set its type to secret text. Don't put it on the template, because
+              importing a newer template clears it there.
             </p>
             {status?.address && (
               <p className="mt-1">

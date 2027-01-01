@@ -90,7 +90,7 @@ function OverviewTab({ status }) {
               <div key={s.id} className="flex items-center gap-2 text-xs">
                 <span className={`w-2 h-2 rounded-full ${s.is_active?'bg-green-400':'bg-slate-300'}`}/>
                 <span className="font-medium text-slate-700">{s.name}</span>
-                {s.last_error && <span className="text-red-400 truncate max-w-xs">{s.last_error}</span>}
+                {s.last_error && <span className="text-red-600 min-w-0 break-words">{s.last_error}</span>}
                 {s.last_sync && !s.last_error && <span className="text-slate-400">{new Date(s.last_sync).toLocaleDateString()}</span>}
               </div>
             ))}
@@ -174,7 +174,7 @@ function ClassroomTab() {
         </div>
       )}
 
-      {status.last_error && <p className="text-sm text-red-600">The last sync failed: {status.last_error}</p>}
+      {status.last_error && <p className="text-sm text-red-600">Problem in the last sync: {status.last_error}</p>}
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
