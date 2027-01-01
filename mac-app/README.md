@@ -57,12 +57,17 @@ Changing to a different developer team needs a new install by MDM or by hand.
 
 ## How it counts app use
 
-- Every 5 seconds it looks at which app is in front. It counts only while the screen is unlocked and there was input in the last 5 minutes. It needs no permission.
+- Every 5 seconds it looks at which app is in front. It counts only while a display is on, the screen is unlocked, no screen saver runs and there was input in the last 5 minutes. It needs no permission.
+- While an app keeps the display on, such as a video, a call or a presentation (`pmset -g assertions` shows which), it counts for up to 2 hours without input. A Mac left like that overnight doesn't count all night.
+- Other apps with an icon in the Dock count as open in the background during that time, except Finder, which is always open. Background time never adds to screen time.
+- It also keeps when each app was in front, to the minute: for every minute, the app that was in front longest. Time asleep counts as nothing.
+- Two displays don't count twice, because only one app is in front. Another user's session on the same Mac counts only while it's the one on the screen.
 - Totals per app and day go out with the check-in. Unsent ones are kept in `~/Library/Application Support/ClassGuard/app-use.json` for up to 31 days.
 - What is being sent keeps its number until the server confirms it, so a lost reply doesn't count the same time twice.
 - For "School hours only", the server sends the hours and the Mac compares them with its own clock.
+- If that clock is more than 2 minutes off, the Mac uses the server's time instead.
 - When the server says not to record, unsent totals are thrown away.
-- The ClassGuard menu says when the school can see which apps are used.
+- The ClassGuard menu says when the school can see which apps are open and used, and when.
 
 ## How teachers control a Mac
 
@@ -158,8 +163,8 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 19 | Mark the Mac lost in **Lost Mode > Macs** | A place shows within a few minutes, and the Mac's menu says it is marked lost |
 | 20 | Mark it found | The menu line goes away within about a minute, and no new places arrive |
 | 21 | After a later ClassGuard update with a new Mac app, leave the Mac on for an hour | The page shows the new version, and the pop-up doesn't come back |
-| 22 | Use Notes for a few minutes, then open **Device Fleet > Mac App Use** | Notes is listed for the assigned student, with about the right time |
-| 23 | Leave the Mac untouched for 10 minutes with an app open, then lock it | At most 5 of those minutes are added |
+| 22 | Use Notes for a few minutes, then open **Device Fleet > Mac App Use** | Notes is listed for the assigned student as **In use**, with about the right time. Other open apps are listed as **Background**. Click the student, then the day, to see the times |
+| 23 | Leave the Mac untouched for 10 minutes with an app open, then lock it | At most 5 of those minutes are added. Repeat with a full-screen video playing: all 10 are added |
 | 24 | Restart the Mac | **Uptime** starts again from zero |
 | 25 | Click **Lock Mac**, then try Command-Tab, Spotlight, a full-screen app and Force Quit on the Mac | The lock covers every display within a few seconds, says who locked it, and nothing gets past it |
 | 26 | Turn off the Mac's Wi-Fi while it is locked, turn it on again and click **Unlock** | It stays locked, then unlocks |

@@ -12,15 +12,29 @@ ALTER TABLE mac_app_devices
   -- The last batch of app use that was saved, so a repeat isn't counted twice.
   ADD COLUMN IF NOT EXISTS app_use_batch   TEXT;
 
-CREATE TABLE IF NOT EXISTS mac_app_use (
-  day           DATE    NOT NULL,  -- the Mac's own calendar day
+-- For any type of device, so that other apps can report the same way.
+CREATE TABLE IF NOT EXISTS app_use (
+  day           DATE    NOT NULL,  -- the device's own calendar day
+  device_type   TEXT    NOT NULL DEFAULT 'mac',
   serial_number TEXT    NOT NULL,
   console_user  TEXT    NOT NULL,
   app_id        TEXT    NOT NULL,
   app_name      TEXT    NOT NULL,
-  -- Who the Mac was assigned to at the time. NULL: nobody ClassGuard knows.
+  -- Who the device was assigned to at the time. NULL: nobody ClassGuard knows.
   user_id       UUID    REFERENCES users(id) ON DELETE CASCADE,
-  seconds       INTEGER NOT NULL,
+  -- In front, while someone was using the device.
+  seconds            INTEGER NOT NULL,
+  -- Open behind another app, while someone was using the device.
+  background_seconds INTEGER NOT NULL DEFAULT 0,
+  -- When it was in front, to the minute.
+  in_front           TSTZMULTIRANGE NOT NULL DEFAULT '{}',
   PRIMARY KEY (day, serial_number, console_user, app_id)
 );
-CREATE INDEX IF NOT EXISTS mac_app_use_user_idx ON mac_app_use (user_id, day);
+CREATE INDEX IF NOT EXISTS app_use_user_idx ON app_use (user_id, day);
+
+-- Screen time so far came from Chrome. The Mac app counts the whole Mac.
+ALTER TABLE screen_time_intervals
+  ADD COLUMN IF NOT EXISTS source        TEXT NOT NULL DEFAULT 'chrome' CHECK (source IN ('chrome', 'mac')),
+  ADD COLUMN IF NOT EXISTS device_type   TEXT,
+  -- For a device that isn't in the devices table.
+  ADD COLUMN IF NOT EXISTS serial_number TEXT;

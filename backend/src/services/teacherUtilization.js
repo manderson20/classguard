@@ -79,6 +79,7 @@ async function computeTeacherUtilization(fromDate, toDate) {
       FROM period_windows e
       LEFT JOIN screen_time_intervals sti
         ON sti.student_id = e.student_id
+        AND sti.source = 'chrome'
         AND sti.started_at < e.window_end
         AND COALESCE(sti.ended_at, NOW()) > e.window_start
     )

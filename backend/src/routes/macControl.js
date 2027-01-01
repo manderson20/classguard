@@ -40,7 +40,7 @@ router.get('/:classId/apps', ...auth, ownClass, async (req, res) => {
   const open = await macControl.openApps(req.members);
   const { rows: recent } = can(req.user, 'class_activity.view') || can(req.user, 'mac_app_use.view')
     ? await query(
-      `SELECT app_id AS id, MAX(app_name) AS name FROM mac_app_use
+      `SELECT app_id AS id, MAX(app_name) AS name FROM app_use
        WHERE user_id = ANY($1) AND day > CURRENT_DATE - 30 GROUP BY app_id ORDER BY SUM(seconds) DESC LIMIT 100`, [req.members])
     : { rows: [] };
   const { rows: blocks } = await query(

@@ -125,6 +125,8 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
     gate_administrators: config.gate_administrators,
     ...ask,
     ...appUse,
+    // For a Mac whose clock is wrong.
+    server_time:       Date.now() / 1000,
   });
 });
 

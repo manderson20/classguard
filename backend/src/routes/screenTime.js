@@ -10,7 +10,8 @@ const router = Router();
 
 // Pure recording/reporting — no limits or enforcement. Built from
 // screen_time_intervals (migration 057), itself stitched from the
-// extension's existing 30s heartbeat + chrome.idle state. Covers
+// extension's existing 30s heartbeat + chrome.idle state. Counts Chrome only:
+// the Mac app's rows (source 'mac') overlap with Chrome's and are left out. Covers
 // Chromebooks and Macs (same extension) — iPads are out of scope, Apple
 // does not expose comparable usage data to MDM at any level.
 
@@ -48,6 +49,7 @@ router.get('/summary', authenticate, requirePermission('screen_time.view', 'clas
      FROM users u
      LEFT JOIN screen_time_intervals sti
        ON sti.student_id = u.id
+       AND sti.source = 'chrome'
        AND sti.started_at < $2
        AND COALESCE(sti.ended_at, NOW()) > $1
      WHERE u.role = 'student' AND u.is_active = true
@@ -87,7 +89,7 @@ router.get('/daily', authenticate, requirePermission('screen_time.view', 'class_
        date_trunc('day', started_at, $4) AS day,
        SUM(EXTRACT(EPOCH FROM (COALESCE(ended_at, NOW()) - started_at)))::int AS active_seconds
      FROM screen_time_intervals
-     WHERE student_id = $1 AND started_at >= $2 AND started_at < $3
+     WHERE student_id = $1 AND source = 'chrome' AND started_at >= $2 AND started_at < $3
      GROUP BY day
      ORDER BY day`,
     [student_id, from, to, await getTimeZone()]

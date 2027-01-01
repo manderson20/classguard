@@ -10,7 +10,7 @@ process.env.JWT_SECRET ||= 'test-secret';
 process.env.DATABASE_URL ||= 'postgresql://nobody@127.0.0.1:1/none';
 process.env.DB_WATCHDOG = 'off';
 
-const { parseBatch, hashDeviceKey, prune } = require('../src/services/macAppUse');
+const { parseBatch, hashDeviceKey, joinSessions, prune } = require('../src/services/macAppUse');
 const { pool } = require('../src/db');
 
 const tag    = `U${Date.now()}`;
@@ -23,11 +23,17 @@ let base, server, config, classId, schoolId, batches = 0;
 test('only believable app use is accepted', () => {
   const good = { day: today, id: 'com.example.game', name: 'Game', seconds: 60 };
   const old  = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
-  assert.deepEqual(parseBatch({ batch: 'x', entries: [good, { ...good, seconds: 5 }] }).entries, [{ ...good, seconds: 65 }]);
+  assert.deepEqual(parseBatch({ batch: 'x', entries: [good, { ...good, seconds: 5 }] }).entries, [{ ...good, seconds: 65, background: 0 }]);
   const bad = [null, 'x', { ...good, day: old }, { ...good, day: '2999-01-01' }, { ...good, day: '2026-02-31' }, { ...good, id: '' },
-    { ...good, seconds: 0 }, { ...good, seconds: 1.5 }, { ...good, seconds: 90_000 }, { ...good, seconds: '60' }];
-  assert.deepEqual(parseBatch({ batch: 'x', entries: bad }), { batch: 'x', entries: [] });
+    { ...good, seconds: 0 }, { ...good, background_seconds: -1 }, { ...good, seconds: 1.5 }, { ...good, seconds: 90_000 }, { ...good, seconds: '60' }];
+  assert.deepEqual(parseBatch({ batch: 'x', entries: bad }), { batch: 'x', entries: [], sessions: [], active: [] });
   for (const value of [null, {}, { batch: 'x' }, { entries: [] }]) assert.equal(parseBatch(value), null);
+  assert.equal(parseBatch({ batch: 'x', entries: [{ ...good, seconds: 0, background_seconds: 5 }] }).entries.length, 1, 'only in the background');
+  const now = Math.floor(Date.now() / 1000);
+  const session = { day: today, id: 'a', start: now - 60, end: now };
+  const wrong = [null, { ...session, end: now - 60 }, { ...session, end: now + 600 }, { ...session, start: now - 9000 },
+    { ...session, start: '1' }, { ...session, start: 0, end: 60 }, { ...session, day: '2999-01-01' }, { ...session, id: '' }];
+  assert.deepEqual(parseBatch({ batch: 'x', entries: [], sessions: [session, ...wrong] }).sessions, [session]);
   assert.equal(hashDeviceKey('short'), null);
   assert.equal(hashDeviceKey(KEY).length, 64);
 });
@@ -53,7 +59,7 @@ async function checkIn(name, key, extra = {}) {
 const used = (seconds, id = 'com.example.game', batch = `${tag}-${++batches}`) =>
   ({ app_use: { batch, entries: [{ day: today, id, name: id.split('.').pop(), seconds }] } });
 const stored = async (name) => (await pool.query(
-  'SELECT app_id, seconds, user_id FROM mac_app_use WHERE serial_number = $1 ORDER BY app_id', [`${tag}-${name}`])).rows;
+  'SELECT app_id, seconds, user_id FROM app_use WHERE serial_number = $1 ORDER BY app_id', [`${tag}-${name}`])).rows;
 const mac = async (name) => (await call('boss', 'GET', '/mac-app/devices')).body.find(d => d.serial_number === `${tag}-${name}`);
 const report = (who, extra = '') => call(who, 'GET', `/mac-app-use/summary?from=${today}&to=${today}${extra}`);
 
@@ -88,7 +94,7 @@ before(async () => {
 after(async () => {
   if (!HAS_DB) return;
   await pool.query('UPDATE mac_app_config SET app_use_mode = $1', [config.app_use_mode]);
-  await pool.query('DELETE FROM mac_app_use WHERE serial_number LIKE $1', [`${tag}%`]);
+  await pool.query('DELETE FROM app_use WHERE serial_number LIKE $1', [`${tag}%`]);
   await pool.query('DELETE FROM mac_app_devices WHERE serial_number LIKE $1', [`${tag}%`]);
   await pool.query('DELETE FROM integration_devices WHERE external_id LIKE $1', [`${tag}%`]);
   await pool.query('DELETE FROM classes WHERE id = $1', [classId]);
@@ -175,7 +181,7 @@ test('reports: teachers see their own students only, and filters narrow it', opt
   assert.deepEqual(ours(await report('boss')), [300, 200, 90], 'an unassigned Mac is listed by itself');
   const teacher = await report('teacher');
   assert.deepEqual(teacher.body.people.map(p => p.user_id), [people.kid.id]);
-  assert.deepEqual(teacher.body.apps, [{ app_id: 'com.example.game', app_name: 'game', seconds: 90, people: 1 }]);
+  assert.deepEqual(teacher.body.apps, [{ app_id: 'com.example.game', app_name: 'game', seconds: 90, background_seconds: 0, people: 1 }]);
   assert.deepEqual(teacher.body.total, { seconds: 90, people: 1 });
   assert.deepEqual((await report('teacher', `&student_id=${people.other.id}`)).body.people, []);
   assert.deepEqual((await report('teacher', `&serial=${tag}-SPARE`)).body.people, []);
@@ -187,8 +193,42 @@ test('reports: teachers see their own students only, and filters narrow it', opt
   assert.equal((await call('boss', 'GET', '/mac-app-use/summary?from=2026-02-31&to=x')).status, 400);
 });
 
+test('background apps are kept apart, and a day can be looked at by time', options, async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const ago = (from, to, id) => ({ day: today, id, start: now - from, end: now - to });
+  const send = (entries, sessions, active) => checkIn('OTHER', KEY, { app_use: { batch: `${tag}-${++batches}`, entries, sessions, active } });
+  const entry = (id, seconds, background_seconds) => ({ day: today, id, name: id.toUpperCase(), seconds, background_seconds });
+  await send([entry('pages', 1200, 0), entry('music', 0, 1200)],
+    [ago(3000, 2400, 'pages'), ago(2400, 1800, 'pages')], [ago(3000, 2400, ''), ago(2399, 1800, '')]);
+  await send([entry('pages', 300, 0), entry('chess', 300, 0)],
+    [ago(1790, 1500, 'pages'), ago(1500, 1200, 'chess'), ago(600, 300, 'pages')], [ago(1790, 1200, ''), ago(600, 300, '')]);
+
+  const { body } = await report('boss', `&student_id=${people.other.id}`);
+  assert.deepEqual(body.apps.find(a => a.app_id === 'music'), { app_id: 'music', app_name: 'MUSIC', seconds: 0, background_seconds: 1200, people: 1 });
+  assert.equal(body.total.seconds, 200 + 1200 + 600, 'background time does not add to screen time');
+  assert.deepEqual(body.days, [{ day: today, seconds: 2000 }]);
+
+  const timeline = (who, extra) => call(who, 'GET', `/mac-app-use/timeline?day=${today}${extra}`);
+  const mine = (await timeline('boss', `&student_id=${people.other.id}`)).body;
+  assert.deepEqual(mine.map(s => [s.app_name, s.started - now, s.ended - now]),
+    [['PAGES', -3000, -1500], ['CHESS', -1500, -1200], ['PAGES', -600, -300]]);
+  assert.deepEqual((await timeline('teacher', `&student_id=${people.other.id}`)).body, [], 'not their student');
+  assert.equal((await timeline('helper', `&student_id=${people.other.id}`)).status, 403);
+  assert.equal((await timeline('boss', '')).status, 400);
+
+  const { rows } = await pool.query(
+    `SELECT source, device_type, EXTRACT(EPOCH FROM started_at)::float8 - $2 AS s, EXTRACT(EPOCH FROM ended_at)::float8 - $2 AS e
+     FROM screen_time_intervals WHERE student_id = $1 ORDER BY started_at`, [people.other.id, now]);
+  assert.deepEqual(rows, [{ source: 'mac', device_type: 'mac', s: -3000, e: -1200 }, { source: 'mac', device_type: 'mac', s: -600, e: -300 }]);
+});
+
+test('two Macs at once stay apart in a timeline', () => {
+  const row = (serial_number, started, ended) => ({ app_id: 'a', app_name: 'A', serial_number, started, ended });
+  assert.deepEqual(joinSessions([row('1', 0, 60), row('2', 30, 90), row('1', 100, 160)]), [row('1', 0, 160), row('2', 30, 90)]);
+});
+
 test('app use is deleted after a year', options, async () => {
-  await pool.query(`INSERT INTO mac_app_use (day, serial_number, console_user, app_id, app_name, seconds)
+  await pool.query(`INSERT INTO app_use (day, serial_number, console_user, app_id, app_name, seconds)
     VALUES (CURRENT_DATE - 366, $1, 'kid', 'old', 'old', 1), (CURRENT_DATE - 364, $1, 'kid', 'kept', 'kept', 1)`, [`${tag}-OLD`]);
   await prune();
   assert.deepEqual((await stored('OLD')).map(r => r.app_id), ['kept']);

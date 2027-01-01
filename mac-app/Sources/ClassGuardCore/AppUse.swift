@@ -1,6 +1,6 @@
 import Foundation
 
-/// School hours on one weekday, by this Mac's own clock.
+/// School hours on one weekday.
 public struct SchoolDay: Codable, Equatable {
     /// 0 is Sunday.
     public var day: Int
@@ -44,24 +44,63 @@ public struct AppUseEntry: Codable, Equatable {
     public var day: String
     public var id: String
     public var name: String
+    /// In front, while someone was using this Mac.
     public var seconds: Int
+    /// Open behind another app, while someone was using this Mac.
+    public var background: Int
 
-    public init(day: String, id: String, name: String, seconds: Int) {
+    enum CodingKeys: String, CodingKey {
+        case day, id, name, seconds
+        case background = "background_seconds"
+    }
+
+    public init(day: String, id: String, name: String, seconds: Int, background: Int = 0) {
         self.day = day
         self.id = id
         self.name = name
         self.seconds = seconds
+        self.background = background
+    }
+}
+
+/// An app that was in front from one time to another.
+public struct AppSession: Codable, Equatable {
+    public var day: String
+    public var id: String
+    /// Seconds since 1970.
+    public var start: Int
+    public var end: Int
+
+    public init(day: String, id: String, start: Int, end: Int) {
+        self.day = day
+        self.id = id
+        self.start = start
+        self.end = end
     }
 }
 
 public struct AppUseBatch: Codable, Equatable {
     public var batch: String
     public var entries: [AppUseEntry]
+    /// When each app was in front, to the minute.
+    public var sessions: [AppSession]
+    /// When someone was using this Mac, whatever the app. Their ID is empty.
+    public var active: [AppSession]
+
+    public init(batch: String, entries: [AppUseEntry], sessions: [AppSession] = [], active: [AppSession] = []) {
+        self.batch = batch
+        self.entries = entries
+        self.sessions = sessions
+        self.active = active
+    }
 }
 
 public enum AppUse {
     /// Longer than this without the keyboard, mouse or trackpad doesn't count.
     public static let idleLimit: TimeInterval = 300
+    /// Unless an app keeps the display on, such as a video or a presentation.
+    /// Then up to this long, so that a Mac nobody is at doesn't count all night.
+    public static let watchingLimit: TimeInterval = 2 * 3600
     /// How often the app in front is looked at.
     public static let interval: TimeInterval = 5
 
@@ -77,12 +116,94 @@ public enum AppUse {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    /// Seconds to count since the last look. A long gap means that the Mac was
-    /// asleep or its clock changed, so it counts as nothing.
-    public static func countable(since last: Date?, now: Date) -> TimeInterval {
+    /// Seconds to count since the last look. Both are times on a clock that
+    /// nobody can set and that stops while the Mac sleeps. A long gap means that
+    /// this app was held up, and nobody knows what was in front.
+    public static func countable(since last: TimeInterval?, now: TimeInterval) -> TimeInterval {
         guard let last else { return 0 }
-        let elapsed = now.timeIntervalSince(last)
+        let elapsed = now - last
         return elapsed > 0 && elapsed <= interval * 3 ? elapsed : 0
+    }
+
+    /// Whether someone is using this Mac, or watching it.
+    /// - Parameter idle: seconds since the keyboard, mouse or trackpad was used.
+    public static func isInUse(idle: TimeInterval, displayKeptOn: Bool) -> Bool {
+        idle < (displayKeptOn ? watchingLimit : idleLimit)
+    }
+
+    /// How far this Mac's clock is off, in seconds. Small differences are left
+    /// alone, because the answer itself takes a moment to arrive.
+    public static func clockOffset(server: Double?, now: Date) -> TimeInterval {
+        guard let server else { return 0 }
+        let offset = server - now.timeIntervalSince1970
+        return abs(offset) < 120 ? 0 : offset
+    }
+}
+
+/// When each app was in front, to the minute: for every minute, the app that was
+/// in front longest. Someone who switches back and forth all day would fill the
+/// server otherwise. Totals count every second (see AppUseLog).
+struct AppTimeline: Codable, Equatable {
+    /// Longer without use than this ends a session.
+    static let longestGap = 60
+    /// A long session is sent in parts, so that the server isn't far behind. It
+    /// joins them again.
+    static let longestPart = 600
+
+    private var minute = 0
+    private var apps: [AppSession] = []
+    private var seconds: [Double] = []
+    private var current: AppSession?
+    private(set) var finished: [AppSession] = []
+
+    var isEmpty: Bool { apps.isEmpty && current == nil && finished.isEmpty }
+
+    mutating func add(at now: Date, day: String, id: String, seconds used: Double) {
+        let end = Int(now.timeIntervalSince1970)
+        // Ending on the minute belongs to the one before.
+        closeMinute(before: (end - 1) / 60)
+        if let index = apps.firstIndex(where: { $0.id == id && $0.day == day }) {
+            apps[index].end = end
+            seconds[index] += used
+        } else {
+            apps.append(AppSession(day: day, id: id, start: end - Int(used), end: end))
+            seconds.append(used)
+        }
+    }
+
+    /// Ends what is over by now.
+    mutating func settle(now: Date) {
+        let time = Int(now.timeIntervalSince1970)
+        closeMinute(before: time / 60)
+        if let current, abs(time - current.end) > Self.longestGap + 60 { finish() }
+    }
+
+    mutating func take(_ count: Int) -> [AppSession] {
+        defer { finished.removeFirst(min(count, finished.count)) }
+        return Array(finished.prefix(count))
+    }
+
+    mutating func dropBefore(_ day: String) { finished.removeAll { $0.day < day } }
+
+    private mutating func closeMinute(before now: Int) {
+        guard now != minute else { return }
+        minute = now
+        defer { apps = []; seconds = [] }
+        guard let most = seconds.indices.max(by: { seconds[$0] < seconds[$1] }) else { return }
+        let next = apps[most]
+        if let last = current, last.id == next.id, last.day == next.day, next.start >= last.start,
+           next.start - last.end <= Self.longestGap {
+            current?.end = max(last.end, next.end)
+        } else {
+            finish()
+            current = next
+        }
+        if let current, current.end - current.start >= Self.longestPart { finish() }
+    }
+
+    private mutating func finish() {
+        if let current, current.end > current.start { finished.append(current) }
+        current = nil
     }
 }
 
@@ -101,39 +222,62 @@ public struct AppUseLog: Codable, Equatable {
         var id: String
         var name: String
         var seconds: Double
+        var background: Double
     }
 
     /// Kept so that a Mac that restarts offline goes on as it was told.
     public var rule: AppUseRule = .off
     private var totals: [Total] = []
     private var sending: AppUseBatch?
+    private var timeline = AppTimeline()
+    private var active = AppTimeline()
+    /// Add this to this Mac's clock to get the server's. Kept for when it is offline.
+    public var clockOffset: TimeInterval = 0
 
     public init() {}
 
-    public var isEmpty: Bool { totals.isEmpty && sending == nil }
+    public var isEmpty: Bool { totals.isEmpty && sending == nil && timeline.isEmpty && active.isEmpty }
 
-    public mutating func add(day: String, id: String, name: String, seconds: Double) {
+    /// The app in front was used for this long, until `now`.
+    public mutating func add(at now: Date, id: String, name: String, seconds: Double, calendar: Calendar = AppUse.calendar) {
         guard seconds > 0 else { return }
-        if let index = totals.firstIndex(where: { $0.day == day && $0.id == id }) {
-            totals[index].seconds += seconds
-            totals[index].name = name
-        } else {
-            totals.append(Total(day: day, id: id, name: name, seconds: seconds))
-        }
+        let day = AppUse.day(now, calendar: calendar)
+        count(day: day, id: id, name: name) { $0.seconds += seconds }
+        timeline.add(at: now, day: day, id: id, seconds: seconds)
+        active.add(at: now, day: day, id: "", seconds: seconds)
+    }
+
+    /// An app was open behind another one for this long.
+    public mutating func addBackground(at now: Date, id: String, name: String, seconds: Double, calendar: Calendar = AppUse.calendar) {
+        guard seconds > 0 else { return }
+        count(day: AppUse.day(now, calendar: calendar), id: id, name: name) { $0.background += seconds }
+    }
+
+    private mutating func count(day: String, id: String, name: String, _ change: (inout Total) -> Void) {
+        let index = totals.firstIndex { $0.day == day && $0.id == id } ?? totals.endIndex
+        if index == totals.endIndex { totals.append(Total(day: day, id: id, name: name, seconds: 0, background: 0)) }
+        totals[index].name = name
+        change(&totals[index])
     }
 
     /// What to send now: the batch that wasn't confirmed, or else a new one.
-    public mutating func next(newID: () -> String = { UUID().uuidString }) -> AppUseBatch? {
+    public mutating func next(now: Date = Date(), newID: () -> String = { UUID().uuidString }) -> AppUseBatch? {
+        timeline.settle(now: now)
+        active.settle(now: now)
         if let sending { return sending }
         var entries: [AppUseEntry] = []
         for index in totals.indices where entries.count < Self.batchSize {
-            let whole = Int(totals[index].seconds)
-            guard whole > 0 else { continue }
-            entries.append(AppUseEntry(day: totals[index].day, id: totals[index].id, name: totals[index].name, seconds: whole))
-            totals[index].seconds -= Double(whole)
+            let seconds = Int(totals[index].seconds), background = Int(totals[index].background)
+            guard seconds > 0 || background > 0 else { continue }
+            entries.append(AppUseEntry(day: totals[index].day, id: totals[index].id, name: totals[index].name,
+                                       seconds: seconds, background: background))
+            totals[index].seconds -= Double(seconds)
+            totals[index].background -= Double(background)
         }
-        guard !entries.isEmpty else { return nil }
-        sending = AppUseBatch(batch: newID(), entries: entries)
+        let sessions = timeline.take(Self.batchSize)
+        let used = active.take(Self.batchSize)
+        guard !entries.isEmpty || !sessions.isEmpty || !used.isEmpty else { return nil }
+        sending = AppUseBatch(batch: newID(), entries: entries, sessions: sessions, active: used)
         return sending
     }
 
@@ -142,16 +286,20 @@ public struct AppUseLog: Codable, Equatable {
         self.rule = rule
         guard rule.record else {
             totals = []
+            timeline = AppTimeline()
+            active = AppTimeline()
             sending = nil
             return
         }
         if let received, sending?.batch == received { sending = nil }
         // Fractions of a second left over from earlier days.
-        totals.removeAll { $0.day != today && $0.seconds < 1 }
+        totals.removeAll { $0.day != today && $0.seconds < 1 && $0.background < 1 }
     }
 
     /// Drops what the server would refuse, on a Mac that has been offline.
     public mutating func dropBefore(_ day: String) {
         totals.removeAll { $0.day < day }
+        timeline.dropBefore(day)
+        active.dropBefore(day)
     }
 }

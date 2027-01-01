@@ -17,7 +17,7 @@ const ACTIVITY = [
   ['dns_logs',              'DNS log entries',      'user_id'],
   ['screenshots',           'Screenshots',          'student_id'],
   ['screen_time_intervals', 'Screen time entries',  'student_id'],
-  ['mac_app_use',           'Mac app use',          'user_id'],
+  ['app_use',               'App use',              'user_id'],
   ['mac_screen_locks',      'Mac screen locks',     'student_id'],
   ['mac_app_blocks',        'Mac app blocks',       'student_id'],
   ['staff_override_log',    'Override codes typed', 'student_id'],
