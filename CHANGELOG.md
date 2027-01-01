@@ -30,6 +30,8 @@ The Device Fleet pages have the new design and work on a phone.
 - **Old Certificate Expires On** wasn't saved, so **Detect Stale Devices** never appeared.
 - **Certificate Created On** was shown one day too early below the form.
 
+---
+
 ## [0.76.0] - 2027-01-01
 
 The pages you need for a quick change work well on a phone.
