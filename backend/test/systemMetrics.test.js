@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs     = require('node:fs');
 const path   = require('node:path');
 const { SECTIONS, LISTS, NOT_MONITORED, collect, clearCache } = require('../src/services/systemMetrics');
-const { buildTemplate, templateYaml } = require('../src/services/zabbixSystemTemplate');
+const { buildTemplate, templateYaml, wallDashboard, TEMPLATE } = require('../src/services/zabbixSystemTemplate');
 const { PERMISSION_CATALOG } = require('../src/services/permissionCatalog');
 const options = { skip: !HAS_DB && 'needs DATABASE_URL' };
 
@@ -42,6 +42,21 @@ test('ids and keys are unique, and the dashboard only uses items that exist', ()
   assert.equal(keys.size, template.items.length);
   assert.deepEqual(used.filter(k => !keys.has(k)), []);
   for (const id of ids) assert.match(id, /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/);
+});
+
+test('the wall dashboard only uses items that exist, on the host it is given', () => {
+  const keys = new Set(buildTemplate().zabbix_export.templates[0].items.map(i => i.key));
+  const [dashboard] = wallDashboard('My host').zabbix_export.dashboards;
+  const widgets = dashboard.pages[0].widgets;
+  for (const { value } of widgets.flatMap(w => w.fields).filter(f => f.type === 'ITEM')) {
+    assert.ok(keys.has(value.key), value.key);
+    assert.equal(value.host, 'My host');
+  }
+  assert.ok(!JSON.stringify(dashboard).includes(TEMPLATE));
+  // Each tile has its own place.
+  const cells = widgets.flatMap(w => Array.from({ length: w.width * w.height }, (_, i) => `${+w.x + (i % w.width)},${+w.y + Math.floor(i / w.width)}`));
+  assert.equal(new Set(cells).size, cells.length);
+  assert.equal(cells.length, 72 * 15);
 });
 
 test('a download fills in the address and never holds a token', () => {

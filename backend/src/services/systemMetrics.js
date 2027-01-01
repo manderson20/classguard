@@ -265,6 +265,7 @@ const SECTIONS = [
     metrics: {
       servers_total:  { name: 'Servers' },
       servers_online: { name: 'Servers online' },
+      servers_offline: { name: 'Servers offline', states: ['All online', '1 offline', '2 offline', '3 offline'] },
       server_versions: {
         name: 'ClassGuard versions in use',
         trigger: { expression: 'min({item},1h)>1', name: 'Servers run different ClassGuard versions', priority: PAGE.warning },
@@ -309,6 +310,7 @@ const SECTIONS = [
       return {
         servers_total:  servers.length,
         servers_online: servers.filter(s => s.online).length,
+        servers_offline: servers.filter(s => !s.online).length,
         server_versions: new Set(nodes.map(n => n.version).filter(Boolean)).size,
         shared_address_holders: everyoneAnswered ? vip.holders.length : null,
         server_warnings: vip.failed ? null : (vip.alerts || []).length,

@@ -50,6 +50,15 @@ In Passive Mode nothing is blocked, so the dashboard also shows what would have 
 
 It alerts on what is broken, not on ordinary use. Limits such as disk or DHCP pool use are macros you can change. DHCP and backup numbers come from the server that answers, so they stop while a standby server holds the shared address.
 
+### A screen on the wall
+
+For Zabbix 8.0, ClassGuard also makes a full-screen dashboard, large enough to read from across a room. It shows whether the servers, DNS filter, DHCP server and internet work, the main numbers, and the open problems.
+
+1. Import the newest template first, as above.
+2. Under **Integrations ▸ Zabbix ▸ Zabbix wall dashboard**, enter your ClassGuard host's name in Zabbix and choose **Download wall dashboard**.
+3. In Zabbix, go to **Dashboards ▸ All dashboards**, choose **Import** and pick the file. If Zabbix says that references to missing objects were ignored, check the host name and import it again.
+4. Open **ClassGuard wall**, choose the full-screen button, and press F11. It fits a 1920 × 1080 screen. Only the person who imported it sees it until they share it in Zabbix.
+
 ### More detail for each server
 
 This is optional. The Zabbix agent also watches containers and services on each server. Open **Optional: more detail from each server** under **Integrations ▸ Zabbix** and enter your Zabbix server's address, and each ClassGuard server installs the agent. Then follow `infrastructure/zabbix/README.md`. Some problems alert twice with both, so turn off the triggers you don't want.

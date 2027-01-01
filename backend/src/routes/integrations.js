@@ -11,7 +11,7 @@ const google  = require('../services/google');
 const { getUnifiedDevices } = require('../services/deviceConsolidation');
 
 const zabbixStatus = require('../services/zabbixStatus');
-const { templateYaml } = require('../services/zabbixSystemTemplate');
+const { templateYaml, wallYaml } = require('../services/zabbixSystemTemplate');
 const { getHaConfig } = require('../services/keepalived');
 
 const auth = [authenticate, requirePermission('integrations')];
@@ -38,6 +38,19 @@ router.get('/zabbix/template', ...auth, async (req, res) => {
   res.set('Content-Type', 'application/yaml');
   res.set('Content-Disposition', 'attachment; filename="classguard_system_by_http.yaml"');
   res.send(templateYaml({ url: await zabbixAddress() }));
+});
+
+// GET /api/v1/integrations/zabbix/wall?host=ClassGuard — a dashboard for a wall
+// screen, for Zabbix 8.0. host is the ClassGuard host's name in Zabbix.
+router.get('/zabbix/wall', ...auth, (req, res) => {
+  const host = typeof req.query.host === 'string' ? req.query.host.trim() : '';
+  // What Zabbix itself allows in a host name.
+  if (!/^[\w. -]{1,128}$/.test(host)) {
+    return res.status(400).json({ error: 'Enter the host name as it is in Zabbix. Host names there only hold letters, numbers, spaces, dots, dashes and underscores.' });
+  }
+  res.set('Content-Type', 'application/yaml');
+  res.set('Content-Disposition', 'attachment; filename="classguard_wall_dashboard.yaml"');
+  res.send(wallYaml(host));
 });
 
 // ---------------------------------------------------------------------------
