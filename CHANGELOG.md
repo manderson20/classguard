@@ -25,6 +25,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
   - A code never opens anything in a class that only allows some sites, in the Penalty Box or during a locked test.
   - A code made for one student is refused when ClassGuard can't tell who is typing it.
 - A wrong end time for the Penalty Box or a wrong length for a locked test gives a clear message instead of a server error.
+- **Restoring a backup file over 10 MB works.** It was refused before it reached ClassGuard. Files up to 100 MB are accepted now, and only there.
 
 ### Changed
 
