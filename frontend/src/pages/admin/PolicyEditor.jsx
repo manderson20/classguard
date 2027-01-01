@@ -1416,7 +1416,7 @@ function AssignmentsTab({ policy, policyId }) {
               {[
                 ['192.168.100.0/24', 'Student VLAN'],
                 ['10.0.50.0/24',     'iPad Cart'],
-                ['172.16.200.0/24',  'BYOD WiFi'],
+                ['192.168.150.0/24', 'BYOD WiFi'],
                 ['192.168.200.0/24', 'Guest Network'],
               ].map(([cidr, label]) => (
                 <button key={cidr} onClick={() => setSubnet(cidr)}

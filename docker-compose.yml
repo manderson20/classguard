@@ -52,7 +52,7 @@ services:
     # from other servers on the network but not the public internet. The
     # replicator role + pg_hba.conf still gate who can actually connect.
     ports:
-      - "${CLASSGUARD_HOST:-172.16.1.250}:5432:5432"
+      - "${CLASSGUARD_HOST:-127.0.0.1}:5432:5432"
     healthcheck:
       test:     ["CMD-SHELL", "pg_isready -U classguard"]
       interval: 10s
@@ -209,8 +209,8 @@ services:
       # Same rationale as the api service — see its UV_THREADPOOL_SIZE note.
       UV_THREADPOOL_SIZE: "64"
     ports:
-      - "${DNS_BIND_IP:-172.16.1.250}:53:53/udp"
-      - "${DNS_BIND_IP:-172.16.1.250}:53:53/tcp"
+      - "${DNS_BIND_IP:-127.0.0.1}:53:53/udp"
+      - "${DNS_BIND_IP:-127.0.0.1}:53:53/tcp"
     networks:
       - classguard-net
     cap_add:
@@ -250,7 +250,7 @@ services:
       - "547:547/udp"
       # Between the two DHCP servers of a cluster. They only accept each other's
       # certificate, see backend/src/services/dhcpPair.js.
-      - "${CLASSGUARD_HOST:-172.16.1.250}:8001:8001"
+      - "${CLASSGUARD_HOST:-127.0.0.1}:8001:8001"
     networks:
       - classguard-net
     cap_add:
@@ -335,7 +335,7 @@ services:
       # Hostname/IP that admins use to reach ClassGuard.
       # Requests to this host serve the admin SPA; all other hostnames
       # (DNS-sinkhled blocked domains) serve the block page.
-      CLASSGUARD_HOST: ${CLASSGUARD_HOST:-172.16.1.250}
+      CLASSGUARD_HOST: ${CLASSGUARD_HOST:-127.0.0.1}
       # VRRP floating IP (High Availability page), if configured — so the admin UI
       # loads correctly when reached via the virtual IP, not just this
       # node's own real address. Blank/unset on a non-HA node.

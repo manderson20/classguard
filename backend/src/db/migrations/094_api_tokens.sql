@@ -27,7 +27,7 @@ INSERT INTO api_tokens (name, label, description, token, is_active)
 VALUES (
   'printops_lookup',
   'PrintOps IP -> MAC Lookup',
-  'Read-only GET /api/v1/lookup?ip=<ip>, used by PrintOps (print.brookfieldr3.org) to resolve a printing client''s IP to its DHCP MAC address, so it can attribute print jobs to the right person via its cached Mosyle device list.',
+  'Read-only GET /api/v1/lookup?ip=<ip>, used by PrintOps to resolve a printing client''s IP to its DHCP MAC address, so it can attribute print jobs to the right person via its cached Mosyle device list.',
   '',
   false
 );

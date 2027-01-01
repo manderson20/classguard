@@ -1,7 +1,7 @@
 -- Help for the Windows and Linux app. Other articles are only changed where
 -- they still have a sentence ClassGuard shipped.
 INSERT INTO kb_articles (slug, title, category, page_paths, content_version, content) VALUES
-('pc-app', 'Windows & Linux App', 'Device Fleet', ARRAY['/fleet/pc-app'], '0.58.0', $kb$ClassGuard for Windows and Linux runs on student computers that aren't Chromebooks or Macs. It does for them what the Mac app does for Macs, so a class with different computers works as one.
+('pc-app', 'Windows & Linux App', 'Device Fleet', ARRAY['/fleet/pc-app'], '0.69.0', $kb$ClassGuard for Windows and Linux runs on student computers that aren't Chromebooks or Macs. It does for them what the Mac app does for Macs, so a class with different computers works as one.
 
 **What it does**
 - Lets teachers lock the whole computer, block apps and see the whole screen in Live View (see **My Classes**).
@@ -52,7 +52,7 @@ The list of computers shows who is signed in, and whom ClassGuard takes them for
 ON CONFLICT (slug) DO NOTHING;
 
 UPDATE kb_articles SET title = 'App Use' WHERE slug = 'mac-app-use' AND title = 'Mac App Use';
-UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.69.0', updated_at = NOW(), content =
   replace(replace(replace(replace(content,
     $kb$Shows which apps students use on their Macs, when, and for how long. It needs version 0.5.0 of the ClassGuard app.$kb$,
     $kb$Shows which apps students use on Macs and on Windows and Linux computers, when, and for how long. They need the ClassGuard app (on Macs, version 0.5.0 or newer).$kb$),
@@ -63,15 +63,15 @@ UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content =
     $kb$This page is about Macs. **Screen Time**$kb$, $kb$This page is about the ClassGuard app. **Screen Time**$kb$),
     $kb$needs the **Mac App Use** permission$kb$, $kb$needs the **App Use on Computers** permission$kb$)
 WHERE slug = 'mac-app-use' AND strpos(content, 'Shows which apps students use on their Macs, when, and for how long.') = 1;
-UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(),
+UPDATE kb_articles SET content_version = '0.69.0', updated_at = NOW(),
   content = replace(replace(content, '(see **Mac App Use**)', '(see **App Use**)'), '**Mac App Use**', '**App Use**')
 WHERE slug <> 'mac-app-use' AND strpos(content, '**Mac App Use**') > 0;
 
-UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content = replace(content,
+UPDATE kb_articles SET content_version = '0.69.0', updated_at = NOW(), content = replace(content,
   '**Mac App** and **Cross-System Sync** have their own articles.', '**Mac App**, **Windows & Linux App** and **Cross-System Sync** have their own articles.')
 WHERE slug = 'device-fleet' AND strpos(content, '**Mac App** and **Cross-System Sync** have their own articles.') > 0;
 
-UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content = replace(replace(content,
+UPDATE kb_articles SET content_version = '0.69.0', updated_at = NOW(), content = replace(replace(content,
   $kb$There, a lock covers the whole Mac.
 $kb$, $kb$There, a lock covers the whole Mac.
 - **Windows and Linux computers with the ClassGuard app.** There, a lock covers the whole computer.
@@ -80,13 +80,13 @@ $kb$),
   '- **In the ClassGuard app for Mac, Windows and Linux,** codes still work, as long as the computer has reached your server since it was last started. Only that computer itself unlocks then')
 WHERE slug = 'staff-override-codes' AND strpos(content, 'Windows and Linux computers with the ClassGuard app') = 0;
 
-UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content = replace(content,
+UPDATE kb_articles SET content_version = '0.69.0', updated_at = NOW(), content = replace(content,
   $kb$- **PCs and personal computers:** while Chrome is running with the student's school account.$kb$,
   $kb$- **Windows and Linux computers:** the whole computer with the ClassGuard app, or while Chrome is running with the student's school account without it.
 - **Personal computers:** while Chrome is running with the student's school account.$kb$)
 WHERE slug = 'screen-time';
 
-UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.69.0', updated_at = NOW(), content =
   replace(replace(replace(replace(content,
     'Mac apps are blocked for the class, not by a filter for some students.', 'Apps are blocked for the class, not by a filter for some students.'),
     '- **Block Apps** closes apps on Macs.', '- **Block Apps** closes apps on computers with the ClassGuard app.'),
@@ -97,7 +97,7 @@ UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content =
 These never apply to Macs assigned to staff$kb$)
 WHERE slug = 'my-classes' AND strpos(content, '- **Block Apps** closes apps on Macs.') > 0;
 
-UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), content = replace(replace(content,
+UPDATE kb_articles SET content_version = '0.69.0', updated_at = NOW(), content = replace(replace(content,
   $kb$for Chromebooks and MacBooks together.$kb$, $kb$for Chromebooks, Macs, Windows and Linux computers together.$kb$),
   $kb$- **Block Mac apps.** They close on MacBooks with the ClassGuard app,$kb$,
   $kb$- **Block apps.** They close on Macs, Windows and Linux computers with the ClassGuard app,$kb$)

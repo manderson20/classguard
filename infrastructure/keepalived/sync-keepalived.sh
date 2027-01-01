@@ -43,8 +43,7 @@ mkdir -p /etc/keepalived
 # every comment (whole-line or trailing) and collapse whitespace before
 # comparing -- restarting keepalived on a cosmetic-only diff would risk an
 # unwanted VRRP role flip if this node is the current MASTER (a brief
-# advertisement gap can let a BACKUP node grab MASTER, and `nopreempt`
-# means this node won't automatically reclaim it afterward).
+# advertisement gap can let a BACKUP node grab MASTER).
 NORMALIZE() { sed 's/#.*$//' | sed 's/[[:space:]]\+/ /g' | grep -v '^[[:space:]]*$'; }
 
 NEW_CONF=$(echo "$RESPONSE" | jq -r '.conf')
@@ -68,8 +67,7 @@ systemctl is-enabled --quiet keepalived 2>/dev/null || systemctl enable keepaliv
 if [ "$NEEDS_RESTART" = "true" ]; then
   if systemctl is-active --quiet keepalived 2>/dev/null; then
     # Reload (SIGHUP), not restart: a restart on the current MASTER
-    # surrenders the VIP during the daemon gap, and with nopreempt it
-    # never comes back on its own. Reload re-reads the config and
+    # surrenders the VIP during the daemon gap. Reload re-reads the config and
     # re-initializes tracked scripts while keeping VRRP state.
     if systemctl reload keepalived 2>/dev/null; then
       logger "ClassGuard keepalived-sync: applied config change, reloaded keepalived"

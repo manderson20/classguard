@@ -161,7 +161,7 @@ function NtpServerSection() {
             label="Allowed client subnets"
             hint="comma-separated CIDRs — required, or chrony serves no one (never defaults to allow-all)"
             values={cfg.allowed_subnets}
-            placeholder="172.16.1.0/24, 10.0.0.0/16"
+            placeholder="192.168.1.0/24, 10.0.0.0/16"
             onChange={v => set('allowed_subnets', v)}
           />
         </div>

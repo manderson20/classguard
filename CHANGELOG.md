@@ -32,6 +32,102 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.68.5] - 2027-01-01
+
+Reading the bookmarks you manage in Google Admin works.
+
+### Changed
+
+- **AI Classifier > Global Allowlist:** **Sync Google Managed Bookmarks** is now **Show Google Managed Bookmarks**. It lists the websites for each organizational unit and no longer puts them on the allowlist, which opens a website for everyone.
+
+### Fixed
+
+- Reading bookmarks uses the Google connection saved under **Integrations**, and asks Google for the right setting.
+- Bookmarks set on lower organizational units and inside folders are found.
+- If Google refuses, the page lists what to turn on.
+
+### Upgrade notes
+
+- Migration 268 (help article). No new permissions: it needs **AI Classifier**, view. No change to the Zabbix template.
+- In Google, add the scope `https://www.googleapis.com/auth/chrome.management.policy.readonly` to ClassGuard's entry under domain-wide delegation, and turn on the Chrome Policy API.
+- Bookmarks set for a Google group are not read.
+
+---
+
+## [0.68.4] - 2027-01-01
+
+Removing a server from the cluster also ends its copy of the database, and the page shows how far copies are behind.
+
+### Fixed
+
+- **A server removed on the HA Cluster page stops copying the database right away.** Before, a connection it already had went on until it broke.
+- The place where the database keeps changes for that server is removed with it, so logs for a server that is gone can't fill the disk.
+- **Database lag** on a server's card shows how far its copy is behind. It was never filled in before.
+- **Replay lag** under Database Replication shows a time in place of "[object Object]".
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same, but its warning that a server's database copy is falling behind works from this version on. It also counts a server that is off.
+- The other servers of the cluster go on copying without a break.
+
+---
+
+## [0.68.3] - 2027-01-01
+
+The choice between Stable and Development sits at the top of System Updates.
+
+### Changed
+
+- **Versions this server gets** is now a small switch beside the page title. What each choice means shows when you point at it, and again before you confirm a change.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
+
+---
+
+## [0.68.2] - 2027-01-01
+
+Servers of a cluster are allowed to copy the database by name or address, kept up to date by ClassGuard.
+
+### Changed
+
+- **The list of servers that may copy the database** is made from the servers on the HA Cluster page. A server that is missing is added at once, and an address that no server uses any more is taken out after about 5 minutes. Before, part of the list was fixed.
+- The examples in forms, comments and setup files use general addresses and names.
+
+### Fixed
+
+- A missing server address in `.env` is filled in during an update, with the address the server uses now.
+
+### Upgrade notes
+
+- No migrations and no new permissions. No change to the Zabbix template or the wiki.
+- The database restarts once during this update, which takes about 2 seconds. Copying to the other servers goes on by itself.
+
+---
+
+## [0.68.1] - 2027-01-01
+
+The primary server always holds the shared address.
+
+### Changed
+
+- **The primary takes the shared address back by itself** once it has worked for about 10 seconds, also after all servers restart. Before, the address could stay on a standby, where nothing can be saved.
+- Under **Failover order**, the primary always comes first. The numbers decide which standby takes over.
+
+### Fixed
+
+- With numbers far apart, the address stayed on a server whose ClassGuard had stopped.
+
+### Upgrade notes
+
+- Migration 263. No new permissions, and no change to the Zabbix template.
+- The address is away for a few seconds each time it moves. While the primary is updated, it goes to a standby and back.
+- An old primary that another server took over from doesn't take the address back.
+- This needs **Fail over if the ClassGuard API stops responding** to stay on, which it is unless you turned it off.
+
+---
+
 ## [0.68.0] - 2027-01-01
 
 DHCP keeps working when one of two servers is off.
