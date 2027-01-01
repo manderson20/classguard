@@ -1,0 +1,11 @@
+{
+  "files": {
+    "linux-amd64": {
+      "sha256": "1c81e36edcbec3274564c7bad30fc594ccf12d0a9ca0ef44bbf3a3bfc78feacd"
+    },
+    "windows-amd64": {
+      "sha256": "8ec42f60532ee97a601b7e85f85e67fdfef2207f99ff0b6de383c13b35fc3b2f"
+    }
+  },
+  "version": "0.1.0"
+}
