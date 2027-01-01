@@ -8,12 +8,10 @@
  * tells you "the service is up", but since the VIP always resolves to
  * whichever node currently holds MASTER, it can never show you a failover —
  * for that you need each node's real IP monitored as its own Zabbix host.
- * /metrics/zabbix-template generates exactly that: one host per cluster
- * member (pulled from the `nodes` table) plus one for the VIP, with a
- * trigger per node on vrrp_state changing and a cluster-wide split-brain
- * trigger if more than one node reports MASTER at once.
+ * The Zabbix template "ClassGuard system by HTTP" covers that through
+ * /metrics/system instead, which reports every server from one address.
  *
- * Manual Zabbix configuration (if not using the generated template):
+ * Manual Zabbix configuration (only for numbers the template leaves out):
  *   Item type:  HTTP agent
  *   URL:        https://<node-ip-or-vip>/metrics
  *   Headers:    X-Metrics-Token: <token from Integrations ▸ Zabbix>
@@ -30,27 +28,17 @@ const redis     = require('../redis');
 const os        = require('os');
 const crypto    = require('crypto');
 const { rateLimit } = require('express-rate-limit');
-const { getHaConfig, getNodes } = require('../services/keepalived');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission, localOnly } = require('../middleware/permissions');
 const metricsHistory = require('../services/metricsHistory');
-const zabbixDashboard = require('../services/zabbixDashboard');
 const systemMetrics = require('../services/systemMetrics');
-const { templateYaml } = require('../services/zabbixSystemTemplate');
+const zabbixStatus = require('../services/zabbixStatus');
 const kea = require('../services/kea');
 const { getResourceUsage } = require('../services/systemResources');
 const config = require('../config');
 
-// Escape characters that are special in XML contexts
-function xmlEscape(s) {
-  return String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-}
-
-// Rate limiter for metrics endpoints — 300/min: Zabbix polls one request per
-// metric key per cycle; 30+ keys + HA VIP host doubles some polls, so 60/min
-// was too low and caused intermittent 429s on the generated template.
+// Rate limiter for metrics endpoints — 300/min: Zabbix hosts from
+// before the system template send one request per metric key, 60+ a minute.
 const metricsLimiter = rateLimit({ windowMs: 60_000, max: 300, standardHeaders: true, legacyHeaders: false });
 
 const DNS_STREAM = 'classguard:dns-log';
@@ -368,7 +356,7 @@ router.get('/', metricsLimiter, metricsAuth, async (req, res) => {
 
 // GET /metrics/system — totals for the whole system, for the Zabbix template
 // "ClassGuard system by HTTP". Counts only, no names or browsing history.
-router.get('/system', metricsLimiter, metricsAuth, async (req, res) => {
+router.get('/system', metricsLimiter, zabbixStatus.watch, metricsAuth, async (req, res) => {
   try {
     res.json(await systemMetrics.collect());
   } catch (err) {
@@ -376,100 +364,6 @@ router.get('/system', metricsLimiter, metricsAuth, async (req, res) => {
     res.status(500).json({ error: 'Could not collect the totals' });
   }
 });
-
-// GET /metrics/zabbix-system-template — the template for the above, with this
-// school's own address filled in. The token is not in it.
-router.get('/zabbix-system-template', metricsLimiter, metricsAuth, async (req, res) => {
-  const { vip_address } = await getHaConfig().catch(() => ({}));
-  const url = vip_address ? `https://${vip_address}` : (process.env.APP_URL || '').replace(/\/+$/, '');
-  res.set('Content-Type', 'application/yaml');
-  res.set('Content-Disposition', 'attachment; filename="classguard_system_by_http.yaml"');
-  res.send(templateYaml({ url }));
-});
-
-// Fields whose Zabbix value_type is fixed by what they semantically are,
-// rather than sniffed from whatever value happens to come back right now —
-// several of these (vrrp_state, ha_role, failover_priority) are legitimately
-// null on a healthy install (e.g. standalone, or a fresh node before
-// keepalived's first notify), and sniffing off a momentary null would emit
-// the wrong value_type for what is normally a number or always a string.
-// Zabbix 6.0 import requires the named constants, not the numeric codes.
-const KNOWN_VALUE_TYPES = {
-  vrrp_state:        'TEXT',
-  ha_role:           'TEXT',
-  failover_priority: 'UNSIGNED',
-  is_vrrp_master:    'UNSIGNED',
-  ha_configured:     'UNSIGNED',
-  ntp_min_stratum:   'UNSIGNED',
-  ntp_synced:        'UNSIGNED',
-  dhcp_kea_reachable: 'UNSIGNED',
-  app_version:       'TEXT',
-  tls_cert_enabled:  'UNSIGNED',
-  tls_cert_days_remaining:  'FLOAT', // null until a cert is issued
-  db_replication_lag_bytes: 'UNSIGNED', // null on the primary, a number on standbys
-};
-
-function zabbixValueType(key, value) {
-  if (KNOWN_VALUE_TYPES[key]) return KNOWN_VALUE_TYPES[key];
-  if (typeof value === 'string' || value === null) return 'TEXT';
-  if (typeof value === 'number' && !Number.isInteger(value)) return 'FLOAT';
-  return 'UNSIGNED';
-}
-
-// Zabbix import (5.4+ schema) accepts only the named constants and rejects
-// unknown tags outright, so every tag here must exist in the 6.0 host
-// schema. Response stays RAW (the endpoint already returns JSON) so the
-// JSONPath preprocessing runs against the body directly.
-function buildItemsXml(keys, metrics, url, token) {
-  return keys.map(k => `
-    <item>
-      <name>ClassGuard: ${xmlEscape(k.replace(/_/g, ' '))}</name>
-      <type>HTTP_AGENT</type>
-      <key>classguard.${xmlEscape(k)}</key>
-      <url>${xmlEscape(url)}</url>
-      <headers>
-        <header><name>X-Metrics-Token</name><value>${xmlEscape(token)}</value></header>
-      </headers>
-      <status_codes>200</status_codes>
-      <preprocessing>
-        <step>
-          <type>JSONPATH</type>
-          <parameters>
-            <parameter>$.${xmlEscape(k)}</parameter>
-          </parameters>
-        </step>
-      </preprocessing>
-      <value_type>${zabbixValueType(k, metrics[k])}</value_type>
-      <delay>60</delay>
-    </item>`).join('\n');
-}
-
-// Every imported host must belong to at least one host group; the group
-// itself must be declared at the export root with a UUID. Derive a stable
-// UUIDv4-shaped id from the group name so re-imports match the same group
-// instead of colliding on a random one.
-const HOST_GROUP = 'ClassGuard';
-function hostGroupUuid() {
-  const hex = crypto.createHash('md5').update(`classguard-zabbix-group:${HOST_GROUP}`).digest('hex').split('');
-  hex[12] = '4';                                        // UUID version nibble
-  hex[16] = (8 + (parseInt(hex[16], 16) & 3)).toString(16); // variant nibble
-  return hex.join('');
-}
-
-function hostXml(techName, displayName, itemsXml) {
-  return `
-    <host>
-      <host>${xmlEscape(techName)}</host>
-      <name>${xmlEscape(displayName)}</name>
-      <groups>
-        <group>
-          <name>${xmlEscape(HOST_GROUP)}</name>
-        </group>
-      </groups>
-      <items>${itemsXml}
-      </items>
-    </host>`;
-}
 
 // ---------------------------------------------------------------------------
 // Wallboard endpoints — serve two callers: the logged-in UI (JWT) and the
@@ -535,171 +429,6 @@ router.get('/zabbix-sync', localOnly, metricsLimiter, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-});
-
-// The Zabbix hosts that the template export creates. The dashboard export has to
-// refer to them by exactly these names.
-const nodeHostNames = (shortName) => ({
-  shortName, techName: `ClassGuard - ${shortName}`, displayName: `ClassGuard — ${shortName} (node)`,
-});
-const VIP_HOST        = { techName: 'ClassGuard - VIP', displayName: 'ClassGuard — VIP (active service)' };
-const STANDALONE_HOST = { techName: 'ClassGuard', displayName: 'ClassGuard Network Safety' };
-
-// GET /metrics/zabbix-template  — download a Zabbix import XML covering
-// every cluster member's own IP (so a failover/role-flip is visible per
-// node, not just "the VIP answers") plus the VIP itself (the "is the
-// service reachable at all" check). Falls back to a single host pointed at
-// this box's own URL for a standalone, non-HA install.
-router.get('/zabbix-template', metricsLimiter, metricsAuth, async (req, res) => {
-  const metrics = await collectMetrics().catch(() => ({}));
-  const keys    = Object.keys(metrics).filter(k => !['node_id','timestamp'].includes(k));
-  const token   = req.headers['x-metrics-token'] || req.query.token || '';
-
-  const [nodes, haCfg] = await Promise.all([
-    getNodes().catch(() => []),
-    getHaConfig().catch(() => ({})),
-  ]);
-
-  const targets = [];
-  for (const n of nodes) {
-    if (!n.api_url) continue;
-    let hostname;
-    try { hostname = new URL(n.api_url).hostname; } catch { continue; }
-    targets.push({
-      ...nodeHostNames(n.hostname || n.node_id),
-      url:         `https://${hostname}/metrics`,
-      isNode:      true,
-    });
-  }
-  if (haCfg.vip_address) {
-    targets.push({
-      ...VIP_HOST,
-      url:         `https://${haCfg.vip_address}/metrics`,
-      isNode:      false,
-    });
-  }
-  if (targets.length === 0) {
-    targets.push({
-      ...STANDALONE_HOST,
-      url:         `${process.env.APP_URL || 'http://localhost:3001'}/metrics`,
-      isNode:      false,
-    });
-  }
-
-  const hostsXml = targets
-    .map(t => hostXml(t.techName, t.displayName, buildItemsXml(keys, metrics, t.url, token)))
-    .join('\n');
-
-  // Triggers: per-node role-flip (failover happened) + a cluster-wide
-  // split-brain check (more than one node reporting MASTER at once).
-  // Exported at the top level since the split-brain expression spans
-  // multiple hosts — Zabbix resolves host association from the
-  // /Host/key references in each expression, not from nesting.
-  const nodeTargets = targets.filter(t => t.isNode);
-  const triggers = nodeTargets.map(t => `
-    <trigger>
-      <expression>change(/${t.techName}/classguard.is_vrrp_master)&lt;&gt;0</expression>
-      <name>ClassGuard: ${t.shortName} VRRP role changed (failover event)</name>
-      <priority>AVERAGE</priority>
-    </trigger>`);
-  // Disk/CPU thresholds -- skipped if the metric came back null (df failed,
-  // e.g. on a filesystem type df couldn't read) rather than emitting a
-  // trigger that can never fire.
-  if (metrics.os_disk_used_pct != null) {
-    nodeTargets.forEach(t => triggers.push(`
-    <trigger>
-      <expression>last(/${t.techName}/classguard.os_disk_used_pct)&gt;90</expression>
-      <name>ClassGuard: ${t.shortName} disk usage above 90%</name>
-      <priority>HIGH</priority>
-    </trigger>`));
-  }
-  nodeTargets.forEach(t => triggers.push(`
-    <trigger>
-      <expression>min(/${t.techName}/classguard.os_cpu_load_pct,5m)&gt;90</expression>
-      <name>ClassGuard: ${t.shortName} CPU load above 90% for 5+ minutes</name>
-      <priority>AVERAGE</priority>
-    </trigger>`));
-  if (nodeTargets.length >= 2) {
-    const sumExpr = nodeTargets.map(t => `last(/${t.techName}/classguard.is_vrrp_master)`).join('+');
-    triggers.push(`
-    <trigger>
-      <expression>(${sumExpr})&gt;1</expression>
-      <name>ClassGuard: split-brain — more than one node reports MASTER</name>
-      <priority>HIGH</priority>
-    </trigger>`);
-    // Peer-offline check goes on every node: when one node dies, its own
-    // trigger can't fire (no data) but each surviving node reports
-    // ha_nodes_online < ha_nodes_total from the shared nodes table.
-    nodeTargets.forEach(t => triggers.push(`
-    <trigger>
-      <expression>max(/${t.techName}/classguard.ha_nodes_online,5m)&lt;last(/${t.techName}/classguard.ha_nodes_total)</expression>
-      <name>ClassGuard: ${t.shortName} reports a cluster peer offline</name>
-      <priority>HIGH</priority>
-    </trigger>`));
-  }
-  // Cluster-wide values (replicated tables — every node reports the same
-  // number): alert from a single host to avoid N duplicate alerts. Prefer
-  // the VIP host since it always answers as long as the service is up.
-  const clusterTarget = targets.find(t => !t.isNode) || targets[0];
-  // Gate on an expiry existing, not on `enabled`: disabling ACME stops
-  // renewal but nginx keeps serving the issued cert from disk (see
-  // acmeTls.renewIfNeeded), which is exactly when expiry needs watching.
-  if (metrics.tls_cert_days_remaining != null) {
-    triggers.push(`
-    <trigger>
-      <expression>last(/${clusterTarget.techName}/classguard.tls_cert_days_remaining)&lt;14</expression>
-      <name>ClassGuard: TLS/EAP certificate expires in under 14 days</name>
-      <priority>HIGH</priority>
-    </trigger>`);
-  }
-  triggers.push(`
-    <trigger>
-      <expression>min(/${clusterTarget.techName}/classguard.radius_auth_rejects_5m,15m)&gt;20</expression>
-      <name>ClassGuard: sustained RADIUS rejects (&gt;20 per 5m for 15m)</name>
-      <priority>AVERAGE</priority>
-    </trigger>`);
-  const triggersXml = triggers.length ? `\n  <triggers>${triggers.join('\n')}\n  </triggers>` : '';
-
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<zabbix_export>
-  <version>6.0</version>
-  <groups>
-    <group>
-      <uuid>${hostGroupUuid()}</uuid>
-      <name>${xmlEscape(HOST_GROUP)}</name>
-    </group>
-  </groups>
-  <hosts>${hostsXml}
-  </hosts>${triggersXml}
-</zabbix_export>`;
-
-  res.set('Content-Type', 'application/xml');
-  res.set('Content-Disposition', 'attachment; filename="classguard-zabbix-template.xml"');
-  res.send(xml);
-});
-
-// GET /metrics/zabbix-dashboard — Zabbix 8.0+ dashboard import file. 8.0
-// added global-dashboard import (Dashboards ▸ Import) with every object
-// referenced by name, so this ships a ready three-page dashboard (Overview /
-// Network & DNS / Servers, auto-rotating) for the hosts the template export
-// creates. JSON is an accepted import format alongside YAML/XML. Earlier
-// servers can't import dashboards at all — they use
-// infrastructure/zabbix/create-dashboard.py over the API instead.
-router.get('/zabbix-dashboard', metricsLimiter, metricsAuth, async (req, res) => {
-  const [nodes, haCfg] = await Promise.all([
-    getNodes().catch(() => []),
-    getHaConfig().catch(() => ({})),
-  ]);
-  const nodeHosts = [];
-  for (const n of nodes) {
-    if (!n.api_url) continue;
-    nodeHosts.push(nodeHostNames(n.hostname || n.node_id));
-  }
-  // Standalone installs have no VIP host — cluster-wide tiles then read from
-  // the single node, mirroring the template generator's fallback.
-  const vip = haCfg.vip_address ? VIP_HOST : (nodeHosts[0] || STANDALONE_HOST);
-  res.set('Content-Disposition', 'attachment; filename="classguard-zabbix-dashboard.json"');
-  res.json(zabbixDashboard.buildDashboardExport(vip, nodeHosts));
 });
 
 module.exports = router;

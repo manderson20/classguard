@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { downloadFile } from '../../lib/download';
 import AccountTypeOptions from '../../components/admin/AccountTypeOptions';
 import { ACCOUNT_TYPES, fromValue, toValue, useAccountTypes } from '../../lib/accountTypes';
 
@@ -2450,137 +2451,198 @@ function ApiTokensSection() {
 // ---------------------------------------------------------------------------
 // Zabbix monitoring
 // ---------------------------------------------------------------------------
+function timeAgo(iso) {
+  const min = Math.floor((Date.now() - new Date(iso)) / 60_000);
+  if (min < 1) return 'less than a minute ago';
+  if (min < 60) return `${min} minute${min === 1 ? '' : 's'} ago`;
+  const hours = Math.floor(min / 60);
+  return hours < 24 ? `${hours} hour${hours === 1 ? '' : 's'} ago` : new Date(iso).toLocaleString();
+}
+
+function CopyButton({ text, disabled, onFail, label = 'Copy' }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { onFail?.(); } // browsers only allow copying on a secure (https) page
+  }
+  return (
+    <button type="button" className="btn-secondary text-sm" disabled={disabled} onClick={copy}>
+      {copied ? 'Copied!' : label}
+    </button>
+  );
+}
+
+function ZabbixStatus({ status }) {
+  const { read_at: read, refused_at: refused } = status;
+  let tone = 'bg-slate-50 border-slate-200 text-slate-600';
+  let text = 'Zabbix has not read anything since this server last started. After setup, the first numbers take a minute or two.';
+  if (refused && (!read || refused > read)) {
+    tone = 'bg-amber-50 border-amber-200 text-amber-800';
+    text = `A request without the right token was turned away ${timeAgo(refused)}. Copy the token again and paste it into Zabbix.`;
+  } else if (read) {
+    const late = Date.now() - new Date(read) > 10 * 60_000;
+    tone = late ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-green-50 border-green-200 text-green-800';
+    text = late
+      ? `Zabbix last read ClassGuard ${timeAgo(read)}. It normally does so every minute.`
+      : `Zabbix is connected. It last read ClassGuard ${timeAgo(read)}.`;
+  }
+  return <p role="status" className={`text-sm border rounded-lg px-3 py-2 ${tone}`}>{text}</p>;
+}
+
 function ZabbixSection() {
   const qc = useQueryClient();
+  const { can } = useAuth();
+  const canEdit = can('settings.edit');
   const { data: settings = {} } = useQuery({
     queryKey: ['app-settings'],
     queryFn:  () => api.get('/settings').catch(() => ({})),
   });
-
-  // Each node + the VIP get their own metrics URL, since polling only the
-  // VIP can never reveal a failover (it always resolves to whichever node
-  // currently holds MASTER).
-  const { data: haNodes = [] } = useQuery({
-    queryKey: ['settings-ha-nodes'],
-    queryFn:  () => api.get('/ha/nodes').catch(() => []),
-  });
-  const { data: haVrrp = {} } = useQuery({
-    queryKey: ['settings-ha-vrrp'],
-    queryFn:  () => api.get('/ha/vrrp').catch(() => ({})),
+  const { data: status } = useQuery({
+    queryKey: ['zabbix-status'],
+    queryFn:  () => api.get('/integrations/zabbix'),
+    refetchInterval: 15_000,
   });
 
-  const [token,  setToken]  = useState('');
-  const [server, setServer] = useState('');
-  const [saved,  setSaved]  = useState(false);
-  const [kioskCopied, setKioskCopied] = useState(false);
+  // null = not edited, so a background refresh never wipes what is being typed
+  const [tokenDraft,  setTokenDraft]  = useState(null);
+  const [serverDraft, setServerDraft] = useState(null);
+  const [show,  setShow]  = useState(false);
+  const [saved, setSaved] = useState('');
+  const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (settings && Object.keys(settings).length) {
-      setToken(settings.zabbix_metrics_token || '');
-      setServer(settings.zabbix_server_address || '');
-    }
-  }, [settings]);
+  const savedToken = settings.zabbix_metrics_token || '';
+  const token  = tokenDraft ?? savedToken;
+  const server = serverDraft ?? (settings.zabbix_server_address || '');
+  const unsaved = token.trim() !== savedToken;
+  const code = 'font-mono text-xs bg-slate-100 px-1 rounded';
 
-  async function save() {
-    await api.put('/settings', { zabbix_metrics_token: token, zabbix_server_address: server.trim() });
-    qc.invalidateQueries({ queryKey: ['app-settings'] });
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  async function save(what, values) {
+    setError('');
+    try {
+      await api.put('/settings', values);
+      await qc.invalidateQueries({ queryKey: ['app-settings'] });
+      if (what === 'token') setTokenDraft(null); else setServerDraft(null);
+      setSaved(what);
+      setTimeout(() => setSaved(''), 2500);
+    } catch (err) { setError(err.message); }
+  }
+
+  function generate() {
+    if (savedToken && !window.confirm('Replace the current token? Zabbix and any wall display link stop working until you give them the new one.')) return;
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    save('token', { zabbix_metrics_token: Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('') });
+  }
+
+  async function download() {
+    setError('');
+    try { await downloadFile('/integrations/zabbix/template', 'classguard_system_by_http.yaml'); }
+    catch (err) { setError(err.message); }
   }
 
   return (
     <div className="flex flex-col gap-4 max-w-3xl">
-      <Card title="Zabbix Monitoring" icon="📈" subtitle="Cluster health, RADIUS, and certificate metrics via Zabbix">
-        <p className="text-sm text-slate-600 mb-4">
-          ClassGuard exposes a <code className="bg-slate-100 px-1 rounded font-mono text-xs">/metrics</code> endpoint
-          that Zabbix polls via HTTP agent items. Add a metrics token to secure the endpoint,
-          then download the system template.
+      <Card title="Zabbix Monitoring" icon="📈" subtitle="Watch all of ClassGuard from your Zabbix server">
+        <p className="text-sm text-slate-600 mb-3">
+          Zabbix gets totals for filtering, DHCP leases, RADIUS, every server, syncs and backups, with
+          a dashboard and alerts. It never gets student names or browsing history.
         </p>
-        <div className="mb-4 rounded-lg border border-slate-200 p-3 text-sm text-slate-600">
-          <p className="font-medium text-slate-800">Whole system (start here)</p>
-          <p className="mt-1">
-            One template for filtering totals, DHCP leases, RADIUS, every server, syncs and backups, with
-            its own dashboard and alerts. It sends counts only, never student names or browsing history.
-          </p>
-          <ol className="mt-2 list-decimal pl-5 space-y-1">
-            <li>In Zabbix 7.0 or later, go to <b>Data collection ▸ Templates ▸ Import</b> and choose the downloaded file.</li>
-            <li>Create one host, add the template <b>ClassGuard system by HTTP</b>, and leave the interfaces empty.</li>
-            <li>On the host's <b>Macros</b> tab, set <code className="font-mono text-xs">{'{$CLASSGUARD.TOKEN}'}</code> to the token below, as secret text.
-              Under inherited macros, check that <code className="font-mono text-xs">{'{$CLASSGUARD.URL}'}</code> is an address your Zabbix server can reach.</li>
-          </ol>
-          {settings.zabbix_metrics_token ? (
-            <a
-              href={`/metrics/zabbix-system-template?token=${encodeURIComponent(settings.zabbix_metrics_token)}`}
-              className="btn-primary text-sm inline-block mt-3"
-            >
-              Download system template
-            </a>
-          ) : (
-            <p className="mt-3 text-xs text-slate-500">Set and save a metrics token below to download it.</p>
-          )}
-        </div>
-        <div className="flex flex-col gap-3">
-          <Field label="Metrics Token (X-Metrics-Token header)" hint="Leave blank to allow unauthenticated requests from localhost only">
-            <input
-              type="password"
-              className={INPUT}
-              value={token}
-              onChange={e => setToken(e.target.value)}
-              placeholder="Set a secret token for Zabbix to use"
-            />
-          </Field>
-          <Field
-            label="Zabbix Server Address (agent auto-install)"
-            hint="When set, every cluster node installs and configures Zabbix agent 2 pointed at this address within a minute — including future nodes and fresh installs. Each node registers under its own node ID; link the agent template from infrastructure/zabbix/ to those hosts. Clear the field to stop managing the agent (it is left installed but untouched)."
-          >
-            <input
-              className={INPUT}
-              value={server}
-              onChange={e => setServer(e.target.value)}
-              placeholder="IP or hostname of your Zabbix server"
-            />
-          </Field>
-        </div>
-        <div className="mt-3 bg-slate-50 rounded-lg p-3 text-xs font-mono text-slate-600 space-y-1">
-          {haNodes.length > 0 ? (
-            <>
-              {haNodes.map(n => (
-                <div key={n.id || n.node_id}>
-                  <span className="text-slate-400">{n.hostname || n.node_id} ({n.ha_role || 'node'}):</span>{' '}
-                  https://{(n.api_url || '').replace(/^https?:\/\//, '')}/metrics
-                  {n.vrrp_state && <span className="ml-2 text-slate-400">[{n.vrrp_state}]</span>}
+        {status && <ZabbixStatus status={status} />}
+        {error && <p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
+
+        <ol className="mt-4 list-decimal pl-5 space-y-5 text-sm text-slate-600 marker:font-semibold marker:text-slate-800">
+          <li>
+            <p className="font-medium text-slate-800">Make a token</p>
+            <p>The token is a password that Zabbix uses to read ClassGuard. Nobody else needs it.</p>
+            {canEdit ? (
+              <>
+                <input
+                  // Not type="password": browsers fill saved sign-ins into those.
+                  type="text" autoComplete="off" spellCheck={false} aria-label="Metrics token"
+                  style={{ WebkitTextSecurity: show ? 'none' : 'disc' }}
+                  className={`${INPUT} mt-2 font-mono`}
+                  value={token}
+                  onChange={e => setTokenDraft(e.target.value)}
+                  placeholder="No token yet. Choose Generate."
+                />
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button type="button" className={`${savedToken ? 'btn-secondary' : 'btn-primary'} text-sm`} onClick={generate}>
+                    {savedToken ? 'Generate new' : 'Generate'}
+                  </button>
+                  <button type="button" className="btn-secondary text-sm" disabled={!token} onClick={() => setShow(v => !v)}>
+                    {show ? 'Hide' : 'Show'}
+                  </button>
+                  <CopyButton text={savedToken} disabled={!savedToken || unsaved}
+                    onFail={() => { setShow(true); setError('This browser did not allow copying. Select the token and copy it by hand.'); }} />
+                  {unsaved && (
+                    <button type="button" className="btn-primary text-sm" onClick={() => save('token', { zabbix_metrics_token: token.trim() })}>Save</button>
+                  )}
+                  {saved === 'token' && <span className="text-green-600 font-medium">Saved</span>}
                 </div>
-              ))}
-              {haVrrp.vip_address && (
-                <div><span className="text-slate-400">VIP (active service):</span> https://{haVrrp.vip_address}/metrics</div>
-              )}
-            </>
-          ) : (
-            <div><span className="text-slate-400">Endpoint URL:</span> {window.location.origin.replace(':5173','').replace(':5174','') || window.location.origin}:3001/metrics</div>
-          )}
-          <div className="pt-1"><span className="text-slate-400">Zabbix item type:</span> HTTP agent</div>
-          <div><span className="text-slate-400">Header:</span> X-Metrics-Token: &lt;your token&gt;</div>
-          <div><span className="text-slate-400">Output format:</span> JSON</div>
-        </div>
-        <div className="flex items-center gap-3 mt-4">
-          <button className="btn-primary text-sm" onClick={save}>Save</button>
-          <a
-            href={`/metrics/zabbix-template?token=${encodeURIComponent(token ?? '')}`}
-            className="btn-secondary text-sm"
-            target="_blank" rel="noreferrer"
-          >
-            Download per-server hosts (XML)
-          </a>
-          <a
-            href={`/metrics/zabbix-dashboard?token=${encodeURIComponent(token ?? '')}`}
-            className="btn-secondary text-sm"
-            target="_blank" rel="noreferrer"
-            title="Zabbix 8.0 added dashboard import (Dashboards ▸ Import). Import the template first so the hosts exist — the dashboard references them by name."
-          >
-            Download Dashboard (Zabbix 8.0+)
-          </a>
-          {saved && <span className="text-green-600 text-sm font-medium">Saved!</span>}
-        </div>
+              </>
+            ) : (
+              <p className="mt-1 text-slate-500">
+                {savedToken ? 'A token is set.' : 'No token is set yet.'} Only people who can change settings can see or change it.
+              </p>
+            )}
+          </li>
+          <li>
+            <p className="font-medium text-slate-800">Download the template and import it</p>
+            <p>In Zabbix, go to <b>Data collection ▸ Templates ▸ Import</b> and choose the file. The token is not in the file.</p>
+            <button type="button" className="btn-primary text-sm mt-2" onClick={download}>Download template</button>
+          </li>
+          <li>
+            <p className="font-medium text-slate-800">Create one host</p>
+            <p>
+              Go to <b>Data collection ▸ Hosts ▸ Create host</b>. Name it ClassGuard, choose the
+              template <b>ClassGuard system by HTTP</b>, pick any host group, and leave the interfaces empty.
+              One host covers all your ClassGuard servers.
+            </p>
+          </li>
+          <li>
+            <p className="font-medium text-slate-800">Paste the token into the host</p>
+            <p>
+              On the host's <b>Macros</b> tab, add <code className={code}>{'{$CLASSGUARD.TOKEN}'}</code> and
+              paste the token as its value. Set its type to secret text.
+            </p>
+            {status?.address && (
+              <p className="mt-1">
+                Under <b>Inherited and host macros</b>, <code className={code}>{'{$CLASSGUARD.URL}'}</code> should
+                be <code className={code}>{status.address}</code>.
+              </p>
+            )}
+          </li>
+          <li>
+            <p className="font-medium text-slate-800">Check that it works</p>
+            <p>
+              Within two minutes the box at the top of this page says that Zabbix is connected. In Zabbix,
+              the numbers are under <b>Monitoring ▸ Hosts ▸ Dashboards</b>.
+            </p>
+          </li>
+        </ol>
+
+        <details className="mt-5 border-t border-slate-100 pt-3">
+          <summary className="cursor-pointer text-sm font-medium text-slate-700">Optional: more detail from each server</summary>
+          <div className="mt-2 flex flex-col gap-2">
+            <p className="text-sm text-slate-600">
+              You don't need this for the steps above. With an address here, every ClassGuard server
+              installs the Zabbix agent, which also reports containers and services. Clearing it leaves the
+              agent installed. See <code className={code}>infrastructure/zabbix/README.md</code> for the agent's own template.
+            </p>
+            <Field label="Zabbix server address">
+              <input className={INPUT} value={server} disabled={!canEdit} onChange={e => setServerDraft(e.target.value)}
+                placeholder="IP address or name of your Zabbix server" />
+            </Field>
+            {canEdit && (
+              <div className="flex items-center gap-2">
+                <button type="button" className="btn-secondary text-sm" onClick={() => save('server', { zabbix_server_address: server.trim() })}>Save address</button>
+                {saved === 'server' && <span className="text-green-600 text-sm font-medium">Saved</span>}
+              </div>
+            )}
+          </div>
+        </details>
       </Card>
 
       <Card title="Wallboard" icon="🖥️" subtitle="Full-screen cluster dashboard for a wall monitor">
@@ -2593,19 +2655,14 @@ function ZabbixSection() {
         </p>
         <div className="flex items-center gap-3">
           <a href="/wallboard" target="_blank" rel="noreferrer" className="btn-primary text-sm">Open Wallboard</a>
-          {token ? (
-            <button
-              className="btn-secondary text-sm"
-              onClick={() => {
-                navigator.clipboard.writeText(`${window.location.origin}/wallboard?token=${encodeURIComponent(token)}&rotate=1`);
-                setKioskCopied(true);
-                setTimeout(() => setKioskCopied(false), 2000);
-              }}
-            >
-              {kioskCopied ? 'Copied!' : 'Copy kiosk URL'}
-            </button>
+          {savedToken && canEdit ? (
+            <CopyButton label="Copy kiosk URL"
+              text={`${window.location.origin}/wallboard?token=${encodeURIComponent(savedToken)}&rotate=1`}
+              onFail={() => setError('This browser did not allow copying. Open ClassGuard over https and try again.')} />
           ) : (
-            <span className="text-xs text-slate-500">Set a metrics token above to get a login-free kiosk URL.</span>
+            <span className="text-xs text-slate-500">
+              {savedToken ? 'Only people who can change settings can copy the kiosk link.' : 'Make a token above to get a kiosk link.'}
+            </span>
           )}
         </div>
       </Card>
@@ -2704,7 +2761,7 @@ export default function IntegrationsPage() {
               <ErrorBanner message={status?.infoseciq?.lastError} />
             </div>
           </Card>
-          <Card title="Zabbix Monitoring" icon="📈" subtitle="Cluster health, RADIUS, and certificate metrics">
+          <Card title="Zabbix Monitoring" icon="📈" subtitle="Watch all of ClassGuard from your Zabbix server">
             <p className="text-sm text-slate-600">Point your Zabbix server at ClassGuard's metrics endpoint and auto-install the agent on every cluster node.</p>
           </Card>
           <Card title="IPAM Import" icon="📥" subtitle="One-time import from PHPiPAM">

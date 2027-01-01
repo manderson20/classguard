@@ -104,8 +104,10 @@ test('needs the token, and gives no names or visited sites', options, async () =
   const outside = { 'x-forwarded-for': '203.0.113.9' };
   assert.equal((await fetch(`${base}/system`, { headers: outside })).status, 401);
   assert.equal((await fetch(`${base}/system`, { headers: { ...outside, 'x-metrics-token': 'wrong' } })).status, 401);
-  assert.equal((await fetch(`${base}/zabbix-system-template`, { headers: outside })).status, 401);
+  const { get } = require('../src/services/zabbixStatus');
+  assert.ok(get().refused_at && !get().read_at);
   const res = await fetch(`${base}/system`, { headers: { ...outside, 'x-metrics-token': tag } });
+  assert.ok(get().read_at);
   assert.equal(res.status, 200);
   assert.ok(!(await res.text()).includes(tag));
 });
