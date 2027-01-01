@@ -1293,6 +1293,27 @@ zabbix_export:
               expression: "min(/ClassGuard system by HTTP/classguard.system[restore_point_servers_behind],15m)>0"
               name: "ClassGuard: The newest restore point has not been copied to every server"
               priority: "WARNING"
+        - uuid: "e09c241a8d4b4334abcc5cf558c4fdf3"
+          name: "ClassGuard: Monthly filtering reports not emailed"
+          type: "DEPENDENT"
+          key: "classguard.system[filtering_reports_unsent]"
+          delay: "0"
+          description: "The reason is under Reports in ClassGuard. It tries again every morning."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.filtering_reports_unsent"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "fa6852ebbc204da38a9711834bf78a6d"
+              expression: "last(/ClassGuard system by HTTP/classguard.system[filtering_reports_unsent])>0"
+              name: "ClassGuard: The monthly filtering report could not be emailed"
+              priority: "WARNING"
         - uuid: "5fee935c5e844d47bd6e6703bf5d06c6"
           name: "ClassGuard: ClassGuard updates that failed, last 24 hours"
           type: "DEPENDENT"
