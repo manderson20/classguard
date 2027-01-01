@@ -23,7 +23,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Changed
 
 - **Screen time is deleted after a year**, like Mac app use. Until now it was kept forever. **Before you update:** the first cleanup waits 7 days after the update, and deletes for good what is older. To keep more, change the setting in that time.
-- **Screen time in Chrome counts reading and watching.** Time counts until 5 minutes after the last touch, instead of 1. Videos, calls and full-screen presentations count without a touch, for up to 2 hours. Needs version 0.0.35 of the extension, which updates by itself.
+- **Screen time in Chrome counts reading and watching.** Time counts until 10 minutes after the last touch, instead of 1, or as long as your school chooses under **Settings > DNS & Retention**. Devices follow a change within a minute. Videos, calls and full-screen presentations count without a touch, for up to 2 hours. Needs version 0.0.35 of the extension, which updates by itself.
 - **Time without internet counts.** The device keeps it and sends it once it's online again.
 - **Staff aren't recorded** in screen time anymore.
 

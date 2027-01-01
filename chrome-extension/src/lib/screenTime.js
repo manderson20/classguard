@@ -5,12 +5,13 @@
 // server only ever makes it longer.
 //
 // What counts as in use:
-//   - unlocked, and touched in the last IDLE_SECONDS (Chrome knows this for the
+//   - unlocked, and touched in the last few minutes. The school chooses how many,
+//     and the server sends it with every heartbeat. (Chrome knows this for the
 //     whole device on ChromeOS, macOS and Windows, not only for its own windows)
 //   - or a video, call or full-screen presentation in front, for at most
 //     WATCH_LIMIT_MS since the last touch, so a device left playing overnight
 //     doesn't add hours.
-export const IDLE_SECONDS   = 300;
+const IDLE_MINUTES = 10; // until the server has said
 export const WATCH_LIMIT_MS = 2 * 60 * 60 * 1000;
 // Looked at every 30 seconds. A longer gap means that the device was asleep or
 // its clock changed, so that time doesn't count.
@@ -18,7 +19,7 @@ export const MAX_GAP_MS     = 90 * 1000;
 const KEEP = 1000; // stretches, if the server can't be reached for days
 const KEY  = 'cg_screen_time';
 
-const EMPTY = { stretches: [], open: null, lastLook: 0, lastTouch: 0, off: false };
+const EMPTY = { stretches: [], open: null, lastLook: 0, lastTouch: 0, off: false, idleMinutes: IDLE_MINUTES };
 
 // The next state, from what the device looks like now.
 export function look(state, { now, idle, watching, newId = () => crypto.randomUUID() }) {
@@ -90,8 +91,14 @@ function change(next) {
   return run;
 }
 
+// Chrome's idle event uses the same time. It forgets it when the browser
+// restarts, so this is also called then.
+export async function followIdleSetting() {
+  chrome.idle.setDetectionInterval((await load()).idleMinutes * 60);
+}
+
 export async function recordScreenTime(idleNow) {
-  const idle = idleNow || await chrome.idle.queryState(IDLE_SECONDS);
+  const idle = idleNow || await chrome.idle.queryState((await load()).idleMinutes * 60);
   const watching = idle === 'idle' && await isWatching();
   const now = Date.now();
   return change(state => look(state, { now, idle, watching }));
@@ -107,7 +114,11 @@ export async function screenTimeToSend() {
 export async function screenTimeSent(sent, reply) {
   // A server from before this was added doesn't answer about it.
   if (typeof reply?.record_screen_time !== 'boolean') return;
-  await change(state => (reply.record_screen_time
-    ? { ...confirm(state, sent.stretches), off: false }
-    : { ...EMPTY, off: true }));
+  const minutes = reply.screen_time_idle_minutes;
+  const before  = (await load()).idleMinutes;
+  const { idleMinutes } = await change(state => ({
+    ...(reply.record_screen_time ? { ...confirm(state, sent.stretches), off: false } : { ...EMPTY, off: true }),
+    idleMinutes: Number.isInteger(minutes) && minutes > 0 ? minutes : state.idleMinutes,
+  }));
+  if (idleMinutes !== before) await followIdleSetting();
 }

@@ -49,3 +49,25 @@ test('what the server confirmed is dropped, except what is still going on or gre
 test('nothing is kept for someone who is not recorded', () => {
   assert.deepEqual(spans(run([[0, 'active'], [30, 'active']], { stretches: [], off: true })), []);
 });
+
+test('the school\'s time without a touch is followed without a restart', async () => {
+  const stored = {}, asked = [], intervals = [];
+  globalThis.chrome = {
+    storage: { local: { get: async (k) => ({ [k]: stored[k] }), set: async (v) => { Object.assign(stored, v); } } },
+    idle:    { queryState: async (s) => { asked.push(s); return 'active'; }, setDetectionInterval: (s) => intervals.push(s) },
+  };
+  const { recordScreenTime, screenTimeSent, followIdleSetting } = await import('../src/lib/screenTime.js');
+  const answer = (more) => screenTimeSent({ stretches: [] }, { record_screen_time: true, ...more });
+  await followIdleSetting();
+  await recordScreenTime();
+  await answer({ screen_time_idle_minutes: 20 });
+  await answer({ screen_time_idle_minutes: 20 });
+  await recordScreenTime();
+  await answer({});
+  await answer({ screen_time_idle_minutes: 'x' });
+  await recordScreenTime();
+  await answer({ record_screen_time: false, screen_time_idle_minutes: 15 });
+  assert.deepEqual(asked, [600, 1200, 1200]);
+  assert.deepEqual(intervals, [600, 1200, 900]);
+  delete globalThis.chrome;
+});

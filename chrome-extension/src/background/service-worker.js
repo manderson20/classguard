@@ -11,7 +11,7 @@ import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { handleSiteReply }        from '../lib/siteCheck.js';
 import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/imageCheck.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
-import { IDLE_SECONDS, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
+import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
@@ -67,7 +67,7 @@ async function init() {
   await chrome.alarms.create(ALARM_HEARTBEAT,    { periodInMinutes: 0.5 });
   await chrome.alarms.create(ALARM_KEYWORD_SYNC, { periodInMinutes: 360 }); // every 6 hours
 
-  chrome.idle.setDetectionInterval(IDLE_SECONDS); // for onStateChanged
+  await followIdleSetting();
 
   const jwt = await getStoredJWT();
   if (jwt) {
