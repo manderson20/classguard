@@ -2,6 +2,7 @@ const cron   = require('node-cron');
 const axios  = require('axios');
 const redis  = require('../redis');
 const { query } = require('../db');
+const { recordVisits, recordLookups } = require('./passiveMode');
 const config = require('../config');
 const { syncAll, reconcileRedis: reconcileBlocklistRedis } = require('./blocklistSync');
 const { syncNetworkClientsToIpam } = require('./ipamSync');
@@ -30,6 +31,7 @@ const { syncAppleOsVersions } = require('./appleOsSync');
 const fleetSync = require('./fleetSync');
 const aiChats = require('./aiChats');
 const macLocation = require('./macLocation');
+const schoolTime = require('./schoolTime');
 
 // ---------------------------------------------------------------------------
 // DNS log drain  — every 30 seconds
@@ -56,6 +58,11 @@ function parseStreamEntry(fields) {
 // local drain below and routes/dns.js's /internal/dns-logs/bulk, which a
 // standby node forwards into when its own Postgres is a read-only replica.
 async function insertDnsLogBatch(records) {
+  await insertDnsLogRows(records);
+  await recordLookups(records);
+}
+
+async function insertDnsLogRows(records) {
   if (records.length === 0) return;
 
   const userIds          = records.map(r => r.studentId        || null);
@@ -97,7 +104,7 @@ async function insertDnsLogBatch(records) {
     }
     console.error('[scheduler] bulk dns_logs insert failed, falling back to one-at-a-time');
     for (const r of records) {
-      await insertDnsLogBatch([r]);
+      await insertDnsLogRows([r]);
     }
   }
 }
@@ -191,6 +198,12 @@ const TAB_CURSOR_KEY     = 'classguard:tab-events:cursor';
 const TAB_DRAIN_BATCH    = 10_000;
 
 async function insertBrowserHistoryBatch(records) {
+  // An 'attempt' is only for passive mode's results: the page may never open.
+  await insertBrowserHistoryRows(records.filter(r => r.event !== 'attempt'));
+  await recordVisits(records);
+}
+
+async function insertBrowserHistoryRows(records) {
   if (records.length === 0) return;
 
   const userIds          = records.map(r => r.student_id        || null);
@@ -225,7 +238,7 @@ async function insertBrowserHistoryBatch(records) {
     }
     console.error('[scheduler] bulk browser_history insert failed, falling back to one-at-a-time');
     for (const r of records) {
-      await insertBrowserHistoryBatch([r]);
+      await insertBrowserHistoryRows([r]);
     }
   }
 }
@@ -345,7 +358,9 @@ async function expireLockdownSessions() {
 // cron created — before opening its own, so a manual start immediately
 // afterward still takes over cleanly.
 // ---------------------------------------------------------------------------
-async function autoStartLessons() {
+async function autoStartLessons(at = new Date()) {
+  const zone = await schoolTime.getTimeZone();
+  const now  = schoolTime.clock(at, zone);
   const { rows } = await query(`
     WITH match_mode AS (
       SELECT COALESCE((SELECT value FROM settings WHERE key = 'bell_schedule_match_mode'), 'grade_level') AS mode
@@ -385,13 +400,13 @@ async function autoStartLessons() {
     FROM class_schedules cs
     JOIN bell_schedule_periods bsp
       ON bsp.schedule_id = cs.schedule_id AND bsp.period_label = cs.period
-    WHERE bsp.start_time = date_trunc('minute', NOW())::time
-      AND EXTRACT(DOW FROM CURRENT_DATE)::int = ANY(bsp.days_of_week)
+    WHERE bsp.start_time = $1::time
+      AND $2::int = ANY(bsp.days_of_week)
       AND NOT EXISTS (
         SELECT 1 FROM lesson_sessions ls WHERE ls.class_id = cs.class_id AND ls.is_active = true
       )
     GROUP BY cs.class_id, cs.teacher_id
-  `);
+  `, [now.time, now.day]);
 
   if (rows.length === 0) return;
 
@@ -405,8 +420,8 @@ async function autoStartLessons() {
       await query(
         `INSERT INTO lesson_sessions (class_id, teacher_id, name, is_active, restriction_mode, ends_at)
          VALUES ($1, $2, 'Auto-started (bell schedule)', true, 'monitor',
-                 CASE WHEN $3::time > $4::time THEN (CURRENT_DATE + $3::time)::timestamptz END)`,
-        [class_id, teacher_id, end_time, start_time]
+                 CASE WHEN $3::time > $4::time THEN ($5::date + $3::time) AT TIME ZONE $6 END)`,
+        [class_id, teacher_id, end_time, start_time, now.date, zone]
       );
       const studentIds = await invalidatePoliciesForClass(class_id);
       for (const sid of studentIds) events.emit('policy:updated', { studentId: sid });
@@ -467,7 +482,7 @@ async function runFleetNightlySync() {
     console.error('[fleet-nightly] report email error:', err.message);
   }
 
-  if (new Date().getDate() === 1) {
+  if (schoolTime.clock().date.endsWith('-01')) {
     try {
       const sent = await fleetSync.sendMonthlyDigest();
       console.log(`[fleet-nightly] monthly digest: ${sent.sent ? 'sent' : `not sent (${sent.reason || 'unknown'})`}`);
@@ -485,7 +500,45 @@ async function syncGoogleWorkspace() {
 // Start all scheduled jobs
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Jobs that run at a time of day, on the school's clock (services/schoolTime.js).
+// node-cron keeps the zone a job was created with, so these are checked every
+// minute instead: a new time zone counts right away, and a night when 02:30 is
+// skipped for daylight saving still runs them.
+// ---------------------------------------------------------------------------
+const nightlyJobs = [];
+let lastTick = null;
+
+// time is 'HH:MM', or a function of the zone that returns it. day: 0 = Sunday.
+function nightly(time, options, run) {
+  if (typeof options === 'function') [run, options] = [options, {}];
+  nightlyJobs.push({ time, day: options.day, run });
+}
+
+async function runNightlyJobs(now = new Date()) {
+  const zone = await schoolTime.getTimeZone(); // first: a minute the database misses is caught up
+  const before = lastTick || new Date(now.getTime() - 60_000);
+  lastTick = now;
+  const today = schoolTime.clock(now, zone);
+  for (const job of nightlyJobs) {
+    const time = typeof job.time === 'function' ? job.time(zone) : job.time;
+    if (job.day !== undefined && job.day !== today.day) continue;
+    if (job.lastRun === today.date || !schoolTime.reached(time, before, now, zone)) continue;
+    job.lastRun = today.date;
+    job.run();
+  }
+}
+
+function blocklistNightly(run) {
+  if (config.blocklist.syncCron) cron.schedule(config.blocklist.syncCron, run);
+  else nightly('02:00', run);
+}
+
 function startScheduler() {
+  cron.schedule('* * * * *', () => {
+    runNightlyJobs().catch(err => console.error('[scheduler] nightly jobs error:', err.message));
+  });
+
   // DNS log drain runs on every node regardless of RUN_CRON_JOBS — a standby
   // actively serving DNS still has its own Redis stream of queries it
   // personally resolved, and those need draining (and, on a standby, forwarding
@@ -502,10 +555,12 @@ function startScheduler() {
     drainTabEvents().catch(err => console.error('[scheduler] tab-events drain error:', err.message));
   });
 
-  // Dry Run Mode — every node, for the same reason: see services/dryRun.js.
-  cron.schedule('*/15 * * * * *', () => {
-    require('./dryRun').syncState().catch(err => console.error('[scheduler] dry run sync error:', err.message));
-  });
+  // Dry run and passive mode — every node, for the same reason: see
+  // services/dryRun.js. Also right away, so a restart with an empty Redis
+  // doesn't start blocking while passive mode is on.
+  const syncDryRun = () => require('./dryRun').syncState().catch(err => console.error('[scheduler] dry run sync error:', err.message));
+  syncDryRun();
+  cron.schedule('*/15 * * * * *', syncDryRun);
 
   // DNS filtering caches — every node, regardless of RUN_CRON_JOBS. Each
   // node's DNS engine reads its OWN local Redis, but the jobs that fill it
@@ -532,7 +587,7 @@ function startScheduler() {
   if (!config.node.runCronJobs) {
     // The RUN_CRON_JOBS node's scheduled blocklist sync (below) only refreshes
     // its own Redis — refresh this node's copy on the same schedule.
-    cron.schedule(config.blocklist.syncCron, () => {
+    blocklistNightly(() => {
       syncAll({ recordStats: false }).catch(err => console.error('[scheduler] blocklist sync error:', err.message));
     });
     console.log('[scheduler] other cron jobs disabled on this node (RUN_CRON_JOBS=false)');
@@ -564,20 +619,20 @@ function startScheduler() {
     endScheduledLessons().catch(err => console.error('[scheduler] end-scheduled-lessons error:', err.message));
   });
 
-  // Blocklist sync — configurable (default: 2am daily)
-  cron.schedule(config.blocklist.syncCron, () => {
+  // Blocklist sync — 2am daily, unless BLOCKLIST_SYNC_CRON says otherwise
+  blocklistNightly(() => {
     console.log('[scheduler] starting scheduled blocklist sync');
     syncAll().catch(err => console.error('[scheduler] blocklist sync error:', err.message));
   });
 
   // School memberships — nightly safety net; syncs and school edits already
   // recompute on the spot.
-  cron.schedule('20 3 * * *', () => {
+  nightly('03:20', () => {
     require('./schools').recompute().catch(err => console.error('[scheduler] schools recompute error:', err.message));
   });
 
   // Google Workspace sync — nightly 2am
-  cron.schedule('0 2 * * *', () => {
+  nightly('02:00', () => {
     syncGoogleWorkspace().catch(err => console.error('[scheduler] google sync error:', err.message));
   });
 
@@ -595,23 +650,23 @@ function startScheduler() {
 
   // Fleet nightly sync — 2:30am: refresh Google devices, Mosyle and Snipe-IT,
   // then cross-sync (see runFleetNightlySync above).
-  cron.schedule('30 2 * * *', () => {
+  nightly('02:30', () => {
     runFleetNightlySync().catch(err => console.error('[scheduler] fleet-nightly error:', err.message));
   });
 
   // Apple OS version sync — daily 3am, pulls latest iOS/iPadOS/macOS from SOFA feed
-  cron.schedule('0 3 * * *', () => {
+  nightly('03:00', () => {
     syncAppleOsVersions().catch(err => console.error('[scheduler] apple-os-sync error:', err.message));
   });
 
   // Category list sync — weekly Sunday 3am (UT1 + Shallalist)
-  cron.schedule('0 3 * * 0', () => {
+  nightly('03:00', { day: 0 }, () => {
     console.log('[scheduler] starting weekly category list sync');
     syncCategories().catch(err => console.error('[scheduler] category sync error:', err.message));
   });
 
   // Keyword classifier — daily 4am, processes uncategorized domains from DNS logs
-  cron.schedule('0 4 * * *', () => {
+  nightly('04:00', () => {
     classifyRecentDomains(1000).catch(err => console.error('[scheduler] keyword classifier error:', err.message));
     require('./siteReview').removeOldClear().catch(err => console.error('[scheduler] site check cleanup error:', err.message));
   });
@@ -619,18 +674,18 @@ function startScheduler() {
   // Teacher period-utilization reconciliation — daily 4:30am, rolling 7-day
   // lookback so a late-closing screen_time_intervals row (device asleep,
   // reports back hours later) still lands in the right day's numbers.
-  cron.schedule('30 4 * * *', () => {
+  nightly('04:30', () => {
     teacherUtilization.runNightly().catch(err => console.error('[scheduler] teacher-utilization error:', err.message));
   });
 
   // TLS certificate renewal check — daily 5am, renews within 30 days of expiry
-  cron.schedule('0 5 * * *', () => {
+  nightly('05:00', () => {
     acmeTls.renewIfNeeded().catch(err => console.error('[scheduler] TLS renewal error:', err.message));
   });
 
   // Dependency vulnerability scan — daily 5:30am (npm audit + CISA KEV
   // cross-reference, see services/securityScan.js)
-  cron.schedule('30 5 * * *', () => {
+  nightly('05:30', () => {
     securityScan.runScan().catch(err => console.error('[scheduler] security scan error:', err.message));
   });
 
@@ -707,7 +762,7 @@ function startScheduler() {
   // ClassPulse response retention purge — daily 3:30am.
   // Deletes responses for sessions that ended more than classpulse_response_retention_days
   // days ago; 0 or unset means keep forever.
-  cron.schedule('30 3 * * *', async () => {
+  nightly('03:30', async () => {
     try {
       const { rows } = await query(`SELECT value FROM settings WHERE key = 'classpulse_response_retention_days'`);
       const days = parseInt(rows[0]?.value, 10);
@@ -727,22 +782,27 @@ function startScheduler() {
   });
 
   // AI chats: delete the ones past their keep-until date, and remind
-  // reviewers each morning of anything still waiting. Server time is UTC, so
-  // noon is before school starts across the US.
-  cron.schedule('40 3 * * *', () => {
+  // reviewers each morning of anything still waiting. Without a school time
+  // zone the clock is UTC, where noon is before school starts across the US.
+  nightly('03:40', () => {
     aiChats.purgeOld().catch(err => console.error('[scheduler] ai-chat clean-up error:', err.message));
   });
-  cron.schedule('0 12 * * *', () => {
+  nightly((zone) => (zone === 'UTC' ? '12:00' : '07:00'), () => {
     aiChats.sendDailyReminder().catch(err => console.error('[scheduler] ai-chat reminder error:', err.message));
   });
 
   // Found Macs — daily 3:40am. Deletes where they were while lost.
-  cron.schedule('40 3 * * *', () => {
+  nightly('03:40', () => {
     macLocation.pruneTrails().catch(err => console.error('[scheduler] mac-location prune error:', err.message));
   });
 
+  // Passive mode results older than 400 days — daily 5:35am.
+  nightly('05:35', () => {
+    require('./passiveMode').prune().catch(err => console.error('[scheduler] passive-mode prune error:', err.message));
+  });
+
   // Prune old internet-health rows — daily 5:30am.
-  cron.schedule('30 5 * * *', () => {
+  nightly('05:30', () => {
     internetHealth.pruneOldChecks().catch(err => console.error('[scheduler] internet-health prune error:', err.message));
   });
 
@@ -752,7 +812,7 @@ function startScheduler() {
   // class of student browsing data, so one setting governs both). Unset or 0
   // means keep forever (no-op). Runs only where the DB is writable, like every
   // other job in this RUN_CRON_JOBS-gated section.
-  cron.schedule('10 4 * * *', async () => {
+  nightly('04:10', async () => {
     try {
       const { rows } = await query(`SELECT value FROM settings WHERE key = 'dns_log_retention_days'`);
       const days = parseInt(rows[0]?.value, 10);
@@ -788,4 +848,5 @@ function startScheduler() {
 module.exports = {
   startScheduler, drainDnsLog, expirePenaltyBox, syncGoogleWorkspace, insertDnsLogBatch,
   drainTabEvents, insertBrowserHistoryBatch, autoStartLessons, endScheduledLessons,
+  nightly, runNightlyJobs,
 };

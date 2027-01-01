@@ -24,7 +24,7 @@
 // take over a server: assigning roles, creating accounts and setting
 // passwords, HA promote/VRRP/update scheduling, VPN CA and keys, TLS
 // issuance, RADIUS HA/LDAP setup, NTP server config, backup restore, and
-// turning dry run on. Those stay superadmin-only at the route.
+// turning dry run or passive mode on. Those stay superadmin-only at the route.
 const VIEW = ['view'];
 const VIEW_EDIT = ['view', 'edit'];
 const ALL = ['view', 'edit', 'delete'];
@@ -75,13 +75,13 @@ const PERMISSION_CATALOG = [
   { key: 'infoseciq',         label: 'Infosec IQ',           section: 'Policies & Safety', actions: VIEW_EDIT },
   { key: 'classpulse',        label: 'ClassPulse settings',  section: 'Policies & Safety', actions: VIEW_EDIT },
 
-  { key: 'dns_logs',          label: 'DNS Logs & Stats',     section: 'DNS & Network', actions: VIEW },
+  { key: 'dns_logs',          label: 'DNS Logs & Statistics',     section: 'DNS & Network', actions: VIEW },
   { key: 'dns_records',       label: 'DNS Records',          section: 'DNS & Network', actions: ALL },
   { key: 'radius',            label: 'RADIUS / NAC',         section: 'DNS & Network', actions: ALL },
   { key: 'radius_secrets',    label: 'Change NAS secrets in bulk', section: 'DNS & Network', actions: ['edit'], sensitive: true, hint: 'Replaces the RADIUS secret of many access points and switches, on the UniFi controller too. Also needs RADIUS / NAC View.' },
   { key: 'ipam',              label: 'IPAM',                 section: 'DNS & Network', actions: ALL },
   { key: 'dhcp',              label: 'DHCP & DHCPv6',        section: 'DNS & Network', actions: ALL },
-  { key: 'network',           label: 'Network Infra',        section: 'DNS & Network', actions: ALL },
+  { key: 'network',           label: 'Network Infrastructure',        section: 'DNS & Network', actions: ALL },
   { key: 'network_tools',     label: 'Network Tools',        section: 'DNS & Network', actions: VIEW },
   { key: 'phones',            label: 'Phone System',         section: 'DNS & Network', actions: ALL },
 
@@ -95,7 +95,7 @@ const PERMISSION_CATALOG = [
   { key: 'bell_schedule',     label: 'Bell Schedule',        section: 'System', actions: ALL },
   { key: 'integrations',      label: 'Integrations',         section: 'System', actions: VIEW_EDIT },
   { key: 'api_tokens',        label: 'API Tokens',           section: 'System', actions: ALL, sensitive: true },
-  { key: 'ha_monitoring',     label: 'HA Cluster & System Updates', section: 'System', actions: ALL, hint: 'Edit changes node settings. Failover and updates stay with super admins.' },
+  { key: 'ha_monitoring',     label: 'High Availability & System Updates', section: 'System', actions: ALL, hint: 'Edit changes node settings. Failover and updates stay with super admins.' },
   { key: 'vpn_config',        label: 'VPN',                  section: 'System', actions: ALL },
   { key: 'ntp_monitoring',    label: 'NTP',                  section: 'System', actions: ALL },
   { key: 'system_health',     label: 'System Health',        section: 'System', actions: VIEW },
@@ -106,6 +106,8 @@ const PERMISSION_CATALOG = [
   { key: 'settings',          label: 'Settings',             section: 'System', actions: VIEW_EDIT, sensitive: true, hint: 'Passwords and keys stay hidden without Edit.' },
   { key: 'backup_export',     label: 'Backup Export',        section: 'System', actions: ['edit'], sensitive: true, hint: 'Downloads the whole configuration. Restore stays with super admins.' },
   { key: 'restore_points',    label: 'Restore points',       section: 'System', actions: ALL, hint: 'Edit makes a new one. Going back to one stays with super admins.' },
+  { key: 'passive_results',   label: 'Passive Mode results', section: 'Policies & Safety', actions: ['view', 'delete'], hint: 'What ClassGuard would have blocked, without student names, and the comparison with another filter\'s list. Delete clears the results. Turning passive mode on or off stays with super admins.' },
+  { key: 'passive_classes',   label: 'Passive Mode test classes', section: 'Policies & Safety', actions: ['edit'], sensitive: true, hint: 'Choose classes that get real blocking while the rest of the school stays passive. Also needs Passive Mode results View.' },
   { key: 'dry_run',           label: 'Dry Run status',       section: 'System', actions: VIEW },
 ];
 

@@ -49,6 +49,7 @@ export const PAGE_ACCESS = {
   '/admin/import-websites':     'category_import.view',
   '/admin/site-review':         'site_reviews.view',
   '/admin/unblurred-pictures':  'picture_exceptions.view',
+  '/admin/passive-mode':        'passive_results.view',
   '/admin/screenshots':         'screenshots.view',
   '/admin/browser-history':     'browser_history.view',
   '/admin/chat':                'chat_audit.view',

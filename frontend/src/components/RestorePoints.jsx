@@ -18,6 +18,11 @@ const LATE_START_SECONDS = 180; // the server checks for work once a minute
 const isActive = (task) => task?.status === 'pending' || task?.status === 'in_progress';
 const fmtSize = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`);
 
+const beforePassiveMode = (version) => {
+  const [major, minor] = version.split('.').map(Number);
+  return major === 0 && minor < 42;
+};
+
 function madeFor(p) {
   if (p.reason === 'update')  return `Before the update to ${p.to_version}`;
   if (p.reason === 'restore') return p.note || 'Before going back';
@@ -79,6 +84,9 @@ function ConfirmRestore({ point, onConfirm, onCancel, busy }) {
         <li>The current state is saved as a new restore point first, so you can undo this.</li>
         <li>It takes several minutes. The site stops answering for a minute or two near the end. If something goes wrong, ClassGuard puts back what you have now.</li>
         <li>Scheduled updates are cancelled. DHCP leases, screenshots and chat files stay as they are.</li>
+        {beforePassiveMode(point.version)
+          ? <li className="font-semibold">Version {point.version} has no Passive Mode. If it&apos;s on now, blocking starts for everyone.</li>
+          : <li>Passive Mode and Dry Run Mode stay as they are now.</li>}
       </ul>
       <label className="label" htmlFor="confirm-restore">Type RESTORE to confirm</label>
       <div className="flex gap-2">

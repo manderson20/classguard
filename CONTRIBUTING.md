@@ -54,6 +54,11 @@ that couldn't otherwise afford this kind of tooling.
   `requirePermission()`, and list its pages in
   `frontend/src/lib/access.js`. A test fails if a route or page is missed.
   When you remove a feature, remove its permissions too.
+- **Decide what Zabbix should watch, too.** Add core usage or health totals to
+  `backend/src/services/systemMetrics.js` and run `npm run zabbix-template` in
+  `backend/`, or list the area under `NOT_MONITORED` there with the reason. A
+  test fails for a permission area that has neither. Totals only: never names,
+  devices or visited sites.
 - Be careful with anything touching authentication, permissions, DNS/DHCP
   resolution, or data exposed to students vs. staff — mistakes in these
   areas have real safety and privacy consequences for a school deployment.

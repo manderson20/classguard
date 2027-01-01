@@ -398,12 +398,14 @@ rename_db() {
   fail "The database was still in use and couldn't be replaced."
 }
 
-# What must not go back in time: which servers exist and who is primary, and
+# What must not go back in time: which servers exist and who is primary,
+# whether Passive or Dry Run Mode is on (blocking must not start by surprise), and
 # work that was queued when the copy was made. An update that was running then
 # would start again and undo the restore.
 adapt_database() {
-  local nodes
+  local nodes dry_run
   nodes=$(sql "SELECT COALESCE(json_agg(n), '[]') FROM nodes n")
+  dry_run=$(sql "SELECT value FROM settings WHERE key = 'dry_run_state'")
   # shellcheck disable=SC2016
   { printf 'CREATE TEMP TABLE live_nodes AS SELECT * FROM json_populate_recordset(NULL::nodes, $nodes$%s$nodes$);\n' "$nodes"
     cat <<'SQL'
@@ -413,9 +415,9 @@ UPDATE nodes n SET node_id = l.node_id, hostname = l.hostname, ip = l.ip, role =
   FROM live_nodes l WHERE l.id = n.id;
 INSERT INTO nodes SELECT * FROM live_nodes l WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = l.id);
 
-UPDATE update_schedule SET status = 'failed', log = 'Replaced by a restore', completed_at = NOW()
-  WHERE status IN ('pending', 'in_progress');
-DELETE FROM settings WHERE key IN ('pending_promotion_env_update', 'restored_code');
+DELETE FROM update_schedule WHERE status IN ('pending', 'in_progress');
+DELETE FROM settings WHERE key IN ('pending_promotion_env_update', 'restored_code', 'dry_run_state');
+INSERT INTO settings (key, value) SELECT 'dry_run_state', :'dry_run' WHERE :'dry_run' <> '';
 DO $$ BEGIN
   IF to_regclass('public.restore_point_tasks') IS NOT NULL THEN
     -- Usually the very backup this copy came from.
@@ -426,7 +428,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
-  } | DB=$NEW_DB sql_script -1 || fail "The saved database couldn't be prepared."
+  } | DB=$NEW_DB sql_script -1 -v dry_run="$dry_run" || fail "The saved database couldn't be prepared."
 }
 
 # --- After a successful switch. Safe to repeat. ----------------------------------

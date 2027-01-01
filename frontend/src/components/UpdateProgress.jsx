@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useUpdateRun, connectionNote, duration } from '../lib/updateRun';
+import { useAutoReload } from '../lib/autoReload';
 
 // percent null: running, but how far isn't known.
 function Bar({ percent, color, track, label }) {
@@ -19,14 +20,20 @@ function Bar({ percent, color, track, label }) {
 
 // ---------------------------------------------------------------------------
 // UpdateStatusBar — across the top of every page while an update runs, so an
-// admin can keep working. A tab that saw the update run also gets the outcome,
-// with a button to load the new version of the page.
+// admin can keep working. Once every server is done the page loads the new
+// version by itself, and shows the outcome.
 // ---------------------------------------------------------------------------
 export function UpdateStatusBar() {
   const navigate = useNavigate();
   const { nodes, running, unreachableFor } = useUpdateRun();
   const [watched, setWatched] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   if (running && !watched) setWatched(true);
+  if (running && dismissed) setDismissed(false);
+
+  const finished = nodes.filter(n => ['completed', 'failed'].includes(n.status) && !n.cancelled);
+  const updated = finished.find(n => n.status === 'completed');
+  const { held, reloaded } = useAutoReload(!running && updated ? updated.target_version : null);
 
   const details = (
     <button className="text-white/80 hover:text-white text-xs underline" onClick={() => navigate('/admin/system-updates')}>
@@ -58,8 +65,7 @@ export function UpdateStatusBar() {
     );
   }
 
-  const finished = nodes.filter(n => ['completed', 'failed'].includes(n.status) && !n.cancelled);
-  if (!watched || !finished.length) return null;
+  if (dismissed || !finished.length || !(watched || reloaded || held)) return null;
   const failed = finished.filter(n => n.status === 'failed');
   return (
     <div className={`${failed.length ? 'bg-red-600' : 'bg-emerald-700'} text-white px-4 py-2 flex items-center gap-3 flex-wrap`}>
@@ -68,17 +74,18 @@ export function UpdateStatusBar() {
           ? `The update failed on ${failed.map(n => n.hostname).join(', ')}`
           : `ClassGuard was updated to ${finished[0].target_version}`}
       </span>
+      {held && <span className="text-sm text-white/90">The new version loads when you open another page, so nothing you're working on is lost.</span>}
       <div className="ml-auto flex items-center gap-3">
         {details}
-        {failed.length < finished.length && (
+        {updated && !reloaded && (
           <button
             className="bg-white text-slate-800 text-xs font-semibold px-3 py-1 rounded hover:bg-slate-100"
             onClick={() => window.location.reload()}
           >
-            Reload to use it
+            Reload now
           </button>
         )}
-        <button className="text-white/80 hover:text-white text-xs" onClick={() => setWatched(false)}>Dismiss</button>
+        <button className="text-white/80 hover:text-white text-xs" onClick={() => setDismissed(true)}>Dismiss</button>
       </div>
     </div>
   );

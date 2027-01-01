@@ -1,6 +1,44 @@
 # Zabbix monitoring for ClassGuard
 
-Two complementary layers:
+## Whole system: start here
+
+[`templates/classguard_system_by_http.yaml`](templates/classguard_system_by_http.yaml)
+watches all of ClassGuard from one Zabbix host, without an agent: filtering
+totals, DHCP leases for each subnet, RADIUS, network devices, every ClassGuard
+server, the shared address, syncs, backups, storage and the web certificate. It
+has its own dashboard and alerts. Zabbix 7.0 or later; tested on 8.0.1.
+
+1. Set a metrics token under **Integrations ▸ Zabbix** in ClassGuard, and
+   download the template there (your address is filled in) or take the file above.
+2. In Zabbix: **Data collection ▸ Templates ▸ Import**.
+3. Create one host with the template **ClassGuard system by HTTP** and no
+   interfaces. Under **Macros** set:
+   - `{$CLASSGUARD.TOKEN}`: the metrics token, as secret text.
+   - `{$CLASSGUARD.URL}`: such as `https://classguard.example.org`. With two
+     servers, use the shared address.
+4. The dashboard is under **Monitoring ▸ Hosts ▸ Dashboards** for that host.
+   Alert limits are the other macros.
+
+Things to know:
+
+- It reads `/metrics/system` once a minute: counts, ages and on/off values only,
+  never names or visited sites. DNS totals for 24 hours and storage sizes are
+  counted again every 10 minutes.
+- What ClassGuard can't tell is left out, and Zabbix keeps the last value. DHCP
+  and backup numbers come from the server that answers, and Kea and backups only
+  run on the primary, so they stop while a standby holds the shared address.
+- CPU, memory and disk are the primary's one-minute samples of each server.
+- Zabbix doesn't check the web certificate by default. To have it checked, use
+  the domain name in the address and turn on **SSL verify peer** and **host** on
+  the item "system totals (raw)".
+- The template is generated. Change `backend/src/services/systemMetrics.js`, then
+  run `npm run zabbix-template` in `backend/`. A test fails if the file is out of
+  date, or if a new feature is neither monitored nor listed as left out.
+
+## More detail for each server
+
+Two more layers, both optional. With them, problems such as a full disk alert
+twice, so turn off the triggers you don't want.
 
 1. **Host layer (this directory)** — Zabbix agent 2 on each cluster node:
    Docker containers, FreeRADIUS/keepalived/update-watcher services, EAP cert
@@ -14,8 +52,8 @@ Two complementary layers:
    cluster-level triggers (split-brain, failover, cert expiry) that span both
    nodes — something a per-host template can't express.
 
-Use both: the agent template on each node host, the generated template for
-the VIP host and the cross-node triggers.
+If you use the system template, the agent template is the one that adds the most:
+containers, services and the certificate files on each server.
 
 ## Install
 

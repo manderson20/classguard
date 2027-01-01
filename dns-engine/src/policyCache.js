@@ -35,7 +35,7 @@ async function getDevice(ip) {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw);
-    return { studentId: parsed.studentId, deviceId: parsed.deviceId ?? null, policyId: parsed.policyId ?? null };
+    return { studentId: parsed.studentId, deviceId: parsed.deviceId ?? null, policyId: parsed.policyId ?? null, seenAt: parsed.at ?? 0 };
   } catch {
     return { studentId: raw, deviceId: null, policyId: null }; // legacy plain-string value
   }
@@ -361,21 +361,33 @@ async function getOverrideForIp(ip, domain) {
 // Dry-run mode — all filtering bypassed, queries still resolved and logged
 // with action='dry_run_blocked' to show what would have been blocked.
 // State is a Redis key with TTL matching the chosen duration so it
-// auto-expires without any background job needed.
+// auto-expires without any background job needed. Passive mode uses the same
+// key with no end time (backend/src/services/dryRun.js).
+// If Redis can't be read, the last answer still counts: the checks below fail
+// closed, and a short outage must not block a school that is only watching.
 // ---------------------------------------------------------------------------
 const DRY_RUN_KEY = 'classguard:dry-run';
+let lastDryRun = null;
 
 async function getDryRunState() {
-  const raw = await redis.get(DRY_RUN_KEY).catch(() => null);
-  if (!raw) return { active: false };
   try {
-    const state = JSON.parse(raw);
-    if (state.expiresAt && Date.now() > state.expiresAt) {
-      await redis.del(DRY_RUN_KEY).catch(() => {});
-      return { active: false };
-    }
-    return { active: true, expiresAt: state.expiresAt };
-  } catch { return { active: false }; }
+    const raw = await redis.get(DRY_RUN_KEY);
+    try { lastDryRun = JSON.parse(raw); } catch { lastDryRun = null; }
+  } catch { /* keep the last answer */ }
+  if (!lastDryRun) return { active: false };
+  if (lastDryRun.expiresAt && Date.now() > lastDryRun.expiresAt) return { active: false };
+  return { active: true, passive: !!lastDryRun.passive, expiresAt: lastDryRun.expiresAt };
+}
+
+// Passive mode's test classes get real blocking. An address only counts while
+// the student's Chrome is still checking in from it (every 30 seconds), so the
+// next device to get the address isn't blocked in their place.
+const TEST_STUDENTS_KEY = 'classguard:passive-test-students';
+const CHECKED_IN_MS     = 3 * 60_000;
+
+async function isTestDevice(device) {
+  if (!device?.studentId || Date.now() - device.seenAt > CHECKED_IN_MS) return false;
+  return (await redis.sismember(TEST_STUDENTS_KEY, device.studentId)) === 1;
 }
 
 module.exports = {
@@ -387,5 +399,5 @@ module.exports = {
   getNetworkPolicy,
   getOverrideForIp,
   resolveLocation,
-  getDryRunState,
+  getDryRunState, isTestDevice,
 };

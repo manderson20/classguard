@@ -233,7 +233,7 @@ function ZammadSection({ status }) {
   const zammadBase = (savedSettings?.zammad_url || '').replace(/\/$/, '');
   const SECTION_TABS = [
     { id: 'routing', label: 'Alert Routing' },
-    { id: 'stats',   label: 'Agent Stats' },
+    { id: 'stats',   label: 'Agent Statistics' },
     { id: 'conn',    label: 'Connection' },
   ];
 
@@ -1045,7 +1045,7 @@ function GoogleSyncSection({ status }) {
           while the other succeeds, so they're tracked and shown separately. */}
       <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
         <div className="flex items-center gap-3">
-          <span className="text-sm font-medium text-slate-700">Users / Groups / Org Units</span>
+          <span className="text-sm font-medium text-slate-700">Users / Groups / Organizational Units</span>
           {status?.google?.lastSync && <span className="text-xs text-slate-400">Last sync: {new Date(status.google.lastSync).toLocaleString()}</span>}
           {configured && <div className="ml-auto"><SyncButton label="Sync users/groups" endpoint="/integrations/sync/google"/></div>}
         </div>
@@ -1177,7 +1177,7 @@ function YoutubeApiSection() {
 // ---------------------------------------------------------------------------
 // Secure LDAP — a Workspace-level credential (search-then-bind against
 // Google's directory), not a RADIUS-specific one, even though FreeRADIUS's
-// EAP-TTLS/PAP auth (RADIUS → HA & Config) is the only consumer today. Lives
+// EAP-TTLS/PAP auth (RADIUS → High Availability) is the only consumer today. Lives
 // here so any future feature needing to verify a Workspace password can
 // reuse the same connection instead of asking an admin to set it up twice.
 // ---------------------------------------------------------------------------
@@ -1751,7 +1751,7 @@ function ExtensionSection() {
             <strong>Future code updates:</strong> bump the version in <code className="font-mono">chrome-extension/package.json</code>,
             then on every node: <code className="font-mono">docker compose build extension-builder &amp;&amp; docker compose up -d extension-builder</code>.
             Chrome checks the Update URL on its own schedule and installs automatically — no re-upload, no re-pasting the policy.
-            Config-only changes (the OAuth Client ID above, or the public URL) rebuild on their own within about a minute.
+            Configuration-only changes (the OAuth Client ID above, or the public URL) rebuild on their own within about a minute.
           </div>
         </div>
       </Card>
@@ -2451,6 +2451,7 @@ function ApiTokensSection() {
 // Zabbix monitoring
 // ---------------------------------------------------------------------------
 function ZabbixSection() {
+  const qc = useQueryClient();
   const { data: settings = {} } = useQuery({
     queryKey: ['app-settings'],
     queryFn:  () => api.get('/settings').catch(() => ({})),
@@ -2482,6 +2483,7 @@ function ZabbixSection() {
 
   async function save() {
     await api.put('/settings', { zabbix_metrics_token: token, zabbix_server_address: server.trim() });
+    qc.invalidateQueries({ queryKey: ['app-settings'] });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   }
@@ -2492,10 +2494,31 @@ function ZabbixSection() {
         <p className="text-sm text-slate-600 mb-4">
           ClassGuard exposes a <code className="bg-slate-100 px-1 rounded font-mono text-xs">/metrics</code> endpoint
           that Zabbix polls via HTTP agent items. Add a metrics token to secure the endpoint,
-          then download the host template — it creates one Zabbix host per cluster node
-          <em> plus</em> one for the VIP, since polling only the VIP can never show you a
-          failover (it always answers as whichever node currently holds it).
+          then download the system template.
         </p>
+        <div className="mb-4 rounded-lg border border-slate-200 p-3 text-sm text-slate-600">
+          <p className="font-medium text-slate-800">Whole system (start here)</p>
+          <p className="mt-1">
+            One template for filtering totals, DHCP leases, RADIUS, every server, syncs and backups, with
+            its own dashboard and alerts. It sends counts only, never student names or browsing history.
+          </p>
+          <ol className="mt-2 list-decimal pl-5 space-y-1">
+            <li>In Zabbix 7.0 or later, go to <b>Data collection ▸ Templates ▸ Import</b> and choose the downloaded file.</li>
+            <li>Create one host, add the template <b>ClassGuard system by HTTP</b>, and leave the interfaces empty.</li>
+            <li>On the host's <b>Macros</b> tab, set <code className="font-mono text-xs">{'{$CLASSGUARD.TOKEN}'}</code> to the token below, as secret text.
+              Under inherited macros, check that <code className="font-mono text-xs">{'{$CLASSGUARD.URL}'}</code> is an address your Zabbix server can reach.</li>
+          </ol>
+          {settings.zabbix_metrics_token ? (
+            <a
+              href={`/metrics/zabbix-system-template?token=${encodeURIComponent(settings.zabbix_metrics_token)}`}
+              className="btn-primary text-sm inline-block mt-3"
+            >
+              Download system template
+            </a>
+          ) : (
+            <p className="mt-3 text-xs text-slate-500">Set and save a metrics token below to download it.</p>
+          )}
+        </div>
         <div className="flex flex-col gap-3">
           <Field label="Metrics Token (X-Metrics-Token header)" hint="Leave blank to allow unauthenticated requests from localhost only">
             <input
@@ -2546,7 +2569,7 @@ function ZabbixSection() {
             className="btn-secondary text-sm"
             target="_blank" rel="noreferrer"
           >
-            Download Zabbix Template XML
+            Download per-server hosts (XML)
           </a>
           <a
             href={`/metrics/zabbix-dashboard?token=${encodeURIComponent(token ?? '')}`}

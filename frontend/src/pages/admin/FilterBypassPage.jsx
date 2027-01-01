@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import TimeZone from '../../components/TimeZone';
 
 const STATUS_BADGE = {
   pending:  'badge-yellow',
@@ -45,6 +46,7 @@ function ActiveHoursSettings() {
     <div className="card p-4 mb-4 space-y-3">
       <div className="text-xs font-semibold text-slate-500 uppercase">Active Hours</div>
       <p className="text-xs text-slate-500">Detection only runs during this window — outside it, a quiet device is normal, not a bypass.</p>
+      <TimeZone className="" />
       <div className="flex items-center gap-2">
         <input type="time" className="input text-xs" value={start} onChange={e => setStart(e.target.value)} />
         <span className="text-slate-400 text-xs">to</span>

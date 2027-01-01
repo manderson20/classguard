@@ -4,6 +4,7 @@
 // Page 2 (Staff copy): pre-populated Infosec IQ grade + PhishSim stats, IT signature.
 
 const PDFDocument = require('pdfkit');
+const { formatDate } = require('./schoolTime');
 
 const BRAND_COLOR  = '#1e40af'; // blue-800
 const LIGHT_GRAY   = '#f1f5f9'; // slate-100
@@ -75,7 +76,7 @@ function statRow(doc, label, value, x, y, highlight = false) {
 function generateTicket(doc, staffName, email, learner, devices, tickets, required = 10, isFirst = false) {
   if (!isFirst) doc.addPage();
 
-  const today    = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' });
+  const today    = formatDate(new Date(), { month: '2-digit', day: '2-digit', year: 'numeric' });
   const schoolYear = (() => {
     const now = new Date();
     const y   = now.getFullYear();
@@ -184,7 +185,7 @@ function generateTicket(doc, staffName, email, learner, devices, tickets, requir
       doc.fillColor(priColor(t.priority))
          .text(t.priority || '—', 378, y, { width: 70 });
       doc.fillColor(MID_GRAY)
-         .text(t.created_at ? new Date(t.created_at).toLocaleDateString() : '—', 452, y, { width: 100 });
+         .text(t.created_at ? formatDate(t.created_at) : '—', 452, y, { width: 100 });
       y += 12;
     }
     if (tickets.length > 10) {

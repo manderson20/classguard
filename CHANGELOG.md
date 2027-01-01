@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.44.0] - 2026-12-29
+## [0.45.0] - 2026-12-31
 
 ### Added
 
@@ -22,6 +22,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - A standby server switches to the same version by itself, also if it was off at the time.
 - When the site doesn't load after an update, the same can be done on the server: `sudo bash infrastructure/restore-points/restore-points.sh`. See section 8 of `DEPLOYMENT.md`.
 - Permission "Restore points": view, make and delete. Admins get it with the update. Going back stays with super admins, because it also brings back the accounts, roles and passwords of that time.
+- Passive Mode or Dry Run Mode stays on or off as it is when you go back, so blocking doesn't start by surprise.
+- Zabbix gets the number and age of restore points, and alerts when making one or going back fails.
 - **System Updates** now says why an update failed.
 
 ### Changed
@@ -33,7 +35,112 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - The first restore point is made during the update to this version. Keep free disk space of about half the size of the database plus 2 GB.
 - Restore points stay in `/var/backups/classguard/restore-points` on the primary server and hold student data unencrypted, readable by root only. They don't replace the encrypted backups, which are the ones to keep somewhere else.
+- Versions before 0.42 don't have Passive Mode. If you go back to one while it's on, blocking starts for everyone.
+- If you use the Zabbix template, download and import it again.
 - Migrations 165 and 166 add the table for the page's requests and the help text.
+
+---
+
+## [0.44.0] - 2026-12-31
+
+### Added
+
+- **School time zone**, under Settings on the new Time Zone tab. Bell Schedule, Filter Bypass Alerts and Backup & Restore show it too, and the setup wizard asks for it.
+
+### Fixed
+
+- Lessons that start with the bell schedule, Device activity under Staff Analytics, Filter Bypass active hours and scheduled backups followed the server's clock (UTC), so they were hours off. They now follow the school's time zone.
+- Nightly updates run at night in the school's time zone.
+- Dates and times in PDF reports are the school's. A report from one day to another now includes the whole last day.
+- The setup wizard couldn't save anything, so a new server couldn't get past it.
+
+### Upgrade notes
+
+- **Choose your time zone after the update,** under Settings > Time Zone. Until then, times stay as they were.
+- If you set a backup time or active hours with the server's clock in mind, set them to school time.
+
+---
+
+## [0.43.0] - 2026-12-29
+
+### Added
+
+- **One Zabbix template for the whole system.** "ClassGuard system by HTTP" covers DNS queries and blocks, blocklist sizes, sites waiting for review, DHCP leases for each subnet, RADIUS, network devices, VPN, internet and time servers, every ClassGuard server, the shared address, syncs, backups, storage, the web certificate and security findings. It finds servers, DHCP subnets and syncs by itself.
+- It has its own four-page dashboard, and alerts for things that are broken: a server offline, a failover, the shared address held by no server or by two, a nearly full DHCP pool, a failing sync, an overdue backup and others.
+- `/metrics/system`, which the template reads with one request a minute. It gives counts, ages and on/off values, never student names or browsing history.
+- A test that fails when a new feature is neither monitored nor listed as not worth monitoring, or when the template in the repository is out of date.
+
+### Changed
+
+- **Integrations ▸ Zabbix** starts with this template. The per-server hosts and the agent template still work the same.
+
+### Upgrade notes
+
+- To use it, download the template from **Integrations ▸ Zabbix**, import it in Zabbix 7.0 or later, add it to one host and set the metrics token. The steps are on that page. It is also in the repository at `infrastructure/zabbix/templates/classguard_system_by_http.yaml`.
+- If you also use the per-server hosts or the agent template, some problems, such as a full disk, will alert twice. Turn off the triggers you don't want.
+- DHCP and backup numbers come from the server that answers, so they stop while a standby server holds the shared address.
+- `/metrics/system` needs the same metrics token as `/metrics`. There are no new pages, so no new permissions: the Integrations permission covers the settings.
+- No migration.
+
+---
+
+## [0.42.2] - 2026-12-29
+
+### Added
+
+- **New Help Center articles** for Filter Groups, DHCPv6, ClassPulse, Infosec IQ, Device Fleet and Dry Run Mode.
+- **Device Fleet** is now a category in the Help Center and the wiki, like in the menu.
+
+### Changed
+
+- **Full names instead of abbreviations.** In the menu, "Network Infra" is now **Network Infrastructure**, "DNS Stats" is **DNS Statistics** and "HA Cluster" is **High Availability**. Shortened words such as "Auth", "Config", "Avg", "Max", "Cert", "Src" and "Del" are spelled out on the pages too, and on the Roles & Permissions page. What each role allows hasn't changed.
+- **Help Center articles brought up to date.** 40 articles were compared with how ClassGuard works today and rewritten or corrected in plainer words. Technical terms such as DNS and DHCP are explained where an article introduces them.
+
+### Removed
+
+- The IPv6 article, which described a page that no longer exists.
+
+### Upgrade notes
+
+- Articles your school edited keep your text.
+
+---
+
+## [0.42.1] - 2026-12-29
+
+### Changed
+
+- **The site loads the new version by itself after an update**, once every server is done, on any open page that shows the update progress bar. It reloads once per update.
+- A page someone has clicked or typed on isn't reloaded, so unsaved work isn't lost. The new version loads when they open another page, or right away with **Reload now**.
+
+### Upgrade notes
+
+- The update to this version still needs a manual reload. Automatic reloads start with the update after it.
+
+## [0.42.0] - 2026-12-29
+
+### Added
+
+- **Passive Mode**, under **Policies & Safety**. ClassGuard runs beside another filter, such as GoGuardian, and records what it would have blocked without blocking it. It has no end date: it stays on through restarts and updates, on every server, until a super admin turns it off.
+- **Test classes:** students in the classes you choose get real blocking while everyone else stays passive, for testing or for moving over a few classes at a time. It follows the student in Chrome, all day. On the network it works while they're signed in to Chrome with the extension.
+- **What would be blocked:** a list of sites with the reason, how often students tried them, how often they opened, and whether they'd be blocked everywhere or only on the school network. No student names are kept. You can download it as a CSV file.
+- **Compare with another filter:** choose its export of blocked websites, and see which sites only it blocks, which only ClassGuard would block, and which both do. The file isn't saved.
+- **New permissions:** "Passive Mode results" (View and Delete), and "Passive Mode test classes" (Edit), which only super admins have until you add it to a role. Turning Passive Mode on or off stays with super admins.
+- DNS Logs can be filtered to what would have been blocked.
+
+### Changed
+
+- During Dry Run Mode and Passive Mode, a site name that doesn't exist now gets the normal "not found" answer instead of the block page.
+- If Redis stops answering during Dry Run Mode or Passive Mode, ClassGuard keeps letting websites through instead of blocking everything.
+- Restoring a configuration backup no longer turns Dry Run Mode or Passive Mode on or off.
+
+### Upgrade notes
+
+- Passive Mode is off after this update. While it's on, safe search, YouTube limits, the Google account limit and picture blurring from ClassGuard are off too, so your other filter has to cover them.
+- Lessons, Penalty Box and lockdown tests still work, because a person starts them.
+- It needs Chrome extension 0.0.33 to count sites that another filter stops before they open. Until a device has it, only pages that opened are counted.
+- YouTube videos, blurred pictures and searches aren't counted in the results.
+- Migration 157 adds the results, kept for 400 days and not included in configuration backups, and the test classes. 158 adds the help article.
 
 ---
 

@@ -6,12 +6,13 @@
 const PDFDocument = require('pdfkit');
 const { query } = require('../db');
 const { buildSessionReport } = require('./classpulse');
+const { getTimeZone, formatDate, formatTime, formatDateTime } = require('./schoolTime');
 
 function renderHeader(doc, title, subtitle) {
   doc.fontSize(18).font('Helvetica-Bold').text('ClassGuard');
   doc.fontSize(14).font('Helvetica').text(title);
   if (subtitle) doc.fontSize(10).fillColor('#666').text(subtitle).fillColor('#000');
-  doc.fontSize(9).fillColor('#888').text(`Generated ${new Date().toLocaleString('en-US')}`).fillColor('#000');
+  doc.fontSize(9).fillColor('#888').text(`Generated ${formatDateTime(new Date())}`).fillColor('#000');
   doc.moveDown(1);
 }
 
@@ -119,7 +120,7 @@ async function generateDnsFiltering({ from, to }) {
   const cacheHitRate = (hits + misses) > 0 ? Math.round((hits / (hits + misses)) * 1000) / 10 : null;
 
   const doc = new PDFDocument({ margin: 50 });
-  renderHeader(doc, 'DNS Filtering Report', `${new Date(from).toLocaleDateString()} – ${new Date(to).toLocaleDateString()}`);
+  renderHeader(doc, 'DNS Filtering Report', `${formatDate(from)} – ${formatDate(to - 1)}`);
 
   doc.fontSize(11).font('Helvetica-Bold').text(`Total queries: ${totalQueries.toLocaleString()}`);
   doc.font('Helvetica').text(`Blocked: ${blocked.toLocaleString()} (${blockRate}%)`);
@@ -201,7 +202,7 @@ async function generateInfosecIqAwareness() {
 
   const t = totals[0] || {};
   const lastSync = syncRow[0]?.value
-    ? new Date(syncRow[0].value).toLocaleString('en-US')
+    ? formatDateTime(syncRow[0].value)
     : 'Never';
 
   const doc = new PDFDocument({ margin: 50 });
@@ -236,7 +237,7 @@ async function generateInfosecIqAwareness() {
   } else {
     renderTable(
       doc,
-      ['Grade', 'Count', 'Avg Completion %', 'Avg Risk Score'],
+      ['Grade', 'Count', 'Average Completion %', 'Average Risk Score'],
       gradeRows.map(r => [r.letter_grade, r.count, `${r.avg_completion_pct ?? '—'}%`, r.avg_risk_score ?? '—']),
       [80, 70, 140, 120]
     );
@@ -393,8 +394,8 @@ async function generateClasspulseSession({ session_id }) {
 
   // Session metadata
   doc.fontSize(10).font('Helvetica-Bold').text('Session Details').font('Helvetica');
-  const started = session.started_at ? new Date(session.started_at).toLocaleString('en-US') : '—';
-  const ended   = session.ended_at   ? new Date(session.ended_at).toLocaleString('en-US')   : 'In progress';
+  const started = session.started_at ? formatDateTime(session.started_at) : '—';
+  const ended   = session.ended_at   ? formatDateTime(session.ended_at)   : 'In progress';
   doc.fontSize(9).text(`Teacher: ${session.teacher_name || '—'}`);
   doc.text(`Join Code: ${session.join_code || '—'}   Mode: ${session.mode || '—'}`);
   doc.text(`Started: ${started}   Ended: ${ended}   Duration: ${session.duration_minutes} min`);
@@ -453,7 +454,7 @@ async function generateClasspulseSession({ session_id }) {
         s.full_name || '—',
         s.email || '—',
         s.status,
-        s.joined_at ? new Date(s.joined_at).toLocaleTimeString('en-US') : '—',
+        s.joined_at ? formatTime(s.joined_at) : '—',
       ]),
       [160, 180, 70, 100]
     );
@@ -513,6 +514,7 @@ const REPORT_TYPES = {
 async function runReport(type, params = {}) {
   const def = REPORT_TYPES[type];
   if (!def) throw new Error(`Unknown report type: ${type}`);
+  await getTimeZone(); // dates in the PDF are the school's
   return def.generate(params);
 }
 

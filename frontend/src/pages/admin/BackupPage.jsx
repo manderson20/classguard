@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { can } from '../../lib/access';
 import RestorePoints from '../../components/RestorePoints';
+import TimeZone from '../../components/TimeZone';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -140,6 +141,8 @@ function ScheduledSection() {
         </div>
       )}
 
+      {schedule !== 'off' && <TimeZone />}
+
       <div className="grid grid-cols-2 gap-3 max-w-lg mb-3">
         <div>
           <label className="label">Schedule</label>
@@ -150,7 +153,7 @@ function ScheduledSection() {
           </select>
         </div>
         <div>
-          <label className="label">Time (server time)</label>
+          <label className="label">Time</label>
           <input type="time" className="input text-sm" value={time} onChange={e => setTime(e.target.value)} />
         </div>
         {schedule === 'weekly' && (
@@ -491,7 +494,7 @@ function RestoreSection() {
             If the domain/IP for this server is different from where the backup was taken, update DNS and re-issue
             a TLS certificate if needed (Settings → TLS). A restart of the API container is recommended so caches
             reflect the restored data immediately rather than waiting for their normal TTL. On a new server, also
-            re-pair any HA standby and let the device/category syncs run — synced datasets aren't in the backup by
+            re-pair any standby server and let the device/category syncs run — synced datasets aren't in the backup by
             design and rebuild themselves.
           </p>
           <button className="btn-secondary text-sm" onClick={reset}>Restore another file</button>

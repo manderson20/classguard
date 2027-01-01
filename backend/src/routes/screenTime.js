@@ -4,6 +4,7 @@ const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { getTimeZone } = require('../services/schoolTime');
 
 const router = Router();
 
@@ -83,13 +84,13 @@ router.get('/daily', authenticate, requirePermission('screen_time.view', 'class_
 
   const { rows } = await pool.query(
     `SELECT
-       date_trunc('day', started_at) AS day,
+       date_trunc('day', started_at, $4) AS day,
        SUM(EXTRACT(EPOCH FROM (COALESCE(ended_at, NOW()) - started_at)))::int AS active_seconds
      FROM screen_time_intervals
      WHERE student_id = $1 AND started_at >= $2 AND started_at < $3
      GROUP BY day
      ORDER BY day`,
-    [student_id, from, to]
+    [student_id, from, to, await getTimeZone()]
   );
 
   res.json({ student_id, from, to, days: rows });

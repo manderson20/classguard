@@ -82,7 +82,7 @@ const TABLES = [
   'apple_os_reference', 'chromebook_aup_reference', 'tech_lab_classes',
   'oneroster_sources', 'youtube_video_rules',
   'unblock_requests', 'picture_exceptions', 'penalty_box', 'lesson_sessions', 'lockdown_sessions',
-  'teacher_scenes',
+  'teacher_scenes', 'passive_test_classes',
   // Lessons without their imported slide pictures, which are files on disk.
   'classpulse_lessons', 'classpulse_lesson_shares', 'classpulse_pages',
   'classpulse_questions', 'classpulse_question_options',
@@ -94,7 +94,7 @@ const NOT_BACKED_UP = [
   'classpulse_flags', 'classpulse_responses', 'classpulse_session_students', 'classpulse_sessions',
   'device_view_audit', 'dns_logs', 'filter_bypass_alerts', 'fleet_sync_log', 'generated_reports',
   'category_imports', 'category_import_items', 'site_reviews',
-  'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events',
+  'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events', 'passive_results',
   'node_metrics_history', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
   'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots',
   'security_scan_findings', 'security_scans', 'teacher_actions', 'teacher_period_utilization',
@@ -351,7 +351,9 @@ async function restoreBackup(buffer, passphrase) {
     // insert -- both directions of the same dependency order.
     for (const table of [...toRestore].reverse()) {
       try {
-        await client.query(`DELETE FROM ${table}`);
+        // Whether sites are being blocked right now stays as it is here: an old
+        // backup must not switch blocking on or off.
+        await client.query(`DELETE FROM ${table}${table === 'settings' ? " WHERE key <> 'dry_run_state'" : ''}`);
       } catch (err) {
         if (err.code === '23503') {
           throw new Error(
@@ -366,7 +368,7 @@ async function restoreBackup(buffer, passphrase) {
     }
 
     for (const table of toRestore) {
-      const rows = data[table] || [];
+      const rows = (data[table] || []).filter(r => table !== 'settings' || r.key !== 'dry_run_state');
       if (rows.length === 0) continue;
       // A column that a later release dropped is left out, like a dropped table.
       const columns = Object.keys(rows[0]).filter(c => typeOf.has(`${table}.${c}`));

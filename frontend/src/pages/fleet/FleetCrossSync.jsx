@@ -122,7 +122,7 @@ function SettingsModal({ current, onClose }) {
                 onChange={e => set('activeWindowDays', e.target.value)} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Max new assets per run</label>
+              <label className="block text-xs font-medium text-slate-600 mb-1">Maximum new assets per run</label>
               <input type="number" min="0" className="input w-full" value={form.maxCreatesPerRun}
                 onChange={e => set('maxCreatesPerRun', e.target.value)} />
             </div>
@@ -132,7 +132,7 @@ function SettingsModal({ current, onClose }) {
             If more qualify than the cap, none are created and the run is flagged (0 = no cap).
           </p>
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">Snipe-IT AUP field (name or DB column)</label>
+            <label className="block text-xs font-medium text-slate-600 mb-1">Snipe-IT AUP field (name or database column)</label>
             <input type="text" className="input w-full" value={form.aupFieldName}
               onChange={e => set('aupFieldName', e.target.value)} />
           </div>

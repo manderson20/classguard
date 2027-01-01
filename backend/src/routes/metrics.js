@@ -28,12 +28,15 @@ const router  = express.Router();
 const { pool }  = require('../db');
 const redis     = require('../redis');
 const os        = require('os');
+const crypto    = require('crypto');
 const { rateLimit } = require('express-rate-limit');
 const { getHaConfig, getNodes } = require('../services/keepalived');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission, localOnly } = require('../middleware/permissions');
 const metricsHistory = require('../services/metricsHistory');
 const zabbixDashboard = require('../services/zabbixDashboard');
+const systemMetrics = require('../services/systemMetrics');
+const { templateYaml } = require('../services/zabbixSystemTemplate');
 const kea = require('../services/kea');
 const { getResourceUsage } = require('../services/systemResources');
 const config = require('../config');
@@ -60,6 +63,9 @@ const DNS_STREAM = 'classguard:dns-log';
 // cluster-internal secret (same node-to-node trust as the /ha relays — the
 // primary's wallboard sampler polls peers this way), the configured metrics
 // token, or, when no token was presented, a localhost origin.
+const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
+const sameSecret = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
+
 async function hasValidMetricsCredential(req) {
   const internal = req.headers['x-internal-secret'];
   if (internal) {
@@ -83,7 +89,7 @@ async function hasValidMetricsCredential(req) {
     `SELECT value FROM settings WHERE key = 'zabbix_metrics_token'`
   );
   const stored = rows[0]?.value;
-  return Boolean(stored) && token === stored;
+  return Boolean(stored) && sameSecret(token, stored);
 }
 
 async function metricsAuth(req, res, next) {
@@ -360,6 +366,27 @@ router.get('/', metricsLimiter, metricsAuth, async (req, res) => {
   }
 });
 
+// GET /metrics/system — totals for the whole system, for the Zabbix template
+// "ClassGuard system by HTTP". Counts only, no names or browsing history.
+router.get('/system', metricsLimiter, metricsAuth, async (req, res) => {
+  try {
+    res.json(await systemMetrics.collect());
+  } catch (err) {
+    console.error('[metrics] system:', err.message);
+    res.status(500).json({ error: 'Could not collect the totals' });
+  }
+});
+
+// GET /metrics/zabbix-system-template — the template for the above, with this
+// school's own address filled in. The token is not in it.
+router.get('/zabbix-system-template', metricsLimiter, metricsAuth, async (req, res) => {
+  const { vip_address } = await getHaConfig().catch(() => ({}));
+  const url = vip_address ? `https://${vip_address}` : (process.env.APP_URL || '').replace(/\/+$/, '');
+  res.set('Content-Type', 'application/yaml');
+  res.set('Content-Disposition', 'attachment; filename="classguard_system_by_http.yaml"');
+  res.send(templateYaml({ url }));
+});
+
 // Fields whose Zabbix value_type is fixed by what they semantically are,
 // rather than sniffed from whatever value happens to come back right now —
 // several of these (vrrp_state, ha_role, failover_priority) are legitimately
@@ -423,7 +450,7 @@ function buildItemsXml(keys, metrics, url, token) {
 // instead of colliding on a random one.
 const HOST_GROUP = 'ClassGuard';
 function hostGroupUuid() {
-  const hex = require('crypto').createHash('md5').update(`classguard-zabbix-group:${HOST_GROUP}`).digest('hex').split('');
+  const hex = crypto.createHash('md5').update(`classguard-zabbix-group:${HOST_GROUP}`).digest('hex').split('');
   hex[12] = '4';                                        // UUID version nibble
   hex[16] = (8 + (parseInt(hex[16], 16) & 3)).toString(16); // variant nibble
   return hex.join('');
