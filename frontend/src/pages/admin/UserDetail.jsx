@@ -5,6 +5,7 @@ import api from '../../lib/api';
 import Avatar from '../../components/Avatar';
 import { accountTypeLabel } from '../../lib/accountTypes';
 import { useAuth } from '../../contexts/AuthContext';
+import AccountOff from '../../components/admin/AccountOff';
 import LiveViewModal from '../../components/LiveViewModal';
 import LockHistory from '../../components/LockHistory';
 
@@ -149,6 +150,8 @@ export default function UserDetail() {
               <div className="text-sm text-slate-400 truncate" title={user.email}>{user.email}</div>
             </div>
           </div>
+
+          <AccountOff user={user} />
 
           <div className="border-t border-slate-100 pt-3 space-y-2 text-sm">
             <Row label="Roles" value={
