@@ -12,6 +12,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.73.1] - 2027-01-01
+
+Old screenshots and chat files are deleted after a year, signing out covers every device, and System Health shows whether Ubuntu's security updates are on.
+
+### Added
+
+- **Settings > Sign-In**, for super admins: let only one emergency account sign in with a password, so that everyone else uses Google and its 2-Step Verification. Off until you turn it on. It asks for that account's password first, and if the account is ever turned off, passwords work for everyone who has one again.
+- **Ubuntu Security Updates** on System Health: for each server, whether Ubuntu installs security updates by itself, when that last ran, how many are waiting and whether a restart is needed. Zabbix warns when they are off, or when a restart has waited for over 14 days. Import the Zabbix template again to get this.
+- **Check the certificate** for each network controller. On Automatic, ClassGuard insists on a valid certificate from the first time the controller has one.
+
+### Changed
+
+- **Screenshots and chat files are kept for one year.** Before, they were kept forever. Nothing is deleted in the first 7 days after this update, and you can choose another time, or forever, under Settings > DNS & Retention. Alerts that are still open stay, however old.
+- **Signing out ends your sign-in on all your devices**, and so does a new password.
+- **The Zabbix agent no longer has access to Docker.** ClassGuard writes the container numbers to a file that the agent reads, with the same checks and alarms. Nothing to import. Zabbix's own "Docker by Zabbix agent 2" template stops working on ClassGuard's servers.
+- **OneRoster syncs check the certificate** of your student information system. If a sync stops because of it, the page says what to do.
+
+---
+
 ## [0.73.0] - 2027-01-01
 
 Teachers request the Penalty Box for a student. An administrator decides, and releases the student.

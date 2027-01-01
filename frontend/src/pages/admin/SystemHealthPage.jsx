@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import api from '../../lib/api';
+import UbuntuUpdates from '../../components/UbuntuUpdates';
 
 const SERVICE_META = {
   postgres: { label: 'PostgreSQL', icon: '🐘', pinnedAt: 'docker-compose.yml' },
@@ -170,6 +171,8 @@ export default function SystemHealthPage() {
           </div>
         )}
       </div>
+
+      <UbuntuUpdates servers={resources} />
 
       {/* External integrations — different risk (vendor API changes, not a
           version we control), already tracked on the Integrations page. */}

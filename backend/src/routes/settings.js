@@ -4,10 +4,15 @@ const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
+const { requireSuperadmin } = require('../middleware/roles');
+const { getGoogleConfig } = require('../services/googleSignIn');
+const { verifyPassword }  = require('../services/passwordHash');
 const config              = require('../config');
 const schoolTime          = require('../services/schoolTime');
 const screenTimeIdle      = require('../services/screenTimeIdle');
 const teacherUtilization  = require('../services/teacherUtilization');
+const evidenceRetention   = require('../services/evidenceRetention');
+const signIns             = require('../services/signIns');
 const usageRetention      = require('../services/usageRetention');
 const { hasControl, isServerList } = require('../services/hostConfig');
 
@@ -266,6 +271,50 @@ router.put('/usage-retention', ...auth, async (req, res) => {
   if (!usageRetention.CHOICES.includes(days)) return res.status(400).json({ error: 'Choose a time from the list' });
   await usageRetention.set(days, req.user);
   res.json(await usageRetention.get());
+});
+
+// How long screenshots and chat files are kept. Same rule about ALLOWED_KEYS.
+router.get('/evidence-retention', ...auth, async (req, res) => {
+  res.json(await evidenceRetention.get());
+});
+
+router.put('/evidence-retention', ...auth, async (req, res) => {
+  const days = req.body.keep_days;
+  if (!evidenceRetention.CHOICES.includes(days)) return res.status(400).json({ error: 'Choose a time from the list' });
+  await evidenceRetention.set(days, req.user);
+  res.json(await evidenceRetention.get());
+});
+
+// Password sign-in for everyone who has one, or for the emergency account only.
+const superadminOnly = [authenticate, requireSuperadmin];
+async function passwordSignIn() {
+  const { rows } = await pool.query(
+    `SELECT id, full_name, email FROM users WHERE role = 'superadmin' AND is_active AND password_hash IS NOT NULL ORDER BY full_name`);
+  const { rows: [{ count }] } = await pool.query('SELECT COUNT(*)::int AS count FROM users WHERE is_active AND password_hash IS NOT NULL');
+  const google = await getGoogleConfig();
+  return {
+    only: await signIns.emergencyAccount(), choices: rows, with_password: count,
+    google: !!(google.clientId && google.clientSecret && google.redirectUri),
+  };
+}
+router.get('/password-sign-in', ...superadminOnly, async (req, res) => res.json(await passwordSignIn()));
+
+// body: { account_id, password } to limit it, or { account_id: null }. The
+// password proves that the one way left without Google works.
+router.put('/password-sign-in', ...superadminOnly, async (req, res) => {
+  const { account_id: id, password } = req.body || {};
+  if (id) {
+    const now = await passwordSignIn();
+    if (!now.google) return res.status(409).json({ error: 'Set up Google sign-in first. Without it, nobody else could sign in.' });
+    const { rows: [account] } = await pool.query(
+      `SELECT password_hash FROM users WHERE id::text = $1 AND role = 'superadmin' AND is_active AND password_hash IS NOT NULL`, [String(id)]);
+    if (!account) return res.status(400).json({ error: 'Choose a super admin who has a password' });
+    if (!verifyPassword(String(password || ''), account.password_hash)) {
+      return res.status(400).json({ error: "That isn't the password of this account" });
+    }
+  }
+  await signIns.setEmergencyAccount(id || null, req.user.userId);
+  res.json(await passwordSignIn());
 });
 
 // How long without a touch still counts as screen time.

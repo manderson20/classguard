@@ -50,12 +50,14 @@ apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y zabbix-agent2
 
 echo "==> Granting the zabbix user the groups the ClassGuard checks need"
-usermod -aG docker zabbix                    # docker plugin + classguard.api.metrics
 usermod -aG adm zabbix                       # journald/syslog readability
 getent group freerad >/dev/null && usermod -aG freerad zabbix  # EAP cert expiry check
 
 echo "==> Installing ClassGuard UserParameters"
 install -m 644 "$SCRIPT_DIR/zabbix_agent2_classguard.conf" /etc/zabbix/zabbix_agent2.d/classguard.conf
+# Container status and the API's numbers, in files. The agent gets no access to
+# Docker, because that is full control of the server.
+bash "$SCRIPT_DIR/write-status.sh" install
 
 echo "==> Pointing the agent at $ZBX_SERVER as $ZBX_HOSTNAME"
 sed -i \
@@ -76,7 +78,7 @@ for key in \
   'classguard.eap.cert.days' \
   'classguard.update.failed.count' \
   'systemd.unit.info["freeradius.service",ActiveState]' \
-  'docker.info'
+  'docker.containers.discovery[true]'
 do
   printf '%-55s ' "$key"
   # -t evaluates the key exactly as the running agent would
