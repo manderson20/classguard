@@ -494,15 +494,4 @@ const setupSockets = (io) => {
   });
 };
 
-// The classes a student is in, kept for 5 minutes to spare a query for every page.
-async function classesOf(studentId) {
-  const key = `student:classes:${studentId}`;
-  const cached = await redis.get(key);
-  if (cached) return JSON.parse(cached);
-  const { rows } = await query('SELECT class_id FROM class_members WHERE student_id = $1', [studentId]);
-  const ids = rows.map(r => r.class_id);
-  await redis.set(key, JSON.stringify(ids), 'EX', 300);
-  return ids;
-}
-
 module.exports = setupSockets;
