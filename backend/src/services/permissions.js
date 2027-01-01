@@ -17,14 +17,16 @@ const ACCESS_TTL = 60; // seconds; role changes made in the UI clear it at once
 const ACCOUNT_TYPES = ['student', 'staff', 'teacher', 'admin', 'superadmin'];
 const accessKey = (userId) => `user:access:${userId}`;
 
-// { role, active, since, permissions: [], limits: {} }, where sign-ins from before
+// { role, active, since, permissions: [], limits: {}, ownClasses: [] }, where sign-ins from before
 // `since` are over, or null if the user doesn't exist.
 //
 // A role can be limited to some schools or OUs (services/places.js). What it gives
 // is in `limits` ({ permission: { schools, ous } }) and not in `permissions`, which
 // only holds what has no limit. Classroom permissions are in both: they only ever
 // reach the person's own classes, and the places come on top of those. `only` says
-// that no other role gives it without a limit.
+// that no other role gives it without a limit. `ownClasses` are the Classroom
+// permissions that only a limited role gives: another role that reaches every class
+// doesn't widen those (services/places.js, middleware/permissions.js).
 async function getAccess(userId) {
   const cached = await redis.get(accessKey(userId)).catch(() => null);
   if (cached) {
@@ -34,7 +36,7 @@ async function getAccess(userId) {
   const { rows: [user] } = await query('SELECT role, is_active, signed_out_at FROM users WHERE id = $1', [userId]);
   if (!user) return null;
 
-  let permissions = [];
+  let permissions = [], ownClasses = [];
   const limits = {};
   if (user.role === 'superadmin') {
     permissions = PERMISSIONS;
@@ -61,9 +63,10 @@ async function getAccess(userId) {
     }
     for (const key of Object.keys(limits)) if (!unlimited.has(key)) limits[key].only = true;
     permissions = [...all];
+    ownClasses = permissions.filter(key => !unlimited.has(key));
   }
 
-  const access = { role: user.role, active: user.is_active !== false, since: user.signed_out_at?.getTime() || null, permissions, limits };
+  const access = { role: user.role, active: user.is_active !== false, since: user.signed_out_at?.getTime() || null, permissions, limits, ownClasses };
   await redis.set(accessKey(userId), JSON.stringify(access), 'EX', ACCESS_TTL).catch(() => {});
   return access;
 }
@@ -74,6 +77,9 @@ function can(user, permission) {
   if (user.role === 'superadmin') return true;
   return !!user.permissions?.has(permission);
 }
+
+// May they use this Classroom permission in a class that isn't theirs?
+const inAnyClass = (user, permission) => can(user, 'any_class.edit') && can(user, permission) && !user.ownClasses?.has(permission);
 
 // Areas the person can open but not change, so the UI can say so.
 function readOnlyAreas(user) {
@@ -111,6 +117,6 @@ async function invalidateAccessForRole(roleId) {
 }
 
 module.exports = {
-  ACCOUNT_TYPES, getAccess, can, readOnlyAreas, deniedMessage,
+  ACCOUNT_TYPES, getAccess, can, inAnyClass, readOnlyAreas, deniedMessage,
   invalidateAccess, invalidateAccessForRole,
 };

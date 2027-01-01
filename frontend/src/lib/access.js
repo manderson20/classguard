@@ -153,6 +153,11 @@ export function can(user, permission) {
   return user.role === 'superadmin' || !!user.permissions?.includes(permission);
 }
 
+// A Classroom permission in a class that isn't theirs. One that only comes from a role
+// limited to some places stays with their own classes (own_classes from /auth/me).
+export const canInAnyClass = (user, permission) =>
+  can(user, 'any_class.edit') && can(user, permission) && !user?.own_classes?.includes(permission);
+
 export function hasAccess(user, access) {
   if (!user || user.role === 'student' || !access) return false;
   if (user.role === 'superadmin') return true;

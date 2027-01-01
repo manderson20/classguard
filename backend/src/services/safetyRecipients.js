@@ -2,8 +2,8 @@
 // own school hear first. The district list hears after a wait, and only if
 // nobody has started on the alert by then. Without people for that school, the
 // district list hears right away.
-// The same people can get the emails about Penalty Box requests, which are sent
-// by services/penaltyRequests.js and have no wait.
+// The same people can get the emails about Penalty Box and unblock requests, which are
+// sent by services/penaltyRequests.js and unblockNotices.js and have no wait.
 const { query } = require('../db');
 const mailer = require('./mailer');
 const emailList = require('./emailList');
@@ -30,7 +30,9 @@ const KINDS = {
     started: "SELECT 1 FROM filter_bypass_alerts WHERE id = $1 AND status <> 'open'",
     exists: 'SELECT 1 FROM filter_bypass_alerts WHERE id = $1',
   },
-  penalty_box: { page: 'penalty_box_requests.view' }, // not sent from here
+  // Not sent from here:
+  penalty_box: { page: 'penalty_box_requests.view' },
+  unblock_requests: { page: 'unblock_requests.view' },
 };
 const NAMES = Object.keys(KINDS);
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -53,10 +55,15 @@ const districtList = () => emailList.get('safety_alert_emails');
 
 async function schoolPeople(kind, studentId) {
   if (!studentId) return { emails: [], schools: [] };
+  return peopleOf(kind, 'SELECT school_id FROM user_schools WHERE user_id = $1', studentId);
+}
+const classPeople = (kind, classId) => peopleOf(kind, 'SELECT school_id FROM classes WHERE id = $1', classId);
+
+async function peopleOf(kind, schools, id) {
   const { rows } = await query(
     `SELECT DISTINCT p.email, s.name FROM school_alert_people p
      JOIN schools s ON s.id = p.school_id AND s.is_active
-     WHERE p.${kind} AND s.id IN (SELECT school_id FROM user_schools WHERE user_id = $1)`, [studentId]);
+     WHERE p.${kind} AND s.id IN (${schools})`, [id]);
   const emails = rows.map(r => r.email).filter((e, i, all) => all.findIndex(x => same(x, e)) === i);
   return { emails, schools: [...new Set(rows.map(r => r.name))] };
 }
@@ -172,14 +179,14 @@ async function setPeople(schoolId, people) {
   const on = key => people.map(p => p[key] === true);
   // One statement, so an alert never meets a half-saved list.
   await query(
-    `WITH sent AS (SELECT * FROM unnest($2::text[], $3::bool[], $4::bool[], $5::bool[], $6::bool[]) AS t(email, safety, ai_chats, filter_bypass, penalty_box)),
+    `WITH sent AS (SELECT * FROM unnest($2::text[], $3::bool[], $4::bool[], $5::bool[], $6::bool[], $7::bool[]) AS t(email, safety, ai_chats, filter_bypass, penalty_box, unblock_requests)),
      gone AS (DELETE FROM school_alert_people WHERE school_id = $1 AND lower(email) NOT IN (SELECT lower(email) FROM sent))
-     INSERT INTO school_alert_people (school_id, email, safety, ai_chats, filter_bypass, penalty_box)
-     SELECT $1, email, safety, ai_chats, filter_bypass, penalty_box FROM sent
+     INSERT INTO school_alert_people (school_id, email, safety, ai_chats, filter_bypass, penalty_box, unblock_requests)
+     SELECT $1, email, safety, ai_chats, filter_bypass, penalty_box, unblock_requests FROM sent
      ON CONFLICT (school_id, lower(email)) DO UPDATE SET
        email = EXCLUDED.email, safety = EXCLUDED.safety, ai_chats = EXCLUDED.ai_chats, filter_bypass = EXCLUDED.filter_bypass,
-       penalty_box = EXCLUDED.penalty_box`,
-    [schoolId, emails, on('safety'), on('ai_chats'), on('filter_bypass'), on('penalty_box')]);
+       penalty_box = EXCLUDED.penalty_box, unblock_requests = EXCLUDED.unblock_requests`,
+    [schoolId, emails, on('safety'), on('ai_chats'), on('filter_bypass'), on('penalty_box'), on('unblock_requests')]);
 }
 
 async function sendTest(schoolId) {
@@ -196,4 +203,4 @@ async function sendTest(schoolId) {
   return to;
 }
 
-module.exports = { schoolPeople, coverage, deliver, sendWaiting, districtList, overview, setPeople, setDelay, sendTest, KINDS };
+module.exports = { schoolPeople, classPeople, coverage, deliver, sendWaiting, districtList, overview, setPeople, setDelay, sendTest, KINDS };

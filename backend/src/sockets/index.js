@@ -140,7 +140,7 @@ const setupSockets = (io) => {
         if (!can(user, 'lessons.view')) return;
         const { rows: [session] } = await query(
           `SELECT 1 FROM classpulse_sessions WHERE id = $1 AND (teacher_id = $2 OR $3)`,
-          [sessionId, userId, can(user, 'classes.view')]
+          [sessionId, userId, can(user, 'classes.view') && !user.ownClasses.has('lessons.view')]
         );
         if (session) socket.join(`classpulse:dashboard:${sessionId}`);
       } catch {}

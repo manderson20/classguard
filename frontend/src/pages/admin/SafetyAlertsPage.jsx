@@ -180,8 +180,9 @@ const KINDS = [
   { key: 'ai_chats',      label: 'AI Chats',      page: 'AI Chats' },
   { key: 'filter_bypass', label: 'Filter Bypass', page: 'Filter Bypass Alerts' },
   { key: 'penalty_box',   label: 'Penalty Box Requests', page: 'Penalty Box requests' },
+  { key: 'unblock_requests', label: 'Unblock Requests', page: 'Unblock Requests' },
 ];
-const NEW_PERSON = { email: '', safety: true, ai_chats: true, filter_bypass: false, penalty_box: false, cannot_open: [] };
+const NEW_PERSON = { email: '', safety: true, ai_chats: true, filter_bypass: false, penalty_box: false, unblock_requests: false, cannot_open: [] };
 const fields = list => JSON.stringify(list.map(p => [p.email.trim(), ...KINDS.map(k => p[k.key])]));
 
 function SchoolPeople({ school, mayEdit }) {
@@ -257,7 +258,7 @@ function SchoolAlerts() {
     <Section title="By School">
       <p className="text-sm text-slate-600 mb-4">
         Add the counselor and principal of each school. They get the email first when one of their own students sets off an urgent alert.
-        Penalty Box requests go to them alone.
+        Penalty Box and unblock requests go to them alone.
       </p>
       {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}
       {data && <>

@@ -4,7 +4,7 @@ const { Router } = require('express');
 const { query }  = require('../db');
 const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
-const { can }    = require('../services/permissions');
+const { can, inAnyClass } = require('../services/permissions');
 const macControl = require('../services/macControl');
 const { mainId } = require('../services/appFamilies');
 const { teachesClass } = require('../services/teacherRoster');
@@ -20,7 +20,7 @@ async function ownClass(req, res, next) {
   if (!UUID.test(classId)) return res.status(400).json({ error: 'Unknown class' });
   const { rows: [cls] } = await query('SELECT 1 FROM classes WHERE id = $1', [classId]);
   if (!cls) return res.status(404).json({ error: 'Class not found' });
-  if (!can(req.user, 'any_class.edit') && !(await teachesClass(req.user.userId, classId))) {
+  if (!inAnyClass(req.user, 'class_control.edit') && !(await teachesClass(req.user.userId, classId))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   const { rows } = await query('SELECT student_id FROM class_members WHERE class_id = $1', [classId]);

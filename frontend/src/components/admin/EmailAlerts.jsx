@@ -30,6 +30,12 @@ export default function EmailAlerts({ url, permission, children }) {
       <button className="btn-secondary text-sm" disabled={!can(permission)} onClick={() => { save.reset(); setTyped(emails.join(', ')); }}>Email Alerts</button>
       <p className="text-xs text-slate-500 mt-1">{goesTo(data)}</p>
       {data.error && <p role="alert" className="text-xs text-red-600 mt-1">The last email couldn’t be sent: {data.error}</p>}
+      {data.too_much?.length > 0 && (
+        <p className="text-xs text-amber-700 mt-1">
+          {data.too_much.join(', ')} {data.too_much.length === 1 ? 'covers' : 'cover'} only some schools, but {data.too_much.length === 1 ? 'gets' : 'get'} requests
+          from others too. Add {data.too_much.length === 1 ? 'this address' : 'these addresses'} under By School instead.
+        </p>
+      )}
       {typed !== null && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 text-left">
           <form role="dialog" aria-modal="true" aria-labelledby="alerts-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"

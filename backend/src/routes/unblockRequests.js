@@ -147,9 +147,10 @@ async function checkRequester(claims, { method, classId, forStudent, pictures })
     if (classId) refuse(400, 'Only a teacher can ask for a class');
     return;
   }
-  if (!can(user, pictures ? 'my_classes.edit' : 'class_unblock.edit')) refuse(403, 'Insufficient permissions');
+  const permission = pictures ? 'my_classes.edit' : 'class_unblock.edit';
+  if (!can(user, permission)) refuse(403, 'Insufficient permissions');
   const { rows: [cls] } = await pool.query('SELECT 1 FROM classes WHERE id::text = $1', [String(classId)]);
-  if (!cls || (ownClassesOnly({ user, method }) && !(await teachesClass(user.userId, classId)))) refuse(404, 'Choose one of your classes');
+  if (!cls || (ownClassesOnly({ user, method, ownClasses: user.ownClasses.has(permission) }) && !(await teachesClass(user.userId, classId)))) refuse(404, 'Choose one of your classes');
   if (!forStudent) return;
   const { rows } = await pool.query('SELECT 1 FROM class_members WHERE class_id = $1 AND student_id::text = $2', [classId, String(forStudent)]);
   if (!rows[0]) refuse(404, 'That student is not in this class');
