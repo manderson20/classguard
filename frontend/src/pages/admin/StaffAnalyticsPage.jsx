@@ -112,7 +112,7 @@ export default function StaffAnalyticsPage() {
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-800">Teacher Activity</h2>
           <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span>Sort by</span>
+            <span>Sort By</span>
             {[
               { key: 'last_login', label: 'Last Login'  },
               { key: 'lessons',    label: 'Lessons'     },
