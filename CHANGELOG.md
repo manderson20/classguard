@@ -12,6 +12,21 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **Restore points are copied to every standby server**, so they also survive losing the primary. Each copy is checked against the original. Backup & Restore shows which server has which ones, and whether the last copy worked.
+- If the primary is lost, a standby that is made the primary can go back to its copies. Until then, Backup & Restore on the standby lists what it has.
+- The Zabbix template warns when the newest restore point hasn't reached every server after two hours. Download and import the template again to get this.
+
+### Changed
+
+- Deleting a restore point deletes it on every server.
+- The update restarts the database once, because Postgres now gets read access to the restore point folder. Nothing has to be done by hand.
+
+---
+
 ## [0.46.1] - 2027-01-01
 
 ### Changed
