@@ -89,14 +89,14 @@ test('servers follow stable until someone chooses development', options, async (
   await choose('development');
   ({ body } = await call('GET', '/check-update'));
   assert.deepEqual([body.channel, body.latest_version, body.update_available], ['development', '999.1.0', true]);
-  assert.match(body.changelog, /News/);
+  assert.deepEqual(body.changes.map(c => [c.version, c.notes]), [['999.1.0', '- News']]);
 });
 
 test('an older version is not offered as an update', options, async () => {
   github.main = '0.0.1';
   await choose('stable');
   const { body } = await call('GET', '/check-update');
-  assert.deepEqual([body.update_available, body.installed_is_newer, body.changelog], [false, true, null]);
+  assert.deepEqual([body.update_available, body.installed_is_newer, body.changes], [false, true, []]);
 });
 
 test('refuses a channel that does not exist, and a change during an update', options, async () => {

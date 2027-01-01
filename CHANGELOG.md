@@ -14,6 +14,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ## [0.69.0] - 2027-01-01
 
+Student computers with Windows or Linux get their own ClassGuard app.
+
 ### Added
 
 - **ClassGuard for Windows and Linux.** Teachers can lock the whole computer, block apps and see the whole screen on student computers with Windows 10 or 11, or with Linux, the same as on Macs. It also records app use and screen time for the student who is signed in, and can close browsers other than Chrome. Download the installers under **Device Fleet > Windows & Linux App**. They already know your server.
@@ -36,6 +38,20 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - Students must not be administrators of the computer. An administrator is never locked.
 - Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
 - The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
+
+---
+
+## [0.68.7] - 2027-01-01
+
+System Updates shows the release notes of every version an update brings.
+
+### Changed
+
+- **Release notes before an update** cover every version between the installed one and the offered one, newest first. Each version is one line that opens. Before, only the newest version's notes showed.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
 
 ---
 
