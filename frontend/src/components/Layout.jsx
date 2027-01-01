@@ -73,7 +73,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.59.0';
+const VERSION = '0.60.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -462,6 +462,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/ipam', group: 'Network Addresses', icon: mdiIpNetworkOutline, label: 'IPAM' },
       { to: '/admin/dhcp', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCP' },
       { to: '/admin/dhcpv6', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCPv6' },
+      { to: '/admin/windows-import', group: 'Network Addresses', icon: mdiFileImportOutline, label: 'Windows Import' },
       { to: '/admin/network', group: 'Equipment & Access', icon: mdiSitemap, label: 'Network Infrastructure' },
       { to: '/admin/network-tools', group: 'Equipment & Access', icon: mdiNetworkOutline, label: 'Network Tools' },
       { to: '/admin/phones', group: 'Equipment & Access', icon: mdiPhoneOutline, label: 'Phone System' },
