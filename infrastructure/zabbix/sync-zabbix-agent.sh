@@ -13,6 +13,33 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
+CONF_SRC="$REPO_DIR/infrastructure/zabbix/zabbix_agent2_classguard.conf"
+CONF_DST="/etc/zabbix/zabbix_agent2.d/classguard.conf"
+CHANGED=false
+
+# ClassGuard UserParameters, deployed straight from the repo working tree — a git
+# pull that changes them is applied on the next tick. Also takes away the access to
+# Docker that earlier versions gave the agent: it is full control of the server.
+apply_checks() {
+  if ! diff -q "$CONF_SRC" "$CONF_DST" >/dev/null 2>&1; then
+    install -m 644 "$CONF_SRC" "$CONF_DST"
+    CHANGED=true
+  fi
+  if id -nG zabbix 2>/dev/null | grep -qw docker; then
+    gpasswd -d zabbix docker >/dev/null
+    CHANGED=true
+    logger "ClassGuard zabbix-sync: the Zabbix agent no longer has access to Docker"
+  fi
+  bash "$REPO_DIR/infrastructure/zabbix/write-status.sh" install || true
+}
+
+# Before asking the API, so that it also happens while the API is down, and where
+# the address was cleared but the agent still runs.
+if [ -f "$CONF_DST" ]; then
+  apply_checks
+  if [ "$CHANGED" = "true" ]; then systemctl try-restart zabbix-agent2 || true; CHANGED=false; fi
+fi
+
 RESPONSE=$(curl -sf http://localhost:3001/metrics/zabbix-sync) || exit 0
 ENABLED=$(echo "$RESPONSE" | jq -r '.enabled')
 if [ "$ENABLED" != "true" ]; then exit 0; fi
@@ -52,12 +79,9 @@ if ! command -v zabbix_agent2 >/dev/null 2>&1; then
   logger "ClassGuard zabbix-sync: installed zabbix-agent2"
 fi
 
-CHANGED=false
-
-# Group membership the ClassGuard checks need (docker: container discovery +
-# the metrics blob via docker exec; adm: journald; freerad: traverse
+# Group membership the ClassGuard checks need (adm: journald; freerad: traverse
 # /etc/freeradius for the EAP cert expiry check).
-GROUPS_WANTED="docker adm"
+GROUPS_WANTED="adm"
 if getent group freerad >/dev/null 2>&1; then GROUPS_WANTED="$GROUPS_WANTED freerad"; fi
 for g in $GROUPS_WANTED; do
   if ! id -nG zabbix 2>/dev/null | grep -qw "$g"; then
@@ -66,14 +90,7 @@ for g in $GROUPS_WANTED; do
   fi
 done
 
-# ClassGuard UserParameters, deployed straight from the repo working tree —
-# a git pull that changes them is applied on the next tick.
-CONF_SRC="$REPO_DIR/infrastructure/zabbix/zabbix_agent2_classguard.conf"
-CONF_DST="/etc/zabbix/zabbix_agent2.d/classguard.conf"
-if [ -f "$CONF_SRC" ] && ! diff -q "$CONF_SRC" "$CONF_DST" >/dev/null 2>&1; then
-  install -m 644 "$CONF_SRC" "$CONF_DST"
-  CHANGED=true
-fi
+apply_checks
 
 # Server / ServerActive / Hostname in the main agent config.
 MAIN_CONF="/etc/zabbix/zabbix_agent2.conf"

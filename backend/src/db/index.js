@@ -1,8 +1,16 @@
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
 const config = require('../config');
+const { unlock } = require('../services/secretBox');
+
+// Stored passwords and keys are scrambled in the database, and come out of every
+// query readable. In SQL they can't be compared or searched. See
+// services/storedSecrets.js.
+const TEXT = new Set([types.builtins.TEXT, types.builtins.VARCHAR]);
+const getTypeParser = (oid, format) => (TEXT.has(oid) && format !== 'binary' ? unlock : types.getTypeParser(oid, format));
 
 const pool = new Pool({
   connectionString: config.db.url,
+  types: { getTypeParser },
   max: 20,
   // A quiet standby otherwise cycles its last connection every 30s, and each
   // reconnect goes through a getaddrinfo that competes for libuv's slow-I/O

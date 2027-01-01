@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-// A button with a list of actions. items: [{ label, onClick, disabled }], and
-// empty entries are left out.
+// A button with a list of actions. items: [{ label, onClick, disabled, note }],
+// and empty entries are left out. A note says why an action is grayed out.
 export default function Menu({ label, children, className = '', items, align = 'right' }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
@@ -21,7 +21,7 @@ export default function Menu({ label, children, className = '', items, align = '
           {items.filter(Boolean).map(i => (
             <li key={i.label}>
               <button type="button" disabled={i.disabled} onClick={() => { setOpen(false); i.onClick(); }}
-                className="w-full text-left px-3 py-2 rounded-lg text-slate-800 hover:bg-slate-100 disabled:opacity-40">{i.label}</button>
+                className="w-full text-left px-3 py-2 rounded-lg text-slate-800 hover:bg-slate-100 disabled:text-slate-400 disabled:hover:bg-transparent">{i.label}{i.note && <span className="block text-xs text-slate-500">{i.note}</span>}</button>
             </li>
           ))}
         </ul>

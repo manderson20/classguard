@@ -1,6 +1,6 @@
 -- High Availability article: joining needs no Terminal. Each replaces a shipped
 -- sentence, and does nothing where it was edited.
-UPDATE kb_articles SET content_version = '0.72.2', updated_at = NOW(), content = replace(replace(replace(content,
+UPDATE kb_articles SET content_version = '0.72.1', updated_at = NOW(), content = replace(replace(replace(content,
   $kb$add it again as described below and check both boxes. That replaces$kb$,
   $kb$add it again as described below. That replaces$kb$),
   $kb$Both servers need the same version of ClassGuard.

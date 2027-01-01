@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { getAccess } = require('../services/permissions');
+const { isOver } = require('../services/signIns');
 const { whoCalls } = require('../services/clusterLink');
 
 // Internal services (dns-engine) call a handful of routes server-to-server
@@ -14,14 +15,17 @@ const isInternalRequest = (req) => whoCalls(req).catch(() => null);
 // Adds the person's current account type and permissions to a verified token.
 // The token's own role is only a snapshot from sign-in, so taking a role away
 // has to be looked up here rather than waiting for the token to expire.
-// Returns null when the account is gone or deactivated. Student tokens skip
+// Returns null when the account is gone, turned off or signed out. Student tokens skip
 // the lookup: they grant nothing, and every student device polls the API.
 async function loadUser(claims) {
   if (claims.role === 'student') return { ...claims, permissions: new Set() };
   const access = await getAccess(claims.userId);
   if (!access || !access.active) return null;
-  // Viewing as someone only ever means as a teacher (routes/impersonation.js).
+  // Viewing as someone only ever means as a teacher (routes/impersonation.js). It
+  // ends with the sign-in of the administrator, not with the teacher's.
   if (claims.impersonatedBy && access.role !== 'teacher') return null;
+  const signedIn = claims.impersonatedBy ? await getAccess(claims.impersonatedBy.id) : access;
+  if (!signedIn?.active || isOver(claims, signedIn.since)) return null;
   return { ...claims, role: access.role, permissions: new Set(access.permissions) };
 }
 
@@ -51,7 +55,7 @@ const authenticate = async (req, res, next) => {
     console.error('[auth] access lookup failed:', err.message);
     return res.status(503).json({ error: 'Could not check your access. Try again in a moment.' });
   }
-  if (!req.user) return res.status(401).json({ error: 'Account is no longer active' });
+  if (!req.user) return res.status(401).json({ error: 'You are signed out. Sign in again.' });
   next();
 };
 authenticate.access = { authenticated: true };

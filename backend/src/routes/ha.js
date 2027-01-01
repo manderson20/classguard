@@ -5,11 +5,14 @@ const crypto   = require('crypto');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
+const { fingerprint } = require('../services/secretBox');
+const osUpdates = require('../services/osUpdates');
 const { requirePermission, localOnly } = require('../middleware/permissions');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
 const { isServerList } = require('../services/hostConfig');
 const vipStatus  = require('../services/vipStatus');
+const primaryVote = require('../services/primaryVote');
 const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
 const changelog = require('../services/changelog');
@@ -137,59 +140,6 @@ async function registerSelf() {
 // countdown blindly). Cleared the instant either condition stops holding.
 let autoPromoteCandidateSince = null;
 
-// Tri-state: true = primary confirmed reachable (or inconclusive — treat
-// the same, since "don't know" must never look like "confirmed down" to the
-// caller), false = quorum-confirmed unreachable. With a 3rd+ node in the
-// cluster, "quorum" means a strict majority of the OTHER nodes (excluding
-// this one and the primary) independently agree they can't reach the
-// primary either — one standby's own view of the network can't be trusted
-// alone, since a partition that isolates just this node looks identical
-// from here to the primary actually being down. With only 2 nodes total
-// (no third node to ask), there's no quorum to take, and this necessarily
-// falls back to this node's own observation alone — meaningfully less safe,
-// which is exactly why the HA page's warning text calls that out and
-// recommends a 3rd node specifically for this.
-async function isPrimaryReachableByQuorum() {
-  const { rows: [primary] } = await pool.query(
-    `SELECT node_id, api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
-  ).catch(() => ({ rows: [] }));
-  if (!primary?.api_url) return true; // no known primary at all -- ambiguous, never treat as confirmed-down
-
-  let selfReachable = true;
-  try {
-    await axios.get(`${primary.api_url}/health`, { timeout: 3000 });
-  } catch {
-    selfReachable = false;
-  }
-
-  const { rows: peers } = await pool.query(
-    `SELECT api_url FROM nodes WHERE node_id != $1 AND node_id != $2 AND api_url IS NOT NULL AND is_active = true`,
-    [config.node.id, primary.node_id]
-  ).catch(() => ({ rows: [] }));
-
-  if (!peers.length) {
-    // 2-node cluster -- no third opinion available, self-only judgment.
-    return selfReachable;
-  }
-
-  const votes = await Promise.allSettled(
-    peers.map(p => axios.get(`${p.api_url}/api/v1/ha/can-reach-primary`, { timeout: 3000 }).then(r => r.data.reachable))
-  );
-  const responded = votes
-    .filter(v => v.status === 'fulfilled' && v.value !== null)
-    .map(v => v.value);
-
-  if (!responded.length) {
-    // Every other node was itself unreachable for a vote -- can't form a
-    // quorum, fall back to self-only (same reduced confidence as 2-node).
-    return selfReachable;
-  }
-
-  const unreachableVotes = responded.filter(v => v === false).length + (selfReachable ? 0 : 1);
-  const totalVotes        = responded.length + 1; // +1 for this node's own vote
-  return unreachableVotes <= totalVotes / 2; // true unless a strict majority says "down"
-}
-
 async function notifyAutoPromotion({ ok, error }) {
   events.emit('system:ha_auto_promote', { ok, error: error || null, node_id: config.node.id, at: new Date().toISOString() });
 
@@ -222,19 +172,18 @@ async function notifyAutoPromotion({ ok, error }) {
 // immediately unless an admin has explicitly opted in (see PUT
 // /ha/auto-promote-config) -- this is off by default precisely because a
 // 2-node cluster can't tell "primary is dead" apart from "I can't currently
-// reach the primary" with full confidence; see isPrimaryReachableByQuorum.
+// reach the primary" with full confidence; see services/primaryVote.js.
 async function maybeAutoPromote() {
   const { rows: [enabledRow] } = await pool.query(
     `SELECT value FROM settings WHERE key = 'ha_auto_promote_enabled'`
   ).catch(() => ({ rows: [] }));
   if (enabledRow?.value !== 'true') { autoPromoteCandidateSince = null; return; }
 
-  const { rows: [selfRow] } = await pool.query(
-    `SELECT vrrp_state FROM nodes WHERE node_id = $1`, [config.node.id]
-  ).catch(() => ({ rows: [] }));
-  if (selfRow?.vrrp_state !== 'MASTER') { autoPromoteCandidateSince = null; return; }
+  // What this server itself reports. nodes.vrrp_state comes from the primary's
+  // database, which can't tell about a takeover any more once the primary is off.
+  if (!(await vipStatus.getLocalReport()).holds) { autoPromoteCandidateSince = null; return; }
 
-  const primaryLooksUp = await isPrimaryReachableByQuorum() || await updateRun.primaryIsUpdating().catch(() => false);
+  const primaryLooksUp = !await primaryVote.primaryIsGone().catch(() => false) || await updateRun.primaryIsUpdating().catch(() => false);
   if (primaryLooksUp) { autoPromoteCandidateSince = null; return; }
 
   if (!autoPromoteCandidateSince) autoPromoteCandidateSince = Date.now();
@@ -358,10 +307,10 @@ router.get('/role-check', async (req, res) => {
 });
 
 // GET /api/v1/ha/link-check — whether another server in the cluster can reach
-// this one over their encrypted connection (services/clusterLink.js), and the ID
-// of the extension key this one has
+// this one over their encrypted connection (services/clusterLink.js), the ID of
+// the extension key this one has, and whether it can read the same stored passwords
 router.get('/link-check', authenticate, requireSuperadmin, (req, res) =>
-  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId() }));
+  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId(), secrets_id: fingerprint() }));
 
 // The key that signs the Chrome extension, see services/extensionKey.js. Neither
 // of these answers a person, also not a super admin.
@@ -1496,6 +1445,17 @@ router.post('/update-complete-for/:nodeId', authenticate, requireSuperadmin, asy
   try {
     await updateRun.recordStatus(req.params.nodeId, status, log);
     res.json({ updated: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/v1/ha/os-updates — whether Ubuntu's security updates are on here,
+// from infrastructure/os-updates/report.sh.
+router.post('/os-updates', localOnly, async (req, res) => {
+  try {
+    await osUpdates.save(req.body || {});
+    res.json({ saved: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

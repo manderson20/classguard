@@ -54,9 +54,12 @@ function cleanHost(value) {
 }
 
 // Returns why the site is blocked, or null. `lookup` reads the shared lists.
-async function blockReason(host, app, { policy, allowed }, lookup) {
+// allowed: the District Allow List, and always: the part that also opens in classes
+// that limit websites, in the Penalty Box and in tests.
+async function blockReason(host, app, { policy, allowed, always = allowed }, lookup) {
+  const limited = !['standard', 'open'].includes(policy.mode) || !!policy.lessonDenyDomains;
   // When policies inherit, a lower level can block what the whole district opens.
-  const open = inList(host, allowed) && !(policy.closest && siteRule(host, policy) === 'deny');
+  const open = inList(host, limited ? always : allowed) && !(policy.closest && siteRule(host, policy) === 'deny');
   if (open || (policy.mode === 'open' && !policy.lessonDenyDomains)) return null;
   if (inList(host, PRIVATE_RELAY)) return 'private_relay';
   if (policy.mode === 'standard' && await lookup.hasOverride(host)) return null;
@@ -78,7 +81,7 @@ async function blockReason(host, app, { policy, allowed }, lookup) {
     if (!inList(host, [...SIGN_IN, ...(listed || [])])) return listedOnly;
     if (!policy.closest || policy.mode !== 'standard') return null;
   }
-  if (policy.mode === 'open') return null;
+  if (policy.mode === 'open' || (!policy.closest && inList(host, allowed))) return null;
   const rule = siteRule(host, policy.mode === 'lesson' ? { ...policy, resolvedAllowDomains: policy.schoolAllowDomains } : policy);
   if (rule === 'allow') return districtBlock(host, policy, lookup);
   if (rule === 'deny') return 'deny_list';
@@ -94,13 +97,13 @@ async function loadContext(serial, ip) {
   const user = await assignedUser(serial);
   if (!user || user.role !== 'student' || mac?.never_cover || await includesNeverLocked([user.id])) return OFF;
   const [policy, { rows: overrides }, dryRun] = await Promise.all([
-    locationOf(ip).then(place => resolvePolicy(user.id, place)), query('SELECT domain FROM allowlist_overrides ORDER BY domain'), isOn(user.id),
+    locationOf(ip).then(place => resolvePolicy(user.id, place)), query('SELECT domain, in_lessons FROM allowlist_overrides ORDER BY domain'), isOn(user.id),
   ]);
-  const context = { on: true, studentId: user.id, policy, allowed: overrides.map(r => r.domain), dryRun };
+  const context = { on: true, studentId: user.id, policy, allowed: overrides.map(r => r.domain), always: overrides.filter(r => r.in_lessons).map(r => r.domain), dryRun };
   const { mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains,
     lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked, closest, blocklistIds, final } = policy;
   context.rev = crypto.createHash('sha256').update(JSON.stringify([
-    user.id, mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains, context.allowed, context.dryRun,
+    user.id, mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains, context.allowed, context.always, context.dryRun,
     lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked, closest, blocklistIds, final,
   ])).digest('hex').slice(0, 16);
   return context;

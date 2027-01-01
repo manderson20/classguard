@@ -25,10 +25,33 @@ const LEGACY_SPLITS = {
 // checked. Converted roles keep it, so nobody loses access they were using;
 // it can now be unticked.
 const LEGACY_EVERY_ADMIN = [
-  'my_classes', 'class_control', 'class_chat', 'my_filters', 'penalty_box', 'lockdown_tests',
+  'my_classes', 'class_control', 'class_chat', 'my_filters', 'penalty_box', 'penalty_box_place', 'penalty_box_release', 'penalty_box_requests', 'lockdown_tests',
   'lessons', 'phone_directory', 'any_class', 'dashboard', 'screen_time', 'filter_groups',
   'device_fleet', 'dry_run',
 ].flatMap(everyAction).concat('classes.view');
+
+// Permissions that were split up after v0.25. A role that held the old one gets
+// the new ones, except that the built-in Teacher role only gets those marked
+// `teacher`. Done here and not in a migration, so that it also covers a backup
+// from an older version.
+const SPLIT_PERMISSIONS = {
+  'penalty_box.edit': ['penalty_box_release.edit', 'penalty_box_place.edit'], // 0.73.0: teachers ask, administrators place and release
+};
+
+async function splitPermissions(client, seen) {
+  for (const [old, parts] of Object.entries(SPLIT_PERMISSIONS)) {
+    if (!seen.delete(old)) continue;
+    const { rows } = await client.query(
+      'SELECT r.id, r.base_role FROM custom_roles r JOIN custom_role_permissions p ON p.role_id = r.id WHERE p.permission_key = $1', [old]);
+    for (const role of rows) {
+      await grant(client, role.id, role.base_role === 'teacher' ? parts.filter(p => areaOf(p).teacher) : parts);
+    }
+    await client.query('DELETE FROM custom_role_permissions WHERE permission_key = $1', [old]);
+    await client.query('DELETE FROM permission_keys_seen WHERE permission_key = $1', [old]);
+    await client.query('INSERT INTO permission_keys_seen (permission_key) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING', [parts]);
+    parts.forEach(p => seen.add(p));
+  }
+}
 
 function convertLegacyKeys(keys) {
   const areas = keys.flatMap(k => LEGACY_SPLITS[k] || [k]).filter(k => AREAS.has(k));
@@ -88,6 +111,7 @@ async function convertLegacyRoles(client) {
 async function syncRoles(client) {
   const { rows } = await client.query('SELECT permission_key FROM permission_keys_seen');
   const seen = new Set(rows.map(r => r.permission_key));
+  await splitPermissions(client, seen);
 
   const added = PERMISSIONS.filter(p => !seen.has(p));
   if (!added.length) return { converted: false, added: [] };

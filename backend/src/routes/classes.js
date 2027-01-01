@@ -109,7 +109,8 @@ router.get('/:id', readClass, async (req, res) => {
               SELECT 1 FROM penalty_box pb
               WHERE pb.student_id = u.id AND pb.released_at IS NULL
                 AND (pb.expires_at IS NULL OR pb.expires_at > NOW())
-            ) AS restricted
+            ) AS restricted,
+            EXISTS (SELECT 1 FROM penalty_box_requests pr WHERE pr.student_id = u.id AND pr.status = 'pending') AS penalty_requested
      FROM class_members cm
      JOIN users u ON u.id = cm.student_id
      ${pages.LAST_DEVICE}

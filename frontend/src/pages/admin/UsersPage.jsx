@@ -165,7 +165,7 @@ export default function UsersPage() {
                     )}
                   </div>
                 </td>
-                <td className="px-4 py-3 text-xs text-slate-500">{u.effective_policy_name || '—'}</td>
+                <td className="px-4 py-3 text-xs text-slate-500">{u.policy ? can('policies.view') ? <Link to={`/admin/policies/${u.policy.id}`} className="text-primary-600 hover:underline">{u.policy.name}</Link> : u.policy.name : '—'}</td>
                 <td className="px-4 py-3 text-right">
                   <Link to={`/admin/users/${u.id}`} className="text-xs text-primary-600 hover:underline">
                     View →

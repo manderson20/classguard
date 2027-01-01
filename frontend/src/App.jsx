@@ -5,6 +5,7 @@ import { PAGE_ACCESS, hasAccess } from './lib/access';
 // Layout
 import Layout, { firstPage } from './components/Layout';
 import NoAccess from './components/NoAccess';
+import PassiveModeBanner from './components/PassiveModeBanner';
 import AskWindow from './components/page/AskWindow';
 
 // Auth pages
@@ -27,10 +28,9 @@ import PhoneDirectory  from './pages/PhoneDirectory';
 import AdminDashboard  from './pages/admin/AdminDashboard';
 import UsersPage       from './pages/admin/UsersPage';
 import UserDetail      from './pages/admin/UserDetail';
-import PolicyInheritancePage from './pages/admin/PolicyInheritancePage';
+import PolicyMapPage from './pages/admin/PolicyMapPage';
 import PoliciesPage      from './pages/admin/PoliciesPage';
 import PolicyEditor      from './pages/admin/PolicyEditor';
-import PolicySimulator     from './pages/admin/PolicySimulator';
 import SchoolFiltersPage   from './pages/admin/SchoolFiltersPage';
 import UnblockRequestsPage from './pages/admin/UnblockRequestsPage';
 import GroupsPage          from './pages/admin/GroupsPage';
@@ -156,11 +156,11 @@ export default function App() {
       <Route path="/wallboard"     element={<Wallboard />} />
 
       {/* First-time setup wizard — requires auth but bypasses Layout */}
-      <Route path="/wizard" element={<RequireAuth><SetupWizard /></RequireAuth>} />
+      <Route path="/wizard" element={<RequireAuth><PassiveModeBanner /><SetupWizard /></RequireAuth>} />
 
       {/* Lesson preview — teacher-authed but OUTSIDE Layout, so the tab shows
           the same chrome-free shell students get at /pulse/:code */}
-      <Route path="/classpulse/lessons/:id/preview" element={<RequireAuth path="/classpulse/lessons/:id/preview"><LessonPreview /></RequireAuth>} />
+      <Route path="/classpulse/lessons/:id/preview" element={<RequireAuth path="/classpulse/lessons/:id/preview"><PassiveModeBanner /><LessonPreview /></RequireAuth>} />
 
       {/* Projector view — chrome-free like the preview; goes on the board */}
       <Route path="/classpulse/sessions/:id/present" element={<RequireAuth path="/classpulse/sessions/:id/present"><PresentSession /></RequireAuth>} />
@@ -193,9 +193,8 @@ export default function App() {
         <Route path="/admin/users"                  element={<UsersPage />} />
         <Route path="/admin/users/:userId"          element={<UserDetail />} />
         <Route path="/admin/policies"               element={<PoliciesPage />} />
-        <Route path="/admin/policy-inheritance"     element={<PolicyInheritancePage />} />
+        <Route path="/admin/policy-map"             element={<PolicyMapPage />} />
         <Route path="/admin/policies/:policyId"     element={<PolicyEditor />} />
-        <Route path="/admin/policy-simulator"        element={<PolicySimulator />} />
         <Route path="/admin/school-filters"          element={<SchoolFiltersPage />} />
         <Route path="/admin/unblock-requests"        element={<UnblockRequestsPage />} />
         <Route path="/admin/groups"                 element={<GroupsPage />} />
@@ -286,6 +285,7 @@ export default function App() {
         <Route path="/admin/filter-bypass"           element={<FilterBypassPage />} />
         <Route path="/admin/settings"               element={<SettingsPage page="branding" />} />
         <Route path="/admin/settings/time-zone" element={<SettingsPage page="time-zone" />} />
+        <Route path="/admin/settings/sign-in" element={<SettingsPage page="sign-in" />} />
         <Route path="/admin/settings/dns" element={<SettingsPage page="dns" />} />
         <Route path="/admin/settings/retention" element={<SettingsPage page="retention" />} />
         <Route path="/admin/settings/communications" element={<SettingsPage page="communications" />} />
@@ -323,6 +323,8 @@ export default function App() {
       <Route path="/pulse/:code" element={<StudentJoin />} />
 
       <Route path="/admin/ipam/subnets/*" element={<Navigate to="/admin/dhcp" replace />} />
+      <Route path="/admin/policy-simulator" element={<Navigate to="/admin/policy-map?tab=check" replace />} />
+      <Route path="/admin/policy-inheritance" element={<Navigate to="/admin/policy-map?tab=inheritance" replace />} />
       <Route path="/admin/dry-run" element={<Navigate to="/admin/passive-mode" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
