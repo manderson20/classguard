@@ -444,7 +444,7 @@ function RestoreSection() {
               </div>
               <div className="flex gap-2">
                 <button className="btn-primary text-sm bg-red-600 hover:bg-red-700" onClick={doRestore} disabled={!canRestore}>
-                  {busy ? 'Restoring…' : 'Restore Now'}
+                  {busy ? 'Restoring…' : 'Restore From This File'}
                 </button>
                 <button className="btn-secondary text-sm" onClick={reset} disabled={busy}>Cancel</button>
               </div>

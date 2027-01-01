@@ -5,6 +5,7 @@
 const fs   = require('fs');
 const path = require('path');
 const { pool } = require('../db');
+const config = require('../config');
 
 const ID_RE = /^\d{8}T\d{6}Z$/;
 
@@ -34,17 +35,43 @@ function list() {
 const isId = (id) => ID_RE.test(id);
 const find = (id) => list().find(p => p.id === id);
 
-// What each standby has copied, as its own host reported. A server that never
-// reported has state null.
+// What the other servers have copied, as their own hosts reported. A server that
+// never reported has state null. Includes servers that don't copy because they
+// aren't a standby, so that a wrong role shows instead of the server missing.
 async function copies() {
   const { rows } = await pool.query(
     `SELECT n.node_id, COALESCE(n.hostname, n.node_id) AS name, c.state, c.point_id, c.copied_bytes::float AS copied_bytes,
-            c.error, c.updated_at, COALESCE(c.points, '[]') AS points,
+            c.error, c.updated_at, n.ha_role AS role, n.last_seen,
+            COALESCE(n.last_seen < NOW() - INTERVAL '5 minutes', TRUE) AS offline, COALESCE(c.points, '[]') AS points,
             COALESCE(c.updated_at < NOW() - INTERVAL '10 minutes', FALSE) AS stale
      FROM nodes n LEFT JOIN restore_point_copies c ON c.node_id = n.node_id
-     WHERE n.ha_role = 'standby' AND n.is_active ORDER BY name`
+     WHERE n.node_id <> $1 AND n.is_active ORDER BY name`,
+    [config.node.id]
   );
   return rows;
+}
+
+// On a standby: why its host can't report to the primary's database, or null.
+// The heartbeat passes it on, and noteCopyProblem stores it on the primary.
+const COPY_STOPPED_MS = 10 * 60_000;
+function copyProblem(uptimeMs = process.uptime() * 1000) {
+  let status;
+  try {
+    status = JSON.parse(fs.readFileSync(path.join(directory(), 'copy-status'), 'utf8'));
+  } catch {
+    status = null; // never ran
+  }
+  if (status && Date.now() - new Date(status.at) < COPY_STOPPED_MS) return status.problem || null;
+  if (uptimeMs < COPY_STOPPED_MS) return null; // just started, give it time
+  return 'The job that copies them isn\'t running on that server. Check there: systemctl status classguard-update-watcher.timer';
+}
+
+async function noteCopyProblem(nodeId, problem) {
+  await pool.query(
+    `INSERT INTO restore_point_copies (node_id, state, error) VALUES ($1, 'failed', $2)
+     ON CONFLICT (node_id) DO UPDATE SET state = 'failed', error = EXCLUDED.error, point_id = NULL, updated_at = NOW()`,
+    [nodeId, String(problem).slice(0, 600)]
+  );
 }
 
 // Standbys still without the newest restore point after a time that is ample
@@ -52,7 +79,7 @@ async function copies() {
 const COPY_HOURS = 2;
 async function serversBehind() {
   const [newest] = list();
-  const servers = await copies();
+  const servers = (await copies()).filter(s => s.role === 'standby');
   if (!newest || !servers.length) return null;
   if (Date.now() - new Date(newest.created_at) < COPY_HOURS * 3_600_000) return 0;
   return servers.filter(s => !s.points.some(p => p.id === newest.id)).length;
@@ -101,4 +128,4 @@ async function queue(kind, { point, note, requestedBy }) {
   );
 }
 
-module.exports = { list, copies, serversBehind, isId, find, currentTask, isRestoring, queue, Refused };
+module.exports = { list, copies, copyProblem, noteCopyProblem, serversBehind, isId, find, currentTask, isRestoring, queue, Refused };

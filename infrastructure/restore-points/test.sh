@@ -229,6 +229,7 @@ equal "a copy that doesn't match is refused, without failing the tick" "$(tick t
 rm "$W/two/state/copy-mismatch"
 docker stop -t 2 rp-one-postgres >/dev/null
 equal "the primary being off doesn't fail the tick" "$(tick two)" 0
+equal "and the reason is kept for the page" "$(jq -r .problem "$W/two/points/copy-status" | grep -c "isn't connected")" 1
 docker start rp-one-postgres >/dev/null
 caught_up
 mv "$W/one/points" "$W/one/away"; mkdir "$W/one/points"; docker restart -t 2 rp-one-postgres >/dev/null
@@ -237,6 +238,10 @@ tick two >/dev/null; equal "copies stay when the primary loses its files" "$(hel
 rm -rf "$W/one/points"; mv "$W/one/away" "$W/one/points"; docker restart -t 2 rp-one-postgres >/dev/null
 caught_up
 tick two >/dev/null; equal "and it catches up" "$(copied)" "ok 3"
+sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=wrong/' "$W/two/repo/.env"; tick two >/dev/null
+equal "a refused connection says so" "$(jq -r .problem "$W/two/points/copy-status" | grep -c 'password authentication failed')" 1
+sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD="test"/' "$W/two/repo/.env"; tick two >/dev/null
+equal "and it clears, also with quotes in .env" "$(jq -r '"[" + .problem + "]"' "$W/two/points/copy-status")" "[]"
 
 # --- The primary is lost: promote the standby and go back to one of its copies ---------------
 docker rm -f rp-one-postgres rp-one-api >/dev/null
