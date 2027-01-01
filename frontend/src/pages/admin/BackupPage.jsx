@@ -8,6 +8,7 @@ import Tabs from '../../components/page/Tabs';
 import RestorePoints from '../../components/RestorePoints';
 import TimeZone from '../../components/TimeZone';
 import ScreenshotRestore from '../../components/ScreenshotRestore';
+import { BackupKeys, RestoreFinish } from '../../components/RestoreKeys';
 import SftpBackup from '../../components/SftpBackup';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -366,13 +367,14 @@ function RestoreSection() {
   const [preview, setPreview] = useState(null);
   const [confirmText, setConfirmText] = useState('');
   const [passphrase, setPassphrase]   = useState('');
+  const [replaceExtension, setReplaceExtension] = useState(false);
   const [busy, setBusy]   = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
 
   function reset() {
     setFile(null); setPreview(null); setConfirmText(''); setPassphrase('');
-    setError(''); setResult(null);
+    setError(''); setResult(null); setReplaceExtension(false);
   }
 
   async function handleFile(f) {
@@ -407,6 +409,7 @@ function RestoreSection() {
       const form  = new FormData();
       form.append('file', file);
       form.append('passphrase', passphrase);
+      form.append('replace_extension_key', replaceExtension);
       const res = await fetch('/api/v1/backup/restore', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
@@ -455,10 +458,8 @@ function RestoreSection() {
                 {preview.files?.length > 0 && (
                   <p><strong>Files:</strong> {preview.files.join(', ')}</p>
                 )}
-                {preview.envKeys?.length > 0 && (
-                  <p><strong>Server identity keys:</strong> {preview.envKeys.join(', ')} (shown after restore)</p>
-                )}
               </div>
+              <BackupKeys preview={preview} replaceExtension={replaceExtension} onReplaceExtension={setReplaceExtension} />
 
               <div>
                 <label className="label">Type RESTORE to confirm you want to overwrite this server's configuration</label>
@@ -506,31 +507,11 @@ function RestoreSection() {
               Restored files: {result.restoredFiles.join(', ')}
             </p>
           )}
-          {result.envIdentity && Object.keys(result.envIdentity).length > 0 && (
-            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-3">
-              <p className="text-xs text-amber-800 mb-2">
-                <strong>One manual step:</strong> this backup carries the original server's identity keys — apply
-                them so existing logins stay valid and deployed Chrome extensions keep trusting this server. Run
-                this in your ClassGuard directory on the host:
-              </p>
-              {/* Replace-or-append per key: an older .env may not have the
-                  line at all, and a replace-only sed would silently drop that key. Then force-recreate —
-                  NOT `compose restart`, which documentedly does not re-read env_file —
-                  exactly the services that consume the changed keys. */}
-              <pre className="text-[11px] font-mono bg-white border border-amber-200 rounded p-2 overflow-x-auto select-all">
-{Object.entries(result.envIdentity)
-  .map(([k, v]) => `grep -q "^${k}=" .env && sed -i "s#^${k}=.*#${k}=${v}#" .env || echo "${k}=${v}" >> .env`)
-  .join('\n')
-  + `\ndocker compose up -d --force-recreate ${['api', ...(result.envIdentity.EXTENSION_SIGNING_KEY ? ['extension-builder'] : [])].join(' ')}`}
-              </pre>
-            </div>
-          )}
+          <RestoreFinish keys={result.keys} />
           <p className="text-xs text-slate-500 mb-3">
-            If the domain/IP for this server is different from where the backup was taken, update DNS and re-issue
-            a TLS certificate if needed (Settings → TLS). A restart of the API container is recommended so caches
-            reflect the restored data immediately rather than waiting for their normal TTL. On a new server, also
-            re-pair any standby server and let the device/category syncs run — synced datasets aren't in the backup by
-            design and rebuild themselves.
+            If this server has another address than the one in the backup, update DNS, and issue a new certificate under
+            Settings &gt; TLS if there isn't one yet. Then run the Google, roster and device syncs, and add any second
+            server again under High Availability. Synced data and the old pairing aren't in a backup.
           </p>
           <button className="btn-secondary" onClick={reset}>Restore another file</button>
         </div>

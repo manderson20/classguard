@@ -41,6 +41,11 @@ fi
 # Availability page. Does nothing otherwise. See infrastructure/cluster-join.
 bash "$REPO_DIR/infrastructure/cluster-join/join-cluster.sh" >/dev/null 2>&1 || true
 
+# --- Keys of a restored backup -------------------------------------------
+# Puts them into .env after a backup was restored on the Backup & Restore page.
+# Does nothing otherwise. See infrastructure/restored-keys.
+bash "$REPO_DIR/infrastructure/restored-keys/apply-restored-keys.sh" >/dev/null 2>&1 || true
+
 # --- Firewall sync ------------------------------------------------------
 # Keeps ufw in sync with this node's current role + cluster membership
 # every tick — a new node joining (or one leaving) changes the desired

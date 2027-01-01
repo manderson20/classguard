@@ -43,14 +43,14 @@ export default function PasswordSignIn() {
       {!data.google && <p className="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Set up Google sign-in first.</p>}
       <label className="flex flex-col gap-1 font-medium text-slate-800">
         Emergency Account
-        <select className="input text-sm" value={account} onChange={e => setAccount(e.target.value)} disabled={!data.google}>
+        <select className="input" value={account} onChange={e => setAccount(e.target.value)} disabled={!data.google}>
           <option value="">Choose an Account</option>
           {data.choices.map(c => <option key={c.id} value={c.id}>{c.full_name} ({c.email})</option>)}
         </select>
       </label>
       <label className="flex flex-col gap-1 font-medium text-slate-800">
         Its password, to make sure that it works
-        <input type="password" autoComplete="off" className="input text-sm" value={password} onChange={e => setPassword(e.target.value)} disabled={!data.google} />
+        <input type="password" autoComplete="off" className="input" value={password} onChange={e => setPassword(e.target.value)} disabled={!data.google} />
       </label>
       {problem}
       <div>

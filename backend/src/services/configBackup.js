@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const { query, pool, withTransaction } = require('../db');
 const storedSecrets = require('./storedSecrets');
 const sftpBackup = require('./sftpBackup');
+const restoredKeys = require('./restoredKeys');
 const config = require('../config');
 const { syncRoles } = require('./roleSync');
 const radiusLdap = require('./radiusLdap');
@@ -174,7 +175,7 @@ const CERT_DIR = path.resolve(process.env.TLS_CERT_DIR || '/app/certs');
 // the ACME account, so a restored server re-issues its own certificate.
 const FILE_PATH_SETTINGS = ['ldap_client_cert_path', 'ldap_client_key_path'];
 
-const ENV_IDENTITY_KEYS = ['JWT_SECRET', 'EXTENSION_SIGNING_KEY'];
+const ENV_IDENTITY_KEYS = Object.keys(restoredKeys.KEYS);
 
 function insideCertDir(p) {
   const dest = path.resolve(p);
@@ -331,7 +332,7 @@ function openPayload(rest, passphrase) {
   return JSON.parse(zlib.gunzipSync(payload).toString());
 }
 
-async function restoreBackup(buffer, passphrase) {
+async function restoreBackup(buffer, passphrase, options = {}) {
   const { header, rest } = parseHeader(buffer);
   // Older formats restore fine (missing sections just mean "nothing to
   // restore there"); a NEWER format than this code knows may carry
@@ -341,6 +342,7 @@ async function restoreBackup(buffer, passphrase) {
   }
 
   const { insertOrder, data, manualCategories = [], files = [], envIdentity = {} } = openPayload(rest, passphrase);
+  const keys = await restoredKeys.choose(envIdentity, options);
 
   // Only restore tables that exist in THIS server's current schema --
   // an older/newer backup may list a table that's since been renamed or
@@ -431,7 +433,7 @@ async function restoreBackup(buffer, passphrase) {
     await syncRoles(client);
     await sftpBackup.offAfterRestore(client);
   });
-  if (envIdentity.JWT_SECRET) await storedSecrets.pauseFor(envIdentity.JWT_SECRET);
+  if (keys.use.JWT_SECRET) await storedSecrets.pauseFor(keys.use.JWT_SECRET);
 
   // Files only land once the table restore committed — a failed restore
   // must not leave half of a different install's certs behind. Same
@@ -453,10 +455,8 @@ async function restoreBackup(buffer, passphrase) {
     skippedTables:  insertOrder.filter(t => !existingSet.has(t)),
     restoredFiles,
     skippedFiles,
-    // Applied by the admin on the host (the api can't write .env from
-    // inside the container) — the route/UI turn these into the exact
-    // command to run, mirroring how the HA join flow applies them.
-    envIdentity,
+    // Names only. The keys themselves go to the script on the server.
+    keys: { used: Object.keys(keys.use), kept: keys.kept, missing: keys.missing, ticket: restoredKeys.begin(keys.use) },
   };
 }
 
