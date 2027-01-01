@@ -12,6 +12,18 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.54.0-dev.2] - 2027-01-01
+
+### Changed
+
+- **The long menu categories are split into subcategories.** Policies & Safety, DNS & Network, Device Fleet and System show their pages under headings, such as **Student Activity** or **Servers**, in the flyout menu and the full list. The headings and the pages under them are in alphabetical order, and no page takes an extra click.
+
+### Upgrade notes
+
+- Migration 191 adds a sentence about this to the Dashboard help article.
+
+---
+
 ## [0.53.0] - 2027-01-01
 
 ### Added
