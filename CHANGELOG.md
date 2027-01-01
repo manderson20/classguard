@@ -33,6 +33,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.58.2] - 2027-01-01
+
+### Security
+
+- The servers of a High Availability cluster have their own certificates and check each other's before they send anything. This is separate from the website's certificate, so renewing or replacing that one doesn't affect it. It starts by itself once every server has been updated, so **update all of your servers**. There is nothing to set up, and a cluster of one server isn't affected.
+- The secret that servers share is replaced automatically once all of them have been updated.
+- A new server needs the same version of ClassGuard as the primary. Invites are longer now, because they hold the primary's certificate. Invites made before this update no longer work.
+- A standby's database copy also checks that it's talking to the primary.
+
+### Added
+
+- High Availability shows the state of the connection to each server.
+- Zabbix has an alarm (High) when the connection between servers hasn't been encrypted for 30 minutes. Import the template again to get it.
+
+### Fixed
+
+- A server that joins a cluster now gets the Chrome extension's signing key when its settings file had no line for it. A server that joined earlier without the key needs the `EXTENSION_SIGNING_KEY` line copied from the primary's `.env` by hand.
+- The result of an update is delivered later when the primary can't be reached at the moment it finishes.
+
+---
+
 ## [0.58.1] - 2027-01-01
 
 ### Security

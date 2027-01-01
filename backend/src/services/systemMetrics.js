@@ -14,6 +14,7 @@ const { query } = require('../db');
 const config = require('../config');
 const kea    = require('./kea');
 const vipStatus = require('./vipStatus');
+const { linksNotEncrypted } = require('./clusterLink');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
@@ -284,6 +285,11 @@ const SECTIONS = [
         description: 'Should be 1. Only reported when a shared address is set up and every server answered.',
         trigger: { expression: 'max({item},3m)=0 or min({item},3m)>1', name: 'The shared address is held by no server, or by more than one', priority: PAGE.high },
       },
+      server_links_not_encrypted: {
+        name: 'Server connections not encrypted',
+        description: 'Servers that are on, but without a verified encrypted connection to this one. Brief during an update.',
+        trigger: { expression: 'min({item},30m)>0', name: 'The connection between servers is not encrypted', priority: PAGE.high },
+      },
       server_warnings: {
         name: 'Shared address warnings', description: 'The details are under High Availability in ClassGuard.',
         trigger: { expression: 'min({item},10m)>0', name: 'High Availability shows a warning, so failover may not work', priority: PAGE.warning },
@@ -329,6 +335,7 @@ const SECTIONS = [
         servers_status: servers.filter(s => !s.online).length * 1000 + servers.length,
         server_versions: new Set(nodes.map(n => n.version).filter(Boolean)).size,
         shared_address_holders: everyoneAnswered ? vip.holders.length : null,
+        server_links_not_encrypted: linksNotEncrypted(),
         server_warnings: vip.failed ? null : (vip.alerts || []).length,
         lists: { servers },
       };

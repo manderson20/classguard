@@ -15,10 +15,10 @@
 
 const crypto = require('crypto');
 const { promisify } = require('util');
-const axios  = require('axios');
 const config = require('../config');
 const { getHaConfig, getNodes, generateKeepalived } = require('./keepalived');
 const { clusterInternalSecret } = require('./metricsHistory');
+const { callServer, NotReady } = require('./clusterLink');
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -88,18 +88,15 @@ async function getLocalReport() {
 // ---------------------------------------------------------------------------
 // The whole cluster
 // ---------------------------------------------------------------------------
-async function fetchReport(node, secret) {
+async function fetchReport(node) {
   if (node.node_id === config.node.id) return getLocalReport();
   if (!node.api_url) return { problem: 'unreachable' };
   try {
-    const { data } = await axios.get(`${node.api_url}/api/v1/ha/vip-report`, {
-      headers: { 'x-internal-secret': secret },
-      timeout: 4000,
-    });
+    const { data } = await callServer(node, { path: '/api/v1/ha/vip-report', timeout: 4000 });
     return data;
   } catch (err) {
     const status = err.response?.status;
-    if (status === 404) return { problem: 'needs_update' };
+    if (status === 404 || err instanceof NotReady) return { problem: 'needs_update' };
     if (status === 401 || status === 403) return { problem: 'refused' };
     return { problem: 'unreachable' };
   }
@@ -161,7 +158,7 @@ async function getClusterVipStatus() {
   const [nodes, secret] = await Promise.all([getNodes(), clusterInternalSecret()]);
   const expected    = await hidePassword(parseKeepalivedConf(generateKeepalived(cfg)), secret);
   const settingsAge = (Date.now() - new Date(cfg.updated_at).getTime()) / 1000;
-  const reports     = await Promise.all(nodes.map(n => fetchReport(n, secret)));
+  const reports     = await Promise.all(nodes.map(fetchReport));
   const described   = nodes.map((n, i) => describeNode(n, reports[i], expected, settingsAge));
 
   return {
@@ -173,15 +170,7 @@ async function getClusterVipStatus() {
   };
 }
 
-// Reports are for the other servers in the cluster only.
-async function isClusterSecret(value) {
-  const secret = await clusterInternalSecret();
-  if (!secret || typeof value !== 'string') return false;
-  const digest = (s) => crypto.createHash('sha256').update(s).digest();
-  return crypto.timingSafeEqual(digest(value), digest(secret));
-}
-
 module.exports = {
-  recordLocalReport, noteStateChange, getLocalReport, getClusterVipStatus, isClusterSecret,
+  recordLocalReport, noteStateChange, getLocalReport, getClusterVipStatus,
   parseKeepalivedConf, hidePassword, describeNode, findAlerts,
 };

@@ -676,6 +676,22 @@ function StatusDot({ healthy, secondsSinceSeen }) {
   return <span className="text-xs font-medium text-red-500 flex items-center gap-1"><span className="w-2 h-2 bg-red-400 rounded-full" />Offline</span>;
 }
 
+// This server's connection to that one. Only the servers it calls have one.
+const LINKS = {
+  encrypted: ['text-green-700 bg-green-50', 'Encrypted connection'],
+  waiting:   ['text-amber-700 bg-amber-50', 'Connection not encrypted yet. Update every server to the same version.'],
+  failed:    ['text-red-700 bg-red-50',     'No encrypted connection, so nothing is sent to this server'],
+};
+function LinkStatus({ link }) {
+  const [style, text] = LINKS[link?.state] || [];
+  if (!text) return null;
+  return (
+    <div className={`mt-2 mr-2 inline-flex items-center text-xs rounded px-2 py-0.5 ${style}`}>
+      {text}{link.problem ? ` (${link.problem})` : ''}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Add Server Modal
 // ---------------------------------------------------------------------------
@@ -736,6 +752,7 @@ function AddServerModal({ onClose, qc }) {
                 </div>
               </div>
             </div>
+            {create.error && <p role="alert" className="text-sm text-red-600 mb-3">{create.error.message}</p>}
             <div className="flex justify-end gap-2">
               <button onClick={onClose} className="btn-secondary text-sm">Cancel</button>
               <button
@@ -766,7 +783,7 @@ function AddServerModal({ onClose, qc }) {
               <div>
                 <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Invite Token</label>
                 <div className="relative">
-                  <pre className="bg-slate-900 text-green-300 text-xs rounded-lg p-3 overflow-x-auto whitespace-pre-wrap break-all">
+                  <pre className="bg-slate-900 text-green-300 text-xs rounded-lg p-3 pr-20 max-h-32 overflow-y-auto whitespace-pre-wrap break-all">
                     {invite.token}
                   </pre>
                   <button
@@ -780,6 +797,8 @@ function AddServerModal({ onClose, qc }) {
             </div>
 
             <p className="text-xs text-slate-500 mt-3">
+              Use the button to copy all of it: it also holds this server's certificate, so the new server knows
+              it's talking to the right one. Both servers need the same version of ClassGuard.
               Once that server submits the form, it'll call back here using the token and appear in this cluster
               list automatically. You can also revoke the token from the Pending Invites section below if unused.
             </p>
@@ -1048,6 +1067,7 @@ export default function HaPage() {
                   <div><span className="font-medium">Last seen:</span> {n.seconds_since_seen == null ? 'Never' : n.seconds_since_seen < 60 ? 'Just now' : `${Math.round(n.seconds_since_seen / 60)}m ago`}</div>
                   <div><span className="font-medium">Database lag:</span> {n.db_lag_bytes != null ? `${n.db_lag_bytes}B` : '—'}</div>
                 </div>
+                <LinkStatus link={n.link} />
                 {n.healthy && n.probe && (
                   <div className="mt-2 inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 rounded px-2 py-0.5">
                     /health: {n.probe.status}
