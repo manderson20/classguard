@@ -14,6 +14,7 @@ const keepalived = require('../services/keepalived');
 const ca         = require('../services/ca');
 const radiusCerts = require('../services/radiusCertificates');
 const nasSecrets = require('../services/nasSecrets');
+const { hasControl } = require('../services/hostConfig');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 } });
 const CERT_DIR = process.env.TLS_CERT_DIR || '/app/certs';
@@ -414,11 +415,16 @@ router.get('/nas', ...auth, async (req, res) => {
   res.json(rows);
 });
 
+// These end up in FreeRADIUS's clients.conf on the server.
+const badNasText = (b) => ['name', 'shortname', 'vendor', 'description', 'shared_secret'].some(k => hasControl(b[k]))
+  && 'Line breaks are not allowed in a NAS client.';
+
 router.post('/nas', ...auth, async (req, res) => {
   const { name, shortname, ip_address, shared_secret, vendor, description, default_vlan, coa_port } = req.body;
   if (!name || !ip_address || !shared_secret) {
     return res.status(400).json({ error: 'name, ip_address, shared_secret required' });
   }
+  if (badNasText(req.body)) return res.status(400).json({ error: badNasText(req.body) });
   try {
     const { rows } = await pool.query(
       `INSERT INTO radius_nas (name, shortname, ip_address, shared_secret, vendor, description, default_vlan, coa_port)
@@ -432,6 +438,7 @@ router.post('/nas', ...auth, async (req, res) => {
 
 router.put('/nas/:id', ...auth, async (req, res) => {
   const { name, shortname, ip_address, shared_secret, vendor, description, default_vlan, coa_port, is_active } = req.body;
+  if (badNasText(req.body)) return res.status(400).json({ error: badNasText(req.body) });
   try {
     const { rows } = await pool.query(
       `UPDATE radius_nas SET

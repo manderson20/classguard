@@ -14,7 +14,10 @@ const redis                  = require('./redis');
 const dnsServer = DNS.createServer({
   udp: true,
   tcp: true,
-  handle: async (request, send, rinfo) => {
+  handle: async (request, sendRaw, rinfo) => {
+    // Sending fails for a sender that can't be answered, such as one that gives
+    // port 0 or has hung up. That must never stop DNS for everyone else.
+    const send = async (response) => { try { await sendRaw(response); } catch { /* nobody to answer */ } };
     const [question] = request.questions;
 
     if (!question) {
@@ -111,6 +114,8 @@ const shutdown = async (signal) => {
   await redis.quit().catch(() => {});
   process.exit(0);
 };
+
+process.on('unhandledRejection', (err) => console.error('[dns] unhandled error:', err?.message));
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT',  () => shutdown('SIGINT'));

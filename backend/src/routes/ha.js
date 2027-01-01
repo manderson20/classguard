@@ -9,6 +9,7 @@ const { requireSuperadmin } = require('../middleware/roles');
 const { requirePermission, localOnly } = require('../middleware/permissions');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
+const { isServerList } = require('../services/hostConfig');
 const vipStatus  = require('../services/vipStatus');
 const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
@@ -512,7 +513,7 @@ router.get('/firewall-rules', localOnly, async (req, res) => {
     const { rows: [zbxRow] } = await pool.query(
       `SELECT value FROM settings WHERE key = 'zabbix_server_address'`
     ).catch(() => ({ rows: [] }));
-    const zabbixServers = (zbxRow?.value || '').trim() ? [zbxRow.value.trim()] : [];
+    const zabbixServers = isServerList(zbxRow?.value) ? zbxRow.value.split(',').map(a => a.trim()) : [];
 
     let postgresPeerIps = [];
 
@@ -674,7 +675,7 @@ router.post('/promote-complete', localOnly, async (req, res) => {
 });
 
 // PUT /api/v1/ha/nodes/:nodeId/role
-router.put('/nodes/:nodeId/role', ...auth, async (req, res) => {
+router.put('/nodes/:nodeId/role', ...superauth, async (req, res) => {
   const { ha_role } = req.body;
   if (!['primary', 'standby', 'replica'].includes(ha_role)) {
     return res.status(400).json({ error: 'ha_role must be primary, standby, or replica' });
@@ -695,7 +696,7 @@ router.put('/nodes/:nodeId/role', ...auth, async (req, res) => {
 // VRRP failover election (see services/keepalived.js). Independent of
 // ha_role (the Postgres replication role) — priority only governs which
 // live node wins the VIP, it does not touch database write access.
-router.put('/nodes/:nodeId/priority', ...auth, async (req, res) => {
+router.put('/nodes/:nodeId/priority', ...superauth, async (req, res) => {
   const failoverPriority = parseInt(req.body.failover_priority, 10);
   if (!Number.isInteger(failoverPriority) || failoverPriority < 1 || failoverPriority > 255) {
     return res.status(400).json({ error: 'failover_priority must be an integer between 1 and 255 (VRRP\'s own valid range)' });
@@ -713,7 +714,7 @@ router.put('/nodes/:nodeId/priority', ...auth, async (req, res) => {
 });
 
 // DELETE /api/v1/ha/nodes/:nodeId
-router.delete('/nodes/:nodeId', ...auth, async (req, res) => {
+router.delete('/nodes/:nodeId', ...superauth, async (req, res) => {
   if (req.params.nodeId === config.node.id) {
     return res.status(400).json({ error: 'Cannot remove the current node' });
   }
@@ -744,11 +745,16 @@ router.delete('/nodes/:nodeId', ...auth, async (req, res) => {
 // Invite tokens — admin creates, new server consumes
 // ---------------------------------------------------------------------------
 
+// Whoever holds one gets the keys to the whole cluster, database included, so
+// invites are for super admins. The token itself is only in the answer to the
+// request that made it: what's stored is a hash.
+const hashInvite = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+
 // GET /api/v1/ha/invites
-router.get('/invites', ...auth, async (req, res) => {
+router.get('/invites', ...superauth, async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT i.*, u.full_name AS created_by_name
+      `SELECT i.id, i.label, i.ha_role, i.created_at, i.expires_at, u.full_name AS created_by_name
        FROM ha_invite_tokens i
        LEFT JOIN users u ON u.id = i.created_by
        WHERE i.used_at IS NULL AND i.expires_at > NOW()
@@ -761,24 +767,27 @@ router.get('/invites', ...auth, async (req, res) => {
 });
 
 // POST /api/v1/ha/invites
-router.post('/invites', ...auth, async (req, res) => {
+router.post('/invites', ...superauth, async (req, res) => {
   const { label, ha_role = 'standby', expires_hours = 168 } = req.body; // 7 days default
+  if (!['primary', 'standby', 'replica'].includes(ha_role)) {
+    return res.status(400).json({ error: 'ha_role must be primary, standby, or replica' });
+  }
   const token = crypto.randomBytes(32).toString('hex');
   try {
     const { rows } = await pool.query(
       `INSERT INTO ha_invite_tokens (token, label, ha_role, created_by, expires_at)
        VALUES ($1, $2, $3, $4, NOW() + ($5 || ' hours')::interval)
-       RETURNING *`,
-      [token, label || null, ha_role, req.user.id, expires_hours]
+       RETURNING id, label, ha_role, created_at, expires_at`,
+      [hashInvite(token), label || null, ha_role, req.user.userId || null, expires_hours]
     );
-    res.status(201).json(rows[0]);
+    res.status(201).json({ ...rows[0], token });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 // DELETE /api/v1/ha/invites/:id
-router.delete('/invites/:id', ...auth, async (req, res) => {
+router.delete('/invites/:id', ...superauth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       'DELETE FROM ha_invite_tokens WHERE id = $1 AND used_at IS NULL RETURNING id',
@@ -796,7 +805,7 @@ router.delete('/invites/:id', ...auth, async (req, res) => {
 // No JWT auth — uses the invite token instead.
 // ---------------------------------------------------------------------------
 router.post('/join', async (req, res) => {
-  const { token, node_id, hostname, api_url, ha_role, request_replica, version } = req.body;
+  const { token, node_id, hostname, api_url, request_replica, version } = req.body;
   if (!token || !node_id || !api_url) {
     return res.status(400).json({ error: 'token, node_id, and api_url are required' });
   }
@@ -812,7 +821,7 @@ router.post('/join', async (req, res) => {
       `UPDATE ha_invite_tokens SET used_at = NOW()
        WHERE token = $1 AND used_at IS NULL AND expires_at > NOW()
        RETURNING *`,
-      [token]
+      [hashInvite(token)]
     );
     if (!inv.length) {
       await client.query('ROLLBACK');
@@ -842,7 +851,7 @@ router.post('/join', async (req, res) => {
          last_seen = NOW(),
          is_active = true
        RETURNING *`,
-      [node_id, hostname || node_id, ha_role || invite.ha_role, api_url, version || 'unknown', failoverPriority]
+      [node_id, hostname || node_id, invite.ha_role, api_url, version || 'unknown', failoverPriority]
     );
 
     await client.query(
