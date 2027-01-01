@@ -4,9 +4,9 @@
 // with an error, or when it is empty or sends the person elsewhere.
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
-import { check, finish, ADMIN, TEACHER, PASSWORD, BASE, STATE } from './lib.js';
+import { check, finish, ADMIN, TEACHER, PASSWORD, BASE } from './lib.js';
 
-const { pages: ids } = JSON.parse(readFileSync(STATE));
+const ids = JSON.parse(process.env.EXAMPLES);
 
 // Pages that go somewhere else on purpose.
 const REDIRECTS = {

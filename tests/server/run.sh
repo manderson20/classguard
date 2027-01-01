@@ -53,7 +53,6 @@ install install
 set -a
 BASE=$(sed -n 's/^APP_URL=//p' "$SERVER/.env")
 DNS_IP=$(sed -n 's/^DNS_BIND_IP=//p' "$SERVER/.env")
-STATE="$W/state.json"
 set +a
 
 # Stands in for the DNS servers on the internet, so that this doesn't depend on
@@ -65,14 +64,16 @@ UPSTREAM=$(docker inspect server-test-dns --format '{{range .NetworkSettings.Net
 
 step "Add sample data"
 ( cd "$SERVER" && docker compose run --rm extension-builder node scripts/generate-key.js 2>/dev/null ) | grep '^EXTENSION_SIGNING_KEY=' >> "$SERVER/.env"
-node "$HERE/seed.js" "$UPSTREAM"
+EXAMPLES=$(node "$HERE/seed.js" "$UPSTREAM")
+export EXAMPLES
 ( cd "$SERVER" && docker compose up -d extension-builder ) >/dev/null 2>&1
 # It reads its settings once a minute, and may have missed the API at its start.
 docker restart classguard-extension-builder >/dev/null
 docker exec classguard-redis redis-cli del classguard:dns-engine-settings >/dev/null
 
 step "Check $OLD_VERSION before the update"
-node "$HERE/check.js" before "$OLD_VERSION"
+BEFORE=$(node "$HERE/check.js" before "$OLD_VERSION")
+export BEFORE
 
 step "Update to $NEW_VERSION"
 release "$NEW"

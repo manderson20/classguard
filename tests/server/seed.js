@@ -1,8 +1,7 @@
 // Sample data for the version the test starts from. It goes through that
 // version's API where it can, so a change to one of these calls needs the old
 // form here until the change has reached the stable version.
-import { writeFileSync } from 'node:fs';
-import { api, sql, PASSWORD, ADMIN, TEACHER, STATE } from './lib.js';
+import { api, sql, PASSWORD, ADMIN, TEACHER } from './lib.js';
 
 const { token } = await api('POST', '/auth/setup', null, { email: ADMIN, password: PASSWORD, fullName: 'Ada Admin' });
 const post = (path, body) => api('POST', path, token, body);
@@ -62,8 +61,7 @@ INSERT INTO dns_logs (user_id, domain, action, queried_at, source_ip)
   FROM generate_series(1, 5000) i;`);
 
 // For the addresses of pages about one thing, by the name App.jsx gives it.
-writeFileSync(STATE, JSON.stringify({ pages: {
+console.log(JSON.stringify({
   classId: schoolClass.id, userId: student.id, policyId: policy.id, subnetId: subnet, mac: '02:00:00:00:00:01', slug: 'settings',
   '/classpulse/lessons/:id': lesson.id, '/classpulse/sessions/:id': session, '/admin/ai-chats/:id': aiChat, '/admin/infoseciq/campaigns/:id': 'campaign-1',
-} }));
-console.log('Added');
+}));

@@ -1,11 +1,9 @@
 // check.js before|after <version> [extension version]. See run.sh.
-import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { api, sql, docker, signIn, lookUp, check, finish, ADMIN, TEACHER, BASE, DNS_IP, INTERNET, STATE } from './lib.js';
+import { api, sql, docker, signIn, lookUp, check, finish, ADMIN, TEACHER, BASE, DNS_IP, INTERNET } from './lib.js';
 
 const [, , when, version, extensionVersion] = process.argv;
-const state = JSON.parse(readFileSync(STATE));
-const old = state.before;
+const old = when === 'after' ? JSON.parse(process.env.BEFORE) : null;
 
 // --- Servers ---
 check(`the API runs ${version}`, docker('exec', 'classguard-api', 'node', '-p', 'require("./package.json").version') === version);
@@ -57,5 +55,5 @@ check('the Chrome extension downloads', (await download('classguard-extension.cr
 const extensionId = (await download('extension-id.txt'))?.toString().trim();
 if (old) check('the Chrome extension kept its ID', extensionId === old.extensionId);
 
-if (when === 'before') writeFileSync(STATE, JSON.stringify({ ...state, before: { tokens, rows, extensionId } }));
+if (when === 'before') console.log(JSON.stringify({ tokens, rows, extensionId }));
 finish();
