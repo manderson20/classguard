@@ -104,6 +104,9 @@ const SECTIONS = [
       sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
       // No alert: a school can run it for months on purpose.
       passive_mode_on: { name: 'Passive Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.' },
+      // A Zabbix tile reads one item, so this holds both. Zabbix's whole
+      // numbers can't be negative, so it is a decimal one. Set in collect() below.
+      passive_mode_would_block: { name: 'Passive Mode: DNS queries that would have been blocked, last 24 hours', float: true, description: '-1 while Passive Mode is off.' },
     },
     async collect() {
       const [r, state] = await Promise.all([
@@ -157,7 +160,7 @@ const SECTIONS = [
       dhcp_subnets:        { name: 'DHCP subnets in use' },
       dhcp_reservations:   { name: 'DHCP reservations' },
       dhcp_up: {
-        name: 'DHCP server running', states: ['Stopped', 'Running', 'Not used'], description: 'On the server that answered. "Not used" when no DHCP subnets are set up.',
+        name: 'DHCP server running', states: ['Stopped', 'Running', 'Not Used'], description: 'On the server that answered. "Not Used" when no DHCP subnets are set up.',
         trigger: { expression: 'max({item},5m)=0', name: 'DHCP server is not answering', priority: PAGE.high },
       },
       dhcp_leases_active:  { name: 'DHCP leases in use' },
@@ -267,6 +270,8 @@ const SECTIONS = [
     metrics: {
       servers_total:  { name: 'Servers' },
       servers_online: { name: 'Servers online' },
+      // A Zabbix tile reads one item, so this holds both: 2008 is 2 of 8 offline.
+      servers_status: { name: 'Servers offline and in total', description: 'Servers offline times 1000, plus all servers. 2008 means 2 of 8 are offline.' },
       server_versions: {
         name: 'ClassGuard versions in use',
         trigger: { expression: 'min({item},1h)>1', name: 'Servers run different ClassGuard versions', priority: PAGE.warning },
@@ -295,14 +300,21 @@ const SECTIONS = [
       const servers = nodes.map(n => {
         const m = sample.get(n.node_id) || {};
         const v = held.get(n.node_id);
+        // The one answering is online, whatever the database last heard.
+        const online = n.node_id === config.node.id || ageSeconds(n.last_seen) < 90;
+        // Zabbix keeps showing the last number it got, so a screen needs one that
+        // says the server is offline (-1) or sent no numbers (-2).
+        const now = (pct) => (!online ? -1 : pct == null ? -2 : Math.round(pct));
         return {
           id: n.node_id, name: n.hostname || n.node_id,
-          // The one answering is online, whatever the database last heard.
-          online:       flag(n.node_id === config.node.id || ageSeconds(n.last_seen) < 90),
+          online:       flag(online),
           active:       vip.configured ? (v ? flag(v.holds) : null) : null,
           cpu_pct:      m.os_cpu_load_pct,
           memory_pct:   m.os_mem_used_pct,
           disk_pct:     m.os_disk_used_pct,
+          cpu_now:      now(m.os_cpu_load_pct),
+          memory_now:   now(m.os_mem_used_pct),
+          disk_now:     now(m.os_disk_used_pct),
           log_backlog:  m.dns_log_stream_backlog,
           db_lag_bytes: n.db_lag_bytes == null ? null : Number(n.db_lag_bytes),
         };
@@ -311,6 +323,7 @@ const SECTIONS = [
       return {
         servers_total:  servers.length,
         servers_online: servers.filter(s => s.online).length,
+        servers_status: servers.filter(s => !s.online).length * 1000 + servers.length,
         server_versions: new Set(nodes.map(n => n.version).filter(Boolean)).size,
         shared_address_holders: everyoneAnswered ? vip.holders.length : null,
         server_warnings: vip.failed ? null : (vip.alerts || []).length,
@@ -412,6 +425,10 @@ const LISTS = {
       cpu_pct:    { name: 'CPU use', units: '%', float: true, trigger: { expression: 'min({item},10m)>{$CLASSGUARD.CPU.WARN}', name: 'CPU above {$CLASSGUARD.CPU.WARN}% for 10 minutes on {name}', priority: PAGE.average } },
       memory_pct: { name: 'memory use', units: '%', float: true, trigger: { expression: 'min({item},10m)>{$CLASSGUARD.MEM.WARN}', name: 'Memory above {$CLASSGUARD.MEM.WARN}% for 10 minutes on {name}', priority: PAGE.average } },
       disk_pct:   { name: 'disk use', units: '%', float: true, trigger: { expression: 'last({item})>{$CLASSGUARD.DISK.WARN}', name: 'Disk above {$CLASSGUARD.DISK.WARN}% on {name}', priority: PAGE.high } },
+      // For the wall dashboard: -1 is offline, -2 is no numbers.
+      cpu_now:    { name: 'CPU on screen', units: '%', float: true },
+      memory_now: { name: 'memory on screen', units: '%', float: true },
+      disk_now:   { name: 'disk on screen', units: '%', float: true },
       log_backlog: { name: 'DNS log entries waiting to be saved', trigger: {
         expression: 'min({item},10m)>{$CLASSGUARD.BACKLOG.WARN}', name: 'DNS log entries are piling up on {name}', priority: PAGE.warning } },
       db_lag_bytes: { name: 'database copy behind by', units: 'B', trigger: {
@@ -536,6 +553,8 @@ async function collect() {
       console.error(`[system-metrics] ${section.id}:`, err.message);
     }
   }));
+  if (out.passive_mode_on === 0) out.passive_mode_would_block = -1;
+  else if (out.passive_mode_on === 1 && 'dns_would_block_24h' in out) out.passive_mode_would_block = out.dns_would_block_24h;
   return out;
 }
 

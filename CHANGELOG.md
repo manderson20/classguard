@@ -45,6 +45,23 @@ Repairs for DHCP and DNS, found while trying them out for a school that wants Cl
 
 ---
 
+## [0.55.0] - 2027-01-01
+
+### Added
+
+- **A Zabbix dashboard for a screen on the wall**, under Integrations ▸ Zabbix. It fills one full screen with whether the servers, DNS filter and internet work, the main numbers, and ClassGuard's open problems, large enough to read from across a room. One spot changes every 10 seconds: DNS queries and students, then CPU, memory and disk for every server, however many there are. A server that is offline says so there. It includes DHCP and Wi-Fi sign-ins when ClassGuard handles them, and otherwise shows safety alerts and the web certificate. It needs Zabbix 8.0.
+
+### Changed
+
+- On the Zabbix dashboards, Passive Mode is red when on, with how much would have been blocked, and green when off. This replaces the separate "Would have been blocked" tile. Titles are in title case.
+- The Zabbix dashboard shows "All Online", or "2 of 8 Offline", in place of the number online. Before, the tile stayed green with one server of two down.
+
+### Upgrade notes
+
+- Download the template again under Integrations ▸ Zabbix and import it, then download and import the wall dashboard. No migrations.
+
+---
+
 ## [0.54.2] - 2027-01-01
 
 ### Added
