@@ -46,17 +46,20 @@ test('ids and keys are unique, and the dashboard only uses items that exist', ()
 
 test('the wall dashboard only uses items that exist, on the host it is given', () => {
   const keys = new Set(buildTemplate().zabbix_export.templates[0].items.map(i => i.key));
-  const [dashboard] = wallDashboard('My host').zabbix_export.dashboards;
-  const widgets = dashboard.pages[0].widgets;
-  for (const { value } of widgets.flatMap(w => w.fields).filter(f => f.type === 'ITEM')) {
-    assert.ok(keys.has(value.key), value.key);
-    assert.equal(value.host, 'My host');
+  for (const dhcp of [true, false]) {
+    const [dashboard] = wallDashboard('My host', { dhcp }).zabbix_export.dashboards;
+    const widgets = dashboard.pages[0].widgets;
+    assert.equal(JSON.stringify(widgets).includes('DHCP'), dhcp);
+    for (const { value } of widgets.flatMap(w => w.fields).filter(f => f.type === 'ITEM')) {
+      assert.ok(keys.has(value.key), value.key);
+      assert.equal(value.host, 'My host');
+    }
+    assert.ok(!JSON.stringify(dashboard).includes(TEMPLATE));
+    // Each tile has its own place.
+    const cells = widgets.flatMap(w => Array.from({ length: w.width * w.height }, (_, i) => `${+w.x + (i % w.width)},${+w.y + Math.floor(i / w.width)}`));
+    assert.equal(new Set(cells).size, cells.length);
+    assert.equal(cells.length, 72 * 15);
   }
-  assert.ok(!JSON.stringify(dashboard).includes(TEMPLATE));
-  // Each tile has its own place.
-  const cells = widgets.flatMap(w => Array.from({ length: w.width * w.height }, (_, i) => `${+w.x + (i % w.width)},${+w.y + Math.floor(i / w.width)}`));
-  assert.equal(new Set(cells).size, cells.length);
-  assert.equal(cells.length, 72 * 15);
 });
 
 test('a download fills in the address and never holds a token', () => {

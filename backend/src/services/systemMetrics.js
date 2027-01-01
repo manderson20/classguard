@@ -265,7 +265,7 @@ const SECTIONS = [
     metrics: {
       servers_total:  { name: 'Servers' },
       servers_online: { name: 'Servers online' },
-      servers_offline: { name: 'Servers offline', states: ['All online', '1 offline', '2 offline', '3 offline'] },
+      servers_offline: { name: 'Servers offline', states: ['All Online', '1 Offline', '2 Offline', '3 Offline'] },
       server_versions: {
         name: 'ClassGuard versions in use',
         trigger: { expression: 'min({item},1h)>1', name: 'Servers run different ClassGuard versions', priority: PAGE.warning },

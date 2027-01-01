@@ -12,6 +12,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.54.0-dev.4] - 2027-01-01
+
+### Added
+
+- **A Zabbix dashboard for a screen on the wall**, under Integrations ▸ Zabbix. It fills one full screen with whether the servers, DNS filter and internet work, the main numbers, and ClassGuard's open problems, large enough to read from across a room. It includes DHCP when DHCP subnets are set up, and otherwise shows safety alerts and the web certificate. It needs Zabbix 8.0.
+- Zabbix now gets how many servers are offline.
+
+### Changed
+
+- On the Zabbix dashboards, Passive Mode is red when on and green when off, and titles are in title case.
+- The Zabbix dashboard shows "All Online" or how many servers are offline, in place of the number online. Before, the tile stayed green with one server of two down.
+
+### Upgrade notes
+
+- Download the template again under Integrations ▸ Zabbix and import it, then download and import the wall dashboard. No migrations.
+
+---
+
 ## [0.53.0] - 2027-01-01
 
 ### Added

@@ -52,7 +52,7 @@ It alerts on what is broken, not on ordinary use. Limits such as disk or DHCP po
 
 ### A screen on the wall
 
-For Zabbix 8.0, ClassGuard also makes a full-screen dashboard, large enough to read from across a room. It shows whether the servers, DNS filter, DHCP server and internet work, the main numbers, and the open problems.
+For Zabbix 8.0, ClassGuard also makes a full-screen dashboard, large enough to read from across a room. It shows whether the servers, DNS filter and internet work, the main numbers, and the open problems. DHCP is on it if you have DHCP subnets in ClassGuard. Otherwise safety alerts and the web certificate take its place, so download it again after you set up DHCP.
 
 1. Import the newest template first, as above.
 2. Under **Integrations ▸ Zabbix ▸ Zabbix wall dashboard**, enter your ClassGuard host's name in Zabbix and choose **Download wall dashboard**.

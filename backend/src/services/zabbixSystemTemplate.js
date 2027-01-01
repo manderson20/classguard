@@ -180,6 +180,7 @@ const problems = (x, y, width, height) => ({
 
 const ALERT = { thresholds: [['1', AMBER]] };
 const STATE = { thresholds: [['0', RED], ['1', GREEN], ['2', GREY]] }; // 2: not used
+const CERTIFICATE = { thresholds: [['0', RED], ['14', AMBER], ['30', GREEN]] };
 const MODE  = { thresholds: [['0', GREEN], ['1', RED]] }; // red while nothing is blocked
 
 function dashboard() {
@@ -203,7 +204,7 @@ function dashboard() {
         tile(24, 8, 'dhcp_up', 'DHCP Server', STATE),
         tile(36, 8, 'internet_up', 'Internet', STATE),
         tile(48, 8, 'internet_dns_up', 'Upstream DNS', STATE),
-        tile(60, 8, 'certificate_days_left', 'Certificate Days Left', { thresholds: [['0', RED], ['14', AMBER], ['30', GREEN]], plain: true }),
+        tile(60, 8, 'certificate_days_left', 'Certificate Days Left', { ...CERTIFICATE, plain: true }),
       ] },
       { name: 'Filtering', widgets: [
         tile(0, 0, 'dns_blocked_sites_24h', 'Sites Blocked, 24 Hours'),
@@ -278,14 +279,16 @@ const wallState = (x, key, label, { thresholds }) => wallTile(x, 0, 12, 3, [
   int('show.0', 1), str('description', `${label}\n${pretty(key)}`), int('desc_v_pos', 1), int('desc_size', 25), int('desc_bold', 1),
 ], thresholds);
 
-// The value as Zabbix writes it, for ages.
-const wallPlain = (x, y, width, height, key, label, { thresholds }) => wallTile(x, y, width, height, [
+// The value as Zabbix writes it, for ages and anything that can be missing.
+const wallPlain = (x, y, width, height, key, label, { thresholds, size = 34 }) => wallTile(x, y, width, height, [
   item('itemid.0', key),
   int('show.0', 1), str('description', label), int('desc_v_pos', 0), int('desc_size', 16),
-  int('show.1', 2), int('value_v_pos', 1), int('value_size', 25), int('decimal_places', 0),
+  int('show.1', 2), int('value_v_pos', 1), int('value_size', size), int('decimal_places', 0),
 ], thresholds);
 
-function wallDashboard(host) {
+// dhcp: whether ClassGuard hands out addresses. Without it, two other tiles take
+// the place of the DHCP ones.
+function wallDashboard(host, { dhcp = true } = {}) {
   const hostField = { type: 'HOST', name: 'hostids.0', value: { host } };
   const count = { color: SLATE };
   const waiting = { color: SLATE, thresholds: [['1', AMBER]] };
@@ -299,7 +302,8 @@ function wallDashboard(host) {
     wallState(12, 'dns_engine_up', 'DNS Filter', STATE),
     wallState(24, 'internet_up', 'Internet', STATE),
     wallState(36, 'internet_dns_up', 'Upstream DNS', STATE),
-    wallState(48, 'dhcp_up', 'DHCP Server', STATE),
+    dhcp ? wallState(48, 'dhcp_up', 'DHCP Server', STATE)
+      : wallPlain(48, 0, 12, 3, 'certificate_days_left', 'Certificate Days Left', CERTIFICATE),
     wallState(60, 'passive_mode_on', 'Passive Mode', MODE),
     wallValue(0, 3, 18, 4, 'students_active_15m', 'Students Browsing Now', count),
     wallValue(18, 3, 18, 4, 'dns_queries_24h', 'DNS Queries, 24 Hours', count),
@@ -311,10 +315,11 @@ function wallDashboard(host) {
       fields: [str('reference', 'WPRBL'), hostField, int('show', 3), int('show_timeline', 0)] },
     wallValue(0, 12, 12, 3, 'lessons_active', 'Lessons Running', count),
     wallValue(12, 12, 12, 3, 'network_clients_online', 'Devices Online', count),
-    wallValue(24, 12, 12, 3, 'dhcp_leases_active', 'DHCP Leases', count),
+    dhcp ? wallValue(24, 12, 12, 3, 'dhcp_leases_active', 'DHCP Leases', count)
+      : wallValue(24, 12, 12, 3, 'safety_alerts_new', 'Safety Alerts to Review', waiting),
     wallValue(36, 12, 12, 3, 'unblock_requests_pending', 'Unblock Requests', waiting),
     wallValue(48, 12, 12, 3, 'site_reviews_waiting', 'Sites to Review', waiting),
-    wallPlain(60, 12, 12, 3, 'backup_age', 'Last Backup', { thresholds: [['0', GREEN], ['93600', RED]] }),
+    wallPlain(60, 12, 12, 3, 'backup_age', 'Last Backup', { thresholds: [['0', GREEN], ['93600', RED]], size: 25 }),
   ];
   // The tiles above name the template's items. Here they belong to the host.
   const onHost = (f) => (f.type === 'ITEM' ? { ...f, value: { ...f.value, host } } : f);
@@ -399,6 +404,6 @@ function toYaml(value, indent = '') {
 const templateYaml = (options) =>
   `# Generated from backend/src/services/systemMetrics.js. Don't edit by hand:\n# run \`npm run zabbix-template\` in backend/ instead.\n${toYaml(buildTemplate(options))}\n`;
 
-const wallYaml = (host) => `${toYaml(wallDashboard(host))}\n`;
+const wallYaml = (host, options) => `${toYaml(wallDashboard(host, options))}\n`;
 
 module.exports = { TEMPLATE, WALL, buildTemplate, templateYaml, wallDashboard, wallYaml };
