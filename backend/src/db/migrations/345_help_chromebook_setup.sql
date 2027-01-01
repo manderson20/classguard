@@ -8,12 +8,12 @@ INSERT INTO kb_articles (slug, title, category, content, page_paths, content_ver
 **You need**
 - A Google administrator account, and a ClassGuard super admin account.
 - ClassGuard at a web address with a valid certificate. Set it up under **System > High Availability**.
-- Google accounts connected to ClassGuard under **System > Integrations > Google Workspace**.
+- Google accounts connected to ClassGuard, as described in **Google Workspace Setup**.
 - One Chromebook that is managed by your school, and one test student account. Don't test with your own account, because ClassGuard filters students only.
 
 ## 1. Set Up the Sign-In Client
 
-The extension signs students in to ClassGuard with their Google account. Google needs a client for that. You do this once. If the box **OAuth Client ID** in step 1 already says **Configured**, go on with part 2.
+The extension signs students in to ClassGuard with their Google account. Google needs a client for that. You do this once. If the box **OAuth Client ID** in step 1 already says **Set up**, go on with part 2.
 
 1. In ClassGuard, choose **Admin** in the list at the top of the menu. Open **System > Integrations > Google Workspace > Chrome Extension**.
 2. In the box **OAuth Client ID**, click **Settings**. Copy the **Item ID**, and leave the window open.
@@ -22,24 +22,22 @@ The extension signs students in to ClassGuard with their Google account. Google 
 5. Under **Application type**, choose **Chrome Extension**. Type a name, paste the **Item ID**, and click **Create**.
 6. Copy the client ID. Paste it in ClassGuard under **Extension OAuth Client ID** and click **Save**.
 
-If ClassGuard shows no **Item ID** yet, type `setup` under **Extension OAuth Client ID** and click **Save**. Wait two minutes, load the page again and start over at step 2. The real client ID then replaces `setup`.
+If ClassGuard shows no **Item ID** yet, the server is still making the key it comes from. Wait a few minutes and load the page again. **System > High Availability** shows what it is waiting for.
 
 ## 2. Copy Four Values from ClassGuard
 
 Open ClassGuard at the address the Chromebooks will use, by name and not by number, because the page builds the **Update URL** from it. Go to **System > Integrations > Google Workspace > Chrome Extension** and put these in a note:
 
 1. The client ID: under **OAuth Client ID**, click **Settings**, copy **Extension OAuth Client ID** and click **Cancel**.
-2. The **Extension ID**: 32 letters.
-3. The **Update URL**: it ends in `/downloads/update.xml`.
-4. The managed configuration, which tells the extension where your server is. Use your own address, with no slash at the end:
+2. The **Extension ID**, 32 letters: click **Copy** beside it.
+3. The **Update URL**, which ends in `/downloads/update.xml`: click **Copy** beside it.
+4. The managed configuration, which tells the extension where your server is: click **Copy** in the dark box. It looks like this, with your own address:
 
 ```
 {
   "serverUrl": { "Value": "https://classguard.example.org" }
 }
 ```
-
-Without `"Value"`, Google may not pass the address on.
 
 ## 3. Make a Test Organizational Unit
 
@@ -105,21 +103,21 @@ The device settings reach every Chromebook in that unit, not only the test one.
 
 ## 8. Make a Test Policy
 
-1. In ClassGuard, open **System > Integrations > Google Workspace > Device & Directory Sync** and click **Sync users/groups**. Wait until it finishes, so that ClassGuard knows the new unit.
-2. Open **Policies & Safety > Policies** and click **+ New Policy**. Name it `Chromebook Test` and click **Create**. The policy opens.
-3. On the tab **Settings**, check **Block navigation straight to an IP address**. Under **YouTube Restricted Mode**, choose **Strict — filter most content**. Click **Save Settings**.
-4. On the tab **Allow / Block**, choose **Block**, type `example.com` and click **Add Rule**.
-5. On the tab **Assignments**, click **Organizational Unit (OU)**, choose the test unit and click **+ Assign**.
+1. In ClassGuard, open **System > Integrations > Google Workspace > Sync** and click **Sync Users**. Wait until it finishes, so that ClassGuard knows the new unit.
+2. Open **Policies & Safety > Policies** and click **New Policy**. Name it `Chromebook Test` and click **Create**. The policy opens.
+3. On the tab **Settings**, under **YouTube Restricted Mode**, choose **Strict**. Under **Addresses Made of Numbers**, check **Block Addresses Like 203.0.113.7**. Click **Save Settings**. If a setting is gray, click **Set Here** above it first. It then no longer follows the policy of the level above.
+4. On the tab **Websites**, under **Blocked**, click **Add Blocklist or Websites**. Type `example.com` and click **Add**.
+5. On the tab **Applied To**, choose **Organizational Unit (OU)** under **Apply To**. Pick the test unit from the list and click **Assign**.
 
 ## 9. Make a Test Class
 
-1. Open **Overview > Classes** and click **New Class**. Name it `ClassGuard Test`, leave yourself as the teacher, and click **Create class**.
-2. On the tab **Students**, click **+ Add students**. Type the test student's email address, click **Add 1 student**, then **Done**. **Not in ClassGuard yet** means that the sync in part 8 hasn't brought the account in.
+1. Open **Overview > Classes** and click **New Class**. Name it `ClassGuard Test`, leave yourself as the teacher, and click **Create Class**.
+2. On the tab **Students**, click **+ Add Students**. Type the test student's email address, click **Add 1 student**, then **Done**. **Not in ClassGuard yet** means that the sync in part 8 hasn't brought the account in.
 
 If **Passive Mode** is on, ClassGuard blocks nothing until you add this class to it. Everyone else stays passive.
 
 1. Open **Policies & Safety > Passive Mode**. Leave it on.
-2. In the box **Test classes**, click **Add a class**. Find `ClassGuard Test`, click **Add**, then **Done**.
+2. In the box **Test Classes**, click **Add a Class**. Find `ClassGuard Test`, click **Add**, then **Done**.
 3. The top of the page now says that ClassGuard **only blocks websites for your test classes**.
 
 ## 10. Check the Chromebook
@@ -133,7 +131,7 @@ The version should match the one at your **Update URL**. Open that address in a 
 **If something is different**
 - **ClassGuard isn't listed:** wait 10 minutes and repeat step 2. Then check part 6.
 - **Not signed in:** part 4 hasn't arrived yet. ClassGuard tries again every minute by itself.
-- **Another policy name:** check parts 3 and 8, and click **Sync Policy** in the small window. A policy assigned to the student or to one of their groups comes before the one for the unit.
+- **Another policy name:** check parts 3 and 8, and click **Sync Policy** in the small window. Without **Policy Inheritance**, a policy for the student or one of their groups comes before the one for the unit.
 - **Polling instead of Connected:** the extension works, but class actions such as **Lock** arrive more slowly. Check that nothing between the Chromebook and ClassGuard blocks WebSocket connections.
 - **The other filter still works:** part 5 hasn't arrived yet. Sign out and in again.
 
@@ -153,14 +151,14 @@ Keep ClassGuard open on your own computer, and do these on the Chromebook in thi
 
 **Asking for a website**
 1. On the block page of `example.com`, ask for the website and click **Send Request**.
-2. In ClassGuard, open **Policies & Safety > Unblock Requests**. The request is under **Pending**. Click **Approve**, choose **Only** with the student's name, and click **Approve and open**.
+2. In ClassGuard, open **Policies & Safety > Unblock Requests**. The request is under **Pending**. Click **Approve**, choose **Only** with the student's name, and click **Approve and Open**.
 3. `example.com` opens on the Chromebook within about a minute.
-4. On the tab **Open now**, click **Close**. `example.com` is blocked again within about a minute.
+4. On the tab **Open Now**, click **Close**. `example.com` is blocked again within about a minute.
 
 **In class**
-1. Open `ClassGuard Test` under **Overview > Classes**. Under **Which filter?**, choose **List websites now…**. Choose **Allow only these websites**, add `wikipedia.org` and click **Start Class**. Wikipedia opens, and other websites show **Website Not Allowed During Lesson**.
+1. Open `ClassGuard Test` under **Overview > Classes**. Under **Which filter?**, choose **List Websites Now…**. In the window that opens, choose **Allow Only These Websites**, add `wikipedia.org` and click **Start Class**. Wikipedia opens, and other websites show **Website Not Allowed During Lesson**.
 2. Click **Lock**. The screen is covered and shows your name. It stays covered in new tabs and windows, and after you close and open the lid.
-3. On your computer, switch the menu to **Teacher** and open **Classroom > My Override Code**. Click **Show**, or **Make my code** the first time. On the Chromebook, click **Teacher Override**, type the code and press Enter. The screen opens.
+3. On your computer, switch the menu to **Teacher** and open **Classroom > My Override Code**. Click **Show**, or **Make My Code** the first time. On the Chromebook, click **Teacher Override**, type the code and press Enter. The screen opens.
 4. In the class, click **More Actions > Lockdown Test**. Enter a page on `wikipedia.org` and 2 minutes, and click **Start Lockdown Test**. Only that page works, and it ends by itself.
 5. Click **End Class** and confirm. Other websites open again within about a minute.
 
@@ -185,7 +183,7 @@ After a few days, open **Device Fleet > Unprotected Devices**. It lists Chromebo
 ## Undo It
 
 **For the test student:**
-1. In ClassGuard, open **Policies & Safety > Passive Mode**. Under **Test classes**, click **Remove** beside the class.
+1. In ClassGuard, open **Policies & Safety > Passive Mode**. Under **Test Classes**, click **Remove** beside the class.
 2. In Google Admin, move the test student back to their old unit, as in part 3. The other filter and all other settings come back with it.
 
 **For a whole unit:** open **Devices > Chrome > Apps & extensions > Users & browsers** and select the unit.
@@ -193,11 +191,11 @@ After a few days, open **Device Fleet > Unprotected Devices**. It lists Chromebo
 2. Click ClassGuard. Click **Inherit** if the unit above doesn't install it. Otherwise, choose **Block**.
 
 Changes in Google Admin reach a Chromebook when it is online, or at the next sign-in.$kb$,
-  '{}', '0.72.1')
+  '{}', '0.79.1')
 ON CONFLICT (slug) DO NOTHING;
 
 -- Policies: the Google Admin settings are in the guide.
-UPDATE kb_articles SET content_version = '0.72.1', updated_at = NOW(), content = replace(content,
+UPDATE kb_articles SET content_version = '0.79.1', updated_at = NOW(), content = replace(content,
   $kb$Close the ways around it in Google Admin, under **Devices > Chrome > Settings**, with the student OU selected:
 
 1. **User experience > Sign-in to secondary accounts:** choose **Allow users to only sign in to the Google Workspace domains set below** and enter the same domains. This covers accounts added to the Chromebook itself.
@@ -211,22 +209,22 @@ On Macs managed with an MDM, set the same things with the Chrome policies$kb$,
 On Macs managed with an MDM, use the Chrome policies$kb$)
 WHERE slug = 'policies' AND position($kb$4. Stop students from adding Chrome profiles: set the Chrome policy$kb$ IN content) > 0;
 
-UPDATE kb_articles SET content_version = '0.72.1', updated_at = NOW(), content = replace(content,
+UPDATE kb_articles SET content_version = '0.79.1', updated_at = NOW(), content = replace(content,
   'turn the other filter off for the same students.',
   'turn the other filter off for the same students. **Chromebook Setup** has the steps, with a first test on one student.')
 WHERE slug = 'passive-mode' AND position('turn the other filter off for the same students.' IN content) > 0;
 
-UPDATE kb_articles SET content_version = '0.72.1', updated_at = NOW(), content = replace(content,
+UPDATE kb_articles SET content_version = '0.79.1', updated_at = NOW(), content = replace(content,
   'the Chrome extension and YouTube categories.',
   'the Chrome extension and YouTube categories. To put the extension on Chromebooks, follow **Chromebook Setup**.')
 WHERE slug = 'integrations' AND position('the Chrome extension and YouTube categories.' IN content) > 0;
 
-UPDATE kb_articles SET content_version = '0.72.1', updated_at = NOW(), content = replace(content,
+UPDATE kb_articles SET content_version = '0.79.1', updated_at = NOW(), content = replace(content,
   $kb$Check in Google Admin that the extension is installed by force for that student's organizational unit.$kb$,
   $kb$Check in Google Admin that the extension is installed by force for that student's organizational unit, as described in **Chromebook Setup**.$kb$)
 WHERE slug = 'unprotected-devices';
 
-UPDATE kb_articles SET content_version = '0.72.1', updated_at = NOW(), content = replace(content,
-  'You can also disable devices, turn them back on, or deprovision them.',
-  'You can also disable devices, turn them back on, or deprovision them. To put ClassGuard on Chromebooks, follow **Chromebook Setup**.')
-WHERE slug = 'device-fleet' AND position('You can also disable devices, turn them back on, or deprovision them.' IN content) > 0;
+UPDATE kb_articles SET content_version = '0.79.1', updated_at = NOW(), content = replace(content,
+  'to turn them back on or deprovision them.',
+  'to turn them back on or deprovision them. To put ClassGuard on Chromebooks, follow **Chromebook Setup**.')
+WHERE slug = 'device-fleet' AND position('to turn them back on or deprovision them.' IN content) > 0;
