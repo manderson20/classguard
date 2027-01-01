@@ -20,6 +20,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **The lock screen stays in front of everything in Chrome**, including full-screen video and games, pop-ups of the website, new tabs and Chrome's own pages. **Teacher Override** works as before.
 - A code from staff no longer opens a website that the teacher blocks for the class.
 - Blocked websites can't be shown inside another page in any form.
+- The page shown for a website blocked by DNS says "your school account" instead of the name and email address.
 - **Repeated urgent alerts are one alert.** If the same student has the same category again within ten minutes, **Screenshots** counts it on the first alert instead of sending another email, ticket and banner. After that alert is resolved or dismissed, the next one alerts again.
 - **Limits for each student** on messages to the server, pictures, files, unblock requests and wrong codes, so that one device can't slow ClassGuard down for everyone. They are far above normal use, and count per account, so a school behind one address isn't affected. Unblock requests from people who aren't signed in have a wider limit for each address.
 - The Chrome extension is now 0.0.41.

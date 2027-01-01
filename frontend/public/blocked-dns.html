@@ -217,7 +217,7 @@
       <button id="unblock-btn" onclick="toggleForm()">Request to unblock this website</button>
       <div class="unblock-form" id="unblock-form">
         <div id="identity-confirmed" style="display:none;font-size:13px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:6px 10px;margin-bottom:4px;">
-          Requesting as <strong id="identity-name"></strong> (<span id="identity-email"></span>)
+          Requesting with <strong>your school account</strong>
           — <a href="#" id="identity-clear" style="color:#166534;">not you?</a>
         </div>
         <div id="manual-fields">
@@ -267,8 +267,6 @@
 
         if (e.data.type === 'classguard:identity' && e.data.user) {
           knownIdentity = e.data.user;
-          document.getElementById('identity-name').textContent  = knownIdentity.name || knownIdentity.email;
-          document.getElementById('identity-email').textContent = knownIdentity.email;
           document.getElementById('identity-confirmed').style.display = 'block';
           document.getElementById('manual-fields').style.display = 'none';
         }

@@ -17,21 +17,16 @@ import { screenCover } from '../lib/screenCover.js';
   // check that says "this is ClassGuard's page", so the page announces
   // itself via custom events instead, and gets a postMessage reply.
   //
-  // CG_GET_STATUS only exposes name/email/photo for display (never the JWT)
-  // — display alone proves nothing, a student could still type a teacher's
-  // name into a plain text field. The actual anti-impersonation guarantee is
-  // CG_SUBMIT_UNBLOCK_REQUEST below: the JWT itself never leaves this
-  // extension's trusted contexts (content script → service worker → backend),
-  // so the backend can verify student_id cryptographically instead of
-  // trusting whatever the page's own JS sent.
+  // Any website can send the same events, so the answer only says whether someone
+  // is signed in, never who, and a request is always for the website itself. The
+  // server knows who asks from the sign-in, which never leaves the extension.
   // ---------------------------------------------------------------------------
   window.addEventListener('classguard:request-identity', () => {
     chrome.runtime.sendMessage({ type: 'CG_GET_STATUS' }, (status) => {
-      const user = status?.authenticated ? status.user : null;
       window.postMessage({
         source: 'classguard-extension',
         type:   'classguard:identity',
-        user:   user ? { name: user.name, email: user.email, photoUrl: user.photoUrl } : null,
+        user:   status?.authenticated ? { signedIn: true } : null,
       }, window.location.origin);
     });
   });
@@ -52,8 +47,8 @@ import { screenCover } from '../lib/screenCover.js';
   });
 
   window.addEventListener('classguard:submit-unblock-request', (e) => {
-    const { domain, reason } = e.detail || {};
-    chrome.runtime.sendMessage({ type: 'CG_SUBMIT_UNBLOCK_REQUEST', domain, reason }, (result) => {
+    const reason = String(e.detail?.reason || '').slice(0, 2000);
+    chrome.runtime.sendMessage({ type: 'CG_SUBMIT_UNBLOCK_REQUEST', domain: window.location.hostname, reason }, (result) => {
       window.postMessage({
         source: 'classguard-extension',
         type:   'classguard:unblock-request-result',
