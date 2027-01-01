@@ -2,6 +2,7 @@
 // Scans page text for flagged keywords and reports violations to the service worker.
 
 import { lockText } from '../lib/lockText.js';
+import { screenCover } from '../lib/screenCover.js';
 import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
 
 (function () {
@@ -17,21 +18,16 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   // check that says "this is ClassGuard's page", so the page announces
   // itself via custom events instead, and gets a postMessage reply.
   //
-  // CG_GET_STATUS only exposes name/email/photo for display (never the JWT)
-  // — display alone proves nothing, a student could still type a teacher's
-  // name into a plain text field. The actual anti-impersonation guarantee is
-  // CG_SUBMIT_UNBLOCK_REQUEST below: the JWT itself never leaves this
-  // extension's trusted contexts (content script → service worker → backend),
-  // so the backend can verify student_id cryptographically instead of
-  // trusting whatever the page's own JS sent.
+  // Any website can send the same events, so the answer only says whether someone
+  // is signed in, never who, and a request is always for the website itself. The
+  // server knows who asks from the sign-in, which never leaves the extension.
   // ---------------------------------------------------------------------------
   window.addEventListener('classguard:request-identity', () => {
     chrome.runtime.sendMessage({ type: 'CG_GET_STATUS' }, (status) => {
-      const user = status?.authenticated ? status.user : null;
       window.postMessage({
         source: 'classguard-extension',
         type:   'classguard:identity',
-        user:   user ? { name: user.name, email: user.email, photoUrl: user.photoUrl } : null,
+        user:   status?.authenticated ? { signedIn: true } : null,
       }, window.location.origin);
     });
   });
@@ -52,8 +48,8 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   });
 
   window.addEventListener('classguard:submit-unblock-request', (e) => {
-    const { domain, reason } = e.detail || {};
-    chrome.runtime.sendMessage({ type: 'CG_SUBMIT_UNBLOCK_REQUEST', domain, reason }, (result) => {
+    const reason = String(e.detail?.reason || '').slice(0, 2000);
+    chrome.runtime.sendMessage({ type: 'CG_SUBMIT_UNBLOCK_REQUEST', domain: window.location.hostname, reason }, (result) => {
       window.postMessage({
         source: 'classguard-extension',
         type:   'classguard:unblock-request-result',
@@ -132,6 +128,8 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
     if (msg.type === 'CG_SHOW_NOTICE') {
       showNotice(msg.text, msg.level);
     } else if (msg.type === 'CG_UNBLOCK_ANSWERS') {
+      // Under a cover nobody would see it. The block page in front shows it, or it comes again later.
+      if (pageCover.isOn() || lockCover.isOn()) return;
       drawUnblockAnswers(msg.answers);
       respond({ shown: true });
     } else if (msg.type === 'CG_KEYWORDS_UPDATED') {
@@ -142,6 +140,8 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
       if (!isPulseExempt(msg)) showLockOverlay(msg);
     } else if (msg.type === 'CG_UNLOCK_SCREEN') {
       hideLockOverlay();
+    } else if (msg.type === 'CG_COVER') {
+      coverPage(msg.reason);
     } else if (msg.type === 'CG_CHAT_MESSAGE') {
       onIncomingChatMessage(msg.threadId, msg.message);
     } else if (msg.type === 'CG_LESSON_STATE') {
@@ -221,67 +221,34 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   }
 
   // ---------------------------------------------------------------------------
-  // Lock overlay — a soft lock: a full-viewport, undismissable-by-the-page
-  // overlay that blocks clicks/scroll on everything beneath it. Like any
-  // page-level mechanism it can't stop OS/browser-level escapes (devtools,
-  // closing the browser itself) — same realistic limitation GoGuardian's
-  // equivalent has. Intentionally idempotent (re-locking just updates the
-  // message) since it's reachable from both a live message and a storage
-  // change event for the same lock.
-  //
-  // What shows is pages/lock.html in a frame, because this website's own
-  // scripts could read a staff member's code if it were typed in the page.
-  // Until that has loaded, or on a website that won't let it, there is plain text.
+  // The teacher's lock, and the cover for a page that isn't allowed right now
+  // (lib/screenCover.js). The lock stays above the cover.
   // ---------------------------------------------------------------------------
-  let _prevOverflow = null;
+  const lockCover = screenCover('cg-lock-overlay', { title: 'Screen locked' });
+  const pageCover = screenCover('cg-page-cover', { title: 'Page not available' });
 
   function showLockOverlay(lock) {
-    let overlay = document.getElementById('cg-lock-overlay');
-    if (!overlay) {
-      overlay = document.createElement('div');
-      overlay.id = 'cg-lock-overlay';
-      overlay.style.cssText = [
-        'position:fixed', 'inset:0', 'z-index:2147483647',
-        'background:#0f1a2e', 'color:#fff',
-        'display:flex', 'flex-direction:column', 'align-items:center', 'justify-content:center',
-        'font:600 20px/1.5 system-ui,sans-serif', 'text-align:center', 'padding:32px',
-        'pointer-events:auto', 'user-select:none',
-      ].join(';');
-      const text = document.createElement('div');
-      text.id = 'cg-lock-overlay-text';
-      const frame = document.createElement('iframe');
-      frame.src = chrome.runtime.getURL('lock.html');
-      frame.title = 'Screen locked';
-      frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;visibility:hidden';
-      window.addEventListener('message', function ready(e) {
-        if (!overlay.isConnected) return window.removeEventListener('message', ready);
-        if (e.source !== frame.contentWindow || e.data !== 'cg-lock-ready') return;
-        window.removeEventListener('message', ready);
-        frame.style.visibility = 'visible';
-        text.style.visibility = 'hidden';
-        // So that typing no longer reaches the website.
-        if (document.hasFocus()) frame.focus();
-      });
-      overlay.append(text, frame);
-      document.documentElement.appendChild(overlay);
-
-      // Swallow clicks/keys so they never reach the page underneath.
-      ['click', 'mousedown', 'keydown', 'wheel'].forEach((evt) => {
-        overlay.addEventListener(evt, (e) => { e.stopPropagation(); }, true);
-      });
-
-      _prevOverflow = document.documentElement.style.overflow;
-      document.documentElement.style.overflow = 'hidden';
-    }
     const { title, why } = lockText(lock);
-    overlay.querySelector('#cg-lock-overlay-text').textContent = `${title}. ${why}`;
+    pageCover.pause(true);
+    lockCover.show(chrome.runtime.getURL('lock.html'), `${title}. ${why}`);
   }
 
   function hideLockOverlay() {
-    const overlay = document.getElementById('cg-lock-overlay');
-    if (overlay) overlay.remove();
-    document.documentElement.style.overflow = _prevOverflow || '';
+    lockCover.hide();
+    pageCover.pause(false);
   }
+
+  function coverPage(reason) {
+    if (!reason) return pageCover.hide();
+    pageCover.show(`${chrome.runtime.getURL('blocked.html')}?reason=${reason}&open=1#${window.location.href}`,
+      'This page isn\'t available right now. It comes back when it\'s allowed again.');
+  }
+
+  // A page that opened without the network, or came back with the Back button.
+  const askAboutPage = () => chrome.runtime.sendMessage({ type: 'CG_CHECK_PAGE' })
+    .then(reply => { if (reply && 'reason' in reply) coverPage(reply.reason); }).catch(() => {});
+  askAboutPage();
+  window.addEventListener('pageshow', (e) => { if (e.persisted) askAboutPage(); });
 
   // ---------------------------------------------------------------------------
   // Screen broadcasting — a teacher sharing their own screen to the class.

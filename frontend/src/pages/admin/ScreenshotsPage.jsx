@@ -92,7 +92,10 @@ function ScreenshotModal({ screenshot, onClose, onUpdate }) {
             </div>
             <div className="text-sm font-semibold text-slate-800 truncate max-w-xl">{screenshot.student_name}</div>
             <div className="text-xs text-slate-500 truncate max-w-xl">{screenshot.url}</div>
-            <div className="text-xs text-slate-400 mt-0.5">{new Date(screenshot.created_at).toLocaleString()}</div>
+            <div className="text-xs text-slate-400 mt-0.5">
+              {new Date(screenshot.created_at).toLocaleString()}
+              {screenshot.repeats > 0 && `, and ${screenshot.repeats} more ${screenshot.repeats === 1 ? 'time' : 'times'} until ${new Date(screenshot.last_repeat_at).toLocaleTimeString()}`}
+            </div>
             {screenshot.trigger_detail && (
               <div className="text-xs text-slate-500 mt-1">Detail: <span className="font-mono">{screenshot.trigger_detail}</span></div>
             )}
@@ -289,6 +292,7 @@ export default function ScreenshotsPage() {
                   </td>
                   <td className="px-4 py-3">
                     <RiskBadge score={s.risk_score} category={s.risk_category} />
+                    {s.repeats > 0 && <div className="text-xs text-slate-500 mt-0.5">Happened {s.repeats} more {s.repeats === 1 ? 'time' : 'times'}</div>}
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">
                     {new Date(s.created_at).toLocaleString()}
