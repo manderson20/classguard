@@ -48,6 +48,7 @@ git config --system --add safe.directory "$W/github.git"
 release "$OLD"
 
 step "Install $OLD_VERSION"
+ss -Hltnup | grep -E ':(80|443) ' || true   # anything here is in ClassGuard's way
 git clone -q "$W/github.git" "$SERVER"
 install install
 set -a

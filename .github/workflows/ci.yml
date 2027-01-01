@@ -134,7 +134,9 @@ jobs:
 
       - name: Show the server's logs
         if: failure()
-        run: for c in $(sudo docker ps -a --filter name=classguard- --format '{{.Names}}'); do echo "::group::$c"; sudo docker logs --tail 200 "$c" 2>&1; echo "::endgroup::"; done
+        run: |
+          sudo ss -Hltnup | grep -E ':(53|67|80|443|547) ' || true
+          for c in $(sudo docker ps -a --filter name=classguard- --format '{{.Names}}'); do echo "::group::$c"; sudo docker logs --tail 200 "$c" 2>&1; echo "::endgroup::"; done
 
   dns-engine:
     name: DNS Engine — lint & test
