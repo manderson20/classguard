@@ -281,11 +281,11 @@ export default function Servers({ may }) {
 
       <div className="table-card">
         <table>
-          <thead><tr><th>Server</th><th>Role</th><th>Status</th><th>Connection</th><th>Takes Over</th><th>Database Lag</th><th>Version</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <thead><tr><th>Server</th><th>Status</th><th>Role</th><th>Connection</th><th>Takes Over</th><th>Database Lag</th><th>Version</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
             {[...nodes].sort(byFailover).map((n, i) => (
               <tr key={n.id}>
-                <td className="min-w-56">
+                <td className="min-w-40">
                   <div className="flex items-start gap-3">
                     <Icon path={mdiServer} size={0.9} className={`flex-shrink-0 mt-0.5 ${n.ha_role === 'primary' ? 'text-primary-600' : 'text-slate-500'}`} />
                     <div>
@@ -295,8 +295,8 @@ export default function Servers({ may }) {
                     </div>
                   </div>
                 </td>
-                <td className="whitespace-nowrap">{ROLE_LABEL[n.ha_role] || n.ha_role}</td>
                 <td className="whitespace-nowrap"><ServerStatus node={n} /></td>
+                <td className="whitespace-nowrap">{ROLE_LABEL[n.ha_role] || n.ha_role}</td>
                 <td><Connection link={n.link} /></td>
                 <td className="whitespace-nowrap">{n.ha_role === 'primary' ? 'Always first' : ORDER[i] || `#${i + 1}`}</td>
                 <td className="whitespace-nowrap">{n.ha_role === 'primary' && n.db_lag_bytes == null ? '—' : formatBytes(n.db_lag_bytes)}</td>

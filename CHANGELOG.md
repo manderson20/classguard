@@ -12,6 +12,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.75.0] - 2027-01-01
+
+The System pages have the new design too, and work on a phone.
+
+### Changed
+
+- **High Availability** is seven pages instead of one long one, with a side menu. The first page shows every server and, in one line each, whether the shared address, automatic promotion, database copies and TLS certificate are fine or still need something.
+- **Integrations** has a side menu instead of ten tabs, and each page has its own address. The overview is one table with the status of every system. **Mosyle** and **Snipe-IT** show the setup form right away when they aren't connected yet.
+- **Google Workspace** has the same side menu style, with a link back to all integrations.
+- **Settings** has a side menu. **DNS & Retention** is now two pages: **DNS**, and **Screen Time & Retention**.
+- **VPN**, **Backup & Restore** and **NTP** have tabs. **API Tokens** and the sources under **Roster Sync** are tables.
+- All System pages have their title, **Help** and main button in the same place, and ask before deleting in ClassGuard's own window.
+- People who can only look at High Availability no longer see buttons that wouldn't work for them.
+- On a phone, buttons are big enough to tap, and the **⋯** menu of a wide table stays in view. Nothing changes on a computer.
+
+### Fixed
+
+- Saving the **Snipe-IT** or **Zammad** settings with an empty address or token no longer removes the saved one. Picking Snipe-IT's MAC address fields used to disconnect it.
+- In **VPN** and **NTP**, lists could look empty while they were loading, and clicking in and out of one then deleted it.
+- In **Roster Sync**, the form for a student information system lost the cursor after every letter.
+
 ## [0.74.0] - 2027-01-01
 
 The DNS & Network pages have a new, calmer design with the same layout on every page.
@@ -32,6 +53,33 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - In **RADIUS / NAC**, the form to add a device lost the cursor after every letter.
 - In **IPAM**, **Add IP** opened with a wrong address filled in.
 - **Phone System** remembers how you sorted the phones.
+
+## [0.72.2] - 2027-01-01
+
+A new server joins a cluster with one click. Nothing has to be typed in Terminal.
+
+### Changed
+
+- **Join Cluster on the new server does everything by itself.** It copies the primary's database, keys and settings, and restarts as a standby, while the page shows how far it is. Before, it gave you a script to run in Terminal.
+- **Joining asks for confirmation first**, because everything stored on the new server is replaced. If something goes wrong or the server is switched off halfway, it goes back to how it was and the page says why. You can then try again with a new invite.
+- A server that joins is always a standby with a copy of the database, so the questions about its role are gone.
+- The primary refuses a server with another version before the invite is used up, and a new server with the same name as another one gets a number behind its name.
+
+### Fixed
+
+- After a certificate was set up, opening ClassGuard by its domain name showed "Site Blocked" until the next update. It now works within about two minutes.
+- A new or renewed certificate reaches the other servers within about two minutes. Before, they used it only after a restart.
+
+### Removed
+
+- Instructions on **High Availability** to set up the shared address by hand. ClassGuard does this by itself.
+
+### Upgrade notes
+
+- One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
+- Servers that are already in a cluster stay as they are.
+
+---
 
 ## [0.70.0] - 2027-01-01
 
@@ -109,33 +157,6 @@ Student computers with Windows or Linux get their own ClassGuard app.
 - Students must not be administrators of the computer. An administrator is never locked.
 - Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
 - The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
-## [0.72.2] - 2027-01-01
-
-A new server joins a cluster with one click. Nothing has to be typed in Terminal.
-
-### Changed
-
-- **Join Cluster on the new server does everything by itself.** It copies the primary's database, keys and settings, and restarts as a standby, while the page shows how far it is. Before, it gave you a script to run in Terminal.
-- **Joining asks for confirmation first**, because everything stored on the new server is replaced. If something goes wrong or the server is switched off halfway, it goes back to how it was and the page says why. You can then try again with a new invite.
-- A server that joins is always a standby with a copy of the database, so the questions about its role are gone.
-- The primary refuses a server with another version before the invite is used up, and a new server with the same name as another one gets a number behind its name.
-
-### Fixed
-
-- After a certificate was set up, opening ClassGuard by its domain name showed "Site Blocked" until the next update. It now works within about two minutes.
-- A new or renewed certificate reaches the other servers within about two minutes. Before, they used it only after a restart.
-
-### Removed
-
-- Instructions on **High Availability** to set up the shared address by hand. ClassGuard does this by itself.
-
-### Upgrade notes
-
-- One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
-- Servers that are already in a cluster stay as they are.
-
----
-
 ## [0.68.8] - 2027-01-01
 
 Google Workspace settings have a page for each job.
