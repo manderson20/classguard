@@ -4,7 +4,7 @@ import { blockReason } from '../lib/blockReason';
 
 const STEP_LABELS = {
   policy_resolved:  'Policy in effect',
-  global_allowlist: 'Global allowlist (managed bookmarks)',
+  global_allowlist: 'District allow list',
   lesson_mode:      'Lesson mode',
   penalty_box:      'Penalty box',
   allow_list:       "Policy's allow list",

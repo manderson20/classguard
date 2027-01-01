@@ -39,6 +39,33 @@ A new server joins a cluster with one click. Nothing has to be typed in Terminal
 
 ---
 
+## [0.72.0] - 2027-01-01
+
+All filtering is set in policies: build a policy, then apply it to networks, Google OUs, groups or students.
+
+### Added
+
+- **Networks inherit too.** With Policy Inheritance on, every device on the school network, staff and guests included, gets the District policy, then the policy for **All School Networks**, then the one for its own network. Students' own policies still apply in Chrome on top of that.
+- **Google Managed Bookmarks** in a policy's Websites tab: a switch that opens the websites you bookmark for students in Google Admin. Each student gets the bookmarks of their own OU. ClassGuard reads them again with every Google sync, or with **Sync Now**. District blocks, limited lessons and Penalty Box still win.
+- **Policy Map** has an **Everything** tab with networks and OUs side by side, and a **Networks** tab. **Check** can test a website for a device's address.
+- **Policy Map > Inheritance** previews what would change on each network, and for students on it. **Check** for a student at school also lists the networks where the answer is different.
+
+### Changed
+
+- **The Global Allowlist is now the District Allow List**, in the District policy's Websites tab. It left the AI Classifier page. Its websites moved along and keep working as before.
+- **Stays Open in Lessons** is set for each website on that list. It is on for the websites that were there, and off for new ones. With Policy Inheritance on, a website without it stays closed in Penalty Box too.
+- The policy editor's **Websites** tab shows everything that blocks or allows websites in one place: blocklists, bookmarks, the District Allow List and your own. Type or paste many websites at once. **Blocklists** is no longer a separate tab.
+- **Assignments** is now **Applied To**, and the **DNS Network Policy** setting is the choice **All School Networks** there.
+
+### Upgrade notes
+
+- Migrations 283 and 284. Nothing changes in what opens until you turn Policy Inheritance on.
+- Blocks in the District policy will reach staff and guest devices at school. Put blocks for students only in the policy of the Students OU. The preview shows the difference.
+- The District Allow List needs **Policies** (Edit) instead of **AI Classifier**. No change to the Zabbix template.
+- Bookmarks need the Google scope and the Chrome Policy API from 0.68.5. Bookmarks set for a Google group are not read.
+
+---
+
 ## [0.71.1] - 2027-01-01
 
 Saving an integration no longer erases its saved address and token.
