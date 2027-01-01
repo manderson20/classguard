@@ -467,7 +467,7 @@ function LeasesTab() {
                   {l.type === 0 ? 'IA_NA' : l.type === 2 ? 'IA_PD' : l.type ?? '—'}
                 </td>
                 <td className="px-3 py-2 text-slate-600">{l.hostname || '—'}</td>
-                <td className="px-3 py-2 text-slate-600">{relativeTime(l['valid-lft'] ? Date.now() / 1000 + l['valid-lft'] : null)}</td>
+                <td className="px-3 py-2 text-slate-600">{relativeTime(l.expire)}</td>
                 <td className="px-3 py-2">
                   <button
                     onClick={() => {

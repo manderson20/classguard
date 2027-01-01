@@ -13,7 +13,7 @@
  *     (the one under Integrations > Google Workspace > Device & Directory Sync)
  *
  * Matching strategy:
- *   - Users matched by email first, then google_id.
+ *   - Users matched by google_id first, then email (services/peopleSync.js).
  *   - New users are upserted with google_id from Classroom profile data.
  *   - Existing manually-created users are linked via email match.
  */
@@ -21,6 +21,7 @@
 const { pool } = require('../db');
 const { getServiceAccountAuth } = require('./google');
 const { dropMissingStudents } = require('./rosterSync');
+const { googleAddress, saveRecord, report } = require('./peopleSync');
 
 async function getAuth() {
   return getServiceAccountAuth([
@@ -32,31 +33,36 @@ async function getAuth() {
 }
 
 // ---------------------------------------------------------------------------
-// Upsert a user from Classroom profile data, return ClassGuard user id
+// Upsert a user from Classroom profile data, return ClassGuard user id. What
+// went wrong with them goes in problems.
 // ---------------------------------------------------------------------------
-async function upsertUser(profile, role) {
-  const email    = profile.emailAddress?.toLowerCase();
+async function upsertUser(profile, role, problems) {
+  const address  = profile.emailAddress?.toLowerCase();
   const googleId = profile.id;
-  const name     = profile.name?.fullName || email;
+  const name     = profile.name?.fullName || address;
   const given    = profile.name?.givenName || null;
   const photo    = profile.photoUrl || null;
 
-  if (!email) return null;
+  if (!address) return null;
 
-  const { rows } = await pool.query(
-    `INSERT INTO users (google_id, email, full_name, given_name, photo_url, role, sync_source, last_synced_at)
-     VALUES ($1, $2, $3, $4, $5, $6, 'google', NOW())
-     ON CONFLICT (email) DO UPDATE SET
-       google_id      = COALESCE(EXCLUDED.google_id, users.google_id),
-       full_name      = COALESCE(EXCLUDED.full_name, users.full_name),
-       given_name     = COALESCE(EXCLUDED.given_name, users.given_name),
-       photo_url      = COALESCE(EXCLUDED.photo_url, users.photo_url),
-       sync_source    = CASE WHEN users.sync_source = 'manual' THEN 'google' ELSE users.sync_source END,
-       last_synced_at = NOW()
-     RETURNING id`,
-    [googleId, email, name, given, photo, role]
-  );
-  return rows[0]?.id || null;
+  return saveRecord(problems, address, async () => {
+    const { email, problem } = await googleAddress(googleId, address);
+    if (problem) problems.push(problem);
+    const { rows } = await pool.query(
+      `INSERT INTO users (google_id, email, full_name, given_name, photo_url, role, sync_source, last_synced_at)
+       VALUES ($1, $2, $3, $4, $5, $6, 'google', NOW())
+       ON CONFLICT (email) DO UPDATE SET
+         google_id      = COALESCE(EXCLUDED.google_id, users.google_id),
+         full_name      = COALESCE(EXCLUDED.full_name, users.full_name),
+         given_name     = COALESCE(EXCLUDED.given_name, users.given_name),
+         photo_url      = COALESCE(EXCLUDED.photo_url, users.photo_url),
+         sync_source    = CASE WHEN users.sync_source = 'manual' THEN 'google' ELSE users.sync_source END,
+         last_synced_at = NOW()
+       RETURNING id`,
+      [googleId, email, name, given, photo, role]
+    );
+    return rows[0]?.id || null;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -91,6 +97,7 @@ async function syncClassroom(actorId, onProgress = () => {}) {
   let classesSynced  = 0;
   let studentsSynced = 0;
   let teachersSynced = 0;
+  const problems     = [];
 
   for (const course of courses) {
     const courseId   = course.id;
@@ -127,7 +134,7 @@ async function syncClassroom(actorId, onProgress = () => {}) {
     ).catch(() => []);
 
     for (const t of teachers) {
-      const uid = await upsertUser(t.profile, 'teacher');
+      const uid = await upsertUser(t.profile, 'teacher', problems);
       if (uid) {
         // Set as class teacher (first teacher wins if multiple)
         await pool.query(
@@ -146,7 +153,7 @@ async function syncClassroom(actorId, onProgress = () => {}) {
 
     const enrolled = [];
     for (const s of students || []) {
-      const uid = await upsertUser(s.profile, 'student');
+      const uid = await upsertUser(s.profile, 'student', problems);
       if (uid) {
         await pool.query(
           `INSERT INTO class_members (class_id, student_id, sync_source)
@@ -173,6 +180,8 @@ async function syncClassroom(actorId, onProgress = () => {}) {
 
   const summary = { classesSynced, studentsSynced, teachersSynced };
   onProgress(`Classroom sync complete: ${JSON.stringify(summary)}`);
+  const problem = await report(problems);
+  if (problem) throw new Error(problem); // shown on the Roster Sync page
   return summary;
 }
 

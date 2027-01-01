@@ -53,8 +53,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // configured DC/resolver. No filtering, no logging of internal queries.
   const fwdZone  = fwdZones.find(z => domain === z.domain || domain.endsWith(`.${z.domain}`));
   if (fwdZone) {
-    const answers = await forwardToSpecific(domain, typeNum, fwdZone.forwardTo);
-    return { action: 'allowed', answers };
+    return { action: 'allowed', ...await forwardToSpecific(domain, typeNum, fwdZone.forwardTo) };
   }
 
   // Everything else the pipeline below might need is an independent Redis
@@ -265,22 +264,22 @@ async function resolveQuery(name, typeNum, sourceIp) {
  * before this is called, so we don't log again here.
  */
 async function dryRunForward(domain, typeNum) {
-  const { answers, rcode } = await forwardToUpstream(domain, typeNum);
-  return { action: 'dry_run_blocked', answers: answers || [], rcode };
+  const { answers, rcode, authorities } = await forwardToUpstream(domain, typeNum);
+  return { action: 'dry_run_blocked', answers: answers || [], rcode, authorities };
 }
 
 async function forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId = null, isDryRun = false) {
-  const { answers, cacheHit, rcode } = await forwardToUpstream(domain, typeNum);
+  const { answers, cacheHit, rcode, authorities } = await forwardToUpstream(domain, typeNum);
   if (answers === null && isDryRun) {
     logQuery({ domain, action: 'allowed', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'unresolvable' });
-    return { action: 'unresolvable', answers: [], rcode };
+    return { action: 'unresolvable', answers: [], rcode, authorities };
   }
   if (answers === null) {
     logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'unresolvable' });
     return { action: 'blocked', answers: [], blockReason: 'unresolvable' };
   }
   logQuery({ domain, action: 'allowed', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: null, cacheHit });
-  return { action: 'allowed', answers };
+  return { action: 'allowed', answers, authorities };
 }
 
 // rcodes that mean "this name does not actually resolve" — distinct from
@@ -304,13 +303,15 @@ async function forwardToUpstream(domain, typeNum) {
 
   try {
     const result = await upstream.resolve(domain, typeNum);
-    if (UNRESOLVABLE_RCODES.has(result?.header?.rcode)) return { answers: null, cacheHit: false, rcode: result.header.rcode };
-
     const answers = result?.answers || [];
+    // With no answers, this says how long devices may remember that.
+    const authorities = answers.length ? [] : result?.authorities || [];
+    if (UNRESOLVABLE_RCODES.has(result?.header?.rcode)) return { answers: null, cacheHit: false, rcode: result.header.rcode, authorities };
+
     if (answers.length > 0) {
       await cache.set(domain, typeNum, answers).catch(() => {});
     }
-    return { answers, cacheHit: false };
+    return { answers, cacheHit: false, authorities };
   } catch {
     // Transport failure (timeout, every configured upstream unreachable) —
     // same "doesn't resolve" treatment as an explicit NXDOMAIN/SERVFAIL.
@@ -319,19 +320,18 @@ async function forwardToUpstream(domain, typeNum) {
 }
 
 /**
- * Forward to a specific DNS server (used for conditional forwarding zones).
+ * Forward to a forwarding zone's own DNS servers, in order.
  * Bypasses the normal upstream and the cache — AD DNS changes frequently and
  * caching internal zones would cause stale records.
+ * The real "no such name" or failure is passed on: an empty success would stop
+ * devices from trying their other DNS server.
  */
-async function forwardToSpecific(domain, typeNum, serverIp) {
-  const DNS2 = require('dns2');
-  const TYPE_NAMES = { 1:'A', 2:'NS', 5:'CNAME', 6:'SOA', 12:'PTR', 15:'MX', 16:'TXT', 28:'AAAA', 33:'SRV', 255:'ANY' };
+async function forwardToSpecific(domain, typeNum, servers) {
   try {
-    const client  = new DNS2({ dns: serverIp, retries: 1, timeout: 3000 });
-    const result  = await client.resolve(domain, TYPE_NAMES[typeNum] || 'A');
-    return result?.answers || [];
+    const result = await upstream.ask([].concat(servers), domain, typeNum, { nextOnRefusal: true });
+    return { answers: result.answers || [], authorities: result.authorities || [], rcode: result.header?.rcode };
   } catch {
-    return [];
+    return { answers: [], rcode: Packet.RCODE.SERVFAIL };
   }
 }
 
@@ -378,8 +378,9 @@ async function buildResponse(request, result) {
     }
   } else {
     response.answers = result.answers || [];
-    // Only set during passive mode: the real "no such name" answer,
-    // where the block page would otherwise go.
+    response.authorities = result.authorities || [];
+    // Set during passive mode, where the block page would otherwise go, and
+    // for forwarding zones: the real "no such name" answer.
     if (result.rcode) response.header.rcode = result.rcode;
   }
 
