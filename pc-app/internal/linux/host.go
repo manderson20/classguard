@@ -104,7 +104,7 @@ func (h *Host) Session() *service.Session {
 	case "x11":
 	case "wayland":
 		// Wayland lets no program see the screen or cover it, on purpose.
-		session.Problem = "This PC uses Wayland. Choose an X11 (Xorg) desktop on the sign-in screen."
+		session.Problem = "This PC uses Wayland, which lets no app lock or show the screen. Use a desktop with X11, such as Linux Mint or Xfce."
 	default:
 		return nil // a text console
 	}

@@ -70,7 +70,7 @@ function Key([byte[]]$keys) {
   [array]::Reverse($keys)
   foreach ($k in $keys) { [Win]::keybd_event($k, [Win]::MapVirtualKey($k, 0), 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
 }
-function Type($text) { foreach ($c in $text.ToCharArray()) { Key @([byte]([Win]::VkKeyScan($c) -band 0xff)) } }
+function TypeText($text) { foreach ($c in $text.ToCharArray()) { Key @([byte]([Win]::VkKeyScan($c) -band 0xff)) } }
 function ScreenColor($x, $y) {
   $a = Area; $img = New-Object System.Drawing.Bitmap 1, 1
   $g = [System.Drawing.Graphics]::FromImage($img)
@@ -135,7 +135,7 @@ Start-Sleep 3; Picture desktop
 Lock 1
 WaitFor 10 'a lock covers the screen' { Covered }
 Picture lock
-Click 300 300; Type 'sneaky'; Key @(0x12, 0x09); Key @(0x5B); Key @(0x12, 0x73); Key @(0x11, 0x1B); Start-Sleep 2
+Click 300 300; TypeText 'sneaky'; Key @(0x12, 0x09); Key @(0x5B); Key @(0x12, 0x73); Key @(0x11, 0x1B); Start-Sleep 2
 WaitFor 2 'it stays, whatever keys are pressed' { Covered }
 AsStudent 'cmd /c (taskkill /f /im classguard.exe & sc stop ClassGuard & net stop ClassGuard & type C:\ProgramData\ClassGuard\config.json) > C:\Users\Public\try.txt 2>&1'
 Start-Sleep 5
@@ -153,10 +153,10 @@ Lock 2
 WaitFor 10 'it is locked again' { Covered }
 $a = Area
 Click ($a.W / 2) ($a.H / 2 + 149); Picture lock-code
-Type 'wrong1234'; Key @(0x0D)
+TypeText 'wrong1234'; Key @(0x0D)
 WaitFor 10 'a wrong code is reported' { $o = @((State).overrides); $o.Count -eq 1 -and -not $o[0].ok }
 Start-Sleep 1; Picture lock-wrong-code
-Type 'abc-def-gh2'; Key @(0x0D)
+TypeText 'abc-def-gh2'; Key @(0x0D)
 WaitFor 10 'the right code unlocks it' { -not (Covered) }
 WaitFor 10 'and is reported with proof of whose it was' { $o = @((State).overrides); $o.Count -eq 2 -and $o[1].ok -and $o[1].proof.Length -eq 64 }
 
