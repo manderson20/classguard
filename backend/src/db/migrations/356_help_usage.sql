@@ -4,7 +4,7 @@ UPDATE kb_articles SET title = 'ClassGuard Usage', page_paths = ARRAY['/admin/us
 WHERE slug = 'staff-analytics' AND title = 'Staff Analytics';
 UPDATE kb_articles SET page_paths = ARRAY['/admin/usage', '/admin/staff-analytics'] WHERE slug = 'staff-analytics';
 
-UPDATE kb_articles SET content_version = '0.82.0', updated_at = NOW(), content = $kb$How staff use ClassGuard, and who changed what. Students are never counted here.
+UPDATE kb_articles SET content_version = '0.80.1', updated_at = NOW(), content = $kb$How staff use ClassGuard, and who changed what. Students are never counted here.
 
 Choose **7 Days**, **30 Days** or **School Year**, which starts on August 1. With more than one school, you can also choose a building. **Export** downloads what you see.
 

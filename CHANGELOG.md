@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [Unreleased]
+## [0.80.1] - 2027-01-01
 
 See how staff use ClassGuard, and who changed what.
 
@@ -36,7 +36,7 @@ See how staff use ClassGuard, and who changed what.
 - Roles that could open **Staff Analytics** open **ClassGuard Usage**. Only super admins see **Changes** until you add its permission to a role.
 - Features count back to before this update. Pages, and most changes, are recorded from this update on.
 - Import the Zabbix template again to get the new totals.
-- Two migrations. The new table with page counts isn't part of the backup, like other activity.
+- Two migrations (355 and 356). The new table with page counts isn't part of the backup, like other activity.
 
 ## [0.80.0] - 2027-01-01
 
