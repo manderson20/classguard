@@ -4,7 +4,7 @@ const { query, withTransaction } = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
-const { invalidatePolicy, invalidateNetworkPolicy } = require('../services/policyResolver');
+const { invalidatePolicy, invalidateNetworkPolicy, studentsPerPolicy } = require('../services/policyResolver');
 const { parseCsv, classifyRows, classifyUrl, isValidUrlPattern } = require('../services/goguardianImport');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { parseAccountDomains, schoolDomains } = require('../services/googleAccounts');
@@ -346,6 +346,12 @@ router.get('/', async (req, res) => {
     GROUP BY p.id
     ORDER BY p.is_default DESC, p.name
   `);
+  // These block every site that isn't listed, so the page says who gets them.
+  const strict = rows.filter(p => p.default_action === 'block' && p.mode === 'standard');
+  if (strict.length) {
+    const students = await studentsPerPolicy();
+    for (const p of strict) p.student_count = students[p.id] || 0;
+  }
   res.json(rows);
 });
 

@@ -12,6 +12,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.57.1] - 2027-01-01
+
+### Changed
+
+- **Policies set to "Block by default" now really block in students' Chrome.** Until now this only worked on the school network, for the DNS Network Policy, and in other browsers on Macs. In Chrome, every site still opened. After this update, a student with such a policy can only open the sites it allows, at school and at home. Sites the school always allows, Google sign-in and ClassGuard itself stay open. Passive Mode turns it off, like other blocking. **Check your policies before you turn Passive Mode off**, including ones imported from GoGuardian: **Policies** now marks each one and shows how many students get it.
+- **Safety banners only reach people who can act on them.** The red banner for an urgent safety alert went to every signed-in staff member, and its button opened a page that teachers can't open. Now it goes to people whose role includes **Screenshots**, and the filter bypass banner to people whose role includes **Safety Alerts**. Emails go to the same people as before.
+
+### Fixed
+
+- **"Request to unblock this website" works on the block page in Chrome.** The button did nothing. The page also names the site that was blocked. It could show the site the student came from, or none.
+- **The parent report lists flagged safety events without an AI service.** It said there were none unless an AI service was connected. It now lists web pages with a risk score of 60 or more and leaves out what staff dismissed. It doesn't cover AI chats.
+
+### Upgrade notes
+
+- Migration 200 updates four help articles. No new permissions.
+- Students' Chrome needs version 0.0.36 of the extension, which updates by itself.
+
+---
+
 ## [0.54.2] - 2027-01-01
 
 ### Added

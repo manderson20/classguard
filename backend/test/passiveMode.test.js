@@ -41,6 +41,9 @@ test('works out what Chrome and the network filter would block', async () => {
   assert.equal(await check('https://malware.test/'), 'blocklist school');
   assert.equal(await check('https://ok.test/', {}, { defaultAction: 'block' }), 'default_deny school', 'a student policy can’t loosen the network');
   assert.equal(await check('https://always.test/', {}, { defaultAction: 'block' }), null);
+  assert.equal(await check('https://other.test/', { defaultAction: 'block' }), 'default_deny anywhere');
+  assert.equal(await check('https://ok.test/', { defaultAction: 'block' }), null);
+  assert.equal(await check('http://10.0.0.5/', { defaultAction: 'block' }), null);
   assert.equal(await check('http://8.8.8.8/'), 'direct_ip anywhere');
   assert.equal(await check('http://10.0.0.5/'), null);
   assert.equal(await check('http://[2001:db8::1]/'), 'direct_ip anywhere');

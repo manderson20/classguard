@@ -6,6 +6,7 @@ const { blockedSites } = require('./blockedSites');
 const { openFor } = require('./siteAccess');
 
 const POLICY_TTL = 60; // seconds
+const GOOGLE_SIGN_IN = ['accounts.google.com', 'oauth2.googleapis.com'];
 
 // ---------------------------------------------------------------------------
 // Cache helpers
@@ -215,6 +216,12 @@ async function resolvePolicy(studentId, location = 'any') {
       [manualBlockedSites, blockedSites].map(list => list(result.blockedCategories).catch(() => [])));
     result.resolvedDenyDomains = [...new Set([...result.resolvedDenyDomains, ...manual, ...checked])];
   }
+  // "Block by default" still opens what the school opens for everyone, and the
+  // pages that Google sign-in needs.
+  if (result.mode === 'standard' && result.defaultAction === 'block') {
+    const { rows } = await query('SELECT domain FROM allowlist_overrides');
+    result.resolvedAllowDomains = [...new Set([...result.resolvedAllowDomains, ...GOOGLE_SIGN_IN, ...rows.map(r => r.domain)])];
+  }
   // Sites opened by approving an unblock request. Listed separately too: DNS
   // follows the network policy, and only opens these for this person.
   let ttl = POLICY_TTL;
@@ -334,6 +341,30 @@ async function buildResolvedPolicy(policy, mode = null, baseAllowDomains = [], b
     // 'block' = allowlist-only (block everything except resolvedAllowDomains)
     defaultAction: policy?.default_action || 'allow',
   };
+}
+
+// How many students get each policy, by the same order as resolvePolicy().
+// Lessons and restrictions of the moment don't count. { [policyId]: number }
+async function studentsPerPolicy() {
+  const { rows } = await query(`
+    SELECT COALESCE(s.policy_id, g.policy_id, o.policy_id, d.id) AS policy_id, COUNT(*)::int AS students
+    FROM users u
+    LEFT JOIN LATERAL (
+      SELECT policy_id FROM policy_assignments
+      WHERE target_type = 'student' AND target_id = u.id AND location = 'any'
+      ORDER BY priority DESC LIMIT 1) s ON true
+    LEFT JOIN LATERAL (
+      SELECT pa.policy_id FROM policy_assignments pa JOIN group_members gm ON gm.group_id = pa.target_id
+      WHERE pa.target_type = 'group' AND gm.user_id = u.id AND pa.location = 'any'
+      ORDER BY pa.priority DESC LIMIT 1) g ON true
+    LEFT JOIN LATERAL (
+      SELECT policy_id FROM policy_assignments
+      WHERE target_type = 'ou' AND u.google_ou LIKE target_ou || '%' AND location = 'any'
+      ORDER BY LENGTH(target_ou) DESC LIMIT 1) o ON true
+    LEFT JOIN policies d ON d.id::text = (SELECT value FROM settings WHERE key = 'default_policy_id')
+    WHERE u.role = 'student' AND u.is_active IS NOT FALSE
+    GROUP BY 1`);
+  return Object.fromEntries(rows.filter(r => r.policy_id).map(r => [r.policy_id, r.students]));
 }
 
 // Cached so unidentified-device DNS lookups don't hit Postgres on every query
@@ -491,5 +522,5 @@ async function invalidateNetworkPolicy() {
 module.exports = {
   resolvePolicy, invalidatePolicy, invalidatePoliciesForClass,
   resolveNetworkPolicy, invalidateNetworkPolicy,
-  buildResolvedPolicy, explainPolicyChain, getActiveLessonSessionId,
+  buildResolvedPolicy, explainPolicyChain, studentsPerPolicy, getActiveLessonSessionId,
 };

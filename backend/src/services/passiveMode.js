@@ -70,10 +70,12 @@ async function chromeReason(url, host, policy, lookup) {
   const rules = policy.resolvedUrlRules || [];
   if (rules.some(r => r.rule_type !== 'deny' && matchesFilter(url, r.pattern))) return null;
   if (rules.some(r => r.rule_type === 'deny' && matchesFilter(url, r.pattern))) return 'url_rule';
+  const allowOnly = policy.defaultAction === 'block' ? 'default_deny' : null;
   const ip = host.replace(/^\[|\]$/g, '');
-  if (net.isIP(ip)) return policy.block_direct_ip && !PRIVATE_IP.test(ip) ? 'direct_ip' : null;
+  if (net.isIP(ip)) return PRIVATE_IP.test(ip) ? null : policy.block_direct_ip ? 'direct_ip' : allowOnly;
   if (inList(host, policy.resolvedAllowDomains)) return null;
   if (inList(host, policy.resolvedDenyDomains)) return 'deny_list';
+  if (allowOnly) return allowOnly;
   const sites = await lookup.chromeSites(policy.blockedCategories);
   const site = withParents(host).find(d => sites.has(d));
   return site ? `category:${await lookup.category(site) || 'other'}` : null;

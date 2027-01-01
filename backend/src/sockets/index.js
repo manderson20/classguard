@@ -35,16 +35,18 @@ const setupSockets = (io) => {
     // Every student joins their own private room so we can push policy updates
     socket.join(`student:${userId}`);
 
-    // Every staff member auto-joins this room (no explicit join call needed,
-    // unlike class rooms below) so an urgent safety alert reaches whoever's
-    // logged in right now, not just whichever class room they happen to
-    // have open.
+    // Every staff member joins this room, for notices such as an internet outage.
     if (role && role !== 'student') {
       socket.join('role:staff');
     } else {
       // In case the screen was unlocked while this device was offline.
       wasUnlocked(userId).then(yes => { if (yes) socket.emit('lock:release'); }).catch(() => {});
     }
+
+    // Safety banners only reach people who can open the page behind them, from
+    // whichever page they have open.
+    if (can(socket.user, 'screenshots.view'))   socket.join('safety:screenshots');
+    if (can(socket.user, 'safety_alerts.view')) socket.join('safety:filter-bypass');
 
     // Urgent AI chats only reach people who may read them.
     if (can(socket.user, 'ai_chats.view'))       socket.join('ai-chats:student');
@@ -273,12 +275,10 @@ const setupSockets = (io) => {
     } catch {}
   });
 
-  // High-severity safety event (risk_score >= 85) — broadcast to every
-  // logged-in staff member immediately, not just the student's own
-  // teachers, since self-harm/violence-tier content warrants everyone
-  // seeing it, not just whoever happens to have that class room open.
+  // High-severity safety event (risk_score >= 85). Goes right away to everyone
+  // who may open Screenshots, whichever page they have open.
   events.on('safety:urgent_alert', (payload) => {
-    io.to('role:staff').emit('safety:urgent_alert', payload);
+    io.to('safety:screenshots').emit('safety:urgent_alert', payload);
   });
 
   // Never to the person whose chat it is.
@@ -294,10 +294,10 @@ const setupSockets = (io) => {
   });
 
   // Filter bypass detection -- a student-safety event (the filter has
-  // stopped applying to this device, same audience as urgent_alert above),
-  // not an infra one.
+  // stopped applying to this device), not an infra one. Goes to everyone who
+  // may open Filter Bypass Alerts.
   events.on('safety:filter_bypass', (payload) => {
-    io.to('role:staff').emit('safety:filter_bypass', payload);
+    io.to('safety:filter-bypass').emit('safety:filter_bypass', payload);
   });
 
   // HA auto-promotion firing is an infra/ops event, not a student-safety or
