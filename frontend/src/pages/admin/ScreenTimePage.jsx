@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import Avatar from '../../components/Avatar';
@@ -38,15 +38,45 @@ function toLocalInput(date) {
   return d.toISOString().slice(0, 16);
 }
 
+// 'other' is time from before ClassGuard noted the type of device.
+const DEVICES = { chromebook: 'Chromebook', mac: 'Mac', windows: 'Windows PC', linux: 'Linux PC', other: 'Type not known' };
+const byDevice = (types = {}) => Object.entries(types).sort((a, b) => b[1] - a[1])
+  .map(([type, seconds]) => `${DEVICES[type] || type} ${formatDuration(seconds)}`).join(' · ');
+
+function Days({ studentId, query }) {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['screen-time-daily', studentId, query],
+    queryFn:  () => api.get(`/screen-time/daily?student_id=${studentId}&${query}`),
+  });
+  if (isLoading) return <p className="text-xs text-slate-500">Loading…</p>;
+  if (isError)   return <p className="text-xs text-red-600">The days couldn&apos;t be loaded.</p>;
+  const max = Math.max(1, ...data.days.map(d => d.active_seconds));
+  return (
+    <ul className="space-y-2">
+      {data.days.map(d => (
+        <li key={d.day} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="text-xs font-medium text-slate-600 w-28">
+            {new Date(`${d.day}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}
+          </span>
+          <div className="w-56"><UsageBar value={d.active_seconds} max={max} /></div>
+          <span className="text-xs text-slate-500">{byDevice(d.device_types)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function ScreenTimePage() {
+  const [open, setOpen] = useState(null);
   const [range, setRange] = useState({
     from: toLocalInput(Date.now() - 7 * 86400_000),
     to:   toLocalInput(Date.now()),
   });
 
+  const query = `from=${new Date(range.from).toISOString()}&to=${new Date(range.to).toISOString()}`;
   const { data, isLoading } = useQuery({
     queryKey: ['screen-time-summary', range],
-    queryFn:  () => api.get(`/screen-time/summary?from=${new Date(range.from).toISOString()}&to=${new Date(range.to).toISOString()}&limit=200`),
+    queryFn:  () => api.get(`/screen-time/summary?${query}&limit=200`),
     refetchInterval: 60_000,
   });
 
@@ -61,8 +91,8 @@ export default function ScreenTimePage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Screen Time</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Active device usage — Chromebooks and Macs only (same extension on both).
-          Recording/reporting only, no limits are applied from this page.
+          How long each student used Chromebooks, Macs and Chrome on PCs. Time on two devices at once counts once.
+          Nothing is limited from this page.
         </p>
       </div>
 
@@ -71,12 +101,12 @@ export default function ScreenTimePage() {
         <div>
           <label className="label">From</label>
           <input type="datetime-local" className="input text-xs" value={range.from}
-            onChange={e => setRange(r => ({ ...r, from: e.target.value }))} />
+            onChange={e => e.target.value && setRange(r => ({ ...r, from: e.target.value }))} />
         </div>
         <div>
           <label className="label">To</label>
           <input type="datetime-local" className="input text-xs" value={range.to}
-            onChange={e => setRange(r => ({ ...r, to: e.target.value }))} />
+            onChange={e => e.target.value && setRange(r => ({ ...r, to: e.target.value }))} />
         </div>
       </div>
 
@@ -110,12 +140,16 @@ export default function ScreenTimePage() {
             </thead>
             <tbody className="divide-y divide-slate-50">
               {students.map(s => (
-                <tr key={s.id} className="hover:bg-slate-50 transition-colors">
+                <Fragment key={s.id}>
+                <tr className="hover:bg-slate-50 transition-colors">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
                       <Avatar name={s.full_name} email={s.email} />
                       <div>
-                        <div className="font-medium text-slate-800 leading-none">{s.full_name || '—'}</div>
+                        <button type="button" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}
+                          className="font-medium text-slate-800 leading-none hover:underline text-left">
+                          {s.full_name || s.email} <span aria-hidden="true" className="text-slate-400">{open === s.id ? '▾' : '▸'}</span>
+                        </button>
                         <div className="text-xs text-slate-400 mt-0.5">{s.email}</div>
                       </div>
                     </div>
@@ -125,8 +159,13 @@ export default function ScreenTimePage() {
                   </td>
                   <td className="px-4 py-3">
                     <UsageBar value={s.active_seconds} max={max} />
+                    <div className="text-xs text-slate-500 mt-1">{byDevice(s.device_types)}</div>
                   </td>
                 </tr>
+                {open === s.id && (
+                  <tr className="bg-slate-50"><td colSpan={3} className="px-5 py-4"><Days studentId={s.id} query={query} /></td></tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

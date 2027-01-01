@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                          : "\(school) can see where this Mac is", action: nil, keyEquivalent: "")
         }
         if appUse.isOn {
-            menu.addItem(withTitle: "\(server.effectiveSettings.organizationName) can see which apps are used",
+            menu.addItem(withTitle: "\(server.effectiveSettings.organizationName) can see which apps are open and used, and when",
                          action: nil, keyEquivalent: "")
         }
         let settings = server.effectiveSettings

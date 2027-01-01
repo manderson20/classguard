@@ -66,7 +66,7 @@ async function recordFromChrome(user, deviceId, value) {
 async function totals({ from, to, teacherId = null, limit, offset }) {
   const { rows } = await query(
     `WITH used AS (
-       SELECT s.student_id, s.device_type, s.device_id,
+       SELECT s.student_id, COALESCE(s.device_type, 'other') AS device_type,
          tstzrange(GREATEST(s.started_at, $1), LEAST(${END}, $2)) AS span
        FROM screen_time_intervals s
        WHERE s.started_at < $2 AND ${END} > $1 AND ${END} > s.started_at
@@ -83,8 +83,7 @@ async function totals({ from, to, teacherId = null, limit, offset }) {
          FROM (SELECT student_id, device_type, unnest(range_agg(span)) AS span FROM used GROUP BY 1, 2) x GROUP BY 1, 2
        ) y GROUP BY student_id
      )
-     SELECT u.id, u.full_name, u.email, u.google_ou, t.seconds::int AS active_seconds, b.types AS device_types,
-       (SELECT COUNT(DISTINCT device_id)::int FROM used WHERE used.student_id = u.id) AS device_count
+     SELECT u.id, u.full_name, u.email, u.google_ou, t.seconds::int AS active_seconds, b.types AS device_types
      FROM total t JOIN by_type b USING (student_id) JOIN users u ON u.id = t.student_id
      WHERE u.role = 'student' AND u.is_active
      ORDER BY t.seconds DESC, u.id LIMIT $4 OFFSET $5`,
@@ -98,7 +97,7 @@ async function totals({ from, to, teacherId = null, limit, offset }) {
 async function byDay(studentId, from, to, zone) {
   const { rows } = await query(
     `WITH used AS (
-       SELECT s.device_type, tstzrange(GREATEST(s.started_at, $2), LEAST(${END}, $3)) AS span
+       SELECT COALESCE(s.device_type, 'other') AS device_type, tstzrange(GREATEST(s.started_at, $2), LEAST(${END}, $3)) AS span
        FROM screen_time_intervals s
        WHERE s.student_id = $1 AND s.started_at < $3 AND ${END} > $2 AND ${END} > s.started_at
      ),

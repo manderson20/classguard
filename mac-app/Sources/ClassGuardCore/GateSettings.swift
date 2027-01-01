@@ -19,6 +19,8 @@ public struct ServerSettings: Codable, Equatable {
     public var appUseHours: [SchoolDay]?
     /// The batch of app use that the server has saved.
     public var appUseReceived: String?
+    /// The server's clock, in seconds since 1970.
+    public var serverTime: Double?
 
     enum CodingKeys: String, CodingKey {
         case gateEnabled = "gate_enabled"
@@ -31,6 +33,7 @@ public struct ServerSettings: Codable, Equatable {
         case recordAppUse = "record_app_use"
         case appUseHours = "app_use_hours"
         case appUseReceived = "app_use_received"
+        case serverTime = "server_time"
     }
 
     public init(gateEnabled: Bool, organizationName: String,
