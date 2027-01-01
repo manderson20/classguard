@@ -103,12 +103,17 @@ export async function checkOpening({ tabId, url }, policy, onBlocked) {
   const code = cg_overrides.some(o => new Date(o.expires_at).getTime() > Date.now() && under(host, o.domain));
   if (code && !teacher) return;
 
-  const listed = await isListed(host, url, policy);
+  const listed = await isListed(host, url, policy).catch((err) => {
+    if (err.status !== 429) throw err; // no answer: it opens
+    return { busy: true }; // too many sites at once (backend fairUse.js): wait, or that would be a way in
+  });
   // A code opens what the school blocks, not what the teacher does for the class.
-  if (!listed || (code && !listed.byTeacher)) return;
-  await rememberBlocked({ host, ...listed });
-  await onBlocked();
+  if (!listed || (code && !listed.byTeacher && !listed.busy)) return;
+  if (!listed.busy) {
+    await rememberBlocked({ host, ...listed });
+    await onBlocked();
+  }
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || ![tab.pendingUrl, tab.url].some(u => hostOf(u) === host)) return; // already somewhere else
-  await chrome.tabs.update(tabId, { url: `${chrome.runtime.getURL('/blocked.html')}?reason=${listed.byTeacher ? 'lesson' : 'policy'}#${url}` }).catch(() => {});
+  await chrome.tabs.update(tabId, { url: `${chrome.runtime.getURL('/blocked.html')}?reason=${listed.busy ? 'wait' : listed.byTeacher ? 'lesson' : 'policy'}#${url}` }).catch(() => {});
 }

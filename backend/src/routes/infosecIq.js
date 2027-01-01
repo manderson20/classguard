@@ -1,4 +1,5 @@
 const express  = require('express');
+const { noFormula } = require('../services/spreadsheet');
 const router   = express.Router();
 const { pool } = require('../db');
 const { authenticate }      = require('../middleware/auth');
@@ -171,7 +172,7 @@ router.get('/grade-cards/export.csv', ...auth, async (req, res) => {
       r.training_completion_pct, r.modules_enrolled, r.modules_completed,
       r.training_time_minutes, r.assessments_passed, r.assessments_failed,
       r.last_activity_at ? new Date(r.last_activity_at).toLocaleDateString() : '',
-    ].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))].join('\n');
+    ].map(v => `"${noFormula(v).replace(/"/g, '""')}"`).join(','))].join('\n');
 
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', 'attachment; filename="security-grade-cards.csv"');

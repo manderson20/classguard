@@ -62,6 +62,11 @@ function claimsOf(req) {
 // Students have their own limit, per account. Before the body is read.
 app.use('/api/', (req, res, next) => {
   req.claims = claimsOf(req);
+  // An unexpected error can name tables, files or servers. Staff see it, students don't.
+  if (req.claims?.role === 'student') {
+    const json = res.json.bind(res);
+    res.json = (body) => json(res.statusCode === 500 && body?.error ? { error: 'Something went wrong. Please try again.' } : body);
+  }
   studentLimit(req.claims, req, res, next);
 });
 
