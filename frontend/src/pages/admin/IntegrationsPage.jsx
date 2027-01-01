@@ -2529,7 +2529,7 @@ function ZabbixHosts({ source, alarms, others, several }) {
     <p className="mt-2 text-sm text-slate-600 break-words">
       {several && <>Zabbix at {source}: </>}
       The alarms come from the host <b>{alarms}</b>.
-      {others.length > 0 && <> {others.join(', ')} {others.length === 1 ? 'has' : 'have'} the same numbers without the alarms, so you get each alarm once. If {alarms} stops reading ClassGuard for 15 minutes, another host takes over.</>}
+      {others.length > 0 && <> {new Intl.ListFormat('en').format(others)} {others.length === 1 ? 'has' : 'have'} the same numbers without the alarms, so you get each alarm once. If {alarms} stops reading ClassGuard for 15 minutes, another host takes over.</>}
     </p>
   );
 }
