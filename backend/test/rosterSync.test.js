@@ -52,6 +52,7 @@ test('the Google sync turns off a few leavers, but a big part of the school only
   assert.equal(await active(), 55);
   assert.equal(cut.missing, 45);
   assert.match(cut.problem, /missing from Google's list of 10 people, so nobody was turned off\. They are 45 students, last in \/Students \(45\)\./);
+  assert.equal(cut.held, true);
   await google.syncUsers(directory(people.slice(0, 10)), null, { turnOff: 44 });
   assert.equal(await active(), 55, 'more are missing than someone agreed to');
   assert.equal((await google.syncUsers(directory([]), null, { turnOff: 55 })).missing, 0);

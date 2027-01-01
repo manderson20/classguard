@@ -4,6 +4,7 @@ const { pool } = require('../db');
 const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const infoseciq = require('../services/infosecIq');
+const { recordOutcome } = require('../services/rosterSync');
 const { buildExitTicketPdf } = require('../services/exitTicket');
 
 const auth = [authenticate, requirePermission('infoseciq')];
@@ -29,12 +30,13 @@ router.get('/settings', ...auth, async (req, res) => {
 });
 
 router.put('/settings', ...auth, async (req, res) => {
-  const { base_url, api_key } = req.body;
+  const { base_url, api_key, remove_key } = req.body;
   try {
     const pairs = [
       ['infoseciq_base_url', base_url || 'https://securityiq.infosecinstitute.com/api/v2'],
     ];
-    if (api_key && api_key !== '***') pairs.push(['infoseciq_api_key', api_key]);
+    if (remove_key) pairs.push(['infoseciq_api_key', '']);
+    else if (api_key && api_key !== '***') pairs.push(['infoseciq_api_key', api_key]);
     for (const [key, value] of pairs) {
       await pool.query(
         `INSERT INTO settings (key, value, updated_at) VALUES ($1,$2,NOW())
@@ -59,9 +61,7 @@ router.post('/test', ...auth, async (req, res) => {
 
 router.post('/sync', ...auth, async (req, res) => {
   res.json({ status: 'started' });
-  infoseciq.syncAll()
-    .then(r => console.log('[infoseciq] sync complete:', JSON.stringify(r)))
-    .catch(err => console.error('[infoseciq] sync error:', err.message));
+  recordOutcome('infoseciq', () => infoseciq.syncAll().then(r => console.log('[infoseciq] sync complete:', JSON.stringify(r))));
 });
 
 router.post('/sync/learners', ...auth, async (req, res) => {

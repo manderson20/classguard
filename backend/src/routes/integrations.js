@@ -1,6 +1,8 @@
 const express = require('express');
 const router  = express.Router();
 const { recordOutcome: recordSyncOutcome } = require('../services/rosterSync');
+const { configured } = require('../services/integrationConfig');
+const zabbixHosts = require('../services/zabbixHosts');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
@@ -29,7 +31,7 @@ async function zabbixAddress() {
 
 // GET /api/v1/integrations/zabbix — address to use, and whether Zabbix gets through
 router.get('/zabbix', ...auth, async (req, res) => {
-  res.json({ address: await zabbixAddress(), ...zabbixStatus.get() });
+  res.json({ address: await zabbixAddress(), ...zabbixStatus.get(), hosts: await zabbixHosts.list() });
 });
 
 // GET /api/v1/integrations/zabbix/template — the Zabbix template with the
@@ -85,23 +87,15 @@ router.get('/status', ...auth, async (req, res) => {
   const cfg = Object.fromEntries(rows.map(r => [r.key, r.value]));
   const deviceCount = Object.fromEntries(counts.map(r => [r.source, parseInt(r.count, 10)]));
 
-  // "configured" here means directory/device sync can actually run, which needs the
-  // service account + superadmin email — NOT the same as google_client_id/secret,
-  // which is the separate Web-application OAuth client used only for admin/teacher
-  // SSO login. A site can have SSO working with zero ability to sync devices, and
-  // vice versa.
-  const googleSyncConfigured = !!(
-    (cfg.google_service_account_json || process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH) &&
-    (cfg.google_superadmin_email || process.env.SUPERADMIN_EMAIL)
-  );
+  const on = configured(cfg);
 
   res.json({
-    zammad:      { configured: !!(cfg.zammad_url && cfg.zammad_token),    lastSync: cfg.last_zammad_sync  || null, lastError: cfg.last_zammad_error  || null },
-    mosyle:      { configured: !!(cfg.mosyle_access_token && cfg.mosyle_email && cfg.mosyle_password), lastSync: cfg.last_mosyle_sync  || null, lastError: cfg.last_mosyle_error  || null, deviceCount: deviceCount.mosyle  ?? 0 },
-    snipeit:     { configured: !!(cfg.snipeit_url && (cfg.snipeit_token || (cfg.snipeit_client_id && cfg.snipeit_client_secret))), lastSync: cfg.last_snipeit_sync || null, lastError: cfg.last_snipeit_error || null, deviceCount: deviceCount.snipeit ?? 0, macFields: (() => { try { return JSON.parse(cfg.snipeit_mac_fields || '[]'); } catch { return []; } })() },
-    google:      { configured: googleSyncConfigured, lastSync: cfg.last_google_sync || null, lastError: cfg.last_google_error || null, missing: cfg.last_google_error ? parseInt(cfg.last_google_missing, 10) || 0 : 0 },
-    googleDevices: { configured: googleSyncConfigured, lastSync: cfg.last_google_devices_sync || null, lastError: cfg.last_google_devices_error || null, deviceCount: deviceCount.google_admin ?? 0 },
-    infoseciq:   { has_key: !!cfg.infoseciq_api_key, configured: !!cfg.infoseciq_api_key, lastSync: cfg.last_infoseciq_sync || null, lastError: cfg.last_infoseciq_error || null },
+    zammad:      { configured: on.zammad,    lastSync: cfg.last_zammad_sync  || null, lastError: cfg.last_zammad_error  || null },
+    mosyle:      { configured: on.mosyle, lastSync: cfg.last_mosyle_sync  || null, lastError: cfg.last_mosyle_error  || null, deviceCount: deviceCount.mosyle  ?? 0 },
+    snipeit:     { configured: on.snipeit, lastSync: cfg.last_snipeit_sync || null, lastError: cfg.last_snipeit_error || null, deviceCount: deviceCount.snipeit ?? 0, macFields: (() => { try { return JSON.parse(cfg.snipeit_mac_fields || '[]'); } catch { return []; } })() },
+    google:      { configured: on.google, lastSync: cfg.last_google_sync || null, lastError: cfg.last_google_error || null, missing: cfg.last_google_error ? parseInt(cfg.last_google_missing, 10) || 0 : 0 },
+    googleDevices: { configured: on.google, lastSync: cfg.last_google_devices_sync || null, lastError: cfg.last_google_devices_error || null, deviceCount: deviceCount.google_admin ?? 0 },
+    infoseciq:   { has_key: !!cfg.infoseciq_api_key, configured: on.infoseciq, lastSync: cfg.last_infoseciq_sync || null, lastError: cfg.last_infoseciq_error || null },
   });
 });
 
