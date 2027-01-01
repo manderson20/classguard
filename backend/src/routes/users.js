@@ -114,7 +114,7 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
     conditions.push(`u.id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(userId);
   }
@@ -352,7 +352,7 @@ router.get('/:id/effective-policy', authenticate, requirePermission('users.view'
     const { rows: membership } = await query(
       `SELECT 1 FROM class_members cm
        JOIN classes c ON c.id = cm.class_id
-       WHERE cm.student_id = $1 AND c.teacher_id = $2
+       WHERE cm.student_id = $1 AND c.id IN (SELECT class_id FROM class_staff WHERE user_id = $2)
        LIMIT 1`,
       [req.params.id, req.user.userId]
     );

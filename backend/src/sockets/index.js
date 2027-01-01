@@ -78,7 +78,7 @@ const setupSockets = (io) => {
         const user = await currentUser();
         if (!can(user, 'classes.view')) {
           if (!can(user, 'my_classes.view')) return;
-          const { rows } = await query('SELECT 1 FROM classes WHERE id = $1 AND teacher_id = $2', [classId, userId]);
+          const { rows } = await query('SELECT 1 FROM class_staff WHERE class_id = $1 AND user_id = $2', [classId, userId]);
           if (!rows[0]) return;
         }
         socket.join(`class:${classId}`);

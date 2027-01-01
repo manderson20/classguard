@@ -1,7 +1,6 @@
 const cron   = require('node-cron');
 const redis  = require('../redis');
 const { query } = require('../db');
-const { ouWithin } = require('./ouMatch');
 const { recordVisits, recordLookups } = require('./passiveMode');
 const config = require('../config');
 const { syncAll, reconcileRedis: reconcileBlocklistRedis } = require('./blocklistSync');
@@ -36,6 +35,7 @@ const staffCodes = require('./staffCodes');
 const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
 const { findPrimary } = require('./primaryNode');
+const { CLASS_SCHEDULES } = require('./classSchedule');
 
 // ---------------------------------------------------------------------------
 // DNS log drain  — every 30 seconds
@@ -348,45 +348,14 @@ async function autoStartLessons(at = new Date()) {
   const zone = await schoolTime.getTimeZone();
   const now  = schoolTime.clock(at, zone);
   const { rows } = await query(`
-    WITH match_mode AS (
-      SELECT COALESCE((SELECT value FROM settings WHERE key = 'bell_schedule_match_mode'), 'grade_level') AS mode
-    ),
-    default_schedule AS (
-      SELECT id FROM bell_schedules WHERE is_default = true LIMIT 1
-    ),
-    student_schedule AS (
-      SELECT u.id AS student_id,
-        COALESCE(
-          CASE WHEN mm.mode = 'ou' THEN (
-            SELECT ba.schedule_id FROM bell_schedule_assignments ba
-            WHERE ba.target_type = 'ou' AND ${ouWithin('u.google_ou', 'ba.target_ou')}
-            ORDER BY LENGTH(ba.target_ou) DESC LIMIT 1
-          ) END,
-          CASE WHEN mm.mode = 'grade_level' THEN (
-            SELECT ba.schedule_id FROM bell_schedule_assignments ba
-            WHERE ba.target_type = 'grade_level' AND ba.target_grade_level = u.grade_level
-            LIMIT 1
-          ) END,
-          (SELECT id FROM default_schedule)
-        ) AS schedule_id
-      FROM users u, match_mode mm
-      WHERE u.role = 'student'
-    ),
-    class_schedules AS (
-      SELECT DISTINCT c.id AS class_id, c.teacher_id, c.period,
-        COALESCE(ss.schedule_id, (SELECT id FROM default_schedule)) AS schedule_id
-      FROM classes c
-      LEFT JOIN class_members cm ON cm.class_id = c.id
-      LEFT JOIN student_schedule ss ON ss.student_id = cm.student_id
-      WHERE c.is_active = true AND c.teacher_id IS NOT NULL
-        AND c.auto_start_lessons = true AND c.period IS NOT NULL
-    )
+    ${CLASS_SCHEDULES}
     SELECT cs.class_id, cs.teacher_id, MAX(bsp.end_time) AS end_time,
            MIN(bsp.start_time) AS start_time
     FROM class_schedules cs
     JOIN bell_schedule_periods bsp
       ON bsp.schedule_id = cs.schedule_id AND bsp.period_label = cs.period
-    WHERE bsp.start_time = $1::time
+    WHERE cs.is_active AND cs.archived_at IS NULL AND cs.teacher_id IS NOT NULL AND cs.auto_start_lessons
+      AND bsp.start_time = $1::time
       AND $2::int = ANY(bsp.days_of_week)
       AND NOT EXISTS (
         SELECT 1 FROM lesson_sessions ls WHERE ls.class_id = cs.class_id AND ls.is_active = true
@@ -419,8 +388,8 @@ async function autoStartLessons(at = new Date()) {
   console.log(`[scheduler] auto-started ${rows.length} lesson session(s) from bell schedule`);
 }
 
-// Ends class sessions whose ends_at has passed (today only auto-started
-// ones set it), exactly like End Class: the class's policy override lifts
+// Ends class sessions whose ends_at has passed (the bell, or the time a
+// teacher chose), exactly like End Class: the class's policy override lifts
 // and any screens the teacher locked are unlocked.
 async function endScheduledLessons() {
   const { rows } = await query(`
