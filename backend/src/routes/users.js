@@ -7,6 +7,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { resolvePolicy } = require('../services/policyResolver');
 const { imageCheckFor } = require('../services/siteReview');
 const { forChrome } = require('../services/dryRun');
+const { locationOf } = require('../services/studentLocation');
 const { ACCOUNT_TYPES, can, getAccess, invalidateAccess } = require('../services/permissions');
 const { hashPassword } = require('../services/passwordHash');
 const { schoolsForUsers, setManualSchools, recompute } = require('../services/schools');
@@ -45,7 +46,8 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
   if (req.user.role !== 'student') {
     return res.status(400).json({ error: 'Effective policy only applies to students' });
   }
-  const policy = await resolvePolicy(req.user.userId, req.query.location);
+  // From the device's address, never from what the device says.
+  const policy = await resolvePolicy(req.user.userId, await locationOf(req.ip));
 
   // Append YouTube video rules — not cached in policyResolver to keep cache small
   let youtubeAllowVideos = [];

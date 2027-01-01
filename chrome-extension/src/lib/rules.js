@@ -2,6 +2,7 @@
 //
 // Blocking architecture:
 //   • DNS engine  — handles bulk blocklist (400K+ domains) at network level
+//   • siteLists.js — asks the server about those lists, also away from school
 //   • Extension   — enforces lesson whitelists, penalty box, and per-policy custom rules
 //
 // Rule ID ranges:
@@ -23,6 +24,7 @@
 import { buildSearchRules, SEARCH_RULE_PRIORITY } from './googleSearch.js';
 import { buildAccountRules } from './googleAccounts.js';
 import { getServerUrl } from './api.js';
+import { blockedSites } from './siteLists.js';
 
 const ALL_RESOURCE_TYPES = [
   'main_frame', 'sub_frame', 'script', 'stylesheet',
@@ -103,7 +105,14 @@ async function ownHost() {
   try { return new URL(await getServerUrl()).hostname; } catch { return null; }
 }
 
-export async function enforcePolicy(policy) {
+// One at a time: each change replaces the rules it found, so two at once clash.
+let lastChange = Promise.resolve();
+export function enforcePolicy(policy) {
+  lastChange = lastChange.catch(() => {}).then(() => applyPolicy(policy));
+  return lastChange;
+}
+
+async function applyPolicy(policy) {
   if (!policy) {
     const existing = await chrome.declarativeNetRequest.getDynamicRules();
     if (existing.length > 0) {
@@ -123,7 +132,10 @@ export async function enforcePolicy(policy) {
     await chrome.storage.local.set({ cg_overrides: activeOverrides });
   }
 
-  const newRules = buildRules(policy, activeOverrides.map(o => o.domain), await ownHost());
+  // Sites on the downloaded lists that this student already tried to open
+  const listed = policy.mode === 'standard' && !policy.dryRun ? await blockedSites() : [];
+  const full = { ...policy, resolvedDenyDomains: [...new Set([...(policy.resolvedDenyDomains || []), ...listed])] };
+  const newRules = buildRules(full, activeOverrides.map(o => o.domain), await ownHost());
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
 
   try {

@@ -8,6 +8,8 @@ const { invalidatePolicy, invalidateNetworkPolicy, studentsPerPolicy } = require
 const { openForPolicy, stillOpen } = require('../services/siteAccess');
 const { parseCsv, classifyRows, classifyUrl, isValidUrlPattern } = require('../services/goguardianImport');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { whyChromeBlocked } = require('../services/passiveMode');
+const { schoolSubnets } = require('../services/studentLocation');
 const { parseAccountDomains, schoolDomains } = require('../services/googleAccounts');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -74,13 +76,24 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     trace.push({ step: 'policy_resolved', policy_name: policy?.name || '(network floor)', mode: policy?.mode || 'standard' });
   }
 
+  // What the network lets through, the student's own policy can still block in
+  // Chrome. Passive Mode isn't looked at here, like in the rest of the trace.
+  const send = async (answer) => {
+    if (student_id && !policy_id && !answer.blocked && policy?.mode === 'standard') {
+      const reason = await whyChromeBlocked(student_id, `https://${domain}/`).catch(() => null);
+      trace.push({ step: 'chrome', result: reason ? 'blocked' : 'allowed', reason });
+      if (reason) Object.assign(answer, { blocked: true, reason });
+    }
+    res.json(answer);
+  };
+
   // Global allowlist (admin "AI/Allowlist" overrides) — checked first, before
   // even lesson_mode/penalty_box, same precedence as resolver.js step 4.
   const { rows: globalAllowRows } = await query(`SELECT domain FROM allowlist_overrides`);
   const globalOverrideMatch = globalAllowRows.find(r => domain === r.domain || domain.endsWith(`.${r.domain}`));
   if (globalOverrideMatch) {
     trace.push({ step: 'global_allowlist', result: 'allowed', matched: globalOverrideMatch.domain });
-    return res.json({ blocked: false, reason: 'global_allowlist', domain, trace, policy_chain: policyChain });
+    return send({ blocked: false, reason: 'global_allowlist', domain, trace, policy_chain: policyChain });
   }
   trace.push({ step: 'global_allowlist', result: 'no_match' });
 
@@ -89,10 +102,10 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     const allowed = (policy.resolvedAllowDomains || []).some(e => domain === e || domain.endsWith(`.${e}`));
     if (!allowed) {
       trace.push({ step: 'lesson_mode', result: 'blocked', reason: 'Not in lesson allow-list' });
-      return res.json({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });
+      return send({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });
     }
     trace.push({ step: 'lesson_mode', result: 'allowed', reason: 'Domain in lesson allow-list' });
-    return res.json({ blocked: false, reason: 'lesson_allow', domain, trace, policy_chain: policyChain });
+    return send({ blocked: false, reason: 'lesson_allow', domain, trace, policy_chain: policyChain });
   }
 
   // Penalty box — like resolver.js, the policy's allow list (which carries
@@ -102,17 +115,17 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     const allowedMatch = (policy.resolvedAllowDomains || []).find(e => domain === e || domain.endsWith(`.${e}`));
     if (allowedMatch) {
       trace.push({ step: 'penalty_box', result: 'allowed', matched: allowedMatch });
-      return res.json({ blocked: false, reason: 'penalty_box_allowed_site', domain, trace, policy_chain: policyChain });
+      return send({ blocked: false, reason: 'penalty_box_allowed_site', domain, trace, policy_chain: policyChain });
     }
     trace.push({ step: 'penalty_box', result: 'blocked' });
-    return res.json({ blocked: true, reason: 'penalty_box', domain, trace, policy_chain: policyChain });
+    return send({ blocked: true, reason: 'penalty_box', domain, trace, policy_chain: policyChain });
   }
 
   // Per-policy allow-list
   const globalAllow = (policy?.resolvedAllowDomains || []).some(e => domain === e || domain.endsWith(`.${e}`));
   if (globalAllow) {
     trace.push({ step: 'allow_list', result: 'allowed', matched: domain });
-    return res.json({ blocked: false, reason: 'allow_list', domain, trace, policy_chain: policyChain });
+    return send({ blocked: false, reason: 'allow_list', domain, trace, policy_chain: policyChain });
   }
   trace.push({ step: 'allow_list', result: 'no_match' });
 
@@ -120,14 +133,14 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   const opened = stillOpen(siteAccess).find(host => domain === host || domain.endsWith(`.${host}`));
   if (opened) {
     trace.push({ step: 'unblock_request', result: 'allowed', matched: opened });
-    return res.json({ blocked: false, reason: 'unblock_request', domain, trace, policy_chain: policyChain });
+    return send({ blocked: false, reason: 'unblock_request', domain, trace, policy_chain: policyChain });
   }
 
   // Explicit deny list
   const denyMatch = (policy?.resolvedDenyDomains || []).find(e => domain === e || domain.endsWith(`.${e}`));
   if (denyMatch) {
     trace.push({ step: 'deny_list', result: 'blocked', matched: denyMatch });
-    return res.json({ blocked: true, reason: 'deny_list', matched: denyMatch, domain, trace, policy_chain: policyChain });
+    return send({ blocked: true, reason: 'deny_list', matched: denyMatch, domain, trace, policy_chain: policyChain });
   }
   trace.push({ step: 'deny_list', result: 'no_match' });
 
@@ -142,7 +155,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     if (inList) { blocklisted = true; trace.push({ step: 'blocklist', result: 'blocked', matched: check }); break; }
   }
   if (!blocklisted) trace.push({ step: 'blocklist', result: 'no_match' });
-  if (blocklisted) return res.json({ blocked: true, reason: 'blocklist', domain, trace, policy_chain: policyChain });
+  if (blocklisted) return send({ blocked: true, reason: 'blocklist', domain, trace, policy_chain: policyChain });
 
   // Category check
   const CATEGORY_KEY = 'classguard:domain:category';
@@ -157,7 +170,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     const allowedCats = policy?.allowedCategories || [];
     if (blockedCats.includes(category)) {
       trace.push({ step: 'category', result: 'blocked', category });
-      return res.json({ blocked: true, reason: `category:${category}`, category, domain, trace, policy_chain: policyChain });
+      return send({ blocked: true, reason: `category:${category}`, category, domain, trace, policy_chain: policyChain });
     }
     if (allowedCats.includes(category)) {
       trace.push({ step: 'category', result: 'allowed', category });
@@ -169,7 +182,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   }
 
   trace.push({ step: 'upstream', result: 'allowed' });
-  res.json({ blocked: false, reason: 'allowed', category, domain, trace, policy_chain: policyChain });
+  await send({ blocked: false, reason: 'allowed', category, domain, trace, policy_chain: policyChain });
 });
 
 // Filter Groups assigns policies, so it needs their names, but not the rest.
@@ -264,12 +277,7 @@ router.get('/google-domains', async (req, res) => {
 // never gets misclassified as on-campus.
 // ---------------------------------------------------------------------------
 router.get('/oncampus-subnets', async (req, res) => {
-  const { rows } = await query(
-    `SELECT s.subnet::text AS subnet
-     FROM ipam_subnets s
-     WHERE NOT EXISTS (SELECT 1 FROM ipam_subnets c WHERE c.parent_id = s.id)`
-  );
-  res.json(rows.map(r => r.subnet));
+  res.json(await schoolSubnets());
 });
 
 // ---------------------------------------------------------------------------

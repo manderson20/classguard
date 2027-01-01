@@ -34,6 +34,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.57.3] - 2027-01-01
+
+### Fixed
+
+- **Downloaded blocklists and categories now block in students' Chrome, also away from school.** Only the school's DNS filter used them before, so a listed site opened at home. Chrome now asks ClassGuard about each site as it starts to open. The page may show for a moment the first time. After that the device stops the site by itself.
+- **Policies for On-Campus or Off-Campus only now apply in Chrome and on Macs.** They were ignored, so a student with only those got neither. A device is at school when its address is in a subnet listed under **IP Address Management**. Chrome follows a change of place within about a minute.
+- **"Why?" and the Filter Simulator look at the student's own policy too**, so a site that only Chrome blocks is no longer shown as allowed.
+
+### Upgrade notes
+
+- **Check your policies before you turn Passive Mode off.** A category that a student's policy blocks now really blocks at home and at school, and On-Campus and Off-Campus assignments start to count. **Passive Mode** shows what would be blocked.
+- If devices at school reach ClassGuard from your public address, add that address as a subnet under **IP Address Management**. Otherwise they count as away from school.
+- If a device can't reach ClassGuard, sites it already blocked stay blocked, and other sites open.
+- Pages inside another page (frames) aren't checked against the downloaded lists away from school.
+- Migration 202 updates a help article. No new permissions. Students' Chrome needs version 0.0.38 of the extension, which updates by itself.
+
+---
+
 ## [0.57.2] - 2027-01-01
 
 ### Fixed
