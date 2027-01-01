@@ -74,7 +74,7 @@ import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.68.5';
+const VERSION = '0.68.6';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;

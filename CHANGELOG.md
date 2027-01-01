@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [Unreleased]
+## [0.69.0] - 2027-01-01
 
 ### Added
 
@@ -29,6 +29,42 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Changed
 
 - "Mac App Use" is now called "App Use", because it covers Windows and Linux too. The permission is called "App Use on Computers". Roles that have it keep it.
+
+### Upgrade notes
+
+- Migrations 270 and 271 run by themselves. Nothing changes for computers until you install the app on one.
+- Students must not be administrators of the computer. An administrator is never locked.
+- Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
+- The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
+
+---
+
+## [0.68.6] - 2027-01-01
+
+Nobody has to copy the Chrome extension's key between servers any more.
+
+### Added
+
+- **A new install makes the key that signs the Chrome extension.** Before, someone had to make it in Terminal and add it to every server.
+- **A server in a cluster without the key gets it from the primary**, encrypted, within a few minutes. This also works for a server that joined before the primary had one. A key that is already there is never changed, and only the primary can make one. It makes none while another server could have the key, or when an extension was made with a key that is now missing.
+- **High Availability** shows whether each server has the key, and what it is waiting for if not.
+- **Chrome Extension** shows the extension's ID before the OAuth Client ID is saved, because Google asks for it to make one.
+
+### Fixed
+
+- An update now rebuilds the Chrome extension on every server. Before, a standby went on offering the old version of the extension.
+- **Chrome Extension** shows the settings for Google Admin in the form Google documents, with the server's address inside `Value`, and the current names of Google's menus.
+
+### Removed
+
+- `infrastructure/google-admin/forced-extension-policy.json`, which was out of date. The steps and settings are on the **Chrome Extension** page.
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same.
+- Servers that already have the key keep it, and the extension's ID stays the same.
+- A server that gets the key restarts its API once, which takes a few seconds.
+- In Google Admin, look at **Policy for extensions** of the ClassGuard extension. If it says `{"serverUrl": "https://..."}`, replace it with the text from the **Chrome Extension** page.
 
 ---
 
