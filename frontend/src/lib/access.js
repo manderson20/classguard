@@ -146,6 +146,11 @@ export const PAGE_ACCESS = {
   '/admin/reports':        'reports.view',
   '/admin/lost-mode':      ['lost_mode.view', 'mac_location.view'],
   '/admin/settings':       'settings.view',
+  '/admin/settings/time-zone': 'settings.view',
+  '/admin/settings/dns': 'settings.view',
+  '/admin/settings/retention': 'settings.view',
+  '/admin/settings/communications': 'settings.view',
+  '/admin/settings/about': 'settings.view',
   '/admin/custom-roles':   SUPERADMIN,
 };
 

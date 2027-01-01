@@ -270,7 +270,12 @@ export default function App() {
         <Route path="/admin/reports"                element={<ReportsPage />} />
         <Route path="/admin/lost-mode"               element={<LostModePage />} />
         <Route path="/admin/filter-bypass"           element={<FilterBypassPage />} />
-        <Route path="/admin/settings"               element={<SettingsPage />} />
+        <Route path="/admin/settings"               element={<SettingsPage page="branding" />} />
+        <Route path="/admin/settings/time-zone" element={<SettingsPage page="time-zone" />} />
+        <Route path="/admin/settings/dns" element={<SettingsPage page="dns" />} />
+        <Route path="/admin/settings/retention" element={<SettingsPage page="retention" />} />
+        <Route path="/admin/settings/communications" element={<SettingsPage page="communications" />} />
+        <Route path="/admin/settings/about" element={<SettingsPage page="about" />} />
         <Route path="/admin/system-health"           element={<SystemHealthPage />} />
         <Route path="/admin/vpn"                    element={<VpnPage />} />
 

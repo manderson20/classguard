@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { ask } from '../../lib/ask';
+import Modal from '../../components/Modal';
+import PageHeader from '../../components/page/PageHeader';
 
 const ACTIONS = [
   { key: 'view',   label: 'View' },
@@ -15,13 +18,13 @@ function RoleButton({ role, active, onClick }) {
     <button
       onClick={onClick}
       className={`w-full text-left p-4 rounded-xl border text-sm transition-colors
-        ${active ? 'bg-primary-600 text-white border-primary-600' : 'card border-transparent hover:border-slate-200'}`}
+        ${active ? 'bg-primary-100 border-primary-300' : 'bg-white border-slate-200 hover:border-slate-300'}`}
     >
       <div className="font-medium">{role.name}</div>
       {role.description && (
-        <div className={`text-xs mt-0.5 truncate ${active ? 'text-primary-200' : 'text-slate-400'}`}>{role.description}</div>
+        <div className={`text-xs mt-0.5 truncate text-slate-600`}>{role.description}</div>
       )}
-      <div className={`text-xs mt-1 ${active ? 'text-primary-200' : 'text-slate-400'}`}>
+      <div className={`text-xs mt-1 text-slate-600`}>
         {role.user_count ?? 0} {role.user_count === 1 ? 'person' : 'people'}
       </div>
     </button>
@@ -132,10 +135,10 @@ function RoleDetail({ role, catalog, onDeleted }) {
         <h2 className="font-semibold text-slate-900">{role.name}</h2>
         {!role.is_builtin && (
           <button
-            className="text-xs text-red-600 hover:underline"
+            className="text-sm font-medium text-red-700 hover:underline"
             disabled={remove.isPending}
-            onClick={() => {
-              if (confirm(`Delete "${role.name}"? The people who have it lose what it gives them and keep what their other roles give.`)) remove.mutate();
+            onClick={async () => {
+              if (await ask({ title: `Delete "${role.name}"?`, text: 'The people who have it lose what it gives them and keep what their other roles give.' })) remove.mutate();
             }}
           >
             Delete role
@@ -156,7 +159,7 @@ function RoleDetail({ role, catalog, onDeleted }) {
           Super Admin always has every permission and can't be changed, so there is always an account with full access.
         </div>
       ) : isLoading ? (
-        <div className="text-slate-400 text-sm">Loading…</div>
+        <div className="text-slate-500 text-sm">Loading…</div>
       ) : (
         <>
           <div className="space-y-6">
@@ -165,7 +168,7 @@ function RoleDetail({ role, catalog, onDeleted }) {
             ))}
           </div>
           {/* -bottom-20 cancels the page's own bottom padding (Layout.jsx) */}
-          <div className="sticky -bottom-20 bg-white border-t border-slate-100 -mx-5 -mb-5 mt-4 pl-5 pr-56 py-3 rounded-b-xl flex items-center justify-end gap-3">
+          <div className="sticky -bottom-20 bg-white border-t border-slate-100 -mx-5 -mb-5 mt-4 px-5 py-3 rounded-b-xl flex items-center justify-end gap-3">
             {error && <p className="text-sm text-red-600 mr-auto">{error.message}</p>}
             {!error && draft && <p className="text-sm text-slate-500 mr-auto">Unsaved changes</p>}
             <button className="btn-secondary" disabled={!draft || save.isPending} onClick={() => setDraft(null)}>Undo</button>
@@ -193,13 +196,8 @@ function CreateRoleModal({ roles, onClose, onCreated }) {
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <form
-        role="dialog" aria-modal="true" aria-label="Create role"
-        className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4"
-        onSubmit={e => { e.preventDefault(); create.mutate(); }}
-      >
-        <h2 className="font-semibold text-slate-900 mb-4">Create Role</h2>
+    <Modal title="Create Role" onClose={onClose}>
+      <form onSubmit={e => { e.preventDefault(); create.mutate(); }}>
         <div className="space-y-3 mb-5">
           <div>
             <label className="label" htmlFor="role-name">Name</label>
@@ -225,7 +223,7 @@ function CreateRoleModal({ roles, onClose, onCreated }) {
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -247,16 +245,10 @@ export default function CustomRolesPage() {
   const extra = roles.filter(r => !r.is_builtin);
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-2">
-        <h1 className="text-2xl font-bold text-slate-900">Roles &amp; Permissions</h1>
-        <button className="btn-primary" onClick={() => setCreating(true)}>+ New Role</button>
-      </div>
-      <p className="text-sm text-slate-500 mb-6 max-w-3xl">
-        A role is a group of permissions. People can have several roles, and what those roles give adds together:
-        one role never takes away what another gives. Teachers and admins get the matching built-in role
-        automatically. Give someone extra roles from Users.
-      </p>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Roles & Permissions" actions={<button className="btn-primary" onClick={() => setCreating(true)}>New Role</button>}>
+        People can have several roles, and what those roles give adds together. Give someone extra roles from Users.
+      </PageHeader>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="space-y-4">
@@ -266,7 +258,7 @@ export default function CustomRolesPage() {
           </div>
           <div className="space-y-2">
             <h2 className="text-xs font-semibold text-slate-500 px-1">Extra roles</h2>
-            {isLoading && <div className="text-slate-400 text-sm">Loading…</div>}
+            {isLoading && <div className="text-slate-500 text-sm">Loading…</div>}
             {extra.map(r => <RoleButton key={r.id} role={r} active={selected === r.id} onClick={() => setSelected(r.id)} />)}
             {!isLoading && extra.length === 0 && (
               <div className="text-slate-500 text-sm text-center py-6">No extra roles yet</div>

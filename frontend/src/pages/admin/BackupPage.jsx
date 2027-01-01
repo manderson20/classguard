@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { can } from '../../lib/access';
+import { ask } from '../../lib/ask';
+import PageHeader from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import Tabs from '../../components/page/Tabs';
 import RestorePoints from '../../components/RestorePoints';
 import TimeZone from '../../components/TimeZone';
 import ScreenshotRestore from '../../components/ScreenshotRestore';
@@ -113,7 +117,7 @@ function ScheduledSection() {
   }
 
   async function remove(name) {
-    if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
+    if (!await ask({ title: `Delete ${name}?`, text: 'This cannot be undone.' })) return;
     setError('');
     try {
       const res = await authed(`/backup/scheduled/${name}`, { method: 'DELETE' });
@@ -129,8 +133,8 @@ function ScheduledSection() {
 
   return (
     <div className="card p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-1">Scheduled Backups</h2>
-      <p className="text-xs text-slate-500 mb-4">
+      <h2 className="font-semibold text-slate-900 mb-1">Scheduled Backups</h2>
+      <p className="text-sm text-slate-500 mb-4">
         Automatic encrypted backups, written on the primary server and kept to the retention count below. These
         files include the server identity keys, so access is superadmin-only. They live on the server itself —
         download copies somewhere safe regularly; a backup that only exists on the machine it's meant to rebuild
@@ -148,7 +152,7 @@ function ScheduledSection() {
       <div className="grid grid-cols-2 gap-3 max-w-lg mb-3">
         <div>
           <label className="label">Schedule</label>
-          <select className="input text-sm" value={schedule} onChange={e => setSchedule(e.target.value)}>
+          <select className="input" value={schedule} onChange={e => setSchedule(e.target.value)}>
             <option value="off">Off</option>
             <option value="daily">Daily</option>
             <option value="weekly">Weekly</option>
@@ -156,12 +160,12 @@ function ScheduledSection() {
         </div>
         <div>
           <label className="label">Time</label>
-          <input type="time" className="input text-sm" value={time} onChange={e => setTime(e.target.value)} />
+          <input type="time" className="input" value={time} onChange={e => setTime(e.target.value)} />
         </div>
         {schedule === 'weekly' && (
           <div>
             <label className="label">Day</label>
-            <select className="input text-sm" value={day} onChange={e => setDay(Number(e.target.value))}>
+            <select className="input" value={day} onChange={e => setDay(Number(e.target.value))}>
               {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
             </select>
           </div>
@@ -169,7 +173,7 @@ function ScheduledSection() {
         <div>
           <label className="label">Keep most recent</label>
           <input
-            type="number" min="1" max="365" className="input text-sm"
+            type="number" min="1" max="365" className="input"
             value={retention}
             onChange={e => setRetention(Math.max(1, parseInt(e.target.value, 10) || 1))}
           />
@@ -177,7 +181,7 @@ function ScheduledSection() {
         <div className="col-span-2">
           <label className="label">Backup passphrase</label>
           <input
-            type="password" className="input text-sm"
+            type="password" className="input"
             placeholder={data?.passphraseSet ? 'Set — leave blank to keep' : 'Required for scheduled backups'}
             value={passphrase}
             onChange={e => setPassphrase(e.target.value)}
@@ -190,14 +194,14 @@ function ScheduledSection() {
 
       <div className="flex gap-2 mb-4">
         <button
-          className="btn-primary text-sm"
+          className="btn-primary"
           onClick={saveConfig}
           disabled={busy || (passphrase.length > 0 && passphrase.length < 8)}
         >
           Save Schedule
         </button>
         <button
-          className="btn-secondary text-sm"
+          className="btn-secondary"
           onClick={runNow}
           disabled={busy || !data?.passphraseSet}
           title={data?.passphraseSet ? '' : 'Set a passphrase first'}
@@ -210,36 +214,40 @@ function ScheduledSection() {
       {error && <p className="text-xs text-red-600 mb-3">{error}</p>}
 
       {data?.files?.length > 0 ? (
-        <table className="w-full text-xs">
+        <div className="table-card">
+        <table>
           <thead>
-            <tr className="text-left text-slate-500 border-b border-slate-200">
-              <th className="py-1.5 pr-3">File</th>
-              <th className="py-1.5 pr-3">Created</th>
-              <th className="py-1.5 pr-3">Size</th>
-              <th className="py-1.5 pr-3">Version</th>
-              <th className="py-1.5"></th>
+            <tr>
+              <th>File</th>
+              <th>Created</th>
+              <th>Size</th>
+              <th>Version</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
             {data.files.map(f => (
-              <tr key={f.name} className="border-b border-slate-100">
-                <td className="py-1.5 pr-3 font-mono">{f.name}</td>
-                <td className="py-1.5 pr-3">{f.createdAt ? new Date(f.createdAt).toLocaleString() : '—'}</td>
-                <td className="py-1.5 pr-3">{fmtSize(f.size)}</td>
-                <td className="py-1.5 pr-3">{f.classguardVersion || '—'}</td>
-                <td className="py-1.5 text-right whitespace-nowrap">
-                  <button className="text-brand-600 hover:underline mr-3" onClick={() => download(f.name)}>Download</button>
-                  <button className="text-red-600 hover:underline" onClick={() => remove(f.name)}>Delete</button>
+              <tr key={f.name}>
+                <td className="font-mono">{f.name}</td>
+                <td>{f.createdAt ? new Date(f.createdAt).toLocaleString() : '—'}</td>
+                <td>{fmtSize(f.size)}</td>
+                <td>{f.classguardVersion || '—'}</td>
+                <td className="text-right whitespace-nowrap">
+                  <RowMenu label={f.name} items={[
+                    { label: 'Download', onClick: () => download(f.name) },
+                    { label: 'Delete', danger: true, onClick: () => remove(f.name) },
+                  ]} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       ) : (
-        data && <p className="text-xs text-slate-400">No scheduled backups yet.</p>
+        data && <p className="text-xs text-slate-500">No scheduled backups yet.</p>
       )}
 
-      <h3 className="text-xs font-semibold text-slate-700 mt-5 mb-1">Screenshots</h3>
+      <h3 className="font-semibold text-slate-900 mt-6 mb-1">Screenshots</h3>
       <p className="text-xs text-slate-500 mb-2">
         Made together with each backup, with the same passphrase. Only the newest two are kept, because each one holds
         all screenshots. Pictures of blocked pages that nobody started to review are left out.
@@ -248,13 +256,15 @@ function ScheduledSection() {
         <p role="alert" className="text-xs text-red-700 mb-2">The last one failed: {data.screenshotsProblem}</p>
       )}
       {data?.screenshotFiles?.map(f => (
-        <div key={f.name} className="flex flex-wrap gap-x-4 text-xs py-1.5 border-b border-slate-100">
-          <span className="font-mono">{f.name}</span>
+        <div key={f.name} className="flex flex-wrap items-center gap-x-4 text-sm text-slate-600 py-2 border-b border-slate-100">
+          <span className="font-mono text-xs">{f.name}</span>
           <span>{new Date(f.createdAt).toLocaleString()}</span>
           <span>{fmtSize(f.size)}</span>
           <span className="ml-auto">
-            <button className="text-brand-600 hover:underline mr-3" onClick={() => download(f.name)}>Download</button>
-            <button className="text-red-600 hover:underline" onClick={() => remove(f.name)}>Delete</button>
+            <RowMenu label={f.name} items={[
+              { label: 'Download', onClick: () => download(f.name) },
+              { label: 'Delete', danger: true, onClick: () => remove(f.name) },
+            ]} />
           </span>
         </div>
       ))}
@@ -309,8 +319,8 @@ function ExportSection() {
 
   return (
     <div className="card p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-1">Export Backup</h2>
-      <p className="text-xs text-slate-500 mb-4">
+      <h2 className="font-semibold text-slate-900 mb-1">Export Backup</h2>
+      <p className="text-sm text-slate-500 mb-4">
         Downloads an encrypted file with this district's configuration — policies, settings, roster, network/DHCP/
         RADIUS/phone config, integrations, etc. — plus the Google LDAP client certificate files and (for superadmin
         exports) this server's identity keys, so a restore onto new hardware is complete. Deliberately excludes
@@ -322,7 +332,7 @@ function ExportSection() {
           <label className="label">Passphrase</label>
           <input
             type="password"
-            className="input text-sm"
+            className="input"
             placeholder="At least 8 characters"
             value={passphrase}
             onChange={e => setPassphrase(e.target.value)}
@@ -332,13 +342,13 @@ function ExportSection() {
           <label className="label">Confirm passphrase</label>
           <input
             type="password"
-            className="input text-sm"
+            className="input"
             value={confirm}
             onChange={e => setConfirm(e.target.value)}
           />
           {mismatch && <p className="text-xs text-red-600 mt-1">Passphrases don't match</p>}
         </div>
-        <button className="btn-primary text-sm" onClick={doExport} disabled={!canExport}>
+        <button className="btn-primary" onClick={doExport} disabled={!canExport}>
           {busy ? 'Building backup…' : 'Download Backup'}
         </button>
         {done && <p className="text-xs text-green-600">Downloaded — store this somewhere safe.</p>}
@@ -414,8 +424,8 @@ function RestoreSection() {
 
   return (
     <div className="card p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-1">Restore an Encrypted Backup</h2>
-      <p className="text-xs text-slate-500 mb-4">
+      <h2 className="font-semibold text-slate-900 mb-1">Restore an Encrypted Backup</h2>
+      <p className="text-sm text-slate-500 mb-4">
         Intended for a freshly-installed, empty server — restoring deletes then re-inserts every table the backup
         covers. If this server already has activity history (DNS logs, browser history, etc.) referencing existing
         users or records, restore will fail with a foreign-key error rather than silently destroying that history.
@@ -431,7 +441,7 @@ function RestoreSection() {
             onChange={e => e.target.files[0] && handleFile(e.target.files[0])}
           />
 
-          {busy && !preview && <p className="text-xs text-slate-400 mt-2">Reading file…</p>}
+          {busy && !preview && <p className="text-xs text-slate-500 mt-2">Reading file…</p>}
 
           {preview && (
             <div className="mt-4 space-y-3">
@@ -450,7 +460,7 @@ function RestoreSection() {
               <div>
                 <label className="label">Type RESTORE to confirm you want to overwrite this server's configuration</label>
                 <input
-                  className="input text-sm font-mono"
+                  className="input font-mono"
                   value={confirmText}
                   onChange={e => setConfirmText(e.target.value)}
                   placeholder="RESTORE"
@@ -460,16 +470,16 @@ function RestoreSection() {
                 <label className="label">Backup passphrase</label>
                 <input
                   type="password"
-                  className="input text-sm"
+                  className="input"
                   value={passphrase}
                   onChange={e => setPassphrase(e.target.value)}
                 />
               </div>
               <div className="flex gap-2">
-                <button className="btn-primary text-sm bg-red-600 hover:bg-red-700" onClick={doRestore} disabled={!canRestore}>
+                <button className="btn-danger" onClick={doRestore} disabled={!canRestore}>
                   {busy ? 'Restoring…' : 'Restore From This File'}
                 </button>
-                <button className="btn-secondary text-sm" onClick={reset} disabled={busy}>Cancel</button>
+                <button className="btn-secondary" onClick={reset} disabled={busy}>Cancel</button>
               </div>
             </div>
           )}
@@ -519,7 +529,7 @@ function RestoreSection() {
             re-pair any standby server and let the device/category syncs run — synced datasets aren't in the backup by
             design and rebuild themselves.
           </p>
-          <button className="btn-secondary text-sm" onClick={reset}>Restore another file</button>
+          <button className="btn-secondary" onClick={reset}>Restore another file</button>
         </div>
       )}
     </div>
@@ -530,28 +540,39 @@ export default function BackupPage() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'superadmin';
 
-  return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Backup & Restore</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          Go back to how ClassGuard was before an update, or keep an encrypted copy of the configuration for new hardware.
-        </p>
-      </div>
+  const mayExport = can(user, 'backup_export.edit');
+  const tabs = [
+    can(user, 'restore_points.view') && 'Restore Points',
+    (mayExport || isSuperAdmin) && 'Backup File',
+    isSuperAdmin && 'Schedule',
+  ].filter(Boolean);
+  const [tab, setTab] = useState(tabs[0]);
 
-      {can(user, 'restore_points.view') && <RestorePoints />}
-      {can(user, 'backup_export.edit') && <ExportSection />}
-      {isSuperAdmin && <ScheduledSection />}
-      {isSuperAdmin ? (
-        <>
-          <RestoreSection />
-          <ScreenshotRestore />
-        </>
-      ) : can(user, 'backup_export.edit') && (
-        <div className="card p-5 text-sm text-slate-500">
-          Restore is superadmin-only — ask a superadmin if you need to restore a backup onto this server.
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Backup & Restore">
+        Go back to how ClassGuard was before an update, or keep an encrypted copy of the configuration for new hardware.
+      </PageHeader>
+
+      {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
+
+      {tab === 'Restore Points' && <div className="space-y-5"><RestorePoints /></div>}
+      {tab === 'Backup File' && (
+        <div className="grid lg:grid-cols-2 gap-5 items-start">
+          {mayExport && <ExportSection />}
+          {isSuperAdmin ? (
+            <>
+              <RestoreSection />
+              <ScreenshotRestore />
+            </>
+          ) : (
+            <div className="card p-5 text-sm text-slate-500">
+              Restore is superadmin-only — ask a superadmin if you need to restore a backup onto this server.
+            </div>
+          )}
         </div>
       )}
+      {tab === 'Schedule' && <ScheduledSection />}
     </div>
   );
 }

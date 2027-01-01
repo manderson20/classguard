@@ -20,8 +20,8 @@ export default function ScreenshotRestore() {
 
   return (
     <div className="card p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-1">Restore Screenshots</h2>
-      <p className="text-xs text-slate-500 mb-4">
+      <h2 className="font-semibold text-slate-900 mb-1">Restore Screenshots</h2>
+      <p className="text-sm text-slate-500 mb-4">
         Adds the screenshots from a <code>.cgshots</code> file that aren&apos;t here. It never replaces or deletes
         anything, so you can also do this on a server in use. On a new server, restore the backup above first.
       </p>
@@ -35,9 +35,9 @@ export default function ScreenshotRestore() {
         </div>
         <div>
           <label className="label" htmlFor="shots-pass">Backup passphrase</label>
-          <input id="shots-pass" type="password" autoComplete="off" className="input text-sm" value={passphrase} onChange={e => setPassphrase(e.target.value)} />
+          <input id="shots-pass" type="password" autoComplete="off" className="input" value={passphrase} onChange={e => setPassphrase(e.target.value)} />
         </div>
-        <button type="submit" className="btn-primary text-sm" disabled={!file || !passphrase || restore.isPending}>
+        <button type="submit" className="btn-primary" disabled={!file || !passphrase || restore.isPending}>
           {restore.isPending ? 'Restoring…' : 'Restore Screenshots'}
         </button>
       </form>

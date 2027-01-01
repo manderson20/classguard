@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { can } from '../lib/access';
+import { ask } from '../lib/ask';
+import RowMenu from './page/RowMenu';
+import Status from './page/Status';
 import { useAuth } from '../contexts/AuthContext';
 import { duration } from '../lib/updateRun';
 
@@ -67,7 +70,7 @@ function TaskStatus({ task, unreachable }) {
   return (
     <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800 mb-4 flex items-center gap-3">
       <span>{restoring ? `ClassGuard is back on version ${task.version}. A standby server follows within a few minutes.` : 'Restore point saved.'}</span>
-      {restoring && <button className="btn-secondary text-xs ml-auto" onClick={() => window.location.reload()}>Reload this page</button>}
+      {restoring && <button className="btn-secondary ml-auto" onClick={() => window.location.reload()}>Reload this page</button>}
     </div>
   );
 }
@@ -90,10 +93,10 @@ function ConfirmRestore({ point, onConfirm, onCancel, busy }) {
       </ul>
       <label className="label" htmlFor="confirm-restore">Type RESTORE to confirm</label>
       <div className="flex gap-2">
-        <input id="confirm-restore" className="input text-sm font-mono max-w-[10rem]" value={text}
+        <input id="confirm-restore" className="input font-mono max-w-[10rem]" value={text}
           onChange={e => setText(e.target.value)} placeholder="RESTORE" autoFocus />
-        <button className="btn-danger text-sm" disabled={text !== 'RESTORE' || busy} onClick={onConfirm}>Restore version {point.version}</button>
-        <button className="btn-secondary text-sm" onClick={onCancel}>Cancel</button>
+        <button className="btn-danger" disabled={text !== 'RESTORE' || busy} onClick={onConfirm}>Restore version {point.version}</button>
+        <button className="btn-secondary" onClick={onCancel}>Cancel</button>
       </div>
     </div>
   );
@@ -109,7 +112,7 @@ function OtherServers({ point, copies }) {
     return (
       <span key={s.node_id} className="block whitespace-nowrap">
         {holds(s, point.id) ? s.name : (
-          <span className="text-slate-400">
+          <span className="text-slate-500">
             {copying ? `${s.name}: copying, ${Math.floor((s.copied_bytes / point.size) * 100)}%` : `${s.name}: not yet`}
           </span>
         )}
@@ -118,11 +121,7 @@ function OtherServers({ point, copies }) {
   });
 }
 
-const TONES = {
-  good: 'bg-green-100 text-green-800',
-  busy: 'bg-blue-100 text-blue-800',
-  bad:  'bg-amber-100 text-amber-900',
-};
+const TONES = { good: 'good', busy: 'wait', bad: 'warn' };
 
 // What one other server's copies look like: [tone, short status, explanation].
 function copyState(server, points) {
@@ -165,8 +164,8 @@ function ScreenshotCopies({ shots }) {
 function CopiesOnOtherServers({ data, points, copies }) {
   return (
     <div className="card p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-1">Copies on Other Servers</h2>
-      <p className="text-xs text-slate-500 mb-4">
+      <h2 className="font-semibold text-slate-900 mb-1">Copies on Other Servers</h2>
+      <p className="text-sm text-slate-500 mb-4">
         Every standby server keeps its own copy of each restore point and of the screenshots, in case the primary server is lost.
       </p>
       {!data && <p className="text-xs text-slate-500">This shows once the primary server answers.</p>}
@@ -177,37 +176,39 @@ function CopiesOnOtherServers({ data, points, copies }) {
         </p>
       )}
       {copies.length > 0 && (
-        <table className="w-full text-xs">
+        <div className="table-card">
+        <table>
           <thead>
-            <tr className="text-left text-slate-500 border-b border-slate-200">
-              <th className="py-1.5 pr-3">Server</th>
-              <th className="py-1.5 pr-3">Status</th>
-              <th className="py-1.5 pr-3">Restore points copied</th>
-              <th className="py-1.5 pr-3">Screenshots</th>
-              <th className="py-1.5 pr-3">Last checked</th>
+            <tr>
+              <th>Server</th>
+              <th>Status</th>
+              <th>Restore points copied</th>
+              <th>Screenshots</th>
+              <th>Last checked</th>
             </tr>
           </thead>
           <tbody>
             {copies.map(s => {
               const [tone, label, text] = copyState(s, points);
               return (
-                <tr key={s.node_id} className="border-b border-slate-100 align-top">
-                  <td className="py-2 pr-3 font-medium whitespace-nowrap">{s.name}</td>
-                  <td className="py-2 pr-3">
-                    <span className={`inline-block rounded-full px-2 py-0.5 font-medium whitespace-nowrap ${TONES[tone]}`}>{label}</span>
+                <tr key={s.node_id} className="align-top">
+                  <td className="font-medium whitespace-nowrap">{s.name}</td>
+                  <td>
+                    <Status kind={TONES[tone]}>{label}</Status>
                     <p className={`mt-1 break-words ${tone === 'bad' ? 'text-amber-900' : 'text-slate-500'}`}>{text}</p>
                   </td>
-                  <td className="py-2 pr-3 whitespace-nowrap">{points.filter(p => holds(s, p.id)).length} of {points.length}</td>
-                  <td className="py-2 pr-3"><ScreenshotCopies shots={s.screenshots} /></td>
-                  <td className="py-2 pr-3 whitespace-nowrap">{s.updated_at ? time(s.updated_at) : 'Never'}</td>
+                  <td className="whitespace-nowrap">{points.filter(p => holds(s, p.id)).length} of {points.length}</td>
+                  <td><ScreenshotCopies shots={s.screenshots} /></td>
+                  <td className="whitespace-nowrap">{s.updated_at ? time(s.updated_at) : 'Never'}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+        </div>
       )}
       <p className="text-xs text-slate-500 mt-4">
-        The scheduled encrypted backups further down aren&apos;t copied. They stay on the server that makes them, so
+        The backups on the <strong>Schedule</strong> tab aren&apos;t copied. They stay on the server that makes them, so
         download them regularly and keep them somewhere else.
       </p>
     </div>
@@ -265,7 +266,7 @@ export default function RestorePoints() {
   // Left on a standby only, such as from when it was the primary itself.
   const elsewhere = copies.flatMap(s => s.points.map(p => ({ ...p, server: s.name })))
     .filter((p, i, all) => !points.some(q => q.id === p.id) && all.findIndex(q => q.id === p.id) === i);
-  const remove = (p) => window.confirm('Delete this restore point on every server? It can\'t be restored afterwards.')
+  const remove = async (p) => await ask({ title: 'Delete this restore point on every server?', text: 'It can\'t be restored afterwards.' })
     && run.mutate({ call: () => api.delete(`/backup/restore-points/${p.id}`) });
   // Versions before 0.44 don't have this page's data at all.
   const wentBackFurther = query.error?.status === 404 && task?.kind === 'restore';
@@ -279,12 +280,12 @@ export default function RestorePoints() {
   return (
     <>
     <div className="card p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-1">Restore Points</h2>
-      <p className="text-xs text-slate-500 mb-4">
+      <h2 className="font-semibold text-slate-900 mb-1">Restore Points</h2>
+      <p className="text-sm text-slate-500 mb-4">
         A restore point is a full copy of ClassGuard: its version and everything in the database, activity history
         included. One is made automatically before every update, and the last three automatic ones are kept. They are
         made on the primary server and then copied to every other server, so they also survive
-        losing the primary. In case you lose every server, download the encrypted backups below too.
+        losing the primary. In case you lose every server, download an encrypted backup file too.
       </p>
 
       {wentBackFurther ? (
@@ -308,9 +309,9 @@ export default function RestorePoints() {
 
       {can(user, 'restore_points.edit') && (
         <div className="flex gap-2 mb-4 max-w-lg">
-          <input className="input text-sm" value={note} maxLength={200} aria-label="Note"
+          <input className="input" value={note} maxLength={200} aria-label="Note"
             placeholder="Note, such as: before the summer cleanup (optional)" onChange={e => setNote(e.target.value)} />
-          <button className="btn-primary text-sm whitespace-nowrap" disabled={active || run.isPending || !query.data}
+          <button className="btn-primary whitespace-nowrap" disabled={active || run.isPending || !query.data}
             onClick={() => run.mutate({ call: () => api.post('/backup/restore-points', { note }) })}>
             Make one now
           </button>
@@ -318,42 +319,40 @@ export default function RestorePoints() {
       )}
 
       {points.length > 0 ? (
-        <table className="w-full text-xs">
+        <div className="table-card">
+        <table>
           <thead>
-            <tr className="text-left text-slate-500 border-b border-slate-200">
-              <th className="py-1.5 pr-3">Made</th>
-              <th className="py-1.5 pr-3">Version</th>
-              <th className="py-1.5 pr-3">Why</th>
-              <th className="py-1.5 pr-3">Size</th>
-              {copies.length > 0 && <th className="py-1.5 pr-3">Copied to</th>}
-              <th className="py-1.5"></th>
+            <tr>
+              <th>Made</th>
+              <th>Version</th>
+              <th>Why</th>
+              <th>Size</th>
+              {copies.length > 0 && <th>Copied to</th>}
+              <th></th>
             </tr>
           </thead>
           <tbody>
             {points.map(p => (
-              <tr key={p.id} className="border-b border-slate-100">
-                <td className="py-2 pr-3 whitespace-nowrap">{new Date(p.created_at).toLocaleString()}</td>
-                <td className="py-2 pr-3">{p.version}</td>
-                <td className="py-2 pr-3">{madeFor(p)}</td>
-                <td className="py-2 pr-3 whitespace-nowrap">{fmtSize(p.size)}</td>
-                {copies.length > 0 && <td className="py-2 pr-3"><OtherServers point={p} copies={copies} /></td>}
-                <td className="py-2 text-right whitespace-nowrap">
-                  {user?.role === 'superadmin' && (p.restorable
-                    ? <button className="text-blue-600 hover:underline disabled:opacity-40" disabled={active} onClick={() => setChoosing(p)}>Restore</button>
-                    : <span className="text-slate-400" title="See section 8 of DEPLOYMENT.md">Only by hand</span>)}
-                  {can(user, 'restore_points.delete') && (
-                    <button className="text-red-600 hover:underline ml-3 disabled:opacity-40" disabled={active}
-                      onClick={() => remove(p)}>
-                      Delete
-                    </button>
-                  )}
+              <tr key={p.id}>
+                <td className="whitespace-nowrap">{new Date(p.created_at).toLocaleString()}</td>
+                <td>{p.version}</td>
+                <td>{madeFor(p)}</td>
+                <td className="whitespace-nowrap">{fmtSize(p.size)}</td>
+                {copies.length > 0 && <td><OtherServers point={p} copies={copies} /></td>}
+                <td className="text-right whitespace-nowrap">
+                  {user?.role === 'superadmin' && !p.restorable && <span className="mr-2" title="See section 8 of DEPLOYMENT.md">Only by hand</span>}
+                  <RowMenu label={`the restore point of ${time(p.created_at)}`} items={[
+                    user?.role === 'superadmin' && p.restorable && { label: 'Restore', disabled: active, onClick: () => setChoosing(p) },
+                    can(user, 'restore_points.delete') && { label: 'Delete', danger: true, disabled: active, onClick: () => remove(p) },
+                  ]} />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       ) : (
-        query.data && <p className="text-xs text-slate-400">None yet. The first one is made at the next update.</p>
+        query.data && <p className="text-xs text-slate-500">None yet. The first one is made at the next update.</p>
       )}
 
       {elsewhere.length > 0 && (
