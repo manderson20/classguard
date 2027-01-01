@@ -12,6 +12,7 @@ const { recompute: recomputeSchools } = require('../services/schools');
 const { teachesClass } = require('../services/teacherRoster');
 const { refreshCombined } = require('../services/rosterSync');
 const pages = require('../services/classPages');
+const liveClass = require('../services/liveClass');
 const googleClassroom = require('../services/googleClassroom');
 const redis = require('../redis');
 const events = require('../events');
@@ -485,6 +486,8 @@ router.patch('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), asy
   }
   const fields = await lessonFields(userId, fresh ? body : { ...now, ...body, filter_id: null });
   if (!fresh) Object.assign(fields, { filter_id: now.filter_id, filter_name: now.filter_name });
+  // A new filter for the class is for everyone, also for who had another one.
+  else await query('DELETE FROM lesson_student_filters WHERE lesson_id = $1', [now.id]);
   fields.ends_at = endsAt;
   const adds = fields.mac_apps.filter(a => !now.mac_apps.some(b => b.id === a.id));
   if (adds.length && !can(req.user, 'class_control.edit')) return res.status(403).json({ error: NO_MAC_APPS });
@@ -498,6 +501,45 @@ router.patch('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), asy
   await policiesChanged(req.params.id);
 
   res.json(rows[0]);
+});
+
+// --- The live class page (services/liveClass.js) ---
+const teachClass = requirePermission('my_classes.edit');
+router.get('/:id/live', readClass, async (req, res) => {
+  const cls = await theirClass(req);
+  res.json(await liveClass.snapshot(cls.id));
+});
+// { student_chat?, off_task_alerts? }, kept for the next time too.
+router.patch('/:id/live', teachClass, async (req, res) => {
+  const cls = await theirClass(req);
+  const { student_chat: chat = null, off_task_alerts: alerts = null } = req.body || {};
+  if ([chat, alerts].some(v => v !== null && typeof v !== 'boolean')) throw fail(400, 'student_chat and off_task_alerts are true or false');
+  if (chat !== null && !can(req.user, 'class_chat.edit')) throw fail(403, 'You need the "Class chat" permission for this');
+  const { rows } = await query(
+    `UPDATE classes SET student_chat = COALESCE($2, student_chat), off_task_alerts = COALESCE($3, off_task_alerts)
+     WHERE id = $1 RETURNING student_chat, off_task_alerts`, [cls.id, chat, alerts]);
+  res.json(rows[0]);
+});
+router.get('/:id/timelines', requirePermission('class_activity.view', 'browser_history.view'), async (req, res) => {
+  const cls = await theirClass(req);
+  res.json(await liveClass.timelines(cls.id));
+});
+// { student_ids, filter_id | restriction_mode with its list | reset: true }
+router.put('/:id/student-filters', teachClass, async (req, res) => {
+  const cls = await theirClass(req);
+  await liveClass.setStudentFilter(req.user.userId, cls.id, req.body || {});
+  res.json(await liveClass.snapshot(cls.id));
+});
+router.post('/:id/allowed-sites', teachClass, async (req, res) => {
+  const cls = await theirClass(req);
+  res.json(await liveClass.allowSite(cls.id, req.body || {}));
+});
+router.delete('/:id/raised-hands/:studentId', teachClass, async (req, res) => {
+  const cls = await theirClass(req);
+  const { rows } = await query('SELECT 1 FROM class_members WHERE class_id = $1 AND student_id::text = $2', [cls.id, req.params.studentId]);
+  if (!rows[0]) throw fail(404, 'Student not found');
+  await liveClass.lowerHand(req.params.studentId);
+  res.json({ ok: true });
 });
 
 // Everything a class changed for its students goes back.

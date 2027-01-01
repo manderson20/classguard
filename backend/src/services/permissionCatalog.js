@@ -38,6 +38,7 @@ const PERMISSION_CATALOG = [
   { key: 'class_screens',  label: 'Student screens',  section: 'Classroom', actions: VIEW_EDIT, teacher: true, hint: 'Live view and screenshots of their own students. Edit updates a screenshot\'s review status.' },
   { key: 'class_activity', label: 'Student activity', section: 'Classroom', actions: VIEW,      teacher: true, hint: 'Browsing, DNS, screen time and Mac app history of their own students.' },
   { key: 'class_control',  label: 'Device controls',  section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Lock screens and Macs, block Mac apps, open and close tabs, and share their screen with the class. Their own override code unlocks any student\'s device.' },
+  { key: 'class_unblock',  label: 'Ask for an unblock', section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Ask, from a class of their own, for a blocked site to be opened for the class or one of its students. An administrator decides.' },
   { key: 'class_chat',     label: 'Class chat',       section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Start conversations with students.' },
   { key: 'class_reports',  label: 'Parent reports',   section: 'Classroom', actions: VIEW,      teacher: true, hint: 'Reports for their own students.' },
   { key: 'my_filters',     label: 'My Filters',       section: 'Classroom', actions: ALL,       teacher: true, hint: 'Make filters for their classes, share them, and use the ones shared with them. Delete removes their own.' },

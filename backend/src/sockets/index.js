@@ -4,6 +4,7 @@ const config = require('../config');
 const events = require('../events');
 const { query } = require('../db');
 const redis  = require('../redis');
+const liveClass = require('../services/liveClass');
 const { calcPulseScore } = require('../services/classpulse');
 const { loadUser } = require('../middleware/auth');
 const { setSignedIn, forget } = require('../services/policyResolver');
@@ -233,7 +234,8 @@ const setupSockets = (io) => {
     try {
       const classIds = await classesOf(studentId);
 
-      const payload = { studentId, url, title, ts, event, action, block_reason };
+      const offTaskSince = await liveClass.saw({ studentId, url, title, ts, event, action, block_reason }).catch(() => null);
+      const payload = { studentId, url, title, ts, event, action, block_reason, off_task_since: offTaskSince };
       for (const classId of classIds) {
         io.to(`class:${classId}`).emit('student:activity', payload);
       }
@@ -395,6 +397,11 @@ const setupSockets = (io) => {
     if (studentId) io.to(`student:${studentId}`).emit('tab:close', tabId != null ? { tabId } : undefined);
   });
 
+  // An unblock request was answered: tell whoever asked, on any page they have open.
+  events.on('unblock:answered', ({ userId, ...request }) => {
+    if (userId) io.to(`student:${userId}`).emit('unblock:answered', request);
+  });
+
   // Chat — every authenticated socket (student or staff) already joins its
   // own private room on connect (see above), so this same room works for
   // delivering to a teacher's own browser session, not just the extension.
@@ -486,5 +493,16 @@ const setupSockets = (io) => {
     io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:lock_changed', { locked });
   });
 };
+
+// The classes a student is in, kept for 5 minutes to spare a query for every page.
+async function classesOf(studentId) {
+  const key = `student:classes:${studentId}`;
+  const cached = await redis.get(key);
+  if (cached) return JSON.parse(cached);
+  const { rows } = await query('SELECT class_id FROM class_members WHERE student_id = $1', [studentId]);
+  const ids = rows.map(r => r.class_id);
+  await redis.set(key, JSON.stringify(ids), 'EX', 300);
+  return ids;
+}
 
 module.exports = setupSockets;

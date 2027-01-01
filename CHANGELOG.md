@@ -12,6 +12,34 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.63.0] - 2027-01-01
+
+### Added
+
+- **The live class page has a new layout.** Every student's screen shows with their full name and device, and a line that says what needs the teacher: a raised hand, a blocked website or off task. Show only some of the students, sort them, and choose the size of the screens.
+- **Request Unblock.** When the school blocks a website during class, the teacher asks for it on the student's card, for the class or only that student. The answer shows on the page, and an approved website is added to the class. This is the new permission "Ask for an unblock", which the built-in Teacher and Admin roles get.
+- **Allow in Class.** When the class's own filter blocks a website, the teacher lets it through with one click.
+- **A filter for some students.** Select them and choose **Change Filter**. It lasts until the class ends.
+- **Off-task alerts** and **Student chat** switches for each class.
+- **Timelines**, **Screenshots**, **Chat** and **ClassPulse** tabs.
+- Open and close tabs, lock, and take screenshots for several students at once.
+
+### Changed
+
+- Where students are, raised hands and off task stay after the page is reloaded.
+- Student screens show from the start. **Size > No screens** hides them.
+
+### Fixed
+
+- A raised hand or a new screenshot didn't always reach the teacher's page if the student hadn't opened a website for a few minutes.
+
+### Upgrade notes
+
+- Migrations 217 and 218 run by themselves. Custom roles don't get the new permission until you add it.
+- Update the Chrome extension to 0.0.42. Until then, **Allow in Class** doesn't open a website in a class that blocks websites.
+
+---
+
 ## [0.62.0] - 2027-01-01
 
 ### Added

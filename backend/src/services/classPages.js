@@ -170,7 +170,8 @@ async function checkSite(classId, address) {
     const school = (onNetwork && !isUnder(host, (policy.siteAccess || []).map(s => s.host)))
       || (only ? isUnder(host, policy.lessonSchoolBlocked) || await blocks({ ...policy, mode: policy.schoolOpen ? 'open' : 'standard', resolvedAllowDomains: policy.schoolAllowDomains })
         : await blocks(policy));
-    const klass = only ? !listed : isUnder(host, policy.lessonDenyDomains || []) || (policy.lessonBlockedCategories || []).includes(category);
+    const klass = only ? !listed : !isUnder(host, policy.lessonAllowDomains || [])
+      && (isUnder(host, policy.lessonDenyDomains || []) || (policy.lessonBlockedCategories || []).includes(category));
     if (school && !(await dryRun.isOn(id))) bySchool.push(name);
     else if (klass) byClass.push(name);
     else if (school) passive.push(name);

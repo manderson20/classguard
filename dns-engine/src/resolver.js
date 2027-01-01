@@ -154,8 +154,9 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // --- 4.5. The class a student is in -------------------------------------
   const closedInClass = lesson && (lesson.mode === 'lesson'
     ? !isInAllowList(domain, lesson.resolvedAllowDomains || [])
-    : isInAllowList(domain, lesson.lessonDenyDomains || [])
-      || (!!lists?.category && (lesson.lessonBlockedCategories || []).includes(lists.category)));
+    : !isInAllowList(domain, lesson.lessonAllowDomains || [])
+      && (isInAllowList(domain, lesson.lessonDenyDomains || [])
+        || (!!lists?.category && (lesson.lessonBlockedCategories || []).includes(lists.category))));
   if (closedInClass) {
     if (isDryRun) {
       logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'lesson_mode', dryRun: true });

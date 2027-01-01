@@ -87,7 +87,7 @@ const TABLES = [
   'phone_parking_lots', 'phone_ring_groups', 'phone_changes', 'phone_change_tasks',
   'apple_os_reference', 'chromebook_aup_reference', 'tech_lab_classes',
   'oneroster_sources', 'youtube_video_rules',
-  'unblock_requests', 'picture_exceptions', 'site_access', 'penalty_box', 'teacher_scenes', 'teacher_scene_shares', 'lesson_sessions', 'lockdown_sessions',
+  'unblock_requests', 'picture_exceptions', 'site_access', 'penalty_box', 'teacher_scenes', 'teacher_scene_shares', 'lesson_sessions', 'lesson_student_filters', 'lockdown_sessions',
   'passive_test_classes',
   // Lessons without their imported slide pictures, which are files on disk.
   'classpulse_lessons', 'classpulse_lesson_shares', 'classpulse_pages',
