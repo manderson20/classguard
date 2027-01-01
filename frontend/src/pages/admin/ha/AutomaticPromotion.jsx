@@ -48,7 +48,7 @@ export default function AutomaticPromotion({ may }) {
         <Form may={may}>
           <label className="flex items-center gap-2 text-sm font-medium text-slate-800 cursor-pointer">
             <input type="checkbox" className="w-4 h-4 rounded" checked={cfg.enabled === true} onChange={e => set({ enabled: e.target.checked })} />
-            Turn on automatic promotion
+            Turn On Automatic Promotion
           </label>
           <Field label="Waiting Time (Seconds)" hint="How long the primary must be away, without a break, before a standby takes over">
             <span className="flex items-center gap-2">

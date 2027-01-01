@@ -25,16 +25,16 @@ export default function MacAppUseMode({ info }) {
   return (
     <form className="card p-5 space-y-4" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
       <div>
-        <h2 className="font-semibold text-slate-900">App use</h2>
+        <h2 className="font-semibold text-slate-900">App Use</h2>
         <p className="text-sm text-slate-500">
-          When Macs, and Windows and Linux computers with the app, record which apps are used or open in the background, at what times and for how long. Never what is in
-          their windows. This is also their screen time. Needs version 0.5.0 of the Mac app. Staff aren't recorded.
+          Records which apps are in front or open, and when. Never what is in their windows. Staff computers aren't
+          recorded.
         </p>
       </div>
       <fieldset className="space-y-3">
-        <legend className="sr-only">When Macs record app use</legend>
-        {option('always', 'All the time', 'On and off campus, including evenings and weekends.')}
-        {option('school_hours', 'School hours only', 'From the first to the last period of the student\'s bell schedule, by the computer\'s own clock.')}
+        <legend className="sr-only">When Macs Record App Use</legend>
+        {option('always', 'All the Time', 'On and off campus, including evenings and weekends.')}
+        {option('school_hours', 'School Hours Only', 'From the first to the last period of the student\'s bell schedule, by the computer\'s own clock.')}
         {option('off', 'Off', 'Nothing is recorded. What was already saved stays as long as Settings > Screen Time & Retention says.')}
       </fieldset>
       {mode === 'school_hours' && !info.has_school_hours && (

@@ -57,7 +57,7 @@ export default function FleetLifecycle() {
         </h1>
         <p className="text-slate-500 text-sm mt-0.5">
           {sorted.length > 0
-            ? `${sorted.length.toLocaleString()} device${sorted.length !== 1 ? 's' : ''} — sorted by urgency`
+            ? `${sorted.length.toLocaleString()} device${sorted.length !== 1 ? 's' : ''}, sorted by urgency`
             : 'AUP and warranty status for all devices'}
         </p>
       </div>

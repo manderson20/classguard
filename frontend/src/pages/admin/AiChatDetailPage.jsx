@@ -69,8 +69,8 @@ function Review({ chat }) {
         <>
           <textarea className="input" rows={4} maxLength={5000} placeholder="Note for other reviewers (optional)" value={note} onChange={e => setNote(e.target.value)} />
           <div className="flex flex-col gap-2">
-            <button className="btn-secondary justify-center" disabled={busy} onClick={() => review.mutate('no_concern')}>No concern</button>
-            <button className="btn-secondary justify-center" disabled={busy} onClick={() => review.mutate('follow_up')}>Follow up</button>
+            <button className="btn-secondary justify-center" disabled={busy} onClick={() => review.mutate('no_concern')}>No Concern</button>
+            <button className="btn-secondary justify-center" disabled={busy} onClick={() => review.mutate('follow_up')}>Follow Up</button>
             <button className="btn-primary justify-center" disabled={busy} onClick={() => review.mutate('resolved')}>Resolved</button>
           </div>
           <p className="text-xs text-slate-400">Following up keeps the chat until you resolve it. Nothing is sent to the person.</p>
@@ -78,7 +78,7 @@ function Review({ chat }) {
       ) : chat.note && <p className="text-sm text-slate-600 whitespace-pre-wrap">{chat.note}</p>}
       {chat.can_delete && (
         <button className="text-xs text-red-600 hover:underline" disabled={busy}
-          onClick={() => window.confirm('Delete this chat for good?') && remove.mutate()}>Delete this chat</button>
+          onClick={() => window.confirm('Delete this chat for good?') && remove.mutate()}>Delete This Chat</button>
       )}
       {error && <p className="text-sm text-red-600">{error.message}</p>}
     </div>

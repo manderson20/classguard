@@ -17,7 +17,7 @@ const byName = (a, b) => a.name.localeCompare(b.name) || (a.period || '').locale
 const SORTS = {
   name:   ['A to Z', byName],
   period: ['Period', (a, b) => (a.period ? 0 : 1) - (b.period ? 0 : 1) || (a.period || '').localeCompare(b.period || '', undefined, { numeric: true }) || byName(a, b)],
-  recent: ['Most recent', (a, b) => new Date(b.last_started_at || 0) - new Date(a.last_started_at || 0) || byName(a, b)],
+  recent: ['Most Recent', (a, b) => new Date(b.last_started_at || 0) - new Date(a.last_started_at || 0) || byName(a, b)],
 };
 const KEPT = 'classguard.classes.sort';
 const WHOSE = 'classguard.classes.whose';
@@ -99,13 +99,13 @@ export default function Classes() {
         {choose && (
           <label className="flex items-center gap-2 text-sm text-slate-500 whitespace-nowrap">Show
             <select className="input !w-36" value={whose} onChange={(e) => { setWhose(e.target.value); save(WHOSE, e.target.value); }}>
-              <option value="mine">My classes</option>
-              <option value="all">All classes</option>
+              <option value="mine">My Classes</option>
+              <option value="all">All Classes</option>
             </select>
           </label>
         )}
         {tab === 'active' && (
-          <label className="flex items-center gap-2 text-sm text-slate-500 whitespace-nowrap">Sort by
+          <label className="flex items-center gap-2 text-sm text-slate-500 whitespace-nowrap">Sort By
             <select className="input !w-36" value={sort} onChange={(e) => { setSort(e.target.value); save(KEPT, e.target.value); }}>
               {Object.entries(SORTS).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
             </select>

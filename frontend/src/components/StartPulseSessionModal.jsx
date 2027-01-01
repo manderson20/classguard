@@ -40,18 +40,18 @@ export default function StartPulseSessionModal({ lesson, onClose }) {
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
         <div className="px-6 pt-6 pb-4">
-          <h2 className="text-lg font-bold text-slate-800">Start session</h2>
+          <h2 className="text-lg font-bold text-slate-800">Start Session</h2>
           <p className="text-sm text-slate-500 mt-0.5 truncate">{lesson.title}</p>
         </div>
         <div className="px-6 pb-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Class (optional)</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Class (Optional)</label>
             <select
               value={classId}
               onChange={e => setClassId(e.target.value)}
               className="input w-full"
             >
-              <option value="">No class / open session</option>
+              <option value="">No Class / Open Session</option>
               {classes.map(c => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
@@ -68,8 +68,7 @@ export default function StartPulseSessionModal({ lesson, onClose }) {
             <div>
               <p className="text-sm font-medium text-slate-700">Focus students on this session</p>
               <p className="text-xs text-slate-400">
-                Opens the session on class members' devices and keeps them there
-                (requires the ClassGuard extension on managed devices)
+                Opens the session on students' devices and keeps them there.
               </p>
             </div>
           </label>

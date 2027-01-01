@@ -76,7 +76,7 @@ export default function UsersPage() {
         <div className="flex items-center gap-4">
           <span className="text-slate-400 text-sm">{total.toLocaleString()} users</span>
           {can('account_types.view') && (
-            <button className="btn-secondary text-sm" onClick={() => setTypesOpen(true)}>Account types</button>
+            <button className="btn-secondary text-sm" onClick={() => setTypesOpen(true)}>Account Types</button>
           )}
           {isSuperAdmin && (
             <button className="btn-primary text-sm" onClick={() => setAddOpen(true)}>
@@ -99,17 +99,17 @@ export default function UsersPage() {
           onChange={e => handleSearch(e.target.value)}
         />
         <select className="input w-44" value={roleFilter} onChange={e => handleRoleFilter(e.target.value)}>
-          <option value="">All account types</option>
+          <option value="">All Account Types</option>
           <AccountTypeOptions builtin={ACCOUNT_TYPES} types={accountTypes} />
         </select>
         {schools.length > 0 && (
           <select className="input w-44" value={schoolFilter} onChange={e => handleSchoolFilter(e.target.value)}>
-            <option value="">All schools</option>
+            <option value="">All Schools</option>
             {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         )}
         <select className="input w-44" aria-label="On and off" value={offFilter} onChange={e => handleOffFilter(e.target.value)}>
-          <option value="">On and off</option>
+          <option value="">On and Off</option>
           <option value="0">On</option>
           <option value="1">Off</option>
         </select>

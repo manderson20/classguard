@@ -74,8 +74,8 @@ function Form({ filter, saved, onClose }) {
             </span>
             <select className="input w-44 flex-shrink-0" aria-label={`What ${s.name} can do`} value={s.can_edit ? 'edit' : 'use'}
               onChange={e => setShares(shares.map(x => (x === s ? { ...s, can_edit: e.target.value === 'edit' } : x)))}>
-              <option value="use">Can use and copy</option>
-              <option value="edit">Can also change it</option>
+              <option value="use">Can Use and Copy</option>
+              <option value="edit">Can Also Change It</option>
             </select>
             <button type="button" aria-label={`Stop sharing with ${s.name}`} onClick={() => setShares(shares.filter(x => x !== s))} className="text-slate-400 hover:text-rose-600">
               <Icon path={mdiClose} size={0.75} />
@@ -88,11 +88,11 @@ function Form({ filter, saved, onClose }) {
             {status ? `${SUGGESTED[status]} ` : 'Want every teacher to have it? '}
             {status !== 'waiting' && (
               <><button type="button" disabled={suggest.isPending} onClick={() => suggest.mutate()} className="font-semibold text-primary-700 hover:underline">
-                {status ? 'Suggest it again' : 'Suggest as a school filter'}</button>{status ? '' : ' and an administrator can approve it.'}</>
+                {status ? 'Suggest It Again' : 'Suggest as a School Filter'}</button>{status ? '' : ' and an administrator can approve it.'}</>
             )}
           </span>
         </div>
-        <p className="text-xs text-slate-500 mt-4">When you change this filter, everyone it is shared with gets the change the next time they start a class. A copy is theirs and stays as it is.</p>
+        <p className="text-xs text-slate-500 mt-4">Changes reach everyone it is shared with the next time they start a class. Copies don't change.</p>
         {(save.error || suggest.error) && <p role="alert" className="text-sm text-rose-700 mt-3">{(save.error || suggest.error).message}</p>}
       </div>
       <div className="px-6 py-4 border-t border-slate-100 flex justify-end gap-2">

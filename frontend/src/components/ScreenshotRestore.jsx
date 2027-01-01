@@ -30,11 +30,11 @@ export default function ScreenshotRestore() {
         onSubmit={(e) => { e.preventDefault(); restore.mutate(); }}
       >
         <div>
-          <label className="label" htmlFor="shots-file">Screenshots file</label>
+          <label className="label" htmlFor="shots-file">Screenshots File</label>
           <input id="shots-file" type="file" accept=".cgshots" className="text-xs" onChange={e => { setFile(e.target.files[0] || null); restore.reset(); }} />
         </div>
         <div>
-          <label className="label" htmlFor="shots-pass">Backup passphrase</label>
+          <label className="label" htmlFor="shots-pass">Backup Passphrase</label>
           <input id="shots-pass" type="password" autoComplete="off" className="input" value={passphrase} onChange={e => setPassphrase(e.target.value)} />
         </div>
         <button type="submit" className="btn-primary" disabled={!file || !passphrase || restore.isPending}>

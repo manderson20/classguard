@@ -148,7 +148,7 @@ function OptionsSection({ common, title, note, fetchFn, queryKey, createFn, upda
         <Modal title={modal === 'add' ? (quick ? `Add: ${quick.label}` : 'Add Option') : `Edit: ${modal.option_name}`} onClose={() => { setModal(null); setQuick(null); }}>
           <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-              Option Name (Kea canonical)
+              Option Name (Kea Canonical)
               <input className="input" value={form.option_name} placeholder={common[0].option_name}
                 onChange={e => setForm(f => ({ ...f, option_name: e.target.value }))} />
             </label>
@@ -163,7 +163,7 @@ function OptionsSection({ common, title, note, fetchFn, queryKey, createFn, upda
                 onChange={e => setForm(f => ({ ...f, option_data: e.target.value }))} />
             </label>
             <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-              Option Code (optional)
+              Option Code (Optional)
               <input className="input" type="number" value={form.option_code}
                 onChange={e => setForm(f => ({ ...f, option_code: e.target.value }))} />
             </label>
@@ -205,7 +205,7 @@ export function OptionsTab({ subnets, path, common }) {
             value={scopeId}
             onChange={e => setScopeId(e.target.value)}
             className="input !w-auto max-w-full bg-white">
-            <option value="">Select a scope…</option>
+            <option value="">Select a Scope…</option>
             {subnets.map(s => (
               <option key={s.id} value={s.id}>{s.label ? `${s.label} (${s.subnet})` : s.subnet}</option>
             ))}

@@ -7,6 +7,7 @@ import { downloadFile } from '../../lib/download';
 import { LocationBadge } from '../admin/LostMacs';
 import MacLocationMode from './MacLocationMode';
 import MacAppUseMode from './MacAppUseMode';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const BASE = import.meta.env.VITE_API_URL || '';
 
@@ -50,7 +51,7 @@ function SettingsCard({ info }) {
           onChange={e => set('gate_enabled', e.target.checked)}
         />
         <span>
-          <span className="block text-sm font-medium text-slate-800">Cover the screen until Screen Recording is on</span>
+          <span className="block text-sm font-medium text-slate-800">Cover the Screen Until Screen Recording Is On</span>
           <span className="block text-sm text-slate-500">
             Students see setup steps and can't use the Mac until they turn the permission on. Then it goes away by itself.
           </span>
@@ -63,18 +64,15 @@ function SettingsCard({ info }) {
           onChange={e => set('gate_location', e.target.checked)}
         />
         <span>
-          <span className="block text-sm font-medium text-slate-800">Cover the screen until Location is on</span>
+          <span className="block text-sm font-medium text-slate-800">Cover the Screen Until Location Is On</span>
           <span className="block text-sm text-slate-500">
-            The same setup screen for the Location permission, so a Mac can already be found when it goes missing. Macs
-            with Location Services turned off altogether aren't covered, because a student may not be able to turn it on.
+            Also asks for the Location permission, so a Mac can be found when it goes missing.
           </span>
         </span>
       </label>
 
       <p className="text-sm text-slate-600">
-        The setup screen never covers a Mac that your MDM or inventory assigns to a staff account or to someone in a
-        Google OU set to never lock (Integrations &gt; Google Workspace &gt; Account Type Rules), or one you mark
-        "Never cover" in the list below.
+        Macs assigned to staff, or to an OU set to never lock, are never covered. <InstructionsLink to="mac-app" />
       </p>
 
       <label className="flex items-start gap-3">
@@ -83,7 +81,7 @@ function SettingsCard({ info }) {
           onChange={e => set('gate_administrators', e.target.checked)}
         />
         <span>
-          <span className="block text-sm font-medium text-slate-800">Also cover Macs while an administrator is signed in</span>
+          <span className="block text-sm font-medium text-slate-800">Also Cover Macs While an Administrator Is Signed In</span>
           <span className="block text-sm text-slate-500">
             Leave this off unless your students have administrator accounts on their Macs. Otherwise you could cover your own screen.
           </span>
@@ -96,10 +94,9 @@ function SettingsCard({ info }) {
           onChange={e => set('chrome_only', e.target.checked)}
         />
         <span>
-          <span className="block text-sm font-medium text-slate-800">Close browsers other than Google Chrome</span>
+          <span className="block text-sm font-medium text-slate-800">Close Browsers Other Than Google Chrome</span>
           <span className="block text-sm text-slate-500">
-            On Macs assigned to students. ClassGuard filters single pages in Chrome only, so Safari, Firefox and others
-            get around that. Nothing is closed on a Mac without Chrome. Needs version 0.5.0 of the app.
+            Closes Safari, Firefox and other browsers on student Macs that have Chrome. Needs version 0.5.0 of the app.
           </span>
         </span>
       </label>
@@ -110,11 +107,10 @@ function SettingsCard({ info }) {
           onChange={e => set('site_filter', e.target.checked)}
         />
         <span>
-          <span className="block text-sm font-medium text-slate-800">Filter websites in every app</span>
+          <span className="block text-sm font-medium text-slate-800">Filter Websites in Every App</span>
           <span className="block text-sm text-slate-500">
-            Blocks whole sites by name in Safari, Firefox and all other apps, on and off campus, on Macs assigned to
-            students. It can't see single pages, so keep the Chrome extension. After turning this on, download the
-            profile again and push it with your MDM. Needs version 0.5.0 of the app.
+            Blocks whole sites in every app on student Macs, on and off campus. After turning it on, download the profile
+            again and push it with your MDM.
           </span>
         </span>
       </label>
@@ -125,7 +121,7 @@ function SettingsCard({ info }) {
           onChange={e => set('auto_update', e.target.checked)}
         />
         <span>
-          <span className="block text-sm font-medium text-slate-800">Keep the app up to date</span>
+          <span className="block text-sm font-medium text-slate-800">Keep the App Up to Date</span>
           <span className="block text-sm text-slate-500">
             After you update this server, each Mac installs the matching app by itself, usually within an hour of being online.
           </span>
@@ -138,14 +134,14 @@ function SettingsCard({ info }) {
 
       <div className="grid sm:grid-cols-2 gap-4">
         <div>
-          <label className="label" htmlFor="mac-org">School name</label>
+          <label className="label" htmlFor="mac-org">School Name</label>
           <input
             id="mac-org" className="input w-full" value={form.organization_name} placeholder={info.organization_name}
             onChange={e => set('organization_name', e.target.value)}
           />
         </div>
         <div>
-          <label className="label" htmlFor="mac-server">Server address</label>
+          <label className="label" htmlFor="mac-server">Server Address</label>
           <input
             id="mac-server" className="input w-full" value={form.server_url}
             placeholder={info.server_url || 'https://classguard.example.org'}
@@ -154,9 +150,8 @@ function SettingsCard({ info }) {
         </div>
       </div>
       <p className="text-xs text-slate-500">
-        Leave these blank to use the school name from Settings and the domain from your TLS certificate. With two
-        servers, use the name that points to the shared (VRRP) address. An IP address won't work, because Macs only
-        connect to a trusted certificate.
+        Leave blank to use your school's name and the domain of your TLS certificate. An IP address won't work.{' '}
+        <InstructionsLink to="mac-app" />
       </p>
 
       {save.isError && <p className="text-sm text-red-600" role="alert">{save.error.message}</p>}
@@ -215,11 +210,11 @@ function InstallCard({ info }) {
       </div>
 
       <div>
-        <h3 className="text-sm font-semibold text-slate-800 mb-2">With Mosyle or another MDM</h3>
+        <h3 className="text-sm font-semibold text-slate-800 mb-2">With Mosyle or Another MDM</h3>
         <ol className="list-decimal pl-5 space-y-3 text-sm text-slate-600">
           <li>
             <p className="mb-2">Add this as a custom profile. It connects the Mac to your server and lets students turn on the permission themselves.</p>
-            <button className="btn-secondary btn-sm" onClick={() => get('profile', info.profile.file)}>Download profile</button>
+            <button className="btn-secondary btn-sm" onClick={() => get('profile', info.profile.file)}>Download Profile</button>
             <ProfileStatus profile={info.profile} />
           </li>
           <li>
@@ -231,7 +226,7 @@ function InstallCard({ info }) {
                 onClick={() => navigator.clipboard.writeText(info.package_url)
                   .then(() => setCopied(true), () => setError(`Copy this link: ${info.package_url}`))}
               >
-                {copied ? 'Copied' : 'Copy app link'}
+                {copied ? 'Copied' : 'Copy App Link'}
               </button>
             </div>
           </li>
@@ -239,13 +234,12 @@ function InstallCard({ info }) {
       </div>
 
       <div>
-        <h3 className="text-sm font-semibold text-slate-800 mb-2">By hand</h3>
+        <h3 className="text-sm font-semibold text-slate-800 mb-2">By Hand</h3>
         <p className="text-sm text-slate-600 mb-2">
-          Download the installer on the Mac, then run this in Terminal from an administrator account. Without the
-          profile, macOS also asks for an administrator to turn on the permission.
+          Download the installer on the Mac, then run this in Terminal from an administrator account.
         </p>
         <pre className="bg-slate-100 rounded px-3 py-2 text-xs overflow-x-auto mb-2">sudo bash ~/Downloads/install-classguard.sh</pre>
-        <button className="btn-secondary btn-sm" onClick={() => get('install-script', 'install-classguard.sh')}>Download installer</button>
+        <button className="btn-secondary btn-sm" onClick={() => get('install-script', 'install-classguard.sh')}>Download Installer</button>
       </div>
 
       <p className="text-xs text-slate-500">Keep the profile and installer private. They contain the key your Macs use to connect.</p>
@@ -270,8 +264,8 @@ function updateState(d, latest) {
   return d.online ? 'updating' : 'offline';
 }
 const UPDATE_BADGES = {
-  updating: ['badge-blue', 'Updating now'],
-  offline:  ['badge-yellow', 'Updates when online'],
+  updating: ['badge-blue', 'Updating Now'],
+  offline:  ['badge-yellow', 'Updates When Online'],
 };
 
 function VersionCell({ device, latest, autoUpdate }) {
@@ -287,7 +281,7 @@ function VersionCell({ device, latest, autoUpdate }) {
       )}
       {behind && device.update_error && (
         <>
-          <span className="badge-red ml-2">Update failed</span>
+          <span className="badge-red ml-2">Update Failed</span>
           <div className="text-xs text-slate-500 whitespace-normal max-w-56 mt-1">{device.update_error}</div>
         </>
       )}
@@ -311,7 +305,7 @@ function SetupScreenCell({ device }) {
         aria-label={device.never_cover ? `Cover ${name} when needed` : `Never cover ${name}`}
         onClick={() => change.mutate(!device.never_cover)}
       >
-        {device.never_cover ? 'Cover when needed' : 'Never cover'}
+        {device.never_cover ? 'Cover When Needed' : 'Never Cover'}
       </button>
       {change.isError && <div className="text-xs text-red-600" role="alert">{change.error.message}</div>}
     </>
@@ -343,7 +337,7 @@ function KeyConflict({ device }) {
         Something reported as this Mac without its key ({timeAgo(device.key_conflict_at)}). If this Mac was just erased
         or reinstalled, allow its new key.
       </p>
-      <button className="text-blue-600 hover:underline" disabled={reset.isPending} onClick={() => reset.mutate()}>Allow new key</button>
+      <button className="text-blue-600 hover:underline" disabled={reset.isPending} onClick={() => reset.mutate()}>Allow New Key</button>
       {reset.isError && <p className="text-red-600" role="alert">{reset.error.message}</p>}
     </div>
   );
@@ -353,8 +347,8 @@ function SiteFilterCell({ device }) {
   if (device.filter_update) {
     const since = new Date(device.filter_update_since).toLocaleDateString([], { month: 'short', day: 'numeric' });
     const [label, why] = device.filter_update === 'restart'
-      ? ['Waiting for a restart', 'The next restart finishes it.']
-      : ['New version waiting', 'Goes in after school hours.'];
+      ? ['Waiting for a Restart', 'The next restart finishes it.']
+      : ['New Version Waiting', 'Goes in after school hours.'];
     return (
       <>
         <span className="badge-yellow whitespace-nowrap">{label}</span>
@@ -420,7 +414,7 @@ function DevicesCard({ version, autoUpdate, siteFilter }) {
           <p className="text-sm text-amber-800 mt-1">
             {restart.length} {restart.length === 1 ? 'Mac is' : 'Macs are'} waiting for a restart to finish updating the website filter.{' '}
             <button className="text-blue-600 hover:underline" aria-pressed={onlyRestart} onClick={() => setOnlyRestart(!onlyRestart)}>
-              {onlyRestart ? 'Show all Macs' : 'Show only these'}
+              {onlyRestart ? 'Show All Macs' : 'Show Only These'}
             </button>
           </p>
         )}
@@ -433,7 +427,7 @@ function DevicesCard({ version, autoUpdate, siteFilter }) {
                 ? askUpdate(chosen, chosen.length === 1 ? '1 Mac' : `${chosen.length} Macs`)
                 : askUpdate(undefined, updatable.length === 1 ? 'the Mac that needs it' : `all ${updatable.length} Macs that need it`))}
             >
-              {chosen.length ? `Update ${chosen.length} selected now` : `Update all now (${updatable.length})`}
+              {chosen.length ? `Update ${chosen.length} Selected Now` : `Update All Now (${updatable.length})`}
             </button>
             <span className="text-xs text-slate-500">Or tick the Macs you want. Students can&apos;t put it off.</span>
           </div>
@@ -447,7 +441,7 @@ function DevicesCard({ version, autoUpdate, siteFilter }) {
             <thead>
               <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
                 {mayUpdate && <th className="pl-4 py-2"><span className="sr-only">Select</span></th>}
-                {['Mac', 'App', 'Signed in', 'Screen Recording', 'Location', ...(siteFilter ? ['Site filter'] : []), 'Setup screen', 'Profile', 'macOS', 'Uptime', 'Last seen', ''].map(h => (
+                {['Mac', 'App', 'Signed In', 'Screen Recording', 'Location', ...(siteFilter ? ['Site Filter'] : []), 'Setup Screen', 'Profile', 'macOS', 'Uptime', 'Last Seen', ''].map(h => (
                   <th key={h} className="px-4 py-2 font-medium whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -515,9 +509,8 @@ export default function FleetMacApp() {
       <div>
         <h1 className="text-2xl font-bold text-slate-900 mb-1">Mac App</h1>
         <p className="text-slate-500 text-sm">
-          ClassGuard for Mac runs on student Macs and is managed from here. It handles the Screen Recording and
-          Location permissions, helps find lost Macs, reports which apps are used, and lets teachers lock a Mac, block
-          apps and see the whole screen. It can also filter websites in every app.
+          Sets up permissions on student Macs, records app use, finds lost Macs, and lets teachers lock Macs, block apps and
+          see the screen.
         </p>
       </div>
       {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}

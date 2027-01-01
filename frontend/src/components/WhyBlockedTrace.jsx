@@ -3,18 +3,18 @@ import api from '../lib/api';
 import { blockReason } from '../lib/blockReason';
 
 const STEP_LABELS = {
-  policy_resolved:  'Policy in effect',
-  global_allowlist: 'Global allowlist (managed bookmarks)',
-  lesson_mode:      'Lesson mode',
-  penalty_box:      'Penalty box',
-  allow_list:       "Policy's allow list",
-  unblock_request:  'Opened by an unblock request',
-  deny_list:        "Policy's deny list",
+  policy_resolved:  'Policy in Effect',
+  global_allowlist: 'Global Allowlist (Managed Bookmarks)',
+  lesson_mode:      'Lesson Mode',
+  penalty_box:      'Penalty Box',
+  allow_list:       "Policy's Allow List",
+  unblock_request:  'Opened by an Unblock Request',
+  deny_list:        "Policy's Deny List",
   blocklist:        'Blocklist',
   category:         'Category',
-  district_policy:  "Blocked by the District policy",
-  upstream:         'No block on the school network',
-  chrome:           "Student's own policy, in Chrome",
+  district_policy:  'Blocked by the District Policy',
+  upstream:         'No Block on the School Network',
+  chrome:           "Student's Own Policy, in Chrome",
 };
 
 const RESULT_COLOR = {
@@ -54,7 +54,7 @@ export function TraceContent({ studentId, domain }) {
       <div>
         <p className="text-slate-500 mb-1.5">
           Decision trace for <span className="font-mono">{domain}</span>
-          {!studentId && ' — no student identified, network floor applies to everyone'}:
+          {!studentId && ' (no student known, so only the rules for everyone apply)'}:
         </p>
         <ol className="space-y-1">
           {data.trace.map((step, i) => (
@@ -65,9 +65,9 @@ export function TraceContent({ studentId, domain }) {
               {step.result && (
                 <span className={RESULT_COLOR[step.result] || 'text-slate-400'}>
                   {step.result}
-                  {step.matched ? ` — ${step.matched}` : ''}
-                  {step.category ? ` — ${step.category}` : ''}
-                  {step.step === 'chrome' && step.reason ? ` — ${blockReason(step.reason)}` : ''}
+                  {step.matched ? `: ${step.matched}` : ''}
+                  {step.category ? `: ${step.category}` : ''}
+                  {step.step === 'chrome' && step.reason ? `: ${blockReason(step.reason)}` : ''}
                 </span>
               )}
             </li>

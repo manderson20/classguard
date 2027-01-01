@@ -221,7 +221,7 @@ export default function FleetDevices() {
       {total > LIMIT && (
         <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
           <span>
-            Page {page} of {pages} — {total.toLocaleString()} total
+            Page {page} of {pages}, {total.toLocaleString()} total
           </span>
           <div className="flex gap-2">
             <button

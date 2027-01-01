@@ -70,7 +70,7 @@ function TaskStatus({ task, unreachable }) {
   return (
     <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800 mb-4 flex items-center gap-3">
       <span>{restoring ? `ClassGuard is back on version ${task.version}. A standby server follows within a few minutes.` : 'Restore point saved.'}</span>
-      {restoring && <button className="btn-secondary ml-auto" onClick={() => window.location.reload()}>Reload this page</button>}
+      {restoring && <button className="btn-secondary ml-auto" onClick={() => window.location.reload()}>Reload This Page</button>}
     </div>
   );
 }
@@ -80,7 +80,7 @@ function ConfirmRestore({ point, onConfirm, onCancel, busy }) {
   return (
     <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-900 mb-4">
       <p className="font-medium mb-2">
-        Restore version {point.version}, as it was on {new Date(point.created_at).toLocaleString()}?
+        Restore Version {point.version}, as it was on {new Date(point.created_at).toLocaleString()}?
       </p>
       <ul className="list-disc pl-5 text-xs space-y-1 mb-3">
         <li>Everything since then goes back too: settings, policies, people, passwords and secrets, and activity such as browsing history and alerts.</li>
@@ -91,11 +91,11 @@ function ConfirmRestore({ point, onConfirm, onCancel, busy }) {
           ? <li className="font-semibold">Version {point.version} has no Passive Mode. If it&apos;s on now, blocking starts for everyone.</li>
           : <li>Passive Mode stays as it is now.</li>}
       </ul>
-      <label className="label" htmlFor="confirm-restore">Type RESTORE to confirm</label>
+      <label className="label" htmlFor="confirm-restore">Type RESTORE to Confirm</label>
       <div className="flex gap-2">
         <input id="confirm-restore" className="input font-mono max-w-[10rem]" value={text}
           onChange={e => setText(e.target.value)} placeholder="RESTORE" autoFocus />
-        <button className="btn-danger" disabled={text !== 'RESTORE' || busy} onClick={onConfirm}>Restore version {point.version}</button>
+        <button className="btn-danger" disabled={text !== 'RESTORE' || busy} onClick={onConfirm}>Restore Version {point.version}</button>
         <button className="btn-secondary" onClick={onCancel}>Cancel</button>
       </div>
     </div>
@@ -128,21 +128,21 @@ function copyState(server, points) {
   const missing = points.filter(p => !holds(server, p.id));
   if (!server.state || server.stale) {
     if (server.role === 'primary') {
-      return ['bad', 'Not copying', 'This server is set as a primary too, and only standby servers keep copies. Check its role under High Availability.'];
+      return ['bad', 'Not Copying', 'This server is set as a primary too, and only standby servers keep copies. Check its role under High Availability.'];
     }
     if (server.role === 'demoted') {
-      return ['bad', 'Not copying', 'This server was the primary before. It keeps copies again once it\'s set up as a standby under High Availability.'];
+      return ['bad', 'Not Copying', 'This server was the primary before. It keeps copies again once it\'s set up as a standby under High Availability.'];
     }
     if (server.offline) {
-      return ['bad', 'Server not reachable', `${server.last_seen ? `Last seen on ${time(server.last_seen)}.` : 'It was never seen.'} It catches up by itself when it's back.`];
+      return ['bad', 'Server Not Reachable', `${server.last_seen ? `Last seen on ${time(server.last_seen)}.` : 'It was never seen.'} It catches up by itself when it's back.`];
     }
     return server.state
-      ? ['bad', 'Stopped checking', 'The server is on, but hasn\'t checked for new restore points lately. It should continue within a few minutes.']
+      ? ['bad', 'Stopped Checking', 'The server is on, but hasn\'t checked for new restore points lately. It should continue within a few minutes.']
       : ['bad', 'No report yet', 'The server is on, but hasn\'t reported any copies. After an update this can take a few minutes.'];
   }
   if (server.state === 'failed') return ['bad', 'Problem', server.error];
   if (!points.length) return ['good', 'Ready', 'There is nothing to copy yet.'];
-  if (!missing.length) return ['good', 'Up to date', 'Every copy was checked against the original.'];
+  if (!missing.length) return ['good', 'Up to Date', 'Every copy was checked against the original.'];
   const current = server.state === 'copying' && missing.find(p => p.id === server.point_id);
   return ['busy', current ? `Copying, ${Math.floor((server.copied_bytes / current.size) * 100)}%` : 'Copying', 'This runs slowly in the background, so a large one can take a while.'];
 }
@@ -182,9 +182,9 @@ function CopiesOnOtherServers({ data, points, copies }) {
             <tr>
               <th>Server</th>
               <th>Status</th>
-              <th>Restore points copied</th>
+              <th>Restore Points Copied</th>
               <th>Screenshots</th>
-              <th>Last checked</th>
+              <th>Last Checked</th>
             </tr>
           </thead>
           <tbody>
@@ -291,7 +291,7 @@ export default function RestorePoints() {
       {wentBackFurther ? (
         <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800 mb-4">
           ClassGuard is back on version {task.version}, from before restore points were added.{' '}
-          <button className="underline" onClick={() => window.location.reload()}>Reload this page</button>
+          <button className="underline" onClick={() => window.location.reload()}>Reload This Page</button>
         </div>
       ) : (
         <TaskStatus task={task} unreachable={query.isError} />
@@ -313,7 +313,7 @@ export default function RestorePoints() {
             placeholder="Note, such as: before the summer cleanup (optional)" onChange={e => setNote(e.target.value)} />
           <button className="btn-primary whitespace-nowrap" disabled={active || run.isPending || !query.data}
             onClick={() => run.mutate({ call: () => api.post('/backup/restore-points', { note }) })}>
-            Make one now
+            Make One Now
           </button>
         </div>
       )}
@@ -327,7 +327,7 @@ export default function RestorePoints() {
               <th>Version</th>
               <th>Why</th>
               <th>Size</th>
-              {copies.length > 0 && <th>Copied to</th>}
+              {copies.length > 0 && <th>Copied To</th>}
               <th></th>
             </tr>
           </thead>

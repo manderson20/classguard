@@ -44,7 +44,7 @@ function McResults({ question, studentsById }) {
       {/* Per-student answers */}
       <details className="group">
         <summary className="text-xs font-medium text-indigo-600 cursor-pointer select-none">
-          Show each student's answer ({total})
+          Show Each Student's Answer ({total})
         </summary>
         <div className="mt-2 divide-y divide-slate-100 border border-slate-100 rounded-lg">
           {question.responses.map((r, i) => {
@@ -113,7 +113,7 @@ export default function SessionResults() {
         <Link to="/classpulse" className="text-xs text-indigo-600 hover:text-indigo-800">← ClassPulse</Link>
         <div className="flex items-start justify-between gap-4 mt-1 flex-wrap">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800">{session.lesson_title || 'Session results'}</h1>
+            <h1 className="text-2xl font-bold text-slate-800">{session.lesson_title || 'Session Results'}</h1>
             <p className="text-sm text-slate-500 mt-0.5">
               {session.class_name ? `${session.class_name} · ` : ''}
               {fmtDate(session.started_at)} · {session.duration_minutes} min
@@ -131,7 +131,7 @@ export default function SessionResults() {
       {/* Summary tiles */}
       <div className="grid grid-cols-3 gap-4">
         {[
-          { label: 'Students joined', value: participation.total_joined },
+          { label: 'Students Joined', value: participation.total_joined },
           { label: 'Responded',       value: participation.responded },
           { label: 'Participation',   value: `${participation.participation_pct}%` },
         ].map(t => (

@@ -149,7 +149,7 @@ export default function FleetOverview() {
                 <OsBar key={os} label={os} count={count} total={total} color={OS_COLORS[os] || 'bg-slate-400'} />
               ))}
               {Object.keys(byOs).length === 0 && (
-                <p className="text-sm text-slate-400 text-center py-4">No data yet — run a sync to populate.</p>
+                <p className="text-sm text-slate-400 text-center py-4">No data yet. Run a sync first.</p>
               )}
             </div>
           </div>

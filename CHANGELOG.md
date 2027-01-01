@@ -33,6 +33,27 @@ The System pages have the new design too, and work on a phone.
 - In **VPN** and **NTP**, lists could look empty while they were loading, and clicking in and out of one then deleted it.
 - In **Roster Sync**, the form for a student information system lost the cursor after every letter.
 
+## [0.74.1] - 2027-01-01
+
+Names on most pages are now written in Title Case, and long explanations are shorter.
+
+### Changed
+
+- Titles, buttons, labels and choices on the classroom, ClassPulse, overview, **Policies & Safety** and **Device Fleet** pages, sign-in, first setup and the shared notices are written in the same style, such as **Needs Attention** and **Change When It Ends**.
+- Long texts on these pages are now one line. Where there is more to know, an **Instructions** link opens the help article.
+- **Show to Class** in ClassPulse now says it is for the classroom display screen.
+- The notices about a server taking over as the primary are in plain words.
+- The help articles use the new names, and **Users** has steps for adding someone by hand, and **Device Fleet** has steps for Apple's push certificate.
+- The policy editor, **DNS & Network** and **System** follow in later versions.
+
+### Developer notes
+
+- A new check (`frontend/eslint-rules/title-case.js`) stops new headings, buttons and labels that aren't in Title Case. Pages that haven't been changed yet are listed in `frontend/eslint.config.js`.
+
+### Upgrade notes
+
+- Nothing to do.
+
 ## [0.74.0] - 2027-01-01
 
 The DNS & Network pages have a new, calmer design with the same layout on every page.

@@ -8,7 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { endChoices, startDefaults } from '../../lib/classes';
 import StartLessonModal from '../StartLessonModal';
 
-const GROUPS = [['mine', 'My filters'], ['shared', 'Shared with me'], ['school', 'School filters']];
+const GROUPS = [['mine', 'My Filters'], ['shared', 'Shared with Me'], ['school', 'School Filters']];
 const OWN = 'own';
 
 export function useFilters() {
@@ -56,12 +56,12 @@ export function FilterSelect({ state, id, tight }) {
   return (
     <select id={id} className={`input ${tight ? '!px-2' : ''}`} value={state.choice.filterId}
       onChange={e => (e.target.value === OWN ? state.setListing(true) : state.set({ filterId: e.target.value }))}>
-      <option value="">School filtering only</option>
+      <option value="">School Filtering Only</option>
       {GROUPS.map(([scope, label]) => {
         const some = state.filters.filter(f => f.scope === scope);
         return some.length > 0 && <optgroup key={scope} label={label}>{some.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>;
       })}
-      <option value={OWN}>List websites now…</option>
+      <option value={OWN}>List Websites Now…</option>
     </select>
   );
 }

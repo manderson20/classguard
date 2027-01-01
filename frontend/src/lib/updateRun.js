@@ -11,7 +11,7 @@ const STEPS = {
   database: 'Updating the database',
   restart:  'Restarting services',
   check:    'Checking that everything started',
-  finish:   'Finishing up',
+  finish:   'Finishing Up',
 };
 const STEP_KEYS = Object.keys(STEPS);
 

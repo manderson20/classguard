@@ -86,17 +86,17 @@ export default function Certificate({ may }) {
           </Field>
           <Field label="Validation Method">
             <select className="input" value={cfg.provider || 'manual'} onChange={e => set('provider', e.target.value)}>
-              <option value="manual">Manual DNS: I add the TXT record myself</option>
+              <option value="manual">Manual DNS Record</option>
               <option value="cloudflare">Cloudflare DNS</option>
               <option value="route53">AWS Route 53 DNS</option>
-              <option value="http01">Port 80 and 443: no DNS provider needed</option>
+              <option value="http01">Port 80 and 443, Without DNS Provider</option>
             </select>
           </Field>
         </div>
 
         <label className="flex items-center gap-2 text-sm text-slate-800 cursor-pointer">
           <input type="checkbox" className="w-4 h-4 rounded" checked={cfg.enabled === true} onChange={e => set('enabled', e.target.checked)} />
-          Serve HTTPS with this certificate once it&apos;s issued
+          Serve HTTPS With This Certificate
         </label>
 
         {cfg.provider === 'cloudflare' && (

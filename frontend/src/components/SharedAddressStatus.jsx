@@ -13,7 +13,7 @@ const NO_REPORT = {
   refused:      "Refused the check. Its database copy may be out of date",
   needs_update: 'Needs a ClassGuard update to report this',
   no_report:    'Waiting for its first report',
-  stale:        'Stopped reporting',
+  stale:        'Stopped Reporting',
 };
 
 const SETTINGS = {

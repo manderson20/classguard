@@ -57,7 +57,7 @@ export default function BlockAppsPanel({ classId, members, selected, onClose }) 
         className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
         <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-semibold text-slate-900">Block apps</h2>
+            <h2 className="font-semibold text-slate-900">Block Apps</h2>
             <p className="text-sm text-slate-500">
               On Macs, Windows and Linux computers with the ClassGuard app, for {who}. A blocked app asks to save, then
               closes, and can't be opened again until the time is up or you end the class.
@@ -74,7 +74,7 @@ export default function BlockAppsPanel({ classId, members, selected, onClose }) 
           {data && <>
             {data.blocks.length > 0 && (
               <section>
-                <h3 className="text-xs font-semibold text-slate-500 mb-1">Blocked now</h3>
+                <h3 className="text-xs font-semibold text-slate-500 mb-1">Blocked Now</h3>
                 <ul className="divide-y divide-slate-100">
                   {data.blocks.map(b => (
                     <li key={b.id} className="flex items-center justify-between gap-3 py-1.5">
@@ -94,12 +94,12 @@ export default function BlockAppsPanel({ classId, members, selected, onClose }) 
             )}
 
             <div className="flex flex-wrap items-end gap-3">
-              <label className="text-xs text-slate-500">Block for
+              <label className="text-xs text-slate-500">Block For
                 <select className="input block text-sm" value={minutes} onChange={e => setMinutes(Number(e.target.value))}>
                   {DURATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
-              <label className="text-xs text-slate-500 flex-1">Find an app
+              <label className="text-xs text-slate-500 flex-1">Find an App
                 <input className="input block w-full text-sm" value={filter} onChange={e => setFilter(e.target.value)} />
               </label>
               <button className="btn-secondary btn-sm" disabled={isFetching} onClick={() => refetch()}>{isFetching ? 'Checking…' : 'Refresh'}</button>

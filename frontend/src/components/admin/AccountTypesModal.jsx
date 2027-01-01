@@ -22,7 +22,7 @@ function TypeForm({ initial, onSave, onCancel, saving, error }) {
       </div>
       {isNew && (
         <fieldset>
-          <legend className="label">Treat these people as</legend>
+          <legend className="label">Treat These People As</legend>
           <div className="space-y-2">
             {BASE_TYPES.map(b => (
               <label key={b.value} className="flex items-start gap-2.5 text-sm cursor-pointer">
@@ -41,7 +41,7 @@ function TypeForm({ initial, onSave, onCancel, saving, error }) {
       <div className="flex justify-end gap-3">
         <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
         <button type="submit" className="btn-primary" disabled={!form.name.trim() || saving}>
-          {saving ? 'Saving…' : isNew ? 'Add type' : 'Save'}
+          {saving ? 'Saving…' : isNew ? 'Add Type' : 'Save'}
         </button>
       </div>
     </form>
@@ -75,7 +75,7 @@ export default function AccountTypesModal({ onClose }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div role="dialog" aria-modal="true" aria-label="Account types" className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-full overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h2 className="font-semibold text-slate-900 text-lg">Account types</h2>
+          <h2 className="font-semibold text-slate-900 text-lg">Account Types</h2>
           <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
         </div>
 
@@ -118,7 +118,7 @@ export default function AccountTypesModal({ onClose }) {
               )}
               {remove.isError && <p className="text-sm text-red-600 mt-3" role="alert">{remove.error.message}</p>}
               {can('account_types.edit') && (
-                <button className="btn-primary mt-4" onClick={() => edit(EMPTY)}>+ Add type</button>
+                <button className="btn-primary mt-4" onClick={() => edit(EMPTY)}>+ Add Type</button>
               )}
             </>
           )}

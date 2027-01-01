@@ -11,7 +11,7 @@ export default function NewClassModal({ onClose }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [name, setName]       = useState('');
-  const [teacher, setTeacher] = useState({ id: user.id, label: `${user.full_name || user.email} (you)` });
+  const [teacher, setTeacher] = useState({ id: user.id, label: `${user.full_name || user.email} (You)` });
   const [search, setSearch]   = useState('');
 
   const term = search.trim();
@@ -33,13 +33,13 @@ export default function NewClassModal({ onClose }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h2 className="font-semibold text-slate-900 text-lg">New class</h2>
+          <h2 className="font-semibold text-slate-900 text-lg">New Class</h2>
           <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
         </div>
 
         <div className="px-6 py-5 space-y-4">
           <div>
-            <label className="label" htmlFor="class-name">Class name</label>
+            <label className="label" htmlFor="class-name">Class Name</label>
             <input id="class-name" className="input" autoFocus maxLength={255} value={name} onChange={e => setName(e.target.value)} />
           </div>
           <div>
@@ -70,7 +70,7 @@ export default function NewClassModal({ onClose }) {
         <div className="px-6 py-4 border-t border-slate-100 flex justify-end gap-3">
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
           <button className="btn-primary" disabled={!name.trim() || !teacher || create.isPending} onClick={() => create.mutate()}>
-            {create.isPending ? 'Creating…' : 'Create class'}
+            {create.isPending ? 'Creating…' : 'Create Class'}
           </button>
         </div>
       </div>
