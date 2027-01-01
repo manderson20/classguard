@@ -21,7 +21,7 @@ test('passwords in settings, renewing a sign-in, and what a backup holds', { ski
     return { ...u, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' } };
   };
   const [boss, admin, student] = [await person('boss', 'superadmin'), await person('admin', 'admin'), await person('student', 'student')];
-  const server = express().use(express.json()).use('/settings', require('../src/routes/settings')).use('/auth', require('../src/routes/auth')).listen(0);
+  const server = express().use(express.json()).use('/settings', require('../src/routes/settings')).use('/auth', require('../src/routes/auth')).use('/classpulse', require('../src/routes/classpulse')).listen(0);
   const call = (who, method, path, body) => fetch(`http://127.0.0.1:${server.address().port}${path}`, { method, headers: who.headers, body: body && JSON.stringify(body) });
   const key = 'snipeit_client_secret'; // no other test uses it
   const { rows: [before] } = await query('SELECT value FROM settings WHERE key = $1', [key]);
@@ -43,6 +43,11 @@ test('passwords in settings, renewing a sign-in, and what a backup holds', { ski
       await call(admin, 'PUT', '/settings', { [key]: 'new' });
       assert.equal(await stored(), 'new');
     }
+
+    // Viewing as a teacher doesn't open the teacher's Google files.
+    const teacher = await person('teacher', 'teacher');
+    teacher.headers.authorization = `Bearer ${jwt.sign({ userId: teacher.id, email: teacher.email, role: 'teacher', impersonatedBy: { id: admin.id, email: admin.email } }, config.jwt.secret)}`;
+    assert.equal((await call(teacher, 'GET', '/classpulse/google-slides/presentations')).status, 403);
 
     assert.equal((await call(student, 'POST', '/auth/refresh')).status, 200);
     await query('UPDATE users SET is_active = false WHERE id = $1', [student.id]);

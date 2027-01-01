@@ -448,7 +448,12 @@ router.get('/lessons/:lessonId', async (req, res) => {
 // Google Slides import — teacher's own decks via domain-wide delegation
 // ---------------------------------------------------------------------------
 
-router.get('/google-slides/presentations', async (req, res) => {
+// Viewing as a teacher shows their ClassGuard, not the files in their Google account.
+const ownGoogleFiles = (req, res, next) => (req.user.impersonatedBy
+  ? res.status(403).json({ error: "Google Slides belong to the teacher's own account, so they can't be opened while viewing as them" })
+  : next());
+
+router.get('/google-slides/presentations', ownGoogleFiles, async (req, res) => {
   try {
     const files = await googleSlides.listPresentations(req.user.email, req.query.search || '');
     res.json(files);
@@ -459,7 +464,7 @@ router.get('/google-slides/presentations', async (req, res) => {
   }
 });
 
-router.post('/lessons/:lessonId/import-slides', async (req, res) => {
+router.post('/lessons/:lessonId/import-slides', ownGoogleFiles, async (req, res) => {
   const { userId, email } = req.user;
   const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
