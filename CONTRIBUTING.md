@@ -12,18 +12,16 @@ that couldn't otherwise afford this kind of tooling.
    usually fine to just submit, but a new feature or behavior change is
    easier to review (and less likely to be rejected after you've already
    written it) if discussed first.
-2. Fork the repository and create a feature branch from `dev`. Work goes
-   there first; `main` holds the stable version.
+2. Fork the repository and create a feature branch from `main`.
 3. Make your change, with tests where practical for backend services
    and routes.
-4. Open a pull request against `dev`. CI will run lint and tests
+4. Open a pull request against `main`. CI will run lint and tests
    automatically.
 5. In the same pull request, add a `CHANGELOG.md` section for a new version
    and set that version in `VERSION`, `backend/package.json`,
    `frontend/package.json` (and both lockfiles) and `Layout.jsx`. Servers
    are only offered an update when `VERSION` changes. Merging then publishes
-   the GitHub release, marked as a pre-release. The wiki follows when a version
-   becomes stable.
+   the GitHub release and the wiki.
 6. If the change affects a page an admin or teacher uses, update its help
    article too. See `scripts/wiki/README.md`.
 
@@ -34,15 +32,31 @@ address, needs an example in `tests/server/seed.js`.
 
 ## Branches and Version Numbers
 
+**For now, everything goes to `main`** with normal version numbers: the middle
+one goes up for something new, the last one for a fix. `dev` exists but isn't
+used. The first number becomes 1 when ClassGuard is ready for general use.
+
+### When a separate development server is in use
+
+New work then goes to `dev` first. To switch:
+
+1. Bring `dev` level with `main`: `git push origin origin/main:dev` after a
+   fetch. Nothing is lost, because `main` already has everything on `dev`.
+2. Give `dev` the same branch rules as `main` on GitHub.
+3. Add `target-branch: "dev"` to every entry in `.github/dependabot.yml`, and
+   change the steps above and in `README.md` from `main` to `dev`.
+4. Choose Development under System Updates on the development server.
+
+From then on:
+
 - **`dev`** takes all new work. Number each version after the release it leads
-  up to: `0.54.0-dev.1`, `0.54.0-dev.2` and so on.
-- **`main`** holds the stable version, such as `0.54.0`. A pull request to `dev`
-  sets that final number first, a test server runs it, and then
+  up to: `0.60.0-dev.1`, `0.60.0-dev.2` and so on.
+- **`main`** holds the stable version, such as `0.60.0`. A pull request to `dev`
+  sets that final number first, a development server runs it, and then
   `scripts/make-stable.sh` prepares the pull request to `main`. Merge that one
   with a merge commit, not squashed.
-- **An urgent fix** to the stable version goes straight to `main` as `0.54.1`.
+- **An urgent fix** to the stable version goes straight to `main` as `0.60.1`.
   Merge `main` into `dev` right after.
-- The first number becomes 1 when ClassGuard is ready for general use.
 
 The full order of a release is in `scripts/wiki/pages/Deployment & Updates.md`.
 
