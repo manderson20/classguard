@@ -22,6 +22,8 @@ const MAX_OPEN = 1000;
 const TIMEOUT_MS = 4000;
 
 const under = (host, domain) => host === domain || host.endsWith(`.${domain}`);
+// The most exact address in the list that covers the site, as its length (0: none).
+const exactness = (host, list) => Math.max(0, ...(list || []).filter(d => under(host, d)).map(d => d.length));
 const hostOf = (url) => { try { return new URL(url).hostname; } catch { return null; } };
 const schoolApplies  = policy => ['standard', 'lesson'].includes(policy?.mode) && !policy.dryRun;
 const teacherApplies = policy => policy?.mode !== 'lesson' && !!policy?.lessonBlockedCategories?.length;
@@ -96,8 +98,10 @@ export async function checkOpening({ tabId, url }, policy, onBlocked) {
   // the school always allows can only be closed by a teacher's categories.
   if (policy.mode === 'lesson' && !on(policy.resolvedAllowDomains)) return;
   // With policies that inherit, the District policy's lists close what a lower
-  // level allows, so only what the district itself opens needs no question.
-  if (!teacher && on(policy.closest ? policy.final.allow : policy.mode === 'lesson' ? policy.schoolAllowDomains : policy.resolvedAllowDomains)) return;
+  // level allows, so only what the district itself opens needs no question. It can
+  // still close a part of such a site, which a lower level's page address could open.
+  const districtOpens = policy.closest && exactness(host, policy.final.allow) > exactness(host, policy.final.deny);
+  if (!teacher && (policy.closest ? districtOpens : on(policy.mode === 'lesson' ? policy.schoolAllowDomains : policy.resolvedAllowDomains))) return;
   if (host === hostOf(await getServerUrl())) return;
   const known = await blockedSites(policy);
   // A rule already stops it. An allowed web address can outrank that rule.

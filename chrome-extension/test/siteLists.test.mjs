@@ -92,3 +92,13 @@ test('policies that inherit: what a lower level allows is asked about, what the 
   assert.equal(await open('bad.school.example', pages), 'policy');
   assert.equal(await open('bad.school.example', pages), 'policy', 'an allowed page can outrank the rule, so it is asked again');
 });
+
+test('policies that inherit: a part the district closes of a site it allows is asked about', async () => {
+  reset();
+  const policy = { mode: 'standard', closest: true, resolvedAllowDomains: ['hole.example'], final: { allow: ['hole.example', 'open.sub.hole.example'], deny: ['sub.hole.example'] },
+    resolvedUrlRules: [{ pattern: '||hole.example/', rule_type: 'allow', priority: 1307 }] };
+  answers['sub.hole.example'] = answers['deep.sub.hole.example'] = { blocked: true, seconds: 0 };
+  const result = [];
+  for (const host of ['sub.hole.example', 'deep.sub.hole.example', 'hole.example', 'open.sub.hole.example']) result.push(await open(host, policy));
+  assert.deepEqual(result, ['policy', 'policy', 'not asked', 'not asked']);
+});
