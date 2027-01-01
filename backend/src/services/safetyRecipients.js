@@ -119,7 +119,7 @@ async function sendWaiting(onlyId = null) {
 // What the Safety Alerts page shows.
 async function overview() {
   const [{ rows: schools }, { rows: people }, { rows: [n] }, delay] = await Promise.all([
-    query('SELECT id, name FROM schools WHERE is_active ORDER BY name'),
+    query('SELECT id, name, ou_prefixes FROM schools WHERE is_active ORDER BY name'),
     query(`SELECT p.*, u.id AS user_id, u.full_name FROM school_alert_people p
            LEFT JOIN users u ON lower(u.email) = lower(p.email) ORDER BY p.email`),
     query(`SELECT COUNT(*)::int AS n FROM users u WHERE role = 'student' AND is_active IS NOT FALSE AND NOT EXISTS
@@ -127,9 +127,13 @@ async function overview() {
     getDelay(),
   ]);
   const { getAccess } = require('./permissions');
+  // A role can be limited to some schools or OUs (services/places.js).
+  const inPlaces = (limit, school) => !!limit && (limit.schools.includes(school.id)
+    || (school.ou_prefixes.length > 0 && school.ou_prefixes.every(p => limit.ous.some(ou => p === ou || p.startsWith(`${ou}/`)))));
   const list = await Promise.all(people.map(async p => {
     const access = p.user_id ? await getAccess(p.user_id) : null;
-    const open = key => !!access?.active && (access.role === 'superadmin' || access.permissions.includes(key));
+    const open = key => !!access?.active && (access.role === 'superadmin' || access.permissions.includes(key)
+      || inPlaces(access.limits?.[key], schools.find(s => s.id === p.school_id) || { ou_prefixes: [] }));
     return {
       school_id: p.school_id, email: p.email, name: p.full_name || null,
       safety: p.safety, ai_chats: p.ai_chats, filter_bypass: p.filter_bypass,
@@ -139,7 +143,7 @@ async function overview() {
   }));
   return {
     delay_minutes: delay, delays: DELAYS, students_without_school: n.n,
-    schools: schools.map(s => ({ ...s, people: list.filter(p => p.school_id === s.id).map(({ school_id: _s, ...p }) => p) })),
+    schools: schools.map(({ ou_prefixes: _ous, ...s }) => ({ ...s, people: list.filter(p => p.school_id === s.id).map(({ school_id: _s, ...p }) => p) })),
   };
 }
 

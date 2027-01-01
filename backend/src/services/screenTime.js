@@ -4,6 +4,7 @@
 // time covered by at least one of them, so a Mac that runs both the ClassGuard
 // app and Chrome, or two devices used at once, counts once.
 const { query } = require('../db');
+const { personIn } = require('./places');
 
 const MAX_ENTRIES  = 200;
 const MAX_AGE_DAYS = 31;
@@ -62,14 +63,17 @@ async function recordFromChrome(user, deviceId, value) {
 
 // Seconds in use per student, and per type of device. The types can add up to
 // more than the total, when two were used at once.
-async function totals({ from, to, teacherId = null, limit, offset }) {
+// teacherId: only the students of their classes, and those in `places`.
+async function totals({ from, to, teacherId = null, places = null, limit, offset }) {
+  const values = [from, to, teacherId, limit, offset];
+  const covered = personIn(places, 's.student_id', values);
   const { rows } = await query(
     `WITH used AS (
        SELECT s.student_id, COALESCE(s.device_type, 'other') AS device_type,
          tstzrange(GREATEST(s.started_at, $1), LEAST(${END}, $2)) AS span
        FROM screen_time_intervals s
        WHERE s.started_at < $2 AND ${END} > $1 AND ${END} > s.started_at
-         AND ($3::uuid IS NULL OR s.student_id IN (
+         AND ($3::uuid IS NULL OR ${covered} OR s.student_id IN (
            SELECT cm.student_id FROM class_members cm JOIN classes c ON c.id = cm.class_id WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $3)))
      ),
      total AS (
@@ -86,7 +90,7 @@ async function totals({ from, to, teacherId = null, limit, offset }) {
      FROM total t JOIN by_type b USING (student_id) JOIN users u ON u.id = t.student_id
      WHERE u.role = 'student' AND u.is_active
      ORDER BY t.seconds DESC, u.id LIMIT $4 OFFSET $5`,
-    [from, to, teacherId, limit, offset]
+    values
   );
   return rows;
 }

@@ -10,13 +10,21 @@
 //   superadmin  everything, always
 const { query } = require('../db');
 const redis = require('../redis');
-const { PERMISSIONS, PERMISSION_CATALOG, AREAS } = require('./permissionCatalog');
+const events = require('../events');
+const { PERMISSIONS, PERMISSION_CATALOG, AREAS, isClassroom, inPlaces } = require('./permissionCatalog');
 
 const ACCESS_TTL = 60; // seconds; role changes made in the UI clear it at once
 const ACCOUNT_TYPES = ['student', 'staff', 'teacher', 'admin', 'superadmin'];
 const accessKey = (userId) => `user:access:${userId}`;
 
-// { role, active, since, permissions: [] }, where sign-ins from before `since` are over, or null if the user doesn't exist.
+// { role, active, since, permissions: [], limits: {} }, where sign-ins from before
+// `since` are over, or null if the user doesn't exist.
+//
+// A role can be limited to some schools or OUs (services/places.js). What it gives
+// is in `limits` ({ permission: { schools, ous } }) and not in `permissions`, which
+// only holds what has no limit. Classroom permissions are in both: they only ever
+// reach the person's own classes, and the places come on top of those. `only` says
+// that no other role gives it without a limit.
 async function getAccess(userId) {
   const cached = await redis.get(accessKey(userId)).catch(() => null);
   if (cached) {
@@ -27,21 +35,35 @@ async function getAccess(userId) {
   if (!user) return null;
 
   let permissions = [];
+  const limits = {};
   if (user.role === 'superadmin') {
     permissions = PERMISSIONS;
   } else if (user.role !== 'student') {
     const { rows } = await query(
-      `SELECT DISTINCT p.permission_key
+      `SELECT p.permission_key, l.role_id IS NOT NULL AS limited,
+              ARRAY(SELECT school_id FROM role_places WHERE user_id = $1 AND role_id = r.id AND school_id IS NOT NULL) AS schools,
+              ARRAY(SELECT ou FROM role_places WHERE user_id = $1 AND role_id = r.id AND ou IS NOT NULL) AS ous
        FROM custom_role_permissions p
        JOIN custom_roles r ON r.id = p.role_id
+       LEFT JOIN role_limits l ON l.role_id = r.id AND l.user_id = $1
        WHERE r.base_role = $2
           OR r.id IN (SELECT role_id FROM user_roles WHERE user_id = $1)`,
       [userId, user.role]
     );
-    permissions = rows.map(r => r.permission_key);
+    const all = new Set(), unlimited = new Set();
+    for (const { permission_key: key, limited, schools, ous } of rows) {
+      if (!limited || isClassroom(key)) all.add(key);
+      if (!limited) unlimited.add(key);
+      if (!limited || !inPlaces(key)) continue;
+      const at = (limits[key] ||= { schools: [], ous: [] });
+      at.schools = [...new Set([...at.schools, ...schools])];
+      at.ous = [...new Set([...at.ous, ...ous])];
+    }
+    for (const key of Object.keys(limits)) if (!unlimited.has(key)) limits[key].only = true;
+    permissions = [...all];
   }
 
-  const access = { role: user.role, active: user.is_active !== false, since: user.signed_out_at?.getTime() || null, permissions };
+  const access = { role: user.role, active: user.is_active !== false, since: user.signed_out_at?.getTime() || null, permissions, limits };
   await redis.set(accessKey(userId), JSON.stringify(access), 'EX', ACCESS_TTL).catch(() => {});
   return access;
 }
@@ -72,6 +94,7 @@ async function clearKeys(ids) {
   const pipeline = redis.pipeline();
   for (const id of ids) pipeline.del(accessKey(id));
   await pipeline.exec();
+  events.emit('access:changed', { userIds: ids }); // open pages get other live notices
 }
 
 const invalidateAccess = (userId) => clearKeys([userId]);

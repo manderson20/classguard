@@ -136,6 +136,7 @@ async function runDetection() {
         }).catch(err => console.error('[zammad/filter-bypass]', err.message));
 
         events.emit('safety:filter_bypass', {
+          studentId: student?.id || null,
           studentName: student?.full_name || device.assignedEmail,
           deviceModel: device.deviceModel,
           serialNumber: device.serialNumber,

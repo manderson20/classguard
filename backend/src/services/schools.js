@@ -217,5 +217,5 @@ async function setManualSchools(userId, schoolIds) {
 }
 
 module.exports = {
-  normalizePrefixes, listSchools, suggestSchools, recompute, schoolsForUsers, setManualSchools,
+  normalizePrefix, normalizePrefixes, listSchools, suggestSchools, recompute, schoolsForUsers, setManualSchools,
 };

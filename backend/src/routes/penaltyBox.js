@@ -9,6 +9,7 @@ const events = require('../events');
 const unblockNotices = require('../services/unblockNotices');
 const penaltyRequests = require('../services/penaltyRequests');
 const { can } = require('../services/permissions');
+const places = require('../services/places');
 
 const router = Router();
 
@@ -33,9 +34,12 @@ function toHostname(input) {
 }
 
 // Teachers may only restrict, release or request sites for students on one
-// of their own rosters (same rule as GET below); admins aren't scoped.
-async function forbidUnlessOwnStudent(req, res, studentId) {
-  if (!ownClassesOnly(req)) return false;
+// of their own rosters (same rule as GET below); admins aren't scoped, unless
+// their role is limited to some schools or OUs. permission: what this needs.
+const notEveryone = (req, permission) => ownClassesOnly(req) || !!req.user.limits?.[permission]?.only;
+async function forbidUnlessOwnStudent(req, res, studentId, permission) {
+  if (!notEveryone(req, permission)) return false;
+  if (await places.covers(req.user, studentId, permission)) return false;
   if (await teacherOwnsStudent(req.user.userId, studentId)) return false;
   res.status(403).json({ error: 'Student is not in your class' });
   return true;
@@ -43,7 +47,7 @@ async function forbidUnlessOwnStudent(req, res, studentId) {
 
 // GET /api/v1/penalty-box
 // Returns active entries; teachers see their class members only (unless admin+)
-router.get('/', requirePermission('penalty_box.view'), async (req, res) => {
+router.get('/', requirePermission('penalty_box.view', { places: true }), async (req, res) => {
   const { userId } = req.user;
 
   let sql = `
@@ -59,12 +63,13 @@ router.get('/', requirePermission('penalty_box.view'), async (req, res) => {
   `;
   const values = [];
 
-  if (ownClassesOnly(req)) {
-    sql += ` AND EXISTS (
+  if (notEveryone(req, 'penalty_box.view')) {
+    const covered = places.personIn(places.limitsOf(req.user, 'penalty_box.view'), 'pb.student_id', values);
+    sql += ` AND (${covered} OR EXISTS (
       SELECT 1 FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE cm.student_id = pb.student_id AND c.id IN (SELECT class_id FROM class_staff WHERE user_id = $1)
-    )`;
+      WHERE cm.student_id = pb.student_id AND c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
+    ))`;
     values.push(userId);
   }
 
@@ -75,11 +80,11 @@ router.get('/', requirePermission('penalty_box.view'), async (req, res) => {
 
 // Teachers ask. Only people with "Put in Penalty Box" place a student directly.
 // body: { student_id, reason?, expires_at? (ISO8601 or null for indefinite) }
-router.post('/', requirePermission('penalty_box_place.edit'), async (req, res) => {
+router.post('/', requirePermission('penalty_box_place.edit', { places: true }), async (req, res) => {
   const { student_id, reason = null, expires_at = null } = req.body;
   if (!student_id) return res.status(400).json({ error: 'student_id required' });
   if (expires_at !== null && Number.isNaN(Date.parse(expires_at))) return res.status(400).json({ error: 'expires_at must be a date and time' });
-  if (await forbidUnlessOwnStudent(req, res, student_id)) return;
+  if (await forbidUnlessOwnStudent(req, res, student_id, 'penalty_box_place.edit')) return;
   if (await includesNeverLocked([student_id])) return res.status(400).json({ error: NEVER_LOCKED_ERROR });
   res.status(201).json(await penaltyRequests.place({ studentId: student_id, userId: req.user.userId, reason, expiresAt: expires_at }));
 });
@@ -95,11 +100,13 @@ const handle = fn => async (req, res) => {
 
 // Requests to put a student in. Teachers see their own, and who may answer
 // sees all that are waiting.
-router.get('/requests', requirePermission('penalty_box_requests.view', 'penalty_box_ask.edit'), handle(async (req, res) =>
-  res.json(await penaltyRequests.list({ userId: req.user.userId, all: can(req.user, 'penalty_box_requests.view') }))));
+router.get('/requests', requirePermission('penalty_box_requests.view', 'penalty_box_ask.edit', { places: true }), handle(async (req, res) =>
+  res.json(await penaltyRequests.list({
+    userId: req.user.userId, all: can(req.user, 'penalty_box_requests.view'), places: places.limitsOf(req.user, 'penalty_box_requests.view'),
+  }))));
 
-router.get('/requests/pending-count', requirePermission('penalty_box_requests.view'), handle(async (req, res) =>
-  res.json({ count: await penaltyRequests.waiting() })));
+router.get('/requests/pending-count', requirePermission('penalty_box_requests.view', { places: true }), handle(async (req, res) =>
+  res.json({ count: await penaltyRequests.waiting(req.user) })));
 
 // body: { student_ids, reason, class_id? }
 router.post('/requests', requirePermission('penalty_box_ask.edit'), handle(async (req, res) => {
@@ -112,8 +119,8 @@ router.post('/requests', requirePermission('penalty_box_ask.edit'), handle(async
 }));
 
 // body: { status: approved|declined, message? }. The teacher sees the message.
-router.patch('/requests/:id', requirePermission('penalty_box_requests.edit'), handle(async (req, res) => {
-  if (!isId(req.params.id)) return res.status(404).json({ error: 'Request not found' });
+router.patch('/requests/:id', requirePermission('penalty_box_requests.edit', { places: true }), handle(async (req, res) => {
+  if (!isId(req.params.id) || !(await places.reaches(req.user, await penaltyRequests.studentOf(req.params.id), 'penalty_box_requests.edit'))) return res.status(404).json({ error: 'Request not found' });
   res.json(await penaltyRequests.answer({ id: req.params.id, status: req.body.status, message: req.body.message, userId: req.user.userId }));
 }));
 
@@ -127,14 +134,14 @@ router.delete('/requests/:id', requirePermission('penalty_box_ask.edit'), handle
 // POST /api/v1/penalty-box/:studentId/allow-request
 // Teacher submits a site-access request for a penalty box student to an admin.
 // Verifies the student is in the teacher's class and is currently restricted.
-router.post('/:studentId/allow-request', requirePermission('penalty_box_ask.edit', 'penalty_box_place.edit'), async (req, res) => {
+router.post('/:studentId/allow-request', requirePermission('penalty_box_ask.edit', 'penalty_box_place.edit', { places: true }), async (req, res) => {
   const { userId } = req.user;
   const { studentId } = req.params;
   const { reason } = req.body;
   const domain = toHostname(req.body.domain);
   if (!domain) return res.status(400).json({ error: 'A valid domain or URL is required' });
 
-  if (await forbidUnlessOwnStudent(req, res, studentId)) return;
+  if (await forbidUnlessOwnStudent(req, res, studentId, 'penalty_box_place.edit')) return;
 
   const { rows: [active] } = await query(
     `SELECT id FROM penalty_box WHERE student_id = $1 AND released_at IS NULL`,
@@ -173,8 +180,8 @@ router.post('/:studentId/allow-request', requirePermission('penalty_box_ask.edit
 
 // DELETE /api/v1/penalty-box/:studentId
 // Release a student from the penalty box
-router.delete('/:studentId', requirePermission('penalty_box_release.edit'), async (req, res) => {
-  if (await forbidUnlessOwnStudent(req, res, req.params.studentId)) return;
+router.delete('/:studentId', requirePermission('penalty_box_release.edit', { places: true }), async (req, res) => {
+  if (await forbidUnlessOwnStudent(req, res, req.params.studentId, 'penalty_box_release.edit')) return;
 
   const { rows } = await query(
     `UPDATE penalty_box

@@ -6,17 +6,20 @@ const { Router } = require('express');
 const { pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
+const { andReach } = require('../services/places');
 const { runDetection } = require('../services/filterBypassDetection');
 
 const router = Router();
 const auth = [authenticate, requirePermission('safety_alerts')];
+const inPlaces = [authenticate, requirePermission('safety_alerts', { places: true })];
 
-router.get('/', ...auth, async (req, res) => {
+router.get('/', ...inPlaces, async (req, res) => {
   const { status } = req.query;
   const conditions = [];
   const params = [];
   if (status) { conditions.push(`fba.status = $${params.length + 1}`); params.push(status); }
-  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const reach = andReach(req.user, 'safety_alerts.view', 'fba.student_id', params);
+  const where = `WHERE ${conditions.length ? conditions.join(' AND ') : 'true'}${reach}`;
 
   const { rows } = await pool.query(
     `SELECT fba.*, u.full_name AS student_name, u.email AS student_email
@@ -29,10 +32,12 @@ router.get('/', ...auth, async (req, res) => {
   res.json(rows);
 });
 
-router.post('/:id/resolve', ...auth, async (req, res) => {
+router.post('/:id/resolve', ...inPlaces, async (req, res) => {
+  const params = [req.params.id];
+  const reach = andReach(req.user, 'safety_alerts.edit', 'filter_bypass_alerts.student_id', params);
   const { rows } = await pool.query(
-    `UPDATE filter_bypass_alerts SET status = 'resolved', resolved_at = NOW() WHERE id = $1 RETURNING *`,
-    [req.params.id]
+    `UPDATE filter_bypass_alerts SET status = 'resolved', resolved_at = NOW() WHERE id = $1${reach} RETURNING *`,
+    params
   );
   if (!rows.length) return res.status(404).json({ error: 'Alert not found' });
   res.json(rows[0]);

@@ -10,6 +10,7 @@ const { loadUser } = require('../middleware/auth');
 const { setSignedIn, forget } = require('../services/policyResolver');
 const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const places = require('../services/places');
 const { includesNeverLocked } = require('../services/neverLocked');
 const { recordScreenLock, wasUnlocked } = require('../services/screenLock');
 const lockHistory = require('../services/lockHistory');
@@ -21,6 +22,30 @@ const messages    = new Allowance({ burst: 600, perSecond: 20 });
 const connections = new Allowance({ burst: 40, perSecond: 0.5 });
 const MAX_IGNORED = 1000;
 
+// Live notices only reach people who can open the page behind them, from whichever
+// page they have open. Someone whose role is limited to some schools or OUs waits in
+// the room's ':places' twin, and is asked about each student before they're told.
+const NOTICES = {
+  'safety:screenshots':   'screenshots.view',
+  'safety:filter-bypass': 'safety_alerts.view',
+  'unblock-requests':     'unblock_requests.edit',
+  'penalty-requests':     'penalty_box_requests.edit',
+  'ai-chats:student':     'ai_chats.view',
+  'ai-chats:staff':       'ai_chats_staff.view',
+};
+const noticeRooms = (user) => Object.entries(NOTICES).flatMap(([room, permission]) =>
+  (can(user, permission) ? [room] : places.limitsOf(user, permission) ? [`${room}:places`] : []));
+
+// Same rule as opening the class page (routes/classes.js).
+async function mayWatchClass(user, classId) {
+  if (can(user, 'classes.view')) return true;
+  if (!can(user, 'my_classes.view')) return false;
+  return (await query('SELECT 1 FROM class_staff WHERE class_id = $1 AND user_id = $2', [classId, user.userId])).rows.length > 0;
+}
+// The same as routes/liveView.js.
+const mayWatchStudent = async (user, studentId) => await places.reaches(user, studentId, 'live_view.view')
+  || (can(user, 'class_screens.view') && await teacherOwnsStudent(user.userId, studentId));
+
 const setupSockets = (io) => {
   // Authenticate every socket connection with the same JWT used by the REST API
   io.use(async (socket, next) => {
@@ -31,6 +56,8 @@ const setupSockets = (io) => {
       if (claims.role === 'student' && !connections.take(claims.userId)) return next(new Error('Too many connections'));
       socket.user = await loadUser(claims);
       if (!socket.user) return next(new Error('Account is no longer active'));
+      // For the other servers of a cluster, which only see this much of it.
+      if (claims.role !== 'student') socket.data = { claims };
       next();
     } catch {
       next(new Error('Invalid or expired token'));
@@ -74,18 +101,7 @@ const setupSockets = (io) => {
       wasUnlocked(userId).then(yes => { if (yes) socket.emit('lock:release'); }).catch(() => {});
     }
 
-    // Safety banners only reach people who can open the page behind them, from
-    // whichever page they have open.
-    if (can(socket.user, 'screenshots.view'))   socket.join('safety:screenshots');
-    if (can(socket.user, 'safety_alerts.view')) socket.join('safety:filter-bypass');
-
-    // New unblock requests reach whoever may answer them.
-    if (can(socket.user, 'unblock_requests.edit')) socket.join('unblock-requests');
-    if (can(socket.user, 'penalty_box_requests.edit')) socket.join('penalty-requests');
-
-    // Urgent AI chats only reach people who may read them.
-    if (can(socket.user, 'ai_chats.view'))       socket.join('ai-chats:student');
-    if (can(socket.user, 'ai_chats_staff.view')) socket.join('ai-chats:staff');
+    socket.join(noticeRooms(socket.user));
 
     // Infra/ops events (e.g. an HA node auto-promoting its database) are
     // meaningless noise to a teacher or building admin and only meant for
@@ -95,17 +111,8 @@ const setupSockets = (io) => {
     }
 
     // Teachers and admins join class rooms on demand (called by the dashboard)
-    // Same rule as opening the class page (routes/classes.js).
     on('join:class', async (classId) => {
-      try {
-        const user = await currentUser();
-        if (!can(user, 'classes.view')) {
-          if (!can(user, 'my_classes.view')) return;
-          const { rows } = await query('SELECT 1 FROM class_staff WHERE class_id = $1 AND user_id = $2', [classId, userId]);
-          if (!rows[0]) return;
-        }
-        socket.join(`class:${classId}`);
-      } catch {}
+      if (await mayWatchClass(await currentUser(), classId)) socket.join(`class:${classId}`);
     });
 
     on('leave:class', (classId) => {
@@ -119,13 +126,7 @@ const setupSockets = (io) => {
     // same student without ever calling /start themselves, so a teacher
     // must be verified to own the roster before they can even join.
     on('join:liveview', async (studentId) => {
-      try {
-        const user = await currentUser();
-        if (can(user, 'live_view.view')
-            || (can(user, 'class_screens.view') && await teacherOwnsStudent(userId, studentId))) {
-          socket.join(`liveview:${studentId}`);
-        }
-      } catch {}
+      if (await mayWatchStudent(await currentUser(), studentId)) socket.join(`liveview:${studentId}`);
     });
 
     on('leave:liveview', (studentId) => {
@@ -206,6 +207,42 @@ const setupSockets = (io) => {
   // Internal event bus → WebSocket bridge
   // ---------------------------------------------------------------------------
 
+  const logged = (what, handler) => async (...args) => {
+    try { await handler(...args); } catch (err) { console.error(`[socket] ${what}: ${err.message}`); }
+  };
+  // Who a connection belongs to now, also one on another server of the cluster.
+  const userOf = (s) => (s.data?.claims ? loadUser(s.data.claims) : null);
+
+  // Tells everyone in a notice room. allowed(user) says whether someone with a limited
+  // role may hear about this one.
+  const notify = logged('notice', async (room, event, payload, allowed, except) => {
+    (except ? io.to(room).except(except) : io.to(room)).emit(event, payload);
+    for (const s of await io.in(`${room}:places`).fetchSockets()) {
+      if (except && s.rooms.has(except)) continue;
+      const user = await userOf(s);
+      if (user && await allowed(user)) s.emit(event, payload);
+    }
+  });
+  const about = (studentId, permission) => user => places.covers(user, studentId, permission);
+
+  // Someone's roles changed, or the places of one: the rooms follow at once.
+  events.on('access:changed', logged('rooms', async ({ userIds }) => {
+    const sockets = await io.in(userIds.map(id => `student:${id}`)).fetchSockets();
+    for (const s of sockets) {
+      const user = await userOf(s);
+      if (!user) continue;
+      const now = noticeRooms(user);
+      if (now.length) s.join(now);
+      for (const room of s.rooms) {
+        const [, kind, id] = /^(class|liveview):(.+)$/.exec(room) || [];
+        const gone = kind === 'class' ? !await mayWatchClass(user, id)
+          : kind === 'liveview' ? !await mayWatchStudent(user, id)
+            : room.replace(/:places$/, '') in NOTICES && !now.includes(room);
+        if (gone) s.leave(room);
+      }
+    }
+  }));
+
   // Policy updates: push to student's extension so it reloads its DNR rules
   events.on('account:signed_out', ({ userId }) => io.in(`account:${userId}`).disconnectSockets(true));
 
@@ -251,20 +288,22 @@ const setupSockets = (io) => {
     return classIds;
   }
 
-  events.on('unblock:requested', request => io.to('unblock-requests').emit('unblock:requested', request));
+  events.on('unblock:requested', request => notify('unblock-requests', 'unblock:requested', request,
+    user => places.coversRequest(user, request.id, 'unblock_requests.edit')));
 
   // Whoever asked, on any page they have open. The others who may answer only
   // need to know that it's done.
   events.on('unblock:answered', ({ userId, ...request }) => {
     if (userId) io.to(`student:${userId}`).emit('unblock:answered', request);
-    io.to('unblock-requests').emit('unblock:done', { id: request.id });
+    io.to(['unblock-requests', 'unblock-requests:places']).emit('unblock:done', { id: request.id });
   });
 
   // The same for Penalty Box requests. userId is the teacher who asked.
-  events.on('penalty:requested', request => io.to('penalty-requests').emit('penalty:requested', request));
+  events.on('penalty:requested', request => notify('penalty-requests', 'penalty:requested', request,
+    about(request.studentId, 'penalty_box_requests.edit')));
   events.on('penalty:answered', ({ userId, ...request }) => {
     if (userId) io.to(`student:${userId}`).emit('penalty:answered', request);
-    io.to('penalty-requests').emit('penalty:done', { id: request.id });
+    io.to(['penalty-requests', 'penalty-requests:places']).emit('penalty:done', { id: request.id });
   });
 
   // Student tab activity: forward to all class rooms the student belongs to
@@ -349,12 +388,12 @@ const setupSockets = (io) => {
   // High-severity safety event (risk_score >= 85). Goes right away to everyone
   // who may open Screenshots, whichever page they have open.
   events.on('safety:urgent_alert', (payload) => {
-    io.to('safety:screenshots').emit('safety:urgent_alert', payload);
+    notify('safety:screenshots', 'safety:urgent_alert', payload, about(payload.studentId, 'screenshots.view'));
   });
 
   // Never to the person whose chat it is.
   events.on('ai-chats:urgent', ({ userId, audience, ...payload }) => {
-    io.to(`ai-chats:${audience}`).except(`student:${userId}`).emit('ai-chats:urgent', payload);
+    notify(`ai-chats:${audience}`, 'ai-chats:urgent', payload, about(userId, NOTICES[`ai-chats:${audience}`]), `student:${userId}`);
   });
 
   // Upstream internet/DNS outage or recovery — same staff-wide broadcast as
@@ -368,7 +407,7 @@ const setupSockets = (io) => {
   // stopped applying to this device), not an infra one. Goes to everyone who
   // may open Filter Bypass Alerts.
   events.on('safety:filter_bypass', (payload) => {
-    io.to('safety:filter-bypass').emit('safety:filter_bypass', payload);
+    notify('safety:filter-bypass', 'safety:filter_bypass', payload, about(payload.studentId, 'safety_alerts.view'));
   });
 
   // HA auto-promotion firing is an infra/ops event, not a student-safety or

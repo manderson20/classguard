@@ -62,7 +62,7 @@ test('a teacher asks, and an administrator puts the student in', { skip: !HAS_DB
 
     const heard = new Promise(done => events.once('penalty:requested', done));
     assert.deepEqual((await ask(teacher, [ann])).body, { requested: 1, left_out: 0 });
-    assert.deepEqual({ ...(await heard), id: 0 }, { id: 0, name: 'ann', teacher: 'teacher' });
+    assert.deepEqual({ ...(await heard), id: 0 }, { id: 0, studentId: ann.id, name: 'ann', teacher: 'teacher' });
     assert.equal((await member(ann)).penalty_requested, true);
     assert.equal((await member(ann)).policy_mode, 'standard');
     assert.equal((await ask(other, [ann])).status, 409);            // one waiting request per student

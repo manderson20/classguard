@@ -46,8 +46,8 @@ router.post('/:teacherId/start', authenticate, requirePermission('impersonate_us
     // A teacher can hold extra roles. Signing in as one must not hand the
     // admin anything they couldn't already do. Classroom permissions are the
     // point of impersonating, and only reach that teacher's own classes.
-    const { permissions } = await getAccess(teacher.id);
-    if (permissions.some(p => !isClassroom(p) && !can(req.user, p))) {
+    const { permissions, limits } = await getAccess(teacher.id);
+    if (permissions.some(p => !isClassroom(p) && !can(req.user, p)) || Object.keys(limits || {}).some(p => !can(req.user, p))) {
       return res.status(403).json({ error: 'This teacher has extra roles with permissions you don\'t have, so you can\'t view ClassGuard as them' });
     }
 

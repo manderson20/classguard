@@ -1,4 +1,5 @@
 const { can, deniedMessage } = require('../services/permissions');
+const { limitsOf } = require('../services/places');
 
 const METHOD_ACTION = { GET: 'view', HEAD: 'view', DELETE: 'delete' };
 
@@ -13,6 +14,9 @@ const METHOD_ACTION = { GET: 'view', HEAD: 'view', DELETE: 'delete' };
 // A trailing options object adjusts the method rule for a whole router:
 //   { editPaths: [/regex/] }          DELETEs on these paths only need edit,
 //                                     e.g. removing one rule from a policy
+//   { places: true }                  also for a role limited to some schools or
+//                                     OUs. The handler must check everyone it
+//                                     shows or changes, see services/places.js
 const requirePermission = (...args) => {
   const options = typeof args.at(-1) === 'object' ? args.pop() : {};
   const resolve = (method, path) => {
@@ -25,9 +29,10 @@ const requirePermission = (...args) => {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
     const needed = resolve(req.method, req.path);
     if (needed.some(p => can(req.user, p))) return next();
+    if (options.places && limitsOf(req.user, ...needed)) return next();
     res.status(403).json({ error: deniedMessage(needed[0]), permission: needed[0] });
   };
-  guard.access = { resolve };
+  guard.access = { resolve, places: !!options.places };
   return guard;
 };
 
