@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.73.4] - 2027-01-01
+## [0.73.6] - 2027-01-01
 
 The administrators of a student's school can get an email when a teacher requests the Penalty Box.
 
@@ -26,6 +26,21 @@ The administrators of a student's school can get an email when a teacher request
 
 - Migration 310. No new permissions: choosing people by school needs **Safety Alerts** (Edit), and the other addresses need **Penalty Box Requests** (Edit). No change to the Zabbix template.
 - Emails need a mail server under **Settings**.
+
+---
+
+## [0.73.5] - 2027-01-01
+
+Automatic Database Promotion is safer with three or more servers, and works when the primary is off.
+
+### Fixed
+
+- **A standby that is cut off from the other servers never promotes itself** when there are three or more. More than half of the servers that aren't the primary have to say that they can't reach it. Before, a standby that got no answers decided alone.
+- **A standby now promotes itself when the primary is really off**, if Automatic Database Promotion is on. It checked a status that only the primary could update, so it kept waiting.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template. Automatic Database Promotion stays off unless you turned it on.
 
 ---
 
@@ -232,8 +247,6 @@ Filtering policies can inherit from each other, like settings in Google Admin. T
 - If you assigned an allowlist-only policy to a DNS subnet, that network now opens only the listed websites. Check the list before you update.
 - Migration 280 adds a column to policies, and 281 adds a help article and updates the one about policies.
 - Import the Zabbix template again for the new item.
-
----
 
 ---
 
