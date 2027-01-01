@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
+import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 
 // ---------------------------------------------------------------------------
 // Shared styles
@@ -53,96 +55,6 @@ function Field({ label, children, hint }) {
       {children}
       {hint && <p className="text-xs text-slate-400 mt-0.5">{hint}</p>}
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Import a Windows DNS Server zone export ("DNS Manager" → zone → Export List)
-// Preview (server rolls back) then explicit commit, same pattern used for
-// the PHPiPAM and Phone System spreadsheet importers.
-// ---------------------------------------------------------------------------
-function ImportWindowsZoneModal({ onClose }) {
-  const qc = useQueryClient();
-  const [file, setFile] = useState(null);
-  const [text, setText] = useState(null);
-  const [zoneName, setZoneName] = useState('');
-  const [preview, setPreview] = useState(null);
-  const [committed, setCommitted] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  function onFile(e) {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    setFile(f);
-    setPreview(null);
-    setError('');
-    const reader = new FileReader();
-    reader.onload = ev => setText(ev.target.result);
-    reader.readAsText(f);
-  }
-
-  async function send(commit) {
-    setBusy(true);
-    setError('');
-    try {
-      const res = await api.post('/dns/zones/import-windows', { text, zoneName, commit });
-      if (commit) { setCommitted(res); qc.invalidateQueries(['dns-zones']); } else { setPreview(res); }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const c = (committed || preview)?.counts;
-
-  return (
-    <Modal title="Import Windows DNS Zone" onClose={onClose} wide>
-      <div className="flex flex-col gap-4">
-        <p className="text-xs text-slate-500">
-          From a Windows machine: DNS Manager → right-click the zone → Export List. Imports Host (A/AAAA),
-          CNAME, NS, MX, SRV, PTR, and TXT records — the zone-level SOA isn't imported.
-        </p>
-        {!committed && (
-          <>
-            <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-6 cursor-pointer hover:border-primary-400 transition-colors">
-              <span className="text-sm font-medium text-slate-600">{file ? file.name : 'Click to upload the exported .txt file'}</span>
-              <input type="file" accept=".txt,.csv" className="hidden" onChange={onFile} />
-            </label>
-            <Field label="Zone name" hint="find-or-create — e.g. yourdistrict.org">
-              <input className={INPUT} value={zoneName} onChange={e => setZoneName(e.target.value)} placeholder="yourdistrict.org" />
-            </Field>
-          </>
-        )}
-        {error && <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2">{error}</div>}
-        {c && (
-          <div className={`rounded-lg p-4 border ${committed ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200'}`}>
-            <p className="text-sm font-semibold text-slate-800 mb-2">{committed ? 'Import complete' : 'Preview — nothing has been saved yet'}</p>
-            <div className="text-sm text-slate-700">
-              {Object.entries(c.byType).map(([t, n]) => <span key={t} className="inline-block mr-3">{t}: <strong>{n}</strong></span>)}
-              <div className="mt-1">Total: <strong>{c.records}</strong></div>
-            </div>
-            {(preview || committed).warnings?.length > 0 && (
-              <ul className="mt-2 space-y-0.5 max-h-28 overflow-y-auto">
-                {(preview || committed).warnings.slice(0, 10).map((w, i) => <li key={i} className="text-xs text-amber-600 font-mono">{w}</li>)}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-      <div className="flex justify-end gap-2 mt-4">
-        <button onClick={onClose} className={BTN_GHOST}>{committed ? 'Close' : 'Cancel'}</button>
-        {!committed && <button onClick={() => send(false)} disabled={!text || !zoneName.trim() || busy} className={BTN_GHOST + ' border border-slate-200'}>{busy ? 'Previewing…' : 'Preview'}</button>}
-        {!committed && preview && (
-          <button
-            onClick={() => { if (confirm('This will create/update the DNS records shown in the preview. Continue?')) send(true); }}
-            disabled={busy} className={BTN_PRIMARY}>
-            {busy ? 'Importing…' : 'Confirm Import'}
-          </button>
-        )}
-      </div>
-    </Modal>
   );
 }
 
@@ -558,9 +470,9 @@ function BulkDeleteModal({ count, busy, error, onCancel, onConfirm }) {
 // ---------------------------------------------------------------------------
 export default function DnsRecordsPage() {
   const qc = useQueryClient();
+  const { can } = useAuth();
   const [selectedZone, setSelectedZone] = useState(null);
   const [showAddZone,  setShowAddZone]  = useState(false);
-  const [showImport,   setShowImport]   = useState(false);
   const [editZone,     setEditZone]     = useState(null);
 
   const { data: zones = [], isLoading } = useQuery({
@@ -629,10 +541,11 @@ export default function DnsRecordsPage() {
             className={BTN_PRIMARY + ' w-full text-xs'}>
             + Add Zone
           </button>
-          <button onClick={() => setShowImport(true)}
-            className={BTN_GHOST + ' w-full text-xs border border-slate-200'}>
-            Import Windows Zone
-          </button>
+          {can('dns_records.edit') && (
+            <Link to="/admin/windows-import" className={BTN_GHOST + ' block text-center w-full text-xs border border-slate-200'}>
+              Import from Windows
+            </Link>
+          )}
           <button
             onClick={() => rebuildCache.mutate()}
             disabled={rebuildCache.isPending}
@@ -685,7 +598,6 @@ export default function DnsRecordsPage() {
       </div>
 
       {showAddZone && <ZoneModal onClose={() => setShowAddZone(false)} />}
-      {showImport && <ImportWindowsZoneModal onClose={() => setShowImport(false)} />}
       {editZone    && <ZoneModal zone={editZone} onClose={() => { setEditZone(null); qc.invalidateQueries(['dns-zones']); }} />}
     </div>
   );

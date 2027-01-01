@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import LdapCertificateNotice from '../../components/LdapCertificateNotice';
+import OldRadiusSecretNotice from '../../components/OldRadiusSecretNotice';
 import api from '../../lib/api';
 import FailoverPriorityList from '../../components/FailoverPriorityList';
 import { downloadFile } from '../../lib/download';
@@ -1691,6 +1693,9 @@ export default function RadiusPage() {
           FreeRADIUS integration — WiFi authentication, device access control, and automatic failover
         </p>
       </div>
+
+      <div className="mb-5 empty:hidden"><LdapCertificateNotice/></div>
+      <div className="mb-5 empty:hidden"><OldRadiusSecretNotice/></div>
 
       <div className="flex flex-wrap gap-1 border-b border-slate-200 mb-5">
         {TABS.map(t=>(

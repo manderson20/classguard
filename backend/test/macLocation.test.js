@@ -115,7 +115,8 @@ test('the list has no coordinates, and opening a Mac is recorded once', options,
   const mac = body.macs.find(m => m.serial_number === LOST);
   assert.equal(mac.note, 'Left on the bus');
   assert.ok(mac.located_at);
-  assert.doesNotMatch(JSON.stringify(body), /latitude|38\.5/);
+  // As a whole value: a time such as 09:32:38.513Z has "38.5" in it too.
+  assert.doesNotMatch(JSON.stringify(body), /latitude|[":\[,]38\.5[",\]}]/);
 
   await call('helper', 'GET', `/mac-location/${LOST}`);
   const { body: one } = await call('helper', 'GET', `/mac-location/${LOST}`);

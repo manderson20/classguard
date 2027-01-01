@@ -29,6 +29,7 @@ import UserDetail      from './pages/admin/UserDetail';
 import PoliciesPage      from './pages/admin/PoliciesPage';
 import PolicyEditor      from './pages/admin/PolicyEditor';
 import PolicySimulator     from './pages/admin/PolicySimulator';
+import SchoolFiltersPage   from './pages/admin/SchoolFiltersPage';
 import UnblockRequestsPage from './pages/admin/UnblockRequestsPage';
 import GroupsPage          from './pages/admin/GroupsPage';
 import CustomRolesPage     from './pages/admin/CustomRolesPage';
@@ -40,6 +41,7 @@ import BrowserHistoryPage from './pages/admin/BrowserHistoryPage';
 import BlocklistsPage     from './pages/admin/BlocklistsPage';
 import ContentCategories  from './pages/admin/ContentCategories';
 import ImportWebsitesPage from './pages/admin/ImportWebsitesPage';
+import WindowsImportPage from './pages/admin/WindowsImportPage';
 import SiteReviewPage from './pages/admin/SiteReviewPage';
 import UnblurredPicturesPage from './pages/admin/UnblurredPicturesPage';
 import PassiveModePage from './pages/admin/PassiveModePage';
@@ -187,6 +189,7 @@ export default function App() {
         <Route path="/admin/policies"               element={<PoliciesPage />} />
         <Route path="/admin/policies/:policyId"     element={<PolicyEditor />} />
         <Route path="/admin/policy-simulator"        element={<PolicySimulator />} />
+        <Route path="/admin/school-filters"          element={<SchoolFiltersPage />} />
         <Route path="/admin/unblock-requests"        element={<UnblockRequestsPage />} />
         <Route path="/admin/groups"                 element={<GroupsPage />} />
         <Route path="/admin/filter-groups"          element={<FilterGroupsPage />} />
@@ -204,6 +207,7 @@ export default function App() {
         <Route path="/admin/phones"                 element={<PhoneSystemPage />} />
         <Route path="/admin/dhcp"                   element={<DhcpManagement />} />
         <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
+        <Route path="/admin/windows-import"        element={<WindowsImportPage />} />
         <Route path="/admin/integrations"           element={<IntegrationsPage />} />
         <Route path="/admin/ha"                     element={<HaPage />} />
         <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />

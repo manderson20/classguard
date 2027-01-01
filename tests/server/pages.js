@@ -47,6 +47,8 @@ function watch(page) {
   return () => { const found = [...problems]; problems = new Set(); return found; };
 }
 async function look(page) {
+  // A page without the menu only says "Loading…" until its data is shown.
+  await page.waitForFunction(() => document.body.innerText.trim().length >= 20, null, { timeout: 5000 }).catch(() => {});
   const text = (await page.locator('body').innerText()).trim();
   if (text.length < 20) return ['the page is empty'];
   return /You don't have access to this page/.test(text) ? ['no access'] : [];
@@ -107,8 +109,8 @@ async function visit(email, paths) {
 
 async function runClass({ page, problems }) {
   await page.goto(`/classes/${ids.classId}`);
-  await page.getByRole('button', { name: 'Start Class' }).first().click();
-  await page.locator('form').getByRole('button', { name: 'Start Class' }).click();
+  await page.getByRole('button', { name: 'Start Class' }).click();
+  await page.waitForURL('**/lesson');
   await page.goto(`/classes/${ids.classId}`);
   await page.getByRole('button', { name: 'End Class' }).click();
   await page.getByRole('button', { name: 'Start Class' }).waitFor();

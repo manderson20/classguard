@@ -1,13 +1,16 @@
 import { useState, useEffect, Fragment } from 'react';
-import { useParams, Link, useNavigate } from 'react-router';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useParams, Link, useSearchParams } from 'react-router';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { blockReason } from '../lib/blockReason';
 import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
-import StartLessonModal from '../components/StartLessonModal';
+import { filterInWords, lessonSummary, many } from '../lib/filters';
+import { DEVICES, classTitle, clockTime, endChoices, endsText, periodName } from '../lib/classes';
 import AddStudentsModal from '../components/AddStudentsModal';
-import ClassPicturesModal from '../components/ClassPicturesModal';
+import { EndsSelect, FilterSelect, StartButton, useStartClass } from '../components/classes/StartFields';
+import { GroupsTab, SettingsTab, TeachersTab } from '../components/classes/ClassTabs';
+import { useNow } from '../components/classes/ClassStrip';
 import { TraceContent } from '../components/WhyBlockedTrace';
 
 function hostnameOf(url) {
@@ -76,90 +79,121 @@ function LessonActivity({ lesson }) {
   );
 }
 
-function PastLessonsTab({ classId }) {
-  const [page, setPage]       = useState(1);
+function Sessions({ classId, students }) {
+  const [page, setPage]         = useState(1);
   const [expanded, setExpanded] = useState(null);
-
   const { data, isLoading } = useQuery({
     queryKey: ['class-lessons', classId, page],
     queryFn:  () => api.get(`/classes/${classId}/lessons?page=${page}&limit=20`),
-    keepPreviousData: true,
+    placeholderData: keepPreviousData,
   });
-
   const { results: lessons = [], total = 0 } = data || {};
-  const totalPages = Math.max(Math.ceil(total / 20), 1);
+  const pages = Math.max(Math.ceil(total / 20), 1);
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-3 text-sm text-slate-600">
-        <span>{isLoading ? 'Loading…' : `${total} lesson${total !== 1 ? 's' : ''}`}{total > 0 && ` · page ${page} of ${totalPages}`}</span>
-        <div className="flex gap-2">
-          <button className="btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Prev</button>
-          <button className="btn-secondary btn-sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next →</button>
-        </div>
-      </div>
-
-      <div className="card overflow-hidden">
+      <div className="card overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="bg-slate-50 border-b border-slate-200">
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Lesson</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Started</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Duration</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Allowed domains</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Participants</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Blocked</th>
-            </tr>
+          <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+            <tr>{['Date', 'Time', 'Length', 'Filter', 'Students', 'Blocked', ''].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {lessons.map(lesson => (
-              <Fragment key={lesson.id}>
-                <tr className="hover:bg-slate-50 cursor-pointer" onClick={() => setExpanded(expanded === lesson.id ? null : lesson.id)}>
-                  <td className="px-4 py-2.5">
-                    {lesson.name || 'Untitled session'}
-                    {lesson.is_active && <span className="badge-blue ml-2">Live</span>}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">
-                    {new Date(lesson.started_at).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-600 whitespace-nowrap">
-                    {formatDuration(lesson.started_at, lesson.ended_at)}
-                  </td>
-                  <td className="px-4 py-2.5 max-w-xs">
-                    {lesson.restriction_mode === 'monitor' ? (
-                      <span className="text-xs text-slate-400">Monitor only</span>
-                    ) : (lesson.allowed_domains || []).length > 0 ? (
-                      <span className="text-xs text-slate-600 truncate">
-                        {lesson.allowed_domains.slice(0, 3).join(', ')}{lesson.allowed_domains.length > 3 ? ` +${lesson.allowed_domains.length - 3}` : ''}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-400">All blocked</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-600">{lesson.participant_count}</td>
-                  <td className="px-4 py-2.5 text-xs">
-                    {parseInt(lesson.blocked_count, 10) > 0 ? (
-                      <span className="badge-red">{lesson.blocked_count}</span>
-                    ) : (
-                      <span className="text-slate-400">0</span>
-                    )}
-                  </td>
-                </tr>
-                {expanded === lesson.id && (
-                  <tr className="bg-slate-50">
-                    <td colSpan={6}><LessonActivity lesson={lesson} /></td>
+            {lessons.map((lesson) => {
+              const blocked = parseInt(lesson.blocked_count, 10);
+              const open = expanded === lesson.id;
+              return (
+                <Fragment key={lesson.id}>
+                  <tr>
+                    <td className="px-4 py-3">
+                      <span className="font-medium text-slate-900 whitespace-nowrap">{new Date(lesson.started_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                      {lesson.name && <span className="block text-xs text-slate-500">{lesson.name}</span>}
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">{clockTime(lesson.started_at)}{lesson.ended_at && ` to ${clockTime(lesson.ended_at)}`}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{lesson.is_active ? <span className="badge-green">In session</span> : formatDuration(lesson.started_at, lesson.ended_at)}</td>
+                    <td className="px-4 py-3">{lessonSummary(lesson)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{lesson.participant_count} of {students}</td>
+                    <td className="px-4 py-3">{blocked > 0 ? <span className="badge-red">{blocked}</span> : <span className="text-slate-500">0</span>}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : lesson.id)} className="text-primary-700 font-semibold hover:underline">{open ? 'Hide Session' : 'View Session'}</button>
+                    </td>
                   </tr>
-                )}
-              </Fragment>
-            ))}
-            {!isLoading && lessons.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-slate-400 text-sm">No past lessons yet</td>
-              </tr>
-            )}
+                  {open && <tr className="bg-slate-50"><td colSpan={7} className="px-2"><LessonActivity lesson={lesson} /></td></tr>}
+                </Fragment>
+              );
+            })}
+            {!lessons.length && <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">{isLoading ? 'Loading…' : 'This class hasn’t been started yet.'}</td></tr>}
           </tbody>
         </table>
       </div>
+      {pages > 1 && (
+        <div className="flex items-center justify-end gap-3 mt-3 text-sm text-slate-600">
+          Page {page} of {pages}
+          <button className="btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Newer</button>
+          <button className="btn-secondary btn-sm" disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Older</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Start the class, or the one that is going on.
+function StartPanel({ cls, classId }) {
+  const { can } = useAuth();
+  const qc = useQueryClient();
+  const now = useNow();
+  const [name, setName] = useState('');
+  const state = useStartClass(cls);
+  const lesson = cls.active_lesson;
+  const refresh = () => {
+    for (const key of [['class', classId], ['classes'], ['class-lessons', classId]]) qc.invalidateQueries({ queryKey: key });
+  };
+  const change = useMutation({ mutationFn: ends => api.patch(`/classes/${classId}/lessons/${lesson.id}`, { ends }), onSettled: refresh });
+  const end = useMutation({ mutationFn: () => api.delete(`/classes/${classId}/lessons/${lesson.id}`), onSettled: refresh });
+  const auto = useMutation({ mutationFn: on => api.patch(`/classes/${classId}/auto-start`, { auto_start_lessons: on }), onSettled: refresh });
+  const mayTeach = can('my_classes.edit') && cls.may_teach;
+  const error = change.error || end.error || auto.error;
+  const label = 'block text-sm font-semibold text-slate-700 mb-1.5';
+  return (
+    <div className="card p-5">
+      <h2 className="font-bold text-slate-900 mb-4">{lesson ? 'Class in Session' : 'Start a Class'}</h2>
+      {lesson ? (
+        <>
+          {lesson.name && <p className="text-sm font-medium text-slate-800">{lesson.name}</p>}
+          <p className="text-sm text-slate-600">{endsText(lesson, now)}</p>
+          <p className="text-sm text-slate-600 mt-1">Filter: {lessonSummary(lesson)}</p>
+          <Link to={`/classes/${classId}/lesson`} className="btn-primary w-full justify-center mt-4">View Class</Link>
+          {mayTeach && (
+            <>
+              <label className={`${label} mt-4`} htmlFor="change-end">Change when it ends</label>
+              <select id="change-end" className="input" value="" disabled={change.isPending} onChange={e => change.mutate(e.target.value)}>
+                <option value="" disabled>Choose a time</option>
+                {endChoices(cls).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+              <button type="button" className="btn-secondary !text-red-700 w-full justify-center mt-3" disabled={end.isPending} onClick={() => end.mutate()}>End Class</button>
+            </>
+          )}
+        </>
+      ) : !mayTeach ? <p className="text-sm text-slate-500">Not in session</p> : (
+        <>
+          <label className={label} htmlFor="start-ends">When does it end?</label>
+          <EndsSelect id="start-ends" cls={cls} value={state.choice.ends} onChange={ends => state.set({ ends })} />
+          <label className={`${label} mt-4`} htmlFor="start-filter">Which filter?</label>
+          <FilterSelect id="start-filter" state={state} />
+          <p className="text-xs text-slate-500 mt-2">{state.filter ? filterInWords(state.filter) : 'You see what students do. Nothing extra is blocked.'}</p>
+          <label className={`${label} mt-4`} htmlFor="start-name">Session name <span className="font-normal text-slate-500">(optional)</span></label>
+          <input id="start-name" className="input mb-5" maxLength={255} placeholder="Chapter 7 research" value={name} onChange={e => setName(e.target.value)} />
+          <StartButton state={state} name={name} primary />
+        </>
+      )}
+      <div className="mt-4 pt-4 border-t border-slate-100 text-sm text-slate-700">
+        {cls.period ? (
+          <label className="flex items-start gap-2">
+            <input type="checkbox" className="mt-1" checked={!!cls.auto_start_lessons} disabled={auto.isPending || !mayTeach} onChange={e => auto.mutate(e.target.checked)} />
+            <span>Start by itself with the bell schedule ({periodName(cls.period)}), with school filtering only</span>
+          </label>
+        ) : <span className="text-slate-500">This class has no period, so it can’t start with the bell schedule.</span>}
+      </div>
+      {error && <p role="alert" className="text-sm text-rose-700 mt-3">{error.message}</p>}
     </div>
   );
 }
@@ -188,6 +222,7 @@ function StudentRow({ student, activity, onPenalty, onRelease, canRestrict, pena
         <div className="font-medium text-sm text-slate-900">{student.full_name || student.email}</div>
         <div className="text-xs text-slate-400">{student.email}</div>
       </td>
+      <td className="px-4 py-3 text-sm text-slate-600">{DEVICES.find(([key]) => key === student.device_type)?.[1] || ''}</td>
       <td className="px-4 py-3">
         <PolicyBadge mode={student.policy_mode || 'standard'} />
       </td>
@@ -235,244 +270,108 @@ function StudentRow({ student, activity, onPenalty, onRelease, canRestrict, pena
   );
 }
 
-export default function ClassDetail() {
-  const { classId }    = useParams();
-  const navigate       = useNavigate();
-  const { socket }     = useSocket();
-  const queryClient    = useQueryClient();
-  const [showModal, setShowModal]   = useState(false);
-  const [activity, setActivity]     = useState({}); // { studentId: { url, title, ts } }
-  const [tab, setTab]               = useState('roster');
-  const [showAdd, setShowAdd]       = useState(false);
-  const [showPictures, setShowPictures] = useState(false);
+const TABS = [['sessions', 'Sessions'], ['students', 'Students'], ['groups', 'Student Groups'], ['teachers', 'Teachers'], ['settings', 'Settings']];
+
+function Students({ cls, classId }) {
   const { can } = useAuth();
+  const { socket } = useSocket();
+  const qc = useQueryClient();
+  const [activity, setActivity] = useState({}); // { studentId: { url, title, ts } }
+  const [search, setSearch] = useState('');
+  const [adding, setAdding] = useState(false);
 
-  const { data: cls, isLoading } = useQuery({
-    queryKey: ['class', classId],
-    queryFn:  () => api.get(`/classes/${classId}`),
-  });
-
-  // Real-time activity feed
   useEffect(() => {
     if (!socket) return;
     socket.emit('join:class', classId);
-
-    const handler = (data) => {
-      setActivity(prev => ({ ...prev, [data.studentId]: data }));
-    };
+    const handler = data => setActivity(prev => ({ ...prev, [data.studentId]: data }));
     socket.on('student:activity', handler);
-
     return () => {
       socket.off('student:activity', handler);
       socket.emit('leave:class', classId);
     };
   }, [socket, classId]);
 
-  const startLesson = useMutation({
-    mutationFn: (body) => api.post(`/classes/${classId}/lessons`, body),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['class', classId] });
-      queryClient.invalidateQueries({ queryKey: ['class-lesson', classId] });
-      setShowModal(false);
-      navigate(`/classes/${classId}/lesson`);
-    },
-  });
-
-  const endLesson = useMutation({
-    mutationFn: (lessonId) => api.delete(`/classes/${classId}/lessons/${lessonId}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['class', classId] });
-      queryClient.invalidateQueries({ queryKey: ['class-lesson', classId] });
-    },
-  });
-
-  const toggleAutoStart = useMutation({
-    mutationFn: (auto_start_lessons) => api.patch(`/classes/${classId}/auto-start`, { auto_start_lessons }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['class', classId] }),
-  });
-
-  const placePenalty = useMutation({
-    mutationFn: (studentId) => api.post('/penalty-box', { student_id: studentId }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['class', classId] }),
-  });
-
-  const releasePenalty = useMutation({
-    mutationFn: (studentId) => api.delete(`/penalty-box/${studentId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['class', classId] }),
-  });
-
-  const removeStudent = useMutation({
-    mutationFn: (studentId) => api.delete(`/classes/${classId}/members/${studentId}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['class', classId] });
-      queryClient.invalidateQueries({ queryKey: ['classes'] });
-    },
-  });
-
-  if (isLoading) {
-    return (
-      <div className="p-6 max-w-5xl mx-auto animate-pulse">
-        <div className="h-6 bg-slate-100 rounded w-48 mb-4" />
-        <div className="card h-64" />
-      </div>
-    );
-  }
-
-  if (!cls) return <div className="p-6 text-red-600">Class not found</div>;
-
-  const members  = cls.members || [];
-  const hasLesson = !!cls.active_lesson;
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['class', classId] });
+    qc.invalidateQueries({ queryKey: ['classes'] });
+  };
+  const place   = useMutation({ mutationFn: id => api.post('/penalty-box', { student_id: id }), onSettled: refresh });
+  const release = useMutation({ mutationFn: id => api.delete(`/penalty-box/${id}`), onSettled: refresh });
+  const remove  = useMutation({ mutationFn: id => api.delete(`/classes/${classId}/members/${id}`), onSettled: refresh });
+  const error = place.error || release.error || remove.error;
+  const term = search.trim().toLowerCase();
+  const shown = cls.members.filter(m => `${m.full_name || ''} ${m.email}`.toLowerCase().includes(term));
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center gap-3 mb-2">
-        <Link to="/classes" className="text-slate-400 hover:text-slate-600 text-sm">← Classes</Link>
-        <span className="text-slate-300">/</span>
-        <h1 className="text-2xl font-bold text-slate-900">{cls.name}</h1>
-        {cls.school_name && <span className="text-sm text-slate-500">· {cls.school_name}</span>}
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <input type="search" className="input !w-72" placeholder="Search students" aria-label="Search students" value={search} onChange={e => setSearch(e.target.value)} />
+        <div className="flex items-center gap-3">
+          <p className="text-sm text-slate-500">{many(cls.members.length, 'student')}</p>
+          {can('classes.edit') && <button onClick={() => setAdding(true)} className="btn-secondary">+ Add students</button>}
+        </div>
       </div>
-
-      {/* Bell-schedule auto-start toggle — only meaningful if this class has
-          a period assigned (matched against bell_schedule_periods.period_label
-          by services/scheduler.js's autoStartLessons cron); otherwise there's
-          nothing for it to ever match. */}
-      <div className="mb-6">
-        {cls.period ? (
-          <label className="inline-flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={!!cls.auto_start_lessons}
-              disabled={toggleAutoStart.isPending || !can('my_classes.edit')}
-              onChange={(e) => toggleAutoStart.mutate(e.target.checked)}
-              className="rounded border-slate-300"
-            />
-            Auto-start lessons from the bell schedule (Period {cls.period})
-          </label>
-        ) : (
-          <p className="text-xs text-slate-400">
-            No period assigned to this class — bell-schedule auto-start isn't available.
-          </p>
+      {error && <p role="alert" className="text-sm text-rose-700 mb-3">{error.message}</p>}
+      <div className="card overflow-x-auto">
+        {shown.length === 0 ? <p className="p-10 text-center text-slate-500">{term ? 'No student has that name.' : 'No students in this class'}</p> : (
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50">
+                {['Student', 'Device', 'Status', 'Current site', ''].map(h => <th key={h} className="px-4 py-3 text-sm font-semibold text-slate-500">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(student => (
+                <StudentRow key={student.id} student={student} activity={activity[student.id]} canRestrict={can('penalty_box.edit')}
+                  onPenalty={id => place.mutate(id)} onRelease={id => release.mutate(id)} penaltyLoading={place.isPending || release.isPending}
+                  onRemove={can('classes.edit') ? id => remove.mutate(id) : null} removing={remove.isPending} />
+              ))}
+            </tbody>
+          </table>
         )}
       </div>
+      {adding && <AddStudentsModal classId={classId} onClose={() => setAdding(false)} />}
+    </>
+  );
+}
 
-      {/* Lesson banner */}
-      {hasLesson && (
-        <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 mb-5 flex items-center justify-between">
-          <div>
-            <span className="font-semibold text-blue-900 text-sm">
-              🎓 Class in session{cls.active_lesson?.name ? `: ${cls.active_lesson.name}` : ''}
-            </span>
-            <p className="text-xs text-blue-600 mt-0.5">
-              {cls.active_lesson?.restriction_mode === 'monitor'
-                ? 'Monitoring only — students keep normal filtering'
-                : (cls.active_lesson?.allowed_domains || []).length > 0
-                  ? `Focus — allowed: ${(cls.active_lesson.allowed_domains).slice(0,3).join(', ')}${cls.active_lesson.allowed_domains.length > 3 ? ' +more' : ''}`
-                  : 'Focus — all web access blocked'}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Link to={`/classes/${classId}/lesson`} className="btn btn-sm btn-primary">
-              Monitor
-            </Link>
-            <button
-              onClick={() => endLesson.mutate(cls.active_lesson.id)}
-              disabled={endLesson.isPending || !can('my_classes.edit')}
-              className="btn btn-sm btn-secondary"
-            >
-              End Class
-            </button>
-          </div>
+export default function ClassDetail() {
+  const { classId } = useParams();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some(([key]) => key === params.get('tab')) ? params.get('tab') : 'sessions';
+  const { data: cls, isLoading, error } = useQuery({
+    queryKey: ['class', classId],
+    queryFn:  () => api.get(`/classes/${classId}`),
+    refetchInterval: 60_000,
+  });
+
+  if (isLoading) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (!cls) return <p role="alert" className="p-6 text-red-700">{error?.message || 'Class not found'}</p>;
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      <Link to="/classes" className="text-sm text-primary-700 font-semibold hover:underline">My Classes</Link>
+      <div className="flex flex-wrap items-baseline gap-x-3 mt-1 mb-4">
+        <h1 className="text-2xl font-bold text-slate-900">{classTitle(cls)}</h1>
+        {cls.school_name && <span className="text-sm text-slate-500">{cls.school_name}</span>}
+        {cls.archived_at && <span className="badge-slate">{cls.merged_into ? 'Combined with another class' : 'Archived'}</span>}
+      </div>
+      <div role="tablist" className="flex gap-6 border-b border-slate-200 mb-5 overflow-x-auto">
+        {TABS.map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setParams({ tab: key }, { replace: true })}
+            className={`pb-2.5 text-sm font-semibold whitespace-nowrap border-b-2 ${tab === key ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{label}</button>
+        ))}
+      </div>
+      {tab === 'sessions' && (
+        <div className={`grid grid-cols-1 gap-5 items-start ${cls.archived_at ? '' : 'lg:grid-cols-[minmax(0,1fr)_20rem]'}`}>
+          <Sessions classId={classId} students={cls.members.length} />
+          {!cls.archived_at && <div className="order-first lg:order-none"><StartPanel key={classId} cls={cls} classId={classId} /></div>}
         </div>
       )}
-
-      {/* Tabs */}
-      <div className="flex items-center gap-1 mb-4 border-b border-slate-200">
-        <button
-          onClick={() => setTab('roster')}
-          className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${tab === 'roster' ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-        >
-          Roster
-        </button>
-        <button
-          onClick={() => setTab('history')}
-          className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px ${tab === 'history' ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-        >
-          Class History
-        </button>
-      </div>
-
-      {tab === 'roster' ? (
-        <>
-          {/* Action bar */}
-          <div className="flex items-center justify-between mb-4">
-            <p className="text-sm text-slate-500">{members.length} student{members.length !== 1 ? 's' : ''}</p>
-            <div className="flex gap-2">
-              {can('my_classes.edit') && (
-                <button onClick={() => setShowPictures(true)} className="btn-secondary">Blurred pictures</button>
-              )}
-              {can('classes.edit') && (
-                <button onClick={() => setShowAdd(true)} className="btn-secondary">+ Add students</button>
-              )}
-              {!hasLesson && can('my_classes.edit') && (
-                <button onClick={() => setShowModal(true)} className="btn-primary">
-                  ▶ Start Class
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Student table */}
-          <div className="card overflow-hidden">
-            {members.length === 0 ? (
-              <div className="p-10 text-center text-slate-500">
-                <div className="text-3xl mb-2">👤</div>
-                <p className="font-medium">No students in this class</p>
-              </div>
-            ) : (
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50">
-                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Student</th>
-                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Status</th>
-                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Current Site</th>
-                    <th className="px-4 py-3" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {members.map(student => (
-                    <StudentRow
-                      key={student.id}
-                      student={student}
-                      activity={activity[student.id]}
-                      onPenalty={(id) => placePenalty.mutate(id)}
-                      onRelease={(id) => releasePenalty.mutate(id)}
-                      canRestrict={can('penalty_box.edit')}
-                      penaltyLoading={placePenalty.isPending || releasePenalty.isPending}
-                      onRemove={can('classes.edit') ? (id) => removeStudent.mutate(id) : null}
-                      removing={removeStudent.isPending}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </>
-      ) : (
-        <PastLessonsTab classId={classId} />
-      )}
-
-      {showAdd && <AddStudentsModal classId={classId} onClose={() => setShowAdd(false)} />}
-
-      {showPictures && <ClassPicturesModal classId={classId} className={cls.name} onClose={() => setShowPictures(false)} />}
-
-      {showModal && (
-        <StartLessonModal
-          onStart={(body) => startLesson.mutate(body)}
-          onClose={() => setShowModal(false)}
-          loading={startLesson.isPending}
-        />
-      )}
+      {tab === 'students' && <Students cls={cls} classId={classId} />}
+      {tab === 'groups' && <GroupsTab cls={cls} classId={classId} />}
+      {tab === 'teachers' && <TeachersTab cls={cls} classId={classId} />}
+      {tab === 'settings' && <SettingsTab cls={cls} classId={classId} />}
     </div>
   );
 }

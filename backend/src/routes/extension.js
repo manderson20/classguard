@@ -15,6 +15,7 @@ const { requirePermission, ownClassesOnly } = require('../middleware/permissions
 const unblockNotices = require('../services/unblockNotices');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const liveClass = require('../services/liveClass');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const { logDeviceView }   = require('../services/deviceViewAudit');
 const { getCategoryForDomain } = require('../services/categoryLookup');
@@ -32,6 +33,7 @@ const screenTime          = require('../services/screenTime');
 const screenTimeIdle      = require('../services/screenTimeIdle');
 const { lockerName }      = require('../services/screenLock');
 const { googleAddress }   = require('../services/peopleSync');
+const { getGoogleConfig, refusal, isOurClient, readAccessToken } = require('../services/googleSignIn');
 
 // Categories worth a proactive look even with no flagged text on the page
 // (e.g. an image-heavy page, or a slur/keyword the page renders as an image
@@ -54,26 +56,30 @@ const router     = Router();
 // a ClassGuard JWT.  The extension cannot do a full code-flow OAuth because it
 // runs in a service worker; chrome.identity gives us an access token directly.
 // ---------------------------------------------------------------------------
-router.post('/auth', async (req, res) => {
+// A whole school can come from one public address.
+const signInLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 30_000, standardHeaders: true, legacyHeaders: false });
+router.post('/auth', signInLimit, async (req, res) => {
   const { access_token } = req.body;
-  if (!access_token) return res.status(400).json({ error: 'access_token required' });
+  if (!access_token || typeof access_token !== 'string') return res.status(400).json({ error: 'access_token required' });
 
-  let userInfo;
+  const google = await getGoogleConfig();
+  let token;
   try {
-    const infoRes = await fetch(
-      `https://www.googleapis.com/oauth2/v3/userinfo?access_token=${encodeURIComponent(access_token)}`
-    );
-    if (!infoRes.ok) throw new Error('Google userinfo rejected the token');
-    userInfo = await infoRes.json();
-  } catch (err) {
+    token = await readAccessToken(access_token);
+  } catch {
     return res.status(401).json({ error: 'Google token validation failed' });
   }
 
-  const { sub: googleId, email, name: fullName, given_name: givenName, picture: photoUrl, hd: hostedDomain } = userInfo;
-
-  if (config.google.workspaceDomain && hostedDomain !== config.google.workspaceDomain) {
-    return res.status(403).json({ error: 'Account domain not authorized for this ClassGuard instance' });
+  if (!token.clientIds.length || !token.clientIds.every(id => isOurClient(id, google))) {
+    // Shown under Integrations > Chrome Extension, in case it's the school's own extension.
+    console.warn('[extension] sign-in refused, the Google token was made for another app:', JSON.stringify(token.clientIds).slice(0, 300));
+    redis.set('extension:refused-client', JSON.stringify({ client_id: String(token.clientIds[0] || '').slice(0, 200), at: new Date().toISOString() }), 'EX', 7 * 86400).catch(() => {});
+    return res.status(403).json({ error: "This Google sign-in wasn't made for ClassGuard's extension" });
   }
+  const refused = await refusal(token.profile, google.workspaceDomain, { extension: true });
+  if (refused) return res.status(403).json({ error: refused });
+
+  const { sub: googleId, email, name: fullName, given_name: givenName, picture: photoUrl } = token.profile;
 
   // Upsert user (extension users are always students unless already assigned another role)
   const { email: savedEmail } = await googleAddress(googleId, email);
@@ -95,14 +101,14 @@ router.post('/auth', async (req, res) => {
   const user = rows[0];
   if (!user.is_active) return res.status(403).json({ error: 'Account is deactivated' });
 
-  const token = jwt.sign(
+  const session = jwt.sign(
     { userId: user.id, email: user.email, role: user.role },
     config.jwt.secret,
     { expiresIn: config.jwt.expiresIn }
   );
 
   return res.json({
-    token,
+    token: session,
     user: {
       id:       user.id,
       email:    user.email,
@@ -198,6 +204,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   const idleState  = req.body.idle_state;
 
   const deviceId = await registerDevice(studentId, ip).catch(() => null);
+  liveClass.online(studentId).catch(() => {});
   // Refresh IP → student mapping
   await redis.set(`device:${ip}`, JSON.stringify({ studentId, deviceId, at: Date.now() }), 'EX', 8 * 60 * 60);
 
@@ -423,7 +430,7 @@ router.post('/tab-event', authenticate, async (req, res) => {
         // Chrome asked before the page opened (may-open), unless the server
         // couldn't be reached then or the extension is an older one.
         const may = await passiveMode.mayOpen(studentId, url, ip);
-        site = may.blocked ? { block: { host: hostname } } : await siteReview.onVisit({ studentId, hostname, category, ip });
+        site = may.blocked ? { block: { host: hostname, byTeacher: may.byTeacher } } : await siteReview.onVisit({ studentId, hostname, category, ip });
       }
       // The site check decides which unknown sites need a picture. Without it,
       // every one gets one.
@@ -491,7 +498,7 @@ router.post('/tab-event', authenticate, async (req, res) => {
 // POST /api/v1/extension/may-open
 // Asked as a page starts to open, for what the student's downloaded rules can't
 // hold: the blocklists and categories. Nothing is recorded here.
-// Body: { url }   Reply: { blocked, seconds }
+// Body: { url }   Reply: { blocked, byTeacher?, seconds }
 // ---------------------------------------------------------------------------
 router.post('/may-open', authenticate, async (req, res) => {
   const { url } = req.body;
@@ -564,7 +571,9 @@ router.post('/raise-hand', authenticate, async (req, res) => {
   const studentId = req.user.userId;
   const lessonSessionId = await getActiveLessonSessionId(studentId).catch(() => null);
   if (lessonSessionId) {
-    events.emit('student:raise_hand', { studentId, ts: Date.now() });
+    const ts = Date.now();
+    await liveClass.raiseHand(studentId, ts).catch(() => {});
+    events.emit('student:raise_hand', { studentId, ts });
   }
   res.json({ ok: true });
 });
@@ -642,7 +651,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }
@@ -725,6 +734,7 @@ router.get('/build-config', authenticate, requirePermission('integrations.view')
 
   res.json({
     googleClientId: map.extension_oauth_client_id || '',
+    refusedClient: JSON.parse(await redis.get('extension:refused-client').catch(() => null) || 'null'),
     publicUrl,
     urlSource,
   });
@@ -961,7 +971,7 @@ async function analyseScreenshot(screenshotId, filePath, buffer) {
 // GET /api/v1/extension/screenshots  — admin/teacher list
 // ---------------------------------------------------------------------------
 router.get('/screenshots', authenticate, requirePermission('screenshots.view', 'class_screens.view'), async (req, res) => {
-  const { student_id, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
+  const { student_id, class_id, from, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
 
   // A teacher could previously browse ANY student's screenshots, not just
   // their own roster — the old role check only looked at role, never
@@ -982,6 +992,8 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
   const params     = [];
 
   if (student_id) { conditions.push(`s.student_id = $${params.length+1}`); params.push(student_id); }
+  if (class_id)   { conditions.push(`s.student_id IN (SELECT student_id FROM class_members WHERE class_id::text = $${params.length+1})`); params.push(String(class_id)); }
+  if (from && !Number.isNaN(Date.parse(from))) { conditions.push(`s.created_at >= $${params.length+1}`); params.push(new Date(from)); }
   if (trigger)    { conditions.push(`s.trigger = $${params.length+1}`);    params.push(trigger); }
   if (flagged !== undefined) {
     conditions.push(`s.ai_flagged = $${params.length+1}`);
@@ -992,7 +1004,7 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
     conditions.push(`s.student_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${params.length+1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${params.length+1})
     )`);
     params.push(req.user.userId);
   }
@@ -1178,7 +1190,7 @@ router.post('/liveview-frame', authenticate, async (req, res) => {
 async function classFor(req, student_id) {
   const { rows } = await query(
     `SELECT c.id FROM class_members cm JOIN classes c ON c.id = cm.class_id
-     WHERE cm.student_id = $1 AND (c.id::text = $3 OR c.teacher_id = $2) ORDER BY (c.id::text = $3) DESC NULLS LAST LIMIT 1`,
+     WHERE cm.student_id = $1 AND (c.id::text = $3 OR c.id IN (SELECT class_id FROM class_staff WHERE user_id = $2)) ORDER BY (c.id::text = $3) DESC NULLS LAST LIMIT 1`,
     [student_id, req.user.userId, typeof req.body.class_id === 'string' ? req.body.class_id : null]
   );
   return rows[0]?.id || null;
@@ -1263,29 +1275,29 @@ router.post('/unlock-request', authenticate, requirePermission('class_control.ed
 });
 
 router.post('/open-tab-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
-  const { student_id, url } = req.body;
-  if (!student_id) return res.status(400).json({ error: 'student_id required' });
-  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
-    return res.status(403).json({ error: 'This student is not on one of your rosters' });
+  const { url } = req.body;
+  const target = await targets(req, res);
+  if (!target) return;
+  for (const id of target.ids) {
+    events.emit('teacher:open_tab_request', { studentId: id, url: url || null });
+    await logTeacherAction(req, id, 'open_tab', url || null);
   }
-  events.emit('teacher:open_tab_request', { studentId: student_id, url: url || null });
-  await logTeacherAction(req, student_id, 'open_tab', url || null);
-  res.json({ ok: true });
+  res.json({ ok: true, students: target.ids.length });
 });
 
 // Body: { student_id, tab_id?, url? } — tab_id closes that specific tab (ids
 // come from a Live View frame's tabs list); without it the active tab closes.
 // url is only recorded in the action log.
 router.post('/close-tab-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
-  const { student_id, tab_id, url } = req.body;
-  if (!student_id) return res.status(400).json({ error: 'student_id required' });
+  const { tab_id, url } = req.body;
   if (tab_id != null && !Number.isInteger(tab_id)) return res.status(400).json({ error: 'tab_id must be an integer' });
-  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
-    return res.status(403).json({ error: 'This student is not on one of your rosters' });
+  const target = await targets(req, res);
+  if (!target) return;
+  for (const id of target.ids) {
+    events.emit('teacher:close_tab_request', { studentId: id, tabId: target.group ? null : tab_id ?? null });
+    await logTeacherAction(req, id, 'close_tab', typeof url === 'string' ? url.slice(0, 2000) : null);
   }
-  events.emit('teacher:close_tab_request', { studentId: student_id, tabId: tab_id ?? null });
-  await logTeacherAction(req, student_id, 'close_tab', typeof url === 'string' ? url.slice(0, 2000) : null);
-  res.json({ ok: true });
+  res.json({ ok: true, students: target.ids.length });
 });
 
 module.exports = router;

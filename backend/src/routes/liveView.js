@@ -20,7 +20,7 @@ const { pool, query } = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
-const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { teacherOwnsStudent, teachesClass } = require('../services/teacherRoster');
 const events = require('../events');
 const { logDeviceView } = require('../services/deviceViewAudit');
 
@@ -48,7 +48,7 @@ async function logTeacherLiveView(req, student_id, action_type, detail = null) {
     const { rows } = await query(
       `SELECT cm.class_id FROM class_members cm
        JOIN classes c ON c.id = cm.class_id
-       WHERE cm.student_id = $1 AND c.teacher_id = $2 LIMIT 1`,
+       WHERE cm.student_id = $1 AND c.id IN (SELECT class_id FROM class_staff WHERE user_id = $2) LIMIT 1`,
       [student_id, req.user.userId]
     );
     classId = rows[0]?.class_id || null;
@@ -191,9 +191,9 @@ router.get('/audit', ...adminAuth, async (req, res) => {
 // interpretation of "screen broadcasting" in a classroom tool.
 // ---------------------------------------------------------------------------
 async function requireClassOwnership(req, res, next) {
-  const { rows: [cls] } = await pool.query('SELECT teacher_id FROM classes WHERE id = $1', [req.params.classId]);
+  const { rows: [cls] } = await pool.query('SELECT 1 FROM classes WHERE id = $1', [req.params.classId]);
   if (!cls) return res.status(404).json({ error: 'Class not found' });
-  if (ownClassesOnly(req) && cls.teacher_id !== req.user.userId) {
+  if (ownClassesOnly(req) && !(await teachesClass(req.user.userId, req.params.classId))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   next();

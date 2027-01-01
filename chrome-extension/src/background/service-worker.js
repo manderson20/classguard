@@ -14,6 +14,7 @@ import { checkOpening, forgetBlocked, forgetIfChanged, rememberBlocked } from '.
 import { connectSocket, isConnected } from '../lib/socket.js';
 import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
 import { showUnblockAnswers } from '../lib/unblockAnswers.js';
+import { limitTabs, openClassPages, openTab as createTab } from '../lib/classTools.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
@@ -55,6 +56,11 @@ chrome.webNavigation.onCommitted.addListener(checkSearchUrl, SEARCH_HOSTS);
 chrome.webNavigation.onCommitted.addListener(checkSiteLists, { url: [{ schemes: ['http', 'https'] }] });
 chrome.webNavigation.onHistoryStateUpdated.addListener(checkSearchUrl, SEARCH_HOSTS);
 registerLockdownListeners();
+chrome.tabs.onCreated.addListener(async (tab) => {
+  await limitTabs(tab, await getCachedPolicy(), (tabId, text) => {
+    chrome.tabs.sendMessage(tabId, { type: 'CG_SHOW_NOTICE', text }).catch(() => {});
+  });
+});
 
 // Message bridge for popup and content scripts
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
@@ -179,6 +185,7 @@ async function syncPolicy(jwtOverride) {
     });
     await enforcePolicy(policy);
     await applyLockdownState(policy);
+    await openClassPages(policy);
     chrome.runtime.sendMessage({ type: 'CG_POLICY_UPDATED', policy }).catch(() => {});
   } catch (err) {
     console.error('[ClassGuard] Policy sync failed:', err.message);
@@ -497,7 +504,7 @@ async function onTabUpdated(tabId, changeInfo, tab) {
     if (typeof res?.inActiveLesson === 'boolean') {
       updateLessonState(res.inActiveLesson);
     }
-    if (res?.blockSite) rememberBlocked(res.blockSite.host).catch(() => {});
+    if (res?.blockSite) rememberBlocked(res.blockSite).catch(() => {});
     return handleSiteReply(tabId, res, {
       capture:   (host, slug) => captureAndUpload({ trigger: 'risky_category', triggerDetail: slug, tabId, siteReview: host }),
       onBlocked: () => syncPolicy(),
@@ -601,7 +608,7 @@ async function teacherOverride(code) {
 }
 
 async function openTab(url) {
-  await chrome.tabs.create(url ? { url } : {});
+  await createTab(url ? { url } : {});
 }
 
 // tabId (from a Live View frame's tabs list) closes that tab; without one,
@@ -745,6 +752,16 @@ async function blockedVisit({ url, reason }, tab) {
 // ---------------------------------------------------------------------------
 // Message handler (popup / content scripts ↔ service worker)
 // ---------------------------------------------------------------------------
+// Goes on to the page a code was typed for. The address comes from the block
+// page, so only a web page of the site that the code opened is accepted.
+async function openSiteOfCode(tabId, url, domain) {
+  let page = null;
+  try { page = new URL(url); } catch { /* the site's first page, then */ }
+  const onSite = page && ['http:', 'https:'].includes(page.protocol)
+    && (page.hostname === domain || page.hostname.endsWith(`.${domain}`));
+  await chrome.tabs.update(tabId, { url: onSite ? page.href : `https://${domain}/` }).catch(() => {});
+}
+
 async function handleMessage(msg, sender) {
   switch (msg.type) {
     // ClassPulse auto-join: hands the student's JWT to ClassGuard's own
@@ -888,7 +905,7 @@ async function handleMessage(msg, sender) {
 
     // Student enters an override code from the block page
     case 'CG_VERIFY_OVERRIDE': {
-      const { code, domain } = msg;
+      const { code, domain, url } = msg;
       const jwt = await getStoredJWT();
       const serverUrl = await getServerUrl();
       if (!serverUrl) return { valid: false, error: 'Server not configured' };
@@ -905,10 +922,11 @@ async function handleMessage(msg, sender) {
         if (data.valid && data.expires_at) {
           // Store override so next enforcePolicy call includes an allow rule
           const { cg_overrides = [] } = await chrome.storage.local.get('cg_overrides');
-          cg_overrides.push({ domain, expires_at: data.expires_at });
+          cg_overrides.push({ domain: data.domain || domain, expires_at: data.expires_at });
           await chrome.storage.local.set({ cg_overrides });
           // Re-enforce policy immediately with new override rule included
           await syncPolicy();
+          if (sender.tab) await openSiteOfCode(sender.tab.id, url, data.domain || domain);
         }
         return data;
       } catch (e) {

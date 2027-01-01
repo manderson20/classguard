@@ -23,6 +23,7 @@
 
 const express = require('express');
 const router  = express.Router();
+const { isServerList } = require('../services/hostConfig');
 const { pool }  = require('../db');
 const redis     = require('../redis');
 const os        = require('os');
@@ -33,7 +34,9 @@ const { requirePermission, localOnly } = require('../middleware/permissions');
 const metricsHistory = require('../services/metricsHistory');
 const systemMetrics = require('../services/systemMetrics');
 const zabbixStatus = require('../services/zabbixStatus');
+const zabbixHosts = require('../services/zabbixHosts');
 const kea = require('../services/kea');
+const { whoCalls } = require('../services/clusterLink');
 const { getResourceUsage } = require('../services/systemResources');
 const config = require('../config');
 
@@ -55,17 +58,7 @@ const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const sameSecret = (a, b) => crypto.timingSafeEqual(digest(a), digest(b));
 
 async function hasValidMetricsCredential(req) {
-  const internal = req.headers['x-internal-secret'];
-  if (internal) {
-    // Same-host services present this node's own INTERNAL_SECRET; cluster
-    // peers present the replicated settings.internal_secret (the two match
-    // only on the node the setting originated from).
-    if (process.env.INTERNAL_SECRET && internal === process.env.INTERNAL_SECRET) return true;
-    const { rows } = await pool.query(
-      `SELECT value FROM settings WHERE key = 'internal_secret'`
-    );
-    if (rows[0]?.value && internal === rows[0].value) return true;
-  }
+  if (await whoCalls(req)) return true;
 
   const token = req.headers['x-metrics-token'] || req.query.token;
   if (!token) {
@@ -358,7 +351,8 @@ router.get('/', metricsLimiter, metricsAuth, async (req, res) => {
 // "ClassGuard system by HTTP". Counts only, no names or browsing history.
 router.get('/system', metricsLimiter, zabbixStatus.watch, metricsAuth, async (req, res) => {
   try {
-    res.json(await systemMetrics.collect());
+    const [totals, copy] = await Promise.all([systemMetrics.collect(), zabbixHosts.isCopy(req.ip, req.get('x-zabbix-host'))]);
+    res.json(zabbixHosts.answer(totals, copy, Object.keys(systemMetrics.LISTS)));
   } catch (err) {
     console.error('[metrics] system:', err.message);
     res.status(500).json({ error: 'Could not collect the totals' });
@@ -420,7 +414,7 @@ router.get('/zabbix-sync', localOnly, metricsLimiter, async (req, res) => {
       `SELECT value FROM settings WHERE key = 'zabbix_server_address'`
     );
     const server = (rows[0]?.value || '').trim();
-    if (!server) return res.json({ enabled: false });
+    if (!isServerList(server)) return res.json({ enabled: false });
     res.json({
       enabled: true,
       server,

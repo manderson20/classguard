@@ -50,6 +50,10 @@ async function forChrome(policy, studentId) {
     dryRun: true,
     passive: true,
     resolvedDenyDomains: [],
+    // In a class, sites on the teacher's list that only the school blocks open.
+    ...(policy.mode === 'lesson' && {
+      resolvedAllowDomains: [...policy.resolvedAllowDomains, ...(policy.lessonSchoolBlocked || [])], lessonSchoolBlocked: [],
+    }),
     defaultAction: 'allow',
     resolvedUrlRules: (policy.resolvedUrlRules || []).filter(r => r.rule_type !== 'deny'),
     block_direct_ip: false,

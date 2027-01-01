@@ -1,17 +1,16 @@
 // Shared create/delete logic for DHCP reservations — used by both
 // routes/dhcp.js (DHCP module's Reservations tab) and routes/ipam.js
 // ("Reserve for DHCP" action on an IPAM address), so a reservation made from
-// either screen behaves identically: pool-range validated, pushed live to
+// either screen behaves identically: checked against the subnet, pushed live to
 // Kea, and reflected into ip_addresses as address_status='reserved'.
 const { pool } = require('../db');
 const dhcpKeaSync = require('./dhcpKeaSync');
 const dhcpIpamSync = require('./dhcpIpamSync');
 
-async function ipInPool(ip, poolStart, poolEnd) {
-  const { rows } = await pool.query(
-    `SELECT ($1::inet >= $2::inet AND $1::inet <= $3::inet) AS ok`,
-    [ip, poolStart, poolEnd]
-  );
+// A reserved address may lie outside the pool, and is often kept there on
+// purpose, as long as it is in the subnet.
+async function ipInSubnet(ip, subnet) {
+  const { rows } = await pool.query('SELECT $1::inet << $2::cidr AS ok', [ip, subnet]);
   return rows[0]?.ok === true;
 }
 
@@ -19,9 +18,8 @@ async function createReservation({ subnetId, macAddress, ipAddress, hostname, de
   const { rows: [subnet] } = await pool.query('SELECT * FROM dhcp_subnets WHERE id = $1', [subnetId]);
   if (!subnet) throw Object.assign(new Error('Subnet not found'), { status: 404 });
 
-  const inPool = await ipInPool(ipAddress, subnet.pool_start, subnet.pool_end);
-  if (!inPool) {
-    throw Object.assign(new Error(`IP ${ipAddress} is not within pool ${subnet.pool_start}–${subnet.pool_end}`), { status: 400 });
+  if (!await ipInSubnet(ipAddress, subnet.subnet)) {
+    throw Object.assign(new Error(`IP ${ipAddress} is not in ${subnet.subnet}`), { status: 400 });
   }
 
   const mac = macAddress.toLowerCase();
@@ -72,4 +70,4 @@ async function deleteReservation(id) {
   return rows[0];
 }
 
-module.exports = { createReservation, deleteReservation, ipInPool };
+module.exports = { createReservation, deleteReservation, ipInSubnet };

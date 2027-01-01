@@ -53,24 +53,33 @@ function cleanHost(value) {
 
 // Returns why the site is blocked, or null. `lookup` reads the shared lists.
 async function blockReason(host, app, { policy, allowed }, lookup) {
-  if (inList(host, allowed) || policy.mode === 'open') return null;
+  if (inList(host, allowed) || (policy.mode === 'open' && !policy.lessonDenyDomains)) return null;
   if (inList(host, PRIVATE_RELAY)) return 'private_relay';
   if (policy.mode === 'standard' && await lookup.hasOverride(host)) return null;
+  const letThrough = policy.lessonDenyDomains && inList(host, policy.lessonAllowDomains);
+  if (!letThrough && inList(host, policy.lessonDenyDomains)) return 'lesson_mode';
+  if (!letThrough && policy.lessonBlockedCategories?.length && policy.lessonBlockedCategories.includes(await lookup.category(host))) return 'lesson_mode';
   const listedOnly = policy.mode === 'lesson' ? 'lesson_mode'
     : policy.mode !== 'standard' ? policy.mode
     : policy.defaultAction === 'block' ? 'default_deny' : null;
-  if (listedOnly && isOtherBrowser(app)) {
+  if (policy.mode === 'lesson') {
+    // A listed site still has to pass the school's own rules below.
+    if (isOtherBrowser(app) && !inList(host, [...SIGN_IN, ...policy.resolvedAllowDomains])) return listedOnly;
+    if (inList(host, policy.lessonSchoolBlocked)) return 'deny_list';
+    if (inList(host, policy.schoolAllowDomains)) return null;
+  } else if (listedOnly && isOtherBrowser(app)) {
     // Like the extension: the penalty box and tests ignore the policy's own list.
     const listed = policy.mode === 'penalty_box' ? policy.penaltyAllowDomains
       : policy.mode === 'lockdown' ? [hostOf(policy.lockdownTargetUrl)].filter(Boolean)
       : policy.resolvedAllowDomains;
     return inList(host, [...SIGN_IN, ...(listed || [])]) ? null : listedOnly;
   }
-  if (inList(host, policy.resolvedAllowDomains)) return null;
+  if (policy.mode === 'open') return null;
+  if (policy.mode !== 'lesson' && inList(host, policy.resolvedAllowDomains)) return null;
   if (inList(host, policy.resolvedDenyDomains)) return 'deny_list';
   if (await lookup.isBlocklisted(host)) return 'blocklist';
-  const category = await lookup.category(host);
-  return category && (policy.blockedCategories || []).includes(category) ? `category:${category}` : null;
+  const slug = await lookup.category(host);
+  return slug && (policy.blockedCategories || []).includes(slug) ? `category:${slug}` : null;
 }
 
 const OFF = { on: false };
@@ -83,9 +92,11 @@ async function loadContext(serial, ip) {
     locationOf(ip).then(place => resolvePolicy(user.id, place)), query('SELECT domain FROM allowlist_overrides ORDER BY domain'), isOn(user.id),
   ]);
   const context = { on: true, studentId: user.id, policy, allowed: overrides.map(r => r.domain), dryRun };
-  const { mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains } = policy;
+  const { mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains,
+    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked } = policy;
   context.rev = crypto.createHash('sha256').update(JSON.stringify([
     user.id, mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains, context.allowed, context.dryRun,
+    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked,
   ])).digest('hex').slice(0, 16);
   return context;
 }
@@ -116,7 +127,7 @@ async function record({ serial, host, reason, ip, studentId, policy, dryRun }) {
 function explain(serial, host, app, reason) {
   // Other apps connect in the background, where a message would only confuse.
   if (!isOtherBrowser(app)) return;
-  if (reason === 'lesson_mode') return notify(serial, 'Only the sites your teacher chose are open right now.');
+  if (reason === 'lesson_mode') return notify(serial, 'Your teacher has limited which sites are open right now.');
   if (/^(category:|deny_list)/.test(reason) && host.replace(/^www\./, '').split('.').length === 2) {
     notify(serial, `${host.replace(/^www\./, '')} is blocked by your school.`);
   }

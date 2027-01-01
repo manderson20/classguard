@@ -5,7 +5,15 @@ const { requirePermission, ownClassesOnly } = require('../middleware/permissions
 const { invalidatePolicy, invalidatePoliciesForClass } = require('../services/policyResolver');
 const { screenLockKey } = require('../services/screenLock');
 const macControl = require('../services/macControl');
+const { can } = require('../services/permissions');
+const { bells } = require('../services/classSchedule');
+const { lessonFields, answerError, fail } = require('../services/teacherFilters');
 const { recompute: recomputeSchools } = require('../services/schools');
+const { teachesClass } = require('../services/teacherRoster');
+const { refreshCombined } = require('../services/rosterSync');
+const pages = require('../services/classPages');
+const liveClass = require('../services/liveClass');
+const googleClassroom = require('../services/googleClassroom');
 const redis = require('../redis');
 const events = require('../events');
 
@@ -18,51 +26,85 @@ router.use(authenticate);
 const readClass   = requirePermission('my_classes.view', 'classes.view');
 const manageClass = requirePermission('classes');
 
-// GET /api/v1/classes
-router.get('/', readClass, async (req, res) => {
-  const { userId } = req.user;
+const coTeach     = requirePermission('co_teachers.edit');
+const importClass = requirePermission('classroom_import.edit');
 
-  const { rows } = await query(
-    `SELECT c.*, u.full_name AS teacher_name,
-            COUNT(cm.student_id) AS student_count
-     FROM classes c
-     JOIN users u ON u.id = c.teacher_id
-     LEFT JOIN class_members cm ON cm.class_id = c.id
-     WHERE ($1 OR c.teacher_id = $2)
-     GROUP BY c.id, u.full_name
-     ORDER BY c.name`,
-    [!ownClassesOnly(req), userId]
-  );
-  res.json(rows);
+// The class, or an error if it doesn't exist or isn't theirs. Co-teachers count
+// as its teachers. What changes the class itself (mainOnly) is left to its
+// teacher and to people who may act on every class.
+async function theirClass(req, { mainOnly = false, id = req.params.id } = {}) {
+  const { rows: [cls] } = pages.UUID.test(id) ? await query('SELECT * FROM classes WHERE id = $1', [id]) : { rows: [] };
+  if (!cls) throw fail(404, 'Class not found');
+  if (!ownClassesOnly(req) || cls.teacher_id === req.user.userId) return cls;
+  if (!(await teachesClass(req.user.userId, cls.id))) throw fail(403, 'Forbidden');
+  if (mainOnly) throw fail(403, 'Only the main teacher of this class can change that');
+  return cls;
+}
+
+async function policiesChanged(classId) {
+  const studentIds = await invalidatePoliciesForClass(classId);
+  for (const sid of studentIds) events.emit('policy:updated', { studentId: sid });
+  return studentIds;
+}
+
+// GET /api/v1/classes?own=1&archived=1
+// own: only the classes they teach, for someone who can see every class.
+router.get('/', readClass, async (req, res) => {
+  res.json(await pages.list({
+    userId: req.user.userId, onlyOwn: ownClassesOnly(req) || req.query.own === '1', archived: req.query.archived === '1',
+  }));
+});
+
+// GET /api/v1/classes/students?search=  students in their classes
+router.get('/students', readClass, async (req, res) => {
+  res.json(await pages.findStudents({ userId: req.user.userId, onlyOwn: ownClassesOnly(req), search: req.query.search }));
+});
+
+// GET /api/v1/classes/google-courses, POST { course_ids } to import some
+// Only the courses they teach in Google Classroom themselves.
+const fromGoogle = run => run.catch((err) => {
+  if (err.expose) throw err;
+  console.error('[classes] Google Classroom:', err.message);
+  throw fail(502, `Google Classroom didn't answer: ${err.message}`);
+});
+
+router.get('/google-courses', importClass, async (req, res) => {
+  const courses = await fromGoogle(googleClassroom.coursesOf(req.user.email));
+  res.json(courses.map(c => ({ id: c.id, name: c.name, section: c.section || null, class_id: c.class_id }))
+    .sort((a, b) => a.name.localeCompare(b.name)));
+});
+
+router.post('/google-courses', importClass, async (req, res) => {
+  const ids = req.body?.course_ids;
+  if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string')) return res.status(400).json({ error: 'Choose at least one class' });
+  const imported = await fromGoogle(googleClassroom.importCourses(req.user, ids));
+  await recomputeSchools();
+  for (const c of imported) await policiesChanged(c.id);
+  res.status(201).json(imported);
 });
 
 // GET /api/v1/classes/:id
 router.get('/:id', readClass, async (req, res) => {
-  const { userId } = req.user;
+  await theirClass(req);
   const { rows } = await query(
     `SELECT c.*, u.full_name AS teacher_name, s.name AS school_name
      FROM classes c
-     JOIN users u ON u.id = c.teacher_id
+     LEFT JOIN users u ON u.id = c.teacher_id
      LEFT JOIN schools s ON s.id = c.school_id AND s.is_active
      WHERE c.id = $1`,
     [req.params.id]
   );
-  if (!rows[0]) return res.status(404).json({ error: 'Class not found' });
-  if (ownClassesOnly(req) && rows[0].teacher_id !== userId) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
-
   const { rows: activeLesson } = await query(
     `SELECT * FROM lesson_sessions WHERE class_id = $1 AND is_active = true LIMIT 1`,
     [req.params.id]
   );
-  const focusActive = activeLesson[0] && activeLesson[0].restriction_mode !== 'monitor';
+  const focusActive = activeLesson[0] && activeLesson[0].restriction_mode === 'focus';
 
   // policy_mode mirrors resolvePolicy()'s precedence for what the class
   // pages show: a Penalty Box restriction outranks this class's Focus
   // session. (Lockdown tests are shown separately on the cards.)
   const { rows: memberRows } = await query(
-    `SELECT u.id, u.full_name, u.given_name, u.email, u.google_ou, u.photo_url,
+    `SELECT u.id, u.full_name, u.given_name, u.email, u.google_ou, u.photo_url, d.device_type,
             EXISTS (
               SELECT 1 FROM penalty_box pb
               WHERE pb.student_id = u.id AND pb.released_at IS NULL
@@ -70,6 +112,7 @@ router.get('/:id', readClass, async (req, res) => {
             ) AS restricted
      FROM class_members cm
      JOIN users u ON u.id = cm.student_id
+     ${pages.LAST_DEVICE}
      WHERE cm.class_id = $1
      ORDER BY u.full_name`,
     [req.params.id]
@@ -85,7 +128,97 @@ router.get('/:id', readClass, async (req, res) => {
     mac_connected: macControl.isConnected(m.id),
   }));
 
-  res.json({ ...rows[0], members, active_lesson: activeLesson[0] || null });
+  const [times, teachers, groups, { rows: combined }] = await Promise.all([
+    bells([req.params.id]), pages.teachers(req.params.id), pages.groups(req.params.id),
+    query('SELECT id, name, period FROM classes WHERE merged_into = $1 ORDER BY LOWER(name), period', [req.params.id]),
+  ]);
+  res.json({
+    ...rows[0], ...times.get(req.params.id), members, teachers, groups, combined, active_lesson: activeLesson[0] || null,
+    // Changing the class itself is for its main teacher and people with every class.
+    is_main: rows[0].teacher_id === req.user.userId || can(req.user, 'any_class.edit'),
+    // Someone who can see every class may not be allowed to teach them all.
+    may_teach: can(req.user, 'any_class.edit') || teachers.some(t => t.id === req.user.userId),
+  });
+});
+
+// GET /api/v1/classes/:id/check-site?site=  would it open for these students?
+router.get('/:id/check-site', readClass, async (req, res) => {
+  const cls = await theirClass(req);
+  res.json(await pages.checkSite(cls.id, req.query.site));
+});
+
+// Co-teachers see and do what the teacher does, apart from changing the class.
+router.get('/:id/teacher-search', coTeach, async (req, res) => {
+  const cls = await theirClass(req, { mainOnly: true });
+  res.json(await pages.findTeachers(cls.id, req.query.search));
+});
+const logStaffChange = (req, classId, action, userId) => query(
+  'INSERT INTO teacher_actions (teacher_id, class_id, action_type, detail) VALUES ($1, $2, $3, $4)',
+  [req.user.userId, classId, action, JSON.stringify({ user_id: userId })]);
+router.post('/:id/teachers', coTeach, async (req, res) => {
+  const cls = await theirClass(req, { mainOnly: true });
+  const now = await pages.addTeacher(cls.id, req.body?.user_id, req.user.userId);
+  await logStaffChange(req, cls.id, 'co_teacher_add', req.body.user_id);
+  res.status(201).json(now);
+});
+// A co-teacher can also take themselves off.
+router.delete('/:id/teachers/:userId', coTeach, async (req, res) => {
+  const cls = await theirClass(req, { mainOnly: req.params.userId !== req.user.userId });
+  const now = await pages.removeTeacher(cls.id, req.params.userId);
+  await logStaffChange(req, cls.id, 'co_teacher_remove', req.params.userId);
+  res.json(now);
+});
+
+// Student groups, shared by everyone who teaches the class
+router.post('/:id/groups', requirePermission('my_classes.edit'), async (req, res) => {
+  const cls = await theirClass(req);
+  res.status(201).json(await pages.saveGroup(cls.id, null, req.body));
+});
+router.put('/:id/groups/:groupId', requirePermission('my_classes.edit'), async (req, res) => {
+  const cls = await theirClass(req);
+  res.json(await pages.saveGroup(cls.id, req.params.groupId, req.body));
+});
+router.delete('/:id/groups/:groupId', requirePermission('my_classes.edit'), async (req, res) => {
+  const cls = await theirClass(req);
+  res.json(await pages.removeGroup(cls.id, req.params.groupId));
+});
+
+// PATCH /api/v1/classes/:id/archive  { archived }
+// An archived class leaves My Classes and doesn't start by itself. Its history
+// stays, and it can come back.
+router.patch('/:id/archive', requirePermission('my_classes.edit'), async (req, res) => {
+  const cls = await theirClass(req, { mainOnly: true });
+  if (typeof req.body?.archived !== 'boolean') return res.status(400).json({ error: 'archived (true or false) required' });
+  if (cls.merged_into) return res.status(409).json({ error: 'This class is combined with another. Separate it there first.' });
+  if (req.body.archived) await endLessons(req, cls.id);
+  await query('UPDATE classes SET archived_at = CASE WHEN $2 THEN COALESCE(archived_at, NOW()) END WHERE id = $1', [cls.id, req.body.archived]);
+  res.json({ id: cls.id, archived: req.body.archived });
+});
+
+// POST /api/v1/classes/:id/combine  { class_id }
+// The other class is archived, and its students join this one for as long as
+// the two are combined. DELETE takes them apart again.
+router.post('/:id/combine', requirePermission('my_classes.edit'), async (req, res) => {
+  const cls   = await theirClass(req, { mainOnly: true });
+  const other = await theirClass(req, { mainOnly: true, id: req.body?.class_id });
+  if (other.id === cls.id) return res.status(400).json({ error: 'Choose another class' });
+  if (cls.merged_into || cls.archived_at || other.merged_into || other.archived_at) return res.status(409).json({ error: 'Archived and combined classes can\'t be combined' });
+  await endLessons(req, other.id);
+  await withTransaction(async (client) => {
+    // Classes that were already combined with the other one come along.
+    await client.query('UPDATE classes SET merged_into = $1 WHERE merged_into = $2 OR id = $2', [cls.id, other.id]);
+    await client.query('UPDATE classes SET archived_at = NOW() WHERE id = $1', [other.id]);
+  });
+  await refreshCombined();
+  res.json({ ok: true });
+});
+router.delete('/:id/combine/:otherId', requirePermission('my_classes.edit'), async (req, res) => {
+  const cls = await theirClass(req, { mainOnly: true });
+  const { rowCount } = await query(
+    'UPDATE classes SET merged_into = NULL, archived_at = NULL WHERE id::text = $1 AND merged_into = $2', [req.params.otherId, cls.id]);
+  if (!rowCount) return res.status(404).json({ error: 'Those classes aren\'t combined' });
+  await refreshCombined();
+  res.json({ ok: true });
 });
 
 // POST /api/v1/classes
@@ -159,11 +292,7 @@ router.patch('/:id/auto-start', requirePermission('my_classes.edit'), async (req
   if (typeof auto_start_lessons !== 'boolean') {
     return res.status(400).json({ error: 'auto_start_lessons (boolean) required' });
   }
-  const { rows: [cls] } = await query('SELECT teacher_id FROM classes WHERE id = $1', [req.params.id]);
-  if (!cls) return res.status(404).json({ error: 'Class not found' });
-  if (ownClassesOnly(req) && cls.teacher_id !== req.user.userId) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
+  await theirClass(req);
   const { rows } = await query(
     'UPDATE classes SET auto_start_lessons = $1 WHERE id = $2 RETURNING *',
     [auto_start_lessons, req.params.id]
@@ -253,17 +382,12 @@ router.delete('/:id/members/:userId', requirePermission('classes.edit'), async (
 // lesson_session_id tag (Phase 3) — no new join against teacher_actions/
 // chat_threads/lockdown_sessions, which aren't lesson-session-tagged today.
 router.get('/:id/lessons', readClass, async (req, res) => {
-  const { userId } = req.user;
   const classId = req.params.id;
   const page  = Math.max(parseInt(req.query.page, 10)  || 1, 1);
   const limit = Math.min(parseInt(req.query.limit, 10) || 20, 100);
   const offset = (page - 1) * limit;
 
-  const { rows: cls } = await query('SELECT teacher_id FROM classes WHERE id = $1', [classId]);
-  if (!cls[0]) return res.status(404).json({ error: 'Class not found' });
-  if (ownClassesOnly(req) && cls[0].teacher_id !== userId) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
+  await theirClass(req);
 
   const [{ rows: lessons }, { rows: countRow }] = await Promise.all([
     query(
@@ -288,89 +412,154 @@ router.get('/:id/lessons', readClass, async (req, res) => {
   });
 });
 
+const NO_MAC_APPS = "This filter blocks Mac apps, which your role doesn't allow";
+const stored = value => (Array.isArray(value) ? JSON.stringify(value) : value);
+
+// The apps a class's filter blocks. They open again when class ends, or after a
+// school day if nobody ends it.
+async function changeMacApps(classId, before, after, userId) {
+  const { rows } = await query('SELECT student_id FROM class_members WHERE class_id = $1', [classId]);
+  const studentIds = rows.map(r => r.student_id);
+  for (const app of before) {
+    if (!after.some(a => a.id === app.id)) await macControl.unblockApps({ classId, appId: app.id });
+  }
+  for (const app of studentIds.length ? after : []) {
+    await macControl.blockApp({ studentIds, classId, appId: app.id, appName: app.name, minutes: 480, userId });
+  }
+}
+
 // POST /api/v1/classes/:id/lessons  — start a lesson
 router.post('/:id/lessons', requirePermission('my_classes.edit'), async (req, res) => {
   const { userId } = req.user;
   const classId = req.params.id;
 
-  // Verify ownership
-  const { rows: cls } = await query('SELECT teacher_id FROM classes WHERE id = $1', [classId]);
-  if (!cls[0]) return res.status(404).json({ error: 'Class not found' });
-  if (ownClassesOnly(req) && cls[0].teacher_id !== userId) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
+  const cls = await theirClass(req);
+  if (cls.archived_at) return res.status(409).json({ error: 'This class is archived. Bring it back first.' });
 
-  const { allowed_domains = [], name = null, restriction_mode = 'focus' } = req.body;
-  if (!['focus', 'monitor'].includes(restriction_mode)) {
-    return res.status(400).json({ error: "restriction_mode must be 'focus' or 'monitor'" });
-  }
+  const fields = await lessonFields(userId, req.body || {});
+  fields.ends_at = await pages.endsAt(classId, req.body?.ends);
+  if (fields.mac_apps.length && !can(req.user, 'class_control.edit')) return res.status(403).json({ error: NO_MAC_APPS });
 
-  const lesson = await withTransaction(async (client) => {
+  const { lesson, before } = await withTransaction(async (client) => {
     // Close any existing active session for this class
-    await client.query(
+    const { rows: closed } = await client.query(
       `UPDATE lesson_sessions SET is_active = false, ended_at = NOW()
-       WHERE class_id = $1 AND is_active = true`,
+       WHERE class_id = $1 AND is_active = true RETURNING mac_apps`,
       [classId]
     );
+    const columns = Object.keys(fields);
     const { rows } = await client.query(
-      `INSERT INTO lesson_sessions (class_id, teacher_id, name, allowed_domains, is_active, restriction_mode)
-       VALUES ($1,$2,$3,$4,true,$5)
+      `INSERT INTO lesson_sessions (class_id, teacher_id, name, is_active, ${columns.join(', ')})
+       VALUES ($1, $2, $3, true, ${columns.map((_, i) => `$${i + 4}`).join(', ')})
        RETURNING *`,
-      [classId, userId, name, JSON.stringify(allowed_domains), restriction_mode]
+      [classId, userId, req.body?.name || null, ...columns.map(c => stored(fields[c]))]
     );
-    return rows[0];
+    // What the card on My Classes offers next time.
+    await client.query('UPDATE classes SET start_filter_id = $2, start_ends = $3 WHERE id = $1',
+      [classId, fields.filter_id, String(req.body?.ends ?? 'open')]);
+    return { lesson: rows[0], before: closed.flatMap(l => l.mac_apps) };
   });
+  await changeMacApps(classId, before, lesson.mac_apps, userId);
 
-  // Bust policy cache so DNS engine picks up the lesson override
-  const studentIds = await invalidatePoliciesForClass(classId);
-  for (const sid of studentIds) {
-    events.emit('policy:updated', { studentId: sid });
-  }
+  await policiesChanged(classId);
 
   res.status(201).json(lesson);
 });
 
-// PATCH /api/v1/classes/:id/lessons/:lessonId  — update allowed domains mid-lesson
+// PATCH /api/v1/classes/:id/lessons/:lessonId  — change the filter mid-lesson
 router.patch('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), async (req, res) => {
   const { userId } = req.user;
-  const { rows: cls } = await query('SELECT teacher_id FROM classes WHERE id = $1', [req.params.id]);
-  if (!cls[0]) return res.status(404).json({ error: 'Class not found' });
-  if (ownClassesOnly(req) && cls[0].teacher_id !== userId) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
+  await theirClass(req);
 
-  const { allowed_domains, restriction_mode } = req.body;
-  if (restriction_mode !== undefined && !['focus', 'monitor'].includes(restriction_mode)) {
-    return res.status(400).json({ error: "restriction_mode must be 'focus' or 'monitor'" });
+  const { rows: [now] } = await query(
+    'SELECT * FROM lesson_sessions WHERE id = $1 AND class_id = $2 AND is_active = true', [req.params.lessonId, req.params.id]);
+  if (!now) return res.status(404).json({ error: 'Active lesson not found' });
+  // A filter or a mode replaces everything that was set. Without either, only
+  // what is sent changes.
+  const { ends, ...body } = req.body || {};
+  const fresh = body.filter_id || body.restriction_mode;
+  const endsAt = ends === undefined ? now.ends_at : await pages.endsAt(req.params.id, ends);
+  // Only the time it ends: nothing changes for the students.
+  if (ends !== undefined && !Object.keys(body).length) {
+    const { rows } = await query('UPDATE lesson_sessions SET ends_at = $2, updated_at = NOW() WHERE id = $1 RETURNING *', [now.id, endsAt]);
+    return res.json(rows[0]);
   }
+  const fields = await lessonFields(userId, fresh ? body : { ...now, ...body, filter_id: null });
+  if (!fresh) Object.assign(fields, { filter_id: now.filter_id, filter_name: now.filter_name });
+  // A new filter for the class is for everyone, also for who had another one.
+  else await query('DELETE FROM lesson_student_filters WHERE lesson_id = $1', [now.id]);
+  fields.ends_at = endsAt;
+  const adds = fields.mac_apps.filter(a => !now.mac_apps.some(b => b.id === a.id));
+  if (adds.length && !can(req.user, 'class_control.edit')) return res.status(403).json({ error: NO_MAC_APPS });
+  const columns = Object.keys(fields);
   const { rows } = await query(
-    `UPDATE lesson_sessions
-     SET allowed_domains = COALESCE($1, allowed_domains),
-         restriction_mode = COALESCE($4, restriction_mode),
-         updated_at = NOW()
-     WHERE id = $2 AND class_id = $3 AND is_active = true
-     RETURNING *`,
-    [allowed_domains !== undefined ? JSON.stringify(allowed_domains) : null,
-     req.params.lessonId, req.params.id, restriction_mode || null]
+    `UPDATE lesson_sessions SET updated_at = NOW(), ${columns.map((c, i) => `${c} = $${i + 2}`).join(', ')}
+     WHERE id = $1 RETURNING *`, [now.id, ...columns.map(c => stored(fields[c]))]
   );
-  if (!rows[0]) return res.status(404).json({ error: 'Active lesson not found' });
+  await changeMacApps(req.params.id, now.mac_apps, fields.mac_apps, userId);
 
-  const studentIds = await invalidatePoliciesForClass(req.params.id);
-  for (const sid of studentIds) {
-    events.emit('policy:updated', { studentId: sid });
-  }
+  await policiesChanged(req.params.id);
 
   res.json(rows[0]);
 });
 
+// --- The live class page (services/liveClass.js) ---
+const teachClass = requirePermission('my_classes.edit');
+router.get('/:id/live', readClass, async (req, res) => {
+  const cls = await theirClass(req);
+  res.json(await liveClass.snapshot(cls.id));
+});
+// { student_chat?, off_task_alerts? }, kept for the next time too.
+router.patch('/:id/live', teachClass, async (req, res) => {
+  const cls = await theirClass(req);
+  const { student_chat: chat = null, off_task_alerts: alerts = null } = req.body || {};
+  if ([chat, alerts].some(v => v !== null && typeof v !== 'boolean')) throw fail(400, 'student_chat and off_task_alerts are true or false');
+  if (chat !== null && !can(req.user, 'class_chat.edit')) throw fail(403, 'You need the "Class chat" permission for this');
+  const { rows } = await query(
+    `UPDATE classes SET student_chat = COALESCE($2, student_chat), off_task_alerts = COALESCE($3, off_task_alerts)
+     WHERE id = $1 RETURNING student_chat, off_task_alerts`, [cls.id, chat, alerts]);
+  res.json(rows[0]);
+});
+router.get('/:id/timelines', requirePermission('class_activity.view', 'browser_history.view'), async (req, res) => {
+  const cls = await theirClass(req);
+  res.json(await liveClass.timelines(cls.id));
+});
+// { student_ids, filter_id | restriction_mode with its list | reset: true }
+router.put('/:id/student-filters', teachClass, async (req, res) => {
+  const cls = await theirClass(req);
+  await liveClass.setStudentFilter(req.user.userId, cls.id, req.body || {});
+  res.json(await liveClass.snapshot(cls.id));
+});
+router.post('/:id/allowed-sites', teachClass, async (req, res) => {
+  const cls = await theirClass(req);
+  res.json(await liveClass.allowSite(cls.id, req.body || {}));
+});
+router.delete('/:id/raised-hands/:studentId', teachClass, async (req, res) => {
+  const cls = await theirClass(req);
+  const { rows } = await query('SELECT 1 FROM class_members WHERE class_id = $1 AND student_id::text = $2', [cls.id, req.params.studentId]);
+  if (!rows[0]) throw fail(404, 'Student not found');
+  await liveClass.lowerHand(req.params.studentId);
+  res.json({ ok: true });
+});
+
+// Everything a class changed for its students goes back.
+async function afterClass(req, classId) {
+  for (const sid of await policiesChanged(classId)) {
+    // A lock is a deliberate, temporary state for this lesson — don't leave
+    // a student locked out of their own browser once the period has ended.
+    events.emit('teacher:unlock_request', { studentId: sid, how: 'class_ended', staffId: req.user.userId, adminId: req.user.impersonatedBy?.id });
+  }
+  await macControl.unblockApps({ classId });
+}
+
+async function endLessons(req, classId) {
+  const { rowCount } = await query('UPDATE lesson_sessions SET is_active = false, ended_at = NOW() WHERE class_id = $1 AND is_active', [classId]);
+  if (rowCount) await afterClass(req, classId);
+}
+
 // DELETE /api/v1/classes/:id/lessons/:lessonId  — end a lesson
 router.delete('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), async (req, res) => {
-  const { userId } = req.user;
-  const { rows: cls } = await query('SELECT teacher_id FROM classes WHERE id = $1', [req.params.id]);
-  if (!cls[0]) return res.status(404).json({ error: 'Class not found' });
-  if (ownClassesOnly(req) && cls[0].teacher_id !== userId) {
-    return res.status(403).json({ error: 'Forbidden' });
-  }
+  await theirClass(req);
 
   const { rows } = await query(
     `UPDATE lesson_sessions
@@ -381,15 +570,7 @@ router.delete('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), as
   );
   if (!rows[0]) return res.status(404).json({ error: 'Lesson not found' });
 
-  const studentIds = await invalidatePoliciesForClass(req.params.id);
-  for (const sid of studentIds) {
-    events.emit('policy:updated', { studentId: sid });
-    // A lock is a deliberate, temporary state for this lesson — don't leave
-    // a student locked out of their own browser once the period has ended.
-    events.emit('teacher:unlock_request', { studentId: sid, how: 'class_ended', staffId: userId, adminId: req.user.impersonatedBy?.id });
-  }
-  await macControl.unblockApps({ classId: req.params.id });
-
+  await afterClass(req, req.params.id);
   res.json(rows[0]);
 });
 
@@ -397,5 +578,7 @@ router.delete('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), as
 router.post('/:id/sync-roster', requirePermission('classes.edit'), async (req, res) => {
   res.status(501).json({ error: 'Google Classroom roster sync — Phase 8' });
 });
+
+router.use(answerError);
 
 module.exports = router;

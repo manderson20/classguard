@@ -6,6 +6,7 @@
 // Like an override code they don't open anything during a Focus lesson, the
 // Penalty Box or a lockdown test, and can't open categories schools must block.
 const { query, withTransaction } = require('../db');
+const { ouWithin } = require('./ouMatch');
 const redis = require('../redis');
 const events = require('../events');
 const schoolTime = require('./schoolTime');
@@ -71,18 +72,12 @@ async function endOf(duration) {
   return new Date(Date.now() + HOURS[duration] * 3_600_000);
 }
 
-// Lets their devices know, so nobody waits for the next refresh. For a policy or
-// the district that would be every device at once, so those pick it up with their
-// next check, as after a change to a policy.
+// Lets their devices know, so nobody waits for the next refresh.
 async function refresh(row) {
   // Required here because policyResolver.js needs openFor().
-  const { invalidatePolicy, invalidateNetworkPolicy, policyKeys } = require('./policyResolver');
+  const { invalidatePolicy, invalidateAllPolicies } = require('./policyResolver');
   if (row.policy_id || row.district) {
-    await invalidateNetworkPolicy();
-    const pipeline = redis.pipeline().del('classguard:dns:network-policy', 'classguard:dns:subnet-policies');
-    const { rows } = await query(`SELECT id FROM users WHERE role = 'student' AND is_active`);
-    for (const { id } of rows) pipeline.del(...policyKeys(id));
-    await pipeline.exec();
+    await invalidateAllPolicies();
     return;
   }
   const { rows } = await query(
@@ -106,7 +101,7 @@ const ON_POLICY = `
      WHERE pa.target_type = 'group' AND gm.user_id = u.id AND pa.location IN (l.location, 'any')
      ORDER BY (pa.location = l.location) DESC, pa.priority DESC LIMIT 1),
     (SELECT pa.policy_id FROM policy_assignments pa
-     WHERE pa.target_type = 'ou' AND u.google_ou LIKE pa.target_ou || '%' AND pa.location IN (l.location, 'any')
+     WHERE pa.target_type = 'ou' AND ${ouWithin('u.google_ou', 'pa.target_ou')} AND pa.location IN (l.location, 'any')
      ORDER BY LENGTH(pa.target_ou) DESC, (pa.location = l.location) DESC LIMIT 1),
     (SELECT p.id FROM policies p JOIN settings st ON st.key = 'default_policy_id' AND st.value = p.id::text)
   ) AS policy_id
@@ -118,8 +113,9 @@ async function policiesFor(requestId) {
   if (!UUID.test(requestId)) throw fail(404, 'Request not found');
   const { rows } = await query(
     `WITH on_policy AS (${ON_POLICY}),
-          asked AS (SELECT cm.student_id FROM unblock_requests r JOIN class_members cm ON cm.class_id = r.class_id WHERE r.id = $1
-                    UNION SELECT r.student_id FROM unblock_requests r WHERE r.id = $1 AND r.class_id IS NULL)
+          asked AS (SELECT cm.student_id FROM unblock_requests r JOIN class_members cm ON cm.class_id = r.class_id
+                      AND (r.for_student_id IS NULL OR cm.student_id = r.for_student_id) WHERE r.id = $1
+                    UNION SELECT COALESCE(r.for_student_id, r.student_id) FROM unblock_requests r WHERE r.id = $1 AND r.class_id IS NULL)
      SELECT p.id, p.name, p.is_network_policy AS network, COUNT(DISTINCT o.student_id)::int AS students,
             COALESCE(bool_or(o.student_id IN (SELECT student_id FROM asked)), false) AS suggested
      FROM policies p LEFT JOIN on_policy o ON o.policy_id = p.id
@@ -153,6 +149,28 @@ const NAMES = {
   policy:  `SELECT name FROM policies WHERE id = $1`,
 };
 
+// Already open for them: keeps the later end.
+async function openSite(db, { target, id, host, until, requestId = null, userId, why }) {
+  const { rows: [row] } = await db.query(
+    `INSERT INTO site_access (${TARGETS[target] || 'student_id'}, district, host, expires_at, request_id, created_by, reason)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (COALESCE(class_id, group_id, student_id, policy_id, '00000000-0000-0000-0000-000000000000'), host) DO UPDATE SET
+       expires_at = CASE WHEN site_access.expires_at IS NULL OR EXCLUDED.expires_at IS NULL THEN NULL
+                         ELSE GREATEST(site_access.expires_at, EXCLUDED.expires_at) END,
+       request_id = EXCLUDED.request_id, created_by = EXCLUDED.created_by, created_at = NOW(), reason = EXCLUDED.reason
+     RETURNING *`, [id, target === 'district', host, until, requestId, userId, why]);
+  return row;
+}
+
+// A student used a code from staff. Returns false for anyone else, whose Chrome
+// gets no policy. DNS opens the site by address for them (routes/overrideCodes.js).
+async function openWithCode(studentId, { host, until, userId, requestId }) {
+  const { rowCount } = await query(`SELECT 1 FROM users WHERE id = $1 AND role = 'student' AND is_active IS NOT FALSE`, [studentId]);
+  if (!rowCount) return false;
+  await refresh(await openSite({ query }, { target: 'student', id: studentId, host, until, requestId, userId, why: 'Opened with an override code' }));
+  return true;
+}
+
 // Approves a request for a blocked site and opens it. Several policies can be
 // chosen at once. reason is for the record, and required for a wide choice.
 async function approve(requestId, { target, targetIds, duration, reason, message = null, userId }) {
@@ -169,7 +187,7 @@ async function approve(requestId, { target, targetIds, duration, reason, message
     names.push(who.name);
   }
 
-  const { request, opened } = await withTransaction(async (client) => {
+  const { request, opened, host } = await withTransaction(async (client) => {
     const note = `Open for ${names.join(', ')}${until ? ` until ${schoolTime.formatDateTime(until)}` : ''}${why ? `. Why: ${why}` : ''}`;
     const { rows: [found] } = await client.query(
       `UPDATE unblock_requests SET status = 'approved', reviewed_by = $2, reviewed_at = NOW(), review_note = $3, answer_message = $4
@@ -180,22 +198,12 @@ async function approve(requestId, { target, targetIds, duration, reason, message
       throw fail(403, 'This site is in a category schools must block by law (CIPA). If the category is wrong, correct it under Categories first.');
     }
     const rows = [];
-    for (const id of ids) {
-      // Already open for them: keep the later end.
-      const { rows: [row] } = await client.query(
-        `INSERT INTO site_access (${TARGETS[target] || 'student_id'}, district, host, expires_at, request_id, created_by, reason)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (COALESCE(class_id, group_id, student_id, policy_id, '00000000-0000-0000-0000-000000000000'), host) DO UPDATE SET
-           expires_at = CASE WHEN site_access.expires_at IS NULL OR EXCLUDED.expires_at IS NULL THEN NULL
-                             ELSE GREATEST(site_access.expires_at, EXCLUDED.expires_at) END,
-           request_id = EXCLUDED.request_id, created_by = EXCLUDED.created_by, created_at = NOW(), reason = EXCLUDED.reason
-         RETURNING *`, [id, target === 'district', host, until, requestId, userId, why]);
-      rows.push(row);
-    }
-    return { request: found, opened: rows };
+    for (const id of ids) rows.push(await openSite(client, { target, id, host, until, requestId, userId, why }));
+    return { request: found, opened: rows, host };
   });
   if (isWide(target)) await refresh(opened[0]);
   else for (const row of opened) await refresh(row);
+  await require('./liveClass').addApproved(request, host).catch(err => console.error('[site-access]', err.message));
   return { ...request, granted: true };
 }
 
@@ -223,6 +231,12 @@ async function close(id, { mayWide = false } = {}) {
   if ((found.policy_id || found.district) && !mayWide) throw fail(403, WIDE_NEEDS);
   const { rows: [row] } = await query('DELETE FROM site_access WHERE id = $1 RETURNING *', [id]);
   if (!row) throw fail(404, 'That site is already closed');
+  // A code also opened it in DNS for the device's address.
+  if (row.student_id) {
+    for await (const keys of redis.scanStream({ match: `classguard:override:*:${row.host}`, count: 500 })) {
+      for (const key of keys) if (await redis.get(key) === row.student_id) await redis.del(key);
+    }
+  }
   await refresh(row);
   return { ok: true };
 }
@@ -230,6 +244,6 @@ async function close(id, { mayWide = false } = {}) {
 const prune = () => query(`DELETE FROM site_access WHERE expires_at < NOW()`);
 
 module.exports = {
-  mustStayBlocked, openFor, openForPolicy, stillOpen, approve, list, close, prune,
+  mustStayBlocked, openFor, openForPolicy, stillOpen, approve, openWithCode, list, close, prune,
   policiesFor, reach, isWide, WIDE_NEEDS,
 };

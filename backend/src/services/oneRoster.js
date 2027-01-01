@@ -16,6 +16,7 @@
  */
 
 const { pool } = require('../db');
+const redis = require('../redis');
 const { dropMissingStudents } = require('./rosterSync');
 const { rosterAddress, saveRecord, report } = require('./peopleSync');
 
@@ -145,6 +146,32 @@ async function upsertUser(orUser, sourcedIds, problems) {
   });
 }
 
+// Marked as deleted, which OneRoster keeps in its answers for a while.
+const isDeleted = u => (u.status || '').toLowerCase() === 'tobedeleted';
+
+// Turns off the students OneRoster marks as deleted. Google decides about
+// everyone with a Google account, and staff and students someone added to a
+// class by hand stay. Like the Google sync, never a big part of the school.
+async function turnOffDeleted(sourcedIds) {
+  if (!sourcedIds.length) return { turnedOff: 0 };
+  const THEIRS = `role = 'student' AND is_active AND oneroster_sourced_id IS NOT NULL
+    AND (google_id IS NULL OR google_id LIKE 'local:%')`;
+  const { rows: leavers } = await pool.query(
+    `SELECT id FROM users u WHERE ${THEIRS} AND oneroster_sourced_id = ANY($1::text[])
+       AND NOT EXISTS (SELECT 1 FROM class_members cm WHERE cm.student_id = u.id AND cm.sync_source IS DISTINCT FROM 'oneroster')`,
+    [sourcedIds]
+  );
+  const { rows: [{ n }] } = await pool.query(`SELECT COUNT(*)::int AS n FROM users WHERE ${THEIRS}`);
+  if (leavers.length > 20 && leavers.length > n * 0.05) {
+    return { turnedOff: 0, held: `${leavers.length} of ${n} students are marked as deleted in OneRoster, so nobody was turned off.` };
+  }
+  for (const { id } of leavers) {
+    await pool.query('UPDATE users SET is_active = false, updated_at = NOW() WHERE id = $1', [id]);
+    await redis.del(`user:access:${id}`).catch(() => {});
+  }
+  return { turnedOff: leavers.length };
+}
+
 // ---------------------------------------------------------------------------
 // Main sync function
 // ---------------------------------------------------------------------------
@@ -209,11 +236,15 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
   const sourcedIds = new Set(orUsers.map(u => u.sourcedId));
   const problems = [];
   let usersUpserted = 0;
+  const gone = [];
   for (const u of orUsers) {
+    if (isDeleted(u)) { gone.push(u.sourcedId); continue; }
     const uid = await upsertUser(u, sourcedIds, problems);
     if (uid) { userMap.set(u.sourcedId, uid); usersUpserted++; }
   }
-  onProgress(`Upserted ${usersUpserted} users`);
+  const { turnedOff, held } = await turnOffDeleted(gone);
+  if (held) problems.push(held);
+  onProgress(`Upserted ${usersUpserted} users, turned off ${turnedOff}`);
 
   // Each user's schools from their orgs — replaces this sync's previous
   // 'oneroster' memberships for these users; 'ou' and 'manual' ones, and those
@@ -312,8 +343,7 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
         'UPDATE classes SET teacher_id = $1 WHERE id = $2 AND teacher_id IS NULL',
         [userId, classId]
       );
-    } else {
-      // Enroll student
+    } else if (role === 'student') {
       await pool.query(
         `INSERT INTO class_members (class_id, student_id, sync_source)
          VALUES ($1, $2, 'oneroster')
@@ -350,9 +380,10 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
     .catch(err => console.error('[oneroster] schools recompute failed:', err.message));
 
   // 6. Update sync status
+  const problem = await report(problems);
   await pool.query(
-    'UPDATE oneroster_sources SET last_sync = NOW(), last_error = $2 WHERE id = $1',
-    [sourceId, await report(problems)]
+    'UPDATE oneroster_sources SET last_sync = NOW(), last_error = $2, last_error_kind = $3 WHERE id = $1',
+    [sourceId, problem, problem && 'skipped']
   );
 
   const summary = { usersUpserted, classesSynced, enrollCount };

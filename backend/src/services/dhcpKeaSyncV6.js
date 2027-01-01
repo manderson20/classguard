@@ -4,8 +4,16 @@
 // template; periodic scheduling makes that self-healing.
 const { pool } = require('../db');
 const kea = require('./kea');
+const replaced = require('./replaced');
+
+async function clearSubnets() {
+  const running = await kea.getRunningConfig6();
+  if (running.Dhcp6.subnet6?.length) await kea.applySubnets6([]);
+}
 
 async function run() {
+  if (!await replaced.mayServeDhcp(clearSubnets)) throw new Error(replaced.whyNot());
+
   const { rows: subnets } = await pool.query('SELECT * FROM dhcp_subnets_v6 WHERE is_active = true');
   const { rows: globalOpts } = await pool.query(
     `SELECT * FROM dhcp_options_v6 WHERE scope='global' AND is_active=true`
@@ -30,10 +38,11 @@ async function run() {
 
 // See dhcpKeaSync.js.
 async function restoreIfEmpty() {
+  if (!await replaced.mayServeDhcp(clearSubnets)) return false;
   const { rows: [{ active }] } = await pool.query('SELECT COUNT(*)::int AS active FROM dhcp_subnets_v6 WHERE is_active = true');
   if (!active) return false;
   const running = await kea.getRunningConfig6();
-  if (running.Dhcp6.subnet6?.length) return false;
+  if (running.Dhcp6.subnet6?.length && kea.isListening(running.Dhcp6)) return false;
   await run();
   return true;
 }

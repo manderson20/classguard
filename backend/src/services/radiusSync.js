@@ -22,6 +22,7 @@
  */
 
 const { pool }   = require('../db');
+const { KEYS, configured } = require('./integrationConfig');
 
 // ---------------------------------------------------------------------------
 // Normalise MAC to XX:XX:XX:XX:XX:XX uppercase
@@ -180,6 +181,13 @@ function deriveDeviceType(source, osType) {
 // Integrations shows, and means there's only one place per vendor that
 // needs to know how to read its API response at all.
 // ---------------------------------------------------------------------------
+// Saved like the nightly sync, so a source that works again clears its error and
+// one that stops working shows the same day.
+async function refresh(key, run) {
+  const err = await require('./rosterSync').recordOutcome(key, run);
+  if (err) throw err;
+}
+
 async function syncFromIntegrationDevices(source) {
   const { rows } = await pool.query(
     `SELECT external_id, serial_number, mac_addresses, device_name, device_model,
@@ -223,10 +231,9 @@ async function syncFromIntegrationDevices(source) {
 // ---------------------------------------------------------------------------
 async function syncMosyle() {
   const mosyle = require('./mosyle');
-  const cfg    = await mosyle.getConfig();
-  if (!cfg.token) return { synced: 0, removed: 0, source: 'mosyle', skipped: true };
+  if (!configured(await getSettings(KEYS)).mosyle) return { synced: 0, removed: 0, source: 'mosyle', skipped: true };
 
-  await mosyle.syncDevices(); // refresh integration_devices first
+  await refresh('mosyle', () => mosyle.syncDevices()); // refresh integration_devices first
   return syncFromIntegrationDevices('mosyle');
 }
 
@@ -234,11 +241,10 @@ async function syncMosyle() {
 // Snipe-IT — all tracked assets with MAC addresses
 // ---------------------------------------------------------------------------
 async function syncSnipeIt() {
-  const cfg = await getSettings(['snipeit_url','snipeit_token']);
-  if (!cfg.snipeit_url || !cfg.snipeit_token) return { synced: 0, removed: 0, source: 'snipeit', skipped: true };
+  if (!configured(await getSettings(KEYS)).snipeit) return { synced: 0, removed: 0, source: 'snipeit', skipped: true };
 
   const snipeit = require('./snipeit');
-  await snipeit.syncAssets();
+  await refresh('snipeit', () => snipeit.syncAssets());
   return syncFromIntegrationDevices('snipeit');
 }
 
@@ -249,9 +255,10 @@ async function syncSnipeIt() {
 // separately by syncNasFromControllers() below.
 // ---------------------------------------------------------------------------
 async function syncGoogleAdmin() {
+  if (!configured(await getSettings(KEYS)).google) return { synced: 0, removed: 0, source: 'google_admin', skipped: true };
   const google = require('./google');
   try {
-    await google.syncDevices(); // refresh integration_devices first
+    await refresh('google_devices', () => google.syncDevices()); // refresh integration_devices first
   } catch (err) {
     return { synced: 0, removed: 0, source: 'google_admin', skipped: true, error: err.message };
   }
@@ -267,7 +274,9 @@ async function syncGoogleAdmin() {
 // with one secret gets applied to every AP/switch in the site, rather than a
 // secret per device. Existing rows never have their shared_secret touched by
 // a sync — only an admin edit (or first creation) sets it, so a manually
-// customised secret on a given NAS is never silently overwritten.
+// customised secret on a given NAS is never silently overwritten. The same goes
+// for is_active: a device that is offline during a sync stays allowed, or its
+// sign-ins would be refused once it is back.
 // ---------------------------------------------------------------------------
 const crypto = require('crypto');
 
@@ -316,14 +325,13 @@ async function syncNasFromControllers() {
       const label      = NAS_TYPE_LABEL[d.type] || d.type;
       await pool.query(
         `INSERT INTO radius_nas (name, shortname, ip_address, shared_secret, vendor, description, is_active)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         VALUES ($1,$2,$3,$4,$5,$6,true)
          ON CONFLICT (ip_address) DO UPDATE SET
            name        = EXCLUDED.name,
            description = EXCLUDED.description,
-           is_active   = EXCLUDED.is_active,
            updated_at  = NOW()`,
         [d.name, shortname, d.ip, secret, controller.vendor,
-         `Auto-discovered ${label}${d.model ? ` (${d.model})` : ''} from ${controller.name}`, d.isOnline]
+         `Auto-discovered ${label}${d.model ? ` (${d.model})` : ''} from ${controller.name}`]
       );
       synced++;
     }

@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.65.0] - 2027-01-01
+## [0.64.0] - 2027-01-01
 
 ### Added
 
@@ -24,7 +24,314 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - The note on a denied request is now labeled as a note for staff. What the student reads is a separate message.
 - A request can only be answered once. A second answer used to replace the first.
-- The Chrome extension is now 0.0.41.
+- The Chrome extension is now 0.0.43.
+
+---
+
+## [0.63.0] - 2027-01-01
+
+### Added
+
+- **The live class page has a new layout.** Every student's screen shows with their full name and device, and a line that says what needs the teacher: a raised hand, a blocked website or off task. Show only some of the students, sort them, and choose the size of the screens.
+- **Request Unblock.** When the school blocks a website during class, the teacher asks for it on the student's card, for the class or only that student. The answer shows on the page, and an approved website is added to the class. This is the new permission "Ask for an unblock", which the built-in Teacher and Admin roles get.
+- **Allow in Class.** When the class's own filter blocks a website, the teacher lets it through with one click.
+- **A filter for some students.** Select them and choose **Change Filter**. It lasts until the class ends.
+- **Off-task alerts** and **Student chat** switches for each class.
+- **Timelines**, **Screenshots**, **Chat** and **ClassPulse** tabs.
+- Open and close tabs, lock, and take screenshots for several students at once.
+
+### Changed
+
+- Where students are, raised hands and off task stay after the page is reloaded.
+- Student screens show from the start. **Size > No screens** hides them.
+
+### Fixed
+
+- A raised hand or a new screenshot didn't always reach the teacher's page if the student hadn't opened a website for a few minutes.
+
+### Upgrade notes
+
+- Migrations 217 and 218 run by themselves. Custom roles don't get the new permission until you add it.
+- Update the Chrome extension to 0.0.42. Until then, **Allow in Class** doesn't open a website in a class that blocks websites.
+
+---
+
+## [0.62.0] - 2027-01-01
+
+### Added
+
+- **My Classes** has a new layout. Each card shows the period, how many students use a Chromebook or a MacBook, and, while the class is going on, the time left. Choose when a class ends and its filter on the card itself. The card keeps both for next time.
+- **A class can end by itself**: at the bell, after a number of minutes, or when the teacher ends it. The time can be changed during class.
+- **The strip along the top** of the classroom pages shows the class in session, the next class today, and a search through the teacher's own students.
+- **Co-teachers.** A teacher can let other staff teach a class with them. They see and help the same students. This is the new permission "Co-teachers", which the built-in Teacher and Admin roles get.
+- **Import from Google Classroom.** Teachers can bring in the courses they teach. This is the new permission "Import from Google Classroom", which the built-in Teacher and Admin roles get.
+- **Check a Website** shows whether a website opens for a class, and whether the school or the class's filter blocks it.
+- **Student Groups** on the class page, such as lab tables.
+- **Archive** a class, or **combine** two classes and separate them again.
+
+### Changed
+
+- The class page has the tabs Sessions, Students, Student Groups, Teachers and Settings. Past sessions have a table with the date, time, length, filter, students and blocked websites. Blurred pictures moved to Settings.
+- **Administrators get the same class pages as teachers**, also from the new **Classes** in the Admin menu. Who can see every class starts with the ones they teach, and finds the others under **All classes**, with a search by class or teacher.
+- Administrators also see classes that have no teacher yet.
+
+### Fixed
+
+- My Classes never showed that a class was in session.
+
+### Upgrade notes
+
+- Migrations 215 and 216 run by themselves. Custom roles don't get the two new permissions until you add them.
+
+---
+
+## [0.61.0] - 2027-01-01
+
+Wi-Fi sign-in (RADIUS) keeps working on every server.
+
+### Added
+
+- **A warning 30 days before Google's certificate for Secure LDAP expires**, on the RADIUS / NAC and Secure LDAP pages and in Zabbix. Without it, Wi-Fi sign-in with Google accounts would stop from one day to the next.
+- The Secure LDAP page refuses a certificate and key that don't belong together.
+
+### Changed
+
+- **Google's certificate for Secure LDAP reaches every server.** It was only on the server where it was uploaded. It is now kept encrypted in the database that the servers share, and ClassGuard moves an existing one there by itself.
+- **FreeRADIUS has its own secret for asking ClassGuard about sign-ins**, kept encrypted and shared by the servers. It can't be used for anything else. An existing setup keeps working with the old secret until you turn that off on the RADIUS / NAC page.
+- The sign-in addresses for FreeRADIUS always need a secret.
+- The downloadable FreeRADIUS package asks the ClassGuard server it runs on, instead of going over the network.
+- **PEAP is no longer offered for Wi-Fi sign-in.** It never worked with ClassGuard: it needs password hashes, which Google doesn't give out and ClassGuard doesn't keep. Devices use TTLS, as before.
+
+### Fixed
+
+- **A standby server refused every Wi-Fi sign-in**, because it tried to save a record in its read-only database first. It now answers by itself and sends its records to the primary server within seconds, or once the primary is back.
+- **Access points that were offline during a sync were dropped** and couldn't sign anyone in once they were back. The update also brings back the ones dropped earlier.
+- On the server, only FreeRADIUS can read its files with secrets now.
+- Turning off an access point or switch under NAS Clients was undone by the next sync.
+
+### Upgrade notes
+
+- Migration 261. No new permissions.
+- FreeRADIUS restarts once on each server to take its new secret. Then open RADIUS / NAC and follow the notice about the old secret. Only super admins see it.
+- If you turned off an access point or switch that was found through your network controller, check it under NAS Clients after the update.
+- Import the Zabbix template again to get the new certificate warning.
+
+---
+
+## [0.60.0] - 2027-01-01
+
+Move DHCP and DNS from a Windows server, with a preview first.
+
+### Added
+
+- **Windows Import**, under DNS & Network. A script that only reads saves the setup of a Windows server to one file. ClassGuard shows what is in it and what can't be copied, and imports it switched off. **Import and turn on** brings along the addresses that devices are using at that moment, so they keep them.
+- **Turn on** and **Turn off** for a DHCP subnet. If the DHCP server refuses a subnet, it stays off and the page says why.
+- **Excluded Addresses** on a DHCP subnet: addresses ClassGuard never gives out.
+- DNS records named `*`, which answer for every name without a record of its own.
+
+### Changed
+
+- The two older imports for a Windows scope and a Windows zone are replaced by Windows Import. They guessed the size of the network, left out excluded addresses and lease times, and started giving out addresses right away.
+- A reservation can use any address in its subnet, not only one from the pool.
+
+### Fixed
+
+- The address of a reservation couldn't be changed.
+- Turning a DNS zone back on had no effect until the next restart.
+- A CNAME record only worked when it pointed to an IPv4 address in the same server's zones, one step away. It now also works for IPv6, across several steps and for names outside your zones.
+- DNS records for services (SRV and MX) with a port, weight or priority above 32767 were refused.
+
+### Upgrade notes
+
+- Migration 260. No new permissions: each part of Windows Import needs Edit for DHCP, DNS Records or Network Infrastructure.
+- Nothing is imported or turned on by the update.
+
+---
+
+## [0.59.0] - 2027-01-01
+
+Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an update.
+
+### Changed
+
+- **With more than one server, updates go one server at a time**, the primary first. The next server starts when the one before it has finished and answers DNS again. Before, all servers restarted at about the same moment.
+- **If the update fails on one server, the rest don't start** and keep their version. System Updates then shows which servers are behind, with a button to update just those.
+- An update only counts as successful when DNS works on that server again.
+- Automatic Database Promotion waits for a primary that is being updated, for up to 20 minutes. If it then takes over, the old primary's unfinished update is marked as failed, so it doesn't hold up later updates.
+
+### Fixed
+
+- When the backend or the database is down, such as during an update, DNS keeps using the last policies it received, for as long as it takes. Before, it went back to an empty policy after about a minute. A student's own policy is kept for an hour.
+- When Redis, which holds the website lists, is down or stuck, DNS keeps answering from memory: your own DNS records, your allowed and blocked sites, and every site that was looked up in the last day. For any other site it answers "server failed", so devices ask their next DNS server.
+- A server that has never received a policy answers the same way, until the backend is up for the first time. Your own DNS records and forward zones still work, and Passive Mode still blocks nothing.
+- For a few seconds after the DHCP server restarted, such as during an update, it refused devices that renewed their address, and those had to connect again. Now it only answers once it has its networks back, so a device keeps its address and renews a little later.
+- After a restart, the DHCP server has its networks back within about 5 seconds instead of 15.
+
+### Upgrade notes
+
+- Migration 256. No new permissions.
+- The update to this version still runs on all servers at once. It works one at a time from the next version on.
+
+---
+
+## [0.58.5] - 2027-01-01
+
+### Fixed
+
+- **An old primary server that comes back** after another server took over no longer gives out DHCP addresses next to the new one, and no longer takes the shared address. It stops DHCP within about half a minute and gives up the address within two minutes. **High Availability** says so on both servers, with the steps to add the old one again.
+- **A server that is promoted** becomes the first in line for the shared address, so the address stays with the primary after the old one is added again.
+- **Adding a second server** starts copying the database right away instead of after up to five minutes, and uses the database version that ClassGuard installs.
+
+### Changed
+
+- The High Availability warning in Zabbix also counts two primary servers. The template doesn't have to be imported again.
+- The steps to move to a new server say to turn the old ones off first, because the backup also holds the shared address.
+
+### Upgrade notes
+
+- Update all servers. A server with an older version still shows that there are two primaries, but doesn't stop DHCP.
+
+## [0.58.4] - 2027-01-01
+
+### Fixed
+
+- **The DNS filter no longer stops blocking on a busy day.** The server's general limit on requests also counted the DNS filter's own. With a few hundred students browsing, the server refused to tell it the policies for up to 15 minutes. Sites that only a policy blocks opened in DNS during that time; downloaded blocklists and ClassGuard in Chrome kept blocking. Wi-Fi sign-ins counted toward the same limit. Requests from ClassGuard's own parts don't count any more.
+- **More than a few hundred Chromebooks can stay connected.** The web server ran out of connections, so some students got errors or no live updates. Tried with 1,000 pretend students.
+- **A changed policy counts at once.** Chrome and DNS could follow the old one for up to two minutes, unless the policy was given to a student directly. Signed-in devices now hear about it right away, a few at a time, so a thousand devices take about 20 seconds.
+- **Policies are worked out once instead of dozens of times.** When a page opened, each of its DNS lookups could ask the database for the same student's policy. With 1,000 students that made answers take 10 seconds or more.
+- **A whole school can sign in from one public address.** Only failed sign-ins count toward the limit now: 20 for one account, 100 for one address in 15 minutes.
+- **Students marked as deleted in OneRoster are turned off.** As with the Google sync, nobody is turned off when it would be a big part of the school. Staff, students with a Google account and students someone added to a class by hand are left alone. An administrator listed on a class is no longer added as one of its students.
+- **The next free IP address is really free.** In IP Address Management, "next free" always offered the first address of a network, even when it was taken. It now skips addresses in use, the gateway and the range DHCP gives out. An address outside the network can't be added to it any more, and one left over from a deleted network can be added again.
+- A wrong address, date or number gets a clear message instead of "Internal server error".
+- Spreadsheets made from IP addresses, DHCP leases and the Device Fleet show a hostname that starts with "=" as text.
+
+### Added
+
+- The **Dashboard** and Zabbix warn when the DNS filter can't get its policies for more than a minute.
+
+### Upgrade notes
+
+- Re-import the Zabbix template to get the new warning.
+- No migration and no new permissions.
+
+---
+
+## [0.58.3] - 2027-01-01
+
+### Fixed
+
+- **A policy for one organizational unit no longer reaches another with a similar name.** One for `/Students/Grade 1` also applied to `/Students/Grade 10`. It now applies to that unit and the ones below it. Bell schedules, student counts and the blocking check on the Categories page had the same mistake.
+- **Raise Hand always reaches the class page.** It was lost when the student had opened no page for 5 minutes, and so were new safety pictures. A student added to a class now shows up in the live class within a minute instead of 5.
+- **Codes from staff open the site in Chrome.** They only opened it in DNS, so a site blocked by the student's policy stayed blocked, and Chrome's block page had no box for a code.
+  - The block page in Chrome now has one, unless codes are turned off under **Settings**.
+  - The site opens for the student who typed the code, until the time is up, on both servers. It is listed under **Open now** on **Unblock Requests**, where it can be closed early.
+  - A code also works on pages under the site, such as `www.example.org` for `example.org`.
+  - A code never opens anything in a class that only allows some sites, in the Penalty Box or during a locked test.
+  - A code made for one student is refused when ClassGuard can't tell who is typing it.
+- A wrong end time for the Penalty Box or a wrong length for a locked test gives a clear message instead of a server error.
+- **Restoring a backup file over 10 MB works.** It was refused before it reached ClassGuard. Files up to 100 MB are accepted now, and only there.
+
+### Changed
+
+- The Chrome extension is now 0.0.40.
+
+---
+
+## [0.58.2] - 2027-01-01
+
+### Security
+
+- The servers of a High Availability cluster have their own certificates and check each other's before they send anything. This is separate from the website's certificate, so renewing or replacing that one doesn't affect it. It starts by itself once every server has been updated, so **update all of your servers**. There is nothing to set up, and a cluster of one server isn't affected.
+- The secret that servers share is replaced automatically once all of them have been updated.
+- A new server needs the same version of ClassGuard as the primary. Invites are longer now, because they hold the primary's certificate. Invites made before this update no longer work.
+- A standby's database copy also checks that it's talking to the primary.
+
+### Added
+
+- High Availability shows the state of the connection to each server.
+- Zabbix has an alarm (High) when the connection between servers hasn't been encrypted for 30 minutes. Import the template again to get it.
+
+### Fixed
+
+- A server that joins a cluster now gets the Chrome extension's signing key when its settings file had no line for it. A server that joined earlier without the key needs the `EXTENSION_SIGNING_KEY` line copied from the primary's `.env` by hand.
+- The result of an update is delivered later when the primary can't be reached at the moment it finishes.
+
+---
+
+## [0.58.1] - 2027-01-01
+
+### Security
+
+Install this update soon.
+
+- **Google sign-in in the Chrome extension** only accepts sign-ins made for ClassGuard's extension, by verified accounts in the school's domains. The domains under **Integrations ▸ Google Workspace** now count there too, and so do the domains of accounts from the Google sync. While no domain is set, people who already have an account can sign in as well.
+- **Adding, changing and removing servers** under High Availability takes a super admin, and so does making an invite for a new server. The invite is shown once.
+- **Names, secrets and addresses typed in ClassGuard** are checked before they go into RADIUS, Keepalived, time server and Zabbix settings on the server. A RADIUS client with a space or quote in its short name no longer stops RADIUS from starting.
+- **The server and DNS** ignore malformed messages from a browser or device instead of restarting.
+
+### Added
+
+- **Integrations ▸ Chrome Extension** shows when a sign-in was refused because it was made for another app, with its client ID.
+
+### Upgrade notes
+
+- Invites for new servers that haven't been used stop working. Make a new one under High Availability.
+- Roles with Edit or Delete for High Availability keep View. Super admins do the rest.
+- If Chromebooks can't sign in after this update, look under **Integrations ▸ Chrome Extension** for a refused client ID.
+- To see whether an outside Google account ever got in, search for `@gmail.com` under **Users**. The Google sync turns off accounts that aren't in your directory.
+- Migration 245.
+
+---
+
+## [0.58.0] - 2027-01-01
+
+### Added
+
+- **My Filters does more.** A filter can now allow only some websites or block some, by address or by kind, such as games. It can also open websites for everyone when class starts, limit how many tabs a student can have open, and block apps on MacBooks.
+- **Share filters.** Teachers share a filter with other teachers or a group, who can use and copy it, or also change it. They can also suggest it as a school filter.
+- **Import and export filters** as a file.
+- **School Filters**, a new page under Policies & Safety: filters every teacher can use, and the ones teachers suggested. It has its own permission, "School Filters".
+- The filter editor marks websites the school blocks.
+
+### Changed
+
+- The Start Class window now offers school filtering only, a saved filter, or a list just for this class. "Scenes", "Focus" and "Monitor only" are gone from the pages. Everything is called a filter.
+- On the network, a website a teacher allows also follows the DNS Network Policy, as it does outside class.
+- Each past session shows the filter it used.
+
+### Fixed
+
+- **A website the school blocks opened during class if the teacher's list had it.** The school's blocks now always win, in Chrome, on the network and on Macs.
+- A site opened by an approved unblock request now also opens during class, if the teacher's filter lists it.
+- Network lookups during a class without a filter are now kept with that class too.
+- A part of a listed site that the school blocks by its lists, such as a games address under a site the teacher allows, stays closed during class, also away from school.
+
+### Upgrade notes
+
+- Migrations 212 and 213 run by themselves. Saved filters stay and work as before.
+- Opening websites, the tab limit and blocking websites for a class in Chrome start once Chrome has updated the ClassGuard extension to version 0.0.39, which happens by itself.
+
+---
+
+## [0.57.5] - 2027-01-01
+
+### Changed
+
+- Zabbix shows a failed or overdue sync as an error (High) instead of a warning: Google users and groups, Google devices, Google Classroom, OneRoster, Mosyle, Snipe-IT, Zammad, Infosec IQ and network controllers. Website lists stay a warning, because they keep blocking with their last download.
+- Only integrations that are set up count. Turning one off ends its alarm within a few minutes.
+- A failed sync that is also overdue gives one alarm instead of two. Each alarm names the page in ClassGuard with the reason and links to it.
+- The Zabbix template can be on a host for the shared address and on one for each server at the same time. One host raises the alarms, preferably the one for the shared address, and another takes over when it stops asking for 15 minutes. Until then, new alarms can be up to 17 minutes late. Only "no answer" comes from every host. The wall dashboard's graphs show each server once.
+- The Open Problems lists on both Zabbix dashboards show the worst problem first. They showed the newest first, so an older problem could be pushed out of sight.
+- Mosyle, Snipe-IT and Google devices are also read every 30 minutes for RADIUS. That now counts as a sync, so an error clears as soon as one works again, and a new problem shows the same day.
+
+### Added
+
+- Zabbix has an alarm when a Google sync turned nobody off because many accounts are missing (High), and when a sync left some people or groups out (Warning).
+- A failed Infosec IQ sync shows its reason on the Integrations page, and Infosec IQ can be turned off there.
+
+### Upgrade notes
+
+- Under Integrations ▸ Zabbix, download the template and the wall dashboard again and import both. Migration 228 adds a column for OneRoster problems and 229 a table with the Zabbix hosts that read ClassGuard.
 
 ---
 

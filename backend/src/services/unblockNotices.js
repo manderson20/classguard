@@ -24,8 +24,10 @@ const IN_EMAIL   = 30;
 const KEEP_DAYS  = 7;
 
 const DETAILS = `
-  SELECT r.*, COALESCE(u.full_name, u.email) AS student_name, u.role AS student_role, u.email AS student_email, c.name AS class_name
-  FROM unblock_requests r LEFT JOIN users u ON u.id = r.student_id LEFT JOIN classes c ON c.id = r.class_id`;
+  SELECT r.*, COALESCE(u.full_name, u.email) AS student_name, u.role AS student_role, u.email AS student_email, c.name AS class_name,
+         COALESCE(f.full_name, f.email) AS for_student_name
+  FROM unblock_requests r LEFT JOIN users u ON u.id = r.student_id LEFT JOIN classes c ON c.id = r.class_id
+  LEFT JOIN users f ON f.id = r.for_student_id`;
 
 const quiet = (what, promise) => promise.catch(err => console.error(`[unblock-notices] ${what}: ${err.message}`));
 const cleanMessage = text => String(text || '').trim().slice(0, 500) || null;
@@ -43,7 +45,7 @@ function line(r) {
     : `${nameOf(r)}${r.student_id ? '' : ' (typed name, not signed in)'}`;
   return [
     `${r.domain}${r.kind === 'pictures' ? ' (blurred pictures)' : ''}`,
-    `  Asked by: ${who}${r.class_name ? `, for the class ${r.class_name}` : ''}`,
+    `  Asked by: ${who}${r.class_name ? `, for ${r.for_student_name ? `${r.for_student_name} in ` : ''}the class ${r.class_name}` : ''}`,
     `  When: ${schoolTime.formatDateTime(r.requested_at)}`,
     `  Reason: ${r.reason ? String(r.reason).slice(0, 300) : 'none given'}`,
   ].join('\n');
@@ -129,7 +131,7 @@ async function tellAsker(id) {
   // A Penalty Box request is the teacher's, about the student in student_id.
   events.emit('unblock:answered', {
     userId: r.penalty_box_id ? null : r.student_id, id, classId: r.class_id, domain: r.domain, status: r.status,
-    note: r.review_note, message: r.answer_message,
+    message: r.answer_message, // never review_note, which is for staff who answer
   });
   const to = await addressOf(r);
   if (!to) return;
@@ -137,7 +139,7 @@ async function tellAsker(id) {
     to, subject: `[ClassGuard] Your request for ${r.domain}`,
     text: [
       (await outcome(r)).text, ...(r.penalty_box_id ? [`This is for ${r.student_name}, who is in the Penalty Box.`] : []),
-      ...(r.class_name ? [`You asked for the class ${r.class_name}.`] : []),
+      ...(r.class_name ? [`You asked for ${r.for_student_name ? `${r.for_student_name} in ` : ''}the class ${r.class_name}.`] : []),
       ...(r.answer_message ? ['', r.answer_message] : []),
       '', 'If you didn\'t ask for this, you can ignore this email.',
     ].join('\n'),

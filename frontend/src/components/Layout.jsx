@@ -17,7 +17,7 @@ import {
   mdiCameraOutline,
   mdiLockOutline,
   mdiLock,
-  mdiRobotOutline,
+  mdiHumanMaleBoard, mdiRobotOutline, mdiSchoolOutline,
   mdiForumOutline,
   mdiIpNetworkOutline,
   mdiDnsOutline,
@@ -71,9 +71,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
+import ClassStrip from './classes/ClassStrip';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.65.0';
+const VERSION = '0.64.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -453,6 +454,8 @@ const ADMIN_SECTIONS = [
     icon: mdiViewDashboardOutline,
     items: [
       { to: '/admin',                 icon: mdiViewDashboardOutline,   label: 'Dashboard',      end: true },
+      // The same page teachers have as My Classes, for who can see every class.
+      { to: '/classes',               icon: mdiHumanMaleBoard,         label: 'Classes', access: 'classes.view' },
       { to: '/admin/staff-analytics', icon: mdiChartLine,              label: 'Staff Analytics' },
       { to: '/admin/screen-time',     icon: mdiClockOutline,           label: 'Screen Time'     },
       { to: '/admin/users',           icon: mdiAccountMultipleOutline, label: 'Users' },
@@ -466,6 +469,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/policies', group: 'Policies & Groups', icon: mdiFileDocumentOutline, label: 'Policies' },
       { to: '/admin/filter-groups', group: 'Policies & Groups', icon: mdiAccountGroupOutline, label: 'Filter Groups' },
       { to: '/admin/policy-simulator', group: 'Policies & Groups', icon: mdiFilterOutline, label: 'Filter Simulator' },
+      { to: '/admin/school-filters', group: 'Policies & Groups', icon: mdiSchoolOutline, label: 'School Filters' },
       { to: '/admin/groups', group: 'Policies & Groups', icon: mdiAccountGroupOutline, label: 'Groups' },
       { to: '/admin/blocklists', group: 'Websites & Pictures', icon: mdiShieldOutline, label: 'Blocklists' },
       { to: '/admin/categories', group: 'Websites & Pictures', icon: mdiTagOutline, label: 'Categories' },
@@ -503,6 +507,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/ipam', group: 'Network Addresses', icon: mdiIpNetworkOutline, label: 'IPAM' },
       { to: '/admin/dhcp', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCP' },
       { to: '/admin/dhcpv6', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCPv6' },
+      { to: '/admin/windows-import', group: 'Network Addresses', icon: mdiFileImportOutline, label: 'Windows Import' },
       { to: '/admin/network', group: 'Equipment & Access', icon: mdiSitemap, label: 'Network Infrastructure' },
       { to: '/admin/network-tools', group: 'Equipment & Access', icon: mdiNetworkOutline, label: 'Network Tools' },
       { to: '/admin/phones', group: 'Equipment & Access', icon: mdiPhoneOutline, label: 'Phone System' },
@@ -550,7 +555,7 @@ const ADMIN_SECTIONS = [
 // them drop out, and so does a view that would only hold the Help Center.
 function visibleSections(user, sections) {
   const visible = sections
-    .map(section => ({ ...section, items: section.items.filter(item => hasAccess(user, PAGE_ACCESS[item.to])) }))
+    .map(section => ({ ...section, items: section.items.filter(item => hasAccess(user, item.access ?? PAGE_ACCESS[item.to])) }))
     .filter(section => section.items.length > 0);
   return visible.some(section => section.items.some(item => item.to !== '/help')) ? visible : [];
 }
@@ -1048,6 +1053,7 @@ export default function Layout() {
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
         {can('dry_run.view') && <PassiveModeBanner navigate={navigate} can={can} />}
+        {(can('my_classes.view') || can('classes.view')) && <ClassStrip />}
         <main className="flex-1 overflow-auto bg-slate-100 pb-20">
           <PageAccess user={user} />
         </main>

@@ -12,6 +12,7 @@
 const config = require('../config');
 const { query } = require('../db');
 const { getNodes } = require('./keepalived');
+const { callServer } = require('./clusterLink');
 
 const RETENTION_HOURS = 48;
 
@@ -23,24 +24,19 @@ const HISTORY_KEYS = [
   'radius_auth_accepts_5m', 'radius_auth_rejects_5m', 'radius_sessions_active',
 ];
 
-// Node-to-node calls authenticate with the replicated cluster secret
-// (settings.internal_secret), like the /ha relays — each node's local
-// INTERNAL_SECRET env var can differ and only same-host services use it.
+// The same on every server, unlike each one's own INTERNAL_SECRET. Calls between
+// servers use another secret, see services/clusterLink.js.
 async function clusterInternalSecret() {
   const { rows } = await query(`SELECT value FROM settings WHERE key = 'internal_secret'`);
   return rows[0]?.value || process.env.INTERNAL_SECRET || '';
 }
 
-async function fetchPeerMetrics(node, secret) {
+async function fetchPeerMetrics(node) {
   // 15s: a peer's collection is normally sub-second, but degraded probes
   // inside it can stack (an unreachable Kea alone measured 10.1s before its
   // cap) — better a slow sample than flapping the node to "unreachable".
-  const res = await fetch(`${node.api_url}/metrics`, {
-    headers: { 'X-Internal-Secret': secret },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  const { data } = await callServer(node, { path: '/metrics', timeout: 15000 });
+  return data;
 }
 
 // Live snapshot of every cluster member: local node in-process, peers over
@@ -61,11 +57,10 @@ async function clusterSnapshot() {
   if (local) results.push({ node_id: config.node.id, reachable: true, metrics: local });
 
   const nodes = await getNodes().catch(() => []);
-  const secret = await clusterInternalSecret().catch(() => process.env.INTERNAL_SECRET || '');
   for (const n of nodes) {
     if (n.node_id === config.node.id || !n.api_url || n.is_active === false) continue;
     try {
-      results.push({ node_id: n.node_id, reachable: true, metrics: await fetchPeerMetrics(n, secret) });
+      results.push({ node_id: n.node_id, reachable: true, metrics: await fetchPeerMetrics(n) });
     } catch (err) {
       results.push({ node_id: n.node_id, reachable: false, error: err.message });
     }

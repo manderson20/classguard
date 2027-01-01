@@ -6,7 +6,6 @@ const { requirePermission } = require('../middleware/permissions');
 const {
   rebuildCache, upsertRecordCache, syncZone, getFqdn,
 } = require('../services/localDnsCache');
-const windowsDnsImport = require('../services/windowsDnsImport');
 
 const router    = express.Router();
 const adminOnly = [authenticate, requirePermission('dns_records')];
@@ -65,10 +64,8 @@ router.put('/zones/:id', ...adminOnly, async (req, res) => {
   );
   if (!zone) return res.status(404).json({ error: 'Zone not found' });
   await syncZone(zone.name, zone.is_active);
-  if (is_active === false) {
-    // Rebuild to remove all records for this zone from cache
-    await rebuildCache();
-  }
+  // The zone's records come and go with it, and carry its name.
+  await rebuildCache();
   res.json(zone);
 });
 
@@ -197,24 +194,6 @@ router.post('/records/bulk-delete', authenticate, requirePermission('dns_records
   );
   if (deleted.length > 0) await rebuildCache();
   res.json({ deleted: deleted.length });
-});
-
-// ---------------------------------------------------------------------------
-// POST /dns/zones/import-windows
-// Imports a Windows DNS Server "Export List" zone file. Body: { text, zoneName, commit }
-// commit=false (preview) runs the same inserts inside a transaction and rolls
-// back, so the response reflects exactly what a real import would do.
-// ---------------------------------------------------------------------------
-router.post('/zones/import-windows', ...adminOnly, async (req, res) => {
-  const { text, zoneName, commit } = req.body;
-  if (!text || !zoneName) return res.status(400).json({ error: 'text and zoneName are required' });
-  try {
-    const result = await windowsDnsImport.run(text, zoneName.trim().toLowerCase(), !!commit);
-    if (result.committed) await rebuildCache();
-    res.json(result);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
 });
 
 // ---------------------------------------------------------------------------

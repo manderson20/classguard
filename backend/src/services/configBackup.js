@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const { query, pool, withTransaction } = require('../db');
 const config = require('../config');
 const { syncRoles } = require('./roleSync');
+const radiusLdap = require('./radiusLdap');
 
 const MAGIC         = 'CGBK';
 // v2 adds two sections to the encrypted payload: `files` (cert-dir files
@@ -38,7 +39,7 @@ const IV_LEN   = 12;
 const TAG_LEN  = 16;
 // Settings that belong to this server and that a restore leaves as they are:
 // whether sites are really being blocked, and which versions it gets.
-const KEPT_SETTINGS = ['dry_run_state', 'update_channel'];
+const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only'];
 // Proof that has to be kept for years. A restore adds what's missing and deletes nothing.
 const ADDED_TO = ['filtering_reports'];
 
@@ -52,7 +53,7 @@ const TABLES = [
   'api_tokens',
   'schools', 'user_schools',
   'groups', 'group_members',
-  'classes', 'class_members', 'classroom_course_map',
+  'classes', 'class_members', 'class_teachers', 'class_groups', 'class_group_members', 'classroom_course_map',
   'policies', 'policy_assignments', 'policy_blocklists',
   'policy_category_rules', 'policy_domain_rules', 'policy_url_rules',
   // domain_categories deliberately excluded -- it's a multi-million-row
@@ -86,8 +87,8 @@ const TABLES = [
   'phone_parking_lots', 'phone_ring_groups', 'phone_changes', 'phone_change_tasks',
   'apple_os_reference', 'chromebook_aup_reference', 'tech_lab_classes',
   'oneroster_sources', 'youtube_video_rules',
-  'unblock_requests', 'picture_exceptions', 'site_access', 'penalty_box', 'lesson_sessions', 'lockdown_sessions',
-  'teacher_scenes', 'passive_test_classes',
+  'unblock_requests', 'picture_exceptions', 'site_access', 'penalty_box', 'teacher_scenes', 'teacher_scene_shares', 'lesson_sessions', 'lesson_student_filters', 'lockdown_sessions',
+  'passive_test_classes',
   // Lessons without their imported slide pictures, which are files on disk.
   'classpulse_lessons', 'classpulse_lesson_shares', 'classpulse_pages',
   'classpulse_questions', 'classpulse_question_options',
@@ -100,7 +101,7 @@ const NOT_BACKED_UP = [
   'device_view_audit', 'dns_logs', 'filter_bypass_alerts', 'fleet_sync_log', 'generated_reports',
   'category_imports', 'category_import_items', 'site_reviews',
   'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events', 'app_use', 'mac_screen_locks', 'mac_app_blocks', 'staff_override_log', 'screen_lock_history', 'passive_results',
-  'node_metrics_history', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
+  'node_metrics_history', 'zabbix_hosts', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
   'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots',
   'security_scan_findings', 'security_scans', 'teacher_actions', 'teacher_period_utilization',
   // Comes back by itself from a sync, a check-in or a lookup
@@ -180,16 +181,18 @@ async function collectFiles() {
     `SELECT key, value FROM settings WHERE key = ANY($1) AND value IS NOT NULL AND value <> ''`,
     [FILE_PATH_SETTINGS]
   );
+  // The database copy, because the files are only on the server they were
+  // uploaded to.
+  const ldap = radiusLdap.clientCert(await radiusLdap.getLdapSettings());
+  const contents = { ldap_client_cert_path: ldap.cert, ldap_client_key_path: ldap.key };
   const files = [];
   for (const { key, value } of rows) {
     // A path outside the certs dir (hand-edited setting) or an unreadable
     // file is left out rather than failing the whole export — the header
     // lists exactly which files made it in, so the admin can see a gap
     // before they ever need the backup.
-    if (!insideCertDir(value)) continue;
-    try {
-      files.push({ settingKey: key, path: value, dataBase64: fs.readFileSync(value).toString('base64') });
-    } catch { /* unreadable — see above */ }
+    if (!insideCertDir(value) || !contents[key]) continue;
+    files.push({ settingKey: key, path: value, dataBase64: Buffer.from(contents[key]).toString('base64') });
   }
   return files;
 }
@@ -244,7 +247,7 @@ async function createBackup(passphrase, { includeEnvIdentity = false } = {}) {
       );
     }
     const { rows } = await query(`SELECT * FROM ${table}`);
-    data[table] = rows;
+    data[table] = table === 'settings' ? rows.filter(r => r.key !== 'cluster_secret') : rows;
   }
 
   const { rows: manualCategories } = await query(

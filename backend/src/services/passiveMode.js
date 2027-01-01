@@ -138,21 +138,46 @@ async function checkVisit(studentId, url, ip) {
   return wouldBlock(url, { policy, ...await sharedRules() });
 }
 
+// What a teacher set for the class that is going on.
+async function closedInClass(host, policy, lookup) {
+  if (policy.mode === 'lesson') return !inList(host, policy.resolvedAllowDomains) && !inList(host, policy.lessonSchoolBlocked);
+  if (!['standard', 'open'].includes(policy.mode)) return false;
+  if (inList(host, policy.lessonAllowDomains)) return false; // the teacher let it through
+  return inList(host, policy.lessonDenyDomains)
+    || (!!policy.lessonBlockedCategories?.length && policy.lessonBlockedCategories.includes(await lookup.category(host)));
+}
+
+// A class that only allows some sites: the school's own rules, which still close
+// a part of a listed site, such as games.site.com when the teacher lists site.com.
+const schoolRules = (policy) => {
+  if (policy.mode !== 'lesson') return policy;
+  return {
+    ...policy, mode: policy.schoolOpen ? 'open' : 'standard', resolvedAllowDomains: policy.schoolAllowDomains || [],
+    resolvedUrlRules: (policy.resolvedUrlRules || []).filter(r => r.rule_type === 'deny'),
+  };
+};
+
+// { byTeacher, reason }: reason is null when nothing blocks the page in Chrome.
+async function chromeBlocks(studentId, address, ip, { school = true } = {}) {
+  const { href, hostname } = new URL(address);
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  const [policy, { allowed }] = await Promise.all([locationOf(ip).then(place => resolvePolicy(studentId, place)), sharedRules()]);
+  if (await closedInClass(host, policy, LOOKUP)) return { byTeacher: true, reason: 'lesson_mode' };
+  return { byTeacher: false, reason: school ? await chromeReason(href, host, schoolRules(policy), allowed, LOOKUP) : null };
+}
+
 // Which rule made Chrome stop a page, for the history. null if the policy
 // changed since.
-async function whyChromeBlocked(studentId, address, ip) {
-  const { href, hostname } = new URL(address);
-  const [policy, { allowed }] = await Promise.all([locationOf(ip).then(place => resolvePolicy(studentId, place)), sharedRules()]);
-  return chromeReason(href, hostname.toLowerCase().replace(/\.$/, ''), policy, allowed, LOOKUP);
-}
+const whyChromeBlocked = async (...args) => (await chromeBlocks(...args)).reason;
 
 // A student's Chrome asks this as a page starts to open: the lists are far too
 // long to download. seconds: how long it may go without asking again.
 const REMEMBER_OPEN_S = 300;
 async function mayOpen(studentId, address, ip) {
-  if (await isOn(studentId)) return { blocked: false, seconds: 0 };
-  const reason = await whyChromeBlocked(studentId, address, ip);
-  return { blocked: !!reason, seconds: reason ? 0 : REMEMBER_OPEN_S };
+  // A person started the class, so its filter also works in Passive Mode.
+  const passive = await isOn(studentId);
+  const { byTeacher, reason } = await chromeBlocks(studentId, address, ip, { school: !passive });
+  return { blocked: !!reason, ...(byTeacher && { byTeacher }), seconds: reason || passive ? 0 : REMEMBER_OPEN_S };
 }
 
 // ---------------------------------------------------------------------------

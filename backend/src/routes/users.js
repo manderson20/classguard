@@ -7,6 +7,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { resolvePolicy } = require('../services/policyResolver');
 const { imageCheckFor } = require('../services/siteReview');
 const { forChrome } = require('../services/dryRun');
+const { ouWithin } = require('../services/ouMatch');
 const { locationOf } = require('../services/studentLocation');
 const { ACCOUNT_TYPES, can, getAccess, invalidateAccess } = require('../services/permissions');
 const { hashPassword } = require('../services/passwordHash');
@@ -113,7 +114,7 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
     conditions.push(`u.id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(userId);
   }
@@ -123,8 +124,8 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
     values.push(`%${search}%`);
   }
   if (google_ou) {
-    conditions.push(`u.google_ou LIKE $${values.length + 1}`);
-    values.push(`${google_ou}%`);
+    conditions.push(ouWithin('u.google_ou', `$${values.length + 1}::text`));
+    values.push(google_ou);
   }
   if (filterRole) {
     conditions.push(`u.role = $${values.length + 1}`);
@@ -351,7 +352,7 @@ router.get('/:id/effective-policy', authenticate, requirePermission('users.view'
     const { rows: membership } = await query(
       `SELECT 1 FROM class_members cm
        JOIN classes c ON c.id = cm.class_id
-       WHERE cm.student_id = $1 AND c.teacher_id = $2
+       WHERE cm.student_id = $1 AND c.id IN (SELECT class_id FROM class_staff WHERE user_id = $2)
        LIMIT 1`,
       [req.params.id, req.user.userId]
     );

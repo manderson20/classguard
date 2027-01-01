@@ -27,7 +27,7 @@ const CONFIGS = {
     cls:     'lesson',
     badge:   'Active Lesson',
     heading: 'Website Not Allowed During Lesson',
-    message: 'Your teacher has restricted internet access to specific sites for this lesson.',
+    message: 'Your teacher has limited which websites can be used during this lesson.',
   },
   penalty: {
     emoji:   '⚠️',
@@ -127,6 +127,24 @@ document.getElementById('submit-req').addEventListener('click', () => {
   });
 });
 
+document.getElementById('code-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const code = document.getElementById('code').value.trim();
+  if (!code) return;
+  const btn = document.getElementById('use-code');
+  const result = document.getElementById('code-result');
+  btn.disabled = true;
+  result.textContent = '';
+  const reply = await chrome.runtime.sendMessage({ type: 'CG_VERIFY_OVERRIDE', code, domain, url: address }).catch(() => null);
+  if (reply?.valid) {
+    result.className = 'ok';
+    result.textContent = 'Opening the site…';
+    return;
+  }
+  btn.disabled = false;
+  result.textContent = reply?.error || 'That didn\'t work. Please try again.';
+});
+
 // Apply branding and decide whether to show the unblock button
 chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding, cg_policy: policy }) => {
   // Color theming
@@ -180,9 +198,15 @@ chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding,
     }
   }
 
+  // A code opens what the policy blocks, not a lesson or a locked test.
+  if (reason === 'policy' && branding?.override_codes_enabled !== false) {
+    domainReady.then(() => { if (domain) document.getElementById('code-wrap').style.display = 'block'; });
+  }
+
   // Lesson mode — show allowed domains
   if (reason === 'lesson') {
-    const domains = policy?.resolvedAllowDomains || [];
+    // A class that blocks some sites has no list of allowed ones.
+    const domains = policy?.mode === 'lesson' ? policy.lessonAllowDomains || policy.resolvedAllowDomains || [] : [];
     if (domains.length > 0) {
       const container = document.getElementById('allowed-list');
       const list      = document.getElementById('allowed-items');

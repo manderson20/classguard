@@ -1,6 +1,6 @@
 const express = require('express');
 const crypto  = require('crypto');
-const { rateLimit } = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const { OAuth2Client } = require('google-auth-library');
 const { google: googleApis } = require('googleapis');
 const jwt    = require('jsonwebtoken');
@@ -9,6 +9,7 @@ const { query, pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { readOnlyAreas } = require('../services/permissions');
 const { getServiceAccountAuth, getOuRoleRules, resolveAccountFromOu, ACCOUNT_TYPE_SQL } = require('../services/google');
+const { getGoogleConfig, refusal } = require('../services/googleSignIn');
 const { googleAddress } = require('../services/peopleSync');
 const { hashPassword, verifyPassword } = require('../services/passwordHash');
 
@@ -17,32 +18,18 @@ const router = express.Router();
 // Brute-force guard on credential-checking endpoints specifically — the
 // general /api/ limiter (index.js) is sized for dashboard polling, not for
 // stopping password guessing, so login/google get their own tighter one.
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
+// Only failed sign-ins count: a whole school can arrive from one public address
+// in the morning. 20 for one account from one address, 100 for the address.
+const failedSignIns = (max, keys) => rateLimit({
+  windowMs: 15 * 60 * 1000, max, standardHeaders: true, legacyHeaders: false, skipSuccessfulRequests: true, ...keys,
   message: { error: 'Too many login attempts — try again in a few minutes' },
 });
+const perAccount = failedSignIns(20, { keyGenerator: (req) => `${ipKeyGenerator(req.ip)} ${String(req.body?.email || '').trim().toLowerCase().slice(0, 254)}` });
+const perAddress = failedSignIns(100);
 
 // ---------------------------------------------------------------------------
 // Load Google OAuth credentials — env vars take precedence, DB settings fallback
 // ---------------------------------------------------------------------------
-async function getGoogleConfig() {
-  const { rows } = await pool.query(
-    `SELECT key, value FROM settings
-     WHERE key IN ('google_client_id','google_client_secret','google_redirect_uri','google_workspace_domain')`
-  );
-  const db = Object.fromEntries(rows.map(r => [r.key, r.value]));
-
-  return {
-    clientId:        config.google.clientId        || db.google_client_id        || null,
-    clientSecret:    config.google.clientSecret    || db.google_client_secret    || null,
-    redirectUri:     config.google.redirectUri     || db.google_redirect_uri     || null,
-    workspaceDomain: config.google.workspaceDomain || db.google_workspace_domain || null,
-  };
-}
-
 function issueJwt(user) {
   return jwt.sign(
     { userId: user.id, email: user.email, role: user.role },
@@ -132,7 +119,7 @@ router.post('/setup', async (req, res) => {
 // POST /api/v1/auth/login
 // Local email + password login (for accounts created via setup or by an admin).
 // ---------------------------------------------------------------------------
-router.post('/login', loginLimiter, async (req, res) => {
+router.post('/login', perAddress, perAccount, async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) {
     return res.status(400).json({ error: 'email and password required' });
@@ -161,7 +148,7 @@ router.post('/login', loginLimiter, async (req, res) => {
 // POST /api/v1/auth/google
 // Exchange Google OAuth code for a JWT.
 // ---------------------------------------------------------------------------
-router.post('/google', loginLimiter, async (req, res) => {
+router.post('/google', perAddress, async (req, res) => {
   const { code } = req.body;
   if (!code) return res.status(400).json({ error: 'Authorization code required' });
 
@@ -201,18 +188,10 @@ router.post('/google', loginLimiter, async (req, res) => {
 
     const payload = ticket.getPayload();
     const { sub: googleId, email, name: fullName, given_name: givenName,
-            picture: photoUrl, hd: hostedDomain } = payload;
+            picture: photoUrl } = payload;
 
-    // workspaceDomain may be a comma-separated list — a single Workspace
-    // account commonly spans several domains/subdomains (e.g. staff on
-    // example.org and a second legacy domain, students on
-    // students.example.org), and Google's hd claim reflects whichever one
-    // the signing-in account actually belongs to.
-    const allowedDomains = (goog.workspaceDomain || '')
-      .split(',').map(d => d.trim().toLowerCase()).filter(Boolean);
-    if (allowedDomains.length && !allowedDomains.includes((hostedDomain || '').toLowerCase())) {
-      return res.status(403).json({ error: 'Account domain not authorized for this ClassGuard instance' });
-    }
+    const refused = await refusal(payload, goog.workspaceDomain);
+    if (refused) return res.status(403).json({ error: refused });
 
     // Role is only ever decided here for a brand-new user (ON CONFLICT below
     // never touches role) — the OIDC token carries no OU info, so a user who

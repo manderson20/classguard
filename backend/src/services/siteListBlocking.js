@@ -8,9 +8,10 @@
 //                          something would block it. The category itself is
 //                          never opened, so its other sites stay blocked.
 const { query } = require('../db');
+const { ouWithin } = require('./ouMatch');
 const redis = require('../redis');
 const { withParents } = require('./siteSuggest');
-const { invalidateNetworkPolicy } = require('./policyResolver');
+const { invalidateAllPolicies } = require('./policyResolver');
 const { forgetManualSites } = require('./manualSites');
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -36,7 +37,7 @@ async function policiesFor(hosts, db = { query }) {
            -- Only student accounts get a policy in Chrome.
            EXISTS (SELECT 1 FROM policy_assignments a JOIN users u ON u.role = 'student' AND CASE a.target_type
                      WHEN 'student' THEN u.id = a.target_id
-                     WHEN 'ou' THEN u.google_ou LIKE a.target_ou || '%'
+                     WHEN 'ou' THEN ${ouWithin('u.google_ou', 'a.target_ou')}
                      WHEN 'group' THEN EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.target_id AND m.user_id = u.id)
                      ELSE false END
                    WHERE a.policy_id = p.id) AS has_students,
@@ -188,11 +189,9 @@ async function revertChoices(client, importId, changes) {
   return { undone: revert.length, kept: changes.length - revert.length };
 }
 
-// Student policies are cached for a minute and refresh by themselves.
 async function refreshPolicies() {
   forgetManualSites();
-  await invalidateNetworkPolicy();
-  await redis.del('classguard:dns:network-policy', 'classguard:dns:subnet-policies');
+  await invalidateAllPolicies();
 }
 
 module.exports = { policiesFor, checkChoices, hasChoice, applyChoices, revertChoices, refreshPolicies };

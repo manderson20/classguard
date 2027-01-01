@@ -14,10 +14,14 @@ const { query } = require('../db');
 const config = require('../config');
 const kea    = require('./kea');
 const vipStatus = require('./vipStatus');
+const { linksNotEncrypted } = require('./clusterLink');
+const replaced = require('./replaced');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
 const restorePoints = require('./restorePoints');
+const { KEYS: CONFIG_KEYS, configured } = require('./integrationConfig');
+const radiusLdap = require('./radiusLdap');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
 const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
@@ -28,6 +32,7 @@ const one = async (sql, params) => (await query(sql, params)).rows[0] || {};
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 10000) / 100 : 0);
 const ageSeconds = (at) => (at ? Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 1000)) : null);
 const flag = (value) => (value ? 1 : 0);
+const daysLeft = (date) => (date ? Math.round((new Date(date) - Date.now()) / 8_640_000) / 10 : null);
 
 // Kea's own client waits 10 seconds, too long for a standby where it never runs.
 function within(ms, promise) {
@@ -52,6 +57,10 @@ const SECTIONS = [
         name: 'DNS filter running', states: ['Stopped', 'Running'], description: 'On the server that answered.',
         trigger: { expression: 'max({item},3m)=0', name: 'DNS filter is not running', priority: PAGE.high },
       },
+      dns_policies_ok: {
+        name: 'DNS filter gets its policies', states: ['No', 'Yes'], description: "On the server that answered. Without them, sites that only a policy blocks may open in DNS. Downloaded lists still block.",
+        trigger: { expression: 'max({item},3m)=0', name: "DNS filter can't get its policies", priority: PAGE.high },
+      },
     },
     async collect() {
       const [d, engine] = await Promise.all([
@@ -61,12 +70,14 @@ const SECTIONS = [
                     COUNT(*) FILTER (WHERE cache_hit)::int AS hits,
                     COUNT(cache_hit)::int AS cacheable
              FROM dns_logs WHERE queried_at > NOW() - INTERVAL '5 minutes'`),
-        axios.get('http://dns:3053/health', { timeout: 3000 }).then(r => r.data?.status === 'ok', () => false),
+        axios.get('http://dns:3053/health', { timeout: 3000 }).then(r => r.data, () => null),
       ]);
       return {
         dns_queries_5m: d.total, dns_blocked_5m: d.blocked, dns_would_block_5m: d.would_block,
         dns_block_rate_pct: pct(d.blocked, d.total), dns_cache_hit_pct: pct(d.hits, d.cacheable),
-        dns_engine_up: flag(engine),
+        dns_engine_up: flag(engine?.status === 'ok'),
+        // null while the filter itself is down, which has its own alarm
+        dns_policies_ok: engine?.policies ? flag(engine.policies.ok) : null,
       };
     },
   },
@@ -210,6 +221,11 @@ const SECTIONS = [
       radius_sessions:        { name: 'RADIUS sessions open' },
       radius_devices_pending: { name: 'RADIUS devices waiting for approval' },
       radius_nas:             { name: 'Access points and switches using RADIUS' },
+      ldap_certificate_days_left: {
+        name: 'Google Secure LDAP certificate days left', float: true,
+        description: 'Nobody can sign in to Wi-Fi with a Google account after it expires.',
+        trigger: { expression: 'last({item})<{$CLASSGUARD.LDAP.CERT.DAYS}', name: 'Google Secure LDAP certificate expires in under {$CLASSGUARD.LDAP.CERT.DAYS} days', priority: PAGE.high },
+      },
       network_clients_online: { name: 'Devices online on the network controllers' },
       ip_addresses_tracked:   { name: 'IP addresses tracked' },
       vpn_clients_connected:  { name: 'VPN clients connected' },
@@ -228,7 +244,7 @@ const SECTIONS = [
       internet_latency_ms: { name: 'Internet response time (ms)' },
     },
     async collect() {
-      const [r, ntp, net] = await Promise.all([
+      const [r, ntp, net, ldapCert] = await Promise.all([
         one(`SELECT (SELECT COUNT(*) FROM radius_auth_log WHERE logged_at > NOW() - INTERVAL '5 minutes' AND result = 'accepted')::int AS radius_accepts_5m,
                     (SELECT COUNT(*) FROM radius_auth_log WHERE logged_at > NOW() - INTERVAL '5 minutes' AND result = 'rejected')::int AS radius_rejects_5m,
                     (SELECT COUNT(*) FROM radius_sessions WHERE is_active)::int AS radius_sessions,
@@ -241,9 +257,11 @@ const SECTIONS = [
              FROM ntp_peer_status WHERE checked_at > NOW() - INTERVAL '10 minutes'`),
         one(`SELECT ip_ok, dns_ok, ip_latency_ms FROM internet_health_checks
              WHERE checked_at > NOW() - INTERVAL '10 minutes' ORDER BY checked_at DESC LIMIT 1`),
+        radiusLdap.certExpiry(),
       ]);
       return {
         ...r,
+        ldap_certificate_days_left: daysLeft(ldapCert),
         ntp_servers_reachable: ntp.checked ? ntp.reachable : null,
         internet_up:         net.ip_ok == null ? null : flag(net.ip_ok),
         internet_dns_up:     net.dns_ok == null ? null : flag(net.dns_ok),
@@ -282,6 +300,11 @@ const SECTIONS = [
         name: 'Servers holding the shared address',
         description: 'Should be 1. Only reported when a shared address is set up and every server answered.',
         trigger: { expression: 'max({item},3m)=0 or min({item},3m)>1', name: 'The shared address is held by no server, or by more than one', priority: PAGE.high },
+      },
+      server_links_not_encrypted: {
+        name: 'Server connections not encrypted',
+        description: 'Servers that are on, but without a verified encrypted connection to this one. Brief during an update.',
+        trigger: { expression: 'min({item},30m)>0', name: 'The connection between servers is not encrypted', priority: PAGE.high },
       },
       server_warnings: {
         name: 'Shared address warnings', description: 'The details are under High Availability in ClassGuard.',
@@ -328,7 +351,8 @@ const SECTIONS = [
         servers_status: servers.filter(s => !s.online).length * 1000 + servers.length,
         server_versions: new Set(nodes.map(n => n.version).filter(Boolean)).size,
         shared_address_holders: everyoneAnswered ? vip.holders.length : null,
-        server_warnings: vip.failed ? null : (vip.alerts || []).length,
+        server_links_not_encrypted: linksNotEncrypted(),
+        server_warnings: vip.failed ? null : (vip.alerts || []).length + flag(replaced.hasConflict()),
         lists: { servers },
       };
     },
@@ -400,7 +424,7 @@ const SECTIONS = [
       const limit = (backup.schedule === 'weekly' ? 8 * 24 : 26) * HOUR;
       const points = config.node.role === 'primary' ? restorePoints.list() : null;
       return {
-        certificate_days_left: r.cert ? Math.round((new Date(r.cert) - Date.now()) / 8_640_000) / 10 : null,
+        certificate_days_left: daysLeft(r.cert),
         backup_age: age,
         // No file yet may only mean backups were switched on today.
         backup_overdue: age == null ? null : flag(age > limit),
@@ -454,14 +478,23 @@ const LISTS = {
         expression: 'min({item},5m)>{$CLASSGUARD.DHCP.WARN}', name: 'DHCP pool {name} is over {$CLASSGUARD.DHCP.WARN}% used', priority: PAGE.average } },
     },
   },
+  // kind: 'people', 'device' or 'list' (websites). A failed sync is an error in Zabbix,
+  // except for a website list, which keeps blocking with its last download.
   syncs: {
-    name: 'Syncs', macro: 'SYNC', prefix: 'Sync ',
+    name: 'Syncs', macro: 'SYNC', prefix: 'Sync ', fields: ['where', 'path', 'kind'],
     metrics: {
       age:     { name: 'time since it last worked', units: 's' },
-      failed:  { name: 'last run failed', states: ['No', 'Yes'], trigger: { expression: 'min({item},1h)=1', name: '{name}: sync is failing', priority: PAGE.warning } },
+      failed:  { name: 'last run failed', states: ['No', 'Yes'], trigger: {
+        expression: 'min({item},1h)=1', name: '{name}: sync is failing. See {where} in ClassGuard', priority: PAGE.high, path: true } },
+      // Not while it is failing, so one broken sync gives one alarm.
       overdue: { name: 'overdue', states: ['No', 'Yes'], description: 'Only for syncs that run by themselves.', trigger: {
-        expression: 'last({item})=1', name: '{name}: no successful sync for too long', priority: PAGE.warning } },
+        expression: 'last({item})=1 and min({failed},1h)=0', name: '{name}: no successful sync for too long. See {where} in ClassGuard', priority: PAGE.high, path: true } },
+      held:    { name: 'stopped because many accounts are missing', states: ['No', 'Yes'], only: 'people', description: 'People are updated, but nobody is turned off until someone agrees.', trigger: {
+        expression: 'last({item})=1', name: '{name}: many accounts are missing, so nobody was turned off. See {where} in ClassGuard', priority: PAGE.high, path: true } },
+      skipped: { name: 'left some out', states: ['No', 'Yes'], only: 'people', description: 'The rest is up to date.', trigger: {
+        expression: 'last({item})=1', name: '{name}: some people or groups were left out. See {where} in ClassGuard', priority: PAGE.warning, path: true } },
     },
+    lower: { kind: 'list', priority: PAGE.warning },
   },
 };
 
@@ -469,8 +502,8 @@ const LISTS = {
 // can tell a decision from something forgotten.
 const NOT_MONITORED = {
   class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
-  class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
-  my_filters: "part of a teacher's own setup", lessons: 'lesson content', classpulse: 'settings only',
+  class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
+  my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',
   passive_classes: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
@@ -480,40 +513,49 @@ const NOT_MONITORED = {
   knowledge_base: 'help text',
 };
 
-// Only what is set up, so nothing alerts for a service a school doesn't use.
-// maxHours is set for syncs that run by themselves.
+// Only what is set up, so nothing alerts for a service a school doesn't use, and
+// turning one off ends its alarm. maxHours is set for syncs that run by themselves.
 async function collectSyncs() {
   const [{ rows: settings }, { rows: controllers }, { rows: rosters }, { rows: blocklists }, { rows: categories }] = await Promise.all([
-    query(`SELECT key, value FROM settings WHERE value <> '' AND key IN (
-             'last_google_devices_sync', 'last_google_devices_error', 'last_mosyle_sync', 'last_mosyle_error', 'last_snipeit_sync', 'last_snipeit_error',
-             'last_google_sync', 'last_google_error', 'last_classroom_sync', 'last_classroom_error',
-             'google_superadmin_email', 'mosyle_access_token', 'snipeit_url')`),
+    query(`SELECT key, value FROM settings WHERE value <> '' AND (key = ANY($1) OR key ~ '^last_(google|google_devices|classroom|mosyle|snipeit|zammad|infoseciq)_(sync|error|error_kind)$')`, [CONFIG_KEYS]),
     query('SELECT id, name, last_sync, last_error FROM network_controllers WHERE is_active ORDER BY created_at'),
-    query('SELECT id, name, last_sync, last_error FROM oneroster_sources WHERE is_active ORDER BY created_at'),
+    query('SELECT id, name, last_sync, last_error, last_error_kind FROM oneroster_sources WHERE is_active ORDER BY created_at'),
     query('SELECT id, name, last_synced_at, last_error, created_at FROM blocklist_sources WHERE is_active ORDER BY name'),
     query('SELECT slug, name, last_synced_at, last_error, created_at FROM category_sources WHERE is_active ORDER BY name'),
   ]);
   const s = Object.fromEntries(settings.map(r => [r.key, r.value]));
+  const on = configured(s);
+  const INTEGRATIONS = { where: 'Integrations', path: '/admin/integrations' };
+  const ROSTER       = { where: 'Roster Sync', path: '/admin/roster' };
   const out = [];
-  const add = (id, name, at, error, maxHours) => {
-    const age = ageSeconds(at);
-    out.push({ id, name, age, failed: error === undefined ? null : flag(error), overdue: maxHours && age != null ? flag(age > maxHours * HOUR) : null });
+  const add = (id, name, kind, page, { at, error, errorKind }, maxHours) => {
+    const age  = ageSeconds(at);
+    const what = error ? (kind === 'people' && errorKind) || 'failed' : null;
+    out.push({
+      id, name, kind, ...page, age, failed: flag(what === 'failed'), overdue: flag(maxHours && age > maxHours * HOUR),
+      ...(kind === 'people' && { held: flag(what === 'held'), skipped: flag(what === 'skipped') }),
+    });
   };
-  if (s.google_superadmin_email || process.env.SUPERADMIN_EMAIL) add('google_devices', 'Google devices', s.last_google_devices_sync, s.last_google_devices_error || '', 36);
-  // These join the nightly run after the first sync by hand.
-  if (s.last_google_sync)    add('google', 'Google users and groups', s.last_google_sync, s.last_google_error || '', 36);
-  if (s.last_classroom_sync) add('classroom', 'Google Classroom', s.last_classroom_sync, s.last_classroom_error || '', 36);
-  if (s.mosyle_access_token) add('mosyle', 'Mosyle', s.last_mosyle_sync, s.last_mosyle_error || '', 36);
-  if (s.snipeit_url)         add('snipeit', 'Snipe-IT', s.last_snipeit_sync, s.last_snipeit_error || '', 36);
-  for (const c of controllers) add(`network-${c.id}`, c.name, c.last_sync, c.last_error, 1);
-  for (const r of rosters)     add(`oneroster-${r.id}`, r.name, r.last_sync, r.last_error, 36);
+  const saved = (key) => ({ at: s[`last_${key}_sync`], error: s[`last_${key}_error`], errorKind: s[`last_${key}_error_kind`] });
+  const tried = (key) => !!(s[`last_${key}_sync`] || s[`last_${key}_error`]);
+  // People and classes join the nightly run after the first sync by hand.
+  if (on.google && tried('google'))    add('google', 'Google users and groups', 'people', INTEGRATIONS, saved('google'), 36);
+  if (on.google && tried('classroom')) add('classroom', 'Google Classroom', 'people', ROSTER, saved('classroom'), 36);
+  if (on.google)    add('google_devices', 'Google devices', 'device', INTEGRATIONS, saved('google_devices'), 36);
+  if (on.mosyle)    add('mosyle', 'Mosyle', 'device', INTEGRATIONS, saved('mosyle'), 36);
+  if (on.snipeit)   add('snipeit', 'Snipe-IT', 'device', INTEGRATIONS, saved('snipeit'), 36);
+  // These two only sync when someone asks.
+  if (on.zammad)    add('zammad', 'Zammad', 'device', INTEGRATIONS, saved('zammad'));
+  if (on.infoseciq) add('infoseciq', 'Infosec IQ', 'device', INTEGRATIONS, saved('infoseciq'));
+  for (const c of controllers) add(`network-${c.id}`, c.name, 'device', { where: 'Network Infrastructure', path: '/admin/network' }, { at: c.last_sync, error: c.last_error }, 1);
+  for (const r of rosters)     add(`oneroster-${r.id}`, r.name, 'people', ROSTER, { at: r.last_sync, error: r.last_error, errorKind: r.last_error_kind }, 36);
   // One each, so an alert says which list. A list that was added long ago and
   // never downloaded is overdue too.
-  const addList = (id, name, l, maxHours) => out.push({
-    id, name, age: ageSeconds(l.last_synced_at), failed: flag(l.last_error), overdue: flag(ageSeconds(l.last_synced_at || l.created_at) > maxHours * HOUR),
+  const addList = (id, name, page, l, maxHours) => out.push({
+    id, name, kind: 'list', ...page, age: ageSeconds(l.last_synced_at), failed: flag(l.last_error), overdue: flag(ageSeconds(l.last_synced_at || l.created_at) > maxHours * HOUR),
   });
-  for (const b of blocklists) addList(`blocklist-${b.id}`, `Blocklist ${b.name}`, b, 50);
-  for (const c of categories) addList(`category-${c.slug}`, `Category list ${c.name}`, c, 9 * 24);
+  for (const b of blocklists) addList(`blocklist-${b.id}`, `Blocklist ${b.name}`, { where: 'Blocklists', path: '/admin/blocklists' }, b, 50);
+  for (const c of categories) addList(`category-${c.slug}`, `Category list ${c.name}`, { where: 'Categories', path: '/admin/categories' }, c, 9 * 24);
   return out;
 }
 

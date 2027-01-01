@@ -1,5 +1,6 @@
 const { Router } = require('express');
 const dnsPromises = require('dns').promises;
+const axios = require('axios');
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
@@ -107,7 +108,7 @@ router.get('/logs', authenticate, requirePermission('dns_logs.view', 'class_acti
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }
@@ -179,7 +180,7 @@ router.get('/logs/unique-domains', authenticate, requirePermission('dns_logs.vie
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }
@@ -248,7 +249,7 @@ router.get('/stats', authenticate, requirePermission('dns_logs.view', 'class_act
       userFilter += ` AND user_id IN (
         SELECT cm.student_id FROM class_members cm
         JOIN classes c ON c.id = cm.class_id
-        WHERE c.teacher_id = $${values.length}
+        WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length})
       )`;
     }
 
@@ -292,7 +293,7 @@ router.get('/stats', authenticate, requirePermission('dns_logs.view', 'class_act
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }
@@ -333,7 +334,8 @@ router.get('/summary', authenticate, requirePermission('dns_logs.view', 'dashboa
     GROUP BY time_bucket('1 hour', queried_at), action
   `;
 
-  const [totals, topDomains, topStudents, hourly, cacheStats] = await Promise.all([
+  const [engine, totals, topDomains, topStudents, hourly, cacheStats] = await Promise.all([
+    axios.get('http://dns:3053/health', { timeout: 3000 }).then(r => r.data, () => null),
     // Overall totals from continuous aggregate (fast) + live tail
     query(
       `SELECT action, SUM(count)::int AS count FROM (
@@ -397,6 +399,8 @@ router.get('/summary', authenticate, requirePermission('dns_logs.view', 'dashboa
 
   res.json({
     period_hours: hours,
+    // When the DNS filter stopped getting its policies, or null
+    no_policies_since: engine?.policies?.since ?? null,
     total,
     blocked,
     allowed:    parseInt(actionTotals.allowed  || 0, 10),

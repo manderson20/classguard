@@ -10,8 +10,10 @@
 //   2     — catch-all block for non-main-frame resources
 //   3     — allow the extension's own requests (every mode)
 //   10–9  — reserved
-//   100+  — per-domain block rules (standard mode deny list, batched 100/rule)
-//   2000+ — per-domain allow rules (overrides, lesson whitelist)
+//   100+  — per-domain block rules (the school's deny list, batched 100/rule)
+//   2000+ — per-domain allow rules (the policy's, or a lesson's list; 2001: what
+//           the school always allows, during a lesson)
+//   3900+ — sites a teacher blocks for one class
 //   2010–2012 — lockdown mode: exact test-URL allow (main_frame + sub-resources)
 //           plus a fixed Google support-domain allow for sub-resources only
 //   3000  — YouTube-Restrict header injection
@@ -101,6 +103,49 @@ function allowRule(id, domains) {
   };
 }
 
+// Blocks sites with their subdomains: pages get the blocked page, parts of other
+// pages just don't load. Two rules for each hundred sites, numbered from id.
+// `except`: sites under those that open anyway.
+function denyRules(id, domains, priority, reason = 'policy', except = []) {
+  const but = except.length ? { excludedRequestDomains: except } : {};
+  return chunk(domains, 100).flatMap((batch, i) => [redirectRule(id + i * 2, { requestDomains: batch, ...but }, reason, priority), {
+    id:        id + i * 2 + 1,
+    priority,
+    action:    { type: 'block' },
+    condition: { requestDomains: batch, ...but, resourceTypes: SUB_TYPES },
+  }]);
+}
+
+// One rule for each page address, two for a blocked one.
+function urlRules(list = []) {
+  const rules = [];
+  let urlRuleId = 4000;
+  for (const { pattern, rule_type } of list) {
+    if (rule_type === 'deny') {
+      rules.push({
+        id:        urlRuleId++,
+        priority:  15,
+        action:    { type: 'redirect', redirect: { extensionPath: '/blocked.html?reason=policy' } },
+        condition: { urlFilter: pattern, resourceTypes: PAGE_TYPES },
+      });
+      rules.push({
+        id:        urlRuleId++,
+        priority:  15,
+        action:    { type: 'block' },
+        condition: { urlFilter: pattern, resourceTypes: SUB_TYPES },
+      });
+    } else {
+      rules.push({
+        id:        urlRuleId++,
+        priority:  16,
+        action:    { type: 'allow' },
+        condition: { urlFilter: pattern, resourceTypes: ALL_RESOURCE_TYPES },
+      });
+    }
+  }
+  return rules;
+}
+
 async function ownHost() {
   try { return new URL(await getServerUrl()).hostname; } catch { return null; }
 }
@@ -133,8 +178,12 @@ async function applyPolicy(policy) {
   }
 
   // Sites on the downloaded lists that this student already tried to open
-  const listed = policy.mode === 'standard' && !policy.dryRun ? await blockedSites() : [];
-  const full = { ...policy, resolvedDenyDomains: [...new Set([...(policy.resolvedDenyDomains || []), ...listed])] };
+  const { school, teacher } = await blockedSites(policy);
+  const full = {
+    ...policy,
+    resolvedDenyDomains: [...new Set([...(policy.resolvedDenyDomains || []), ...school])],
+    lessonDenyDomains:   [...new Set([...(policy.lessonDenyDomains || []), ...teacher])],
+  };
   const newRules = buildRules(full, activeOverrides.map(o => o.domain), await ownHost());
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
 
@@ -217,6 +266,15 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
     if (resolvedAllowDomains.length > 0) {
       rules.push(allowRule(2000, resolvedAllowDomains));
     }
+    // The school's blocks win over the teacher's list: its blocked sites and
+    // pages, then what the school itself always allows. Sites on the teacher's
+    // list that the school blocks some other way are left out by the server,
+    // and get the school's message (above 1, so more exact rules still win).
+    const { lessonSchoolBlocked = [], schoolAllowDomains = [] } = policy;
+    if (lessonSchoolBlocked.length) rules.push(...denyRules(100, lessonSchoolBlocked, 2));
+    rules.push(...denyRules(110, resolvedDenyDomains, 12));
+    if (schoolAllowDomains.length) rules.push({ ...allowRule(2001, schoolAllowDomains), priority: 13 });
+    rules.push(...urlRules(policy.resolvedUrlRules).filter(r => r.action.type !== 'allow'));
 
   } else if (mode === 'penalty_box') {
     // Block all, allow Google sign-in endpoints so the student can still
@@ -230,18 +288,10 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
 
   } else {
     // Standard mode: block only the custom deny list; allow list takes priority
-    let ruleId = 100;
+    rules.push(...denyRules(100, resolvedDenyDomains, 5));
 
-    const denyBatches = chunk(resolvedDenyDomains, 100);
-    for (const batch of denyBatches) {
-      rules.push(redirectRule(ruleId++, { requestDomains: batch }, 'policy', 5));
-      rules.push({
-        id:       ruleId++,
-        priority: 5,
-        action:   { type: 'block' },
-        condition: { requestDomains: batch, resourceTypes: SUB_TYPES },
-      });
-    }
+    // Sites a teacher blocks for this class, whatever the school allows
+    rules.push(...denyRules(3900, policy.lessonDenyDomains || [], 17, 'lesson', policy.lessonAllowDomains));
 
     // "Block by default": only the allow list opens. Frames too, or an allowed
     // page could show any other site. Scripts, pictures and the rest of an
@@ -269,31 +319,7 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
     // (e.g. allow youtube.com generally, but block one specific video URL).
     // declarativeNetRequest has no batched multi-pattern condition like
     // requestDomains, so this is one rule per pattern.
-    const urlRules = policy?.resolvedUrlRules || [];
-    let urlRuleId = 4000;
-    for (const { pattern, rule_type } of urlRules) {
-      if (rule_type === 'deny') {
-        rules.push({
-          id:        urlRuleId++,
-          priority:  15,
-          action:    { type: 'redirect', redirect: { extensionPath: '/blocked.html?reason=policy' } },
-          condition: { urlFilter: pattern, resourceTypes: PAGE_TYPES },
-        });
-        rules.push({
-          id:        urlRuleId++,
-          priority:  15,
-          action:    { type: 'block' },
-          condition: { urlFilter: pattern, resourceTypes: SUB_TYPES },
-        });
-      } else {
-        rules.push({
-          id:        urlRuleId++,
-          priority:  16,
-          action:    { type: 'allow' },
-          condition: { urlFilter: pattern, resourceTypes: ALL_RESOURCE_TYPES },
-        });
-      }
-    }
+    rules.push(...urlRules(policy?.resolvedUrlRules));
 
     // Direct-IP browsing — optional, per-policy. A navigation straight to a
     // literal IP never goes through DNS, so dns-engine can't see or block
@@ -340,9 +366,10 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
     }
   }
 
-  // Override codes — highest priority allow rules, bypass all blocks except CIPA
+  // Override codes — highest priority allow rules, bypass the policy's blocks.
+  // Not a lesson, the Penalty Box or a locked test, the same as in DNS.
   // (id kept well clear of the 4000+ per-pattern URL-rule range above)
-  if (overrideDomains.length > 0) {
+  if (mode === 'standard' && overrideDomains.length > 0) {
     rules.push({
       id:       20000,
       priority: 20,

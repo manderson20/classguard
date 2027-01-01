@@ -49,7 +49,7 @@ export function UpdateStatusBar() {
     const current = active.filter(n => n.running);
     const summary = active.length === 1
       ? active[0].text
-      : `${done} of ${active.length} servers done. ${current.map(n => `${n.hostname}: ${n.text}`).join(' · ')}`;
+      : `${done} of ${active.length} servers done. ${current.filter(n => !n.waiting_for).map(n => `${n.hostname}: ${n.text}`).join(' · ')}`;
     return (
       <div className="bg-blue-700 text-white px-4 py-2">
         <div className="flex items-center gap-3 mb-1.5">
@@ -114,7 +114,7 @@ export function UpdateServers({ run, onCancel, cancelling }) {
               <span className="font-medium text-slate-900">{n.hostname}</span>
               <span className={n.cancelled ? 'text-slate-500' : TEXT_COLOR[n.status] || 'text-slate-600'}>{n.text}</span>
               <span className="ml-auto text-xs text-slate-400 tabular-nums whitespace-nowrap">
-                {n.running && duration(n.elapsed)}
+                {n.running && !n.waiting_for && duration(n.elapsed)}
                 {n.status === 'completed' && `took ${duration(n.elapsed_seconds)}`}
               </span>
               {(n.status === 'pending' || n.quiet) && (

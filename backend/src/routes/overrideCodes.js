@@ -6,7 +6,10 @@ const redis    = require('../redis');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { grantApprovedPenaltyRequest } = require('../services/penaltyGrants');
-const { mustStayBlocked } = require('../services/siteAccess');
+const jwt = require('jsonwebtoken');
+const config = require('../config');
+const { siteOf } = require('../services/pictureExceptions');
+const { mustStayBlocked, openWithCode } = require('../services/siteAccess');
 const unblockNotices = require('../services/unblockNotices');
 
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
@@ -25,9 +28,11 @@ const overrideKey = (ip, domain) => `classguard:override:${ip}:${domain}`;
 // POST /api/v1/override-codes  — admin generates a code
 // ---------------------------------------------------------------------------
 router.post('/', ...adminAuth, async (req, res) => {
-  const { domain, duration_hours = 4, notes, unblock_request_id, target_student_id } = req.body;
+  const { duration_hours = 4, notes, unblock_request_id, target_student_id } = req.body;
 
-  if (!domain) return res.status(400).json({ error: 'domain is required' });
+  if (!req.body.domain) return res.status(400).json({ error: 'domain is required' });
+  let domain;
+  try { domain = siteOf(req.body.domain); } catch (err) { return res.status(400).json({ error: err.message }); }
 
   // CIPA check: refuse to generate codes for CIPA-floor categories
   try {
@@ -92,6 +97,13 @@ router.post('/', ...adminAuth, async (req, res) => {
   res.status(201).json({ ...inserted, granted });
 });
 
+// The student whose Chrome checked in from this address in the last 3 minutes.
+// Later than that, someone else may have the address. Same limit as DNS uses.
+async function studentAt(ip) {
+  const seen = JSON.parse(await redis.get(`device:${ip}`).catch(() => null) || 'null');
+  return seen && Date.now() - seen.at < 3 * 60_000 ? seen.studentId : null;
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/v1/override-codes/verify  — student submits a code from block page
 // Unauthenticated endpoint — the source IP is the identifier for DNS override.
@@ -102,55 +114,60 @@ router.post('/verify', async (req, res) => {
 
   const sourceIp = req.headers['x-real-ip'] || req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress;
 
-  // Try to get student identity from JWT if present
+  // Chrome says who it is. The block page that DNS shows doesn't.
   let studentId = null;
   try {
     const authHeader = req.headers.authorization;
-    if (authHeader?.startsWith('Bearer ')) {
-      const jwt = require('jsonwebtoken');
-      const payload = jwt.verify(authHeader.slice(7), process.env.JWT_SECRET);
-      studentId = payload.userId || null;
-    }
-  } catch {}
+    if (authHeader?.startsWith('Bearer ')) studentId = jwt.verify(authHeader.slice(7), config.jwt.secret).userId || null;
+  } catch { /* a code works without signing in */ }
 
   try {
+    studentId ||= await studentAt(sourceIp);
+    const typed = String(domain).toLowerCase();
+    // A code for example.org also opens www.example.org, never the other way around.
     const { rows: [codeRow] } = await pool.query(
       `SELECT * FROM override_codes
        WHERE code = $1
-         AND LOWER(domain) = LOWER($2)
+         AND (LOWER(domain) = $2 OR right($2, length(domain) + 1) = '.' || LOWER(domain))
          AND used_at IS NULL
          AND expires_at > NOW()`,
-      [code.toUpperCase().trim(), domain.toLowerCase()]
+      [String(code).toUpperCase().trim(), typed]
     );
 
     if (!codeRow) {
       return res.status(404).json({ valid: false, error: 'Invalid or expired code' });
     }
 
-    // If code is restricted to a specific student, verify identity
-    if (codeRow.target_student_id && studentId && codeRow.target_student_id !== studentId) {
+    // A code for one student needs to know who is asking
+    if (codeRow.target_student_id && codeRow.target_student_id !== studentId) {
       return res.status(403).json({ valid: false, error: 'This code is not valid for your account' });
     }
 
-    // Mark as used
-    await pool.query(
+    // Mark as used, unless someone else was faster
+    const { rowCount } = await pool.query(
       `UPDATE override_codes
-         SET used_at = NOW(), used_by_ip = $1, used_by_student = $2
-       WHERE id = $3`,
-      [sourceIp || null, studentId || null, codeRow.id]
+         SET used_at = NOW(), used_by_ip = $1, used_by_student = (SELECT id FROM users WHERE id = $2)
+       WHERE id = $3 AND used_at IS NULL`,
+      [sourceIp || null, studentId, codeRow.id]
     );
+    if (!rowCount) return res.status(404).json({ valid: false, error: 'Invalid or expired code' });
 
-    // Store Redis override so DNS engine allows this domain for this IP
-    const ttlSeconds = Math.max(1, Math.floor((new Date(codeRow.expires_at) - Date.now()) / 1000));
-    if (sourceIp) {
-      await redis.set(overrideKey(sourceIp, domain.toLowerCase()), '1', 'EX', ttlSeconds);
+    // Chrome, and DNS on every server, follow the student's policy.
+    const host = codeRow.domain.toLowerCase();
+    if (studentId) {
+      await openWithCode(studentId, {
+        host, until: codeRow.expires_at, userId: codeRow.generated_by, requestId: codeRow.unblock_request_id,
+      }).catch(err => console.error('[override-codes] opening for the student failed:', err.message));
     }
 
-    res.json({
-      valid:      true,
-      domain:     codeRow.domain,
-      expires_at: codeRow.expires_at,
-    });
+    // DNS on this server also opens it for the address, for devices where
+    // ClassGuard doesn't know the student.
+    const ttlSeconds = Math.max(1, Math.floor((new Date(codeRow.expires_at) - Date.now()) / 1000));
+    if (sourceIp) {
+      await redis.set(overrideKey(sourceIp, host), studentId || '1', 'EX', ttlSeconds);
+    }
+
+    res.json({ valid: true, domain: host, expires_at: codeRow.expires_at });
   } catch (err) {
     console.error('[override-codes] verify error:', err);
     res.status(500).json({ valid: false, error: 'Verification failed' });

@@ -40,6 +40,43 @@ test('the Google account limit applies in every mode, above every allow rule', (
   }
 });
 
+// What Chrome does with a page: the highest priority wins, and at the same
+// priority an allow rule beats a block.
+function decide(policy, url) {
+  const { hostname } = new URL(url);
+  const on = list => list.some(d => hostname === d || hostname.endsWith(`.${d}`));
+  const hits = buildRules(policy).filter(({ condition: c }) => c.resourceTypes.includes('main_frame') && !c.initiatorDomains
+    && !on(c.excludedRequestDomains || []) && (c.requestDomains ? on(c.requestDomains) : (c.regexFilter && !c.requestDomains) || c.urlFilter === '|http' || (c.urlFilter && url.includes(c.urlFilter.replace('||', '')))));
+  hits.sort((a, b) => b.priority - a.priority || (a.action.type === 'allow' ? -1 : 1));
+  const { action } = hits[0] || { action: { type: 'allow' } };
+  return action.type === 'allow' ? 'open' : (action.redirect.extensionPath || action.redirect.regexSubstitution).match(/reason=([a-z-]+)/)[1];
+}
+
+test('in a class that only allows some sites, the school\'s blocks still win', () => {
+  const policy = {
+    mode: 'lesson', resolvedAllowDomains: ['google.example', 'math.games.example', 'always.example'],
+    lessonSchoolBlocked: ['games.example'], resolvedDenyDomains: ['mail.google.example', 'always.example'],
+    schoolAllowDomains: ['always.example'], resolvedUrlRules: [{ pattern: '||google.example/bad', rule_type: 'deny' }, { pattern: '||other.example/x', rule_type: 'allow' }],
+  };
+  const expected = {
+    'https://docs.google.example/': 'open', 'https://mail.google.example/': 'policy', 'https://google.example/bad': 'policy',
+    'https://games.example/': 'policy', 'https://math.games.example/': 'open', 'https://always.example/': 'open',
+    'https://other.example/x': 'lesson',
+  };
+  for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
+  const ids = buildRules(policy).map(r => r.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('in a class that blocks some sites, they close whatever the school allows', () => {
+  const policy = {
+    mode: 'standard', lessonDenyDomains: ['video.example'], resolvedAllowDomains: ['video.example', 'news.example'], resolvedDenyDomains: ['bad.example'],
+    resolvedUrlRules: [{ pattern: '||video.example/ok', rule_type: 'allow' }],
+  };
+  const expected = { 'https://www.video.example/ok': 'lesson', 'https://video.example/ok': 'lesson', 'https://news.example/': 'open', 'https://bad.example/': 'policy', 'https://x.example/': 'open' };
+  for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
+});
+
 test('"Block by default" opens only the allow list, the server and private addresses', () => {
   const allowOnly = { mode: 'standard', defaultAction: 'block', resolvedAllowDomains: ['ok.example'] };
   const rules = buildRules(allowOnly, [], 'classguard.example');
@@ -60,4 +97,19 @@ test('the block page is told which address was blocked', () => {
       assert.ok(r.condition.regexFilter && !r.condition.urlFilter);
     }
   }
+});
+
+test('a code opens what the policy blocks, but nothing in a lesson, the Penalty Box or a locked test', () => {
+  for (const [mode, policy] of Object.entries(policies)) {
+    const rule = buildRules(policy, ['example.org']).find(r => r.id === 20000);
+    assert.equal(!!rule, mode === 'standard', mode);
+  }
+  const rules = buildRules(policies.standard, ['example.org']);
+  assert.ok(rules.every(r => !r.condition.requestDomains?.some(d => d === 'example.org') || r.id === 20000 || r.priority < 20));
+});
+
+test('a site the teacher let through opens in a class that blocks, unless the school blocks it', () => {
+  const policy = { mode: 'standard', lessonDenyDomains: ['video.example'], lessonAllowDomains: ['lab.video.example', 'bad.example'], resolvedAllowDomains: [], resolvedDenyDomains: ['bad.example'] };
+  const expected = { 'https://lab.video.example/': 'open', 'https://video.example/': 'lesson', 'https://bad.example/': 'policy' };
+  for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
 });

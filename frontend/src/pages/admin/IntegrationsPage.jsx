@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import LdapCertificateNotice from '../../components/LdapCertificateNotice';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { downloadFile } from '../../lib/download';
@@ -1296,6 +1297,7 @@ function GoogleLdapSection() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
       qc.invalidateQueries({ queryKey: ['app-settings'] });
+      qc.invalidateQueries({ queryKey: ['ldap-certificate'] });
       setShowReplaceForm(false);
       setCertFile(null);
       setKeyFile(null);
@@ -1368,6 +1370,7 @@ function GoogleLdapSection() {
         {testedAt && (
           <div className="text-xs text-slate-400">Last tested: {testedAt.toLocaleString()}</div>
         )}
+        {configured && <LdapCertificateNotice always/>}
 
         {configured && testResult?.ok && (
           <div className="border-t border-slate-100 pt-3 flex flex-col gap-2">
@@ -1408,6 +1411,7 @@ function GoogleLdapSection() {
               <li>Under Access permissions, enable both <strong>Verify user credentials</strong> and <strong>Read user information</strong></li>
               <li>On the client's Authentication tab, click <strong>Generate New Certificate</strong></li>
               <li>Download the generated certificate and private key (PEM files)</li>
+              <li>Leave the old certificate in Google until the new one works here</li>
             </ol>
           </div>
           <Field label="Your Google Workspace domain">
@@ -1605,6 +1609,12 @@ function ExtensionOAuthSection({ extensionId }) {
     queryFn:  () => api.get('/settings').catch(() => ({})),
   });
 
+  const { data: build } = useQuery({
+    queryKey: ['extension-build-config'],
+    queryFn:  () => api.get('/extension/build-config').catch(() => null),
+  });
+  const refused = build?.refusedClient;
+
   const configured = !!appSettings?.extension_oauth_client_id;
 
   const openModal = () => {
@@ -1639,6 +1649,13 @@ function ExtensionOAuthSection({ extensionId }) {
         </span>
         <button onClick={openModal} className="ml-auto text-xs text-slate-500 hover:text-slate-700 underline">Settings</button>
       </div>
+      {refused && (
+        <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800">
+          <strong>A sign-in was refused</strong> on {new Date(refused.at).toLocaleString()} because it was made for another
+          app: <code className="font-mono break-all">{refused.client_id || 'unknown'}</code>. If that is your own extension's
+          client ID, enter it under Settings here. If you don't recognize it, there is nothing to do.
+        </div>
+      )}
       <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">
         This is a <strong>different</strong> OAuth client than the one under the Google Workspace tab — that one is
         for admin/teacher login on the web app ("Web application" type). This one is required for the extension's{' '}
@@ -2193,6 +2210,7 @@ function AllDevicesTab({ snipeitMacFields = [] }) {
 // Infosec IQ
 // ---------------------------------------------------------------------------
 function InfosecIqSection() {
+  const qc = useQueryClient();
   const [settings, setSettings] = useState({ base_url: '', api_key: '' });
   const [hasKey, setHasKey]     = useState(false);
   const [lastSync, setLastSync] = useState(null);
@@ -2213,6 +2231,21 @@ function InfosecIqSection() {
       })
       .catch(() => {});
   }, []);
+
+  const turnOff = async () => {
+    if (!window.confirm('Turn off Infosec IQ? This removes the API key. What was already synced stays.')) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await api.put('/infoseciq/settings', { base_url: settings.base_url, remove_key: true });
+      setHasKey(false);
+      qc.invalidateQueries({ queryKey: ['integrations-status'] });
+    } catch (e) {
+      setSaveError(e.message || 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -2321,6 +2354,9 @@ function InfosecIqSection() {
         <button onClick={save} disabled={saving} className="btn-primary text-sm disabled:opacity-40">
           {saving ? 'Saving…' : 'Save'}
         </button>
+        {hasKey && (
+          <button onClick={turnOff} disabled={saving} className="text-sm text-red-600 hover:underline disabled:opacity-40">Turn off</button>
+        )}
         {saved && <span className="text-green-600 text-sm font-medium">Saved!</span>}
       </div>
     </div>
@@ -2504,6 +2540,17 @@ function ZabbixStatus({ status }) {
   return <p role="status" className={`text-sm border rounded-lg px-3 py-2 ${tone}`}>{text}</p>;
 }
 
+// Which host raises the alarms when the template is on several (backend/src/services/zabbixHosts.js).
+function ZabbixHosts({ source, alarms, others, several }) {
+  return (
+    <p className="mt-2 text-sm text-slate-600 break-words">
+      {several && <>Zabbix at {source}: </>}
+      The alarms come from the host <b>{alarms}</b>.
+      {others.length > 0 && <> {new Intl.ListFormat('en').format(others)} {others.length === 1 ? 'has' : 'have'} the same numbers without the alarms, so you get each alarm once. If {alarms} stops reading ClassGuard for 15 minutes, another host takes over.</>}
+    </p>
+  );
+}
+
 function ZabbixSection() {
   const qc = useQueryClient();
   const { can } = useAuth();
@@ -2524,9 +2571,11 @@ function ZabbixSection() {
   const [show,  setShow]  = useState(false);
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
-  const [host,  setHost]  = useState('ClassGuard');
+  const [hostDraft, setHost] = useState(null);
   const [wallError, setWallError] = useState('');
 
+  // The host with the alarms, which is also the one for the wall dashboard.
+  const host = hostDraft ?? (status?.hosts?.[0]?.alarms || 'ClassGuard');
   const savedToken = settings.zabbix_metrics_token || '';
   const token  = tokenDraft ?? savedToken;
   const server = serverDraft ?? (settings.zabbix_server_address || '');
@@ -2571,6 +2620,7 @@ function ZabbixSection() {
           a dashboard and alerts. It never gets student names or browsing history.
         </p>
         {status && <ZabbixStatus status={status} />}
+        {status?.hosts?.map(h => <ZabbixHosts key={h.source} {...h} several={status.hosts.length > 1} />)}
         {error && <p role="alert" className="mt-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
 
         <ol className="mt-4 list-decimal pl-5 space-y-5 text-sm text-slate-600 marker:font-semibold marker:text-slate-800">
@@ -2615,13 +2665,12 @@ function ZabbixSection() {
             <button type="button" className="btn-primary text-sm mt-2" onClick={download}>Download template</button>
           </li>
           <li>
-            <p className="font-medium text-slate-800">Create one host</p>
+            <p className="font-medium text-slate-800">Create a host, or use the ones you have</p>
             <p>
               Go to <b>Data collection ▸ Hosts ▸ Create host</b>. Name it ClassGuard, choose the
               template <b>ClassGuard system by HTTP</b>, pick any host group, and leave the interfaces empty.
-              One host covers all your ClassGuard servers. If you already have a host for the shared address,
-              add the template to that one. Don't add it to a host for each server too, or every alert comes
-              more than once.
+              One host covers all your ClassGuard servers. If you already have hosts for the shared address
+              and for each server, you can add the template to all of them. Only one of them raises the alarms.
             </p>
           </li>
           <li>
@@ -2679,7 +2728,7 @@ function ZabbixSection() {
           <li>
             <p className="font-medium text-slate-800">Download the dashboard</p>
             <form onSubmit={downloadWall} className="mt-1 flex flex-col gap-2">
-              <Field label="Host name in Zabbix" hint="Copy the Host name field of your ClassGuard host, not its visible name.">
+              <Field label="Host name in Zabbix" hint="The Host name field of the host that raises the alarms, not its visible name. Filled in once Zabbix is connected.">
                 <input className={INPUT} value={host} onChange={e => setHost(e.target.value)} autoComplete="off" spellCheck={false} />
               </Field>
               <div><button type="submit" className="btn-primary text-sm" disabled={!host.trim()}>Download wall dashboard</button></div>

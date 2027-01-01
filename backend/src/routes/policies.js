@@ -4,9 +4,10 @@ const { query, withTransaction } = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
-const { invalidatePolicy, invalidateNetworkPolicy, studentsPerPolicy } = require('../services/policyResolver');
+const { invalidateAllPolicies, studentsPerPolicy } = require('../services/policyResolver');
 const { openForPolicy, stillOpen } = require('../services/siteAccess');
 const { parseCsv, classifyRows, classifyUrl, isValidUrlPattern } = require('../services/goguardianImport');
+const { getCategoryForDomain } = require('../services/categoryLookup');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { whyChromeBlocked } = require('../services/passiveMode');
 const { schoolSubnets } = require('../services/studentLocation');
@@ -47,6 +48,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
 
   let policy;
   let siteAccess = [];
+  let lesson = null;
   if (policy_id) {
     // Explicit policy override — test a domain against one specific policy
     // directly, skipping student/network resolution entirely. Useful for
@@ -59,13 +61,14 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   } else if (student_id) {
     // Resolve the effective policy — must mirror dns-engine/src/resolver.js's
     // own fallback exactly (lines ~67-78): a student's OU policy only applies
-    // while it's in lesson/penalty_box mode; otherwise (and always, for an
+    // while it's in penalty_box mode, and a class only adds its own limits; otherwise (and always, for an
     // unidentified device — no student_id) the network-wide DNS floor policy
     // is what actually gets enforced. resolvePolicy(null) on its own returns
     // a much narrower "default passthrough" with no domain rules at all, which
     // made every "no student selected" simulation diverge from real traffic.
     const ouPolicy = await resolvePolicy(student_id);
-    policy = (ouPolicy?.mode === 'lesson' || ouPolicy?.mode === 'penalty_box')
+    lesson = ouPolicy;
+    policy = ouPolicy?.mode === 'penalty_box'
       ? ouPolicy
       : await resolveNetworkPolicy();
     siteAccess = [...(ouPolicy?.siteAccess || []), ...(policy.siteAccess || [])];
@@ -97,16 +100,20 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   }
   trace.push({ step: 'global_allowlist', result: 'no_match' });
 
-  // Lesson mode
-  if (policy?.mode === 'lesson') {
-    const allowed = (policy.resolvedAllowDomains || []).some(e => domain === e || domain.endsWith(`.${e}`));
-    if (!allowed) {
-      trace.push({ step: 'lesson_mode', result: 'blocked', reason: 'Not in lesson allow-list' });
-      return send({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });
-    }
-    trace.push({ step: 'lesson_mode', result: 'allowed', reason: 'Domain in lesson allow-list' });
-    return send({ blocked: false, reason: 'lesson_allow', domain, trace, policy_chain: policyChain });
+  // The class a student is in. A site it lets through still has to pass the
+  // school's rules below.
+  const inList = list => (list || []).some(e => domain === e || domain.endsWith(`.${e}`));
+  if (lesson?.mode === 'lesson' && !inList(lesson.resolvedAllowDomains)) {
+    const school = inList(lesson.lessonSchoolBlocked);
+    trace.push({ step: 'lesson_mode', result: 'blocked', reason: school ? 'On the class filter, but the school blocks it' : 'Not on the class filter' });
+    return send({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });
   }
+  if (lesson?.mode !== 'lesson' && !inList(lesson?.lessonAllowDomains) && (inList(lesson?.lessonDenyDomains)
+      || (lesson?.lessonBlockedCategories?.length && lesson.lessonBlockedCategories.includes(await getCategoryForDomain(domain))))) {
+    trace.push({ step: 'lesson_mode', result: 'blocked', reason: 'Blocked by the class filter' });
+    return send({ blocked: true, reason: 'lesson_mode', domain, trace, policy_chain: policyChain });
+  }
+  if (lesson?.mode === 'lesson') trace.push({ step: 'lesson_mode', result: 'no_match', reason: 'On the class filter' });
 
   // Penalty box — like resolver.js, the policy's allow list (which carries
   // the sites approved for this restriction via "Allow site…") is checked
@@ -217,16 +224,6 @@ async function setDefaultPolicy(policyId) {
 async function setNetworkPolicy(policyId) {
   await query('UPDATE policies SET is_network_policy = false');
   await query('UPDATE policies SET is_network_policy = true WHERE id = $1', [policyId]);
-}
-
-async function bustPolicyCache(policyId) {
-  const { rows } = await query(
-    `SELECT DISTINCT target_id FROM policy_assignments
-     WHERE policy_id = $1 AND target_type = 'student'`,
-    [policyId]
-  );
-  await Promise.all(rows.map(r => invalidatePolicy(r.target_id)));
-  await invalidateNetworkPolicy();
 }
 
 // ---------------------------------------------------------------------------
@@ -452,7 +449,10 @@ router.post('/', async (req, res) => {
      block_ai_overviews, block_ai_mode, block_google_lens, req.user?.id || null]
   );
 
-  if (is_default) await setDefaultPolicy(policy.id);
+  if (is_default) {
+    await setDefaultPolicy(policy.id);
+    await invalidateAllPolicies();
+  }
 
   res.status(201).json({ ...policy, is_default: !!is_default });
 });
@@ -519,7 +519,7 @@ router.patch('/:id', async (req, res) => {
     }
   }
 
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.json(policy);
 });
 
@@ -626,7 +626,7 @@ router.post('/:id/rules', async (req, res) => {
      RETURNING *`,
     [req.params.id, clean, rule_type, req.user?.id || null]
   );
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.status(201).json(rule);
 });
 
@@ -636,7 +636,7 @@ router.delete('/:id/rules/:ruleId', async (req, res) => {
     [req.params.ruleId, req.params.id]
   );
   if (!rule) return res.status(404).json({ error: 'Rule not found' });
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.json({ deleted: rule.id });
 });
 
@@ -665,7 +665,7 @@ router.post('/:id/rules/import', async (req, res) => {
     ).catch(() => { skipped++; return null; });
     imported++;
   }
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.json({ imported, skipped });
 });
 
@@ -722,7 +722,7 @@ router.post('/:id/url-rules', async (req, res) => {
      RETURNING *`,
     [req.params.id, clean, rule_type, req.user?.id || null]
   );
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.status(201).json(rule);
 });
 
@@ -732,7 +732,7 @@ router.delete('/:id/url-rules/:ruleId', async (req, res) => {
     [req.params.ruleId, req.params.id]
   );
   if (!rule) return res.status(404).json({ error: 'Rule not found' });
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.json({ deleted: rule.id });
 });
 
@@ -783,7 +783,7 @@ router.post('/:id/import-goguardian', upload.single('file'), async (req, res) =>
     urlImported++;
   }
 
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.json({ domainImported, urlImported, skipped: skipped.length });
 });
 
@@ -832,7 +832,7 @@ router.post('/:id/youtube-videos', async (req, res) => {
     [req.params.id, clean, action, title||null, channel_title||null, thumbnail_url||null,
      category_id||null, category_name||null, req.user?.id||null]
   );
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.status(201).json(rule);
 });
 
@@ -843,7 +843,7 @@ router.delete('/:id/youtube-videos/:videoId', async (req, res) => {
     [req.params.id, req.params.videoId]
   );
   if (!rule) return res.status(404).json({ error: 'Rule not found' });
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.json({ deleted: rule });
 });
 
@@ -887,7 +887,7 @@ router.post('/:id/assignments', async (req, res) => {
      RETURNING *`,
     [req.params.id, target_type, target_id || null, cleanOu, cleanSubnet, priority, req.user?.id || null, location]
   );
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.status(201).json(assignment);
 });
 
@@ -897,7 +897,7 @@ router.delete('/:id/assignments/:assignmentId', async (req, res) => {
     [req.params.assignmentId, req.params.id]
   );
   if (!assignment) return res.status(404).json({ error: 'Assignment not found' });
-  await bustPolicyCache(req.params.id);
+  await invalidateAllPolicies();
   res.json({ deleted: assignment });
 });
 
