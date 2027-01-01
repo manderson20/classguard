@@ -13,6 +13,13 @@ const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { includesNeverLocked } = require('../services/neverLocked');
 const { recordScreenLock, wasUnlocked } = require('../services/screenLock');
 const lockHistory = require('../services/lockHistory');
+const { Allowance } = require('../services/fairUse');
+
+// What one person's browsers may send. A class page joins one room per student
+// at once, and a combined class can have more than 150.
+const messages    = new Allowance({ burst: 600, perSecond: 20 });
+const connections = new Allowance({ burst: 40, perSecond: 0.5 });
+const MAX_IGNORED = 1000;
 
 const setupSockets = (io) => {
   // Authenticate every socket connection with the same JWT used by the REST API
@@ -20,7 +27,9 @@ const setupSockets = (io) => {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error('Authentication required'));
     try {
-      socket.user = await loadUser(jwt.verify(token, config.jwt.secret));
+      const claims = jwt.verify(token, config.jwt.secret);
+      if (claims.role === 'student' && !connections.take(claims.userId)) return next(new Error('Too many connections'));
+      socket.user = await loadUser(claims);
       if (!socket.user) return next(new Error('Account is no longer active'));
       next();
     } catch {
@@ -33,7 +42,15 @@ const setupSockets = (io) => {
 
     // Anyone signed in can send anything here, and an error nobody catches
     // stops the server for the whole school. So every event goes through this.
+    let ignored = 0;
     const on = (event, handler) => socket.on(event, async (...args) => {
+      if (event !== 'disconnect' && !messages.take(userId)) {
+        ignored += 1;
+        if (ignored === 1) console.warn(`[socket] ${userId} sends too much, so some of it is ignored`);
+        // Reading them takes time too, so a browser that goes on is let go.
+        if (ignored >= MAX_IGNORED) socket.disconnect(true);
+        return;
+      }
       try {
         await handler(...args);
       } catch (err) {
