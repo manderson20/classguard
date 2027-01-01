@@ -6,6 +6,7 @@ import api from './api';
 const STEPS = {
   download: 'Downloading the new version',
   prepare:  'Preparing the server',
+  backup:   'Making a restore point',
   build:    'Building the new version (usually the longest step)',
   database: 'Updating the database',
   restart:  'Restarting services',

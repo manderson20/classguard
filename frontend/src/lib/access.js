@@ -104,7 +104,7 @@ export const PAGE_ACCESS = {
   '/admin/vpn':            'vpn_config.view',
   '/admin/ntp':            'ntp_monitoring.view',
   '/admin/system-health':  'system_health.view',
-  '/admin/backup':         'backup_export.edit',
+  '/admin/backup':         ['backup_export.edit', 'restore_points.view'],
   '/admin/security-scan':  'security_scan.view',
   '/admin/reports':        'reports.view',
   '/admin/lost-mode':      ['lost_mode.view', 'mac_location.view'],

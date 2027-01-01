@@ -3,6 +3,10 @@ const { pool }   = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const teacherUtilization = require('../services/teacherUtilization');
+const schoolTime = require('../services/schoolTime');
+
+const schoolDate = async (daysAgo) =>
+  schoolTime.clock(new Date(Date.now() - daysAgo * 86400_000), await schoolTime.getTimeZone()).date;
 
 const router = Router();
 
@@ -72,8 +76,8 @@ router.get('/staff', authenticate, requirePermission('staff_analytics'), async (
 // actually spent active on a device, across all that teacher's classes —
 // independent of whether a lesson_session was ever started.
 router.get('/staff/utilization', authenticate, requirePermission('staff_analytics'), async (req, res) => {
-  const from = req.query.from || new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
-  const to   = req.query.to   || new Date().toISOString().slice(0, 10);
+  const from = req.query.from || await schoolDate(30);
+  const to   = req.query.to   || await schoolDate(0);
 
   const { rows } = await pool.query(
     `SELECT
@@ -97,8 +101,8 @@ router.get('/staff/utilization', authenticate, requirePermission('staff_analytic
 // Manual trigger for the nightly reconciliation job — useful right after
 // configuring the bell schedule, instead of waiting for 4:30am.
 router.post('/staff/utilization/recompute', authenticate, requirePermission('staff_analytics'), async (req, res) => {
-  const from = req.body.from || new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
-  const to   = req.body.to   || new Date().toISOString().slice(0, 10);
+  const from = req.body.from || await schoolDate(30);
+  const to   = req.body.to   || await schoolDate(0);
   await teacherUtilization.computeTeacherUtilization(from, to);
   res.json({ ok: true, from, to });
 });

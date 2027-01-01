@@ -129,6 +129,7 @@ export function UpdateServers({ run, onCancel, cancelling }) {
                 color={n.status === 'completed' ? 'bg-green-500' : 'bg-blue-600'}
               />
             )}
+            {n.error && <p className="text-xs text-red-600 mt-1.5">{n.error}</p>}
             {n.quiet && <p className="text-xs text-amber-700 mt-1.5">{n.quiet}</p>}
           </li>
         ))}

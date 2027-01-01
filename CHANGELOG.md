@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.45.0] - 2026-12-29
+## [0.47.0] - 2027-01-01
 
 ### Added
 
@@ -30,6 +30,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Changed
 
+- **Downloads for Macs have a clear name and version**, such as `ClassGuard_Mac_App_v0.5.0.pkg` and `ClassGuard_MDM_Profile_v0.5.0-1.mobileconfig`. The last number of the profile goes up when its settings change, and the profile shows it in your MDM and in the Mac's list of profiles.
+- **Device Fleet > Mac App** says when the profile has changed and needs to be downloaded again.
 - **The setup screen on Macs is a checklist.** It shows everything the school asks for, such as Screen Recording and Location. Each one gets a green check mark when it's on, or has a button that opens the right setting. ClassGuard's menu in the menu bar shows the same. Needs version 0.5.0 of the app.
 - **The setup screen on Macs is harder to get around.** Force Quit is off while it covers the screen, and a Mac that starts without internet now also asks for Location. Needs version 0.5.0 of the app.
 
@@ -46,6 +48,87 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - Staff are never locked, and none of the teacher controls apply to their Macs.
 - Migrations 154 and 156 add the tables and settings; 155 and 159 update the help articles, and 155 adds one for Mac App Use.
 - App use, locks and app blocks aren't in configuration backups.
+
+---
+
+## [0.45.1] - 2027-01-01
+
+### Security
+
+- The Chrome extension is built without `html-webpack-plugin`, which brought in a package with known security problems and no fix. It was only used while building, never on devices. The extension works the same, so its version stays 0.0.33.
+- Updated two other packages with known problems in the server, the site and the extension build.
+
+---
+
+## [0.45.0] - 2026-12-31
+
+### Added
+
+- **Go back after an update.** ClassGuard now saves a restore point before every update: the installed version and a full copy of the database, activity history included. Under **Backup & Restore**, a super admin can go back to one if an update causes trouble. The last three automatic ones are kept.
+- **Make one now** saves a restore point at any time, with an optional note. These stay until you delete them.
+- Going back saves the current state first, so it can be undone. If a step fails, or the server restarts halfway, ClassGuard puts back what was there before.
+- A standby server switches to the same version by itself, also if it was off at the time.
+- When the site doesn't load after an update, the same can be done on the server: `sudo bash infrastructure/restore-points/restore-points.sh`. See section 8 of `DEPLOYMENT.md`.
+- Permission "Restore points": view, make and delete. Admins get it with the update. Going back stays with super admins, because it also brings back the accounts, roles and passwords of that time.
+- Passive Mode or Dry Run Mode stays on or off as it is when you go back, so blocking doesn't start by surprise.
+- Zabbix gets the number and age of restore points, and alerts when making one or going back fails.
+- **System Updates** now says why an update failed.
+
+### Changed
+
+- An update stops before it changes anything if the restore point can't be made, for example when the disk is full.
+- Only one update, backup or restore can run on a server at a time.
+
+### Upgrade notes
+
+- The first restore point is made during the update to this version. Keep free disk space of about half the size of the database plus 2 GB.
+- Restore points stay in `/var/backups/classguard/restore-points` on the primary server and hold student data unencrypted, readable by root only. They don't replace the encrypted backups, which are the ones to keep somewhere else.
+- Versions before 0.42 don't have Passive Mode. If you go back to one while it's on, blocking starts for everyone.
+- If you use the Zabbix template, download and import it again.
+- Migrations 165 and 166 add the table for the page's requests and the help text.
+
+---
+
+## [0.44.0] - 2026-12-31
+
+### Added
+
+- **School time zone**, under Settings on the new Time Zone tab. Bell Schedule, Filter Bypass Alerts and Backup & Restore show it too, and the setup wizard asks for it.
+
+### Fixed
+
+- Lessons that start with the bell schedule, Device activity under Staff Analytics, Filter Bypass active hours and scheduled backups followed the server's clock (UTC), so they were hours off. They now follow the school's time zone.
+- Nightly updates run at night in the school's time zone.
+- Dates and times in PDF reports are the school's. A report from one day to another now includes the whole last day.
+- The setup wizard couldn't save anything, so a new server couldn't get past it.
+
+### Upgrade notes
+
+- **Choose your time zone after the update,** under Settings > Time Zone. Until then, times stay as they were.
+- If you set a backup time or active hours with the server's clock in mind, set them to school time.
+
+---
+
+## [0.43.0] - 2026-12-29
+
+### Added
+
+- **One Zabbix template for the whole system.** "ClassGuard system by HTTP" covers DNS queries and blocks, blocklist sizes, sites waiting for review, DHCP leases for each subnet, RADIUS, network devices, VPN, internet and time servers, every ClassGuard server, the shared address, syncs, backups, storage, the web certificate and security findings. It finds servers, DHCP subnets and syncs by itself.
+- It has its own four-page dashboard, and alerts for things that are broken: a server offline, a failover, the shared address held by no server or by two, a nearly full DHCP pool, a failing sync, an overdue backup and others.
+- `/metrics/system`, which the template reads with one request a minute. It gives counts, ages and on/off values, never student names or browsing history.
+- A test that fails when a new feature is neither monitored nor listed as not worth monitoring, or when the template in the repository is out of date.
+
+### Changed
+
+- **Integrations ▸ Zabbix** starts with this template. The per-server hosts and the agent template still work the same.
+
+### Upgrade notes
+
+- To use it, download the template from **Integrations ▸ Zabbix**, import it in Zabbix 7.0 or later, add it to one host and set the metrics token. The steps are on that page. It is also in the repository at `infrastructure/zabbix/templates/classguard_system_by_http.yaml`.
+- If you also use the per-server hosts or the agent template, some problems, such as a full disk, will alert twice. Turn off the triggers you don't want.
+- DHCP and backup numbers come from the server that answers, so they stop while a standby server holds the shared address.
+- `/metrics/system` needs the same metrics token as `/metrics`. There are no new pages, so no new permissions: the Integrations permission covers the settings.
+- No migration.
 
 ---
 

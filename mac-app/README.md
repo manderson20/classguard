@@ -118,7 +118,7 @@ Save the notary login once with `xcrun notarytool store-credentials`. If an old 
 
 The two provisioning profiles come from the same Apple developer account. Register the App IDs `org.classguard.mac` (Network Extensions, System Extension) and `org.classguard.mac.filter` (Network Extensions), then make a **Developer ID** profile for each. They expire too. `WITHOUT_FILTER=1` builds without them and without the site filter.
 
-This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. Commit both. A test fails if the version there isn't the one in `Info.plist`. The **Mac app** check then installs the signed package and tries an update for real (`packaging/test-update.sh`). Without the two files, Device Fleet > Mac App says the app isn't included.
+The server adds the version to the name when someone downloads it. This saves `ClassGuard.pkg` and `release.json` in `backend/src/data/mac-app/`. Commit both. A test fails if the version there isn't the one in `Info.plist`. The **Mac app** check then installs the signed package and tries an update for real (`packaging/test-update.sh`). Without the two files, Device Fleet > Mac App says the app isn't included.
 
 ## Install
 

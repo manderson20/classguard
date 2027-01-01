@@ -1,0 +1,525 @@
+// Totals for the whole ClassGuard system, for outside monitoring (Zabbix).
+//
+// GET /metrics/system returns what collect() builds, and the Zabbix template
+// (services/zabbixSystemTemplate.js) is built from the same SECTIONS and LISTS
+// below, so the two can't drift apart. Adding a metric means adding it here and
+// running `npm run zabbix-template`; test/systemMetrics.test.js fails until
+// that is done, and also when a new permission area is neither covered by a
+// section nor listed in NOT_MONITORED.
+//
+// This leaves the ClassGuard server, so it holds counts, ages and on/off
+// values only: never a person, a device name, or a website someone visited.
+const axios  = require('axios');
+const { query } = require('../db');
+const config = require('../config');
+const kea    = require('./kea');
+const vipStatus = require('./vipStatus');
+const { getNodes } = require('./keepalived');
+const { currentState } = require('./dryRun');
+const scheduledBackup = require('./scheduledBackup');
+const restorePoints = require('./restorePoints');
+
+const FAST_MS = 30_000;       // Zabbix asks once a minute
+const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
+const HOUR    = 3600;
+const PAGE    = { warning: 'WARNING', average: 'AVERAGE', high: 'HIGH', info: 'INFO' };
+
+const one = async (sql, params) => (await query(sql, params)).rows[0] || {};
+const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 10000) / 100 : 0);
+const ageSeconds = (at) => (at ? Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 1000)) : null);
+const flag = (value) => (value ? 1 : 0);
+
+// Kea's own client waits 10 seconds, too long for a standby where it never runs.
+function within(ms, promise) {
+  let timer;
+  const late = new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error('timed out')), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+// Each metric: name shown in Zabbix, units, float for decimals, and an optional
+// trigger. In a trigger, {item} stands for the item.
+// `areas` are the permission areas (permissionCatalog.js) a section covers.
+const SECTIONS = [
+  {
+    id: 'dns', name: 'DNS filtering', areas: ['dns_logs', 'dashboard'],
+    metrics: {
+      dns_queries_5m:         { name: 'DNS queries, last 5 minutes' },
+      dns_blocked_5m:         { name: 'DNS queries blocked, last 5 minutes' },
+      dns_would_block_5m:     { name: 'DNS queries recorded but not blocked, last 5 minutes', description: 'What would have been blocked without Dry Run or Passive Mode.' },
+      dns_block_rate_pct:     { name: 'DNS block rate, last 5 minutes', units: '%', float: true },
+      dns_cache_hit_pct:      { name: 'DNS cache hit rate, last 5 minutes', units: '%', float: true },
+      dns_engine_up: {
+        name: 'DNS filter running', description: 'On the server that answered.',
+        trigger: { expression: 'max({item},3m)=0', name: 'DNS filter is not running', priority: PAGE.high },
+      },
+    },
+    async collect() {
+      const [d, engine] = await Promise.all([
+        one(`SELECT COUNT(*)::int AS total,
+                    COUNT(*) FILTER (WHERE action = 'blocked')::int AS blocked,
+                    COUNT(*) FILTER (WHERE action = 'dry_run_blocked')::int AS would_block,
+                    COUNT(*) FILTER (WHERE cache_hit)::int AS hits,
+                    COUNT(cache_hit)::int AS cacheable
+             FROM dns_logs WHERE queried_at > NOW() - INTERVAL '5 minutes'`),
+        axios.get('http://dns:3053/health', { timeout: 3000 }).then(r => r.data?.status === 'ok', () => false),
+      ]);
+      return {
+        dns_queries_5m: d.total, dns_blocked_5m: d.blocked, dns_would_block_5m: d.would_block,
+        dns_block_rate_pct: pct(d.blocked, d.total), dns_cache_hit_pct: pct(d.hits, d.cacheable),
+        dns_engine_up: flag(engine),
+      };
+    },
+  },
+  {
+    id: 'dns_day', name: 'DNS filtering, last day', areas: [], slow: true,
+    metrics: {
+      dns_queries_24h:       { name: 'DNS queries, last 24 hours' },
+      dns_blocked_24h:       { name: 'DNS queries blocked, last 24 hours' },
+      dns_would_block_24h:   { name: 'DNS queries recorded but not blocked, last 24 hours' },
+      dns_blocked_sites_24h: { name: 'Different sites blocked, last 24 hours' },
+    },
+    async collect() {
+      const [d, sites] = await Promise.all([
+        one(`SELECT COUNT(*)::int AS total,
+                    COUNT(*) FILTER (WHERE action = 'blocked')::int AS blocked,
+                    COUNT(*) FILTER (WHERE action = 'dry_run_blocked')::int AS would_block
+             FROM dns_logs WHERE queried_at > NOW() - INTERVAL '24 hours'`),
+        one(`SELECT COUNT(DISTINCT domain)::int AS n FROM dns_logs
+             WHERE action = 'blocked' AND queried_at > NOW() - INTERVAL '24 hours'`),
+      ]);
+      return { dns_queries_24h: d.total, dns_blocked_24h: d.blocked, dns_would_block_24h: d.would_block, dns_blocked_sites_24h: sites.n };
+    },
+  },
+  {
+    id: 'rules', name: 'Filter rules', areas: ['policies', 'blocklists', 'categories', 'dry_run', 'passive_results', 'unblock_requests', 'site_reviews'],
+    metrics: {
+      policies_total:           { name: 'Policies' },
+      blocklists_active:        { name: 'Blocklists in use' },
+      blocklist_sites:          { name: 'Sites on blocklists', description: 'Added up over the lists, so a site on two lists counts twice.' },
+      block_rules_total:        { name: 'Sites blocked by hand in policies' },
+      unblock_requests_pending: { name: 'Unblock requests waiting' },
+      site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
+      sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
+      dry_run_on: {
+        name: 'Dry Run Mode', description: 'Policies block nothing while it is on.',
+        trigger: { expression: 'last({item})=1', name: 'Dry Run Mode is on, so policies block nothing', priority: PAGE.info },
+      },
+      // No alert: a school can run it for months on purpose.
+      passive_mode_on: { name: 'Passive Mode', description: 'Policies block nothing while it is on.' },
+    },
+    async collect() {
+      const [r, state] = await Promise.all([
+        one(`SELECT (SELECT COUNT(*) FROM policies)::int AS policies_total,
+                    (SELECT COUNT(*) FROM blocklist_sources WHERE is_active)::int AS blocklists_active,
+                    (SELECT COALESCE(SUM(domain_count), 0) FROM blocklist_sources WHERE is_active)::int AS blocklist_sites,
+                    (SELECT COUNT(DISTINCT domain) FROM policy_domain_rules WHERE rule_type = 'deny')::int AS block_rules_total,
+                    (SELECT COUNT(*) FROM unblock_requests WHERE status = 'pending')::int AS unblock_requests_pending,
+                    (SELECT COUNT(*) FROM site_reviews WHERE status = 'review')::int AS site_reviews_waiting,
+                    (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked`),
+        currentState(),
+      ]);
+      return { ...r, dry_run_on: flag(state && !state.passive), passive_mode_on: flag(state?.passive) };
+    },
+  },
+  {
+    id: 'activity', name: 'Students and lessons',
+    areas: ['browser_history', 'users', 'classes', 'safety_alerts', 'screenshots', 'ai_chats', 'ai_chats_staff', 'penalty_box', 'lockdown_tests', 'my_classes'],
+    metrics: {
+      students_active_15m:   { name: 'Students browsing, last 15 minutes' },
+      pages_visited_5m:      { name: 'Pages opened in Chrome, last 5 minutes' },
+      pages_blocked_5m:      { name: 'Pages blocked in Chrome, last 5 minutes' },
+      student_accounts:      { name: 'Active student accounts' },
+      lessons_active:        { name: 'Lessons running' },
+      lockdown_tests_active: { name: 'Students in a lockdown test' },
+      penalty_box_active:    { name: 'Students in the Penalty Box' },
+      safety_alerts_new:     { name: 'Safety alerts not reviewed yet' },
+      ai_chats_flagged_new:  { name: 'Flagged AI chats not reviewed yet' },
+      filter_bypass_open:    { name: 'Possible filter bypasses open' },
+    },
+    async collect() {
+      const [b, r] = await Promise.all([
+        one(`SELECT COUNT(DISTINCT user_id)::int AS students_active_15m,
+                    COUNT(*) FILTER (WHERE visited_at > NOW() - INTERVAL '5 minutes')::int AS pages_visited_5m,
+                    COUNT(*) FILTER (WHERE visited_at > NOW() - INTERVAL '5 minutes' AND action = 'blocked')::int AS pages_blocked_5m
+             FROM browser_history WHERE visited_at > NOW() - INTERVAL '15 minutes'`),
+        one(`SELECT (SELECT COUNT(*) FROM users WHERE role = 'student' AND is_active)::int AS student_accounts,
+                    (SELECT COUNT(*) FROM lesson_sessions WHERE is_active)::int AS lessons_active,
+                    (SELECT COUNT(*) FROM lockdown_sessions WHERE status = 'active')::int AS lockdown_tests_active,
+                    (SELECT COUNT(*) FROM penalty_box WHERE released_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()))::int AS penalty_box_active,
+                    (SELECT COUNT(*) FROM screenshots WHERE status = 'new' AND risk_score IS NOT NULL)::int AS safety_alerts_new,
+                    (SELECT COUNT(*) FROM ai_conversations WHERE level IS NOT NULL AND status = 'new')::int AS ai_chats_flagged_new,
+                    (SELECT COUNT(*) FROM filter_bypass_alerts WHERE status = 'open')::int AS filter_bypass_open`),
+      ]);
+      return { ...b, ...r };
+    },
+  },
+  {
+    id: 'dhcp', name: 'DHCP', areas: ['dhcp'],
+    metrics: {
+      dhcp_subnets:        { name: 'DHCP subnets in use' },
+      dhcp_reservations:   { name: 'DHCP reservations' },
+      dhcp_up: {
+        name: 'DHCP server running', description: 'On the server that answered. Not reported when no DHCP subnets are set up.',
+        trigger: { expression: 'max({item},5m)=0', name: 'DHCP server is not answering', priority: PAGE.high },
+      },
+      dhcp_leases_active:  { name: 'DHCP leases in use' },
+      dhcp_addresses:      { name: 'DHCP addresses in all pools' },
+      dhcp_addresses_free: { name: 'DHCP addresses free' },
+      dhcp_declined:       { name: 'DHCP addresses declined', description: 'Addresses a device refused because something else was already using them.' },
+      dhcp_used_pct:       { name: 'DHCP pool use, all subnets', units: '%', float: true },
+    },
+    async collect() {
+      const { rows } = await query(
+        `SELECT s.kea_subnet_id AS id, COALESCE(NULLIF(s.label, ''), s.subnet::text) AS name,
+                (SELECT COUNT(*) FROM dhcp_reservations r WHERE r.subnet_id = s.id)::int AS reservations
+         FROM dhcp_subnets s WHERE s.is_active ORDER BY s.kea_subnet_id`);
+      const base = { dhcp_subnets: rows.length, dhcp_reservations: rows.reduce((n, r) => n + r.reservations, 0), lists: { dhcp: [] } };
+      if (!rows.length) return base;
+
+      const stats = await within(2500, kea.getStats()).catch(() => null);
+      if (!stats) return { ...base, dhcp_up: 0 };
+      const byId  = new Map(stats.map(s => [Number(s['subnet-id']), s]));
+      const lists = rows.filter(r => byId.has(r.id)).map(r => {
+        const s = byId.get(r.id);
+        const total = s['total-addresses'] || 0, leases = s['assigned-addresses'] || 0, declined = s['declined-addresses'] || 0;
+        return { id: String(r.id), name: r.name, total, leases, declined, free: Math.max(0, total - leases - declined), used_pct: pct(leases + declined, total) };
+      });
+      const sum = (key) => lists.reduce((n, s) => n + s[key], 0);
+      return {
+        ...base, dhcp_up: 1, lists: { dhcp: lists },
+        dhcp_leases_active: sum('leases'), dhcp_addresses: sum('total'), dhcp_addresses_free: sum('free'),
+        dhcp_declined: sum('declined'), dhcp_used_pct: pct(sum('leases') + sum('declined'), sum('total')),
+      };
+    },
+  },
+  {
+    id: 'network', name: 'Wi-Fi sign-in and network', areas: ['radius', 'network', 'ipam', 'vpn_config', 'ntp_monitoring', 'internet_monitoring'],
+    metrics: {
+      radius_accepts_5m: { name: 'RADIUS sign-ins accepted, last 5 minutes' },
+      radius_rejects_5m: {
+        name: 'RADIUS sign-ins rejected, last 5 minutes',
+        trigger: { expression: 'min({item},15m)>{$CLASSGUARD.RADIUS.REJECTS}', name: 'Many RADIUS sign-ins rejected for 15 minutes', priority: PAGE.average },
+      },
+      radius_sessions:        { name: 'RADIUS sessions open' },
+      radius_devices_pending: { name: 'RADIUS devices waiting for approval' },
+      radius_nas:             { name: 'Access points and switches using RADIUS' },
+      network_clients_online: { name: 'Devices online on the network controllers' },
+      ip_addresses_tracked:   { name: 'IP addresses tracked' },
+      vpn_clients_connected:  { name: 'VPN clients connected' },
+      ntp_servers_reachable: {
+        name: 'Time servers reachable', description: 'Not reported when no time server was checked recently.',
+        trigger: { expression: 'max({item},15m)=0', name: 'No time server can be reached', priority: PAGE.warning },
+      },
+      internet_up: {
+        name: 'Internet connection working', description: 'Checked every 2 minutes. Not reported while the checks are not running.',
+        trigger: { expression: 'max({item},7m)=0', name: 'Internet connection is down', priority: PAGE.high },
+      },
+      internet_dns_up: {
+        name: 'Upstream DNS working', description: 'The DNS servers ClassGuard asks. Checked every 2 minutes.',
+        trigger: { expression: 'max({item},7m)=0', name: 'Upstream DNS is not answering', priority: PAGE.high },
+      },
+      internet_latency_ms: { name: 'Internet response time (ms)' },
+    },
+    async collect() {
+      const [r, ntp, net] = await Promise.all([
+        one(`SELECT (SELECT COUNT(*) FROM radius_auth_log WHERE logged_at > NOW() - INTERVAL '5 minutes' AND result = 'accepted')::int AS radius_accepts_5m,
+                    (SELECT COUNT(*) FROM radius_auth_log WHERE logged_at > NOW() - INTERVAL '5 minutes' AND result = 'rejected')::int AS radius_rejects_5m,
+                    (SELECT COUNT(*) FROM radius_sessions WHERE is_active)::int AS radius_sessions,
+                    (SELECT COUNT(*) FROM radius_devices WHERE status = 'pending')::int AS radius_devices_pending,
+                    (SELECT COUNT(*) FROM radius_nas WHERE is_active)::int AS radius_nas,
+                    (SELECT COUNT(*) FROM network_clients WHERE status = 'online' AND synced_at > NOW() - INTERVAL '40 minutes')::int AS network_clients_online,
+                    (SELECT COUNT(*) FROM ip_addresses)::int AS ip_addresses_tracked,
+                    (SELECT COUNT(*) FROM vpn_clients WHERE disconnected_at IS NULL)::int AS vpn_clients_connected`),
+        one(`SELECT COUNT(*)::int AS checked, COUNT(*) FILTER (WHERE reachable)::int AS reachable
+             FROM ntp_peer_status WHERE checked_at > NOW() - INTERVAL '10 minutes'`),
+        one(`SELECT ip_ok, dns_ok, ip_latency_ms FROM internet_health_checks
+             WHERE checked_at > NOW() - INTERVAL '10 minutes' ORDER BY checked_at DESC LIMIT 1`),
+      ]);
+      return {
+        ...r,
+        ntp_servers_reachable: ntp.checked ? ntp.reachable : null,
+        internet_up:         net.ip_ok == null ? null : flag(net.ip_ok),
+        internet_dns_up:     net.dns_ok == null ? null : flag(net.dns_ok),
+        internet_latency_ms: net.ip_latency_ms ?? null,
+      };
+    },
+  },
+  {
+    id: 'devices', name: 'Devices', areas: ['device_fleet', 'mac_app', 'mac_location'],
+    metrics: {
+      chromebooks_total:   { name: 'Chromebooks' },
+      mosyle_devices:      { name: 'Apple devices in Mosyle' },
+      mac_app_installed:   { name: 'Macs with the ClassGuard app' },
+      mac_app_seen_24h:    { name: 'Macs with the ClassGuard app seen in the last 24 hours' },
+      macs_lost:           { name: 'Macs marked lost' },
+    },
+    collect: () => one(
+      `SELECT (SELECT COUNT(*) FROM integration_devices WHERE source = 'google_admin')::int AS chromebooks_total,
+              (SELECT COUNT(*) FROM integration_devices WHERE source = 'mosyle')::int AS mosyle_devices,
+              (SELECT COUNT(*) FROM mac_app_devices)::int AS mac_app_installed,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE last_seen_at > NOW() - INTERVAL '24 hours')::int AS mac_app_seen_24h,
+              (SELECT COUNT(*) FROM mac_lost_reports WHERE found_at IS NULL)::int AS macs_lost`),
+  },
+  {
+    id: 'cluster', name: 'Servers', areas: ['ha_monitoring', 'system_health'],
+    metrics: {
+      servers_total:  { name: 'Servers' },
+      servers_online: { name: 'Servers online' },
+      server_versions: {
+        name: 'ClassGuard versions in use',
+        trigger: { expression: 'min({item},1h)>1', name: 'Servers run different ClassGuard versions', priority: PAGE.warning },
+      },
+      shared_address_holders: {
+        name: 'Servers holding the shared address',
+        description: 'Should be 1. Only reported when a shared address is set up and every server answered.',
+        trigger: { expression: 'max({item},3m)=0 or min({item},3m)>1', name: 'The shared address is held by no server, or by more than one', priority: PAGE.high },
+      },
+      server_warnings: {
+        name: 'Shared address warnings', description: 'The details are under High Availability in ClassGuard.',
+        trigger: { expression: 'min({item},10m)>0', name: 'High Availability shows a warning, so failover may not work', priority: PAGE.warning },
+      },
+    },
+    async collect() {
+      const [{ rows }, { rows: samples }, vip, cfgNodes] = await Promise.all([
+        query(`SELECT node_id, hostname, version, db_lag_bytes, last_seen FROM nodes WHERE is_active ORDER BY failover_priority DESC NULLS LAST, node_id`),
+        query(`SELECT DISTINCT ON (node_id) node_id, metrics FROM node_metrics_history
+               WHERE sampled_at > NOW() - INTERVAL '5 minutes' ORDER BY node_id, sampled_at DESC`),
+        vipStatus.getClusterVipStatus().catch(() => ({ configured: false, failed: true })),
+        getNodes(),
+      ]);
+      const nodes = rows.length ? rows : [{ node_id: config.node.id, hostname: config.node.id, version: config.version }];
+      const sample = new Map(samples.map(s => [s.node_id, s.metrics]));
+      const held   = new Map((vip.nodes || []).filter(n => n.status === 'ok').map(n => [n.node_id, n]));
+      const servers = nodes.map(n => {
+        const m = sample.get(n.node_id) || {};
+        const v = held.get(n.node_id);
+        return {
+          id: n.node_id, name: n.hostname || n.node_id,
+          // The one answering is online, whatever the database last heard.
+          online:       flag(n.node_id === config.node.id || ageSeconds(n.last_seen) < 90),
+          active:       vip.configured ? (v ? flag(v.holds) : null) : null,
+          cpu_pct:      m.os_cpu_load_pct,
+          memory_pct:   m.os_mem_used_pct,
+          disk_pct:     m.os_disk_used_pct,
+          log_backlog:  m.dns_log_stream_backlog,
+          db_lag_bytes: n.db_lag_bytes == null ? null : Number(n.db_lag_bytes),
+        };
+      });
+      const everyoneAnswered = vip.configured && held.size === cfgNodes.length;
+      return {
+        servers_total:  servers.length,
+        servers_online: servers.filter(s => s.online).length,
+        server_versions: new Set(nodes.map(n => n.version).filter(Boolean)).size,
+        shared_address_holders: everyoneAnswered ? vip.holders.length : null,
+        server_warnings: vip.failed ? null : (vip.alerts || []).length,
+        lists: { servers },
+      };
+    },
+  },
+  {
+    id: 'storage', name: 'Storage', areas: [], slow: true,
+    metrics: {
+      database_bytes:    { name: 'Database size', units: 'B' },
+      dns_logs_bytes:    { name: 'DNS log size', units: 'B' },
+      screenshots_bytes: { name: 'Screenshot storage', units: 'B' },
+      dns_logs_oldest_age: { name: 'Oldest DNS log entry', units: 's', description: 'Should stay near the retention time you set.' },
+    },
+    async collect() {
+      const r = await one(
+        `SELECT pg_database_size(current_database()) AS db, hypertable_size('dns_logs') AS dns,
+                (SELECT COALESCE(SUM(file_size), 0) FROM screenshots) AS shots,
+                (SELECT MIN(queried_at) FROM dns_logs) AS oldest`);
+      return { database_bytes: Number(r.db), dns_logs_bytes: Number(r.dns), screenshots_bytes: Number(r.shots), dns_logs_oldest_age: ageSeconds(r.oldest) };
+    },
+  },
+  {
+    id: 'upkeep', name: 'Backups, updates and security', areas: ['backup_export', 'restore_points', 'security_scan', 'settings'],
+    metrics: {
+      certificate_days_left: {
+        name: 'Web certificate days left', float: true,
+        trigger: { expression: 'last({item})<{$CLASSGUARD.CERT.DAYS}', name: 'Web certificate expires in under {$CLASSGUARD.CERT.DAYS} days', priority: PAGE.high },
+      },
+      backup_age: { name: 'Time since the last scheduled backup', units: 's', description: 'Only on the server that makes the backups.' },
+      backup_overdue: {
+        name: 'Scheduled backup overdue', description: 'Only when scheduled backups are on.',
+        trigger: { expression: 'last({item})=1', name: 'Scheduled backup is overdue', priority: PAGE.high },
+      },
+      restore_points:    { name: 'Restore points', description: 'Copies for going back after an update. Only on the primary server.' },
+      restore_point_age: { name: 'Time since the last restore point', units: 's', description: 'One is made before every update, so a high age is normal.' },
+      restore_points_failed_24h: {
+        name: 'Backups and restores that failed, last 24 hours', description: 'Restore points made by hand, and going back to one. A failed copy before an update counts as a failed update.',
+        trigger: { expression: 'last({item})>0', name: 'Making a restore point or going back to one failed', priority: PAGE.average },
+      },
+      updates_failed_24h: {
+        name: 'ClassGuard updates that failed, last 24 hours',
+        trigger: { expression: 'last({item})>0', name: 'A ClassGuard update failed', priority: PAGE.average },
+      },
+      security_findings_critical: {
+        name: 'Critical security findings', description: 'From the latest Security Scan.',
+        trigger: { expression: 'last({item})>0', name: 'Security Scan found a critical problem', priority: PAGE.warning },
+      },
+    },
+    async collect() {
+      const [r, backup] = await Promise.all([
+        one(`SELECT (SELECT cert_expires_at FROM tls_config LIMIT 1) AS cert,
+                    (SELECT COUNT(*) FROM update_schedule WHERE status = 'failed' AND COALESCE(completed_at, scheduled_at) > NOW() - INTERVAL '24 hours')::int AS failed,
+                    (SELECT COUNT(*) FROM restore_point_tasks WHERE status = 'failed' AND completed_at > NOW() - INTERVAL '24 hours')::int AS restore_failed,
+                    (SELECT COUNT(*) FROM security_scan_findings WHERE severity = 'critical' AND scan_id =
+                      (SELECT id FROM security_scans WHERE status = 'completed' ORDER BY completed_at DESC LIMIT 1))::int AS critical`),
+        scheduledBackup.getScheduleSettings(),
+      ]);
+      // Backup files stay on the server that makes them, so another one can't tell.
+      const on  = backup.schedule !== 'off' && config.node.runCronJobs;
+      const age = on ? ageSeconds(scheduledBackup.listBackupFiles()[0]?.mtime) : null;
+      const limit = (backup.schedule === 'weekly' ? 8 * 24 : 26) * HOUR;
+      const points = config.node.role === 'primary' ? restorePoints.list() : null;
+      return {
+        certificate_days_left: r.cert ? Math.round((new Date(r.cert) - Date.now()) / 8_640_000) / 10 : null,
+        backup_age: age,
+        // No file yet may only mean backups were switched on today.
+        backup_overdue: age == null ? null : flag(age > limit),
+        restore_points:    points && points.length,
+        restore_point_age: ageSeconds(points?.[0]?.created_at),
+        restore_points_failed_24h: r.restore_failed,
+        updates_failed_24h: r.failed,
+        security_findings_critical: r.critical,
+      };
+    },
+  },
+  {
+    id: 'syncs', name: 'Syncs', areas: ['integrations', 'roster'],
+    metrics: {},
+    collect: async () => ({ lists: { syncs: await collectSyncs() } }),
+  },
+];
+
+// Things there are several of. Zabbix finds them by itself (low-level
+// discovery) and makes the items below for each. {name} is its name.
+const LISTS = {
+  servers: {
+    name: 'Servers', macro: 'SERVER',
+    metrics: {
+      online: { name: 'online', trigger: { expression: 'max({item},3m)=0', name: 'Server {name} is offline', priority: PAGE.high } },
+      active: { name: 'holds the shared address', trigger: {
+        expression: 'last({item},#1)<>last({item},#2)', name: 'Failover: server {name} took or gave up the shared address', priority: PAGE.average, manualClose: true } },
+      cpu_pct:    { name: 'CPU use', units: '%', float: true, trigger: { expression: 'min({item},10m)>{$CLASSGUARD.CPU.WARN}', name: 'CPU above {$CLASSGUARD.CPU.WARN}% for 10 minutes on {name}', priority: PAGE.average } },
+      memory_pct: { name: 'memory use', units: '%', float: true, trigger: { expression: 'min({item},10m)>{$CLASSGUARD.MEM.WARN}', name: 'Memory above {$CLASSGUARD.MEM.WARN}% for 10 minutes on {name}', priority: PAGE.average } },
+      disk_pct:   { name: 'disk use', units: '%', float: true, trigger: { expression: 'last({item})>{$CLASSGUARD.DISK.WARN}', name: 'Disk above {$CLASSGUARD.DISK.WARN}% on {name}', priority: PAGE.high } },
+      log_backlog: { name: 'DNS log entries waiting to be saved', trigger: {
+        expression: 'min({item},10m)>{$CLASSGUARD.BACKLOG.WARN}', name: 'DNS log entries are piling up on {name}', priority: PAGE.warning } },
+      db_lag_bytes: { name: 'database copy behind by', units: 'B', trigger: {
+        expression: 'min({item},10m)>{$CLASSGUARD.DBLAG.WARN}', name: 'Database copy on {name} is falling behind', priority: PAGE.average } },
+    },
+  },
+  dhcp: {
+    name: 'DHCP subnets', macro: 'SUBNET', prefix: 'DHCP ',
+    metrics: {
+      leases:   { name: 'leases in use' },
+      total:    { name: 'addresses' },
+      free:     { name: 'addresses free' },
+      declined: { name: 'addresses declined' },
+      used_pct: { name: 'pool use', units: '%', float: true, trigger: {
+        expression: 'min({item},5m)>{$CLASSGUARD.DHCP.WARN}', name: 'DHCP pool {name} is over {$CLASSGUARD.DHCP.WARN}% used', priority: PAGE.average } },
+    },
+  },
+  syncs: {
+    name: 'Syncs', macro: 'SYNC', prefix: 'Sync ',
+    metrics: {
+      age:     { name: 'time since it last worked', units: 's' },
+      failed:  { name: 'last run failed', trigger: { expression: 'min({item},1h)=1', name: 'Sync {name} is failing', priority: PAGE.warning } },
+      overdue: { name: 'overdue', description: 'Only for syncs that run by themselves.', trigger: {
+        expression: 'last({item})=1', name: 'Sync {name} has not worked for too long', priority: PAGE.warning } },
+    },
+  },
+};
+
+// Areas with nothing worth watching from outside. Say why, so the next person
+// can tell a decision from something forgotten.
+const NOT_MONITORED = {
+  class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
+  class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', live_view: 'live classroom use',
+  my_filters: "part of a teacher's own setup", lessons: 'lesson content', classpulse: 'settings only',
+  phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
+  staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', impersonate_users: 'access only',
+  passive_classes: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
+  device_view_audit: 'an audit trail', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
+  infoseciq: 'another service', dns_records: 'setup only', radius_secrets: 'access only', network_tools: 'run by hand',
+  lost_mode: 'an action', mac_location_mode: 'a setting', bell_schedule: 'setup only', api_tokens: 'setup only',
+  reports: 'made on request', knowledge_base: 'help text',
+};
+
+// Only what is set up, so nothing alerts for a service a school doesn't use.
+// maxHours is set for syncs that run by themselves.
+async function collectSyncs() {
+  const [{ rows: settings }, { rows: controllers }, { rows: rosters }, lists, categories] = await Promise.all([
+    query(`SELECT key, value FROM settings WHERE value <> '' AND key IN (
+             'last_google_devices_sync', 'last_google_devices_error', 'last_mosyle_sync', 'last_mosyle_error', 'last_snipeit_sync', 'last_snipeit_error',
+             'google_superadmin_email', 'mosyle_access_token', 'snipeit_url')`),
+    query('SELECT id, name, last_sync, last_error FROM network_controllers WHERE is_active ORDER BY created_at'),
+    query('SELECT id, name, last_sync, last_error FROM oneroster_sources WHERE is_active ORDER BY created_at'),
+    one('SELECT MIN(last_synced_at) AS at FROM blocklist_sources WHERE is_active'),
+    one('SELECT MIN(last_synced_at) AS at FROM category_sources WHERE is_active'),
+  ]);
+  const s = Object.fromEntries(settings.map(r => [r.key, r.value]));
+  const out = [];
+  const add = (id, name, at, error, maxHours) => {
+    const age = ageSeconds(at);
+    out.push({ id, name, age, failed: error === undefined ? null : flag(error), overdue: maxHours && age != null ? flag(age > maxHours * HOUR) : null });
+  };
+  if (s.google_superadmin_email || process.env.SUPERADMIN_EMAIL) add('google_devices', 'Google devices', s.last_google_devices_sync, s.last_google_devices_error || '', 36);
+  if (s.mosyle_access_token) add('mosyle', 'Mosyle', s.last_mosyle_sync, s.last_mosyle_error || '', 36);
+  if (s.snipeit_url)         add('snipeit', 'Snipe-IT', s.last_snipeit_sync, s.last_snipeit_error || '', 36);
+  for (const c of controllers) add(`network-${c.id}`, c.name, c.last_sync, c.last_error, 1);
+  for (const r of rosters)     add(`oneroster-${r.id}`, r.name, r.last_sync, r.last_error);
+  if (lists.at)      add('blocklists', 'Blocklists', lists.at, undefined, 50);
+  if (categories.at) add('categories', 'Category lists', categories.at, undefined, 9 * 24);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Collecting
+// ---------------------------------------------------------------------------
+const cache = new Map(); // section id -> { at, value, pending }
+
+async function refresh(section, entry) {
+  entry.pending ||= section.collect()
+    .then(value => { entry.value = value; entry.at = Date.now(); })
+    .finally(() => { entry.pending = null; });
+  return entry.pending;
+}
+
+// A slow section answers with its last value while it is counted again, so
+// Zabbix never waits for it after the first time.
+async function readSection(section) {
+  if (!cache.has(section.id)) cache.set(section.id, { at: 0, value: null, pending: null });
+  const entry = cache.get(section.id);
+  const age   = Date.now() - entry.at;
+  if (section.slow && entry.value && age < 3 * SLOW_MS) {
+    if (age > SLOW_MS) refresh(section, entry).catch(err => console.error(`[system-metrics] ${section.id}:`, err.message));
+  } else if (age > FAST_MS) {
+    await refresh(section, entry);
+  }
+  return entry.value;
+}
+
+// Something that can't be told is left out, and Zabbix keeps waiting for it. A
+// 0 would look like a real count.
+const known = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined));
+
+async function collect() {
+  const out = { version: config.version, uptime: Math.round(process.uptime()), sections_failed: 0 };
+  for (const list of Object.keys(LISTS)) out[list] = [];
+  await Promise.all(SECTIONS.map(async (section) => {
+    try {
+      const { lists = {}, ...values } = await readSection(section);
+      Object.assign(out, known(values));
+      for (const [name, items] of Object.entries(lists)) out[name] = items.map(known);
+    } catch (err) {
+      out.sections_failed++;
+      console.error(`[system-metrics] ${section.id}:`, err.message);
+    }
+  }));
+  return out;
+}
+
+module.exports = { SECTIONS, LISTS, NOT_MONITORED, collect, clearCache: () => cache.clear() };

@@ -41,7 +41,8 @@ async function getConfig() {
 router.get('/ClassGuard.pkg', limiter(3000), (req, res) => {
   if (!macApp.release) return res.status(404).json({ error: 'This ClassGuard version does not include the Mac app' });
   res.set('Cache-Control', 'no-cache');
-  res.download(macApp.PACKAGE_PATH, 'ClassGuard.pkg', { cacheControl: false });
+  // The address stays the same for MDMs and Macs; only the saved file has the version.
+  res.download(macApp.PACKAGE_PATH, macApp.packageFile(), { cacheControl: false });
 });
 
 router.get('/manifest.plist', limiter(3000), async (req, res) => {
@@ -180,6 +181,17 @@ router.post('/site-filter', limiter(3_000_000), perFilter, ownKey, async (req, r
 // ---------------------------------------------------------------------------
 // Admin
 // ---------------------------------------------------------------------------
+// Whether the profile is still the one that was downloaded last.
+function profileStatus(config) {
+  if (!macApp.release || !config.server_url) return null;
+  const changed = macApp.profileHash(config) !== config.profile_hash;
+  return {
+    status:        !config.profile_hash ? 'never' : changed ? 'changed' : 'current',
+    downloaded_at: config.profile_downloaded_at,
+    file:          `${macApp.profileName(config.profile_number + (changed ? 1 : 0))}.mobileconfig`,
+  };
+}
+
 router.get('/', ...admin, async (req, res) => {
   const config = await getConfig();
   res.json({
@@ -200,6 +212,7 @@ router.get('/', ...admin, async (req, res) => {
     auto_update:       config.auto_update,
     has_unlock_code:   !!config.unlock_code_hash,
     version:           macApp.release?.version || null,
+    profile:           profileStatus(config),
     package_url:       config.server_url && macApp.packageUrl(config.server_url),
     manifest_url:      config.server_url && macApp.manifestUrl(config.server_url),
   });
@@ -252,16 +265,28 @@ router.put('/app-use-mode', ...admin, async (req, res) => {
 
 // The profile and the script both carry the enrollment key, so they need a
 // signed-in admin.
-const sendFile = (build, name, type) => async (req, res) => {
+const sendFile = (build) => async (req, res) => {
   const config = await getConfig();
   if (!macApp.release) return res.status(409).json({ error: 'This ClassGuard version does not include the Mac app' });
   if (!config.server_url) return res.status(409).json({ error: 'Set the server address first' });
-  const content = build({ config, teamId: macApp.release.team_id });
+  const { content, name, type } = await build({ config, teamId: macApp.release.team_id });
   res.set({ 'Content-Type': type, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
   res.send(content);
 };
-router.get('/profile', ...admin, sendFile(macApp.buildProfile, 'classguard-mac.mobileconfig', 'application/x-apple-aspen-config'));
-router.get('/install-script', ...admin, sendFile(macApp.buildInstallScript, 'install-classguard.sh', 'text/x-shellscript'));
+router.get('/profile', ...admin, sendFile(async ({ config, teamId }) => {
+  const { rows: [{ profile_number: number }] } = await query(
+    `UPDATE mac_app_config SET profile_number = profile_number + (profile_hash IS DISTINCT FROM $1)::int,
+       profile_hash = $1, profile_downloaded_at = NOW() RETURNING profile_number`, [macApp.profileHash(config)]
+  );
+  const name = macApp.profileName(number);
+  return {
+    content: macApp.buildProfile({ config, teamId, name }),
+    name: `${name}.mobileconfig`, type: 'application/x-apple-aspen-config',
+  };
+}));
+router.get('/install-script', ...admin, sendFile((values) => ({
+  content: macApp.buildInstallScript(values), name: 'install-classguard.sh', type: 'text/x-shellscript',
+})));
 
 router.get('/devices', ...admin, async (req, res) => {
   const { rows } = await query(

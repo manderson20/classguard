@@ -176,10 +176,29 @@ function SettingsCard({ info }) {
   );
 }
 
+function ProfileStatus({ profile }) {
+  const date = profile.downloaded_at && new Date(profile.downloaded_at).toLocaleDateString();
+  if (profile.status === 'current') {
+    return <p className="mt-2">Nothing has changed since it was last downloaded ({date}), as <span className="font-mono break-all">{profile.file}</span>.</p>;
+  }
+  return (
+    <p className="mt-2 rounded bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2">
+      {profile.status === 'changed'
+        ? `The profile has changed since it was last downloaded (${date}). Download it again and push it with your MDM.`
+        : "This profile hasn't been downloaded since ClassGuard started keeping track. If your Macs have an older one, download it again and push it with your MDM."}
+    </p>
+  );
+}
+
 function InstallCard({ info }) {
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
-  const get = (path, name) => { setError(null); downloadFile(`/mac-app/${path}`, name).catch(err => setError(err.message)); };
+  const qc = useQueryClient();
+  const get = (path, name) => {
+    setError(null);
+    downloadFile(`/mac-app/${path}`, name)
+      .then(() => qc.invalidateQueries({ queryKey: ['mac-app'] }), err => setError(err.message));
+  };
 
   if (!info.version || !info.server_url) {
     return (
@@ -208,7 +227,8 @@ function InstallCard({ info }) {
         <ol className="list-decimal pl-5 space-y-3 text-sm text-slate-600">
           <li>
             <p className="mb-2">Add this as a custom profile. It connects the Mac to your server and lets students turn on the permission themselves.</p>
-            <button className="btn-secondary btn-sm" onClick={() => get('profile', 'classguard-mac.mobileconfig')}>Download profile</button>
+            <button className="btn-secondary btn-sm" onClick={() => get('profile', info.profile.file)}>Download profile</button>
+            <ProfileStatus profile={info.profile} />
           </li>
           <li>
             <p className="mb-2">Then add the app package. If your MDM installs from a link, use the link instead.</p>

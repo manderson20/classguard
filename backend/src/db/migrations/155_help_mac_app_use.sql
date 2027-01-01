@@ -1,6 +1,6 @@
 -- As in migration 107, only updated while it still has the text ClassGuard
 -- shipped, so a school's edits are kept.
-UPDATE kb_articles SET content_version = '0.45.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
   replace(replace(replace(replace(replace(replace(replace(content,
     $kb$Screen Recording permission, then goes away by itself. This is off by default.$kb$,
     $kb$Screen Recording permission, then goes away by itself. This is off by default. From version 0.5.0 it's a checklist: each thing your school asks for gets a green check mark when it's on, or has a button that opens the right setting. ClassGuard's menu in the menu bar shows the same.$kb$),
@@ -36,10 +36,12 @@ Keep the profile and installer private$kb$),
     $kb$need the **Mac App** permission to open this page (see$kb$,
     $kb$need the **Mac App** permission to open this page, and **Mac App Use** to see the reports (see$kb$),
     $kb$Download the profile again after changing the unlock code, so Macs that start up offline have the new one.$kb$,
-    $kb$Download the profile again after changing the unlock code or what the setup screen waits for, so Macs that start up offline have the new settings.$kb$)
+    $kb$Download the profile again after changing the unlock code or what the setup screen waits for, so Macs that start up offline have the new settings.
+
+**File names.** The downloads carry the app's version, like `ClassGuard_Mac_App_v0.5.0.pkg` and `ClassGuard_MDM_Profile_v0.5.0-1.mobileconfig`. The last number of the profile goes up when its settings have changed. Your MDM and the Mac's list of profiles show the same number, so you can see which one is installed. The page says when the profile has changed since the last download. A new profile replaces the old one on the Mac.$kb$)
 WHERE slug = 'mac-app' AND md5(content) = '5708267f167fd3242abb7949d56eb861';
 
-UPDATE kb_articles SET content_version = '0.45.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
   replace(replace(content,
     $kb$The toolbar also has **Launch Lesson**$kb$,
     $kb$**Lock All** / **Unlock All** locks everyone in the class, or only the students you ticked. It leaves out staff.
@@ -76,5 +78,5 @@ The ClassGuard menu on the Mac says when the school can see which apps are used.
 **Who can see it.** Teachers find it under **Classroom** and see their own students only. The page under **Device Fleet** shows everyone and needs the **Mac App Use** permission. Only super admins have it until you tick it for a role (see **Roles & Permissions**).
 
 App use is deleted after a year.$kb$,
-  '{/fleet/mac-app-use,/mac-app-use}', '0.45.0')
+  '{/fleet/mac-app-use,/mac-app-use}', '0.47.0')
 ON CONFLICT (slug) DO NOTHING;

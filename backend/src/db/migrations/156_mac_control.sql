@@ -29,3 +29,9 @@ ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS chrome_only BOOLEAN NOT NULL
 ALTER TABLE mac_app_config  ADD COLUMN IF NOT EXISTS site_filter BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS site_filter_seen_at TIMESTAMPTZ;
 ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS site_filter_error   TEXT;
+
+-- The profile that was downloaded last, so the page can say when to download it
+-- again. The number goes up when a download differs from the one before.
+ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS profile_number        INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS profile_hash          TEXT;
+ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS profile_downloaded_at TIMESTAMPTZ;

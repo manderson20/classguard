@@ -1,5 +1,5 @@
--- Passive Mode and Macs (v0.45.0). Only replaces the shipped sentences.
-UPDATE kb_articles SET content_version = '0.45.0', updated_at = NOW(), content =
+-- Passive Mode and Macs (v0.47.0). Only replaces the shipped sentences.
+UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
   replace(replace(replace(replace(content,
     '- Blocking of websites, in Chrome and on the network.
 ',

@@ -39,6 +39,15 @@ test('the profile is filled in and escaped', () => {
   assert.equal(profile.match(/TEAM123456/g).length, 3);
 });
 
+test('the profile has its version in its name, and always the same identifier', { skip: !macApp.release && 'no installer in this build' }, () => {
+  const name = macApp.profileName(2);
+  const profile = macApp.buildProfile({ config, teamId: 'T', name });
+  assert.ok(profile.includes(`<key>PayloadDisplayName</key><string>ClassGuard MDM Profile v${macApp.release.version}-2</string>`));
+  assert.match(profile, /<key>PayloadIdentifier<\/key><string>org\.classguard\.mac\.profile<\/string>/);
+  assert.equal(macApp.profileHash(config), macApp.profileHash({ ...config }));
+  assert.notEqual(macApp.profileHash(config), macApp.profileHash({ ...config, site_filter: true }));
+});
+
 test('the install script is valid bash', () => {
   const script = macApp.buildInstallScript({ config, teamId: 'TEAM123456' });
   assert.doesNotMatch(script, /undefined/);

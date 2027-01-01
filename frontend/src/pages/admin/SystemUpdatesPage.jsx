@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useUpdateRun } from '../../lib/updateRun';
@@ -163,7 +164,8 @@ export default function SystemUpdatesPage() {
                 </div>
                 <p className="text-xs text-blue-700 mt-2">
                   Applies to every active node in the cluster at the time you pick — each node briefly restarts its
-                  containers (DNS resolution is interrupted for a few seconds per node).
+                  containers (DNS resolution is interrupted for a few seconds per node). A restore point is made
+                  first, so you can go back under <Link to="/admin/backup" className="underline">Backup &amp; Restore</Link>.
                 </p>
               </>
             )}
@@ -239,7 +241,8 @@ function UpdateHistory() {
               <td>{new Date(s.scheduled_at).toLocaleString()}</td>
               <td>{s.completed_at ? new Date(s.completed_at).toLocaleString() : '—'}</td>
               <td className={s.cancelled ? 'text-slate-500' : s.status === 'completed' ? 'text-green-600' : 'text-red-600'}>
-                {s.cancelled ? 'cancelled' : s.status}
+                {s.cancelled ? 'cancelled' : s.restored ? 'restored' : s.status}
+                {s.error && <span className="block text-xs text-slate-500">{s.error}</span>}
               </td>
             </tr>
           ))}

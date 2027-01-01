@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import TimeZone from '../../components/TimeZone';
 
 function Section({ title, children }) {
   return (
@@ -377,7 +378,7 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
   );
 }
 
-const TABS = ['Branding', 'DNS & Retention', 'Communications', 'About'];
+const TABS = ['Branding', 'Time Zone', 'DNS & Retention', 'Communications', 'About'];
 
 export default function SettingsPage() {
   const qc = useQueryClient();
@@ -446,6 +447,17 @@ export default function SettingsPage() {
 
       {tab === 'Branding' && (
         <BlockPageBrandingSection appSettings={appSettings} appLoading={appLoading} saved={saved} setSaved={setSaved} />
+      )}
+
+      {tab === 'Time Zone' && (
+        <Section title="Time Zone">
+          <TimeZone />
+          <p className="text-sm text-slate-500">
+            Used for lessons that start with the bell schedule, Device activity under Staff Analytics, the active hours
+            of Filter Bypass Alerts, scheduled backups, nightly updates, and the dates in reports. Times elsewhere on
+            the site are shown in your own computer&apos;s time zone.
+          </p>
+        </Section>
       )}
 
       {tab === 'DNS & Retention' && (
@@ -601,7 +613,7 @@ export default function SettingsPage() {
       <Section title="General">
         <Field label="Setup Wizard" hint="Re-run the initial configuration wizard to update school information, Google SSO, HTTPS, or safety alert settings.">
           <button className="btn btn-secondary btn-sm" onClick={async () => {
-            await api.post('/settings', { setup_wizard_complete: 'false' });
+            await api.put('/settings', { setup_wizard_complete: 'false' });
             navigate('/wizard');
           }}>
             Re-run Setup Wizard

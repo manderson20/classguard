@@ -12,7 +12,7 @@ public struct ServerSettings: Codable, Equatable {
     /// Seconds between location reports. nil: this Mac isn't asked for any.
     public var locationEvery: Double?
     public var isLost: Bool?
-    // Missing from servers older than 0.45.0.
+    // Missing from servers older than 0.47.0.
     public var recordAppUse: Bool?
     /// nil: all the time.
     public var appUseHours: [SchoolDay]?

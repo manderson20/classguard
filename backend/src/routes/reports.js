@@ -6,6 +6,7 @@ const { pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { REPORT_TYPES, runReport } = require('../services/reports');
+const { dayEdge } = require('../services/schoolTime');
 
 const router = Router();
 const auth = [authenticate, requirePermission('reports')];
@@ -33,8 +34,8 @@ router.post('/generate', ...auth, async (req, res) => {
   if (!REPORT_TYPES[type]) return res.status(400).json({ error: 'Unknown report type' });
 
   const params = {};
-  if (REPORT_TYPES[type].params.includes('from'))       params.from       = from ? new Date(from) : new Date(Date.now() - 30 * 86400_000);
-  if (REPORT_TYPES[type].params.includes('to'))         params.to         = to   ? new Date(to)   : new Date();
+  if (REPORT_TYPES[type].params.includes('from'))       params.from       = from ? await dayEdge(from) : new Date(Date.now() - 30 * 86400_000);
+  if (REPORT_TYPES[type].params.includes('to'))         params.to         = to   ? await dayEdge(to, { end: true }) : new Date();
   if (REPORT_TYPES[type].params.includes('session_id')) {
     if (!session_id) return res.status(400).json({ error: 'session_id is required for this report type' });
     params.session_id = session_id;

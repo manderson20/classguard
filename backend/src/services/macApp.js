@@ -13,6 +13,11 @@ const PACKAGE_PATH = path.join(DATA_DIR, 'ClassGuard.pkg');
 const PACKAGE_ID   = 'org.classguard.mac.pkg';
 const MIN_UNLOCK_CODE_LENGTH = 10;
 
+// What the downloads are called. The profile's name without underscores is also
+// what an MDM and a Mac's list of profiles show.
+const packageFile = () => `ClassGuard_Mac_App_v${release.version}.pkg`;
+const profileName = (number) => `ClassGuard_MDM_Profile_v${release.version}-${number}`;
+
 // { version, team_id, sha256 }, or null in a build without the installer.
 function readRelease() {
   try {
@@ -51,7 +56,14 @@ const escapeXml = (v) => String(v)
 const packageUrl  = (serverUrl) => `${serverUrl}/api/v1/mac-app/ClassGuard.pkg`;
 const manifestUrl = (serverUrl) => `${serverUrl}/api/v1/mac-app/manifest.plist`;
 
-function buildProfile({ config, teamId }) {
+// What the school's profile says, without its name. The same settings give the
+// same hash.
+const profileHash = (config) =>
+  crypto.createHash('sha256').update(buildProfile({ config, teamId: release?.team_id })).digest('hex');
+
+// The identifier never changes, because that is how a new profile replaces the
+// old one.
+function buildProfile({ config, teamId, name }) {
   const values = {
     CLASSGUARD_TEAM_ID:        teamId,
     CLASSGUARD_SERVER_URL:     config.server_url,
@@ -65,6 +77,7 @@ function buildProfile({ config, teamId }) {
   let profile = fs.readFileSync(path.join(DATA_DIR, 'profile.mobileconfig'), 'utf8');
   // Macs only get the network filter when the school uses it.
   if (!config.site_filter) profile = profile.replace(/ *<!-- SITE FILTER -->[\s\S]*?<!-- END SITE FILTER -->\n/g, '');
+  if (name) profile = profile.replace('<string>ClassGuard for Mac</string>', `<string>${escapeXml(name.replaceAll('_', ' '))}</string>`);
   return profile
     .replace(/CLASSGUARD_[A-Z_]+/g, (name) => escapeXml(values[name]));
 }
@@ -138,5 +151,5 @@ echo "ClassGuard $latest is installed."
 
 module.exports = {
   release, PACKAGE_PATH, MIN_UNLOCK_CODE_LENGTH, hashUnlockCode, normalizeServerUrl, keyMatches,
-  packageUrl, manifestUrl, buildProfile, buildManifest, buildInstallScript,
+  packageUrl, manifestUrl, buildProfile, profileHash, packageFile, profileName, buildManifest, buildInstallScript,
 };
