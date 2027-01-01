@@ -53,7 +53,9 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
   // Append YouTube video rules — not cached in policyResolver to keep cache small
   let youtubeAllowVideos = [];
   let youtubeBlockVideos = [];
-  if (policy?.id) {
+  if (policy?.closest) {
+    ({ youtubeAllowVideos, youtubeBlockVideos } = policy); // from every level
+  } else if (policy?.id) {
     const { rows } = await query(
       'SELECT video_id, action FROM youtube_video_rules WHERE policy_id = $1',
       [policy.id]

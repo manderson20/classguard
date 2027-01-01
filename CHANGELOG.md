@@ -12,6 +12,37 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.70.0] - 2027-01-01
+
+Filtering policies can inherit from each other, like settings in Google Admin. This arrives switched off.
+
+### Added
+
+- **Policy Inheritance** (Policies & Safety), switched off. Once it's on, policies work like settings in Google Admin: each Google OU, group and student inherits from the levels above and changes only what is set there. The closest level wins, except that what the District policy blocks stays blocked.
+- **A preview before you turn it on.** It shows, for each group of students, which websites, categories, page addresses and settings would change and which policy causes it, which allowed websites the District policy or the DNS Network Policy would still block, and which websites students visited in the last 30 days would open or close. You can also look at one student.
+- While it's on, blocklists belong to policies. All active ones go into the District policy, and a policy lower down can add more.
+- While it's on, **Passive Mode** names the policy that really blocks a website, and the decision trace lists every policy that counts.
+- New permission **Policy Inheritance**: View shows the preview, Edit turns it on or off. Only super admins have it at first.
+- Zabbix: a new item says whether Policy Inheritance is on.
+
+### Fixed
+
+- **Copying a policy copies all of it.** Page address rules, allowlist-only mode, YouTube categories and videos, and the block on addresses made of numbers were left out.
+- **Allowlist-only mode works for a policy assigned to a DNS subnet.** Devices on that network could open everything that wasn't blocked.
+- Changes to the Global Allowlist reach students at once.
+
+### Upgrade notes
+
+- Nothing changes for students until someone turns Policy Inheritance on. Wait for the new policy editor, which comes in a later version, because today's editor can't show what a policy inherits.
+- New Chrome extension (0.0.47). Every Chromebook should have it before you turn Policy Inheritance on.
+- If you assigned an allowlist-only policy to a DNS subnet, that network now opens only the listed websites. Check the list before you update.
+- Migration 280 adds a column to policies, and 281 adds a help article and updates the one about policies.
+- Import the Zabbix template again for the new item.
+
+---
+
+---
+
 ## [0.69.1] - 2027-01-01
 
 ClassGuard is now usable on a phone, and Bell Schedule shows every day again.

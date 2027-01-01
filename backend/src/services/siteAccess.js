@@ -7,6 +7,7 @@
 // Penalty Box or a lockdown test, and can't open categories schools must block.
 const { query, withTransaction } = require('../db');
 const { ouWithin } = require('./ouMatch');
+const policyLevels = require('./policyLevels');
 const redis = require('../redis');
 const events = require('../events');
 const schoolTime = require('./schoolTime');
@@ -43,22 +44,22 @@ async function mustStayBlocked(host) {
 }
 
 // [{ host, until }], until is null when it has no end. Ended classes don't count.
-// policyId: the policy the person is on.
-async function openFor(userId, policyId = null) {
+// policyIds: the policies the person is on.
+async function openFor(userId, policyIds = []) {
   const { rows } = await query(
     `SELECT host, CASE WHEN bool_or(expires_at IS NULL) THEN NULL ELSE MAX(expires_at) END AS until
      FROM site_access a
      WHERE (expires_at IS NULL OR expires_at > NOW())
-       AND (a.student_id = $1 OR a.policy_id = $2 OR a.district
+       AND (a.student_id = $1 OR a.policy_id = ANY($2) OR a.district
          OR a.group_id IN (SELECT group_id FROM group_members WHERE user_id = $1)
          OR a.class_id IN (SELECT c.id FROM class_members cm JOIN classes c ON c.id = cm.class_id
                            WHERE cm.student_id = $1 AND c.is_active))
-     GROUP BY host ORDER BY host`, [userId, policyId]);
+     GROUP BY host ORDER BY host`, [userId, policyIds]);
   return rows;
 }
 
 // The same for devices where nobody is signed in: only the policy and the district.
-const openForPolicy = policyId => openFor(null, policyId);
+const openForPolicy = policyId => openFor(null, policyId ? [policyId] : []);
 
 const stillOpen = (list, now = new Date()) => (list || []).filter(s => !s.until || new Date(s.until) > now).map(s => s.host);
 
@@ -91,9 +92,11 @@ async function refresh(row) {
 }
 
 // The policy each student is on, at school and elsewhere. Same order as
-// resolvePolicy(): their own, their group's, their OU's, then the default.
-const ON_POLICY = `
-  SELECT u.id AS student_id, COALESCE(
+// resolvePolicy(): their own, their group's, their OU's, then the default. With
+// policies that inherit, they are on all of them.
+const onPolicy = async () => (await policyLevels.isOn() ? policyLevels.EVERYONE : CLOSEST_POLICY);
+const CLOSEST_POLICY = `
+  SELECT u.id AS student_id, l.location AS place, COALESCE(
     (SELECT pa.policy_id FROM policy_assignments pa
      WHERE pa.target_type = 'student' AND pa.target_id = u.id AND pa.location IN (l.location, 'any')
      ORDER BY (pa.location = l.location) DESC, pa.priority DESC LIMIT 1),
@@ -112,7 +115,7 @@ const ON_POLICY = `
 async function policiesFor(requestId) {
   if (!UUID.test(requestId)) throw fail(404, 'Request not found');
   const { rows } = await query(
-    `WITH on_policy AS (${ON_POLICY}),
+    `WITH on_policy AS (${await onPolicy()}),
           asked AS (SELECT cm.student_id FROM unblock_requests r JOIN class_members cm ON cm.class_id = r.class_id
                       AND (r.for_student_id IS NULL OR cm.student_id = r.for_student_id) WHERE r.id = $1
                     UNION SELECT COALESCE(r.for_student_id, r.student_id) FROM unblock_requests r WHERE r.id = $1 AND r.class_id IS NULL)
@@ -129,7 +132,7 @@ async function reach({ target, ids }) {
     class:    'SELECT COUNT(DISTINCT student_id)::int AS students FROM class_members WHERE class_id = ANY($1::uuid[])',
     group:    'SELECT COUNT(DISTINCT user_id)::int AS students FROM group_members WHERE group_id = ANY($1::uuid[])',
     student:  'SELECT COUNT(*)::int AS students FROM users WHERE id = ANY($1::uuid[])',
-    policy:   `SELECT COUNT(DISTINCT student_id)::int AS students FROM (${ON_POLICY}) o WHERE policy_id = ANY($1::uuid[])`,
+    policy:   `SELECT COUNT(DISTINCT student_id)::int AS students FROM (${await onPolicy()}) o WHERE policy_id = ANY($1::uuid[])`,
     district: `SELECT COUNT(*)::int AS students FROM users WHERE role = 'student' AND is_active`,
   };
   if (!Object.hasOwn(sql, target)) throw fail(400, 'Choose who the site is opened for');
@@ -244,6 +247,7 @@ async function close(id, { mayWide = false } = {}) {
 const prune = () => query(`DELETE FROM site_access WHERE expires_at < NOW()`);
 
 module.exports = {
+  CLOSEST_POLICY,
   mustStayBlocked, openFor, openForPolicy, stillOpen, approve, openWithCode, list, close, prune,
   policiesFor, reach, isWide, WIDE_NEEDS,
 };
