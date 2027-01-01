@@ -12,6 +12,26 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.1] - 2027-01-01
+
+### Removed
+
+- The Classic DHCP view, an old page linked from IP Address Management. The DHCP and IP Address Management pages do its work, and its address now opens the DHCP page. Its colored map of addresses is gone; the address list of each subnet shows the same information.
+
+### Added
+
+- A subnet under IP Address Management now warns when an address you documented is inside the DHCP pool but isn't reserved, because DHCP could give it to another device.
+
+### Fixed
+
+- Addresses reserved on the DHCP page now show in their subnet under IP Address Management right away.
+
+### Upgrade notes
+
+- Addresses without a subnet are moved into the subnet that holds them (migration 193). Nothing is deleted.
+
+---
+
 ## [0.54.2] - 2027-01-01
 
 ### Added
