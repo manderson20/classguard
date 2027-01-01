@@ -5,6 +5,7 @@
 // per-type routes.
 const PDFDocument = require('pdfkit');
 const { query } = require('../db');
+const config = require('../config');
 const { buildSessionReport } = require('./classpulse');
 const { getTimeZone, formatDate, formatTime, formatDateTime } = require('./schoolTime');
 
@@ -20,7 +21,8 @@ function renderTable(doc, headers, rows, colWidths) {
   const startX = doc.x;
   doc.font('Helvetica-Bold').fontSize(9);
   let x = startX;
-  headers.forEach((h, i) => { doc.text(h, x, doc.y, { width: colWidths[i], continued: false }); x += colWidths[i]; });
+  const top = doc.y;
+  headers.forEach((h, i) => { doc.text(h, x, top, { width: colWidths[i] }); x += colWidths[i]; });
   doc.moveDown(0.3);
   doc.font('Helvetica').fontSize(9);
   for (const row of rows) {
@@ -30,6 +32,7 @@ function renderTable(doc, headers, rows, colWidths) {
     doc.moveDown(0.1);
     if (doc.y > 720) doc.addPage();
   }
+  doc.x = startX; // what follows starts at the margin again
 }
 
 function pdfToBuffer(doc) {
@@ -89,11 +92,21 @@ async function generateIpamUtilization() {
 }
 
 // ---------------------------------------------------------------------------
-// DNS Filtering / Compliance
+// DNS Filtering / Compliance. Auditors want to see that the filter was
+// installed and working in the period, so it also says on how many days it was
+// used, which lists were on, and how much only Passive Mode let through.
 // ---------------------------------------------------------------------------
+const REASONS = {
+  deny_list: 'Blocked site in a policy', default_deny: 'Not on the allow list', blocklist: 'Blocklist',
+  lesson_mode: 'Not part of the lesson', penalty_box: 'Penalty Box', lockdown: 'Lockdown test', private_relay: 'iCloud Private Relay',
+};
+const reasonText = r => (r.startsWith('category:') ? `Category: ${r.slice(9).replace(/_/g, ' ')}` : REASONS[r] || r);
+
 async function generateDnsFiltering({ from, to }) {
-  const [{ rows: totals }, { rows: topDomains }, { rows: topReasons }, { rows: cacheRow }, { rows: pageSites }] = await Promise.all([
-    query(`SELECT action, COUNT(*)::int AS count FROM dns_logs WHERE queried_at >= $1 AND queried_at < $2 GROUP BY action`, [from, to]),
+  const zone = await getTimeZone();
+  const [{ rows: perDay }, { rows: topDomains }, { rows: topReasons }, { rows: cacheRow }, { rows: pageSites }, { rows: lists }, { rows: categories }] = await Promise.all([
+    query(`SELECT action, (queried_at AT TIME ZONE $3)::date::text AS day, COUNT(*)::int AS count, COUNT(*) FILTER (WHERE dry_run)::int AS passive
+           FROM dns_logs WHERE queried_at >= $1 AND queried_at < $2 GROUP BY 1, 2`, [from, to, zone]),
     query(
       `SELECT domain, COUNT(*)::int AS count FROM dns_logs
        WHERE action = 'blocked' AND queried_at >= $1 AND queried_at < $2
@@ -119,11 +132,18 @@ async function generateDnsFiltering({ from, to }) {
        GROUP BY site ORDER BY count DESC LIMIT 15`,
       [from, to]
     ),
+    query(`SELECT name, domain_count, last_synced_at FROM blocklist_sources WHERE is_active ORDER BY name`),
+    query(`SELECT name FROM website_categories WHERE is_blocked_default ORDER BY sort_order, name`),
   ]);
   const pagesBlocked = pageSites[0]?.total || 0;
 
-  const totalQueries = totals.reduce((s, t) => s + t.count, 0);
-  const blocked = totals.find(t => t.action === 'blocked')?.count || 0;
+  const sum = (rows, field = 'count') => rows.reduce((s, r) => s + r[field], 0);
+  const totalQueries = sum(perDay);
+  const blocked = sum(perDay.filter(r => r.action === 'blocked'));
+  const passive = sum(perDay, 'passive');
+  const activeDays = new Set(perDay.map(r => r.day)).size;
+  // Round: a month with a clock change is an hour longer or shorter.
+  const days = Math.max(1, Math.round((Math.min(to, Date.now()) - from) / 86400_000));
   const blockRate = totalQueries > 0 ? Math.round((blocked / totalQueries) * 1000) / 10 : 0;
   const { hits = 0, misses = 0 } = cacheRow[0] || {};
   const cacheHitRate = (hits + misses) > 0 ? Math.round((hits / (hits + misses)) * 1000) / 10 : null;
@@ -131,6 +151,16 @@ async function generateDnsFiltering({ from, to }) {
   const doc = new PDFDocument({ margin: 50 });
   renderHeader(doc, 'DNS Filtering Report', `${formatDate(from)} – ${formatDate(to - 1)}`);
 
+  doc.fontSize(10).font('Helvetica').text(
+    `ClassGuard ${config.version} filters the internet for this school. It checks every website lookup on the school network, ` +
+    'and the pages students open in Chrome, against the school\'s policies, blocked categories and blocklists.');
+  doc.moveDown(0.5);
+  doc.fontSize(11).font('Helvetica-Bold').text(`Days with filter activity: ${activeDays} of ${days}`);
+  if (passive) {
+    doc.font('Helvetica').text(
+      `Passive Mode was on for some or all of this period. ${passive.toLocaleString()} lookups would have been blocked but were let through. ` +
+      'Use the reports of the filter that was blocking at that time as well.');
+  }
   doc.fontSize(11).font('Helvetica-Bold').text(`Total queries: ${totalQueries.toLocaleString()}`);
   doc.font('Helvetica').text(`Blocked: ${blocked.toLocaleString()} (${blockRate}%)`);
   if (cacheHitRate != null) doc.text(`Cache hit rate: ${cacheHitRate}%`);
@@ -141,7 +171,7 @@ async function generateDnsFiltering({ from, to }) {
   if (!topReasons.length) {
     doc.fontSize(10).font('Helvetica').fillColor('#666').text('No blocked queries in this period.').fillColor('#000');
   } else {
-    renderTable(doc, ['Reason', 'Count'], topReasons.map(r => [r.reason, r.count]), [300, 100]);
+    renderTable(doc, ['Reason', 'Count'], topReasons.map(r => [reasonText(r.reason), r.count]), [300, 100]);
   }
   doc.moveDown(1);
 
@@ -159,9 +189,20 @@ async function generateDnsFiltering({ from, to }) {
   doc.fontSize(10).font('Helvetica').text(`${pagesBlocked.toLocaleString()} times, at school and away from it.`);
   if (pageSites.length) renderTable(doc, ['Site', 'Count'], pageSites.map(s => [s.site || 'unknown', s.count]), [350, 100]);
 
+  doc.moveDown(1);
+
+  doc.fontSize(13).font('Helvetica-Bold').text('Filter Setup When This Report Was Made');
+  doc.moveDown(0.3);
+  doc.fontSize(10).font('Helvetica').text(`Categories blocked by default: ${categories.map(c => c.name).join(', ') || 'none'}.`);
+  doc.moveDown(0.5);
+  if (lists.length) {
+    renderTable(doc, ['Blocklist', 'Sites', 'Last Updated'],
+      lists.map(l => [l.name, (l.domain_count || 0).toLocaleString(), l.last_synced_at ? formatDate(l.last_synced_at) : 'never']), [270, 80, 100]);
+  }
+
   const pdfBuffer = await pdfToBuffer(doc);
   return {
-    summary: { total_queries: totalQueries, blocked, pages_blocked_in_chrome: pagesBlocked, block_rate_pct: blockRate, cache_hit_rate_pct: cacheHitRate },
+    summary: { days, active_days: activeDays, passive, total_queries: totalQueries, blocked, pages_blocked_in_chrome: pagesBlocked, block_rate_pct: blockRate, cache_hit_rate_pct: cacheHitRate },
     pdfBuffer,
   };
 }

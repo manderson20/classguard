@@ -806,6 +806,12 @@ function startScheduler() {
     aiChats.sendDailyReminder().catch(err => console.error('[scheduler] ai-chat reminder error:', err.message));
   });
 
+  // Last month's filtering report, and ones whose email failed. Without a
+  // school time zone the clock is UTC, so wait until the month is over there.
+  nightly((zone) => (zone === 'UTC' ? '12:15' : '06:15'), () => {
+    require('./filteringReports').runMonthly().catch(err => console.error('[scheduler] filtering report error:', err.message));
+  });
+
   // Sites opened for a while by an unblock request — daily 3:40am.
   nightly('03:40', () => {
     require('./siteAccess').prune().catch(err => console.error('[scheduler] site access clean-up error:', err.message));
