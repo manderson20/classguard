@@ -877,7 +877,7 @@ router.post('/screenshot', authenticate, async (req, res) => {
     if (!fits) return res.json({ ok: true, id: null, kept: false });
   }
 
-  await fs.promises.writeFile(filePath, buffer);
+  fs.writeFileSync(filePath, buffer);
   const { rows } = await query(
     `INSERT INTO screenshots
        (student_id, url, page_title, trigger, trigger_detail, file_path, file_size, risk_score, risk_category, alerted_at)
