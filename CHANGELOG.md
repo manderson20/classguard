@@ -28,7 +28,7 @@ Reading the bookmarks you manage in Google Admin works.
 
 ### Upgrade notes
 
-- Migration 290 (help article). No new permissions: it needs **AI Classifier**, view. No change to the Zabbix template.
+- Migration 268 (help article). No new permissions: it needs **AI Classifier**, view. No change to the Zabbix template.
 - In Google, add the scope `https://www.googleapis.com/auth/chrome.management.policy.readonly` to ClassGuard's entry under domain-wide delegation, and turn on the Chrome Policy API.
 - Bookmarks set for a Google group are not read.
 
