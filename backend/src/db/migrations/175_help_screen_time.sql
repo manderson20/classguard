@@ -14,6 +14,8 @@ UPDATE kb_articles SET content_version = '0.48.0', updated_at = NOW(), content =
 - **PCs and personal computers:** while Chrome is running with the student's school account.
 - iPads and phones aren't included, and staff aren't recorded.
 
+Screen time is deleted after a year, unless your school chose another time under **Settings**, on the **DNS & Retention** tab.
+
 This page only reports. It doesn't set any limits.
 
 To give a parent a document, open the student from **Users** and click **Generate Parent Filter Report**. It covers screen time and flagged safety events, and leaves out browsing history and screenshots.$kb$

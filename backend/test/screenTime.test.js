@@ -52,6 +52,7 @@ before(async () => {
   app.use(express.json());
   app.use('/extension', require('../src/routes/extension'));
   app.use('/screen-time', require('../src/routes/screenTime'));
+  app.use('/settings', require('../src/routes/settings'));
   server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -127,4 +128,49 @@ test('staff are not recorded, and an older extension still is', options, async (
   assert.equal('record_screen_time' in (await call('live', 'POST', '/extension/heartbeat', { idle_state: 'active' })).body, false);
   await new Promise(done => setTimeout(done, 200));
   assert.equal(await count('live'), before + 1);
+});
+
+test('one setting decides how long both are kept, and nothing goes before the first cleanup', options, async () => {
+  const keep = require('../src/services/usageRetention');
+  const KEYS = [keep.KEEP_KEY, keep.START_KEY];
+  const { rows: was } = await pool.query('SELECT key, value FROM settings WHERE key = ANY($1)', [KEYS]);
+  const put = (key, value) => pool.query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [key, value]);
+  const choose = (who, keep_days) => call(who, 'PUT', '/settings/usage-retention', { keep_days });
+  const old = people.boss.id;
+  await pool.query(`INSERT INTO screen_time_intervals (student_id, started_at, ended_at, last_heartbeat_at)
+    SELECT $1, t, t, t FROM unnest(ARRAY[1200, 400, 100]) AS d, LATERAL (SELECT NOW() - make_interval(days => d) AS t) x`, [old]);
+  await pool.query(`INSERT INTO app_use (day, serial_number, console_user, app_id, app_name, seconds)
+    SELECT CURRENT_DATE - d, $1, 'kid', 'a', 'A', 1 FROM unnest(ARRAY[1200, 400, 100]) AS d`, [tag]);
+  const left = async () => {
+    await keep.prune();
+    const count = async (sql, v) => (await pool.query(sql, [v])).rows[0].n;
+    return [await count('SELECT COUNT(*)::int AS n FROM screen_time_intervals WHERE student_id = $1', old),
+      await count('SELECT COUNT(*)::int AS n FROM app_use WHERE serial_number = $1', tag)];
+  };
+  try {
+    const { cleanup_from: first, keep_days: days } = await keep.get();
+    assert.equal(days, 365, 'a year, unless someone chose');
+    assert.ok(Date.parse(first) > Date.now(), 'the update sets a first cleanup');
+    assert.deepEqual(await left(), [3, 3], 'still waiting');
+    await pool.query('DELETE FROM settings WHERE key = $1', [keep.START_KEY]);
+    assert.deepEqual(await left(), [3, 3], 'no date: nothing is deleted');
+    assert.ok(Date.parse((await keep.get()).cleanup_from) > Date.now(), 'and it waits again');
+    await put(keep.START_KEY, new Date(Date.now() - 1000).toISOString());
+    await put(keep.KEEP_KEY, 'nonsense');
+    assert.deepEqual(await left(), [3, 3]);
+
+    assert.equal((await choose('teacher', 90)).status, 403);
+    for (const bad of [1, -1, '90', null]) assert.equal((await choose('boss', bad)).status, 400);
+    assert.equal((await choose('boss', 0)).body.keep_days, 0);
+    assert.deepEqual(await left(), [3, 3], 'forever');
+    await choose('boss', 1095);
+    assert.deepEqual(await left(), [2, 2]);
+    await pool.query('DELETE FROM settings WHERE key = $1', [keep.KEEP_KEY]);
+    assert.deepEqual(await left(), [1, 1], 'the default');
+  } finally {
+    await pool.query('DELETE FROM settings WHERE key = ANY($1)', [KEYS]);
+    for (const { key, value } of was) await put(key, value);
+    await pool.query('DELETE FROM app_use WHERE serial_number = $1', [tag]);
+    await pool.query('DELETE FROM audit_log WHERE actor_id = $1', [old]);
+  }
 });

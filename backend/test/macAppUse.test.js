@@ -10,7 +10,7 @@ process.env.JWT_SECRET ||= 'test-secret';
 process.env.DATABASE_URL ||= 'postgresql://nobody@127.0.0.1:1/none';
 process.env.DB_WATCHDOG = 'off';
 
-const { parseBatch, hashDeviceKey, joinSessions, prune } = require('../src/services/macAppUse');
+const { parseBatch, hashDeviceKey, joinSessions } = require('../src/services/macAppUse');
 const { pool } = require('../src/db');
 
 const tag    = `U${Date.now()}`;
@@ -225,11 +225,4 @@ test('background apps are kept apart, and a day can be looked at by time', optio
 test('two Macs at once stay apart in a timeline', () => {
   const row = (serial_number, started, ended) => ({ app_id: 'a', app_name: 'A', serial_number, started, ended });
   assert.deepEqual(joinSessions([row('1', 0, 60), row('2', 30, 90), row('1', 100, 160)]), [row('1', 0, 160), row('2', 30, 90)]);
-});
-
-test('app use is deleted after a year', options, async () => {
-  await pool.query(`INSERT INTO app_use (day, serial_number, console_user, app_id, app_name, seconds)
-    VALUES (CURRENT_DATE - 366, $1, 'kid', 'old', 'old', 1), (CURRENT_DATE - 364, $1, 'kid', 'kept', 'kept', 1)`, [`${tag}-OLD`]);
-  await prune();
-  assert.deepEqual((await stored('OLD')).map(r => r.app_id), ['kept']);
 });

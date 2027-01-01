@@ -31,7 +31,6 @@ const { syncAppleOsVersions } = require('./appleOsSync');
 const fleetSync = require('./fleetSync');
 const aiChats = require('./aiChats');
 const macLocation = require('./macLocation');
-const macAppUse = require('./macAppUse');
 const macControl = require('./macControl');
 const staffCodes = require('./staffCodes');
 const lockHistory = require('./lockHistory');
@@ -801,9 +800,9 @@ function startScheduler() {
     macLocation.pruneTrails().catch(err => console.error('[scheduler] mac-location prune error:', err.message));
   });
 
-  // Mac app use and uses of override codes — daily 3:45am. Deletes them after a year.
+  // Screen time, app use and uses of override codes — daily 3:45am.
   nightly('03:45', () => {
-    macAppUse.prune().catch(err => console.error('[scheduler] mac-app-use prune error:', err.message));
+    require('./usageRetention').prune().catch(err => console.error('[scheduler] screen time and app use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
     staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));
     lockHistory.prune().catch(err => console.error('[scheduler] lock-history prune error:', err.message));
