@@ -37,7 +37,7 @@ const lesson = await api('POST', '/classpulse/lessons', teacherToken, { title: '
 const add = (query) => sql(query).split('\n')[0];
 const session = add(`INSERT INTO classpulse_sessions (lesson_id, teacher_id, class_id, join_code, mode)
   VALUES ('${lesson.id}', '${teacher.id}', '${schoolClass.id}', 'TEST01', 'live') RETURNING id`);
-const subnet = add(`INSERT INTO dhcp_subnets (kea_subnet_id, subnet, label, pool_start, pool_end)
+add(`INSERT INTO dhcp_subnets (kea_subnet_id, subnet, label, pool_start, pool_end)
   VALUES (1, '10.9.0.0/24', 'Library', '10.9.0.10', '10.9.0.200') RETURNING id`);
 const aiChat = add(`INSERT INTO ai_conversations (user_id, audience, service, client_key)
   VALUES ('${student.id}', 'student', 'chatgpt', 'server-test') RETURNING id`);
@@ -62,6 +62,6 @@ INSERT INTO dns_logs (user_id, domain, action, queried_at, source_ip)
 
 // For the addresses of pages about one thing, by the name App.jsx gives it.
 console.log(JSON.stringify({
-  classId: schoolClass.id, userId: student.id, policyId: policy.id, subnetId: subnet, mac: '02:00:00:00:00:01', slug: 'settings',
+  classId: schoolClass.id, userId: student.id, policyId: policy.id, mac: '02:00:00:00:00:01', slug: 'settings',
   '/classpulse/lessons/:id': lesson.id, '/classpulse/sessions/:id': session, '/admin/ai-chats/:id': aiChat, '/admin/infoseciq/campaigns/:id': 'campaign-1',
 }));
