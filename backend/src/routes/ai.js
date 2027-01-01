@@ -4,9 +4,7 @@ const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const classifier         = require('../services/aiClassifier');
-const bookmarks          = require('../services/managedBookmarks');
 const { invalidateAllPolicies } = require('../services/policyResolver');
-const { classifyUrl }    = require('../services/goguardianImport');
 
 const auth = [authenticate, requirePermission('ai_classifier')];
 
@@ -101,70 +99,12 @@ router.get('/stats', ...auth, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Global allowlist overrides
+// GET /api/v1/ai/allowlist — the District Allow List, for the DNS filter. People
+// see and change it in the District policy (/policies/allow-list).
 // ---------------------------------------------------------------------------
-
-// GET /api/v1/ai/allowlist?source=
-router.get('/allowlist', ...auth, async (req, res) => {
-  const { source } = req.query;
-  try {
-    const { rows } = await pool.query(
-      `SELECT a.*, u.full_name AS added_by_name
-       FROM allowlist_overrides a
-       LEFT JOIN users u ON u.id = a.added_by
-       ${source ? 'WHERE a.source = $1' : ''}
-       ORDER BY a.added_at DESC`,
-      source ? [source] : []
-    );
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// POST /api/v1/ai/allowlist  — add a manual override
-router.post('/allowlist', ...auth, async (req, res) => {
-  const { domain, notes } = req.body;
-  if (!domain) return res.status(400).json({ error: 'domain required' });
-
-  const stripped = domain.toLowerCase().replace(/^www\./, '').replace(/^https?:\/\//, '').split('/')[0];
-  // Same collapse as policy domain rules — matching is exact/subdomain-suffix
-  // only, so a *.domain.com or domain.com* wildcard needs to collapse to the
-  // bare domain or it will silently never match anything.
-  const classified = classifyUrl(stripped);
-  if (classified.kind !== 'domain') {
-    return res.status(400).json({ error: `"${domain}" isn't a plain domain this allowlist can match.` });
-  }
-  const clean = classified.value;
-
-  try {
-    const { rows } = await pool.query(
-      `INSERT INTO allowlist_overrides (domain, source, notes, added_by)
-       VALUES ($1, 'manual', $2, $3)
-       ON CONFLICT (domain) DO UPDATE SET notes = EXCLUDED.notes, added_at = NOW()
-       RETURNING *`,
-      [clean, notes || null, req.user.id]
-    );
-    await invalidateAllPolicies(); // part of the District policy
-    res.status(201).json(rows[0]);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// DELETE /api/v1/ai/allowlist/:domain
-router.delete('/allowlist/:domain', ...auth, async (req, res) => {
-  await pool.query('DELETE FROM allowlist_overrides WHERE domain = $1', [req.params.domain]);
-  res.json({ deleted: true });
-});
-
-// GET /api/v1/ai/bookmarks  — the websites bookmarked in Google Admin, per organizational unit
-router.get('/bookmarks', ...auth, async (req, res) => {
-  try {
-    res.json(await bookmarks.findManagedBookmarks());
-  } catch (err) {
-    res.status(502).json({ error: err.message, setup: err.setup });
-  }
+router.get('/allowlist', ...auth, async (_req, res) => {
+  const { rows } = await pool.query('SELECT * FROM allowlist_overrides ORDER BY domain');
+  res.json(rows);
 });
 
 module.exports = router;

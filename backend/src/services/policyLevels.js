@@ -1,7 +1,9 @@
 // Policies that inherit by level, like settings in Google Admin: District policy >
 // Google OU, from the top down > groups > the student's own. Each level adds to
 // or changes what the levels above it set, and the one closest to the student
-// wins, except that nothing opens what the District policy blocks. Policies >
+// wins, except that nothing opens what the District policy blocks. The DNS filter
+// has the same kind of levels: District policy > all school networks (the DNS
+// Network Policy) > subnets, from the widest down. Policies >
 // Inheritance switches it on. Until then the closest policy replaces the others
 // (policyResolver.js).
 const { query } = require('../db');
@@ -28,6 +30,7 @@ const SETTINGS = {
   block_ai_mode:      { columns: ['block_ai_mode'],      label: 'Block AI Mode', strict: isTrue },
   block_google_lens:  { columns: ['block_google_lens'],  label: 'Block Google Lens', strict: isTrue },
   google_accounts:    { columns: ['limit_google_accounts', 'google_account_domains'], label: 'Limit Google Accounts', strict: isTrue },
+  managed_bookmarks:  { columns: ['allow_bookmarks'],    label: 'Google Managed Bookmarks', strict: v => (v ? 0 : 1) },
   block_page_message: { columns: ['block_page_message'], label: 'Block Page Message', strict: isTrue },
 };
 
@@ -40,10 +43,11 @@ const isOn = async () => (await setting()) === 'on';
 // Every level that applies to students, top down. place: 'on_campus',
 // 'off_campus' or 'any'. At one level, a policy for that place comes after the
 // one for everywhere, so it adds to it.
-// → [{ student_id, place, kind, policy_id, target, tie }]
+// → [{ student_id, place, kind, policy_id, target, tie, marks }]
+// marks: the organizational unit whose Google bookmarks the student has.
 // who: a condition on users u. Nothing in it may come from a person.
 const levelsSql = (who, places) => `
-  SELECT u.id AS student_id, l.place, x.kind, x.policy_id, x.target, x.tie
+  SELECT u.id AS student_id, l.place, x.kind, x.policy_id, x.target, x.tie, b.ou AS marks
   FROM users u CROSS JOIN (VALUES ${places.map(p => `('${p}')`).join(', ')}) AS l(place)
   CROSS JOIN LATERAL (
     SELECT 0 AS rank, 'district' AS kind, p.id AS policy_id, NULL AS target, 0 AS size, false AS here, NULL::int AS tie
@@ -61,6 +65,7 @@ const levelsSql = (who, places) => `
     FROM policy_assignments pa
     WHERE pa.target_type = 'student' AND pa.target_id = u.id AND pa.location IN (l.place, 'any')
   ) x
+  LEFT JOIN LATERAL (SELECT mb.ou FROM managed_bookmarks mb WHERE ${ouWithin('u.google_ou', 'mb.ou')} ORDER BY LENGTH(mb.ou) DESC LIMIT 1) b ON true
   WHERE ${who}
   ORDER BY u.id, l.place, x.rank, x.size, x.here, x.target, x.policy_id`;
 const EVERYONE = levelsSql(`u.role = 'student' AND u.is_active IS NOT FALSE`, ['on_campus', 'off_campus']);
@@ -68,8 +73,41 @@ const PLACES = ['any', 'on_campus', 'off_campus'];
 
 async function levelsOf(studentId, place = 'any') {
   const { rows } = await query(levelsSql('u.id = $1', [PLACES.includes(place) ? place : 'any']), [studentId]);
-  return rows.map(({ kind, policy_id, target, tie }) => ({ kind, policy_id, target, tie }));
+  return withBookmarks(rows.map(({ kind, policy_id, target, tie, marks }) => ({ kind, policy_id, target, tie, marks })));
 }
+
+// A student has the bookmarks of one organizational unit. They count right after
+// the policies of that unit and the ones above it: the level there gets
+// `bookmarks`, the name of the unit.
+function withBookmarks(rows, ou = rows[0]?.marks) {
+  const levels = rows.map(({ marks: _marks, ...level }) => level);
+  if (!ou) return levels;
+  const length = ou.replace(/\/+$/, '').length;
+  const at = levels.findLastIndex(l => l.kind === 'district' || (l.kind === 'ou' && l.target.replace(/\/+$/, '').length <= length));
+  if (at >= 0) levels[at] = { ...levels[at], bookmarks: ou };
+  return levels;
+}
+
+// The levels of the DNS filter for a device's address or a subnet, or without one
+// those of every school network.
+async function networkLevels(address = null) {
+  const { rows } = await query(`
+    SELECT * FROM (
+      SELECT 'district' AS kind, p.id AS policy_id, NULL AS target, NULL::int AS tie, 0 AS rank
+      FROM policies p JOIN settings s ON s.key = 'default_policy_id' AND s.value = p.id::text
+      UNION ALL
+      SELECT 'network', id, NULL, NULL, 1 FROM policies
+      WHERE is_network_policy AND id::text IS DISTINCT FROM (SELECT value FROM settings WHERE key = 'default_policy_id')
+      UNION ALL
+      SELECT 'subnet', policy_id, target_subnet::text, masklen(target_subnet), 2 FROM policy_assignments
+      WHERE target_type = 'subnet' AND $1::inet <<= target_subnet
+    ) l ORDER BY rank, tie, policy_id`, [address]);
+  return rows.map(({ rank: _rank, ...level }) => level);
+}
+const assignedSubnets = async () => (await query(
+  `SELECT DISTINCT target_subnet::text AS subnet FROM policy_assignments WHERE target_type = 'subnet' AND target_subnet IS NOT NULL ORDER BY 1`)).rows.map(r => r.subnet);
+// Every set of levels the DNS filter uses: [{ subnet, levels }]
+const everyNetwork = async () => Promise.all([null, ...await assignedSubnets()].map(async subnet => ({ subnet, levels: await networkLevels(subnet) })));
 
 // The level closest to each student, or the only one while inheritance is off.
 // → { [studentId]: { kind, id, name, target } }
@@ -91,13 +129,14 @@ async function everyonesLevels() {
     if (!all.has(key)) all.set(key, []);
     all.get(key).push(level);
   }
+  for (const [key, levels] of all) all.set(key, withBookmarks(levels));
   return all;
 }
 
 // What merging needs: the policies with their rules, and the district-wide lists.
 async function load(ids) {
   const wanted = [[...new Set(ids)]];
-  const [policies, sites, pages, categories, lists, videos, always, global] = await Promise.all([
+  const [policies, sites, pages, categories, lists, videos, always, global, bookmarks] = await Promise.all([
     query('SELECT * FROM policies WHERE id = ANY($1)', wanted),
     query('SELECT policy_id, domain, rule_type FROM policy_domain_rules WHERE policy_id = ANY($1)', wanted),
     query('SELECT policy_id, pattern, rule_type FROM policy_url_rules WHERE policy_id = ANY($1) ORDER BY created_at, id', wanted),
@@ -108,6 +147,7 @@ async function load(ids) {
     query('SELECT policy_id, video_id, action FROM youtube_video_rules WHERE policy_id = ANY($1)', wanted),
     query('SELECT slug FROM website_categories WHERE is_blocked_default'),
     query('SELECT domain FROM allowlist_overrides'),
+    require('./bookmarks').opened(),
   ]);
   const byId = new Map(policies.rows.map(p => [p.id, { ...p, sites: new Map(), pages: new Map(), categories: new Map(), lists: [], videos: new Map() }]));
   for (const r of sites.rows) byId.get(r.policy_id).sites.set(r.domain.toLowerCase(), r.rule_type === 'allow');
@@ -115,7 +155,7 @@ async function load(ids) {
   for (const r of categories.rows) byId.get(r.policy_id).categories.set(r.slug, r.action === 'allow');
   for (const r of lists.rows) byId.get(r.policy_id).lists.push(r.source_id);
   for (const r of videos.rows) byId.get(r.policy_id).videos.set(r.video_id, r.action === 'allow');
-  return { policies: byId, always: always.rows.map(r => r.slug), global: global.rows.map(r => r.domain.toLowerCase()) };
+  return { policies: byId, always: always.rows.map(r => r.slug), global: global.rows.map(r => r.domain.toLowerCase()), bookmarks };
 }
 
 // Two groups with the same priority are one step: blocked wins, and the
@@ -155,7 +195,7 @@ function pagePriorities(pages) {
 
 // The policy these levels give together, in the form buildResolvedPolicy()
 // returns. from: which level (its place in the list) each part comes from.
-function merge(levels, { policies, always, global }) {
+function merge(levels, { policies, always, global, bookmarks = new Map() }) {
   const list = levels.map((level, at) => ({ ...level, at, policy: policies.get(level.policy_id) })).filter(l => l.policy);
   const district = list.find(l => l.kind === 'district');
   const steps = [];
@@ -167,7 +207,12 @@ function merge(levels, { policies, always, global }) {
 
   const out = {};
   const sites = new Map(), pages = new Map(), categories = new Map(), blocklists = new Map(), videos = new Map();
-  const from = { settings: {}, sites: {}, pages: {}, categories: {}, blocklists: {}, videos: {} };
+  const from = { settings: {}, sites: {}, pages: {}, categories: {}, blocklists: {}, videos: {}, bookmarks: [] };
+  // The level that decides a setting in one step, if any does.
+  const setBy = (step, name) => step.filter(l => l.kind === 'district' || sets(l.policy, name))
+    .sort((a, b) => SETTINGS[name].strict(b.policy[SETTINGS[name].columns[0]]) - SETTINGS[name].strict(a.policy[SETTINGS[name].columns[0]]))[0];
+  // Bookmarks follow the switch as the last level leaves it.
+  const marked = steps.map(step => setBy(step, 'managed_bookmarks')).findLast(Boolean);
   // What the District policy itself says. Its blocks are final.
   const own = district?.policy;
   const districtOpen = own?.mode === 'open';
@@ -185,11 +230,19 @@ function merge(levels, { policies, always, global }) {
   for (const slug of finalCategories) categories.set(slug, { allow: false, by: district?.at ?? null, final: true });
   for (const host of global) if (!own?.sites.has(host)) sites.set(host, { allow: true, by: district?.at ?? null });
 
+  // What they open beats blocks up to here, but no more exact rule.
+  const addBookmarks = (step, at) => {
+    const found = marked?.policy.allow_bookmarks && bookmarks.get(step.find(l => l.bookmarks)?.bookmarks);
+    if (!found) return;
+    const r = { allow: true, by: marked.at, step: at, bookmark: true };
+    for (const host of found.sites) if (!sites.get(host)?.final && !sites.get(host)?.allow && !blockedByDistrict(host)) sites.set(host, { ...r, final: false });
+    for (const pattern of found.pages) if (!pages.get(pattern)?.final && !pages.get(pattern)?.allow) pages.set(pattern, { ...r, district: false, final: false });
+  };
+
   for (const [at, step] of steps.entries()) {
     const isDistrict = step[0].kind === 'district';
-    for (const [name, { columns, strict }] of Object.entries(SETTINGS)) {
-      const level = step.filter(l => isDistrict || sets(l.policy, name))
-        .sort((a, b) => strict(b.policy[columns[0]]) - strict(a.policy[columns[0]]))[0];
+    for (const [name, { columns }] of Object.entries(SETTINGS)) {
+      const level = setBy(step, name);
       if (!level) continue;
       for (const c of columns) out[c] = level.policy[c];
       from.settings[name] = level.at;
@@ -207,7 +260,7 @@ function merge(levels, { policies, always, global }) {
     }
     // A level without filtering has no rules of its own.
     const ruling = step.filter(l => !(l.policy.mode === 'open' && (isDistrict || sets(l.policy, 'mode'))));
-    if (!ruling.length) { out.default_action = 'allow'; continue; }
+    if (!ruling.length) { out.default_action = 'allow'; addBookmarks(step, at); continue; }
 
     const rules = joined(ruling, 'sites');
     const named = [...rules.keys()];
@@ -229,7 +282,9 @@ function merge(levels, { policies, always, global }) {
     for (const [slug, r] of joined(ruling, 'categories')) if (!categories.get(slug)?.final) categories.set(slug, { ...r, final: isDistrict && !r.allow });
     for (const level of ruling) for (const id of level.policy.lists) if (!blocklists.has(id)) blocklists.set(id, { allow: false, by: level.at, final: isDistrict });
     for (const [id, r] of joined(step, 'videos')) if (!videos.get(id)?.final) videos.set(id, { ...r, final: isDistrict && !r.allow });
+    addBookmarks(step, at);
   }
+  for (const map of [sites, pages]) for (const [key, r] of map) if (r.bookmark) from.bookmarks.push(key);
 
   for (const [kind, map] of Object.entries({ sites, pages, categories, blocklists, videos })) for (const [key, r] of map) from[kind][key] = r.by;
   const pick = (map, test) => [...map].filter(([, r]) => test(r)).map(([key]) => key);
@@ -243,11 +298,11 @@ function merge(levels, { policies, always, global }) {
     mode: open ? 'open' : 'standard',
     defaultAction: out.default_action || 'allow',
     closest: true,
-    levels: list.map(l => ({ kind: l.kind, id: l.policy_id, name: l.policy.name, target: l.target ?? null, tie: l.tie ?? null })),
+    levels: list.map(l => ({ kind: l.kind, id: l.policy_id, name: l.policy.name, target: l.target ?? null, tie: l.tie ?? null, ...(l.bookmarks && { bookmarks: l.bookmarks }) })),
     resolvedAllowDomains: pick(sites, r => r.allow),
     resolvedDenyDomains: open ? [] : pick(sites, r => !r.allow),
     resolvedUrlRules: pageRules.map(([pattern, r], i) => ({
-      pattern, rule_type: r.allow ? 'allow' : 'deny', priority: priorities[i], ...(r.district && { district: true }),
+      pattern, rule_type: r.allow ? 'allow' : 'deny', priority: priorities[i], ...(r.district && { district: true }), ...(r.bookmark && { bookmark: true }),
     })),
     blockedCategories: open ? [] : pick(categories, r => !r.allow),
     allowedCategories: pick(categories, r => r.allow),
@@ -280,14 +335,24 @@ async function settle(merged, lookup = LOOKUP) {
     const answers = await Promise.all(list.map(item => hostOf(item) && closed(hostOf(item))));
     return list.filter((_, i) => !answers[i]);
   };
+  // A bookmarked page that opens anyway needs no rule of its own.
+  const stopped = async (host) => {
+    if (merged.resolvedUrlRules.some(r => r.rule_type === 'deny' && (!siteIn(r.pattern) || under(host, [siteIn(r.pattern)])))) return true;
+    const rule = siteRule(host, merged);
+    if (rule) return rule === 'deny';
+    if (merged.defaultAction === 'block' || under(host, others)) return true;
+    return merged.blockedCategories.includes(await lookup.category(host)) || lookup.isBlocklisted(host, merged.blocklistIds);
+  };
   const derived = [
     ...always.filter(h => siteRule(h, { closest: true, resolvedAllowDomains: final.allow, resolvedDenyDomains: final.deny }) !== 'allow'),
     ...others.filter(h => siteRule(h, merged) !== 'allow'),
   ];
-  const [allow, pages] = await Promise.all([
+  const [allow, wanted] = await Promise.all([
     keep(merged.resolvedAllowDomains, h => (final.allow.includes(h) ? null : h)),
     keep(merged.resolvedUrlRules, r => (r.rule_type === 'allow' && !r.district ? siteIn(r.pattern) : null)),
   ]);
+  const needed = await Promise.all(wanted.map(r => !r.bookmark || stopped(siteIn(r.pattern)).catch(() => true)));
+  const pages = wanted.filter((_, i) => needed[i]);
   return { ...merged, resolvedAllowDomains: allow, resolvedUrlRules: pages, resolvedDenyDomains: [...new Set([...merged.resolvedDenyDomains, ...derived])] };
 }
 
@@ -328,14 +393,12 @@ function openSites(policy, hosts) {
   policy.final.allow = [...new Set([...policy.final.allow, ...hosts])];
 }
 
-// The blocklists the network filter uses with a policy: its own and the District
-// policy's. null while inheritance is off: then every active list.
-async function networkBlocklists(policyId) {
-  if (!await isOn()) return null;
-  const { rows } = await query(
-    `SELECT DISTINCT l.source_id FROM policy_blocklists l JOIN blocklist_sources b ON b.id = l.source_id AND b.is_active
-     WHERE l.policy_id::text = $1 OR l.policy_id::text = (SELECT value FROM settings WHERE key = 'default_policy_id')`, [String(policyId || '')]);
-  return rows.map(r => r.source_id);
+// What the DNS filter uses for these levels. It checks the District policy's
+// categories and blocklists as names are looked up (dns-engine/src/siteRules.js),
+// so this leaves out the long lists that settle() adds for Chrome.
+async function networkPolicyFor(levels) {
+  const { from: _from, resolvedUrlRules: _pages, ...policy } = await mergedFor(levels);
+  return policy;
 }
 
 const forget = () => settled.clear();
@@ -344,7 +407,7 @@ const forget = () => settled.clear();
 const BLAMED_SETTING = { default_deny: 'default_action', direct_ip: 'block_direct_ip' };
 async function decidedBy(policy, reason, host) {
   if (!policy.levels) return policy.id;
-  const merged = await settledFor(policy.levels.map(l => ({ kind: l.kind, policy_id: l.id, target: l.target, tie: l.tie })));
+  const merged = await settledFor(policy.levels.map(l => ({ kind: l.kind, policy_id: l.id, target: l.target, tie: l.tie, ...(l.bookmarks && { bookmarks: l.bookmarks }) })));
   return blame(merged, reason, host)?.id ?? policy.id;
 }
 
@@ -357,6 +420,6 @@ function blame({ from, levels, resolvedDenyDomains }, reason, host) {
 }
 
 module.exports = {
-  SETTING, SETTINGS, EVERYONE, setting, isOn, levelsOf, nearest, everyonesLevels, load, merge, mergedFor, settle, policyFor, policyAlone,
-  openSites, networkBlocklists, decidedBy, blame, forget,
+  SETTING, SETTINGS, EVERYONE, setting, isOn, levelsOf, nearest, everyonesLevels, withBookmarks, networkLevels, assignedSubnets, everyNetwork,
+  load, merge, mergedFor, settle, policyFor, policyAlone, networkPolicyFor, openSites, decidedBy, blame, forget,
 };
