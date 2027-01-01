@@ -12,6 +12,18 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.4] - 2027-01-01
+
+### Fixed
+
+- Under Content Categories ▸ Sources, a sync said "Sync complete" in green even when lists had failed. It now names the lists that failed, with the whole reason for each, in place of a shortened one.
+
+### Upgrade notes
+
+- No migration, and no new permissions.
+
+---
+
 ## [0.56.2] - 2027-01-01
 
 ### Added
