@@ -90,11 +90,8 @@ const NO_PERMISSION_NEEDED = new Set([
   'GET /lookup',
   'GET /metrics',
   'GET /metrics/system',
-  'GET /metrics/zabbix-system-template',
   'GET /metrics/cluster',
   'GET /metrics/history',
-  'GET /metrics/zabbix-template',
-  'GET /metrics/zabbix-dashboard',
 ]);
 
 // Pages with their own sign-in or access check, for students, or the catch-all.

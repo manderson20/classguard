@@ -14,7 +14,7 @@ The network access control layer — BYOD Wi-Fi (Google-credential auth gated by
 
 ## 📈 Monitoring
 
-- Zabbix server upgrade (the template and dashboard imports were tested on Zabbix 8.0 in v0.26.1)
+- Zabbix on a real server (the template import was tested on Zabbix 8.0.1)
 - ~~Scheduled backups with a retention policy and UI~~ — shipped in v0.17.0 ([[Backup & Restore|Backup and Restore]])
 - Restore rehearsal on a real node pair (a single server was rehearsed in v0.26.1)
 
