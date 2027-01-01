@@ -36,9 +36,10 @@ test('works out what Chrome and the network filter would block', async () => {
   assert.equal(await check('https://m.video.test/watch?v=1&t=2'), 'url_rule anywhere');
   assert.equal(await check('https://video.test/watch?v=12'), null);
   assert.equal(await check('https://play.mygames.test/'), 'category:games anywhere');
-  assert.equal(await check('https://games.test/'), 'category:games school', 'a downloaded category only blocks through DNS');
+  assert.equal(await check('https://games.test/'), 'category:games anywhere', 'downloaded lists count away from school too');
+  assert.equal(await check('https://games.test/', { blockedCategories: [] }), 'category:games school');
   assert.equal(await check('https://schoolonly.test/'), 'deny_list school');
-  assert.equal(await check('https://malware.test/'), 'blocklist school');
+  assert.equal(await check('https://malware.test/'), 'blocklist anywhere');
   assert.equal(await check('https://ok.test/', {}, { defaultAction: 'block' }), 'default_deny school', 'a student policy can’t loosen the network');
   assert.equal(await check('https://always.test/', {}, { defaultAction: 'block' }), null);
   assert.equal(await check('https://other.test/', { defaultAction: 'block' }), 'default_deny anywhere');
@@ -57,7 +58,7 @@ test('names every policy that would block a site', async () => {
   assert.deepEqual(await by('https://schoolonly.test/'), ['network-policy']);
   assert.deepEqual(await by('https://play.mygames.test/', {}, { resolvedDenyDomains: ['mygames.test'] }), ['network-policy', 'student-policy']);
   assert.deepEqual(await by('https://malware.test/'), ['blocklists'], 'blocklists don’t depend on the policy');
-  assert.deepEqual(await by('https://games.test/', {}, { id: undefined }), ['none'], 'no DNS Network Policy chosen');
+  assert.deepEqual(await by('https://games.test/', {}, { id: undefined }), ['none', 'student-policy'], 'no DNS Network Policy chosen');
 });
 
 test('counts sites without students, and compares them with another list', { skip: !HAS_DB && 'needs DATABASE_URL' }, async () => {

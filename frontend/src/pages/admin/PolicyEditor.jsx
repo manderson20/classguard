@@ -1296,7 +1296,8 @@ function AssignmentsTab({ policy, policyId }) {
       </div>
       {location !== 'any' && (
         <p className="text-xs text-slate-400">
-          Determined by source IP at DNS-query time — On-Campus means a documented school subnet in IPAM; everything else counts as Off-Campus.
+          At school means that the device’s address is in a subnet listed under IP Address Management. Everything else counts as away from school.
+          If devices at school reach ClassGuard from your public address, add that address there too. Without any subnets, these assignments don’t apply.
           You can set both an On-Campus and an Off-Campus assignment for the same target to have different policies in each.
         </p>
       )}

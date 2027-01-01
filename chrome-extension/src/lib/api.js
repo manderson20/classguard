@@ -26,7 +26,7 @@ export async function getServerUrl() {
  * @param {string|null} [opts.jwt]    — pass null to skip Authorization header
  * @param {object} [opts.body]
  */
-export async function apiFetch(path, { method = 'GET', jwt = undefined, body } = {}) {
+export async function apiFetch(path, { method = 'GET', jwt = undefined, body, signal } = {}) {
   const base    = await getServerUrl();
   const headers = { 'Content-Type': 'application/json' };
 
@@ -38,6 +38,7 @@ export async function apiFetch(path, { method = 'GET', jwt = undefined, body } =
   const res = await fetch(`${base}/api/v1${path}`, {
     method,
     headers,
+    signal,
     body: body ? JSON.stringify(body) : undefined,
   });
 
