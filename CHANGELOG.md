@@ -12,6 +12,23 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.51.0] - 2027-01-01
+
+### Added
+
+- **Open now**, on the Unblock Requests page: every site that is open because a request was approved, with a button to close it early.
+
+### Changed
+
+- **Approving an unblock request opens the site.** You choose who can open it (the student, their class, or another class, group or student) and for how long, from 1 hour to until someone closes it. Before, approving only marked the request. Penalty Box requests work as before.
+- Sites approved this way stay closed during a Focus lesson, the Penalty Box or a lockdown test. Categories schools must block by law (CIPA) can't be opened.
+
+### Fixed
+
+- An override code is also refused for a page under a site in a category schools must block by law, and allowed once someone has corrected the category by hand.
+
+---
+
 ## [0.50.0] - 2027-01-01
 
 ### Added

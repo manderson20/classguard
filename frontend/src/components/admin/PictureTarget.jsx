@@ -5,13 +5,14 @@ import api from '../../lib/api';
 const KINDS = [['class', 'Class'], ['group', 'Group'], ['student', 'Student']];
 
 // Picks one class, group or student by name. value: { target, id, label } or null.
-export default function PictureTarget({ value, onChange }) {
+// source: the endpoint with the names, which decides the permission needed.
+export default function PictureTarget({ value, onChange, source = '/picture-exceptions/targets' }) {
   const [target, setTarget] = useState('class');
   const [search, setSearch] = useState('');
   const ready = target !== 'student' || search.trim().length > 1; // there can be thousands
   const { data = [], isFetching, error } = useQuery({
-    queryKey: ['picture-targets', target, search.trim()],
-    queryFn:  () => api.get(`/picture-exceptions/targets?${new URLSearchParams({ target, search: search.trim() })}`),
+    queryKey: ['picture-targets', source, target, search.trim()],
+    queryFn:  () => api.get(`${source}?${new URLSearchParams({ target, search: search.trim() })}`),
     enabled:  ready && !value,
   });
 

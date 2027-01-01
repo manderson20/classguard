@@ -3,6 +3,7 @@ const { query }  = require('../db');
 const { manualBlockedSites } = require('./manualSites');
 const { accountDomainsFor } = require('./googleAccounts');
 const { blockedSites } = require('./blockedSites');
+const { openFor } = require('./siteAccess');
 
 const POLICY_TTL = 60; // seconds
 
@@ -214,6 +215,18 @@ async function resolvePolicy(studentId, location = 'any') {
       [manualBlockedSites, blockedSites].map(list => list(result.blockedCategories).catch(() => [])));
     result.resolvedDenyDomains = [...new Set([...result.resolvedDenyDomains, ...manual, ...checked])];
   }
+  // Sites opened by approving an unblock request. Listed separately too: DNS
+  // follows the network policy, and only opens these for this person.
+  let ttl = POLICY_TTL;
+  if (result.mode === 'standard') {
+    const open = await openFor(studentId);
+    if (open.length) {
+      result.siteAccess = open;
+      result.resolvedAllowDomains = [...result.resolvedAllowDomains, ...open.map(s => s.host)];
+      const firstEnd = Math.min(...open.map(s => (s.until ? +new Date(s.until) : Infinity)));
+      ttl = Math.max(1, Math.min(ttl, Math.ceil((firstEnd - Date.now()) / 1000)));
+    }
+  }
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;
   }
@@ -231,7 +244,7 @@ async function resolvePolicy(studentId, location = 'any') {
   }
 
   // Cache the resolved policy
-  await redis.set(policyKey(studentId, location), JSON.stringify(result), 'EX', POLICY_TTL);
+  await redis.set(policyKey(studentId, location), JSON.stringify(result), 'EX', ttl);
 
   return result;
 }

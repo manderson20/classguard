@@ -7,6 +7,7 @@ const STEP_LABELS = {
   lesson_mode:      'Lesson mode',
   penalty_box:      'Penalty box',
   allow_list:       "Policy's allow list",
+  unblock_request:  'Opened by an unblock request',
   deny_list:        "Policy's deny list",
   blocklist:        'Blocklist',
   category:         'Category',

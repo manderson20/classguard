@@ -7,6 +7,7 @@ const zammad   = require('../services/zammad');
 const { grantApprovedPenaltyRequest } = require('../services/penaltyGrants');
 const { can } = require('../services/permissions');
 const pictureExceptions = require('../services/pictureExceptions');
+const siteAccess = require('../services/siteAccess');
 
 // Authenticated admin middleware
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
@@ -145,8 +146,8 @@ router.get('/', ...adminAuth, async (req, res) => {
          u.role       AS requester_role,
          r.full_name  AS reviewer_name,
          c.name       AS class_name,
-         -- Classes a student's request for pictures could be approved for
-         CASE WHEN ur.kind = 'pictures' AND ur.class_id IS NULL AND ur.status = 'pending' THEN
+         -- Classes a student's request could be approved for
+         CASE WHEN ur.class_id IS NULL AND ur.status = 'pending' THEN
            (SELECT json_agg(json_build_object('id', mc.id, 'name', mc.name) ORDER BY mc.name)
             FROM class_members cm JOIN classes mc ON mc.id = cm.class_id
             WHERE cm.student_id = ur.student_id AND mc.is_active) END AS student_classes
@@ -188,8 +189,26 @@ router.get('/pending-count', ...adminAuth, async (req, res) => {
   }
 });
 
+// Sites that are open now because a request was approved, and closing one early.
+const handle = fn => async (req, res) => {
+  try {
+    res.json(await fn(req));
+  } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
+};
+router.get('/open', ...adminAuth, handle(() => siteAccess.list()));
+router.delete('/open/:id', authenticate, requirePermission('unblock_requests.edit'), handle(req => siteAccess.close(req.params.id)));
+
+// Names to choose from, so only for people who can approve.
+router.get('/targets', authenticate, requirePermission('unblock_requests.edit'),
+  handle(req => pictureExceptions.findTargets({ target: req.query.target, search: req.query.search })));
+
 // ---------------------------------------------------------------------------
 // PATCH /api/v1/unblock-requests/:id  — approve or deny
+// Approving a blocked site opens it: { target: class|group|student, target_id,
+// duration: 1h|4h|today|7d|forever }.
 // ---------------------------------------------------------------------------
 router.patch('/:id', ...adminAuth, async (req, res) => {
   const { status, review_note } = req.body;
@@ -198,7 +217,7 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
   }
 
   try {
-    const { rows: [found] } = await pool.query('SELECT kind FROM unblock_requests WHERE id::text = $1', [req.params.id]);
+    const { rows: [found] } = await pool.query('SELECT kind, penalty_box_id FROM unblock_requests WHERE id::text = $1', [req.params.id]);
     if (!found) return res.status(404).json({ error: 'Request not found' });
     if (found.kind === 'pictures' && status === 'approved') {
       if (!can(req.user, 'picture_exceptions.edit')) {
@@ -206,6 +225,10 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
       }
       const { target, target_id: targetId, everywhere } = req.body;
       return res.json(await pictureExceptions.approve(req.params.id, { target, targetId, everywhere, userId: req.user.userId }));
+    }
+    if (status === 'approved' && !found.penalty_box_id) {
+      const { target, target_id: targetId, duration } = req.body;
+      return res.json(await siteAccess.approve(req.params.id, { target, targetId, duration, userId: req.user.userId }));
     }
 
     const { rows: [request] } = await pool.query(
@@ -219,7 +242,7 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
 
     // A Penalty Box "Allow site…" request: approving it lets the student
     // reach that site for the rest of the restriction it was made for (not
-    // a later one). Ordinary requests are only recorded, as before.
+    // a later one).
     const granted = status === 'approved' ? await grantApprovedPenaltyRequest(request) : false;
     res.json({ ...request, granted });
   } catch (err) {

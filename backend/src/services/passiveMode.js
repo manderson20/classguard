@@ -99,7 +99,8 @@ async function wouldBlock(address, { policy, network, allowed }, lookup = LOOKUP
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   const inChrome = await chromeReason(url.href, host, policy, lookup);
   if (inChrome) return { reason: inChrome, scope: 'anywhere' };
-  const onNetwork = await networkReason(host, network, allowed, lookup);
+  // Sites opened for this student by an unblock request open on the network too.
+  const onNetwork = await networkReason(host, network, [...allowed, ...(policy.siteAccess || []).map(s => s.host)], lookup);
   return onNetwork ? { reason: onNetwork, scope: 'school' } : null;
 }
 

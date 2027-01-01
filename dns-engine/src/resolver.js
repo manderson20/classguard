@@ -95,6 +95,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // penalty box is a deliberate, temporal full-network override and still
   // needs to be enforced here, not just at the extension.
   let policy;
+  let isOpened = false; // for this person, by an approved unblock request
   if (studentId) {
     // Depends on the device lookup, so it's the one read left sequential.
     const ouPolicy = await policyCache.getPolicy(studentId, sourceIp).catch(() => null);
@@ -102,6 +103,8 @@ async function resolveQuery(name, typeNum, sourceIp) {
       policy = ouPolicy;
     } else {
       policy = networkPolicy;
+      isOpened = isInAllowList(domain, (ouPolicy?.siteAccess || [])
+        .filter(s => !s.until || new Date(s.until) > new Date()).map(s => s.host));
     }
   } else {
     policy = subnetPolicy || networkPolicy;
@@ -160,11 +163,12 @@ async function resolveQuery(name, typeNum, sourceIp) {
   }
 
   // --- 6.5. Override code check -------------------------------------------
-  // Admin-generated temporary codes bypass blocklist/category blocks.
+  // Admin-generated temporary codes, and sites opened by approving an unblock
+  // request, bypass blocklist/category blocks.
   // Does NOT bypass penalty_box or lesson modes (those are checked above).
-  // CIPA-floor categories cannot receive codes (enforced at code generation).
+  // CIPA-floor categories can't be opened either way (backend, siteAccess.js).
   if (mode === 'standard') {
-    if (hasOverride) {
+    if (hasOverride || isOpened) {
       return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
     }
   }
