@@ -36,9 +36,9 @@ final class GateView: NSView {
 
     private func build(_ text: CoverText) {
         let title = label(text.title, size: 34, weight: .bold)
-        let why = label(text.why, size: 17, color: NSColor(white: 0.85, alpha: 1))
+        let why = label(text.why, size: text.isLock ? 24 : 17, color: NSColor(white: 0.85, alpha: 1))
 
-        let logo = NSImage(named: "logo").map(plate) ?? NSView()
+        let logo = NSImage(named: "logo").map { plate($0, height: text.isLock ? 96 : 52) } ?? NSView()
 
         let checklist = NSStackView(views: text.rows.map(row))
         checklist.orientation = .vertical
@@ -71,7 +71,9 @@ final class GateView: NSView {
 
         let stack = NSStackView(views: [logo, title, why, checklist, done, codeField, codeMessage, teacher])
         stack.orientation = .vertical
-        stack.alignment = .leading
+        // A teacher's lock is a message to read, and setup is a list to go through.
+        stack.alignment = text.isLock ? .centerX : .leading
+        if text.isLock { for words in [title, why, done, codeMessage] { words.alignment = .center } }
         stack.spacing = 22
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -85,7 +87,7 @@ final class GateView: NSView {
     }
 
     /// The logo is made for a light background.
-    private func plate(_ logo: NSImage) -> NSView {
+    private func plate(_ logo: NSImage, height: CGFloat) -> NSView {
         let picture = NSImageView(image: logo)
         picture.imageScaling = .scaleProportionallyUpOrDown
         picture.setAccessibilityElement(false)
@@ -95,7 +97,6 @@ final class GateView: NSView {
         plate.layer?.backgroundColor = NSColor.white.cgColor
         plate.layer?.cornerRadius = 12
         plate.addSubview(picture)
-        let height: CGFloat = 52
         NSLayoutConstraint.activate([
             picture.heightAnchor.constraint(equalToConstant: height),
             picture.widthAnchor.constraint(equalToConstant: height * logo.size.width / logo.size.height),
@@ -229,8 +230,8 @@ struct CoverText: Equatable {
     let ending: String
 
     init(lockedWith message: String?) {
-        title = message ?? "Your teacher has locked this Mac"
-        why = message == nil ? "Please look up and listen." : "Your teacher has locked this Mac."
+        title = "Your teacher has locked your screen"
+        why = message ?? "Please look up and give them your attention."
         ending = "It unlocks by itself when your teacher is ready. Your work is still open."
         isLock = true
     }
