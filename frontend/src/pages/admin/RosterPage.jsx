@@ -14,7 +14,7 @@ const INPUT = 'input';
 function Field({ label, hint, children }) {
   return (
     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-      <span>{label}{hint && <span className="font-normal text-slate-500 ml-1">— {hint}</span>}</span>
+      <span>{label}{hint && <span className="font-normal text-slate-500 ml-1">({hint})</span>}</span>
       {children}
     </label>
   );
@@ -41,10 +41,10 @@ function OverviewTab({ status }) {
     <div className="flex flex-col gap-5">
       {/* Counts */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Google Classroom classes" value={c.classroom_classes||0}/>
-        <StatCard label="OneRoster classes"         value={c.oneroster_classes||0}/>
-        <StatCard label="Total enrollments"         value={(parseInt(c.classroom_enrollments||0)+parseInt(c.oneroster_enrollments||0)).toLocaleString()}/>
-        <StatCard label="Synced users"              value={(parseInt(c.google_users||0)+parseInt(c.oneroster_users||0)).toLocaleString()}/>
+        <StatCard label="Google Classroom Classes" value={c.classroom_classes||0}/>
+        <StatCard label="OneRoster Classes"         value={c.oneroster_classes||0}/>
+        <StatCard label="Total Enrollments"         value={(parseInt(c.classroom_enrollments||0)+parseInt(c.oneroster_enrollments||0)).toLocaleString()}/>
+        <StatCard label="Synced Users"              value={(parseInt(c.google_users||0)+parseInt(c.oneroster_users||0)).toLocaleString()}/>
       </div>
 
       {/* Source summary cards */}
@@ -55,7 +55,7 @@ function OverviewTab({ status }) {
             <div>
               <div className="font-semibold text-slate-900">Google Classroom</div>
               <div className="text-xs text-slate-500">
-                {classroom.configured ? 'Service account configured' : 'Not configured'}
+                {classroom.configured ? 'Service Account Configured' : 'Not Configured'}
               </div>
             </div>
           </div>
@@ -85,14 +85,14 @@ function OverviewTab({ status }) {
                 {s.last_sync && !s.last_error && <span className="text-slate-500">{new Date(s.last_sync).toLocaleDateString()}</span>}
               </div>
             ))}
-            {!sources.length && <p className="text-xs text-slate-500">No SIS sources added yet — add one in the OneRoster tab</p>}
+            {!sources.length && <p className="text-xs text-slate-500">No SIS sources yet. Add one on the OneRoster tab.</p>}
           </div>
         </div>
       </div>
 
       {/* Setup guide */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-        <h3 className="font-semibold text-slate-800 mb-1 text-sm">How roster sync works</h3>
+        <h3 className="font-semibold text-slate-800 mb-1 text-sm">How Roster Sync Works</h3>
         <p className="text-xs text-slate-600 mb-3">Sync each source once with <strong>Sync Now</strong>. After that it updates every night at 1:00 in the school&apos;s time zone. Students who left a class are taken out of it too, except the ones a teacher added by hand.</p>
         <div className="grid md:grid-cols-2 gap-4 text-sm text-slate-600">
           <div>
@@ -101,13 +101,13 @@ function OverviewTab({ status }) {
               <li>Set up a Google service account with domain-wide delegation</li>
               <li>Grant <code className="bg-slate-200 px-1 rounded break-all">classroom.courses.readonly</code> + <code className="bg-slate-200 px-1 rounded">classroom.rosters.readonly</code></li>
               <li>Enter it under <strong>Integrations &gt; Google Workspace &gt; Service Account</strong></li>
-              <li>Click <strong>Sync Now</strong> — classes and rosters auto-create</li>
+              <li>Click <strong>Sync Now</strong>. Classes and rosters are made by themselves.</li>
             </ol>
           </div>
           <div>
             <div className="font-medium text-slate-800 mb-1">Infinite Campus / OneRoster SIS</div>
             <ol className="space-y-1 list-decimal list-inside text-xs">
-              <li>In Infinite Campus: System Admin → Data Integrations → Campus API → OneRoster</li>
+              <li>In Infinite Campus: System Admin › Data Integrations › Campus API › OneRoster</li>
               <li>Create an API Key Pair (client ID + secret)</li>
               <li>Add the source in the OneRoster tab with your base URL</li>
               <li>Typical IC URL: <code className="bg-slate-200 px-1 rounded break-all">https://campus.district.k12.xx/api/oneroster/v1p1</code></li>
@@ -147,7 +147,7 @@ function ClassroomTab() {
         <button onClick={sync} disabled={!status.configured||syncing} className="btn-primary">{syncing?'Syncing…':'Sync Now'}</button>
       </PageActions>
       <div className="flex flex-wrap items-center gap-4 text-sm">
-        <Status kind={status.configured ? 'good' : 'warn'}>{status.configured ? 'Service account configured' : 'Not configured'}</Status>
+        <Status kind={status.configured ? 'good' : 'warn'}>{status.configured ? 'Service Account Configured' : 'Not Configured'}</Status>
         {status.last_sync && <span className="text-slate-500">Last sync: {new Date(status.last_sync).toLocaleString()}</span>}
       </div>
 
@@ -161,7 +161,7 @@ function ClassroomTab() {
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
-        <StatCard label="Classes synced"   value={status.counts?.classes||0}/>
+        <StatCard label="Classes Synced"   value={status.counts?.classes||0}/>
         <StatCard label="Enrollments"      value={status.counts?.enrollments||0}/>
         <StatCard label="Teachers/Students" value={status.counts?.users||0}/>
       </div>
@@ -253,10 +253,10 @@ function OneRosterTab() {
 
   const sourceForm = (
     <div className="flex flex-col gap-3">
-      <Field label="Source name" hint="e.g. Infinite Campus">
+      <Field label="Source Name" hint="e.g. Infinite Campus">
         <input className={INPUT} value={form.name} onChange={e=>f('name',e.target.value)} placeholder="Infinite Campus"/>
       </Field>
-      <Field label="OneRoster base URL" hint="no trailing slash">
+      <Field label="OneRoster Base URL" hint="no trailing slash">
         <input className={INPUT} value={form.base_url} onChange={e=>f('base_url',e.target.value)}
           placeholder="https://campus.district.k12.us/api/oneroster/v1p1"/>
       </Field>
@@ -306,7 +306,7 @@ function OneRosterTab() {
                 tested         ? [tested.ok ? 'good' : 'bad', tested.ok ? 'Connected' : 'Failed', tested.ok ? `Organizations: ${tested.orgs?.map(o=>o.name).join(', ')}` : tested.error] :
                 !s.is_active   ? ['off', 'Off'] :
                 s.last_error   ? ['bad', 'Error', s.last_error] :
-                s.last_sync    ? ['good', 'Synced'] : ['wait', 'Not synced yet'];
+                s.last_sync    ? ['good', 'Synced'] : ['wait', 'Not Synced Yet'];
               return (
                 <tr key={s.id}>
                   <td>
@@ -360,10 +360,10 @@ function SchoolForm({ initial, onSave, onCancel, saving, error }) {
   const [prefixes, setPrefixes] = useState((initial?.ou_prefixes || []).join('\n'));
   return (
     <div className="flex flex-col gap-3">
-      <Field label="School name">
+      <Field label="School Name">
         <input className={INPUT} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. High School" />
       </Field>
-      <Field label="Google OU prefixes" hint="one per line; users in these OUs (or below them) belong to this school">
+      <Field label="Google OU Prefixes" hint="one per line; users in these OUs (or below them) belong to this school">
         <textarea className={`${INPUT} font-mono text-xs`} rows={4} value={prefixes}
           onChange={e => setPrefixes(e.target.value)}
           placeholder={'/Students/High School\n/Employees/High School'} />
@@ -419,8 +419,8 @@ function SchoolsTab() {
   return (
     <div className="flex flex-col gap-4">
       <PageActions>
-        <button className="btn-secondary" onClick={() => recompute.mutate()} disabled={recompute.isPending}>{recompute.isPending ? 'Recomputing…' : 'Recompute now'}</button>
-        <button className="btn-primary" onClick={() => { setError(null); setModal({ mode: 'new' }); }}>Add school</button>
+        <button className="btn-secondary" onClick={() => recompute.mutate()} disabled={recompute.isPending}>{recompute.isPending ? 'Recomputing…' : 'Recompute Now'}</button>
+        <button className="btn-primary" onClick={() => { setError(null); setModal({ mode: 'new' }); }}>Add School</button>
       </PageActions>
       <p className="text-sm text-slate-500">
         Schools scope later features (like In-School Suspension roles) to the right buildings. Users belong to a school
@@ -438,7 +438,7 @@ function SchoolsTab() {
           <thead>
             <tr>
               <th>School</th>
-              <th>Google OU prefixes</th>
+              <th>Google OU Prefixes</th>
               <th className="text-right">Students</th>
               <th className="text-right">Staff</th>
               <th className="text-right">Classes</th>
@@ -478,7 +478,7 @@ function SchoolsTab() {
 
       {suggestions.length > 0 && (
         <div className="card p-4">
-          <h3 className="text-sm font-semibold text-slate-700 mb-1">Suggested from your Google OUs</h3>
+          <h3 className="text-sm font-semibold text-slate-700 mb-1">Suggested from Your Google OUs</h3>
           <p className="text-xs text-slate-500 mb-3">
             Second-level OUs under your OU role rules. Names found under both students and staff are most likely schools;
             departments and inactive OUs usually aren't.
@@ -497,7 +497,7 @@ function SchoolsTab() {
                 </div>
                 <button className="btn-secondary"
                   onClick={() => { setError(null); setModal({ mode: 'new', school: { name: sg.name, ou_prefixes: sg.ou_prefixes } }); }}>
-                  Add as school…
+                  Add as School…
                 </button>
               </div>
             ))}
@@ -517,7 +517,7 @@ function SchoolsTab() {
       )}
 
       {modal && (
-        <Modal title={modal.mode === 'new' ? 'Add school' : `Edit ${modal.school.name}`} onClose={() => setModal(null)}>
+        <Modal title={modal.mode === 'new' ? 'Add School' : `Edit ${modal.school.name}`} onClose={() => setModal(null)}>
           <SchoolForm
             initial={modal.school}
             saving={save.isPending}

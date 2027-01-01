@@ -12,6 +12,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.79.2] - 2027-01-01
+
+The System pages have shorter text and consistent names, and their steps are in the help articles.
+
+### Changed
+
+- Titles, buttons, labels and columns on the System pages use Title Case, like the rest of ClassGuard: backup, bell schedules, High Availability, integrations, lost devices, reports, roles, roster sync, security scan, settings, system health, updates, VPN and the wall display. Long explanations became one line with a link to the instructions. Warnings stay on the page.
+- **NTP** is now called **Time Server (NTP)**, and **IPAM Import** under **Integrations** is **phpIPAM Import**. Their addresses stay the same.
+- The names of permissions use Title Case too. What each one allows hasn't changed.
+- The articles about integrations, settings, the time server, VPN, High Availability, Lost Mode, updates and the security scan have the steps that used to be on the pages.
+
+### Fixed
+
+- The command on the **Settings** page for changing how long DNS logs are kept didn't exist in the database. The article has one that works.
+
+### Upgrade notes
+
+- One migration (346), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
+---
+
 ## [0.79.1] - 2027-01-01
 
 One guide for putting ClassGuard on Chromebooks.

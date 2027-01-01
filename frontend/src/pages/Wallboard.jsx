@@ -138,7 +138,7 @@ function NodeCard({ node, color }) {
           </div>
         </>
       ) : (
-        <div className="wb-node-offline">Node unreachable{node.error ? ` — ${node.error}` : ''}</div>
+        <div className="wb-node-offline">This server can't be reached{node.error ? `: ${node.error}` : ''}</div>
       )}
     </div>
   );
@@ -232,16 +232,14 @@ export default function Wallboard() {
         </div>
         <div className="wb-header-right">
           <button className="wb-btn" onClick={() => setRotating(r => !r)}>
-            {rotating ? `◼ ${view}` : '▶ rotate'}
+            {rotating ? `◼ ${view}` : '▶ Rotate'}
           </button>
           <span className="wb-clock">{now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         </div>
       </header>
 
       {clusterError && (
-        <div className="wb-error">
-          Cannot reach ClassGuard metrics ({String(clusterError.message)}) — check the kiosk token or the network.
-        </div>
+        <div className="wb-error">Can't reach ClassGuard ({String(clusterError.message)}). Check the kiosk link or the network.</div>
       )}
 
       {show('network') && (
@@ -258,7 +256,7 @@ export default function Wallboard() {
               status={certStatus} icon="⚠" />
           </section>
           <section className="wb-grid-2">
-            <ChartCard title="RADIUS authentications (5-minute window)" tall={view === 'network'}>
+            <ChartCard title="RADIUS Authentications (5-Minute Window)" tall={view === 'network'}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={clusterSeries}>
                   <CartesianGrid stroke={C.grid} vertical={false} />
@@ -271,7 +269,7 @@ export default function Wallboard() {
                 </AreaChart>
               </ResponsiveContainer>
             </ChartCard>
-            <ChartCard title="Active RADIUS sessions" tall={view === 'network'}>
+            <ChartCard title="Active RADIUS Sessions" tall={view === 'network'}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={clusterSeries}>
                   <CartesianGrid stroke={C.grid} vertical={false} />
@@ -294,13 +292,13 @@ export default function Wallboard() {
             <Tile label="Blocked (24h)" value={pm.dns_blocked_24h?.toLocaleString?.() ?? pm.dns_blocked_24h} />
             <Tile label="Block Rate" value={pm.dns_block_rate_pct} unit="%" />
             <Tile label="Active Students" value={pm.active_students} />
-            <Tile label="Nodes Online" value={cluster ? `${nodesOnline}/${nodes.length}` : null}
+            <Tile label="Servers Online" value={cluster ? `${nodesOnline}/${nodes.length}` : null}
               status={cluster && nodesOnline < nodes.length ? 'critical' : null} icon="⚠" />
           </section>
           {/* Combined view: DNS chart full-width (the servers section already
               graphs CPU); zoomed DNS view pairs it with CPU for context. */}
           <section className={view === 'dns' ? 'wb-grid-2' : 'wb-grid-1'}>
-            <ChartCard title="DNS queries vs blocked (per minute)" tall={view === 'dns'}>
+            <ChartCard title="DNS Queries vs Blocked (Per Minute)" tall={view === 'dns'}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={clusterSeries}>
                   <CartesianGrid stroke={C.grid} vertical={false} />
@@ -314,7 +312,7 @@ export default function Wallboard() {
               </ResponsiveContainer>
             </ChartCard>
             {view === 'dns' && (
-            <ChartCard title="CPU load % by node" tall>
+            <ChartCard title="CPU Load % by Server" tall>
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={hwSeries}>
                   <CartesianGrid stroke={C.grid} vertical={false} />
@@ -340,7 +338,7 @@ export default function Wallboard() {
             {nodes.map(n => <NodeCard key={n.node_id} node={n} color={nodeColor[n.node_id]} />)}
           </section>
           <section className="wb-grid-2">
-            <ChartCard title="Memory used % by node" tall={view === 'servers'}>
+            <ChartCard title="Memory Used % by Server" tall={view === 'servers'}>
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={hwSeries}>
                   <CartesianGrid stroke={C.grid} vertical={false} />
@@ -355,7 +353,7 @@ export default function Wallboard() {
                 </LineChart>
               </ResponsiveContainer>
             </ChartCard>
-            <ChartCard title="CPU load % by node" tall={view === 'servers'}>
+            <ChartCard title="CPU Load % by Server" tall={view === 'servers'}>
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={hwSeries}>
                   <CartesianGrid stroke={C.grid} vertical={false} />

@@ -10,6 +10,7 @@ import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
 import Status from '../../components/page/Status';
 import Tabs from '../../components/page/Tabs';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const INPUT  = 'input';
 const SELECT = 'input bg-white';
@@ -18,7 +19,7 @@ const MONO   = 'font-mono text-xs';
 function Field({ label, hint, children }) {
   return (
     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-      <span>{label}{hint && <span className="font-normal text-slate-500 ml-1">— {hint}</span>}</span>
+      <span>{label}{hint && <span className="font-normal text-slate-500 ml-1">({hint})</span>}</span>
       {children}
     </label>
   );
@@ -58,45 +59,35 @@ function downloadText(filename, content) {
 // needs, in the order they're needed.
 function MosylePanel({ cfg }) {
   const { data: vrrp } = useQuery({ queryKey: ['ha-vrrp'], queryFn: () => api.get('/ha/vrrp') });
-  const server = vrrp?.vip_address || '(configure a VRRP VIP on the High Availability page first)';
+  const server = vrrp?.vip_address || '(set the shared address under High Availability first)';
   const scepUrl = `${window.location.origin}/scep/`;
 
   return (
     <div>
       <h4 className="font-semibold text-slate-800 text-sm mb-2">1. Create the SCEP profile first</h4>
-      <p className="text-xs text-slate-500 mb-2">Mosyle: Management → Profiles → SCEP → Add New Profile.</p>
+      <p className="text-xs text-slate-500 mb-2">Mosyle: Management › Profiles › SCEP › Add New Profile.</p>
       <div className="bg-slate-50 rounded-lg p-3 mb-3">
         <CopyField label="URL" value={scepUrl} />
         <CopyField label="Subject" value="CN=%Email%" />
         <CopyField label="Challenge" value={cfg.scep_challenge} />
-        <CopyField label="Key Size (in bits)" value="2048 — Mosyle's own default of 1024 is weak, change it" />
+        <CopyField label="Key Size (Change Mosyle's Default of 1024)" value="2048" />
       </div>
-      <p className="text-xs text-slate-500 mb-4">
-        Subject = <span className={MONO}>CN=%Email%</span> (Mosyle's own variable substitution) means every
-        issued cert's identity is the staff member's actual email — that's what shows up in the Sessions
-        table on the Overview tab instead of an opaque device serial. Assign this profile to specific users (1:1), not
-        just devices, or <span className={MONO}>%Email%</span> has nothing to resolve to.
-      </p>
+      <p className="text-xs text-slate-500 mb-4">Set Subject to <code>CN=%Email%</code> and assign the profile to users, not only devices. Sessions then shows who is connected. <InstructionsLink to="vpn" /></p>
 
       <h4 className="font-semibold text-slate-800 text-sm mb-2">2. Feed it ClassGuard's CA</h4>
-      <p className="text-xs text-slate-500 mb-4">
-        Download the CA certificate from the Overview tab, then back in that same SCEP profile, use the
-        "Create from Certificate…" button next to Fingerprint and upload it.
-      </p>
+      <p className="text-xs text-slate-500 mb-4">Download the CA certificate from the Overview tab. In the SCEP profile, click "Create from Certificate…" beside Fingerprint and upload it.</p>
 
       <h4 className="font-semibold text-slate-800 text-sm mb-2">3. Create the VPN profile</h4>
-      <p className="text-xs text-slate-500 mb-2">Management → Profiles → VPN → Add New Profile.</p>
+      <p className="text-xs text-slate-500 mb-2">Management › Profiles › VPN › Add New Profile.</p>
       <div className="bg-slate-50 rounded-lg p-3 mb-3">
         <CopyField label="Connection Type" value="IKEv2" />
         <CopyField label="Server" value={server} />
         <CopyField label="Machine Authentication" value="Certificate" />
-        <CopyField label="Identity Certificate" value="Choose authentication certificate → the SCEP profile from step 1" />
+        <CopyField label="Identity Certificate" value="Choose authentication certificate, then the SCEP profile from step 1" />
       </div>
 
       <h4 className="font-semibold text-slate-800 text-sm mb-2">4. Assign both profiles to one test device first</h4>
-      <p className="text-xs text-slate-500">
-        Confirm it actually enrolls and connects (Sessions table on the Overview tab) before assigning more broadly.
-      </p>
+      <p className="text-xs text-slate-500">Check under Sessions on the Overview tab that it connects, before you assign it to more people.</p>
     </div>
   );
 }
@@ -107,31 +98,22 @@ function MosylePanel({ cfg }) {
 // effort to the Mosyle path.
 function ChromeOsPanel({ cfg }) {
   const { data: vrrp } = useQuery({ queryKey: ['ha-vrrp'], queryFn: () => api.get('/ha/vrrp') });
-  const server = vrrp?.vip_address || '(configure a VRRP VIP on the High Availability page first)';
+  const server = vrrp?.vip_address || '(set the shared address under High Availability first)';
   const scepUrl = `${window.location.origin}/scep/`;
 
   return (
     <div>
-      <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4 text-xs text-amber-800">
-        Chromebooks don't enroll against a SCEP URL directly the way Macs/iPads do. Google requires
-        installing its own <strong>Cloud Certificate Connector</strong> — a small Windows service, running
-        somewhere on your network — that bridges Google's cloud to this SCEP server. Google is also
-        migrating ChromeOS certificate provisioning to a newer Certificate Provisioning API through 2026,
-        so verify the exact console steps against Google's current docs when you set this up.
-      </div>
+      <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4 text-xs text-amber-800">Chromebooks need Google's Cloud Certificate Connector, on a Windows computer on your network. <InstructionsLink to="vpn" /></div>
 
       <h4 className="font-semibold text-slate-800 text-sm mb-2">1. Install the Cloud Certificate Connector</h4>
-      <p className="text-xs text-slate-500 mb-4">
-        On a Windows host that can stay running and reach this SCEP server. Configure it with the SCEP
-        values below (Google Admin console → Devices → Networks → Certificates).
-      </p>
+      <p className="text-xs text-slate-500 mb-4">Install it on a Windows computer that stays on and can reach this server. Use the values below.</p>
       <div className="bg-slate-50 rounded-lg p-3 mb-4">
         <CopyField label="SCEP URL" value={scepUrl} />
         <CopyField label="Challenge" value={cfg.scep_challenge} />
       </div>
 
       <h4 className="font-semibold text-slate-800 text-sm mb-2">2. Add the VPN network</h4>
-      <p className="text-xs text-slate-500 mb-2">Google Admin console → Devices → Networks → add a Network → VPN.</p>
+      <p className="text-xs text-slate-500 mb-2">Google Admin console › Devices › Networks › add a network › VPN.</p>
       <div className="bg-slate-50 rounded-lg p-3 mb-3">
         <CopyField label="Connection Type" value="IKEv2" />
         <CopyField label="Server" value={server} />
@@ -149,12 +131,12 @@ function ChromeOsPanel({ cfg }) {
 // district than it does for Mac/iPad.
 function WindowsPanel({ cfg }) {
   const { data: vrrp } = useQuery({ queryKey: ['ha-vrrp'], queryFn: () => api.get('/ha/vrrp') });
-  const server = vrrp?.vip_address || '(configure a VRRP VIP on the High Availability page first)';
+  const server = vrrp?.vip_address || '(set the shared address under High Availability first)';
   const scepUrl = `${window.location.origin}/scep/`;
   const [mode, setMode] = useState('intune');
 
-  const script = `# ClassGuard VPN setup — no MDM required. Run as Administrator.
-# Downloads nothing itself — get scepclient.exe first from the SAME
+  const script = `# ClassGuard VPN setup, no MDM required. Run as Administrator.
+# Downloads nothing itself: get scepclient.exe first from the SAME
 # open-source project this server is built from (same supply-chain
 # reasoning as ClassGuard's own server-side build):
 #   https://github.com/micromdm/scep/releases/download/v2.3.0/scepclient-windows-amd64-v2.3.0.zip
@@ -186,42 +168,35 @@ Write-Host "Done. Connect via Settings -> Network & internet -> VPN -> ClassGuar
   return (
     <div>
       <div className="mb-4">
-        <Choice label="Device management" value={mode} onChange={setMode} options={[['intune', 'Has Intune (or similar MDM)'], ['manual', 'No MDM']]} />
+        <Choice label="Device Management" value={mode} onChange={setMode} options={[['intune', 'Has Intune (Or Similar MDM)'], ['manual', 'No MDM']]} />
       </div>
 
       {mode === 'intune' ? (
         <div>
           <h4 className="font-semibold text-slate-800 text-sm mb-2">1. SCEP certificate profile</h4>
-          <p className="text-xs text-slate-500 mb-2">Intune: Devices → Configuration → Create → SCEP certificate profile.</p>
+          <p className="text-xs text-slate-500 mb-2">Intune: Devices › Configuration › Create › SCEP certificate profile.</p>
           <div className="bg-slate-50 rounded-lg p-3 mb-4">
             <CopyField label="SCEP Server URL" value={scepUrl} />
-            <CopyField label="Subject name format" value="CN={{UserPrincipalName}}" />
+            <CopyField label="Subject Name Format" value="CN={{UserPrincipalName}}" />
             <CopyField label="Challenge" value={cfg.scep_challenge} />
-            <CopyField label="Key size" value="2048" />
+            <CopyField label="Key Size" value="2048" />
           </div>
           <h4 className="font-semibold text-slate-800 text-sm mb-2">2. VPN profile</h4>
-          <p className="text-xs text-slate-500 mb-2">Devices → Configuration → Create → VPN, Windows 10 and later.</p>
+          <p className="text-xs text-slate-500 mb-2">Devices › Configuration › Create › VPN, Windows 10 and later.</p>
           <div className="bg-slate-50 rounded-lg p-3 mb-3">
-            <CopyField label="Connection type" value="IKEv2" />
-            <CopyField label="Server address" value={server} />
-            <CopyField label="Authentication method" value="Machine certificates — select the SCEP profile from step 1" />
+            <CopyField label="Connection Type" value="IKEv2" />
+            <CopyField label="Server Address" value={server} />
+            <CopyField label="Authentication Method" value="Machine certificates, with the SCEP profile from step 1" />
           </div>
           <p className="text-xs text-slate-500">Assign both to one test device's group before wider rollout.</p>
         </div>
       ) : (
         <div>
-          <p className="text-xs text-slate-500 mb-3">
-            For districts without device management on staff Windows laptops — a script using
-            scepclient, the same project ClassGuard's SCEP server is built from, rather than anything
-            requiring a management policy server.
-          </p>
+          <p className="text-xs text-slate-500 mb-3">For staff Windows laptops without device management. Uses a script with scepclient. <InstructionsLink to="vpn" /></p>
           <button onClick={() => downloadText('classguard-vpn-setup.ps1', script)} className="btn-secondary mb-3">
             Download Setup Script
           </button>
-          <p className="text-xs text-slate-500">
-            Review it before running — it needs scepclient.exe (linked in the script's own comments) and
-            the CA certificate downloaded from the Overview tab, both placed next to the script first.
-          </p>
+          <p className="text-xs text-slate-500">Read the script before you run it. Put scepclient.exe and the CA certificate beside it.</p>
         </div>
       )}
     </div>
@@ -233,10 +208,7 @@ function DeploymentInstructions({ cfg }) {
   return (
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Device Setup Instructions</h2>
-      <p className="text-sm text-slate-500 mb-4">
-        ClassGuard's SCEP server speaks a standard protocol any platform can enroll against. These are
-        the platform-specific ways to actually point a device at it.
-      </p>
+      <p className="text-sm text-slate-500 mb-4">Choose your kind of device.</p>
       <div className="mb-5">
         <Choice label="Platform" value={platform} onChange={setPlatform}
           options={[['mac', 'macOS / iOS (Mosyle)'], ['chromeos', 'ChromeOS'], ['windows', 'Windows']]} />
@@ -267,11 +239,7 @@ function CaSection({ cfg }) {
       <h2 className="font-semibold text-slate-900 mb-3">Certificate Authority</h2>
       {!cfg.ca_cert_pem ? (
         <div>
-          <p className="text-xs text-slate-500 mb-3">
-            ClassGuard generates and owns this CA itself — Mosyle never had one to export
-            (its SCEP profile only points devices at a SCEP server; see Device Setup).
-            The SCEP server issues client certs from this CA, and the VPN server trusts it directly.
-          </p>
+          <p className="text-xs text-slate-500 mb-3">ClassGuard makes this certificate authority itself. It issues the device certificates, and the VPN server trusts them.</p>
           <button onClick={() => generate.mutate()} disabled={generate.isPending} className="btn-primary">
             {generate.isPending ? 'Generating…' : 'Generate CA'}
           </button>
@@ -298,10 +266,7 @@ function CaSection({ cfg }) {
               {generate.isPending ? 'Rotating…' : 'Rotate CA'}
             </button>
           </div>
-          <p className="text-xs text-slate-500 mt-2">
-            Download this and feed it into Mosyle's SCEP profile "Create from Certificate…" button
-            (Fingerprint field) so devices can verify they're talking to the right server.
-          </p>
+          <p className="text-xs text-slate-500 mt-2">Add this to the SCEP profile in Mosyle, so devices can check that they reached the right server.</p>
         </div>
       )}
     </div>
@@ -325,7 +290,7 @@ function ProfileModal({ initial, onSave, onCancel, isPending }) {
       <Field label="Name">
         <input className={INPUT} value={name} onChange={e => setName(e.target.value)} placeholder="e.g. IT Team" />
       </Field>
-      <Field label="Restrict access to subnets" hint="comma-separated CIDRs — leave empty for full network access">
+      <Field label="Restrict Access to Subnets" hint="Separate with commas. Leave empty for the whole network.">
         <input className={INPUT} value={subnetsText} onChange={e => setSubnetsText(e.target.value)}
           placeholder="192.168.1.0/24, 10.0.5.0/24" />
       </Field>
@@ -386,11 +351,8 @@ function AssignmentsModal({ profile, onClose }) {
   });
 
   return (
-    <Modal title={`Assignments — ${profile.name}`} onClose={onClose}>
-      <p className="text-xs text-slate-500 mb-3">
-        Anyone connecting whose certificate identity (email) matches a user assigned here, directly or via
-        a group, gets this profile. Everyone else falls back to the default profile.
-      </p>
+    <Modal title={`Assignments: ${profile.name}`} onClose={onClose}>
+      <p className="text-xs text-slate-500 mb-3">People and groups assigned here get this profile. Everyone else gets the default.</p>
 
       <div className="bg-slate-50 rounded-lg p-3 mb-4">
         <div className="flex gap-2 mb-2">
@@ -402,14 +364,14 @@ function AssignmentsModal({ profile, onClose }) {
             <input className={INPUT} value={userSearch} onChange={e => setUserSearch(e.target.value)} placeholder="Search by name or email…" />
           ) : (
             <select className={SELECT} value={groupId} onChange={e => setGroupId(e.target.value)}>
-              <option value="">Select a group…</option>
+              <option value="">Select a Group…</option>
               {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           )}
         </div>
         {target === 'user' && users.length > 0 && (
           <select className={SELECT + ' mb-2'} value={userId} onChange={e => setUserId(e.target.value)}>
-            <option value="">Select a user…</option>
+            <option value="">Select a User…</option>
             {users.map(u => <option key={u.id} value={u.id}>{u.full_name} ({u.email})</option>)}
           </select>
         )}
@@ -433,7 +395,7 @@ function AssignmentsModal({ profile, onClose }) {
             <button onClick={() => remove.mutate(a.id)} className="text-xs text-red-600 hover:underline">Remove</button>
           </div>
         ))}
-        {!assignments.length && <p className="text-sm text-slate-500 py-4 text-center">No one assigned yet — this profile is unused.</p>}
+        {!assignments.length && <p className="text-sm text-slate-500 py-4 text-center">No one assigned yet, so this profile isn't used.</p>}
       </div>
     </Modal>
   );
@@ -472,10 +434,7 @@ function ProfilesSection() {
   return (
     <div>
       <PageActions><button onClick={() => setModal({ mode: 'create' })} className="btn-primary">New Profile</button></PageActions>
-      <p className="text-sm text-slate-500 mb-4">
-        Different subnet access for different people, such as a broader "IT Team" profile beside a
-        more restricted default for everyone else. Chosen by the email in the connecting certificate.
-      </p>
+      <p className="text-sm text-slate-500 mb-4">Gives different people access to different subnets.</p>
       <div className="table-card">
         <table>
           <thead>
@@ -569,7 +528,7 @@ export default function VpnPage() {
           <input type="checkbox" className="w-4 h-4 rounded"
             checked={cfg.enabled === true}
             onChange={e => set('enabled', e.target.checked)} />
-          Enable VPN server
+          Enable VPN Server
         </label>
 
         <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer mb-4">
@@ -577,19 +536,19 @@ export default function VpnPage() {
             checked={cfg.scep_enabled === true}
             disabled={!cfg.ca_cert_pem}
             onChange={e => set('scep_enabled', e.target.checked)} />
-          Enable SCEP server {!cfg.ca_cert_pem && <span className="text-xs text-slate-500">(generate a CA first)</span>}
+          Enable SCEP Server {!cfg.ca_cert_pem && <span className="text-xs text-slate-500">(generate a CA first)</span>}
         </label>
 
         <div className="grid sm:grid-cols-2 gap-4 mb-4">
           <div>
-            <label className="text-xs font-medium text-slate-600 block">Client IP pool (CIDR)</label>
-            <p className="text-xs text-slate-500 mt-0.5 mb-1">Carved out for VPN clients only — not served by Kea/DHCP.</p>
+            <label className="text-xs font-medium text-slate-600 block">Client IP Pool (CIDR)</label>
+            <p className="text-xs text-slate-500 mt-0.5 mb-1">For VPN clients only. DHCP doesn't hand these out.</p>
             <input className={INPUT} value={cfg.client_subnet || ''} placeholder="10.99.99.0/24"
               onChange={e => set('client_subnet', e.target.value)} />
           </div>
           <ListEditor
-            label="DNS servers pushed to clients"
-            hint="comma-separated — usually ClassGuard's own DNS engine address"
+            label="DNS Servers Pushed to Clients"
+            hint="Separate with commas. Usually ClassGuard's own address."
             values={cfg.dns_servers}
             placeholder="192.168.1.10"
             onChange={v => set('dns_servers', v)}

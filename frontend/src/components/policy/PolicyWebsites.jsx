@@ -229,7 +229,7 @@ function BookmarksProblem({ message, setup }) {
           {scope && (
             <li>
               In <a href="https://admin.google.com/ac/owl/domainwidedelegation" target="_blank" rel="noreferrer" className="text-primary-700 hover:underline">Google Admin</a>,
-              open Security → Access and data control → API controls → Manage Domain Wide Delegation.
+              open Security › Access and data control › API controls › Manage Domain Wide Delegation.
               Edit the entry with {clientId ? <>client ID <code className="select-all">{clientId}</code></> : "your service account's client ID"},
               and add this scope. Keep the ones that are there.
               <code className="block select-all bg-slate-800 text-green-300 text-xs rounded p-2 mt-1 break-all">{scope}</code>

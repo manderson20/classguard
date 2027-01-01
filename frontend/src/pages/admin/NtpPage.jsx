@@ -8,6 +8,7 @@ import PageActions from '../../components/page/PageActions';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
 import Tabs from '../../components/page/Tabs';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const INPUT = 'input';
 
@@ -58,7 +59,7 @@ function NtpClientsSection() {
         <table>
           <thead>
             <tr>
-              {['Device','Node','NTP Packets','Dropped','Last Seen'].map(h => (
+              {['Device','Server','NTP Packets','Dropped','Last Seen'].map(h => (
                 <th key={h}>{h}</th>
               ))}
             </tr>
@@ -77,18 +78,12 @@ function NtpClientsSection() {
               </tr>
             ))}
             {!isLoading && clients.length === 0 && (
-              <tr><td colSpan={5} className="text-center text-slate-500">
-                No devices reported yet — enable the time server and wait for clients to sync.
-              </td></tr>
+              <tr><td colSpan={5} className="text-center text-slate-500">No devices yet. Turn on the time server and wait for devices to ask for the time.</td></tr>
             )}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-500 mt-2">
-        Auto-refreshes every 60s. chrony only ever exposes a live snapshot per client (cumulative
-        packet count, time since last packet) — not a per-request log — so this mirrors that shape
-        rather than a full query history like DNS Logs.
-      </p>
+      <p className="text-xs text-slate-500 mt-2">Refreshes every 60 seconds. Shows totals for each device, not single requests.</p>
     </div>
   );
 }
@@ -113,41 +108,36 @@ function NtpServerSection() {
 
   return (
     <div className="card p-5">
-        <p className="text-sm text-slate-500 mb-4">
-          Runs <strong>chrony</strong> on every node, independently — unlike VRRP there's no
-          failover priority here, every node just serves time on its own real IP. Point DHCP
-          option 42 (or clients directly) at every node's IP for redundancy. Chrony config is
-          auto-generated from the settings below and applied on each node by the update-watcher every minute.
-        </p>
+        <p className="text-sm text-slate-500 mb-4">Every ClassGuard server answers time requests at its own address. Changes apply within a minute. <InstructionsLink to="ntp" /></p>
 
         <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer mb-4">
           <input type="checkbox" className="w-4 h-4 rounded"
             checked={cfg.enabled === true}
             onChange={e => set('enabled', e.target.checked)} />
-          Enable NTP server config generation
+          Enable NTP Server Config Generation
         </label>
 
         <div className="grid md:grid-cols-2 gap-4">
           <ListEditor
-            label="Upstream pool servers"
-            hint="comma-separated — this node syncs its own clock from these"
+            label="Upstream Pool Servers"
+            hint="Separate with commas. ClassGuard sets its own clock from these."
             values={cfg.upstream_pool}
             placeholder="0.pool.ntp.org, 1.pool.ntp.org"
             onChange={v => set('upstream_pool', v)}
           />
           <ListEditor
-            label="Allowed client subnets"
-            hint="comma-separated CIDRs — required, or chrony serves no one (never defaults to allow-all)"
+            label="Allowed Client Subnets"
+            hint="Separate with commas, such as 10.0.0.0/8. Required: until you list one, nobody gets an answer."
             values={cfg.allowed_subnets}
             placeholder="192.168.1.0/24, 10.0.0.0/16"
             onChange={v => set('allowed_subnets', v)}
           />
         </div>
         <div className="mt-4">
-          <label className="text-xs font-medium text-slate-600 block mb-1">Local stratum fallback</label>
+          <label className="text-xs font-medium text-slate-600 block mb-1">Local Stratum Fallback</label>
           <input type="number" className={INPUT + ' w-32'} value={cfg.local_stratum ?? 10}
             onChange={e => set('local_stratum', parseInt(e.target.value))} min={1} max={15} />
-          <p className="text-xs text-slate-500 mt-1">Still serve LAN clients at this stratum if every upstream pool server is briefly unreachable.</p>
+          <p className="text-xs text-slate-500 mt-1">Keep answering if every upstream server is unreachable. <InstructionsLink to="ntp" /></p>
         </div>
 
         <div className="flex justify-end mt-4">
@@ -207,7 +197,7 @@ function WatchedServers() {
         <p className="text-slate-500 mt-1">
           {synced
             ? `Best stratum: ${minStrat ?? '—'}, ${servers.filter(s=>s.reachable).length} of ${servers.length} servers reachable`
-            : 'No reachable NTP servers detected, or no poll has been run yet.'}
+            : 'No time server has answered yet.'}
         </p>
       </div>
 
@@ -277,7 +267,7 @@ function WatchedServers() {
               ))}
               {!servers.length && (
                 <tr><td colSpan={10} className="text-center text-slate-500">
-                  No NTP servers configured. Add your first server.
+                  No time servers yet. Add the first one.
                 </td></tr>
               )}
             </tbody>
@@ -297,7 +287,7 @@ export default function NtpPage() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <PageHeader title="NTP">Gives the right time to your network, and checks the time servers it uses.</PageHeader>
+      <PageHeader title="Time Server (NTP)">Gives the right time to your network, and checks the time servers it uses.</PageHeader>
 
       <Tabs tabs={['Time Server', 'Devices', 'Servers to Watch']} value={tab} onChange={setTab} />
 

@@ -7,6 +7,7 @@ import RowMenu from './page/RowMenu';
 import Status from './page/Status';
 import { useAuth } from '../contexts/AuthContext';
 import { duration } from '../lib/updateRun';
+import InstructionsLink from './InstructionsLink';
 
 // Reported by infrastructure/restore-points/restore-points.sh.
 const STEPS = {
@@ -50,10 +51,7 @@ function TaskStatus({ task, unreachable }) {
               : restoring && task.step === 'backup' ? `Step 1 of 4: ${STEPS.backup}` : STEPS[task.step]}
         </p>
         {late && !unreachable && (
-          <p className="text-xs text-amber-800 mt-1">
-            It hasn&apos;t started yet, which is longer than usual. Check the update watcher on the primary server:
-            {' '}<code>systemctl status classguard-update-watcher.timer</code>
-          </p>
+          <p className="text-xs text-amber-800 mt-1">This is taking longer than usual. Check the update watcher on the primary server. <InstructionsLink to="system-updates" /></p>
         )}
       </div>
     );
@@ -165,15 +163,10 @@ function CopiesOnOtherServers({ data, points, copies }) {
   return (
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Copies on Other Servers</h2>
-      <p className="text-sm text-slate-500 mb-4">
-        Every standby server keeps its own copy of each restore point and of the screenshots, in case the primary server is lost.
-      </p>
+      <p className="text-sm text-slate-500 mb-4">Each standby server keeps its own copy of every restore point and of the screenshots.</p>
       {!data && <p className="text-xs text-slate-500">This shows once the primary server answers.</p>}
       {data && !copies.length && (
-        <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
-          There is no other server, so the restore points and screenshots are only on this one. If it&apos;s lost, they are too. You can add
-          a standby server under High Availability.
-        </p>
+        <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">Restore points and screenshots are only on this server. Add a standby server under High Availability to keep a second copy.</p>
       )}
       {copies.length > 0 && (
         <div className="table-card">
@@ -207,10 +200,7 @@ function CopiesOnOtherServers({ data, points, copies }) {
         </table>
         </div>
       )}
-      <p className="text-xs text-slate-500 mt-4">
-        The backups on the <strong>Schedule</strong> tab aren&apos;t copied. They stay on the server that makes them, so
-        download them regularly and keep them somewhere else.
-      </p>
+      <p className="text-xs text-slate-500 mt-4">The backups on the Schedule tab aren't copied to other servers. Download them regularly, or send them to an SFTP server.</p>
     </div>
   );
 }
@@ -229,11 +219,7 @@ function HeldHere() {
       <p className="font-medium">The primary server isn&apos;t answering</p>
       {data.points.length > 0 ? (
         <>
-          <p className="text-xs mt-1 mb-2">
-            This server ({data.server}) has its own copies of the restore points below. If the primary is lost for good,
-            make this server the primary under High Availability. A few minutes later you can go back to one of them here.
-            This server also has the current data, so you may not need to go back at all.
-          </p>
+          <p className="text-xs mt-1 mb-2">This server ({data.server}) has its own copies of the restore points below. To use one, this server has to be the primary. <InstructionsLink to="backup-restore" /></p>
           <ul className="list-disc pl-5 text-xs space-y-0.5">
             {data.points.map(p => <li key={p.id}>{time(p.created_at)}: version {p.version}, {madeFor(p)}</li>)}
           </ul>
@@ -281,12 +267,7 @@ export default function RestorePoints() {
     <>
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Restore Points</h2>
-      <p className="text-sm text-slate-500 mb-4">
-        A restore point is a full copy of ClassGuard: its version and everything in the database, activity history
-        included. One is made automatically before every update, and the last three automatic ones are kept. They are
-        made on the primary server and then copied to every other server, so they also survive
-        losing the primary. In case you lose every server, download an encrypted backup file too.
-      </p>
+      <p className="text-sm text-slate-500 mb-4">A restore point is a full copy of ClassGuard. One is made before every update, and the last three automatic ones are kept. <InstructionsLink to="backup-restore" /></p>
 
       {wentBackFurther ? (
         <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800 mb-4">

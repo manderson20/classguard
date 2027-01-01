@@ -42,18 +42,6 @@ export default [
     // off the list once its names are in Title Case. New pages are checked.
     files: ['src/**/*.jsx'],
     ignores: [
-      'src/pages/Wallboard.jsx',
-      'src/pages/admin/BackupPage.jsx',
-      'src/pages/admin/BellSchedulePage.jsx',
-      'src/pages/admin/CustomRolesPage.jsx',
-      'src/pages/admin/IntegrationsPage.jsx',
-      'src/pages/admin/LostMacs.jsx',
-      'src/pages/admin/LostModePage.jsx',
-      'src/pages/admin/NtpPage.jsx',
-      'src/pages/admin/RosterPage.jsx',
-      'src/pages/admin/SettingsPage.jsx',
-      'src/pages/admin/SystemUpdatesPage.jsx',
-      'src/pages/admin/VpnPage.jsx',
       // Student screens are written as sentences.
       'src/pages/classpulse/StudentJoin.jsx',
     ],

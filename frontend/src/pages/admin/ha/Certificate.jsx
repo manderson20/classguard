@@ -1,3 +1,4 @@
+import InstructionsLink from '../../../components/InstructionsLink';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../../lib/api';
@@ -127,17 +128,15 @@ export default function Certificate({ may }) {
         {cfg.provider === 'http01' && (
           <div>
             <p className="text-sm text-slate-600">
-              Let's Encrypt connects to <strong>this server on port 80</strong> directly to check that the
-              domain is yours. Your router/firewall must forward ports 80 and 443 from the
-              internet to this server's IP, and the domain above must already resolve to that public address.
-              It renews automatically.
+              Let's Encrypt connects to <strong>this server on port 80</strong>. Forward ports 80 and 443 to it, and
+              point the domain at your public address. <InstructionsLink to="ha-cluster" />
             </p>
           </div>
         )}
 
         {manual && pendingManual && (
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <p className="text-sm text-blue-900 font-medium mb-2">Add this TXT record to your DNS zone:</p>
+            <p className="text-sm text-blue-900 font-medium mb-2">Add This TXT Record to Your DNS Zone:</p>
             <div className="bg-white border border-blue-200 rounded p-3 font-mono text-xs space-y-1 mb-3">
               <div><span className="text-slate-400">Name:</span> {pendingManual.recordName}</div>
               <div className="break-all"><span className="text-slate-400">Value:</span> {pendingManual.recordValue}</div>

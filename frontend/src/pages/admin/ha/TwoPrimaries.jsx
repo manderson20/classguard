@@ -1,3 +1,4 @@
+import InstructionsLink from '../../../components/InstructionsLink';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../../lib/api';
 
@@ -23,9 +24,8 @@ export default function TwoPrimaries() {
       <div className={box}>
         <p className="font-semibold mb-1">{by.node_id} took over from this server</p>
         <p>
-          This server was away, and {by.node_id} is the primary now. DHCP and the shared address stay off here, so
-          the two don't get in each other's way. Don't change anything on this server: its data is no longer
-          up to date, and adding it to the cluster again replaces it with a copy from {by.node_id}.
+          {by.node_id} is the primary now. DHCP and the shared address are off here. Don't change anything on this
+          server: its data is out of date, and adding it again replaces it. <InstructionsLink to="ha-cluster" />
         </p>
         {addAgain}
         <p className="mt-2">If {by.node_id} took over by mistake, turn it off first, then restart this server.</p>
@@ -46,10 +46,10 @@ export default function TwoPrimaries() {
   }
   return (
     <div className={box}>
-      <p className="font-semibold mb-1">Two primary servers</p>
+      <p className="font-semibold mb-1">Two Primary Servers</p>
       <p>
-        Another server in the cluster is also a primary right now. They don't copy from each other, and their
-        data may already differ. Decide which one to keep and turn the other one off.
+        Another server is also a primary. They don't copy from each other. Decide which one to keep and turn the
+        other one off. <InstructionsLink to="ha-cluster" />
       </p>
     </div>
   );

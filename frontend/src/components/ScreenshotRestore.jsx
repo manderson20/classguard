@@ -21,10 +21,7 @@ export default function ScreenshotRestore() {
   return (
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Restore Screenshots</h2>
-      <p className="text-sm text-slate-500 mb-4">
-        Adds the screenshots from a <code>.cgshots</code> file that aren&apos;t here. It never replaces or deletes
-        anything, so you can also do this on a server in use. On a new server, restore the backup above first.
-      </p>
+      <p className="text-sm text-slate-500 mb-4">Adds missing screenshots from a <code>.cgshots</code> file. Nothing is replaced or deleted. On a new server, restore the backup above first.</p>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => { e.preventDefault(); restore.mutate(); }}
