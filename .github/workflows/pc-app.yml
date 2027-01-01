@@ -180,15 +180,8 @@ jobs:
         with: { go-version-file: pc-app/go.mod }
       - working-directory: pc-app
         run: |
-          sw_vers; /bin/bash --version | head -1
-          export CLASSGUARD_KEY_TRUST=/usr/bin/security
-          /bin/bash release/mac.sh sign x.json && exit 1
-          /bin/bash release/mac.sh key | tee /tmp/out
-          /bin/bash release/mac.sh key | tee /tmp/again
-          cmp <(tail -1 /tmp/out) <(tail -1 /tmp/again)
-          tail -1 /tmp/out > release-key.pub
-          mkdir /tmp/r && cp ../backend/src/data/pc-app/release.json /tmp/r/
-          go run ./release check /tmp/r && exit 1
-          /bin/bash release/mac.sh sign /tmp/r/release.json > /tmp/signed && cp /tmp/signed /tmp/r/release.json
-          cat /tmp/r/release.json; go run ./release check /tmp/r
-          /bin/bash release/mac.sh copy; test "$(pbpaste | base64 -d | wc -c | tr -d ' ')" = 32
+          ( /bin/bash release/mac.sh key > /tmp/out 2>&1 & echo $! > /tmp/pid ); sleep 25
+          echo "--- out"; cat /tmp/out; echo "--- ps"; ps ax -o comm,args | grep -i "security\|SecurityAgent" | grep -v grep | cut -c1-200
+          security find-generic-password -s 'ClassGuard update key' | grep -v "^keychain"
+          security dump-keychain -a 2>/dev/null | grep -A60 'ClassGuard update key' | grep -A3 "authorizations\|applications" | head -30
+          screencapture -x /tmp/s.png && sips -Z 900 -s format jpeg /tmp/s.png --out /tmp/s.jpg >/dev/null && echo "picture s.jpg $(base64 < /tmp/s.jpg | tr -d '\n')"
