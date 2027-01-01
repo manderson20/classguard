@@ -4,7 +4,7 @@ import api from '../lib/api';
 
 const DURATIONS = [[30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours']];
 
-// Blocks apps on Macs, for the whole class or for the selected students.
+// Blocks apps on Macs, Windows and Linux computers with the ClassGuard app, for the whole class or for the selected students.
 export default function BlockAppsPanel({ classId, members, selected, onClose }) {
   const qc = useQueryClient();
   const [minutes, setMinutes] = useState(60);
@@ -53,14 +53,14 @@ export default function BlockAppsPanel({ classId, members, selected, onClose }) 
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Block apps on Macs" onClick={e => e.stopPropagation()}
+      <div role="dialog" aria-modal="true" aria-label="Block apps" onClick={e => e.stopPropagation()}
         className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
         <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-semibold text-slate-900">Block apps on Macs</h2>
+            <h2 className="font-semibold text-slate-900">Block apps</h2>
             <p className="text-sm text-slate-500">
-              For {who}. A blocked app asks to save, then closes, and can't be opened again until the time is up or you
-              end the class.
+              On Macs, Windows and Linux computers with the ClassGuard app, for {who}. A blocked app asks to save, then
+              closes, and can't be opened again until the time is up or you end the class.
             </p>
           </div>
           <button onClick={onClose} className="text-sm font-medium text-slate-500 hover:text-slate-800">Close</button>
@@ -69,7 +69,7 @@ export default function BlockAppsPanel({ classId, members, selected, onClose }) 
         <div className="px-5 py-4 overflow-y-auto space-y-5">
           {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}
           {change.isError && <p className="text-sm text-red-600" role="alert">{change.error.message}</p>}
-          {isLoading && <p className="text-sm text-slate-500">Asking the Macs which apps are open…</p>}
+          {isLoading && <p className="text-sm text-slate-500">Asking the computers which apps are open…</p>}
 
           {data && <>
             {data.blocks.length > 0 && (
@@ -109,8 +109,8 @@ export default function BlockAppsPanel({ classId, members, selected, onClose }) 
             {list('Used in the last 30 days', available(data.recent))}
             {!data.open.length && !data.recent.length && (
               <p className="text-sm text-slate-500">
-                {data.macs ? 'No apps are open on your students\' Macs right now.'
-                  : 'None of your students\' Macs is connected. They need version 0.5.0 of the ClassGuard app and have to be on.'}
+                {data.macs ? 'No apps are open on your students\' computers right now.'
+                  : 'None of your students\' computers is connected. They need the ClassGuard app (on Macs, version 0.5.0) and have to be on.'}
               </p>
             )}
           </>}

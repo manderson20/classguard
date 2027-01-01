@@ -19,23 +19,7 @@ const admin  = [authenticate, requirePermission('mac_app')];
 const text = (v, max = 100) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const limiter = (max) => rateLimit({ windowMs: 15 * 60 * 1000, max, standardHeaders: true, legacyHeaders: false });
 
-// The server address and school name are already known to ClassGuard, so an
-// admin only sets them here to use something different.
-async function getConfig() {
-  const { rows: [row] } = await query(
-    `SELECT c.*,
-       (SELECT value FROM settings WHERE key = 'blockpage_school_name') AS school_name,
-       (SELECT domain FROM tls_config WHERE enabled AND domain IS NOT NULL LIMIT 1) AS tls_domain
-     FROM mac_app_config c`
-  );
-  const { school_name, tls_domain, ...config } = row;
-  return {
-    ...config,
-    server_url:        config.server_url || (tls_domain ? macApp.normalizeServerUrl(`https://${tls_domain}`) : null),
-    organization_name: config.organization_name || school_name || 'Your school',
-    overrides:         { server_url: config.server_url, organization_name: config.organization_name },
-  };
-}
+const { getConfig } = macApp;
 
 // ---------------------------------------------------------------------------
 // Public: the package has no secrets in it, and an MDM can't sign in.
@@ -111,7 +95,7 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
        site_filter_error = EXCLUDED.site_filter_error, filter_update = EXCLUDED.filter_update,
        filter_update_since = CASE WHEN EXCLUDED.filter_update IS NOT NULL
          THEN COALESCE(mac_app_devices.filter_update_since, NOW()) END
-     WHERE mac_app_devices.key_hash IS NULL OR mac_app_devices.key_hash = EXCLUDED.key_hash
+     WHERE mac_app_devices.system = 'mac' AND (mac_app_devices.key_hash IS NULL OR mac_app_devices.key_hash = EXCLUDED.key_hash)
      RETURNING update_version, never_cover OR ${neverLockedMacSql('$1', '$11')} AS skip_setup`,
     [serial, text(body.computer_name), text(body.console_user), text(body.os_version, 20), text(body.app_version, 20),
       typeof body.screen_recording === 'boolean' ? body.screen_recording : null, body.has_profile === true, req.ip,
@@ -166,7 +150,7 @@ async function ownKey(req, res, next) {
   const serial = text(req.body?.serial_number, 40)?.toUpperCase();
   const keyHash = macAppUse.hashDeviceKey(req.get('X-ClassGuard-Device-Key'));
   const { rowCount } = await query(
-    'SELECT 1 FROM mac_app_devices WHERE serial_number = $1 AND key_hash = $2', [serial || null, keyHash]
+    'SELECT 1 FROM mac_app_devices WHERE serial_number = $1 AND key_hash = $2 AND system = \'mac\'', [serial || null, keyHash]
   );
   if (!rowCount) return res.status(403).json({ error: 'This Mac has to check in with its own key first' });
   req.serial = serial;
@@ -323,6 +307,7 @@ router.get('/devices', ...admin, async (req, res) => {
        WHERE UPPER(serial_number) = m.serial_number AND assigned_user IS NOT NULL
        ORDER BY (source = 'mosyle') DESC LIMIT 1
      ) i ON true
+     WHERE m.system = 'mac'
      ORDER BY m.last_seen_at DESC`,
     [await ouRules()]
   );
@@ -332,7 +317,7 @@ router.get('/devices', ...admin, async (req, res) => {
 router.patch('/devices/:serial', ...admin, async (req, res) => {
   const { never_cover } = req.body || {};
   if (typeof never_cover !== 'boolean') return res.status(400).json({ error: 'never_cover must be true or false' });
-  const { rowCount } = await query('UPDATE mac_app_devices SET never_cover = $2 WHERE serial_number = $1', [req.params.serial, never_cover]);
+  const { rowCount } = await query("UPDATE mac_app_devices SET never_cover = $2 WHERE serial_number = $1 AND system = 'mac'", [req.params.serial, never_cover]);
   if (!rowCount) return res.status(404).json({ error: 'This Mac is not on the list' });
   res.json({ ok: true });
 });
@@ -347,7 +332,7 @@ router.post('/devices/update', authenticate, requirePermission('mac_app_update.e
   const version = macApp.release?.version;
   if (!version) return res.status(404).json({ error: 'This ClassGuard version does not include the Mac app' });
   const requested = await withTransaction(async (client) => {
-    const { rows } = await client.query('SELECT serial_number, app_version, filter_update FROM mac_app_devices');
+    const { rows } = await client.query("SELECT serial_number, app_version, filter_update FROM mac_app_devices WHERE system = 'mac'");
     const chosen = rows.filter(mac => (!serials || serials.includes(mac.serial_number)) && macApp.canUpdateNow(mac))
       .map(mac => mac.serial_number);
     if (!chosen.length) return 0;
@@ -366,7 +351,7 @@ router.post('/devices/update', authenticate, requirePermission('mac_app_update.e
 // An erased or reinstalled Mac makes a new key, which is refused until an admin
 // allows it here. The next key to arrive is kept.
 router.post('/devices/:serial/reset-key', ...admin, async (req, res) => {
-  const { rowCount } = await query('UPDATE mac_app_devices SET key_hash = NULL, key_conflict_at = NULL WHERE serial_number = $1', [req.params.serial]);
+  const { rowCount } = await query("UPDATE mac_app_devices SET key_hash = NULL, key_conflict_at = NULL WHERE serial_number = $1 AND system = 'mac'", [req.params.serial]);
   if (!rowCount) return res.status(404).json({ error: 'This Mac is not on the list' });
   res.json({ ok: true });
 });
@@ -377,7 +362,7 @@ router.delete('/devices/:serial', ...admin, async (req, res) => {
   const { rowCount: lost } = await query('SELECT 1 FROM mac_lost_reports WHERE serial_number = $1 AND found_at IS NULL', [serial]);
   if (lost) return res.status(409).json({ error: 'This Mac is marked lost. Mark it found first.' });
   await query('DELETE FROM mac_locations WHERE serial_number = $1', [serial]);
-  await query('DELETE FROM mac_app_devices WHERE serial_number = $1', [serial]);
+  await query("DELETE FROM mac_app_devices WHERE serial_number = $1 AND system = 'mac'", [serial]);
   res.status(204).end();
 });
 

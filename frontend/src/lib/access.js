@@ -93,6 +93,7 @@ export const PAGE_ACCESS = {
   '/fleet/offline':     'device_fleet.view',
   '/fleet/lifecycle':   'device_fleet.view',
   '/fleet/mac-app':     'mac_app.view',
+  '/fleet/pc-app':      'pc_app.view',
   '/fleet/mac-app-use': 'mac_app_use.view',
   '/fleet/override-codes': ['staff_codes.view', 'lock_history.view'],
 

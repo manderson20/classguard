@@ -510,9 +510,9 @@ function StudentTile({ student, activity, lesson, selected, onToggleSelect, onRe
       <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-slate-100">
         {canControl && <>
         <button onClick={toggleLock}
-          title={student.mac_connected ? 'The whole Mac, not only Chrome' : undefined}
+          title={student.mac_connected ? 'The whole computer, not only Chrome' : undefined}
           className={`text-xs px-2 py-1 rounded-md border ${locked ? 'bg-slate-700 text-white border-slate-700' : 'text-slate-600 border-slate-300 hover:bg-slate-50'}`}>
-          {locked ? 'Unlock' : 'Lock'}{student.mac_connected ? ' Mac' : ''}
+          {locked ? 'Unlock' : 'Lock'}{student.mac_connected ? ' computer' : ''}
         </button>
         <button onClick={() => onOpenTab(student.id)}
           className="text-xs px-2 py-1 rounded-md border text-slate-600 border-slate-300 hover:bg-slate-50">

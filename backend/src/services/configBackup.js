@@ -77,7 +77,7 @@ const TABLES = [
   'vlans', 'nat_rules', 'bgp_prefixes', 'vrfs', 'multicast_groups', 'network_controllers',
   'ntp_server_config', 'ntp_servers',
   'tls_config',
-  'mac_app_config', 'mac_lost_reports', 'staff_override_codes',
+  'mac_app_config', 'pc_app_config', 'mac_lost_reports', 'staff_override_codes',
   'vpn_config', 'vpn_clients', 'vpn_profiles', 'vpn_profile_assignments',
   'radius_nas', 'radius_devices', 'radius_device_sources', 'radius_user_policies', 'radius_ha_config', 'radius_cert_config',
   'phones', 'phone_caller_id_profiles', 'phone_change_periods',

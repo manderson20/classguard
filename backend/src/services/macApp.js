@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
+const { query } = require('../db');
 
 const DATA_DIR     = path.join(__dirname, '../data/mac-app');
 const PACKAGE_PATH = path.join(DATA_DIR, 'ClassGuard.pkg');
@@ -36,6 +37,24 @@ function normalizeServerUrl(value) {
   // This goes into a shell script, and a URL's host may contain a quote.
   if (!/^[a-z0-9.-]+$/i.test(url.hostname)) return null;
   return url.origin;
+}
+
+// The server address and school name are already known to ClassGuard, so an
+// admin only sets them here to use something different.
+async function getConfig() {
+  const { rows: [row] } = await query(
+    `SELECT c.*,
+       (SELECT value FROM settings WHERE key = 'blockpage_school_name') AS school_name,
+       (SELECT domain FROM tls_config WHERE enabled AND domain IS NOT NULL LIMIT 1) AS tls_domain
+     FROM mac_app_config c`
+  );
+  const { school_name, tls_domain, ...config } = row;
+  return {
+    ...config,
+    server_url:        config.server_url || (tls_domain ? normalizeServerUrl(`https://${tls_domain}`) : null),
+    organization_name: config.organization_name || school_name || 'Your school',
+    overrides:         { server_url: config.server_url, organization_name: config.organization_name },
+  };
 }
 
 function keyMatches(given, expected) {
@@ -148,7 +167,7 @@ const canUpdateNow = ({ app_version: version, filter_update: filter }) =>
   !!release && !!version && !isOlder(version, '0.5.0') && (isOlder(version, release.version) || filter === 'waiting');
 
 module.exports = {
-  canUpdateNow,
+  canUpdateNow, getConfig,
   release, PACKAGE_PATH, normalizeServerUrl, keyMatches,
   packageUrl, manifestUrl, buildProfile, profileHash, packageFile, profileName, buildManifest, buildInstallScript,
 };

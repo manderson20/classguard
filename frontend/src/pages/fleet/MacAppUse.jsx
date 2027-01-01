@@ -55,7 +55,7 @@ function Apps({ apps, everyone }) {
   const columns = [['app_name', 'App'], ['kind', 'Type'], ...(everyone ? [['people', 'People']] : []), ['seconds', 'In use'], ['background_seconds', 'In the background']];
   return (
     <Table title="Apps"
-      note="In use: in front, while someone was using the Mac. In the background: open behind another app in that time. It isn't part of screen time."
+      note="In use: in front, while someone was using the computer. In the background: open behind another app in that time. It isn't part of screen time."
       tools={(
         <div className="flex flex-wrap items-center gap-2">
           <input type="search" className="input text-sm w-40" placeholder="Find an app" aria-label="Find an app" value={find} onChange={e => setFind(e.target.value)} />
@@ -188,7 +188,7 @@ function Table({ title, note, tools, columns, sorted = [], children }) {
   );
 }
 
-// Which apps are used on Macs. Teachers get the same page for their own students.
+// Which apps are used on Macs and on Windows and Linux computers. Teachers get the same page for their own students.
 export default function MacAppUse() {
   const { can } = useAuth();
   const [range, setRange]   = useState({ from: localDate(6), to: localDate() });
@@ -223,10 +223,10 @@ export default function MacAppUse() {
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 mb-1">Mac App Use</h1>
+        <h1 className="text-2xl font-bold text-slate-900 mb-1">App Use</h1>
         <p className="text-slate-500 text-sm">
-          Which apps {everyone ? 'students' : 'your students'} use on their Macs, and when. Counts only while
-          someone is using the Mac, or watching a video on it.
+          Which apps {everyone ? 'students' : 'your students'} use on Macs, Windows and Linux computers, and when. Counts only while
+          someone is using the computer, or watching a video on it.
         </p>
       </div>
 
@@ -276,14 +276,14 @@ export default function MacAppUse() {
       )}
       {data && data.apps.length === 0 && (
         <div className="card p-8 text-center text-sm text-slate-500">
-          No app use in this period. Macs need version 0.5.0 of the ClassGuard app, and app use has to be on under
+          No app use in this period. Computers need the ClassGuard app (on Macs, version 0.5.0), and app use has to be on under
           Device Fleet &gt; Mac App.
         </div>
       )}
       {data && data.apps.length > 0 && (
         <>
           <p className="text-sm text-slate-600">
-            {duration(data.total.seconds)} of screen time{!person && `, on Macs of ${data.total.people} ${data.total.people === 1 ? 'person' : 'people'}`}.
+            {duration(data.total.seconds)} of screen time{!person && `, on computers of ${data.total.people} ${data.total.people === 1 ? 'person' : 'people'}`}.
           </p>
           {person && (
             <Table title="Days" note="Screen time on each day. Click a day to see when each app was used." columns={['Day', 'Screen time']}>

@@ -62,7 +62,7 @@ router.post('/:classId/blocks', ...auth, ownClass, async (req, res) => {
   const appId = macControl.clean(req.body?.app_id, 200);
   const appName = macControl.clean(req.body?.app_name, 100) || appId;
   if (!appId) return res.status(400).json({ error: 'app_id required' });
-  if (!macControl.canBlock(appId)) return res.status(400).json({ error: `${appName} can't be blocked, because the Mac needs it` });
+  if (!macControl.canBlock(appId)) return res.status(400).json({ error: `${appName} can't be blocked, because the computer needs it` });
   if (!MINUTES.includes(minutes)) return res.status(400).json({ error: `minutes must be one of ${MINUTES.join(', ')}` });
   const students = chosen(req);
   if (!students) return res.status(400).json({ error: 'Choose students in this class' });
