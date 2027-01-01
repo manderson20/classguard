@@ -76,6 +76,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
+import useHelpArticle from '../lib/useHelpArticle';
 import useSmallScreen from '../lib/useSmallScreen';
 import { version } from '../../package.json';
 
@@ -327,11 +328,7 @@ function InternetHealthBanner({ socket, navigate }) {
 // On small screens it sits in the top bar, where it covers nothing.
 function ContextualHelpButton({ navigate, inBar = false }) {
   const location = useLocation();
-  const { data: matches = [] } = useQuery({
-    queryKey: ['kb-for-page', location.pathname],
-    queryFn: () => api.get(`/kb/for-page?path=${encodeURIComponent(location.pathname)}`),
-    staleTime: 60_000,
-  });
+  const { to, label } = useHelpArticle(location.pathname);
 
   // Full-screen live surfaces (ClassPulse teach view, active lesson) put
   // their primary action buttons in the bottom-right corner, exactly where
@@ -341,20 +338,7 @@ function ContextualHelpButton({ navigate, inBar = false }) {
     return null;
   }
 
-  // The API already orders matches most-specific-first (exact path match,
-  // then longest matching prefix) -- so the first result is always the
-  // right one to jump to directly, even when a broader article (e.g.
-  // Dashboard's bare '/admin') also technically matches as a prefix.
-  const go = () => {
-    if (matches.length) navigate(`/help/${matches[0].slug}`);
-    else navigate('/help');
-  };
-
-  // A bare icon is too easy to miss/mistake for a generic widget (chat,
-  // support bubble, etc.) — show the actual article title as a label
-  // whenever this page has a linked guide, so the link to it is
-  // unmistakable, not just discoverable if you already know to look.
-  const label = matches.length ? matches[0].title : 'Help Center';
+  const go = () => navigate(to);
 
   if (inBar) {
     return (
@@ -367,8 +351,8 @@ function ContextualHelpButton({ navigate, inBar = false }) {
   return (
     <button
       onClick={go}
-      title={matches.length ? `Help: ${matches[0].title}` : 'Help Center'}
-      className="fixed bottom-5 right-5 z-40 h-11 pl-3 pr-4 rounded-full bg-slate-800 text-white shadow-lg flex items-center gap-2 hover:bg-slate-700 max-w-[260px]"
+      title={`Help: ${label}`}
+      className="peer-has-[[data-help]]:hidden fixed bottom-5 right-5 z-40 h-11 pl-3 pr-4 rounded-full bg-slate-800 text-white shadow-lg flex items-center gap-2 hover:bg-slate-700 max-w-[260px]"
     >
       <MdiIcon path={mdiHelpCircleOutline} size="1.3em" className="flex-shrink-0" />
       <span className="text-sm font-medium truncate">{label}</span>
@@ -1134,7 +1118,7 @@ export default function Layout() {
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
         {can('dry_run.view') && <PassiveModeBanner navigate={navigate} can={can} />}
         {(can('my_classes.view') || can('classes.view')) && <ClassStrip />}
-        <main className="flex-1 overflow-auto bg-slate-100 pb-20">
+        <main className="peer flex-1 overflow-auto bg-slate-100 pb-20">
           <PageAccess user={user} />
         </main>
         <DeniedNotice />

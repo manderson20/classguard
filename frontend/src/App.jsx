@@ -5,6 +5,7 @@ import { PAGE_ACCESS, hasAccess } from './lib/access';
 // Layout
 import Layout, { firstPage } from './components/Layout';
 import NoAccess from './components/NoAccess';
+import AskWindow from './components/page/AskWindow';
 
 // Auth pages
 import Login        from './pages/Login';
@@ -145,6 +146,8 @@ function DefaultRedirect() {
 
 export default function App() {
   return (
+    <>
+    <AskWindow />
     <Routes>
       <Route path="/setup"          element={<Setup />} />
       <Route path="/login"         element={<Login />} />
@@ -207,8 +210,24 @@ export default function App() {
         <Route path="/admin/unblurred-pictures"    element={<UnblurredPicturesPage />} />
         <Route path="/admin/passive-mode"          element={<PassiveModePage />} />
         <Route path="/admin/import-websites"       element={<ImportWebsitesPage />} />
-        <Route path="/admin/ipam"                   element={<IpamFullPage />} />
-        <Route path="/admin/phones"                 element={<PhoneSystemPage />} />
+        <Route path="/admin/ipam"                   element={<IpamFullPage page="subnets" />} />
+        <Route path="/admin/ipam/vlans" element={<IpamFullPage page="vlans" />} />
+        <Route path="/admin/ipam/vrfs" element={<IpamFullPage page="vrfs" />} />
+        <Route path="/admin/ipam/sections" element={<IpamFullPage page="sections" />} />
+        <Route path="/admin/ipam/locations" element={<IpamFullPage page="locations" />} />
+        <Route path="/admin/ipam/bgp" element={<IpamFullPage page="bgp" />} />
+        <Route path="/admin/ipam/nat" element={<IpamFullPage page="nat" />} />
+        <Route path="/admin/ipam/multicast" element={<IpamFullPage page="multicast" />} />
+        <Route path="/admin/ipam/calculator" element={<IpamFullPage page="calculator" />} />
+        <Route path="/admin/ipam/activity" element={<IpamFullPage page="activity" />} />
+        <Route path="/admin/phones"                 element={<PhoneSystemPage page="phones" />} />
+        <Route path="/admin/phones/ring-groups" element={<PhoneSystemPage page="ring-groups" />} />
+        <Route path="/admin/phones/paging-groups" element={<PhoneSystemPage page="paging-groups" />} />
+        <Route path="/admin/phones/parking-lots" element={<PhoneSystemPage page="parking-lots" />} />
+        <Route path="/admin/phones/caller-id" element={<PhoneSystemPage page="caller-id" />} />
+        <Route path="/admin/phones/did-numbers" element={<PhoneSystemPage page="did-numbers" />} />
+        <Route path="/admin/phones/extension-rules" element={<PhoneSystemPage page="extension-rules" />} />
+        <Route path="/admin/phones/change-workflow" element={<PhoneSystemPage page="change-workflow" />} />
         <Route path="/admin/dhcp"                   element={<DhcpManagement />} />
         <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
         <Route path="/admin/windows-import"        element={<WindowsImportPage />} />
@@ -228,7 +247,16 @@ export default function App() {
         <Route path="/admin/network/device/:mac"    element={<NetworkDeviceDetail />} />
         <Route path="/admin/network-tools"           element={<NetworkToolsPage />} />
         <Route path="/admin/roster"                 element={<RosterPage />} />
-        <Route path="/admin/radius"                 element={<RadiusPage />} />
+        <Route path="/admin/radius"                 element={<RadiusPage page="overview" />} />
+        <Route path="/admin/radius/sessions" element={<RadiusPage page="sessions" />} />
+        <Route path="/admin/radius/sign-in-log" element={<RadiusPage page="sign-in-log" />} />
+        <Route path="/admin/radius/user-devices" element={<RadiusPage page="user-devices" />} />
+        <Route path="/admin/radius/devices" element={<RadiusPage page="devices" />} />
+        <Route path="/admin/radius/policies" element={<RadiusPage page="policies" />} />
+        <Route path="/admin/radius/nas-clients" element={<RadiusPage page="nas-clients" />} />
+        <Route path="/admin/radius/unifi" element={<RadiusPage page="unifi" />} />
+        <Route path="/admin/radius/certificates" element={<RadiusPage page="certificates" />} />
+        <Route path="/admin/radius/high-availability" element={<RadiusPage page="high-availability" />} />
         <Route path="/admin/screenshots"            element={<ScreenshotsPage />} />
         <Route path="/admin/safety-alerts"          element={<SafetyAlertsPage />} />
         <Route path="/admin/chat"                   element={<ChatAuditPage />} />
@@ -279,5 +307,6 @@ export default function App() {
       <Route path="/admin/dry-run" element={<Navigate to="/admin/passive-mode" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }
