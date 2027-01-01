@@ -215,7 +215,7 @@ function dashboard() {
       { name: 'Filtering', widgets: [
         tile(0, 0, 'dns_blocked_sites_24h', 'Sites Blocked, 24 Hours'),
         tile(12, 0, 'dns_would_block_sites_24h', 'Sites That Would Be Blocked'),
-        tile(24, 0, 'blocklist_sites', 'Sites on Blocklists'),
+        tile(24, 0, 'category_sites', 'Sites on Category Lists'),
         tile(36, 0, 'site_reviews_waiting', 'Sites to Review', ALERT),
         tile(48, 0, 'unblock_requests_pending', 'Unblock Requests', ALERT),
         tile(60, 0, 'safety_alerts_new', 'Safety Alerts to Review', ALERT),
@@ -325,10 +325,12 @@ function wallDashboard(host, { dhcp = true, radius = true, servers = 2 } = {}) {
       ...[['-2', SLATE], ['-1', RED], ['0', GREEN], ['80', AMBER], ['90', RED]].flatMap(([at, color], i) => [str(`thresholds.${i}.color`, color), str(`thresholds.${i}.threshold`, at)]),
     ],
   });
+  // Zabbix looks these hosts up by visible name, which can differ from the host
+  // name this file is made for. Only this template has items with these names.
   const serverLines = (x, width, [, use, ref], legend) => ({
     type: 'svggraph', ...place(x, 7, width, 5), hide_header: 'YES',
     fields: [
-      str('reference', `${ref}G`), str('ds.0.hosts.0', host), str('ds.0.items.0', `ClassGuard: * ${use} use`), int('ds.0.color_palette', 0),
+      str('reference', `${ref}G`), str('ds.0.hosts.0', '*'), str('ds.0.items.0', `ClassGuard: * ${use} use`), int('ds.0.color_palette', 0),
       int('ds.0.fill', 0), int('ds.0.width', 3), str('lefty_min', '0'), str('lefty_max', '100'), int('legend', legend), ...lastDay,
     ],
   });

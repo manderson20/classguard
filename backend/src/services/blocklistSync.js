@@ -133,7 +133,20 @@ async function rebuildMasterList() {
 
 // recordStats=false skips the blocklist_sources stats UPDATE — for a standby
 // filling its own Redis, whose local Postgres is a read-only replica.
-async function syncSource(sourceId, { recordStats = true } = {}) {
+async function syncSource(sourceId, options = {}) {
+  try {
+    return await importSource(sourceId, options);
+  } catch (err) {
+    // recordStats is off where the database can't be written to.
+    if (options.recordStats !== false) {
+      await query('UPDATE blocklist_sources SET last_error = $1 WHERE id = $2', [err.message.slice(0, 500), sourceId])
+        .catch(e => console.error('[blocklist] could not record the failure:', e.message));
+    }
+    throw err;
+  }
+}
+
+async function importSource(sourceId, { recordStats = true } = {}) {
   const { rows } = await query(
     'SELECT * FROM blocklist_sources WHERE id = $1',
     [sourceId]
@@ -153,7 +166,8 @@ async function syncSource(sourceId, { recordStats = true } = {}) {
   if (recordStats) await query(
     `UPDATE blocklist_sources
      SET domain_count   = $1,
-         last_synced_at = NOW()
+         last_synced_at = NOW(),
+         last_error     = NULL
      WHERE id = $2`,
     [domains.length, sourceId]
   );
