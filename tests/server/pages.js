@@ -109,8 +109,8 @@ async function visit(email, paths) {
 
 async function runClass({ page, problems }) {
   await page.goto(`/classes/${ids.classId}`);
-  await page.getByRole('button', { name: 'Start Class' }).first().click();
-  await page.locator('form').getByRole('button', { name: 'Start Class' }).click();
+  await page.getByRole('button', { name: 'Start Class' }).click();
+  await page.waitForURL('**/lesson');
   await page.goto(`/classes/${ids.classId}`);
   await page.getByRole('button', { name: 'End Class' }).click();
   await page.getByRole('button', { name: 'Start Class' }).waitFor();
