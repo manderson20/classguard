@@ -1,3 +1,5 @@
+# Updates go to main. Once new work goes to dev (see CONTRIBUTING.md), add
+# target-branch: "dev" to every entry below.
 version: 2
 updates:
   # Backend (Node/Express) -- also covered nightly in-app by the Security
@@ -6,7 +8,6 @@ updates:
   # automatic PRs, not the only safety net.
   - package-ecosystem: "npm"
     directory: "/backend"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
@@ -16,7 +17,6 @@ updates:
   # only automated coverage for these dependencies.
   - package-ecosystem: "npm"
     directory: "/frontend"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
@@ -25,58 +25,54 @@ updates:
   # the backend/frontend apps, so they need their own Dependabot coverage.
   - package-ecosystem: "npm"
     directory: "/dns-engine"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
 
   - package-ecosystem: "npm"
     directory: "/chrome-extension"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
 
+  # The browser that .github/workflows/ci.yml opens the website with
+  - package-ecosystem: "npm"
+    directory: "/tests/server"
+    schedule:
+      interval: "weekly"
+
   # Docker base images (Node, nginx, etc. pinned in each Dockerfile)
   - package-ecosystem: "docker"
     directory: "/backend"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
   - package-ecosystem: "docker"
     directory: "/frontend"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
   - package-ecosystem: "docker"
     directory: "/dns-engine"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
   - package-ecosystem: "docker"
     directory: "/chrome-extension"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
   - package-ecosystem: "docker"
     directory: "/infrastructure/kea"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
   - package-ecosystem: "docker"
     directory: "/infrastructure/vpn"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
   - package-ecosystem: "docker"
     directory: "/infrastructure/scep"
-    target-branch: "dev"
     schedule:
       interval: "weekly"
 
   # GitHub Actions workflows
   - package-ecosystem: "github-actions"
     directory: "/"
-    target-branch: "dev"
     schedule:
       interval: "weekly"

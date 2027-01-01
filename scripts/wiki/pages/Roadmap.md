@@ -14,9 +14,10 @@ The network access control layer — BYOD Wi-Fi (Google-credential auth gated by
 
 ## 📈 Monitoring
 
-- Zabbix on a real server (the template import was tested on Zabbix 8.0.1)
+- Checking the Zabbix template's numbers on a real server (tested on Zabbix 8.0.1 and 7.0.33 with made-up data)
 - ~~Scheduled backups with a retention policy and UI~~ — shipped in v0.17.0 ([[Backup & Restore|Backup and Restore]])
 - Restore rehearsal on a real node pair (a single server was rehearsed in v0.26.1)
+- ~~Going back after an update~~ — restore points shipped in v0.45.0, with copies on standby servers in v0.49.0
 
 See [[Monitoring & Wallboard]].
 
@@ -28,10 +29,10 @@ See [[Monitoring & Wallboard]].
 
 ## 💻 ClassGuard for Mac
 
-A first version ships with the server for test Macs: it handles the Screen Recording and Location permissions, reports each Mac's status, and helps find lost Macs. See [[Mac App]] and [[Lost Mode]].
+The app ships with the server and keeps itself up to date. It handles the Screen Recording and Location permissions, reports each Mac's status, and helps find lost Macs. See [[Mac App]] and [[Lost Mode]].
 
 - Testing on a real Mac
-- App-use reports, full-screen monitoring and teacher app blocking (planned)
+- ~~App-use reports, full-screen monitoring and teacher app blocking~~ — shipped in v0.47.0
 
 ## 🏫 Schools
 
@@ -40,8 +41,8 @@ A first version ships with the server for test Macs: it handles the Screen Recor
 
 ## ⚙️ Platform & HA
 
-- New production node pair; current pair becomes the staging/dev environment
-- Backup/restore workflow hardening (config, identity keys, host files, database)
+- Moving the current servers into production, with a separate development server to try new versions on first
+- ~~Stable and development versions~~ — shipped in v0.53.0
 - Routine cleanup of test-only artifacts
 
 ## How this maps to issues

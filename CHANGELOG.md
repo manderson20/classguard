@@ -30,6 +30,62 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.55.0] - 2027-01-01
+
+### Added
+
+- **A Zabbix dashboard for a screen on the wall**, under Integrations ▸ Zabbix. It fills one full screen with whether the servers, DNS filter and internet work, the main numbers, and ClassGuard's open problems, large enough to read from across a room. One spot changes every 10 seconds: DNS queries and students, then CPU, memory and disk for every server, however many there are. A server that is offline says so there. It includes DHCP and Wi-Fi sign-ins when ClassGuard handles them, and otherwise shows safety alerts and the web certificate. It needs Zabbix 8.0.
+
+### Changed
+
+- On the Zabbix dashboards, Passive Mode is red when on, with how much would have been blocked, and green when off. This replaces the separate "Would have been blocked" tile. Titles are in title case.
+- The Zabbix dashboard shows "All Online", or "2 of 8 Offline", in place of the number online. Before, the tile stayed green with one server of two down.
+
+### Upgrade notes
+
+- Download the template again under Integrations ▸ Zabbix and import it, then download and import the wall dashboard. No migrations.
+
+---
+
+## [0.54.2] - 2027-01-01
+
+### Added
+
+- Every change on GitHub is now tried on a full server before it's merged. The check installs the stable version with sample data, updates it to the new code, and makes sure that no data is lost and that sign-in, DNS and the Chrome extension download still work.
+- The same check opens every page of the website in a browser, clicks every link in the menu as an admin and as a teacher, and starts and ends a class.
+
+### Upgrade notes
+
+- Nothing changes on your servers. No migrations.
+
+---
+
+## [0.54.1] - 2027-01-01
+
+### Fixed
+
+- **Clearing a test account** with `clear-test-account.js` now also deletes its AI chats, and takes the student's name off sites in Site Review.
+- The Roadmap page in the wiki listed Mac app features as planned that came with 0.47.0. It also matches the current plan for the servers.
+
+### Upgrade notes
+
+- No migration, and no new permissions.
+
+---
+
+## [0.54.0] - 2027-01-01
+
+### Changed
+
+- **The long menu categories are split into subcategories.** Policies & Safety, DNS & Network, Device Fleet and System show their pages under headings, such as **Student Activity** or **Servers**, in the flyout menu and the full list. The headings and the pages under them are in alphabetical order, and no page takes an extra click.
+- New work goes straight to the stable version on `main` for now, with normal version numbers. The choice under **System Updates** and the `dev` branch stay, for when a separate development server is in use. `CONTRIBUTING.md` has the steps to switch.
+
+### Upgrade notes
+
+- Migration 191 adds a sentence about this to the Dashboard help article.
+
+---
+
 ## [0.53.0] - 2027-01-01
 
 ### Added
