@@ -55,7 +55,7 @@ It alerts on what is broken, not on ordinary use. Limits such as disk or DHCP po
 With the template on a host for the shared address and on one for each server, all of them show the numbers, but only one raises the alarms, so you get each alarm once. **Integrations ▸ Zabbix** shows which one.
 
 - ClassGuard prefers a host with "VIP", "shared" or "cluster" in its name, then one that isn't named after a server.
-- When that host doesn't ask for 15 minutes, another one takes over. When it comes back, it raises the alarms again. An alarm that is open stays open on its host until the problem is over, so for a while you can see it on two hosts.
+- When that host doesn't ask for 15 minutes, another one takes over. If you remove or turn off that host, a new alarm can therefore be up to 17 minutes late. When it comes back, it raises the alarms again. An alarm that is open stays open on its host until the problem is over, so for a while you can see it on two hosts.
 - "No answer for 5 minutes" comes from every host that gets no answer, because ClassGuard can't choose one then.
 - On the other hosts, the items for servers, subnets and syncs end in "(copy)", so that graphs don't show them twice.
 - Each Zabbix server gets its own full set of alarms. When ClassGuard can't see the address of the Zabbix server, every host raises alarms.
