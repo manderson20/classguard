@@ -48,8 +48,17 @@ git config --system --add safe.directory "$W/github.git"
 release "$OLD"
 
 step "Install $OLD_VERSION"
-ss -Hltnup | grep -E ':(80|443) ' || true   # anything here is in ClassGuard's way
 git clone -q "$W/github.git" "$SERVER"
+# Some of GitHub's machines have a proxy of their own on 127.0.0.2:443, and then
+# nothing can use port 443 on every address. So the website only gets the
+# address install.sh finds too.
+ADDRESS=$(ip route get 1.1.1.1 2>/dev/null | sed -nE 's/.* src ([0-9.]+).*/\1/p' || true)
+cat > "$W/ports.yml" <<YML
+services:
+  frontend:
+    ports: !override [ "${ADDRESS:-127.0.0.1}:80:80", "${ADDRESS:-127.0.0.1}:443:443" ]
+YML
+export COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.yml}:$W/ports.yml"
 install install
 set -a
 BASE=$(sed -n 's/^APP_URL=//p' "$SERVER/.env")
