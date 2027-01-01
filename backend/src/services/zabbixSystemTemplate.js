@@ -139,6 +139,10 @@ function pretty(key) {
 // passive_mode_would_block: "Off", or "On" with the number on the lines below.
 const passive = (before, after) => rewrite([...COMMAS, '^([\\d,]+)$', `${before}On\n\\1 ${after}`, '^-1$', `${before.trim()}${before && '\n'}Off`]);
 
+// servers_status: how many of all servers are offline.
+const SERVERS = { thresholds: [['0', GREEN], ['1000', RED]] };
+const SERVERS_TEXT = rewrite(['^1$', 'Online', '^\\d{1,3}$', 'All Online', '^(\\d+)00(\\d)$', '\\1 of \\2 Offline', '^(\\d+)0(\\d\\d)$', '\\1 of \\2 Offline', '^(\\d+)(\\d{3})$', '\\1 of \\2 Offline']);
+
 // plain: the value as Zabbix formats it, for ages, sizes and anything that can
 // be missing ("No data").
 function tile(x, y, key, label, { thresholds = [], plain = false, width = 12, text = pretty(key), size = 45 } = {}) {
@@ -201,7 +205,7 @@ function dashboard() {
         tile(48, 0, 'passive_mode_would_block', 'Passive Mode', { ...MODE, width: 24, size: 28, text: passive('', 'Would Have Been Blocked') }),
         graph(0, 2, 36, 'DNS Queries, per 5 Minutes', [['dns_queries_5m', BLUE, 'All'], ['dns_blocked_5m', ORANGE, 'Blocked'], ['dns_would_block_5m', YELLOW, 'Would Have Been Blocked']], 'DNSQB'),
         problems(36, 2, 36, 6),
-        tile(0, 8, 'servers_offline', 'Servers', { thresholds: [['0', GREEN], ['1', RED]] }),
+        tile(0, 8, 'servers_status', 'Servers', { ...SERVERS, text: SERVERS_TEXT, size: 40 }),
         tile(12, 8, 'dns_engine_up', 'DNS Filter', STATE),
         tile(24, 8, 'dhcp_up', 'DHCP Server', STATE),
         tile(36, 8, 'internet_up', 'Internet', STATE),
@@ -233,7 +237,7 @@ function dashboard() {
         graph(36, 8, 36, 'Internet Response Time (ms)', [['internet_latency_ms', BLUE, 'Response time']], 'INETL'),
       ] },
       { name: 'Servers', widgets: [
-        tile(0, 0, 'servers_offline', 'Servers', { thresholds: [['0', GREEN], ['1', RED]] }),
+        tile(0, 0, 'servers_status', 'Servers', { ...SERVERS, text: SERVERS_TEXT, size: 40 }),
         tile(12, 0, 'shared_address_holders', 'Hold Shared Address', { thresholds: [['0', RED], ['1', GREEN], ['2', RED]], plain: true }),
         tile(24, 0, 'server_warnings', 'Shared Address Warnings', ALERT),
         tile(36, 0, 'backup_age', 'Last Backup', { plain: true }),
@@ -289,45 +293,53 @@ const wallPlain = (x, y, width, height, key, label, { thresholds, size = 34 }) =
 ], thresholds);
 
 // dhcp and radius: whether the school uses them. Without one, other tiles take
-// the place of its tiles.
-function wallDashboard(host, { dhcp = true, radius = true } = {}) {
+// the place of its tiles. servers: how many there are now. More can join later
+// and show up by themselves, only smaller.
+function wallDashboard(host, { dhcp = true, radius = true, servers = 2 } = {}) {
   const hostField = { type: 'HOST', name: 'hostids.0', value: { host } };
   const count = { color: SLATE };
   const waiting = { color: SLATE, thresholds: [['1', AMBER]] };
-  const lastDay = [str('time_period.from', 'now-24h'), str('time_period.to', 'now')];
+  // source 1: every value. By itself Zabbix gives a narrow graph hourly averages.
+  const lastDay = [int('source', 1), str('time_period.from', 'now-24h'), str('time_period.to', 'now')];
   // Zabbix's own titles are small, so a graph gets a title tile. Every tile needs
   // an item, and this one never shows its value.
-  const title = (x, width, text) => wallTile(x, 7, width, 1, [
+  const title = (x, width, text) => wallTile(x, 6, width, 1, [
     item('itemid.0', 'servers_total'), int('show.0', 1), str('description', text), int('desc_v_pos', 1), int('desc_size', 62), int('desc_bold', 1),
   ]);
   const wallGraph = (x, width, text, lines, ref) => {
-    const g = graph(x, 8, width, '', lines, ref);
+    const g = graph(x, 7, width, '', lines, ref);
     return [title(x, width, text), {
-      ...g, height: '4', hide_header: 'YES',
+      ...g, height: '5', hide_header: 'YES',
       fields: [...g.fields.map(f => (f.value === '1m' ? { ...f, value: '10m' } : f)), ...lastDay],
     }];
   };
-  // One number and one line for each server. The names are patterns, so a new
+  // One number or one line for each server. The names are patterns, so a new
   // server shows up by itself.
-  const perServer = (text, use, ref) => [
-    title(0, 44, text),
-    {
-      type: 'honeycomb', ...place(0, 8, 18, 4), hide_header: 'YES',
-      fields: [
-        str('reference', `${ref}H`), hostField, str('items.0', `ClassGuard: * ${use}`),
-        str('primary_label', `{{ITEM.NAME}.regrepl("^ClassGuard: (.*) ${use}$","\\1")}`), int('primary_label_size_type', 1), int('primary_label_size', 19),
-        int('secondary_label_type', 1), int('secondary_label_decimal_places', 0), int('secondary_label_size_type', 1), int('secondary_label_size', 34),
-        ...[['0', GREEN], ['80', AMBER], ['90', RED]].flatMap(([at, color], i) => [str(`thresholds.${i}.color`, color), str(`thresholds.${i}.threshold`, at)]),
-      ],
-    },
-    {
-      type: 'svggraph', ...place(18, 8, 26, 4), hide_header: 'YES',
-      fields: [
-        str('reference', `${ref}G`), str('ds.0.hosts.0', host), str('ds.0.items.0', `ClassGuard: * ${use}`), int('ds.0.color_palette', 0),
-        int('ds.0.fill', 0), int('ds.0.width', 3), str('lefty_min', '0'), str('lefty_max', '100'), ...lastDay,
-      ],
-    },
-  ];
+  const USES = [['CPU Use', 'CPU use', 'CPU'], ['Memory Use', 'memory use', 'MEM'], ['Disk Use', 'disk use', 'DSK']];
+  const serverNumbers = (x, width, [, use, ref]) => ({
+    type: 'honeycomb', ...place(x, 7, width, 5), hide_header: 'YES',
+    fields: [
+      str('reference', `${ref}H`), hostField, str('items.0', `ClassGuard: * ${use}`),
+      str('primary_label', `{{ITEM.NAME}.regrepl("^ClassGuard: (.*) ${use}$","\\1")}`), int('primary_label_size_type', 1), int('primary_label_size', 25),
+      int('secondary_label_type', 1), int('secondary_label_decimal_places', 0), int('secondary_label_size_type', 1), int('secondary_label_size', 34),
+      ...[['0', GREEN], ['80', AMBER], ['90', RED]].flatMap(([at, color], i) => [str(`thresholds.${i}.color`, color), str(`thresholds.${i}.threshold`, at)]),
+    ],
+  });
+  const serverLines = (x, width, [, use, ref], legend) => ({
+    type: 'svggraph', ...place(x, 7, width, 5), hide_header: 'YES',
+    fields: [
+      str('reference', `${ref}G`), str('ds.0.hosts.0', host), str('ds.0.items.0', `ClassGuard: * ${use}`), int('ds.0.color_palette', 0),
+      int('ds.0.fill', 0), int('ds.0.width', 3), str('lefty_min', '0'), str('lefty_max', '100'), int('legend', legend), ...lastDay,
+    ],
+  });
+  // With many servers the numbers need the whole spot to stay readable, so the
+  // three graphs share a page of their own.
+  const serverSlides = servers <= 4
+    ? USES.map(use => [title(0, 44, use[0]), serverNumbers(0, 18, use), serverLines(18, 26, use, 1)])
+    : [
+      ...USES.map(use => [title(0, 44, use[0]), serverNumbers(0, 44, use)]),
+      USES.flatMap((use, i) => [title([0, 15, 30][i], [15, 15, 14][i], use[0]), serverLines([0, 15, 30][i], [15, 15, 14][i], use, 0)]),
+    ];
   // Zabbix can't change one tile by itself, but it can go through the pages of a
   // dashboard. These pages differ only in this spot, so only this spot changes.
   const slides = [
@@ -335,23 +347,21 @@ function wallDashboard(host, { dhcp = true, radius = true } = {}) {
       ...wallGraph(0, 26, 'DNS Queries', [['dns_queries_5m', BLUE, 'All'], ['dns_blocked_5m', ORANGE, 'Blocked'], ['dns_would_block_5m', YELLOW, 'Would Have Been Blocked']], 'DNSQ'),
       ...wallGraph(26, 18, 'Students Browsing', [['students_active_15m', GREEN, 'Students']], 'STUD'),
     ],
-    perServer('CPU Use', 'CPU use', 'CPU'),
-    perServer('Memory Use', 'memory use', 'MEM'),
-    perServer('Disk Use', 'disk use', 'DSK'),
+    ...serverSlides,
     ...(radius ? [wallGraph(0, 44, 'Wi-Fi Sign-Ins', [['radius_accepts_5m', BLUE, 'Accepted'], ['radius_rejects_5m', RED, 'Rejected']], 'WIFI')] : []),
   ];
   const widgets = [
-    wallState(0, 'servers_offline', 'Servers', { thresholds: [['0', GREEN], ['1', RED]] }),
+    wallState(0, 'servers_status', 'Servers', { ...SERVERS, text: `Servers\n${SERVERS_TEXT}` }),
     wallState(11, 'dns_engine_up', 'DNS Filter', STATE),
     wallState(22, 'internet_up', 'Internet', STATE),
     wallState(33, 'internet_dns_up', 'Upstream DNS', STATE),
     dhcp ? wallState(44, 'dhcp_up', 'DHCP Server', STATE)
       : wallPlain(44, 0, 11, 3, 'certificate_days_left', 'Certificate Days Left', CERTIFICATE),
     wallState(55, 'passive_mode_would_block', 'Passive Mode', { ...MODE, width: 17, text: passive('Passive Mode ', 'Would Have\nBeen Blocked') }),
-    wallValue(0, 3, 24, 4, 'students_active_15m', 'Students Browsing Now', count),
-    wallValue(24, 3, 24, 4, 'dns_queries_24h', 'DNS Queries, 24 Hours', count),
-    wallValue(48, 3, 24, 4, 'dns_blocked_24h', 'Blocked, 24 Hours', count),
-    { type: 'problems', name: 'Open Problems', ...place(44, 7, 28, 5),
+    wallValue(0, 3, 24, 3, 'students_active_15m', 'Students Browsing Now', count),
+    wallValue(24, 3, 24, 3, 'dns_queries_24h', 'DNS Queries, 24 Hours', count),
+    wallValue(48, 3, 24, 3, 'dns_blocked_24h', 'Blocked, 24 Hours', count),
+    { type: 'problems', name: 'Open Problems', ...place(44, 6, 28, 6),
       fields: [str('reference', 'WPRBL'), hostField, int('show', 3), int('show_timeline', 0)] },
     wallValue(0, 12, 12, 3, 'lessons_active', 'Lessons Running', count),
     wallValue(12, 12, 12, 3, 'network_clients_online', 'Devices Online', count),
@@ -370,7 +380,7 @@ function wallDashboard(host, { dhcp = true, radius = true } = {}) {
         name: WALL, display_period: '10', auto_start: 'YES',
         pages: slides.map((slide, page) => ({
           // A reference is five letters and has to differ between pages.
-          widgets: [...widgets, ...slide].map(w => ({ ...w, fields: w.fields.map(onHost).map(f => (f.name === 'reference' ? { ...f, value: `${f.value.slice(0, 4)}${'ABCDE'[page]}` } : f)) })),
+          widgets: [...widgets, ...slide].map(w => ({ ...w, fields: w.fields.map(onHost).map(f => (f.name === 'reference' ? { ...f, value: `${f.value.slice(0, 4)}${'ABCDEF'[page]}` } : f)) })),
         })),
       }],
     },

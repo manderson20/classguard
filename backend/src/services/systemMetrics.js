@@ -268,7 +268,8 @@ const SECTIONS = [
     metrics: {
       servers_total:  { name: 'Servers' },
       servers_online: { name: 'Servers online' },
-      servers_offline: { name: 'Servers offline', states: ['All Online', '1 Offline', '2 Offline', '3 Offline'] },
+      // A Zabbix tile reads one item, so this holds both: 2008 is 2 of 8 offline.
+      servers_status: { name: 'Servers offline and in total', description: 'Servers offline times 1000, plus all servers. 2008 means 2 of 8 are offline.' },
       server_versions: {
         name: 'ClassGuard versions in use',
         trigger: { expression: 'min({item},1h)>1', name: 'Servers run different ClassGuard versions', priority: PAGE.warning },
@@ -313,7 +314,7 @@ const SECTIONS = [
       return {
         servers_total:  servers.length,
         servers_online: servers.filter(s => s.online).length,
-        servers_offline: servers.filter(s => !s.online).length,
+        servers_status: servers.filter(s => !s.online).length * 1000 + servers.length,
         server_versions: new Set(nodes.map(n => n.version).filter(Boolean)).size,
         shared_address_holders: everyoneAnswered ? vip.holders.length : null,
         server_warnings: vip.failed ? null : (vip.alerts || []).length,

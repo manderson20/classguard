@@ -51,7 +51,8 @@ router.get('/zabbix/wall', ...auth, async (req, res) => {
   const { rows: [uses] } = await pool.query(
     `SELECT EXISTS (SELECT 1 FROM dhcp_subnets WHERE is_active) AS dhcp,
             EXISTS (SELECT 1 FROM radius_sessions WHERE is_active)
-              OR EXISTS (SELECT 1 FROM radius_auth_log WHERE result = 'accepted' AND logged_at > NOW() - INTERVAL '30 days') AS radius`);
+              OR EXISTS (SELECT 1 FROM radius_auth_log WHERE result = 'accepted' AND logged_at > NOW() - INTERVAL '30 days') AS radius,
+            (SELECT COUNT(*)::int FROM nodes WHERE is_active) AS servers`);
   res.set('Content-Type', 'application/yaml');
   res.set('Content-Disposition', 'attachment; filename="classguard_wall_dashboard.yaml"');
   res.send(wallYaml(host, uses));

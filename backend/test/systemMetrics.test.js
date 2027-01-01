@@ -46,9 +46,9 @@ test('ids and keys are unique, and the dashboard only uses items that exist', ()
 
 test('the wall dashboard only uses items that exist, on the host it is given', () => {
   const keys = new Set(buildTemplate().zabbix_export.templates[0].items.map(i => i.key));
-  for (const used of [true, false]) {
-    const [dashboard] = wallDashboard('My host', { dhcp: used, radius: used }).zabbix_export.dashboards;
-    assert.equal(dashboard.pages.length, used ? 5 : 4);
+  for (const [used, servers, pages] of [[true, 2, 5], [false, 1, 4], [true, 10, 6], [false, 5, 5]]) {
+    const [dashboard] = wallDashboard('My host', { dhcp: used, radius: used, servers }).zabbix_export.dashboards;
+    assert.equal(dashboard.pages.length, pages);
     assert.ok(!JSON.stringify(dashboard).includes(TEMPLATE));
     assert.equal(JSON.stringify(dashboard).includes('DHCP'), used);
     assert.equal(JSON.stringify(dashboard).includes('radius'), used);
