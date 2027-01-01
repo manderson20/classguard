@@ -1,7 +1,7 @@
 -- Help articles for copies of restore points on the other servers. Each
 -- replaces one shipped sentence, and does nothing where it was edited.
 
-UPDATE kb_articles SET updated_at = NOW(), content = replace(replace(replace(content,
+UPDATE kb_articles SET content_version = '0.49.0', updated_at = NOW(), content = replace(replace(replace(content,
   $kb$**Restore points** are for going back on the same server. Each one$kb$,
   $kb$**Restore points** are for going back after an update, or when the primary server is lost. Each one$kb$),
   $kb$- They stay on the primary server and aren't a copy for when that server is lost. Use the encrypted backups below for that.$kb$,

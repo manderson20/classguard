@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [Unreleased]
+## [0.49.0] - 2027-01-01
 
 ### Added
 
@@ -23,7 +23,13 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Changed
 
 - Deleting a restore point deletes it on every server.
-- The update restarts the database once, because Postgres now gets read access to the restore point folder. Nothing has to be done by hand.
+
+### Upgrade notes
+
+- This update restarts the database once on each server, to let it read the restore point folder. That usually takes a few seconds, longer on a busy server. Pages may show an error or stop loading for a moment, just before the usual minute or two in which the site restarts. Nothing has to be done by hand.
+- Update the servers one after the other, so one keeps working while the other restarts. **Update now** starts all of them within a minute, so click **Cancel** next to the primary straight away and let the standby finish. Then click **Update now** again for the primary. The standby runs its update a second time, which changes nothing.
+- Copying starts once both servers have this version. Standby servers then also hold student data unencrypted, in `/var/backups/classguard/restore-points`, readable by root only.
+- If you use the Zabbix template, download and import it again.
 
 ---
 
