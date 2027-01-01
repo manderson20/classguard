@@ -227,8 +227,8 @@ export default function ActiveLesson() {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-4">
-          <Switch label="Student chat" on={cls.student_chat} disabled={!may.teach || !may.chat || switches.isPending} onChange={v => switches.mutate({ student_chat: v })} />
-          <Switch label="Off-task alerts" on={cls.off_task_alerts} disabled={!may.teach || switches.isPending} onChange={v => switches.mutate({ off_task_alerts: v })} />
+          <Switch label="Student Chat" on={cls.student_chat} disabled={!may.teach || !may.chat || switches.isPending} onChange={v => switches.mutate({ student_chat: v })} />
+          <Switch label="Off-Task Alerts" on={cls.off_task_alerts} disabled={!may.teach || switches.isPending} onChange={v => switches.mutate({ off_task_alerts: v })} />
           <button disabled={!may.teach} onClick={() => changeFilter(null)} title="Change the filter for the whole class"
             className={`flex items-center gap-1.5 max-w-xs border rounded-lg px-3 py-1.5 text-sm font-semibold ${lesson.restriction_mode === 'monitor' ? 'border-slate-300 bg-white text-slate-700' : 'border-emerald-700 bg-emerald-50 text-emerald-900'}`}>
             <Icon path={mdiFilterOutline} size={0.7} className="flex-shrink-0" /><span className="truncate">{lessonSummary(lesson)}</span>{may.teach && <Icon path={mdiChevronDown} size={0.7} className="flex-shrink-0" />}
@@ -282,7 +282,7 @@ export default function ActiveLesson() {
             ))}
             <div className="flex flex-wrap items-center gap-3 ml-auto">
               {cls.groups.length > 0 && <Pick label="Group" value={group} onChange={setGroup}><option value="">Everyone</option>{cls.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</Pick>}
-              <Pick label="Sort by" value={sort} onChange={(v) => { setSort(v); remember('cg_live_sort', v); }}>{SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</Pick>
+              <Pick label="Sort By" value={sort} onChange={(v) => { setSort(v); remember('cg_live_sort', v); }}>{SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</Pick>
               {may.screens && <Pick label="Size" value={size} onChange={(v) => { setSize(v); remember('cg_live_size', v); }}>{SIZES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</Pick>}
             </div>
           </div>

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
+import InstructionsLink from '../components/InstructionsLink';
 
 function timeSince(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -42,7 +43,7 @@ export default function LockdownTests() {
         <h1 className="text-2xl font-bold text-slate-900">Lockdown Tests</h1>
         <p className="text-slate-500 text-sm mt-0.5">
           {seesEveryone
-            ? 'Every student currently locked into a test, district-wide — use this to get a student out if a lockdown gets stuck.'
+            ? 'Every student currently locked into a test, in every school.'
             : 'Students currently locked into a test from your classes.'}
         </p>
       </div>
@@ -102,9 +103,8 @@ export default function LockdownTests() {
       )}
 
       <p className="text-xs text-slate-400 mt-4">
-        This is a soft lock — a browser extension can pin a student to the test page and close stray
-        tabs/windows, but it can't block switching to another application at the OS level. Use this page
-        to release a student if a lockdown gets stuck or needs to end early.
+        Releases a student whose lockdown gets stuck or has to end early. A lockdown covers Chrome only, not
+        other apps. <InstructionsLink to="lockdown-tests" />
       </p>
     </div>
   );

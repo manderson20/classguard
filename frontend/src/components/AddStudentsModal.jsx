@@ -34,7 +34,7 @@ export default function AddStudentsModal({ classId, onClose }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <h2 className="font-semibold text-slate-900 text-lg">Add students</h2>
+          <h2 className="font-semibold text-slate-900 text-lg">Add Students</h2>
           <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
         </div>
 
@@ -53,7 +53,7 @@ export default function AddStudentsModal({ classId, onClose }) {
             </>
           ) : (
             <>
-              <label className="label" htmlFor="student-emails">Student email addresses</label>
+              <label className="label" htmlFor="student-emails">Student Email Addresses</label>
               <textarea id="student-emails" className="input font-mono text-xs" rows={8} autoFocus value={text} onChange={e => setText(e.target.value)}
                 placeholder={'student1@students.example.org\nstudent2@students.example.org'} />
               <p className="text-xs text-slate-500">

@@ -7,6 +7,7 @@ import {
   mdiAlertCircle, mdiDownload, mdiCalendar, mdiAutorenew, mdiSync,
 } from '@mdi/js';
 import api from '../../lib/api';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const OS_TABS = [
   { value: '',        label: 'All'     },
@@ -273,9 +274,9 @@ function CertStatusView() {
           <div className="flex items-start gap-2">
             <MdiIcon path={mdiCertificateOutline} size="1.1em" className="text-blue-600 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-blue-900 text-sm">Renewed vs. Replaced — not the same thing</p>
+              <p className="font-semibold text-blue-900 text-sm">Renewed or Replaced?</p>
               <p className="text-blue-700 text-xs mt-0.5">
-                Only a certificate <span className="font-semibold">replacement</span> requires wiping all devices. Click for details.
+                Only a <span className="font-semibold">replaced</span> certificate means wiping every device. Click for details.
               </p>
             </div>
           </div>
@@ -285,29 +286,23 @@ function CertStatusView() {
         {showHelp && (
           <div className="mt-3 pt-3 border-t border-blue-200 grid sm:grid-cols-2 gap-4 text-sm">
             <div className="bg-white/70 rounded-lg p-3">
-              <p className="font-semibold text-green-700 mb-1">✓ Renewed (same push topic)</p>
+              <p className="font-semibold text-green-700 mb-1">✓ Renewed (Same Push Topic)</p>
               <p className="text-slate-600 text-xs">
-                You clicked <strong>Renew</strong> on an existing certificate in the Apple Push Certificates Portal.
-                The push topic stays the same — all enrolled devices continue to receive MDM commands normally.
-                No device action required.
+                You renewed the existing certificate. The push topic stays the same, and devices keep working.
               </p>
             </div>
             <div className="bg-white/70 rounded-lg p-3">
-              <p className="font-semibold text-red-700 mb-1">⚠ Replaced (new push topic)</p>
+              <p className="font-semibold text-red-700 mb-1">⚠ Replaced (New Push Topic)</p>
               <p className="text-slate-600 text-xs">
-                You created a <strong>new</strong> certificate (different Apple ID, or the old one expired/was revoked and you
-                couldn't renew it). The push topic changes — Mosyle can no longer send MDM commands to any
-                previously-enrolled device. Every device must be wiped and re-enrolled.
+                You created a <strong>new</strong> certificate. The push topic changes, and every device must be wiped and
+                enrolled again.
               </p>
             </div>
             <div className="sm:col-span-2 bg-white/70 rounded-lg p-3">
-              <p className="font-semibold text-slate-700 mb-1">Where to find the date and Apple ID</p>
+              <p className="font-semibold text-slate-700 mb-1">Where to Find the Date and Apple ID</p>
               <p className="text-slate-600 text-xs">
-                Go to <strong>Mosyle Manager → Settings → MDM Settings</strong> and look for the Push Certificate section —
-                it shows the Apple ID and creation/expiry dates. You can also check the
-                <strong> Apple Push Certificates Portal</strong> (identity.apple.com/pushcert) — the certificate history
-                shows exactly when each cert was created and under which Apple ID. Use the <strong>Created</strong> date
-                of your current certificate as the replacement date below.
+                In Mosyle, open <strong>Settings ▸ MDM Settings ▸ Push Certificate</strong>. Enter its <strong>Created</strong>{' '}
+                date below. <InstructionsLink to="device-fleet" />
               </p>
             </div>
           </div>
@@ -330,7 +325,7 @@ function CertStatusView() {
               autoDetected ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'
             }`}>
               <MdiIcon path={autoDetected ? mdiAlertCircle : mdiCheckCircle} size="0.8em" />
-              {autoDetected ? 'Estimated — verify this date' : 'Manually set'}
+              {autoDetected ? 'Estimated: Check This Date' : 'Manually Set'}
             </div>
           )}
         </div>
@@ -351,7 +346,7 @@ function CertStatusView() {
             </div>
             {autoDetected && certDate && !dateInput && (
               <p className="text-xs text-amber-600">
-                Estimated from enrollment spike — may not be accurate. Verify against your cert portal.
+                Estimated from the day many devices enrolled. Check it in the Apple Push Certificates Portal.
               </p>
             )}
           </label>
@@ -386,7 +381,7 @@ function CertStatusView() {
               />
             </div>
             <p className="text-xs text-slate-400">
-              When the old APNS certificate expires. After this date, stale devices can be auto-detected by last heartbeat.
+              When the old certificate expires. After that, ClassGuard can find devices that stopped responding.
             </p>
           </label>
         </div>
@@ -419,7 +414,7 @@ function CertStatusView() {
         {certDate && !dateInput && (
           <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap gap-4 text-sm">
             <div>
-              <span className="text-xs text-slate-400 uppercase tracking-wide">Certificate created</span>
+              <span className="text-xs text-slate-400 uppercase tracking-wide">Certificate Created</span>
               <p className="font-semibold text-slate-800 mt-0.5">{new Date(certDate).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
             </div>
             {appleId && (
@@ -430,7 +425,7 @@ function CertStatusView() {
             )}
             {certExpiry && (
               <div>
-                <span className="text-xs text-slate-400 uppercase tracking-wide">Old certificate expires</span>
+                <span className="text-xs text-slate-400 uppercase tracking-wide">Old Certificate Expires</span>
                 <p className="font-semibold text-amber-700 mt-0.5">{new Date(certExpiry).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
               </div>
             )}
@@ -444,8 +439,7 @@ function CertStatusView() {
           <div>
             <h3 className="font-semibold text-slate-900">Reconcile from Mosyle Export</h3>
             <p className="text-sm text-slate-500 mt-0.5">
-              Export the <strong>converted devices</strong> list from Mosyle and upload it here.
-              ClassGuard will mark those devices as on the new certificate and all others as needing re-enrollment.
+              Upload the list of <strong>converted devices</strong> from Mosyle. All other devices are marked as needing enrollment.
             </p>
             <p className="text-xs text-slate-400 mt-1">
               In Mosyle: <span className="font-mono bg-slate-100 px-1 rounded">Devices → Filter by push cert status → Export CSV</span>
@@ -465,7 +459,7 @@ function CertStatusView() {
                 Matched {importResult.matchedInDb} of {importResult.convertedInFile} UDIDs from file.
                 Now showing <span className="font-semibold">{importResult.newCert} on new cert</span> / {importResult.oldCert} needing re-enrollment.
                 {importResult.unblocked > 0 && (
-                  <> <span className="font-semibold">{importResult.unblocked} WiFi block{importResult.unblocked !== 1 ? 's' : ''} automatically lifted</span> — those devices can now rejoin the main network.</>
+                  <> <span className="font-semibold">{importResult.unblocked} WiFi block{importResult.unblocked !== 1 ? 's' : ''} lifted</span>. Those devices can now rejoin the main network.</>
                 )}
               </>
             ) : (
@@ -481,8 +475,7 @@ function CertStatusView() {
           <div>
             <h3 className="font-semibold text-slate-900">802.1X WiFi Enforcement</h3>
             <p className="text-sm text-slate-500 mt-0.5">
-              Block old-cert devices from the main wireless network via RADIUS. Students must bring
-              devices to IT for wipe and re-enrollment on the remediation network.
+              Blocks devices with the old certificate from the main Wi-Fi network. <InstructionsLink to="device-fleet" />
             </p>
           </div>
           {wifiBlockedCount > 0 && (
@@ -518,7 +511,7 @@ function CertStatusView() {
               onClick={() => handleWifiAction('unblock-wifi')}
             >
               <MdiIcon path={mdiCheckCircle} size="0.9em" />
-              {wifiAction === 'unblock-wifi' ? 'Unblocking…' : 'Unblock Re-enrolled Devices'}
+              {wifiAction === 'unblock-wifi' ? 'Unblocking…' : 'Unblock Re-Enrolled Devices'}
             </button>
           )}
         </div>
@@ -532,7 +525,7 @@ function CertStatusView() {
         {wifiResult && (
           <div className={`mt-3 rounded-lg px-4 py-3 text-sm ${wifiResult.ok ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-800'}`}>
             {wifiResult.ok ? (
-              wifiResult.action === 'detect-stale'  ? <>Detected {wifiResult.detected} stale device{wifiResult.detected !== 1 ? 's' : ''} — now showing {wifiResult.oldCert} needing re-enrollment.</> :
+              wifiResult.action === 'detect-stale'  ? <>Detected {wifiResult.detected} stale device{wifiResult.detected !== 1 ? 's' : ''}. Now showing {wifiResult.oldCert} needing re-enrollment.</> :
               wifiResult.action === 'block-wifi'    ? <><span className="font-semibold">{wifiResult.blocked} device{wifiResult.blocked !== 1 ? 's' : ''} blocked from WiFi.</span>{wifiResult.skipped > 0 && ` ${wifiResult.skipped} skipped (no WiFi MAC).`} They will be rejected at the next 802.1X auth attempt.</> :
               wifiResult.action === 'unblock-wifi'  ? <><span className="font-semibold">{wifiResult.unblocked} device{wifiResult.unblocked !== 1 ? 's' : ''} unblocked</span> and approved to rejoin the main network.</> :
               'Done.'
@@ -559,7 +552,7 @@ function CertStatusView() {
               color="green"
             />
             <StatCard
-              label="Needs Re-enrollment"
+              label="Needs Re-Enrollment"
               value={summary.oldCert.total.toLocaleString()}
               sub={[
                 summary.oldCert.iOS    && `${summary.oldCert.iOS} iPhone`,
@@ -575,7 +568,7 @@ function CertStatusView() {
               color="slate"
             />
             <StatCard
-              label="Re-enrollment Progress"
+              label="Re-Enrollment Progress"
               value={`${Math.round((summary.newCert.total / (summary.newCert.total + summary.oldCert.total)) * 100)}%`}
               sub={`${summary.newCert.total} of ${summary.newCert.total + summary.oldCert.total} completed`}
               color="blue"
@@ -586,8 +579,8 @@ function CertStatusView() {
             <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 flex items-start gap-3">
               <MdiIcon path={mdiAlertCircle} size="1.1em" className="text-amber-600 flex-shrink-0 mt-0.5" />
               <div className="text-sm text-amber-800">
-                <span className="font-semibold">{summary.oldCert.total} device{summary.oldCert.total !== 1 ? 's' : ''} cannot receive MDM push commands.</span>
-                {' '}These devices are enrolled under the old APNS certificate. Commands sent from Mosyle (lock, wipe, profile install) will silently fail until the device is wiped and re-enrolled.
+                <span className="font-semibold">{summary.oldCert.total} device{summary.oldCert.total !== 1 ? 's' : ''} can't receive commands</span>
+                {' '}from Mosyle, such as lock, wipe or profile installs, until they are wiped and enrolled again.
               </div>
             </div>
           )}
@@ -599,7 +592,7 @@ function CertStatusView() {
         <div className="card overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
             <h3 className="font-semibold text-slate-900">
-              Devices Needing Re-enrollment
+              Devices Needing Re-Enrollment
               <span className="ml-2 text-sm font-normal text-slate-500">({allOld.length})</span>
             </h3>
             <div className="flex items-center gap-2 flex-wrap">
@@ -810,7 +803,7 @@ export default function FleetApple() {
 
           {/* Update status filter */}
           <div className="flex gap-2 mb-4 items-center">
-            <span className="text-xs text-slate-500">Update status:</span>
+            <span className="text-xs text-slate-500">Update Status:</span>
             {[{ value: '', label: 'All' }, { value: 'upToDate', label: 'Up to Date' }, { value: 'behind', label: 'Behind' }, { value: 'unknown', label: 'Unknown' }].map(opt => (
               <button
                 key={opt.value}

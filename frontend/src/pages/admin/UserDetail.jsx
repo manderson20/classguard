@@ -198,7 +198,7 @@ export default function UserDetail() {
                 disabled={impersonate.isPending}
                 className="btn-secondary text-sm w-full disabled:opacity-60"
               >
-                {impersonate.isPending ? 'Starting…' : 'View as this teacher'}
+                {impersonate.isPending ? 'Starting…' : 'View as This Teacher'}
               </button>
               <p className="text-[11px] text-slate-400 mt-1">
                 Opens a 30-minute session as {user.full_name || 'this teacher'}. Logged in Impersonation Audit.
@@ -221,8 +221,7 @@ export default function UserDetail() {
               ) : (
                 <div className="space-y-2">
                   <p className="text-xs text-slate-500">
-                    Sets a local password for this account — works even if it normally signs in via Google,
-                    as a fallback if SSO is ever unavailable.
+                    Sets a password for this account, which works even if the person normally signs in with Google.
                   </p>
                   <input
                     type="password"
@@ -279,7 +278,7 @@ export default function UserDetail() {
         {/* DNS activity */}
         {can('dns_logs.view') && <div className="card p-5">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-slate-700">DNS Activity (last 24h)</h2>
+            <h2 className="text-sm font-semibold text-slate-700">DNS Activity (Last 24h)</h2>
             <Link to={`/admin/dns/logs?student_id=${userId}`} className="text-xs text-primary-600 hover:underline whitespace-nowrap">
               Full logs →
             </Link>
@@ -319,7 +318,7 @@ export default function UserDetail() {
         {/* Extension activity (browser history) */}
         {can('browser_history.view') && <div className="card p-5">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-slate-700">Extension Activity (last 24h)</h2>
+            <h2 className="text-sm font-semibold text-slate-700">Extension Activity (Last 24h)</h2>
             <Link to={`/admin/browser-history?student_id=${userId}`} className="text-xs text-primary-600 hover:underline whitespace-nowrap">
               Full history →
             </Link>
@@ -359,7 +358,7 @@ export default function UserDetail() {
         {infosecData && (
           <div className="card p-5 lg:col-span-3">
             <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-              <h2 className="text-sm font-semibold text-slate-700">Security Awareness — Infosec IQ</h2>
+              <h2 className="text-sm font-semibold text-slate-700">Security Awareness: Infosec IQ</h2>
               <div className="flex gap-2 items-center">
                 <button
                   onClick={async () => {
@@ -481,13 +480,13 @@ export default function UserDetail() {
           <div className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
             <h2 className="font-semibold text-slate-900 mb-1">Generate Parent Filter Report</h2>
             <p className="text-xs text-slate-500 mb-4">
-              PDF report for parents showing device screen time and flagged safety events.
-              Does not include browsing history or screenshot images — those stay with school staff.
+              PDF for parents with screen time and flagged safety events. Browsing history and screenshots aren't
+              included.
             </p>
             <div className="space-y-3 mb-4">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="label text-xs">Start date</label>
+                  <label className="label text-xs">Start Date</label>
                   <input
                     type="date"
                     className="input text-sm"
@@ -497,7 +496,7 @@ export default function UserDetail() {
                   />
                 </div>
                 <div>
-                  <label className="label text-xs">End date</label>
+                  <label className="label text-xs">End Date</label>
                   <input
                     type="date"
                     className="input text-sm"

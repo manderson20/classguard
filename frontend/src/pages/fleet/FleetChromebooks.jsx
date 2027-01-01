@@ -11,6 +11,7 @@ import {
   mdiRefresh,
 } from '@mdi/js';
 import api from '../../lib/api';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const STATUS_TABS = [
   { value: '',         label: 'All'                     },
@@ -28,9 +29,9 @@ const GOOGLE_STATUS_TABS = [
 ];
 
 const DEPROVISION_REASONS = [
-  { value: 'retiring_device',             label: 'Retiring device (end of life)'   },
-  { value: 'different_model_replacement', label: 'Replacing with different model'  },
-  { value: 'upgrade_transfer',            label: 'Upgrade or transfer'             },
+  { value: 'retiring_device',             label: 'Retiring Device (End of Life)'   },
+  { value: 'different_model_replacement', label: 'Replacing with Different Model'  },
+  { value: 'upgrade_transfer',            label: 'Upgrade or Transfer'             },
   { value: 'other',                       label: 'Other'                           },
 ];
 
@@ -65,9 +66,9 @@ function AupSourceChip({ source }) {
   return (
     <span
       className="inline-flex items-center px-1.5 py-0.5 rounded text-xs bg-slate-100 text-slate-500 ml-1.5"
-      title="Estimated from model reference table — run a Google Admin sync for per-device accuracy"
+      title="Estimated from the model. Run a Google Admin sync for the exact date."
     >
-      Model estimate
+      Model Estimate
     </span>
   );
 }
@@ -76,9 +77,9 @@ function LicenseWarningChip() {
   return (
     <span
       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs bg-amber-100 text-amber-700 ml-1"
-      title="This model is marked * on Google's AUP page — the date shown assumes a Chrome Education/Enterprise Upgrade license is active and extended support has been opted into in Google Admin. Without it, this device's support may have already ended."
+      title="This date needs a Chrome Education or Enterprise Upgrade license and extended support turned on in Google Admin."
     >
-      ⚠ License required
+      ⚠ License Required
     </span>
   );
 }
@@ -169,8 +170,8 @@ function ActionModal({ action, count, onConfirm, onCancel, loading, result }) {
             <>
               {action === 'disable' && (
                 <p className="text-sm text-slate-600 mb-4">
-                  Students will not be able to sign in to {count === 1 ? 'this device' : 'these devices'} in Google Admin.
-                  The device stays enrolled and licensed — you can re-enable it at any time from the Disabled view.
+                  Students won't be able to sign in to {count === 1 ? 'this device' : 'these devices'}. You can enable{' '}
+                  {count === 1 ? 'it' : 'them'} again under Disabled.
                 </p>
               )}
               {action === 'reenable' && (
@@ -184,9 +185,8 @@ function ActionModal({ action, count, onConfirm, onCancel, loading, result }) {
                   <div className="mb-4 bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">
                     <p className="font-semibold mb-1">This action is irreversible.</p>
                     <p>
-                      {count === 1 ? 'This device' : 'These devices'} will be removed from Google MDM and
-                      {count === 1 ? ' its' : ' their'} Chrome Education Upgrade license will be freed.
-                      Re-provisioning requires a physical wipe and re-enrollment — it cannot be undone from ClassGuard.
+                      Removes {count === 1 ? 'this device' : 'these devices'} from Google Admin and frees the license. This can't be
+                      undone from ClassGuard: each device has to be wiped and enrolled again.
                     </p>
                   </div>
                   <label className="block mb-4">
@@ -363,7 +363,7 @@ export default function FleetChromebooks() {
                   onClick={() => setPendingAction('reenable')}
                 >
                   <MdiIcon path={mdiRefresh} size="1em" />
-                  Re-enable Selected ({selected.size})
+                  Re-Enable Selected ({selected.size})
                 </button>
                 <button
                   className="btn flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white"
@@ -409,8 +409,7 @@ export default function FleetChromebooks() {
       {/* Source accuracy note */}
       <p className="text-xs text-slate-400 flex items-center gap-1 mb-4">
         <MdiIcon path={mdiInformationOutline} size="0.9em" className="flex-shrink-0" />
-        AUP dates marked "Live from Google" are pulled directly from each device's record in Google Admin.
-        "Model estimate" dates are approximations — run a Google Admin sync (Fleet &gt; Cross-Sync) for per-device accuracy.
+        <span>Live from Google dates are exact. Model Estimate dates are approximate until you run a Google Admin sync. <InstructionsLink to="device-fleet" /></span>
       </p>
 
       {/* License callout banner */}
@@ -420,9 +419,8 @@ export default function FleetChromebooks() {
           <div className="flex-1 text-sm">
             <p className="font-semibold text-amber-900">Extended Support License Check Required</p>
             <p className="text-amber-800 mt-0.5">
-              {stats.license} device{stats.license !== 1 ? 's' : ''} show AUP dates that assume a Chrome Education/Enterprise
-              Upgrade license is active and extended support has been opted in via Google Admin Console. Without both, those
-              devices may already be unsupported.{' '}
+              {stats.license} device{stats.license !== 1 ? 's' : ''} show dates that need an upgrade license and extended support.
+              Without both, they may be out of support already.{' '}
               <a
                 href="https://support.google.com/chrome/a/answer/6220366"
                 target="_blank"
@@ -500,9 +498,7 @@ export default function FleetChromebooks() {
         <div className="mb-4 bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 flex items-start gap-3">
           <MdiIcon path={mdiInformationOutline} size="1.1em" className="text-slate-500 flex-shrink-0 mt-0.5" />
           <p className="text-sm text-slate-600">
-            <span className="font-semibold">Deprovisioned devices cannot be re-provisioned remotely.</span>{' '}
-            Deprovisioning removes the device from Google MDM entirely. To bring a device back into management,
-            it must be physically wiped and re-enrolled. Once re-enrolled, it will appear here as Active after the next Google Admin sync.
+            To bring a device back, wipe it and enroll it again. It shows here as Active after the next Google Admin sync.
           </p>
         </div>
       )}
@@ -512,7 +508,7 @@ export default function FleetChromebooks() {
         <div className="mb-4 bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 flex items-start gap-3">
           <MdiIcon path={mdiInformationOutline} size="1.1em" className="text-blue-500 flex-shrink-0 mt-0.5" />
           <p className="text-sm text-blue-800">
-            Select disabled devices to <span className="font-semibold">Re-enable</span> them (reverses the disable),
+            Select disabled devices to <span className="font-semibold">Re-Enable</span> them (reverses the disable),
             or <span className="font-semibold">Deprovision</span> them to permanently free the Chrome Education Upgrade license.
           </p>
         </div>
@@ -524,7 +520,7 @@ export default function FleetChromebooks() {
           <MdiIcon path={mdiAlertCircleOutline} size="1.1em" className="text-red-600 flex-shrink-0" />
           <p className="text-sm text-red-800 flex-1">
             <span className="font-semibold">{expiredDevices.length} device{expiredDevices.length !== 1 ? 's' : ''}</span>{' '}
-            have expired AUP — select devices above to disable or deprovision.
+            are past their update date. Select devices above to disable or deprovision them.
           </p>
           <button
             className="btn btn-sm bg-red-100 hover:bg-red-200 text-red-800 flex-shrink-0"
@@ -590,7 +586,7 @@ export default function FleetChromebooks() {
                           checked={selected.has(d.googleDeviceId)}
                           onChange={() => isSelectable(d) && toggleOne(d.googleDeviceId)}
                           disabled={!isSelectable(d)}
-                          title={!active ? `Cannot select — device is ${d.googleStatus?.toLowerCase()} in Google Admin` : undefined}
+                          title={!active ? `Can't be selected: the device is ${d.googleStatus?.toLowerCase()} in Google Admin` : undefined}
                           className="rounded"
                         />
                       </td>

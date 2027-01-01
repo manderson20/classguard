@@ -69,9 +69,7 @@ export default function GroupsPage() {
         <button className="btn-primary" onClick={() => setCreating(true)}>+ New Group</button>
       </div>
       <p className="text-sm text-slate-500 mb-4">
-        Organizational groups for policy assignment — both Google Workspace groups (synced, read-only here) and
-        manually created ClassGuard groups. For filter/penalty groups assigned to students needing extra
-        restrictions, use <a href="/admin/filter-groups" className="text-primary-600 hover:underline">Filter Groups</a>.
+        Google Workspace groups and your own groups, for assigning policies. To restrict students further, use <a href="/admin/filter-groups" className="text-primary-600 hover:underline">Filter Groups</a>.
       </p>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -120,7 +118,7 @@ export default function GroupsPage() {
                   className="text-xs text-red-500 hover:underline"
                   onClick={() => { if (confirm('Delete this group?')) deleteGroup.mutate(selected); }}
                 >
-                  Delete group
+                  Delete Group
                 </button>
               </div>
 

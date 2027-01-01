@@ -102,15 +102,15 @@ function UrgentAlertBanner({ socket, navigate }) {
 
   return (
     <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-      <span className="font-semibold text-sm">⚠ Urgent safety alert{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
+      <span className="font-semibold text-sm">⚠ Urgent Safety Alert{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">
-        {alerts[alerts.length - 1].category} content flagged (risk {alerts[alerts.length - 1].riskScore}) — review immediately.
+        {alerts[alerts.length - 1].category} content flagged (risk {alerts[alerts.length - 1].riskScore}). Review it now.
       </span>
       <button
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
         onClick={() => { setAlerts([]); navigate('/admin/screenshots'); }}
       >
-        Review now
+        Review Now
       </button>
       <button
         className="text-white/80 hover:text-white text-xs"
@@ -151,13 +151,13 @@ function AiChatBanner({ socket, navigate }) {
 
   return (
     <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-      <span className="font-semibold text-sm">⚠ Urgent AI chat{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
+      <span className="font-semibold text-sm">⚠ Urgent AI Chat{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">{latest.category}, on {latest.service}. Review it now.</span>
       <button
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
         onClick={() => { setAlerts([]); navigate(alerts.length > 1 ? '/admin/ai-chats' : `/admin/ai-chats/${latest.id}`); }}
       >
-        Review now
+        Review Now
       </button>
       <button className="text-white/80 hover:text-white text-xs" onClick={() => setAlerts([])}>
         Dismiss
@@ -262,14 +262,14 @@ function ImpersonationBanner({ user, navigate }) {
         Viewing as {user.full_name || user.email} (Teacher)
       </span>
       <span className="text-sm text-purple-200">
-        — you are {user.impersonatedBy.name || user.impersonatedBy.email}, impersonating this account. Every change you make is logged.
+        You are {user.impersonatedBy.name || user.impersonatedBy.email}, using this account. Every change you make is logged.
       </span>
       <button
         className="ml-auto bg-white text-purple-700 text-xs font-semibold px-3 py-1 rounded hover:bg-purple-50 disabled:opacity-60"
         onClick={handleExit}
         disabled={ending}
       >
-        {ending ? 'Exiting…' : 'Exit impersonation'}
+        {ending ? 'Exiting…' : 'Exit Impersonation'}
       </button>
     </div>
   );
@@ -293,7 +293,7 @@ function FilterBypassBanner({ socket, navigate }) {
 
   return (
     <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-      <span className="font-semibold text-sm">⚠ Possible filter bypass{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
+      <span className="font-semibold text-sm">⚠ Possible Filter Bypass{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">
         {latest.studentName}'s device ({latest.ipAddress}) has generated no web traffic through the filter for several minutes.
       </span>
@@ -301,7 +301,7 @@ function FilterBypassBanner({ socket, navigate }) {
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
         onClick={() => { setAlerts([]); navigate('/admin/filter-bypass'); }}
       >
-        Review now
+        Review Now
       </button>
       <button
         className="text-white/80 hover:text-white text-xs"
@@ -332,7 +332,7 @@ function InternetHealthBanner({ socket, navigate }) {
   return (
     <div className="bg-yellow-200 text-slate-900 px-4 py-2 flex items-center gap-3 flex-wrap">
       <span className="font-semibold text-sm">
-        {alert.kind === 'down' ? '⚠ Internet issue:' : '✓ Internet recovered:'}
+        {alert.kind === 'down' ? '⚠ Internet Issue:' : '✓ Internet Back:'}
       </span>
       <span className="text-sm">
         {alert.kind === 'down'
@@ -343,7 +343,7 @@ function InternetHealthBanner({ socket, navigate }) {
         className="ml-auto bg-white text-slate-900 text-xs font-semibold px-3 py-1 rounded hover:bg-slate-50"
         onClick={() => { setAlert(null); navigate('/admin'); }}
       >
-        View dashboard
+        View Dashboard
       </button>
       <button
         className="text-slate-700 hover:text-slate-900 text-xs"
@@ -420,8 +420,8 @@ function HaAutoPromoteBanner({ socket, navigate }) {
       </span>
       <span className="text-sm">
         {alert.ok
-          ? `Node ${alert.node_id} auto-promoted itself to primary. Check for split-brain before trusting both copies agree.`
-          : `Node ${alert.node_id} tried to auto-promote and failed (${alert.error}). Still read-only — needs manual attention.`}
+          ? `Server ${alert.node_id} made itself the primary. Check that the other server isn't still a primary too, because their data would then differ.`
+          : `Server ${alert.node_id} tried to become the primary and failed (${alert.error}). Nothing can be saved on it until someone fixes this.`}
       </span>
       <button
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"

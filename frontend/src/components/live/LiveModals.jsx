@@ -11,7 +11,7 @@ function Footer({ onClose, label, busy, disabled, onClick, danger }) {
   return (
     <>
       <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-      <button type="button" className={danger ? 'btn-danger' : 'btn-primary'} disabled={disabled || busy} onClick={onClick}>{busy ? 'One moment…' : label}</button>
+      <button type="button" className={danger ? 'btn-danger' : 'btn-primary'} disabled={disabled || busy} onClick={onClick}>{busy ? 'One Moment…' : label}</button>
     </>
   );
 }
@@ -44,7 +44,7 @@ export function RequestUnblockModal({ cls, classId, student, site, triedAt, onCl
             {option(only, () => setOnly(true), nameOf(student), 'Only this student')}
           </div>
         </fieldset>
-        <label className="label mt-5" htmlFor="unblock-why">Why? <span className="font-normal text-slate-500">(optional)</span></label>
+        <label className="label mt-5" htmlFor="unblock-why">Why? <span className="font-normal text-slate-500">(Optional)</span></label>
         <textarea id="unblock-why" className="input" rows={2} maxLength={1000} placeholder="What the class needs it for" value={reason} onChange={e => setReason(e.target.value)} />
         <p className="text-slate-600 mt-4">An administrator decides and chooses how long it stays open. You will see the answer here, and the site is added to this class.</p>
         <Problem error={send.error} />
@@ -85,7 +85,7 @@ export function ChangeTimeModal({ cls, classId, lesson, onClose, onDone }) {
   const save = useMutation({ mutationFn: () => api.patch(`/classes/${classId}/lessons/${lesson.id}`, { ends }), onSuccess: onDone });
   return (
     <Modal title="Change When Class Ends" onClose={onClose} footer={<Footer onClose={onClose} label="Change Time" busy={save.isPending} onClick={() => save.mutate()} />}>
-      <label className="label" htmlFor="new-end">End this class</label>
+      <label className="label" htmlFor="new-end">End This Class</label>
       <select id="new-end" className="input" value={ends} onChange={e => setEnds(e.target.value)}>{choices.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
       <Problem error={save.error} />
     </Modal>
@@ -142,9 +142,9 @@ export function LockdownModal({ who, ids, classId, onClose, onDone }) {
   });
   return (
     <Modal title={`Lockdown Test for ${who}`} onClose={onClose} footer={<Footer onClose={onClose} label="Start Lockdown Test" disabled={!url.trim()} busy={start.isPending} onClick={() => start.mutate()} />}>
-      <label className="label" htmlFor="test-url">Page with the test</label>
+      <label className="label" htmlFor="test-url">Page with the Test</label>
       <input id="test-url" className="input" autoFocus placeholder="https://docs.google.com/forms/…" value={url} onChange={e => setUrl(e.target.value)} />
-      <label className="label mt-4" htmlFor="test-minutes">Minutes <span className="font-normal text-slate-500">(optional)</span></label>
+      <label className="label mt-4" htmlFor="test-minutes">Minutes <span className="font-normal text-slate-500">(Optional)</span></label>
       <input id="test-minutes" type="number" min="1" className="input w-32" value={minutes} onChange={e => setMinutes(e.target.value)} />
       <p className="text-sm text-slate-600 mt-2">Students can only use this page until you end the test or the time is up.</p>
       <Problem error={start.error} />

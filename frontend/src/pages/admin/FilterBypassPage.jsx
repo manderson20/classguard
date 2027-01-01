@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import TimeZone from '../../components/TimeZone';
+import InstructionsLink from '../../components/InstructionsLink';
 
 const STATUS_BADGE = {
   pending:  'badge-yellow',
@@ -37,7 +38,7 @@ function ActiveHoursSettings() {
   if (!open) {
     return (
       <button className="text-xs text-slate-400 hover:text-slate-600 mb-4" onClick={() => setOpen(true)}>
-        Active hours: {data?.start || '…'}–{data?.end || ''} on {(data?.days || '').split(',').map(d => DAY_LABELS[d]).join('/')} (edit)
+        Active Hours: {data?.start || '…'}–{data?.end || ''} on {(data?.days || '').split(',').map(d => DAY_LABELS[d]).join('/')} (Edit)
       </button>
     );
   }
@@ -45,7 +46,7 @@ function ActiveHoursSettings() {
   return (
     <div className="card p-4 mb-4 space-y-3">
       <div className="text-xs font-semibold text-slate-500 uppercase">Active Hours</div>
-      <p className="text-xs text-slate-500">Detection only runs during this window — outside it, a quiet device is normal, not a bypass.</p>
+      <p className="text-xs text-slate-500">ClassGuard only checks during these hours.</p>
       <TimeZone className="" />
       <div className="flex items-center gap-2">
         <input type="time" className="input text-xs" value={start} onChange={e => setStart(e.target.value)} />
@@ -99,26 +100,20 @@ export default function FilterBypassPage() {
         </button>
       </div>
       <p className="text-slate-500 text-sm mb-6">
-        Flags a Chromebook that's connected to school WiFi (confirmed independently of the Chrome extension, via the
-        network controller) but generating zero web traffic through ClassGuard's own filter — the signature of a
-        student having switched DNS servers, tunneled, or otherwise routed around the filter entirely. <strong>Pending</strong> means
-        it was just detected and is waiting on a second check (~15 min) before alerting, to rule out a device that
-        simply just connected. Only checks Chromebooks 1:1-assigned to a real student account — shared/kiosk/cart
-        devices (anything where the same person is "assigned" more than one device) are automatically excluded, since
-        those never generate normal browsing traffic to begin with. Devices that are off school WiFi entirely aren't
-        checked either — there's no way to observe a bypass on a network we never see traffic from.
+        Chromebooks that are on the school Wi-Fi but send no web traffic through the filter. <strong>Pending</strong> means
+        that a second check, about 15 minutes later, hasn't run yet. <InstructionsLink to="filter-bypass" />
       </p>
 
       <ActiveHoursSettings />
 
       <div className="flex gap-2 mb-4">
-        {['', 'pending', 'open', 'resolved'].map(s => (
+        {[['', 'All'], ['pending', 'Pending'], ['open', 'Open'], ['resolved', 'Resolved']].map(([s, label]) => (
           <button
             key={s}
             onClick={() => setStatus(s)}
             className={`text-xs px-3 py-1 rounded-full border ${status === s ? 'bg-primary-600 text-white border-primary-600' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
           >
-            {s || 'All'}
+            {label}
           </button>
         ))}
       </div>

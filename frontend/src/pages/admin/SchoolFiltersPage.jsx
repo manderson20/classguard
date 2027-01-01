@@ -43,7 +43,7 @@ export default function SchoolFiltersPage() {
 
       {data?.suggested.length > 0 && (
         <section>
-          <h2 className="text-sm font-semibold text-slate-800 mb-3">Suggested by teachers</h2>
+          <h2 className="text-sm font-semibold text-slate-800 mb-3">Suggested by Teachers</h2>
           <div className="grid md:grid-cols-2 gap-5">
             {data.suggested.map(f => (
               <FilterCard key={f.id} filter={f} footer={<>From {f.owner_name}</>} actions={mayEdit ? [
@@ -57,7 +57,7 @@ export default function SchoolFiltersPage() {
 
       {data && (
         <section>
-          {data.suggested.length > 0 && <h2 className="text-sm font-semibold text-slate-800 mb-3">In use</h2>}
+          {data.suggested.length > 0 && <h2 className="text-sm font-semibold text-slate-800 mb-3">In Use</h2>}
           {data.filters.length === 0 && <p className="card p-10 text-center text-sm text-slate-500">No school filters yet. Make one here, or add one a teacher suggests.</p>}
           <div className="grid md:grid-cols-2 gap-5">
             {data.filters.map(f => (

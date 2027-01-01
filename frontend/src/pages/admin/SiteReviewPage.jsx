@@ -6,7 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import AuthedImage from '../../components/AuthedImage';
 
 const TABS = [
-  { key: 'review',  label: 'Needs review', empty: 'Nothing to review', help: 'ClassGuard found warning signs, or blurred a picture, but didn’t block these. Students can still open them until you decide.' },
+  { key: 'review',  label: 'Needs Review', empty: 'Nothing to review', help: 'ClassGuard found warning signs, or blurred a picture, but didn’t block these. Students can still open them until you decide.' },
   { key: 'blocked', label: 'Blocked',      empty: 'No sites blocked yet', help: 'Blocked automatically, or by a person on this page. Allow a site to undo it.' },
   { key: 'allowed', label: 'Allowed',      empty: 'No sites allowed yet', help: 'A person allowed these, so ClassGuard doesn’t check the site again. Pictures are still checked unless you stopped that for the site.' },
 ];
@@ -37,7 +37,7 @@ function Check({ id, title, help, enabled, level, levels, disabled, onEnabled, o
       </label>
       {enabled && (
         <div className="mt-3 pl-7 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <label htmlFor={id} className="text-sm font-medium text-slate-700">How strict</label>
+          <label htmlFor={id} className="text-sm font-medium text-slate-700">How Strict</label>
           <select id={id} className="input text-sm w-auto" value={level} disabled={disabled} onChange={e => onLevel(e.target.value)}>
             {levels.map(l => <option key={l.key} value={l.key}>{l.label}</option>)}
           </select>
@@ -57,12 +57,12 @@ function Settings({ settings, canEdit }) {
   const disabled = !canEdit || save.isPending;
   return (
     <div className="card p-4 mb-6 space-y-5">
-      <Check id="site-check-level" title="Check unknown websites automatically" levels={LEVELS} disabled={disabled}
-        help="When a student opens a site with no category, ClassGuard looks at its address, home page and wording for the categories that student’s policy blocks."
+      <Check id="site-check-level" title="Check Unknown Websites Automatically" levels={LEVELS} disabled={disabled}
+        help="Checks the address, home page and wording of sites that have no category."
         enabled={settings.enabled} onEnabled={enabled => save.mutate({ enabled })}
         level={settings.level} onLevel={level => save.mutate({ level })} />
-      <Check id="image-check-level" title="Blur pornographic pictures" levels={IMAGE_LEVELS} disabled={disabled}
-        help="For students whose policy blocks Adult Content. Pictures are checked on the student’s device and never sent anywhere. Any site with a blurred picture is added to Needs review."
+      <Check id="image-check-level" title="Blur Pornographic Pictures" levels={IMAGE_LEVELS} disabled={disabled}
+        help="Checks pictures on the student’s device. They are never sent anywhere. Sites with a blurred picture go to Needs Review."
         enabled={settings.imagesEnabled} onEnabled={imagesEnabled => save.mutate({ imagesEnabled })}
         level={settings.imageLevel} onLevel={imageLevel => save.mutate({ imageLevel })} />
       {save.error && <p role="alert" className="text-sm text-red-600 mt-2">{save.error.message}</p>}
@@ -112,7 +112,7 @@ function Site({ site, categories, canEdit, canExcept, onDone }) {
         <div className="mt-3">
           <button className="text-sm font-medium text-primary-700 hover:underline" aria-expanded={showPicture}
             onClick={() => setShowPicture(v => !v)}>
-            {showPicture ? 'Hide screenshot' : 'Show screenshot'}
+            {showPicture ? 'Hide Screenshot' : 'Show Screenshot'}
           </button>
           {showPicture && (
             <AuthedImage src={`/api/v1/extension/screenshots/${site.screenshot_id}/image`} alt={`Student screen showing ${site.host}`}
@@ -124,12 +124,12 @@ function Site({ site, categories, canEdit, canExcept, onDone }) {
       {canEdit && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <select aria-label={`Category for ${site.host}`} className="input text-sm w-auto" value={category} onChange={e => setCategory(e.target.value)}>
-            <option value="">Choose a category</option>
+            <option value="">Choose a Category</option>
             {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
           </select>
           {!unchanged && (
             <button className="btn-primary text-sm disabled:opacity-50" disabled={!category || decide.isPending} onClick={() => decide.mutate({ action: 'block' })}>
-              {site.status === 'blocked' ? 'Change category' : 'Block'}
+              {site.status === 'blocked' ? 'Change Category' : 'Block'}
             </button>
           )}
           {site.status !== 'allowed' && (
@@ -137,10 +137,10 @@ function Site({ site, categories, canEdit, canExcept, onDone }) {
           )}
           {site.image_hits > 0 && (site.blur_images ? (
             <button className="btn-secondary text-sm" disabled={decide.isPending} onClick={() => decide.mutate({ action: 'allow', blurImages: false })}>
-              {site.status === 'allowed' ? 'Stop blurring here' : 'Allow and stop blurring'}
+              {site.status === 'allowed' ? 'Stop Blurring Here' : 'Allow and Stop Blurring'}
             </button>
           ) : (
-            <button className="btn-secondary text-sm" disabled={decide.isPending} onClick={() => decide.mutate({ action: 'allow' })}>Blur pictures here again</button>
+            <button className="btn-secondary text-sm" disabled={decide.isPending} onClick={() => decide.mutate({ action: 'allow' })}>Blur Pictures Here Again</button>
           ))}
           {canExcept && site.image_hits > 0 && site.blur_images && site.status !== 'blocked' && (
             <Link className="text-sm font-medium text-primary-700 hover:underline" to={`/admin/unblurred-pictures?site=${encodeURIComponent(site.host)}`}>

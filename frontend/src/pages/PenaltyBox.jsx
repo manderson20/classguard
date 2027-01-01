@@ -65,7 +65,7 @@ function AllowSiteModal({ entry, onClose }) {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Reason <span className="text-slate-400 font-normal">(optional)</span></label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Reason <span className="text-slate-400 font-normal">(Optional)</span></label>
             <textarea
               rows={2}
               placeholder="Why does this student need access to this site?"
@@ -104,7 +104,7 @@ function DeclineModal({ request, onClose, onDone }) {
         <button className="btn-danger" disabled={decline.isPending} onClick={() => decline.mutate()}>Decline</button>
       </>
     )}>
-      <label className="label" htmlFor="decline-message">Message to {request.requested_by_name} <span className="text-slate-500 font-normal">(optional)</span></label>
+      <label className="label" htmlFor="decline-message">Message to {request.requested_by_name} <span className="text-slate-500 font-normal">(Optional)</span></label>
       <textarea id="decline-message" className="input" rows={2} maxLength={500} autoFocus value={message} onChange={e => setMessage(e.target.value)} />
       {decline.error && <p role="alert" className="text-sm text-rose-700 mt-3">{decline.error.message}</p>}
     </Modal>

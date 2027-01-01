@@ -126,12 +126,12 @@ async function getHealth() {
   );
   if (!nightly) {
     out.push({ level: 'warn', code: 'nightly_never_ran', message:
-      'No nightly cross-sync has been recorded yet. It runs at 2:30am on the node with RUN_CRON_JOBS=true' +
-      (config.node.runCronJobs ? '.' : ' (this node has RUN_CRON_JOBS=false).') });
+      'No nightly cross-sync has been recorded yet. It runs at 2:30 AM on the server with RUN_CRON_JOBS=true' +
+      (config.node.runCronJobs ? '.' : ' (this server has RUN_CRON_JOBS=false).') });
   } else if (now - new Date(nightly.run_at).getTime() > 36 * 3_600_000) {
     out.push({ level: 'error', code: 'nightly_stale', message:
       `The nightly cross-sync last ran ${ageText(now - new Date(nightly.run_at).getTime())} ago. ` +
-      'Check that one node has RUN_CRON_JOBS=true and look for "[fleet-nightly]" in its API log.' });
+      'Check that one server has RUN_CRON_JOBS=true and look for "[fleet-nightly]" in its API log.' });
   }
 
   if (!s.snipeit_url && !process.env.SNIPEIT_URL) {

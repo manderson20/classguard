@@ -26,7 +26,7 @@ function MyCode() {
   return (
     <div className="card p-5 space-y-4">
       <div>
-        <h2 className="font-semibold text-slate-900">My code</h2>
+        <h2 className="font-semibold text-slate-900">My Code</h2>
         <p className="text-sm text-slate-500">
           Unlocks any student&apos;s Chromebook, PC or Mac that a teacher locked. Every use is recorded with your name, so keep it to yourself.
         </p>
@@ -35,7 +35,7 @@ function MyCode() {
       {(error || make.error) && <p className="text-sm text-red-600" role="alert">{(error || make.error).message}</p>}
       {data && !data.is_on && <p className="text-sm text-slate-700">Your code was turned off. Ask an administrator of ClassGuard.</p>}
       {data?.is_on && !data.created_at && (
-        <button type="button" className="btn-primary" disabled={make.isPending} onClick={() => make.mutate()}>Make my code</button>
+        <button type="button" className="btn-primary" disabled={make.isPending} onClick={() => make.mutate()}>Make My Code</button>
       )}
       {data?.is_on && data.created_at && (
         <div className="flex flex-wrap items-center gap-3">
@@ -43,7 +43,7 @@ function MyCode() {
             ? <code className="text-2xl tracking-wider text-slate-900 bg-slate-100 rounded px-4 py-2">{shown ? data.code : '•••-•••-•••'}</code>
             : <p className="text-sm text-slate-700">Your code can&apos;t be shown on this server. Make a new one.</p>}
           {data.code && <button type="button" className="btn-secondary btn-sm" onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>}
-          <button type="button" className="btn-secondary btn-sm" disabled={make.isPending} onClick={replace}>Make a new code</button>
+          <button type="button" className="btn-secondary btn-sm" disabled={make.isPending} onClick={replace}>Make a New Code</button>
         </div>
       )}
       <div className="text-sm text-slate-600 space-y-1">
@@ -100,7 +100,7 @@ function Everyone() {
     <>
       {problem && <p className="text-sm text-red-600" role="alert">{problem.message}</p>}
       <Table
-        title="Who has a code" columns={['Name', 'Status', 'Made', 'Last used', ...(canEdit ? [''] : [])]}
+        title="Who Has a Code" columns={['Name', 'Status', 'Made', 'Last Used', ...(canEdit ? [''] : [])]}
         note={people.length ? 'Nobody can see another person\'s code. After you replace one, its owner finds the new code under My Override Code.'
           : 'Nobody yet. Staff make their own code under Classroom > My Override Code.'}
       >
@@ -120,7 +120,7 @@ function Everyone() {
                 </button>
                 <button type="button" className="text-blue-600 hover:underline" disabled={change.isPending} aria-label={`Turn the code of ${nameOf(p)} ${p.is_on ? 'off' : 'on'}`}
                   onClick={() => change.mutate({ id: p.id, is_on: !p.is_on })}>
-                  {p.is_on ? 'Turn off' : 'Turn on'}
+                  {p.is_on ? 'Turn Off' : 'Turn On'}
                 </button>
               </td>
             )}

@@ -55,7 +55,7 @@ export default function SftpBackup({ scheduleOn }) {
       </p>
 
       <label className="flex items-center gap-2 text-sm text-slate-700 mb-3">
-        <input type="checkbox" checked={form.on} onChange={set('on')} /> Send copies
+        <input type="checkbox" checked={form.on} onChange={set('on')} /> Send Copies
       </label>
       {data.restored && !form.on && (
         <p role="alert" className="text-xs text-amber-800 mb-3">
@@ -73,10 +73,10 @@ export default function SftpBackup({ scheduleOn }) {
         {field('user', 'User name', { autoComplete: 'off' })}
         {field('folder', 'Folder, only for ClassGuard')}
         <div>
-          <label className="label" htmlFor="sftp-sign_in">Sign in with</label>
+          <label className="label" htmlFor="sftp-sign_in">Sign In With</label>
           <select id="sftp-sign_in" className="input text-sm" value={form.sign_in} onChange={set('sign_in')}>
             <option value="password">Password</option>
-            <option value="key">Key made by ClassGuard</option>
+            <option value="key">Key Made by ClassGuard</option>
           </select>
         </div>
         {form.sign_in === 'password' && field('password', 'Password', {

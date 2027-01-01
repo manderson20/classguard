@@ -12,7 +12,7 @@ const NO_REPORT = {
   refused:      "Refused the check. Its database copy may be out of date",
   needs_update: 'Needs a ClassGuard update to report this',
   no_report:    'Waiting for its first report',
-  stale:        'Stopped reporting',
+  stale:        'Stopped Reporting',
 };
 
 const SETTINGS = {
@@ -57,9 +57,9 @@ export default function SharedAddressStatus() {
           <thead>
             <tr className="text-xs text-slate-500 border-b border-slate-200">
               <th className="px-4 py-2 font-medium">Server</th>
-              <th className="px-4 py-2 font-medium">Shared address</th>
-              <th className="px-4 py-2 font-medium">Settings and password</th>
-              <th className="px-4 py-2 font-medium">Last report</th>
+              <th className="px-4 py-2 font-medium">Shared Address</th>
+              <th className="px-4 py-2 font-medium">Settings and Password</th>
+              <th className="px-4 py-2 font-medium">Last Report</th>
             </tr>
           </thead>
           <tbody>

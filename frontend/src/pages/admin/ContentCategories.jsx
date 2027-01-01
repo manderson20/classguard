@@ -77,7 +77,7 @@ function CategoriesTab({ categories }) {
             <p className="text-sm text-slate-500 mt-0.5">{selected.description}</p>
             <div className="flex gap-2 mt-1">
               <span className={`text-xs px-2 py-0.5 rounded font-medium ${RISK_COLOR[selected.risk_level]}`}>
-                {selected.risk_level} risk
+                {selected.risk_level} Risk
               </span>
               <span className="text-xs text-slate-500">{selected.domain_count?.toLocaleString()} domains</span>
             </div>
@@ -85,7 +85,7 @@ function CategoriesTab({ categories }) {
         </div>
         {selected.is_custom && can('categories.delete') && (
           <div className="mb-3 text-sm">
-            <button className="btn-secondary btn-sm" disabled={remove.isPending} onClick={() => remove.mutate(selected.slug)}>Delete this category</button>
+            <button className="btn-secondary btn-sm" disabled={remove.isPending} onClick={() => remove.mutate(selected.slug)}>Delete This Category</button>
             <span className="text-slate-500 ml-2">Your school added it. It can be deleted once no sites or policies use it.</span>
             {remove.error && <p role="alert" className="text-red-700 mt-1">{remove.error.message}</p>}
           </div>
@@ -154,7 +154,7 @@ function CategoriesTab({ categories }) {
               </span>
               {c.is_blocked_default && (
                 <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded font-semibold">
-                  Default block
+                  Default Block
                 </span>
               )}
             </div>
@@ -202,9 +202,8 @@ function PolicyRulesTab({ categories }) {
   return (
     <div className="space-y-5">
       <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-sm text-blue-700">
-        Category rules apply during DNS filtering. <strong>Block</strong> — domains in this category are NXDOMAIN'd.{' '}
-        <strong>Allow</strong> — always allowed even if on a blocklist.{' '}
-        <strong>Monitor</strong> — logged but not blocked.
+        <strong>Block:</strong> the site doesn't open. <strong>Allow:</strong> it always opens, even if a blocklist has it.{' '}
+        <strong>Monitor:</strong> it opens and is logged.
       </div>
 
       {/* Add rule */}
@@ -213,11 +212,11 @@ function PolicyRulesTab({ categories }) {
         <div className="flex gap-3 flex-wrap">
           <select className={`${SELECT} w-48`} value={policyId}
             onChange={e => setPolicyId(e.target.value)}>
-            <option value="">All policies</option>
+            <option value="">All Policies</option>
             {policies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <select className={`${SELECT} w-52`} value={addSlug} onChange={e => setAddSlug(e.target.value)}>
-            <option value="">Select category…</option>
+            <option value="">Select Category…</option>
             {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
           </select>
           <select className={`${SELECT} w-36`} value={addAction} onChange={e => setAddAction(e.target.value)}>
@@ -269,7 +268,7 @@ function PolicyRulesTab({ categories }) {
       ))}
       {!Object.keys(rulesByPolicy).length && (
         <div className="text-center py-10 text-slate-400 text-sm">
-          No category rules yet — add one above to start blocking or monitoring by category.
+          No category rules yet. Add one above to start blocking or monitoring by category.
         </div>
       )}
     </div>
@@ -306,7 +305,7 @@ function DomainLookupTab({ categories }) {
       <form onSubmit={e => { e.preventDefault(); setQuery(domain.trim()); }} className="flex gap-2">
         <input className={INPUT} value={domain} onChange={e => setDomain(e.target.value)}
           placeholder="e.g. reddit.com or sub.example.com" />
-        <button type="submit" className="btn-primary text-sm flex-shrink-0">Look up</button>
+        <button type="submit" className="btn-primary text-sm flex-shrink-0">Look Up</button>
       </form>
 
       {isFetching && <p className="text-sm text-slate-400">Looking up…</p>}
@@ -326,16 +325,16 @@ function DomainLookupTab({ categories }) {
                   {result.is_override && <span className="text-xs text-amber-600 font-semibold">Manual override</span>}
                 </div>
               ) : (
-                <div className="mt-2 text-sm text-slate-400">No category assigned — not in any list</div>
+                <div className="mt-2 text-sm text-slate-400">No category. It isn't in any list.</div>
               )}
             </div>
             <div className="flex gap-2 flex-shrink-0">
               <button onClick={() => setOverrideOpen(true)} className="btn-secondary text-xs">
-                {result.is_override ? 'Change override' : 'Set category'}
+                {result.is_override ? 'Change Override' : 'Set Category'}
               </button>
               {result.is_override && (
                 <button onClick={() => removeOverride.mutate()} className="text-xs text-red-500 hover:underline">
-                  Remove override
+                  Remove Override
                 </button>
               )}
             </div>
@@ -343,7 +342,7 @@ function DomainLookupTab({ categories }) {
 
           {result.records?.length > 1 && (
             <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">All records</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">All Records</p>
               <div className="space-y-1">
                 {result.records.map((r, i) => (
                   <div key={i} className="flex items-center gap-3 text-xs text-slate-600 py-1 border-b border-slate-100 last:border-0">
@@ -365,7 +364,7 @@ function DomainLookupTab({ categories }) {
               Manual overrides take priority over all imported lists.
             </p>
             <select className={SELECT} value={overrideSlug} onChange={e => setOverrideSlug(e.target.value)}>
-              <option value="">Select category…</option>
+              <option value="">Select Category…</option>
               {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
             </select>
             <div className="flex justify-end gap-2">
@@ -518,7 +517,7 @@ function SourcesTab() {
               ))}
               {!isRunning && failed.length > 0 && (
                 <p className="text-xs text-slate-600">
-                  A list that failed keeps the websites it had. ClassGuard tries it again every night, or choose <b>Sync now</b> beside it below.
+                  A list that failed keeps the websites it had, and is tried again every night.
                 </p>
               )}
             </div>
@@ -538,13 +537,12 @@ function SourcesTab() {
       )}
 
       <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-700">
-        Category lists are downloaded from external servers. The first sync may take several minutes
-        and import millions of domains. Syncs run automatically every Sunday at 3am. A list that fails is tried again every night.
+        Lists sync every Sunday at 3:00 AM. The first sync can take several minutes.
       </div>
 
       <div className="flex gap-3 flex-wrap">
         <button onClick={() => sync.mutate(null)} disabled={isRunning || sync.isPending} className="btn-primary text-sm">
-          {isRunning ? 'Sync running…' : 'Sync All Sources'}
+          {isRunning ? 'Sync Running…' : 'Sync All Sources'}
         </button>
         <button onClick={() => classify.mutate()} disabled={classify.isPending} className="btn-secondary text-sm">
           {classify.isPending ? 'Running…' : 'Run Keyword Classifier'}
@@ -562,14 +560,14 @@ function SourcesTab() {
 
       {rebuild.data && (
         <div className="bg-green-50 border border-green-200 rounded-lg px-4 py-2.5 text-sm text-green-700">
-          Redis cache rebuilt — {rebuild.data.cacheSize?.toLocaleString()} domains cached.
+          Redis cache rebuilt: {rebuild.data.cacheSize?.toLocaleString()} domains cached.
         </div>
       )}
 
       {isLoading ? <p className="text-sm text-slate-400">Loading…</p> : (
         <>
           <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 text-sm">
-            <span className="font-semibold text-slate-700">Redis cache:</span>{' '}
+            <span className="font-semibold text-slate-700">Redis Cache:</span>{' '}
             <span className="font-mono text-primary-700">{(sourcesData?.cacheSize || 0).toLocaleString()}</span>{' '}
             <span className="text-slate-500">domains available for real-time DNS filtering</span>
           </div>
@@ -618,7 +616,7 @@ function SourcesTab() {
                         <button onClick={() => sync.mutate(s.slug)}
                           disabled={isRunning || sync.isPending}
                           className="text-xs text-primary-600 hover:underline disabled:opacity-40">
-                          Sync now
+                          Sync Now
                         </button>
                       </td>
                     </tr>
@@ -629,13 +627,13 @@ function SourcesTab() {
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-4">
-            <h3 className="font-semibold text-slate-700 mb-2 text-sm">How categorization works</h3>
+            <h3 className="font-semibold text-slate-700 mb-2 text-sm">How Categorization Works</h3>
             <ol className="text-sm text-slate-500 space-y-1.5 list-decimal list-inside">
-              <li><strong className="text-slate-700">UT1 Blacklists (France)</strong> — 5.6M+ pre-categorized domains across 25 categories, updated weekly</li>
-              <li><strong className="text-slate-700">Hagezi Blocklists (Germany)</strong> — adult sites and a threat intelligence list</li>
-              <li><strong className="text-slate-700">Phishing Army</strong> — phishing domains collected from several sources</li>
-              <li><strong className="text-slate-700">Keyword classifier</strong> — pattern matches new domain names seen in DNS logs daily (e.g. "casino-poker.com" → gambling)</li>
-              <li><strong className="text-slate-700">Manual overrides</strong> — admin-set in Domain Lookup tab, take priority over all other sources</li>
+              <li><strong className="text-slate-700">UT1 Blacklists (France):</strong> more than 5.6 million sites in 25 categories, updated weekly</li>
+              <li><strong className="text-slate-700">Hagezi Blocklists (Germany):</strong> adult sites and a threat intelligence list</li>
+              <li><strong className="text-slate-700">Phishing Army:</strong> phishing domains collected from several sources</li>
+              <li><strong className="text-slate-700">Keyword Classifier:</strong> checks the names of new sites every day</li>
+              <li><strong className="text-slate-700">Manual Overrides:</strong> set under Domain Lookup, ahead of all other sources</li>
             </ol>
           </div>
         </>
@@ -659,10 +657,10 @@ export default function ContentCategories() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-5">
-        {can('category_import.view') && <Link to="/admin/import-websites" className="btn-secondary text-sm float-right">Import website list</Link>}
+        {can('category_import.view') && <Link to="/admin/import-websites" className="btn-secondary text-sm float-right">Import Website List</Link>}
         <h1 className="text-2xl font-bold text-slate-900">Content Categories</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Website taxonomy for DNS filtering — block, allow, or monitor by category per policy
+          Block, allow or monitor kinds of websites for each policy.
         </p>
       </div>
 
@@ -670,10 +668,10 @@ export default function ContentCategories() {
       {!isLoading && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
           {[
-            { label: 'Total categories', value: categories.length },
-            { label: 'Total domains', value: categories.reduce((s, c) => s + (c.domain_count || 0), 0).toLocaleString() },
-            { label: 'High-risk categories', value: categories.filter(c => c.risk_level === 'high').length },
-            { label: 'Default-blocked', value: categories.filter(c => c.is_blocked_default).length },
+            { label: 'Total Categories', value: categories.length },
+            { label: 'Total Domains', value: categories.reduce((s, c) => s + (c.domain_count || 0), 0).toLocaleString() },
+            { label: 'High-Risk Categories', value: categories.filter(c => c.risk_level === 'high').length },
+            { label: 'Default-Blocked', value: categories.filter(c => c.is_blocked_default).length },
           ].map(s => (
             <div key={s.label} className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
               <div className="text-xl font-bold text-slate-900">{s.value}</div>

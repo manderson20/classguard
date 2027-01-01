@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
+import InstructionsLink from '../../components/InstructionsLink';
 
 function StatCard({ label, value, accent }) {
   return (
@@ -12,13 +13,13 @@ function StatCard({ label, value, accent }) {
 }
 
 const ACTION_LABELS = {
-  live_view_started:      { label: 'Live View started', color: 'bg-blue-100 text-blue-700' },
-  live_view_stopped:      { label: 'Live View ended',   color: 'bg-slate-100 text-slate-600' },
-  screenshot_viewed:      { label: 'Screenshot viewed',  color: 'bg-purple-100 text-purple-700' },
-  screenshot_list_viewed: { label: 'Screenshot list viewed', color: 'bg-purple-50 text-purple-600' },
-  ai_chat_viewed:         { label: 'AI chat opened',     color: 'bg-amber-100 text-amber-800' },
-  ai_chat_reviewed:       { label: 'AI chat reviewed',   color: 'bg-green-100 text-green-700' },
-  ai_chat_deleted:        { label: 'AI chat deleted',    color: 'bg-red-100 text-red-700' },
+  live_view_started:      { label: 'Live View Started', color: 'bg-blue-100 text-blue-700' },
+  live_view_stopped:      { label: 'Live View Ended',   color: 'bg-slate-100 text-slate-600' },
+  screenshot_viewed:      { label: 'Screenshot Viewed',  color: 'bg-purple-100 text-purple-700' },
+  screenshot_list_viewed: { label: 'Screenshot List Viewed', color: 'bg-purple-50 text-purple-600' },
+  ai_chat_viewed:         { label: 'AI Chat Opened',     color: 'bg-amber-100 text-amber-800' },
+  ai_chat_reviewed:       { label: 'AI Chat Reviewed',   color: 'bg-green-100 text-green-700' },
+  ai_chat_deleted:        { label: 'AI Chat Deleted',    color: 'bg-red-100 text-red-700' },
 };
 
 function ActionBadge({ action }) {
@@ -55,15 +56,14 @@ export default function DeviceViewAuditPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Device View Audit</h1>
         <p className="text-slate-500 text-sm mt-0.5">
-          Every time someone viewed a student's live browser feed or screenshots, or opened, reviewed or deleted a student's or staff member's AI chat. This log is append-only —
-          there is no way to edit or delete an entry from anywhere in ClassGuard, including direct database
-          access (see the device_view_audit migration for exactly what that guarantee does and doesn't cover).
+          Every time someone viewed a student's screen or screenshots, or opened an AI chat. Entries can't be edited or
+          deleted. <InstructionsLink to="device-view-audit" />
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 mb-6 max-w-md">
-        <StatCard label="Entries shown" value={total} />
-        <StatCard label="Live View sessions (shown)" value={liveViewCount} />
+        <StatCard label="Entries Shown" value={total} />
+        <StatCard label="Live View Sessions (Shown)" value={liveViewCount} />
       </div>
 
       <div className="flex gap-3 mb-4">
@@ -84,7 +84,7 @@ export default function DeviceViewAuditPage() {
           value={filters.action}
           onChange={e => setFilters(f => ({ ...f, action: e.target.value }))}
         >
-          <option value="">All actions</option>
+          <option value="">All Actions</option>
           {Object.entries(ACTION_LABELS).map(([k, v]) => (
             <option key={k} value={k}>{v.label}</option>
           ))}
@@ -104,7 +104,7 @@ export default function DeviceViewAuditPage() {
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Time</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Viewer</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Person viewed</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Person Viewed</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Action</th>
                 <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Detail</th>
               </tr>

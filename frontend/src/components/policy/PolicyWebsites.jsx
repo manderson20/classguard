@@ -4,6 +4,7 @@ import { mdiBookmarkOutline, mdiCheckCircleOutline, mdiCloseCircleOutline, mdiFo
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { Choice, From, Icon, count } from './levels';
+import InstructionsLink from '../InstructionsLink';
 
 // The Websites tab of a policy: everything that blocks or allows websites in it,
 // from its own lists and from the levels above.
@@ -526,9 +527,8 @@ function GoGuardianImportModal({ policyId, onClose }) {
         {!done ? (
           <>
             <p className="text-sm text-slate-500">
-              Upload a GoGuardian filter-policy CSV export (<code className="bg-slate-100 px-1 rounded">action,url,...</code>).
-              Domain-only rows become DNS + extension rules; anything with a URL path or an un-collapsible
-              wildcard becomes an extension-only URL-path rule, since DNS can't see a path.
+              Upload a GoGuardian policy export (.csv). Rules for single pages work only with the Chrome extension.{' '}
+              <InstructionsLink to="policies" />
             </p>
             <input type="file" accept=".csv,.txt"
               onChange={e => { setFile(e.target.files[0] || null); setPreview(null); setError(''); }}
@@ -555,7 +555,7 @@ function GoGuardianImportModal({ policyId, onClose }) {
                 </button>
               ) : (
                 <button className={BTN_P} disabled={busy} onClick={handleConfirm}>
-                  {busy ? 'Importing…' : `Import ${preview.domainRules.length + preview.urlRules.length} rules`}
+                  {busy ? 'Importing…' : `Import ${preview.domainRules.length + preview.urlRules.length} Rules`}
                 </button>
               )}
             </div>

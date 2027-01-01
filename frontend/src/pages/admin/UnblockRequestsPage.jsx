@@ -12,11 +12,11 @@ const STATUS_STYLES = {
 };
 
 const HOURS_OPTIONS = [
-  { label: '30 minutes', value: 0.5 },
-  { label: '1 hour',     value: 1   },
-  { label: '4 hours',    value: 4   },
-  { label: '1 day',      value: 24  },
-  { label: '3 days',     value: 72  },
+  { label: '30 Minutes', value: 0.5 },
+  { label: '1 Hour',     value: 1   },
+  { label: '4 Hours',    value: 4   },
+  { label: '1 Day',      value: 24  },
+  { label: '3 Days',     value: 72  },
 ];
 
 function OverrideCodeModal({ request, onClose }) {
@@ -50,13 +50,13 @@ function OverrideCodeModal({ request, onClose }) {
         {!code ? (
           <>
             <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-700 mb-1">Valid for</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Valid For</label>
               <select className="input text-sm" value={hours} onChange={e => setHours(parseFloat(e.target.value))}>
                 {HOURS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
             <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-700 mb-1">Notes <span className="text-slate-400 font-normal">(optional)</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Notes <span className="text-slate-400 font-normal">(Optional)</span></label>
               <input className="input text-sm" placeholder="e.g. Approved for research project"
                 value={notes} onChange={e => setNotes(e.target.value)} />
             </div>
@@ -100,7 +100,7 @@ function AnswerMessage({ value, onChange }) {
   return (
     <>
       <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="answer-message">
-        Message to the person who asked <span className="text-slate-500 font-normal">(optional)</span>
+        Message to the Person Who Asked <span className="text-slate-500 font-normal">(Optional)</span>
       </label>
       <textarea id="answer-message" className="input text-sm resize-none" rows={2} maxLength={500}
         placeholder="They see this with your answer" value={value} onChange={e => onChange(e.target.value)} />
@@ -127,7 +127,7 @@ function DenyModal({ request, onClose }) {
           {request.student_name ? ` for ${request.student_name}` : ''}.
         </p>
         <AnswerMessage value={message} onChange={setMessage} />
-        <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="deny-note">Note for staff <span className="text-slate-500 font-normal">(optional)</span></label>
+        <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="deny-note">Note for Staff <span className="text-slate-500 font-normal">(Optional)</span></label>
         <textarea id="deny-note" className="input text-sm resize-none" rows={2}
           placeholder="Not shown to the person who asked"
           value={note} onChange={e => setNote(e.target.value)} />
@@ -148,9 +148,9 @@ function DenyModal({ request, onClose }) {
 function useWho(request) {
   const suggestions = [
     ...(request.for_student_id ? [{ target: 'student', id: request.for_student_id, label: `Only ${request.for_student_name}` }] : []),
-    ...(request.class_id ? [{ target: 'class', id: request.class_id, label: `The whole class: ${request.class_name}` }] : []),
+    ...(request.class_id ? [{ target: 'class', id: request.class_id, label: `The Whole Class: ${request.class_name}` }] : []),
     ...(request.requester_role === 'student' ? [{ target: 'student', id: request.student_id, label: `Only ${request.student_name || request.student_email}` }] : []),
-    ...(request.student_classes || []).map(c => ({ target: 'class', id: c.id, label: `The whole class: ${c.name}` })),
+    ...(request.student_classes || []).map(c => ({ target: 'class', id: c.id, label: `The Whole Class: ${c.name}` })),
   ];
   const [choice, setChoice] = useState(suggestions.length ? '0' : 'other');
   const [other, setOther]   = useState(null);
@@ -236,7 +236,7 @@ function useApprove(request, body, onClose) {
 }
 
 const DURATIONS = [
-  ['1h', '1 hour'], ['4h', '4 hours'], ['today', 'The rest of today'], ['7d', '7 days'], ['forever', 'Until someone closes it'],
+  ['1h', '1 Hour'], ['4h', '4 Hours'], ['today', 'The Rest of Today'], ['7d', '7 Days'], ['forever', 'Until Someone Closes It'],
 ];
 
 // A request for a blocked site. Approving it opens the site for the people chosen.
@@ -256,25 +256,25 @@ function OpenSiteModal({ request, onClose }) {
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="open-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
-        <h2 id="open-title" className="text-lg font-bold text-slate-900 mb-1">Open this site</h2>
+        <h2 id="open-title" className="text-lg font-bold text-slate-900 mb-1">Open This Site</h2>
         <p className="text-sm text-slate-500 mb-4">
           Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. The people you
           choose can use it within about a minute, except in a Focus lesson, the Penalty Box or a lockdown test.
         </p>
         {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
-        <WhoChoice who={who} legend="Who can open it" source="/unblock-requests/targets">
+        <WhoChoice who={who} legend="Who Can Open It" source="/unblock-requests/targets">
           {can('policies.edit') && <>
             <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="radio" name="who" checked={who.choice === 'policy'} onChange={() => who.setChoice('policy')} /> Everyone on one or more policies
+              <input type="radio" name="who" checked={who.choice === 'policy'} onChange={() => who.setChoice('policy')} /> Everyone on One or More Policies
             </label>
             {who.choice === 'policy' && <div className="pl-6"><PolicyChoice request={request} picked={policies} onChange={setPolicies} /></div>}
             <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="radio" name="who" checked={who.choice === 'district'} onChange={() => who.setChoice('district')} /> The whole district
+              <input type="radio" name="who" checked={who.choice === 'district'} onChange={() => who.setChoice('district')} /> The Whole District
             </label>
           </>}
         </WhoChoice>
         {target && <Reach target={target} ids={ids} />}
-        <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="open-duration">For how long</label>
+        <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="open-duration">For How Long</label>
         <select id="open-duration" className="input text-sm" value={duration} onChange={e => setDuration(e.target.value)}>
           {DURATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
@@ -286,7 +286,7 @@ function OpenSiteModal({ request, onClose }) {
         {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
         <div className="flex gap-3 mt-5">
           <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!ready || approve.isPending}>
-            {approve.isPending ? 'Opening…' : 'Approve and open'}
+            {approve.isPending ? 'Opening…' : 'Approve and Open'}
           </button>
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
         </div>
@@ -305,13 +305,13 @@ function PicturesModal({ request, onClose }) {
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="pictures-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
-        <h2 id="pictures-title" className="text-lg font-bold text-slate-900 mb-1">Show blurred pictures</h2>
+        <h2 id="pictures-title" className="text-lg font-bold text-slate-900 mb-1">Show Blurred Pictures</h2>
         <p className="text-sm text-slate-500 mb-4">
           Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. ClassGuard
           won’t blur any picture there for the people you choose.
         </p>
         {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
-        <WhoChoice who={who} legend="Who sees them" source="/picture-exceptions/targets" />
+        <WhoChoice who={who} legend="Who Sees Them" source="/picture-exceptions/targets" />
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" className="mt-0.5" checked={everywhere} onChange={e => setEverywhere(e.target.checked)} />
           <span>On every site, not only this one. They then have no blurring at all.</span>
@@ -330,7 +330,7 @@ function PicturesModal({ request, onClose }) {
 }
 
 // Sites open now because a request was approved.
-const OPEN_FOR = { district: 'The whole district' };
+const OPEN_FOR = { district: 'The Whole District' };
 
 // canCloseWide: for a policy or the whole district.
 function OpenSites({ canClose, canCloseWide }) {
@@ -349,7 +349,7 @@ function OpenSites({ canClose, canCloseWide }) {
       <table className="w-full text-sm">
         <thead className="bg-slate-50 border-b border-slate-100">
           <tr>
-            {['Site', 'Open for', 'Until', 'Opened by'].map(h => (
+            {['Site', 'Open For', 'Until', 'Opened By'].map(h => (
               <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
             ))}
             <th className="px-4 py-3" />
@@ -416,7 +416,7 @@ export default function UnblockRequestsPage() {
 
       {/* Filter tabs */}
       <div className="flex gap-2 mb-5">
-        {[['pending', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['open', 'Open now']].map(([s, label]) => (
+        {[['pending', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['open', 'Open Now']].map(([s, label]) => (
           <button key={s}
             className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-colors ${
               statusFilter === s
@@ -482,7 +482,7 @@ export default function UnblockRequestsPage() {
                           Verified
                         </span>
                       ) : (
-                        <span className="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-medium" title="Self-reported from the block page directly — no extension/sign-in to verify this identity">
+                        <span className="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-medium" title="Typed on the block page, without signing in, so this name isn't checked">
                           Self-reported
                         </span>
                       )}

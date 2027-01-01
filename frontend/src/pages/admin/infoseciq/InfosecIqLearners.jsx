@@ -203,7 +203,7 @@ export default function InfosecIqLearners() {
   return (
     <div className="p-6 max-w-6xl mx-auto">
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <h1 className="text-2xl font-bold text-slate-900">Infosec IQ — Learners</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Infosec IQ: Learners</h1>
         <button
           onClick={handleExportCsv}
           className="btn-secondary text-sm"
@@ -225,7 +225,7 @@ export default function InfosecIqLearners() {
           onChange={e => { setDept(e.target.value); setPage(1); }}
           className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
-          <option value="">All departments</option>
+          <option value="">All Departments</option>
           {departments.map(d => (
             <option key={d} value={d}>{d}</option>
           ))}
@@ -241,10 +241,10 @@ export default function InfosecIqLearners() {
           className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500"
         >
           {SORT_OPTIONS.map(o => (
-            <option key={`${o.value}:desc`} value={`${o.value}:desc`}>{o.label} (high first)</option>
+            <option key={`${o.value}:desc`} value={`${o.value}:desc`}>{o.label} (High First)</option>
           ))}
           {SORT_OPTIONS.map(o => (
-            <option key={`${o.value}:asc`} value={`${o.value}:asc`}>{o.label} (low first)</option>
+            <option key={`${o.value}:asc`} value={`${o.value}:asc`}>{o.label} (Low First)</option>
           ))}
         </select>
       </div>
@@ -311,7 +311,7 @@ export default function InfosecIqLearners() {
                       <td colSpan={6} className="py-3">
                         <div className="px-4 pb-1">
                           <div className="text-xs font-semibold text-slate-600 mb-2">
-                            Phishing Campaign History — {l.first_name} {l.last_name}
+                            Phishing Campaign History: {l.first_name} {l.last_name}
                           </div>
                           <PhishingHistoryRow learner={l} />
                         </div>

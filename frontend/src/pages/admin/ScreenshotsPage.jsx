@@ -14,7 +14,7 @@ const TRIGGER_LABELS = {
 const AI_CATEGORIES = {
   adult:     { label: 'Adult',      color: 'text-red-600' },
   violence:  { label: 'Violence',   color: 'text-orange-600' },
-  self_harm: { label: 'Self-harm',  color: 'text-purple-600' },
+  self_harm: { label: 'Self-Harm',  color: 'text-purple-600' },
   profanity: { label: 'Profanity',  color: 'text-yellow-600' },
   other:     { label: 'Other',      color: 'text-slate-500' },
   safe:      { label: 'Safe',       color: 'text-green-600' },
@@ -125,7 +125,7 @@ function ScreenshotModal({ screenshot, onClose, onUpdate }) {
 
         <div className="px-4 pb-4 space-y-3">
           <div>
-            <label className="label">Notes — what was done about this</label>
+            <label className="label">Notes: What Was Done About This</label>
             <textarea
               className="input text-sm w-full"
               rows={2}
@@ -137,22 +137,22 @@ function ScreenshotModal({ screenshot, onClose, onUpdate }) {
           <div className="flex gap-2 flex-wrap">
             {screenshot.status === 'new' && (
               <button className="btn-secondary text-sm" onClick={() => onUpdate(screenshot.id, { status: 'in_review', assigned_to: 'self' })}>
-                Start review (assign to me)
+                Start Review (Assign to Me)
               </button>
             )}
             {screenshot.status !== 'resolved' && (
               <button className="btn-primary text-sm" onClick={() => onUpdate(screenshot.id, { status: 'resolved', resolution_notes: notes })}>
-                Mark resolved
+                Mark Resolved
               </button>
             )}
             {screenshot.status !== 'dismissed' && (
               <button className="btn-secondary text-sm" onClick={() => onUpdate(screenshot.id, { status: 'dismissed', resolution_notes: notes })}>
-                Dismiss (false positive)
+                Dismiss (False Positive)
               </button>
             )}
             {notes !== (screenshot.resolution_notes || '') && (
               <button className="text-sm text-primary-600 hover:underline" onClick={() => onUpdate(screenshot.id, { resolution_notes: notes })}>
-                Save notes only
+                Save Notes Only
               </button>
             )}
           </div>
@@ -197,14 +197,14 @@ export default function ScreenshotsPage() {
     <div className="p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Screenshots</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Safety evidence — keyword matches, proactive checks, and teacher-requested captures</p>
+        <p className="text-slate-500 text-sm mt-0.5">Screenshots from keyword matches, checks of risky sites and teachers' requests.</p>
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-4 gap-4 mb-6">
         <StatCard label="Total" value={screenshots.length} />
-        <StatCard label="Urgent (risk ≥85)" value={urgentCount} accent={urgentCount > 0 ? 'text-red-600' : undefined} />
-        <StatCard label="New / unreviewed" value={newCount} accent={newCount > 0 ? 'text-amber-600' : undefined} />
+        <StatCard label="Urgent (Risk ≥85)" value={urgentCount} accent={urgentCount > 0 ? 'text-red-600' : undefined} />
+        <StatCard label="New / Unreviewed" value={newCount} accent={newCount > 0 ? 'text-amber-600' : undefined} />
         <StatCard label="AI Flagged" value={aiFlags} accent={aiFlags > 0 ? 'text-orange-600' : undefined} />
       </div>
 
@@ -215,11 +215,11 @@ export default function ScreenshotsPage() {
           value={filters.trigger}
           onChange={e => setFilters(f => ({ ...f, trigger: e.target.value }))}
         >
-          <option value="">All triggers</option>
-          <option value="content_violation">Keyword match</option>
-          <option value="risky_category">Proactive check</option>
-          <option value="policy_block">Policy block</option>
-          <option value="teacher_request">Teacher request</option>
+          <option value="">All Triggers</option>
+          <option value="content_violation">Keyword Match</option>
+          <option value="risky_category">Proactive Check</option>
+          <option value="policy_block">Policy Block</option>
+          <option value="teacher_request">Teacher Request</option>
           <option value="manual">Manual</option>
         </select>
 
@@ -228,9 +228,9 @@ export default function ScreenshotsPage() {
           value={filters.status}
           onChange={e => setFilters(f => ({ ...f, status: e.target.value }))}
         >
-          <option value="">All statuses</option>
+          <option value="">All Statuses</option>
           <option value="new">New</option>
-          <option value="in_review">In review</option>
+          <option value="in_review">In Review</option>
           <option value="resolved">Resolved</option>
           <option value="dismissed">Dismissed</option>
         </select>
@@ -240,7 +240,7 @@ export default function ScreenshotsPage() {
           value={filters.flagged}
           onChange={e => setFilters(f => ({ ...f, flagged: e.target.value }))}
         >
-          <option value="">All AI results</option>
+          <option value="">All AI Results</option>
           <option value="true">AI Flagged</option>
           <option value="false">AI Clean</option>
         </select>
@@ -253,7 +253,7 @@ export default function ScreenshotsPage() {
         <div className="card p-10 text-center text-slate-400">
           <div className="text-3xl mb-2">📸</div>
           <div className="text-sm">No screenshots yet</div>
-          <div className="text-xs mt-1">Captured automatically on a flagged keyword, a proactive risky-domain check, or a teacher request.</div>
+          <div className="text-xs mt-1">Taken on a flagged keyword, a check of a risky site, or a teacher's request.</div>
         </div>
       ) : (
         <div className="card overflow-hidden">

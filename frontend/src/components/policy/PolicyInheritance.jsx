@@ -31,7 +31,7 @@ function Confirm({ turnOn, lists, onClose }) {
             : 'Each student and network goes back to only its closest policy, and every active blocklist applies to everyone again.'}
         </p>
         {turnOn && lists.length > 0 && <p className="text-sm text-slate-600 mb-4">Also adds these blocklists to the District policy: {lists.join(', ')}.</p>}
-        <label htmlFor="inherit-confirm" className="label">Type CONFIRM to continue</label>
+        <label htmlFor="inherit-confirm" className="label">Type CONFIRM to Continue</label>
         <input id="inherit-confirm" className="input w-full" autoFocus autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
         <div className="mt-3"><ErrorNote error={save.error} /></div>
         <div className="flex justify-end gap-2 mt-4">

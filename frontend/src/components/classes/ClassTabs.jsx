@@ -118,7 +118,7 @@ export function TeachersTab({ cls, classId }) {
       </ul>
       {may && cls.is_main && (
         <div className="card p-5 mt-5">
-          <label className="label" htmlFor="co-teacher">Add a co-teacher</label>
+          <label className="label" htmlFor="co-teacher">Add a Co-Teacher</label>
           <input id="co-teacher" type="search" className="input" placeholder="Search by name or email" value={search} onChange={e => setSearch(e.target.value)} />
           {term.length >= 2 && (
             <div className="mt-1 max-h-60 overflow-y-auto">
@@ -163,7 +163,7 @@ function CombineModal({ cls, classId, onClose }) {
       </>)}>
       <label className="label" htmlFor="combine-with">Class</label>
       <select id="combine-with" className="input" value={id} onChange={e => setId(e.target.value)}>
-        <option value="" disabled>{choices.length ? 'Choose a class' : 'You have no other class'}</option>
+        <option value="" disabled>{choices.length ? 'Choose a Class' : 'You have no other class'}</option>
         {choices.map(c => <option key={c.id} value={c.id}>{classTitle(c)}, {many(c.student_count, 'student')}</option>)}
       </select>
       <p className="text-sm text-slate-600 mt-3">Its students join {classTitle(cls)}, and it moves to Archived. Students who change classes in the school’s roster change here too. You can separate the two at any time.</p>
@@ -181,11 +181,11 @@ export function SettingsTab({ cls, classId }) {
   return (
     <div className="max-w-3xl">
       <div className="card divide-y divide-slate-100">
-        <Setting title="Check a website" text="See whether a website opens for the students in this class, and what blocks it.">
+        <Setting title="Check a Website" text="See whether a website opens for the students in this class, and what blocks it.">
           <button className="btn-secondary" onClick={() => setOpen('check')}>Check</button>
         </Setting>
         {can('my_classes.edit') && cls.may_teach && (
-          <Setting title="Blurred pictures" text="Ask for a website’s pictures to be shown to this class when ClassGuard blurs them.">
+          <Setting title="Blurred Pictures" text="Ask for a website’s pictures to be shown to this class when ClassGuard blurs them.">
             <button className="btn-secondary" onClick={() => setOpen('pictures')}>Open</button>
           </Setting>
         )}
@@ -195,7 +195,7 @@ export function SettingsTab({ cls, classId }) {
           </Setting>
         ))}
         {may && !cls.archived_at && (
-          <Setting title="Combine with another class" text="Teach two classes as one, such as two sections in the same room.">
+          <Setting title="Combine with Another Class" text="Teach two classes as one, such as two sections in the same room.">
             <button className="btn-secondary" onClick={() => setOpen('combine')}>Combine</button>
           </Setting>
         )}
@@ -204,7 +204,7 @@ export function SettingsTab({ cls, classId }) {
             <button className="btn-primary" disabled={archive.isPending} onClick={() => archive.mutate(false)}>Bring Back</button>
           </Setting>
         ) : (
-          <Setting title="Archive this class" text="It leaves your list and can’t be started. Its past sessions stay, and you can bring it back.">
+          <Setting title="Archive This Class" text="It leaves your list and can’t be started. Its past sessions stay, and you can bring it back.">
             <button className="btn-secondary" disabled={archive.isPending} onClick={() => archive.mutate(true)}>Archive</button>
           </Setting>
         ))}

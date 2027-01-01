@@ -71,7 +71,7 @@ export default function ClassPulseAdminPage() {
         </div>
         <div className="px-5 py-4">
           <label className="block text-sm font-medium text-slate-700 mb-2">
-            Response retention period (days)
+            Response Retention Period (Days)
           </label>
           <div className="flex items-center gap-3">
             <input
@@ -97,8 +97,8 @@ export default function ClassPulseAdminPage() {
         </div>
         <div className="px-5 py-4 space-y-2">
           {[
-            { value: 'school_wide', label: 'School-wide sharing', desc: 'Teachers can share lessons with any other teacher in the district' },
-            { value: 'own_only',    label: 'Own lessons only',    desc: 'Lesson library is private to each teacher — no cross-sharing' },
+            { value: 'school_wide', label: 'School-Wide Sharing', desc: 'Teachers can share lessons with any other teacher in the district' },
+            { value: 'own_only',    label: 'Own Lessons Only',    desc: 'Lesson library is private to each teacher' },
           ].map(opt => (
             <label key={opt.value} className="flex items-start gap-3 cursor-pointer group">
               <input
@@ -146,7 +146,7 @@ export default function ClassPulseAdminPage() {
           disabled={saving}
           className="btn btn-primary px-6"
         >
-          {saving ? 'Saving…' : 'Save changes'}
+          {saving ? 'Saving…' : 'Save Changes'}
         </button>
         {saved && <span className="text-sm text-emerald-600 font-medium">Saved</span>}
         {error && <span className="text-sm text-rose-600">{error}</span>}
@@ -154,11 +154,9 @@ export default function ClassPulseAdminPage() {
 
       {/* Permission note */}
       <div className="bg-indigo-50 border border-indigo-100 rounded-xl px-5 py-4">
-        <p className="text-xs font-semibold text-indigo-700 mb-1">Admin access note</p>
+        <p className="text-xs font-semibold text-indigo-700 mb-1">Admin Access Note</p>
         <p className="text-xs text-indigo-600">
-          The <strong>ClassPulse settings</strong> permission controls which roles can see this page.
-          Manage role assignments under <a href="/admin/custom-roles" className="underline">Roles & Permissions</a>.
-          Teachers always have access to ClassPulse Hub and lessons regardless of this permission.
+          Roles with the <strong>ClassPulse Settings</strong> permission can open this page. Teachers can always use ClassPulse.
         </p>
       </div>
     </div>

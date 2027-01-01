@@ -42,4 +42,4 @@ export function classColors(classes) {
   return new Map(names.map((name, i) => [name, COLORS[i % COLORS.length]]));
 }
 
-export const DEVICES = [['chromebook', 'Chromebook'], ['mac', 'MacBook'], ['windows', 'PC'], ['linux', 'Linux computer']];
+export const DEVICES = [['chromebook', 'Chromebook'], ['mac', 'MacBook'], ['windows', 'PC'], ['linux', 'Linux Computer']];

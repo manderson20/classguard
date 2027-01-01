@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import RolePicker from './RolePicker';
+import InstructionsLink from '../InstructionsLink';
 
 // Creates a local-password account — the only way to add ANY user when
 // Google Workspace sync isn't the source (a test account, a break-glass
@@ -34,8 +35,7 @@ export default function AddUserModal({ onClose }) {
 
         <div className="px-6 py-5 space-y-4">
           <p className="text-xs text-slate-500">
-            Creates an account with a local password, independent of Google sync — for test accounts,
-            break-glass access, or a fallback while Google SSO is down.
+            Creates an account with its own password, separate from the Google sync. <InstructionsLink to="users" />
           </p>
           <div>
             <label className="label">Full Name</label>
