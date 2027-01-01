@@ -12,6 +12,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.53.0] - 2027-01-01
+
+### Added
+
+- **Stable and development versions.** Under **System Updates**, a super admin chooses which versions the servers get: Stable, for servers the school depends on, or Development, for a test server that gets every new version right away. The choice counts for the whole cluster. Admins can see it.
+- On GitHub, `main` holds the stable version and the new `dev` branch takes new work first. Development versions are marked as pre-releases, and the release marked "Latest" is the stable one. The wiki describes the stable version.
+- `scripts/make-stable.sh` prepares a tested version to become the stable one.
+
+### Changed
+
+- An update never installs a lower version. Until now, any different version on GitHub was offered as an update.
+- If an update didn't finish, ClassGuard doesn't carry on with an older version from the other channel.
+- The update channel stays as it is when you go back to a restore point or load a backup file.
+
+### Fixed
+
+- Registering a standby server could stop the primary from downloading updates, because the list of standby servers is a changed file in the ClassGuard folder.
+
+### Upgrade notes
+
+- Existing servers start on Stable, which is the branch they already follow. Choose Development on a test server.
+- Migration 190 adds the help text.
+
+---
+
 ## [0.52.2] - 2027-01-01
 
 ### Changed

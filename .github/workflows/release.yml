@@ -1,15 +1,17 @@
 name: Release
 
-# A merge to main that changes VERSION publishes a GitHub release for that
-# version, with its CHANGELOG.md section as the notes, and the wiki. On a pull
+# A merge that changes VERSION publishes a GitHub release for that version, with
+# its CHANGELOG.md section as the notes. From dev it's marked as a pre-release.
+# When main (stable) gets that version, the same release becomes the latest one.
+# The wiki describes the stable version, so only main publishes it. On a pull
 # request, both are only built, to catch a bad VERSION, a missing changelog
 # section or a broken help article migration.
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: [VERSION]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
     paths: [VERSION, CHANGELOG.md, scripts/release-notes.sh, 'scripts/wiki/**', 'backend/src/db/migrations/**', .github/workflows/release.yml]
   workflow_dispatch:
 
@@ -27,7 +29,7 @@ jobs:
 
   release:
     name: Create GitHub Release
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -40,12 +42,11 @@ jobs:
         run: |
           scripts/release-notes.sh > "$RUNNER_TEMP/notes.md"
           tag="v$(tr -d '[:space:]' < VERSION)"
+          if [[ $GITHUB_REF_NAME == main && $tag != *-* ]]; then args=(--latest); else args=(--prerelease); fi
           if gh release view "$tag" >/dev/null 2>&1; then
-            echo "$tag already has a release"
+            [[ $GITHUB_REF_NAME != main ]] || gh release edit "$tag" --prerelease=false "${args[@]}"
             exit 0
           fi
-          args=()
-          [[ $tag == *-* ]] && args+=(--prerelease)
           gh release create "$tag" --target "$GITHUB_SHA" \
             --title "ClassGuard $tag" --notes-file "$RUNNER_TEMP/notes.md" "${args[@]}"
 

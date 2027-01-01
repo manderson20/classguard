@@ -38,7 +38,8 @@ best-effort, not guaranteed under any SLA.
 
 | Version | Supported |
 |---------|-----------|
-| Latest release on `main` | ✅ |
+| Latest stable release (`main`) | ✅ |
+| Latest development version (`dev`) | ✅ (not for servers in daily use) |
 | Older tagged releases | ❌ (not backported) |
 
 This project does not currently maintain long-term-support branches.
