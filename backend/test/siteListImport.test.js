@@ -233,6 +233,14 @@ test('blocks per policy, opens single sites and undoes both', options, async () 
   assert.deepEqual(await rules(staff), { [host('art')]: 'deny', [host('kept')]: 'allow' }, 'undoing out of order still ends where it began');
   assert.equal((await resolveNetworkPolicy()).blockedCategories.includes('unblocked_games'), false);
 
+  // On a downloaded blocklist, or below a site that is: "Don't block" needs a rule.
+  const redis = require('../src/redis');
+  await redis.sadd('classguard:blocklist', host('onlist'));
+  const listed = await save({ name: tag, userId: null, sites: [{ host: host('www2.onlist'), slug: 'news' }, { host: host('offlist'), slug: 'news' }],
+    blocking: [{ policy_id: students, categories: { news: 'allow' }, sites: {} }] }).finally(() => redis.srem('classguard:blocklist', host('onlist')));
+  assert.deepEqual(await rules(students), { [host('www2.onlist')]: 'allow' }, 'only the site on the blocklist needs a rule');
+  await undo(listed.id, { canEditPolicies: true });
+
   const { policiesFor } = require('../src/services/siteListBlocking');
   const reached = async () => Object.fromEntries((await policiesFor([])).map(p => [p.id, p.has_students]));
   await query(`UPDATE users SET role = 'teacher' WHERE id = $1`, [teacher]);

@@ -12,6 +12,15 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.67.3] - 2027-01-01
+
+### Fixed
+
+- **Website list import: "Don't block" now opens a site that is on a downloaded blocklist.** The import never noticed that such a site was blocked, so it made no Allow rule and the site stayed blocked.
+- **A wrong address no longer counts as a server error.** Looking up something that isn't a MAC address, or opening a DHCPv6 network that can't exist, now says so instead of failing with an error 500.
+
+---
+
 ## [0.67.2] - 2027-01-01
 
 ### Changed
