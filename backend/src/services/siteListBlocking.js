@@ -53,7 +53,7 @@ async function onBlocklist(hosts) {
   for (let i = 0; i < names.length; i += 5000) {
     const part = names.slice(i, i + 5000);
     const pipe = redis.pipeline();
-    for (const d of part) pipe.sismember('classguard:blocklist:domains', d);
+    for (const d of part) pipe.sismember('classguard:blocklist', d);
     (await pipe.exec()).forEach(([err, yes], j) => { if (err) throw err; if (yes) hit.add(part[j]); });
   }
   return hit;
