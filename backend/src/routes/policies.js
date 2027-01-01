@@ -5,6 +5,7 @@ const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const { invalidatePolicy, invalidateNetworkPolicy, studentsPerPolicy } = require('../services/policyResolver');
+const { openForPolicy, stillOpen } = require('../services/siteAccess');
 const { parseCsv, classifyRows, classifyUrl, isValidUrlPattern } = require('../services/goguardianImport');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { parseAccountDomains, schoolDomains } = require('../services/googleAccounts');
@@ -65,10 +66,11 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     policy = (ouPolicy?.mode === 'lesson' || ouPolicy?.mode === 'penalty_box')
       ? ouPolicy
       : await resolveNetworkPolicy();
-    siteAccess = ouPolicy?.siteAccess || [];
+    siteAccess = [...(ouPolicy?.siteAccess || []), ...(policy.siteAccess || [])];
     trace.push({ step: 'policy_resolved', policy_name: policy?.name || '(network floor)', mode: policy?.mode || 'standard' });
   } else {
     policy = await resolveNetworkPolicy();
+    siteAccess = policy.siteAccess || [];
     trace.push({ step: 'policy_resolved', policy_name: policy?.name || '(network floor)', mode: policy?.mode || 'standard' });
   }
 
@@ -114,10 +116,10 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   }
   trace.push({ step: 'allow_list', result: 'no_match' });
 
-  // Opened for this student by an approved unblock request
-  const opened = siteAccess.find(s => domain === s.host || domain.endsWith(`.${s.host}`));
+  // Opened for this student, a policy or the district by an approved unblock request
+  const opened = stillOpen(siteAccess).find(host => domain === host || domain.endsWith(`.${host}`));
   if (opened) {
-    trace.push({ step: 'unblock_request', result: 'allowed', matched: opened.host });
+    trace.push({ step: 'unblock_request', result: 'allowed', matched: opened });
     return res.json({ blocked: false, reason: 'unblock_request', domain, trace, policy_chain: policyChain });
   }
 
@@ -326,6 +328,7 @@ router.get('/subnet-assignments', async (req, res) => {
         activeBloclistIds:    blRows.rows.map(r => r.source_id),
         blockedCategories:    blockedCats,
         allowedCategories:    polAllowed,
+        siteAccess:           await openForPolicy(row.policy_id),
       },
     });
   }

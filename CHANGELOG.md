@@ -31,6 +31,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.3] - 2027-01-01
+
+### Added
+
+- **Unblock Requests: open a site for policies or the whole district.** When you approve a request, you can now choose one or more policies, or the whole district, besides a class, a group or a student. The policies of whoever asked come first.
+- You see how many students your choice reaches before you approve it. ClassGuard keeps who approved it and why, and **Open now** shows the reason.
+
+### Changed
+
+- Opening a site for a policy or the whole district also needs the "Policies" permission (Edit), and a reason. Closing one early needs that permission too.
+
+### Upgrade notes
+
+- Migrations 210 and 211 run by themselves. Sites that are open now stay open.
+- Categories that schools must block by law (CIPA) still can't be opened this way.
+
+---
+
 ## [0.56.2] - 2027-01-01
 
 ### Added
