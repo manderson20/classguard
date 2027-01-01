@@ -37,23 +37,17 @@ Things to know:
 
 ## More detail for each server
 
-Two more layers, both optional. With them, problems such as a full disk alert
+One more layer, which is optional. With it, problems such as a full disk alert
 twice, so turn off the triggers you don't want.
 
-1. **Host layer (this directory)** — Zabbix agent 2 on each cluster node:
-   Docker containers, FreeRADIUS/keepalived/update-watcher services, EAP cert
-   expiry, failed-update markers, plus every application metric from the
-   `/metrics` endpoint parsed into individual items. Template:
-   [`templates/classguard_node_by_agent2.yaml`](templates/classguard_node_by_agent2.yaml).
-2. **Service layer (built into the app)** — the token-gated `/metrics` HTTP
-   endpoint and the auto-generated HTTP-agent template from
-   **Integrations ▸ Zabbix** (`GET /metrics/zabbix-template`). That template
-   creates one Zabbix host per cluster node **plus one for the VIP**, with
-   cluster-level triggers (split-brain, failover, cert expiry) that span both
-   nodes — something a per-host template can't express.
+The agent template covers what only an agent can see: Docker containers,
+FreeRADIUS/keepalived/update-watcher services, EAP certificate expiry and
+failed-update markers, plus the per-server `/metrics` endpoint. Template:
+[`templates/classguard_node_by_agent2.yaml`](templates/classguard_node_by_agent2.yaml).
 
-If you use the system template, the agent template is the one that adds the most:
-containers, services and the certificate files on each server.
+Before 0.46.0, ClassGuard also generated per-server hosts and a wall dashboard.
+The system template replaces both. Hosts made from them keep working, and you
+can delete them once the new host shows data.
 
 ## Install
 
@@ -98,10 +92,7 @@ the `zabbix` user to the groups the checks need:
 3. Link the template, set `{$CLASSGUARD.VIP}` to your keepalived VIP, then
    enable the *"VRRP role disagrees with actual VIP ownership"* trigger (it
    ships disabled so it can't misfire before the macro is set).
-4. Optionally download the generated template from **Integrations ▸ Zabbix**
-   in the ClassGuard UI and import it too — it adds the VIP host ("is the
-   service reachable at all") and the multi-host split-brain trigger.
-5. Recommended: also link Zabbix's stock **Linux by Zabbix agent** template
+4. Recommended: also link Zabbix's stock **Linux by Zabbix agent** template
    to each host for baseline OS graphs, and **Docker by Zabbix agent 2** if
    you want per-container CPU graphs (our template covers state / memory /
    OOM / restarts).
@@ -127,16 +118,14 @@ Each node is monitored separately and reports its **own** role:
 - **Cluster-wide metrics alert per-host.** `radius_*`, `dns_*` and
   `ha_nodes_*` come from replicated tables, so both nodes report identical
   values and their triggers fire on each host that carries the template. If
-  the duplicate alert bothers you, disable those triggers on one host — or
-  rely on the generated (service-layer) template, which raises them once
-  from the VIP host. A per-host template cannot deduplicate this itself;
-  only multi-host triggers (like the generated split-brain one) can.
+  the duplicate alert bothers you, disable those triggers on one host and
+  rely on the system template, which raises them once.
 - **The metrics blob rides through `docker exec`.** The `/metrics` localhost
   token exemption applies inside the API container only (docker-proxy
   rewrites the source address of host connections). If you'd rather poll
   over HTTP directly, use an HTTP agent item against
   `https://<node>/metrics` with the `X-Metrics-Token` header from
-  Integrations ▸ Zabbix — that's exactly what the generated template does.
+  Integrations ▸ Zabbix — the system template polls `/metrics/system` the same way.
 - **Agent-down is your dead-node signal.** If a whole node dies, everything
   here goes `nodata` — make sure the stock *Zabbix agent is not available*
   trigger (from the host's agent interface availability) is acted on, plus
@@ -149,32 +138,3 @@ Each node is monitored separately and reports its **own** role:
   packaged agent). If those items show *unsupported*, check
   `zabbix_agent2 -t 'systemd.unit.info["freeradius.service",ActiveState]'`
   on the node.
-
-## Wall dashboard
-
-Zabbix has no UI import for global dashboards (only template dashboards),
-so [`create-dashboard.py`](create-dashboard.py) builds a **ClassGuard
-Overview** dashboard through the API from the hosts the generated template
-creates — stat tiles (sessions, accepts/rejects, pending devices, DNS),
-activity graphs, per-node CPU/memory, TLS-cert and disk gauges, open
-problems, and HA state. Sized for a full-screen monitor; Zabbix 7.0+.
-
-```sh
-# Token: Zabbix UI → User settings → API tokens (needs dashboard + read perms)
-ZABBIX_API_TOKEN=... ./create-dashboard.py --url http://your-zabbix/zabbix
-```
-
-Re-running updates the same dashboard in place (safe after adding nodes or
-re-importing the template). The script prints a `&kiosk=1` URL for the TV;
-pair it with the dashboard's 30-second refresh that it sets by default.
-Add `--insecure` for self-signed HTTPS, `--dry-run` to preview the payload.
-
-### Zabbix 8.0+: import the dashboard directly
-
-Zabbix 8.0 added global-dashboard import/export (Dashboards ▸ Import;
-objects are matched by name). On 8.0+ skip the API script: download the
-ready three-page dashboard (Overview / Network & DNS / Servers,
-auto-rotating every 30s) from **Integrations ▸ Zabbix ▸ Download Dashboard
-(Zabbix 8.0+)** and import the file. Import the host template first — the
-dashboard references the `ClassGuard - *` hosts and their items by name.
-`create-dashboard.py` remains the path for 7.0 servers.

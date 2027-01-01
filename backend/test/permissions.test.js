@@ -42,6 +42,7 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /extension/site-check',
   'POST /extension/attempt',
   'POST /extension/image-hit',
+  'POST /extension/override',
   'POST /extension/raise-hand',
   'GET /extension/policy',
   'GET /extension/managed-config',
@@ -54,6 +55,10 @@ const NO_PERMISSION_NEEDED = new Set([
   'GET /mac-app/ClassGuard.pkg',
   'GET /mac-app/manifest.plist',
   'POST /mac-app/check-in',
+  'POST /mac-app/live',
+  'POST /mac-app/reply',
+  'POST /mac-app/site-filter',
+  'POST /mac-app/override',
   // Block page and login page, before anyone signs in
   'GET /branding',
   'POST /unblock-requests',
@@ -85,11 +90,8 @@ const NO_PERMISSION_NEEDED = new Set([
   'GET /lookup',
   'GET /metrics',
   'GET /metrics/system',
-  'GET /metrics/zabbix-system-template',
   'GET /metrics/cluster',
   'GET /metrics/history',
-  'GET /metrics/zabbix-template',
-  'GET /metrics/zabbix-dashboard',
 ]);
 
 // Pages with their own sign-in or access check, for students, or the catch-all.

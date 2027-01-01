@@ -17,6 +17,7 @@ const vipStatus = require('./vipStatus');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
+const restorePoints = require('./restorePoints');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
 const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
@@ -48,7 +49,7 @@ const SECTIONS = [
       dns_block_rate_pct:     { name: 'DNS block rate, last 5 minutes', units: '%', float: true },
       dns_cache_hit_pct:      { name: 'DNS cache hit rate, last 5 minutes', units: '%', float: true },
       dns_engine_up: {
-        name: 'DNS filter running', description: 'On the server that answered.',
+        name: 'DNS filter running', states: ['Stopped', 'Running'], description: 'On the server that answered.',
         trigger: { expression: 'max({item},3m)=0', name: 'DNS filter is not running', priority: PAGE.high },
       },
     },
@@ -76,6 +77,7 @@ const SECTIONS = [
       dns_blocked_24h:       { name: 'DNS queries blocked, last 24 hours' },
       dns_would_block_24h:   { name: 'DNS queries recorded but not blocked, last 24 hours' },
       dns_blocked_sites_24h: { name: 'Different sites blocked, last 24 hours' },
+      dns_would_block_sites_24h: { name: 'Different sites recorded but not blocked, last 24 hours', description: 'What would have been blocked without Passive Mode.' },
     },
     async collect() {
       const [d, sites] = await Promise.all([
@@ -83,10 +85,11 @@ const SECTIONS = [
                     COUNT(*) FILTER (WHERE action = 'blocked')::int AS blocked,
                     COUNT(*) FILTER (WHERE action = 'dry_run_blocked')::int AS would_block
              FROM dns_logs WHERE queried_at > NOW() - INTERVAL '24 hours'`),
-        one(`SELECT COUNT(DISTINCT domain)::int AS n FROM dns_logs
-             WHERE action = 'blocked' AND queried_at > NOW() - INTERVAL '24 hours'`),
+        one(`SELECT COUNT(DISTINCT domain) FILTER (WHERE action = 'blocked')::int AS blocked,
+                    COUNT(DISTINCT domain) FILTER (WHERE action = 'dry_run_blocked')::int AS would_block
+             FROM dns_logs WHERE action IN ('blocked', 'dry_run_blocked') AND queried_at > NOW() - INTERVAL '24 hours'`),
       ]);
-      return { dns_queries_24h: d.total, dns_blocked_24h: d.blocked, dns_would_block_24h: d.would_block, dns_blocked_sites_24h: sites.n };
+      return { dns_queries_24h: d.total, dns_blocked_24h: d.blocked, dns_would_block_24h: d.would_block, dns_blocked_sites_24h: sites.blocked, dns_would_block_sites_24h: sites.would_block };
     },
   },
   {
@@ -100,7 +103,7 @@ const SECTIONS = [
       site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
       sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
       // No alert: a school can run it for months on purpose.
-      passive_mode_on: { name: 'Passive Mode', description: 'Policies block nothing while it is on.' },
+      passive_mode_on: { name: 'Passive Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.' },
     },
     async collect() {
       const [r, state] = await Promise.all([
@@ -154,7 +157,7 @@ const SECTIONS = [
       dhcp_subnets:        { name: 'DHCP subnets in use' },
       dhcp_reservations:   { name: 'DHCP reservations' },
       dhcp_up: {
-        name: 'DHCP server running', description: 'On the server that answered. Not reported when no DHCP subnets are set up.',
+        name: 'DHCP server running', states: ['Stopped', 'Running', 'Not used'], description: 'On the server that answered. "Not used" when no DHCP subnets are set up.',
         trigger: { expression: 'max({item},5m)=0', name: 'DHCP server is not answering', priority: PAGE.high },
       },
       dhcp_leases_active:  { name: 'DHCP leases in use' },
@@ -168,8 +171,10 @@ const SECTIONS = [
         `SELECT s.kea_subnet_id AS id, COALESCE(NULLIF(s.label, ''), s.subnet::text) AS name,
                 (SELECT COUNT(*) FROM dhcp_reservations r WHERE r.subnet_id = s.id)::int AS reservations
          FROM dhcp_subnets s WHERE s.is_active ORDER BY s.kea_subnet_id`);
-      const base = { dhcp_subnets: rows.length, dhcp_reservations: rows.reduce((n, r) => n + r.reservations, 0), lists: { dhcp: [] } };
-      if (!rows.length) return base;
+      const base = { dhcp_subnets: rows.length, dhcp_reservations: rows.reduce((n, r) => n + r.reservations, 0) };
+      if (!rows.length) {
+        return { ...base, lists: { dhcp: [] }, dhcp_up: 2, dhcp_leases_active: 0, dhcp_addresses: 0, dhcp_addresses_free: 0, dhcp_declined: 0, dhcp_used_pct: 0 };
+      }
 
       const stats = await within(2500, kea.getStats()).catch(() => null);
       if (!stats) return { ...base, dhcp_up: 0 };
@@ -206,11 +211,11 @@ const SECTIONS = [
         trigger: { expression: 'max({item},15m)=0', name: 'No time server can be reached', priority: PAGE.warning },
       },
       internet_up: {
-        name: 'Internet connection working', description: 'Checked every 2 minutes. Not reported while the checks are not running.',
+        name: 'Internet connection working', states: ['Down', 'Working'], description: 'Checked every 2 minutes. Not reported while the checks are not running.',
         trigger: { expression: 'max({item},7m)=0', name: 'Internet connection is down', priority: PAGE.high },
       },
       internet_dns_up: {
-        name: 'Upstream DNS working', description: 'The DNS servers ClassGuard asks. Checked every 2 minutes.',
+        name: 'Upstream DNS working', states: ['Down', 'Working'], description: 'The DNS servers ClassGuard asks. Checked every 2 minutes.',
         trigger: { expression: 'max({item},7m)=0', name: 'Upstream DNS is not answering', priority: PAGE.high },
       },
       internet_latency_ms: { name: 'Internet response time (ms)' },
@@ -328,7 +333,7 @@ const SECTIONS = [
     },
   },
   {
-    id: 'upkeep', name: 'Backups, updates and security', areas: ['backup_export', 'security_scan', 'settings'],
+    id: 'upkeep', name: 'Backups, updates and security', areas: ['backup_export', 'restore_points', 'security_scan', 'settings'],
     metrics: {
       certificate_days_left: {
         name: 'Web certificate days left', float: true,
@@ -336,8 +341,14 @@ const SECTIONS = [
       },
       backup_age: { name: 'Time since the last scheduled backup', units: 's', description: 'Only on the server that makes the backups.' },
       backup_overdue: {
-        name: 'Scheduled backup overdue', description: 'Only when scheduled backups are on.',
+        name: 'Scheduled backup overdue', states: ['No', 'Yes'], description: 'Only when scheduled backups are on.',
         trigger: { expression: 'last({item})=1', name: 'Scheduled backup is overdue', priority: PAGE.high },
+      },
+      restore_points:    { name: 'Restore points', description: 'Copies for going back after an update. Only on the primary server.' },
+      restore_point_age: { name: 'Time since the last restore point', units: 's', description: 'One is made before every update, so a high age is normal.' },
+      restore_points_failed_24h: {
+        name: 'Backups and restores that failed, last 24 hours', description: 'Restore points made by hand, and going back to one. A failed copy before an update counts as a failed update.',
+        trigger: { expression: 'last({item})>0', name: 'Making a restore point or going back to one failed', priority: PAGE.average },
       },
       updates_failed_24h: {
         name: 'ClassGuard updates that failed, last 24 hours',
@@ -352,6 +363,7 @@ const SECTIONS = [
       const [r, backup] = await Promise.all([
         one(`SELECT (SELECT cert_expires_at FROM tls_config LIMIT 1) AS cert,
                     (SELECT COUNT(*) FROM update_schedule WHERE status = 'failed' AND COALESCE(completed_at, scheduled_at) > NOW() - INTERVAL '24 hours')::int AS failed,
+                    (SELECT COUNT(*) FROM restore_point_tasks WHERE status = 'failed' AND completed_at > NOW() - INTERVAL '24 hours')::int AS restore_failed,
                     (SELECT COUNT(*) FROM security_scan_findings WHERE severity = 'critical' AND scan_id =
                       (SELECT id FROM security_scans WHERE status = 'completed' ORDER BY completed_at DESC LIMIT 1))::int AS critical`),
         scheduledBackup.getScheduleSettings(),
@@ -360,11 +372,15 @@ const SECTIONS = [
       const on  = backup.schedule !== 'off' && config.node.runCronJobs;
       const age = on ? ageSeconds(scheduledBackup.listBackupFiles()[0]?.mtime) : null;
       const limit = (backup.schedule === 'weekly' ? 8 * 24 : 26) * HOUR;
+      const points = config.node.role === 'primary' ? restorePoints.list() : null;
       return {
         certificate_days_left: r.cert ? Math.round((new Date(r.cert) - Date.now()) / 8_640_000) / 10 : null,
         backup_age: age,
         // No file yet may only mean backups were switched on today.
         backup_overdue: age == null ? null : flag(age > limit),
+        restore_points:    points && points.length,
+        restore_point_age: ageSeconds(points?.[0]?.created_at),
+        restore_points_failed_24h: r.restore_failed,
         updates_failed_24h: r.failed,
         security_findings_critical: r.critical,
       };
@@ -383,8 +399,8 @@ const LISTS = {
   servers: {
     name: 'Servers', macro: 'SERVER',
     metrics: {
-      online: { name: 'online', trigger: { expression: 'max({item},3m)=0', name: 'Server {name} is offline', priority: PAGE.high } },
-      active: { name: 'holds the shared address', trigger: {
+      online: { name: 'online', states: ['No', 'Yes'], trigger: { expression: 'max({item},3m)=0', name: 'Server {name} is offline', priority: PAGE.high } },
+      active: { name: 'holds the shared address', states: ['No', 'Yes'], trigger: {
         expression: 'last({item},#1)<>last({item},#2)', name: 'Failover: server {name} took or gave up the shared address', priority: PAGE.average, manualClose: true } },
       cpu_pct:    { name: 'CPU use', units: '%', float: true, trigger: { expression: 'min({item},10m)>{$CLASSGUARD.CPU.WARN}', name: 'CPU above {$CLASSGUARD.CPU.WARN}% for 10 minutes on {name}', priority: PAGE.average } },
       memory_pct: { name: 'memory use', units: '%', float: true, trigger: { expression: 'min({item},10m)>{$CLASSGUARD.MEM.WARN}', name: 'Memory above {$CLASSGUARD.MEM.WARN}% for 10 minutes on {name}', priority: PAGE.average } },
@@ -410,9 +426,9 @@ const LISTS = {
     name: 'Syncs', macro: 'SYNC', prefix: 'Sync ',
     metrics: {
       age:     { name: 'time since it last worked', units: 's' },
-      failed:  { name: 'last run failed', trigger: { expression: 'min({item},1h)=1', name: 'Sync {name} is failing', priority: PAGE.warning } },
-      overdue: { name: 'overdue', description: 'Only for syncs that run by themselves.', trigger: {
-        expression: 'last({item})=1', name: 'Sync {name} has not worked for too long', priority: PAGE.warning } },
+      failed:  { name: 'last run failed', states: ['No', 'Yes'], trigger: { expression: 'min({item},1h)=1', name: '{name}: sync is failing', priority: PAGE.warning } },
+      overdue: { name: 'overdue', states: ['No', 'Yes'], description: 'Only for syncs that run by themselves.', trigger: {
+        expression: 'last({item})=1', name: '{name}: no successful sync for too long', priority: PAGE.warning } },
     },
   },
 };
@@ -421,10 +437,10 @@ const LISTS = {
 // can tell a decision from something forgotten.
 const NOT_MONITORED = {
   class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
-  class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', live_view: 'live classroom use',
+  class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
   my_filters: "part of a teacher's own setup", lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
-  staff_analytics: 'about people', screen_time: 'about people', account_types: 'setup only', impersonate_users: 'access only',
+  staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', impersonate_users: 'access only',
   passive_classes: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
   device_view_audit: 'an audit trail', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
   infoseciq: 'another service', dns_records: 'setup only', radius_secrets: 'access only', network_tools: 'run by hand',
@@ -435,14 +451,14 @@ const NOT_MONITORED = {
 // Only what is set up, so nothing alerts for a service a school doesn't use.
 // maxHours is set for syncs that run by themselves.
 async function collectSyncs() {
-  const [{ rows: settings }, { rows: controllers }, { rows: rosters }, lists, categories] = await Promise.all([
+  const [{ rows: settings }, { rows: controllers }, { rows: rosters }, { rows: blocklists }, { rows: categories }] = await Promise.all([
     query(`SELECT key, value FROM settings WHERE value <> '' AND key IN (
              'last_google_devices_sync', 'last_google_devices_error', 'last_mosyle_sync', 'last_mosyle_error', 'last_snipeit_sync', 'last_snipeit_error',
              'google_superadmin_email', 'mosyle_access_token', 'snipeit_url')`),
     query('SELECT id, name, last_sync, last_error FROM network_controllers WHERE is_active ORDER BY created_at'),
     query('SELECT id, name, last_sync, last_error FROM oneroster_sources WHERE is_active ORDER BY created_at'),
-    one('SELECT MIN(last_synced_at) AS at FROM blocklist_sources WHERE is_active'),
-    one('SELECT MIN(last_synced_at) AS at FROM category_sources WHERE is_active'),
+    query('SELECT id, name, last_synced_at, created_at FROM blocklist_sources WHERE is_active ORDER BY name'),
+    query('SELECT slug, name, last_synced_at, created_at FROM category_sources WHERE is_active ORDER BY name'),
   ]);
   const s = Object.fromEntries(settings.map(r => [r.key, r.value]));
   const out = [];
@@ -455,8 +471,13 @@ async function collectSyncs() {
   if (s.snipeit_url)         add('snipeit', 'Snipe-IT', s.last_snipeit_sync, s.last_snipeit_error || '', 36);
   for (const c of controllers) add(`network-${c.id}`, c.name, c.last_sync, c.last_error, 1);
   for (const r of rosters)     add(`oneroster-${r.id}`, r.name, r.last_sync, r.last_error);
-  if (lists.at)      add('blocklists', 'Blocklists', lists.at, undefined, 50);
-  if (categories.at) add('categories', 'Category lists', categories.at, undefined, 9 * 24);
+  // One each, so an alert says which list. A list that was added long ago and
+  // never downloaded is overdue too.
+  const addList = (id, name, l, maxHours) => out.push({
+    id, name, age: ageSeconds(l.last_synced_at), failed: null, overdue: flag(ageSeconds(l.last_synced_at || l.created_at) > maxHours * HOUR),
+  });
+  for (const b of blocklists) addList(`blocklist-${b.id}`, `Blocklist ${b.name}`, b, 50);
+  for (const c of categories) addList(`category-${c.slug}`, `Category list ${c.name}`, c, 9 * 24);
   return out;
 }
 
@@ -492,7 +513,8 @@ const known = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 
 async function collect() {
   const out = { version: config.version, uptime: Math.round(process.uptime()), sections_failed: 0 };
-  for (const list of Object.keys(LISTS)) out[list] = [];
+  // A list that couldn't be read is left out. An empty one would tell Zabbix
+  // that every server or sync is gone.
   await Promise.all(SECTIONS.map(async (section) => {
     try {
       const { lists = {}, ...values } = await readSection(section);

@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.48.0] - 2026-12-31
+## [0.52.0] - 2027-01-01
 
 ### Changed
 
@@ -31,6 +31,171 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - If Dry Run Mode is on while you update, it becomes Passive Mode and still ends at the time you chose.
 - If you use the Zabbix system template, import the new one from **Integrations ▸ Zabbix** with **Delete missing** ticked. With the old one, an alert about Dry Run Mode that is open during the update stays open.
 - One migration, for the help articles.
+
+---
+
+## [0.48.0] - 2027-01-01
+
+### Added
+
+- **Screen Time by day and type of device.** Click a student to see each day, and how much was on a Chromebook, a Mac or a PC.
+- **One screen time total per student** across Chromebooks, Macs and Chrome on PCs, on the Screen Time page, in parent reports and in teacher usage. Time on two devices at once counts once. On Macs with the ClassGuard app, the whole Mac counts.
+- **Choose how long screen time and Mac app use are kept** under **Settings > DNS & Retention**: 90 days, 180 days, 1, 2 or 3 years, or forever.
+
+### Changed
+
+- **Screen time is deleted after a year**, like Mac app use. Until now it was kept forever. **Before you update:** the first cleanup waits 7 days after the update, and deletes for good what is older. To keep more, change the setting in that time.
+- **Screen time in Chrome counts reading and watching.** Time counts until 10 minutes after the last touch, instead of 1, or as long as your school chooses under **Settings > DNS & Retention**. Devices follow a change within a minute. Videos, calls and full-screen presentations count without a touch, for up to 2 hours. Needs version 0.0.35 of the extension, which updates by itself.
+- **Time without internet counts.** The device keeps it and sends it once it's online again.
+- **Staff aren't recorded** in screen time anymore.
+
+### Fixed
+
+- A device that was closed while in use kept adding to screen time until it was used again. Totals for past days are corrected too.
+- Time over midnight is split between the two days.
+- Teachers see the screen time of their own students again.
+
+## [0.47.0] - 2027-01-01
+
+### Added
+
+- **Lock the whole Mac.** On Macs with the ClassGuard app, **Lock** now covers the whole Mac instead of only Chrome. It unlocks when the teacher says so or ends the class, and by itself after 2 hours.
+- **Lock All** and **Unlock All** on the live class page, for the whole class or the students you ticked.
+- **Block Apps** on the live class page. Closes an app on students' Macs and keeps it closed for up to 4 hours or until the class ends.
+- **See the whole Mac screen** in **Show Screens** and **Live View**, not only the Chrome tab. Pictures are never saved, and the ClassGuard icon on the Mac turns into an eye while someone is looking.
+- **Close browsers other than Google Chrome** on students' Macs, under **Device Fleet > Mac App**. Off by default.
+- **Filter websites in every app** on students' Macs, under **Device Fleet > Mac App**. Blocks whole sites by name in Safari, Firefox and everything else, on and off campus, with the student's own policy. Off by default.
+- **Mac App Use.** Shows which apps students use on their Macs, when and for how long, by school, class or student. Every app is marked **In use** or **Background** (open behind another app), and you can filter and sort by that. Click a student, then a day, to see at what times each app was used. Teachers see their own students under **Classroom**; everyone's is under **Device Fleet**. Only app names and times are saved, and they're deleted after a year. Macs assigned to staff aren't recorded.
+- **Screen time for the whole Mac**, on **Mac App Use**. Counts only while the screen is on, unlocked and in use. It stops after 10 minutes without touching the Mac; choose 5 to 30 minutes under **Settings > DNS & Retention**. Videos and presentations go on counting for up to 2 hours. Background apps never add to it. The **Screen Time** page still counts time in Chrome only.
+- **Choose when app use is recorded** under **Device Fleet > Mac App**: all the time (the default), school hours only, or off.
+- **Teacher Override.** A screen that a teacher locked now has one button, **Teacher Override**, in Chrome on Chromebooks, PCs and Macs, and in the Mac app. With a staff member's own code it unlocks the student's devices and the card on the class page. It works for any student. A code ends one lock: if a teacher locks the screen again, it has to be typed again.
+- **The lock screen says who locked it**, such as "Terry Teacher has locked your screen", under the ClassGuard logo and with the teacher's message.
+- **Staff Override Codes.** Every staff member makes their own code under **Classroom > My Override Code**. Under **Device Fleet > Staff Override Codes**, admins can replace a code or turn it off. Nobody can see another person's.
+- **Lock and override history** on each student's page, and for all students under **Staff Override Codes**. Lists every lock with who did it, the class, the message, the devices and how it ended, and every override code that was typed, right or wrong. Can be filtered and exported. Nobody can change or delete an entry, and they're kept for a year. Locks from the past year are included as far as ClassGuard recorded them.
+- **Three more permissions:** "Lock and Override History" (View), "Staff Override Codes" (View, Edit), and "Pause Mac setup" for tech staff, whose code also pauses the setup screen. Only super admins have them until you tick them for a role.
+- **Update now** in the list of Macs, for one Mac, the ones you tick or all of them. They update within a minute instead of within an hour, and the list shows which are done, offline or failed. Only ClassGuard restarts, and students can't put it off. Needs version 0.5.0 of the app and the new permission "Update Macs now".
+- **Students can't stop the Mac app.** If one unloads or pauses it, it runs again within a minute.
+- **Uptime** in the list of Macs: the time since each one last restarted.
+- **Each Mac gets its own key.** Until now all Macs shared one, so one Mac could report as another. After erasing a Mac or reinstalling the app, click **Allow new key** in the list.
+- **New permission, "Mac App Use"** (View). Only super admins have it until you tick it for a role. Teachers use their existing **Student activity** permission.
+
+### Changed
+
+- **Downloads for Macs have a clear name and version**, such as `ClassGuard_Mac_App_v0.5.0.pkg` and `ClassGuard_MDM_Profile_v0.5.0-1.mobileconfig`. The last number of the profile goes up when its settings change, and the profile shows it in your MDM and in the Mac's list of profiles.
+- **Device Fleet > Mac App** says when the profile has changed and needs to be downloaded again.
+- **The setup screen on Macs is a checklist.** It shows everything the school asks for, such as Screen Recording and Location. Each one gets a green check mark when it's on, or has a button that opens the right setting. It gives numbered steps for the one to do now, and keeps them beside System Settings while that's open. ClassGuard's menu in the menu bar shows the same. Needs version 0.5.0 of the app.
+- **Updating the Mac app leaves the website filter alone** unless the filter itself changed. Then the new one waits until after school hours, when nobody is using the Mac. ClassGuard never restarts a Mac. If macOS wants a restart to finish, **Device Fleet > Mac App** shows which Macs are waiting and since when.
+- **The shared staff unlock code is gone**, and so is its button on the setup screen. Tech staff press Control-Option-Command-U there and type their own code to pause setup for an hour.
+- **The setup screen on Macs is harder to get around.** Force Quit is off while it covers the screen, and a Mac that starts without internet now also asks for Location. Needs version 0.5.0 of the app.
+
+### Fixed
+
+- **Test URL** on the Policies page now also checks the blocklists. It said that sites on them were allowed.
+- **Unlocking a student whose Chrome was offline** now works as soon as it's back online. It stayed locked until someone clicked **Unlock** again.
+
+### Upgrade notes
+
+- To filter websites in every app, turn it on first, then download the Mac profile again and push it with your MDM.
+- Ask teachers and tech staff to make their override code. In Chrome it needs version 0.0.34 of the extension, which is included. The shared staff unlock code no longer works, and Macs with an older app have no code at all until they update.
+- If you use the Location setup screen, download the Mac profile again and push it with your MDM.
+- These need version 0.5.0 of the Mac app, which is included. Macs that keep the app up to date install it by themselves. App use is then recorded all the time, unless you choose something else first.
+- Dry Run Mode and Passive Mode turn off the site filter and the Chrome-only switch while they're on, except for students in Passive Mode's test classes. Locks and app blocks that a teacher started stay. What the site filter would have blocked is listed under **Passive Mode**, as **Mac apps**.
+- Staff are never locked, and none of the teacher controls apply to their Macs.
+- Migrations 154 and 156 add the tables and settings; 155, 159 and 168 update the help articles, and 155 adds two, for Mac App Use and Staff Override Codes.
+- App use, locks and app blocks aren't in configuration backups.
+
+---
+
+## [0.46.2] - 2027-01-01
+
+### Fixed
+
+- **Website lists that could no longer be downloaded.** Both Hagezi category lists and the two OISD blocklists have new addresses. Three lists are turned off: Shallalist closed, URLhaus now needs a personal key, and OpenPhish allows personal use only. Phishing Army takes their place, next to Hagezi's threat list. Websites already imported stay, and a list whose address you changed is left alone.
+- **Sync now** beside one category list did nothing.
+- A download with no websites in it counts as failed instead of as a successful sync.
+- Zabbix: an alert about a list or sync says which one, and a list that was never downloaded alerts too. "ClassGuard was updated" clears after an hour instead of a day. An alert about something that is gone closes by itself. One failed read no longer makes servers and syncs look gone.
+
+### Added
+
+- **Categories ▸ Sources** shows why and when a list last failed. ClassGuard tries it again every night instead of a week later.
+- Zabbix dashboard: what would have been blocked in Passive Mode or Dry Run Mode, for DNS queries and for sites.
+
+### Changed
+
+- Zabbix dashboard: numbers have thousands separators, states say On, Running or Working instead of "Yes (1)", and the DHCP server shows "Not used" when no subnets are set up. Passive Mode is blue, not a warning. Graphs have short labels, and **Open problems** lists only what is open now. Download and import the template again to get this.
+
+---
+
+## [0.46.1] - 2027-01-01
+
+### Changed
+
+- Routine package updates for the dashboard (Recharts, React Query, Vite and Tailwind) and the Chrome extension's build (webpack). Nothing looks or works differently, and the extension's version stays 0.0.33.
+
+### Removed
+
+- `dotenv-webpack` from the Chrome extension's build. Nothing used it.
+
+---
+
+## [0.46.0] - 2027-01-01
+
+### Added
+
+- **Integrations ▸ Zabbix** can make a token for you with **Generate**, and has **Show** and **Copy** buttons. Only people who can change settings see the token.
+- The page says whether Zabbix is connected, when it last read ClassGuard, and whether a request was turned away for a wrong token.
+
+### Changed
+
+- **One way to set up Zabbix.** The page now has one template and one set of steps. The Zabbix server address, used only for the optional agent, moved to a section you can open.
+- The template download needs the **Integrations** permission instead of the token in its link.
+
+### Fixed
+
+- Zabbix showed no data and no error when its address led to a web page instead of ClassGuard's totals. It now shows an error that says what to check. Download and import the template again to get this.
+- A browser could fill a saved password into the token field.
+
+### Removed
+
+- The per-server Zabbix hosts file, the separate Zabbix 8.0 dashboard file and `create-dashboard.py`. The system template has its own dashboard. Hosts you already made keep working, and you can delete them once the new one shows data.
+
+---
+
+## [0.45.1] - 2027-01-01
+
+### Security
+
+- The Chrome extension is built without `html-webpack-plugin`, which brought in a package with known security problems and no fix. It was only used while building, never on devices. The extension works the same, so its version stays 0.0.33.
+- Updated two other packages with known problems in the server, the site and the extension build.
+
+---
+
+## [0.45.0] - 2026-12-31
+
+### Added
+
+- **Go back after an update.** ClassGuard now saves a restore point before every update: the installed version and a full copy of the database, activity history included. Under **Backup & Restore**, a super admin can go back to one if an update causes trouble. The last three automatic ones are kept.
+- **Make one now** saves a restore point at any time, with an optional note. These stay until you delete them.
+- Going back saves the current state first, so it can be undone. If a step fails, or the server restarts halfway, ClassGuard puts back what was there before.
+- A standby server switches to the same version by itself, also if it was off at the time.
+- When the site doesn't load after an update, the same can be done on the server: `sudo bash infrastructure/restore-points/restore-points.sh`. See section 8 of `DEPLOYMENT.md`.
+- Permission "Restore points": view, make and delete. Admins get it with the update. Going back stays with super admins, because it also brings back the accounts, roles and passwords of that time.
+- Passive Mode or Dry Run Mode stays on or off as it is when you go back, so blocking doesn't start by surprise.
+- Zabbix gets the number and age of restore points, and alerts when making one or going back fails.
+- **System Updates** now says why an update failed.
+
+### Changed
+
+- An update stops before it changes anything if the restore point can't be made, for example when the disk is full.
+- Only one update, backup or restore can run on a server at a time.
+
+### Upgrade notes
+
+- The first restore point is made during the update to this version. Keep free disk space of about half the size of the database plus 2 GB.
+- Restore points stay in `/var/backups/classguard/restore-points` on the primary server and hold student data unencrypted, readable by root only. They don't replace the encrypted backups, which are the ones to keep somewhere else.
+- Versions before 0.42 don't have Passive Mode. If you go back to one while it's on, blocking starts for everyone.
+- If you use the Zabbix template, download and import it again.
+- Migrations 165 and 166 add the table for the page's requests and the help text.
 
 ---
 
@@ -151,6 +316,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 - It needs Chrome extension 0.0.32. With an older extension, pictures stay blurred for everyone.
 - In screenshots, ClassGuard still covers the pictures on sites it unblurred for someone.
+
+---
 
 ## [0.40.0] - 2026-12-29
 

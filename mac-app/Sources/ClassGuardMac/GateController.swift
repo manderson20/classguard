@@ -3,7 +3,7 @@ import ClassGuardCore
 
 private final class GateWindow: NSWindow {
     // Borderless windows refuse the keyboard by default, which would stop the
-    // unlock code and VoiceOver from working.
+    // staff code and VoiceOver from working.
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }
@@ -13,21 +13,41 @@ private final class GateWindow: NSWindow {
 final class GateController {
     private(set) var state: GateState = .hidden
     private(set) var permissionGranted: Bool?
-    private var administrator: Bool?
+    private(set) var administrator: Bool?
+    /// Set while a teacher has this Mac locked.
+    var lock: ScreenLock? { didSet { if lock != oldValue { apply() } } }
     private var windows: [GateWindow] = []
     private var settingsOpened = false
+    private var askedForLocation = false
     private var step: SetupStep?
+    /// A teacher's lock comes before setup.
+    private var shownLock: ScreenLock?
+    /// What the windows show.
+    private var shownText: CoverText?
+    /// The step whose button was pressed, for the card beside System Settings.
+    private var openedStep: SetupStep?
+    private let guide = GuideCard()
+    /// Every check mark stays in view for a moment after the last one.
+    private var finishedUntil: Date?
     private var pausedUntil: Date?
+    /// The lock that Teacher Override ended. A new one covers the Mac again.
+    private var overridden: ScreenLock?
+    private var tries = CodeTries()
     private var timer: Timer?
     private var checking = false
+    private var triedToActivate = false
     private let server: ServerClient
     private let location: LocationReporter
+    private let siteFilter: SiteFilterInstaller
+    private let overrides: OverrideReporter
 
     var onChange: (() -> Void)?
 
-    init(server: ServerClient, location: LocationReporter) {
+    init(server: ServerClient, location: LocationReporter, siteFilter: SiteFilterInstaller, overrides: OverrideReporter) {
         self.server = server
         self.location = location
+        self.siteFilter = siteFilter
+        self.overrides = overrides
     }
 
     func start() {
@@ -68,6 +88,7 @@ final class GateController {
         let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier)
         return GatePolicy.state(for: GateInputs(
             step: step,
+            locked: shownLock != nil,
             pausedUntil: pausedUntil,
             examRunning: running.contains(where: GatePolicy.examBundleIDs.contains),
             settingsOpened: settingsOpened,
@@ -77,10 +98,31 @@ final class GateController {
     func apply() {
         let nextStep = SetupStep.next(settings: server.effectiveSettings, administrator: administrator,
                                       screenRecording: permissionGranted, location: location.status)
-        if nextStep != step {
-            // The windows show one step's instructions, so start over.
-            step = nextStep
+        let nextLock = lock.flatMap { (lock: ScreenLock) -> ScreenLock? in
+            let isOver = overridden?.isSame(as: lock) ?? false
+            return !isOver && lock.applies(administrator: administrator, settings: server.effectiveSettings) ? lock : nil
+        }
+        let items = SetupItem.list(settings: server.effectiveSettings, screenRecording: permissionGranted,
+                                   location: location.status, siteFilter: siteFilter.isLoaded)
+        let required = items.filter { $0.kind != .siteFilter }
+        if nextStep != nil || nextLock != nil || required.isEmpty {
+            finishedUntil = nil
+        } else if step != nil, shownLock == nil, !windows.isEmpty, required.allSatisfy(\.isOn) {
+            finishedUntil = Date().addingTimeInterval(4)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4.1) { [weak self] in
+                MainActor.assumeIsolated { self?.apply() }
+            }
+        }
+        let isFinishing = (finishedUntil ?? .distantPast) > Date()
+        step = nextStep
+        shownLock = nextLock
+        let text = nextLock.map { CoverText(lockedBy: $0.by, message: $0.message) }
+            ?? (nextStep != nil || isFinishing ? checklist(items, isFinished: isFinishing) : nil)
+        if text != shownText {
+            // Comes back to the front, with the new check mark.
+            shownText = text
             settingsOpened = false
+            askedForLocation = false
             if !windows.isEmpty { closeWindows() }
         }
         let next = currentState()
@@ -88,6 +130,11 @@ final class GateController {
         state = next
 
         switch next {
+        case .hidden where isFinishing:
+            // The Mac can be used again; this only shows that it worked.
+            NSApp.presentationOptions = []
+            if windows.isEmpty { openWindows() }
+            setLevel(.screenSaver)
         case .hidden:
             if !windows.isEmpty { closeWindows() }
             settingsOpened = false
@@ -97,17 +144,41 @@ final class GateController {
             settingsOpened = false
             if windows.isEmpty { openWindows() }
             setLevel(.screenSaver)
-            if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
+            takeKeyboard()
             if NSApp.keyWindow == nil { windows.first?.makeKeyAndOrderFront(nil) }
-            // Command-Tab and the Dock are off. Force Quit, Log Out, Restart
+            // Command-Tab, the Dock and Force Quit are off. Log Out, Restart
             // and Shut Down stay available on purpose.
-            NSApp.presentationOptions = [.hideDock, .hideMenuBar, .disableProcessSwitching, .disableHideApplication]
+            NSApp.presentationOptions = [.hideDock, .hideMenuBar, .disableProcessSwitching, .disableForceQuit,
+                                         .disableHideApplication]
         case .behindSettings:
             if windows.isEmpty { openWindows() }
             NSApp.presentationOptions = []
             setLevel(NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1))
         }
+        if next == .behindSettings, let openedStep, let row = text?.rows.first(where: { $0.missing == openedStep }), row.showsSwitch {
+            guide.show(row, on: NSScreen.main)
+        } else {
+            guide.hide()
+        }
         if changed { onChange?() }
+    }
+
+    /// Makes ClassGuard the active app, so that typing doesn't reach the app
+    /// behind the pop-up. macOS can refuse that to an app nobody clicked, but
+    /// not when the app is opened, as from Finder.
+    private func takeKeyboard() {
+        guard !NSApp.isActive else { triedToActivate = false; return }
+        let me = NSRunningApplication.current
+        // Only when macOS knows this copy as running. Otherwise it would start another.
+        if triedToActivate, let bundle = me.bundleURL, let id = me.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id) == [me] {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            configuration.addsToRecentItems = false
+            NSWorkspace.shared.openApplication(at: bundle, configuration: configuration)
+        }
+        triedToActivate = true
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     private func setLevel(_ level: NSWindow.Level) {
@@ -118,23 +189,32 @@ final class GateController {
     }
 
     private func openWindows() {
-        guard let step else { return }
+        guard let text = shownText else { return }
         for screen in NSScreen.screens {
             let window = GateWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            window.title = "ClassGuard setup"
-            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), step: step,
-                                organization: server.effectiveSettings.organizationName,
-                                needsAdministrator: !Config.hasProfile,
-                                alwaysReporting: server.settings?.locationEvery != nil)
-            view.onContinue = { [weak self] in self?.startStep() }
-            view.onUnlock = { [weak self] in self?.unlock($0) ?? false }
+            window.title = "ClassGuard"
+            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), text: text)
+            view.onTurnOn = { [weak self] in self?.start($0) }
+            view.onCode = { [weak self] in self?.enter($0) }
             window.contentView = view
             window.setFrame(screen.frame, display: true)
             window.orderFrontRegardless()
             windows.append(window)
         }
+    }
+
+    private func checklist(_ items: [SetupItem], isFinished: Bool) -> CoverText {
+        CoverText(items: items, organization: server.effectiveSettings.organizationName,
+                  needsAdministrator: !Config.hasProfile, alwaysReporting: server.settings?.locationEvery != nil,
+                  isFinished: isFinished)
+    }
+
+    /// Whether a teacher's blocks count for whoever is using this Mac now.
+    var isExempt: Bool {
+        guard let administrator else { return true }
+        return administrator && !server.effectiveSettings.gateAdministrators
     }
 
     private func closeWindows() {
@@ -144,21 +224,29 @@ final class GateController {
     }
 
     private func rebuildWindows() {
-        guard !windows.isEmpty else { return }
+        // Hiding the Dock and menu bar also counts as a change of the screens.
+        // Starting over for that would change them again, without end.
+        guard !windows.isEmpty, windows.map(\.frame) != NSScreen.screens.map(\.frame) else { return }
         closeWindows()
         apply()
     }
 
-    private func startStep() {
-        // A second press means macOS never showed its question.
-        let pressedBefore = settingsOpened
+    private func start(_ step: SetupStep) {
         settingsOpened = true
+        openedStep = step
         // Get other apps out of the way, so only Settings is above the pop-up.
         NSWorkspace.shared.hideOtherApplications()
         NSApp.presentationOptions = []
         setLevel(NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1))
+        open(step)
+    }
+
+    /// Opens the setting, or lets macOS ask its own question.
+    func open(_ step: SetupStep) {
         switch step {
-        case .askLocation where !pressedBefore:
+        // A second press means macOS never showed its question.
+        case .askLocation where !askedForLocation:
+            askedForLocation = true
             location.requestPermission()
         case .askLocation, .turnOnLocation:
             openPrivacySettings("Privacy_LocationServices")
@@ -166,8 +254,10 @@ final class GateController {
             // Adds ClassGuard to the Screen Recording list the first time.
             _ = CGRequestScreenCaptureAccess()
             openPrivacySettings("Privacy_ScreenCapture")
-        case nil:
-            break
+        case .allowFilter:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                NSWorkspace.shared.open(url)
+            }
         }
     }
 
@@ -177,10 +267,24 @@ final class GateController {
         }
     }
 
-    private func unlock(_ code: String) -> Bool {
-        guard UnlockCode.matches(code, storedHash: server.effectiveSettings.unlockCodeHash) else { return false }
-        pausedUntil = Date().addingTimeInterval(3600)
+    /// A staff member's own code ends the lock that is showing, or pauses setup for
+    /// an hour. Returns what to say when it didn't work.
+    private func enter(_ code: String) -> String? {
+        if tries.mustWait() { return "Too many tries. Wait a minute, then try again." }
+        guard let codes = server.settings?.staffCodes, let serial = Server.serialNumber else {
+            return "This Mac has to reach your school's server first. Check its internet connection."
+        }
+        let screen: OverrideReport.Screen = shownLock == nil ? .setup : .lock
+        let hash = codes.match(code, for: screen, serialNumber: serial)
+        tries.add(correct: hash != nil)
+        overrides.add(OverrideReport(serialNumber: serial, screen: screen, lockID: shownLock?.id, hash: hash))
+        guard hash != nil else { return "That code doesn't work here." }
+        if let shownLock {
+            overridden = shownLock
+        } else {
+            pausedUntil = Date().addingTimeInterval(3600)
+        }
         apply()
-        return true
+        return nil
     }
 }

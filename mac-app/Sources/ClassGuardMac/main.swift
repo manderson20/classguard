@@ -16,12 +16,20 @@ MainActor.assumeIsolated {
     app.setActivationPolicy(.accessory)
 
     // Draws the pop-up to a PNG without showing it, for review and CI. Add
-    // "location" or "location-settings" after the file for those steps.
+    // "location", "location-settings", "done", "lock", "lock-code", "small" (a zoomed display) or
+    // "card" (beside System Settings) after the file for those.
     if let index = arguments.firstIndex(of: "--render-preview"), arguments.count > index + 1 {
-        let steps: [String: SetupStep] = ["location": .askLocation, "location-settings": .turnOnLocation]
-        let view = GateView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900),
-                            step: arguments.last.flatMap { steps[$0] } ?? .screenRecording,
-                            organization: "Example School", needsAdministrator: false, alwaysReporting: false)
+        let isLast = { (name: String) in arguments.last == name }
+        let screen = SetupItem(.screenRecording, missing: ["location", "location-settings", "done"].contains(arguments.last) ? nil : .screenRecording)
+        let place = SetupItem(.location, missing: isLast("done") ? nil : isLast("location-settings") ? .turnOnLocation : .askLocation)
+        let text = isLast("lock") || isLast("lock-code") ? CoverText(lockedBy: "Terry Teacher", message: nil) : CoverText(
+            items: [screen, place, SetupItem(.siteFilter, missing: nil)], organization: "Example School",
+            needsAdministrator: false, alwaysReporting: false, isFinished: isLast("done"))
+        let size = isLast("small") ? NSSize(width: 1024, height: 665) : NSSize(width: 1440, height: 900)
+        let view = isLast("card") ? GuideCard.view(for: text.rows[0])
+            : GateView(frame: NSRect(origin: .zero, size: size), text: text)
+        if isLast("lock-code") { (view as? GateView)?.showCode() }
+        if isLast("card") { view.frame.size = view.fittingSize }
         let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = view
         view.layoutSubtreeIfNeeded()
@@ -30,6 +38,12 @@ MainActor.assumeIsolated {
         guard let png = bitmap.representation(using: .png, properties: [:]),
               (try? png.write(to: URL(fileURLWithPath: arguments[index + 1]))) != nil else { exit(1) }
         exit(0)
+    }
+
+    if arguments.contains(SiteFilterInstaller.removeArgument) {
+        let installer = SiteFilterInstaller()
+        installer.removeAndExit()
+        withExtendedLifetime(installer) { app.run() }
     }
 
     let delegate = AppDelegate()

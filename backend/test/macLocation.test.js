@@ -160,9 +160,31 @@ test('a found Mac stops reporting, and its trail goes after 30 days', options, a
   assert.equal((await saved(LOST)).length, 0);
 });
 
-test('requiring Location needs an unlock code first', options, async () => {
-  await pool.query('UPDATE mac_app_config SET unlock_code_hash = NULL');
-  const { status } = await call('boss', 'PUT', '/mac-app', { gate_location: true });
-  await pool.query('UPDATE mac_app_config SET unlock_code_hash = $1', [before_config.unlock_code_hash]);
-  assert.equal(status, 400);
+// Here because it shares the Mac settings row with the tests above.
+test('the page says when the Mac profile has to be downloaded again', options, async () => {
+  const status = async () => (await call('boss', 'GET', '/mac-app')).body.profile;
+  const old = before_config;
+  try {
+    await pool.query(`UPDATE mac_app_config SET server_url = 'https://cg.example.org', profile_number = 0, profile_hash = NULL, gate_location = false`);
+    const first = await status();
+    assert.equal(first.status, 'never');
+    assert.match(first.file, /^ClassGuard_MDM_Profile_v[\d.]+-1\.mobileconfig$/);
+    for (let i = 0; i < 2; i++) assert.equal((await call('boss', 'GET', '/mac-app/profile')).status, 200);
+    assert.deepEqual({ ...await status(), downloaded_at: null }, { status: 'current', downloaded_at: null, file: first.file });
+
+    await pool.query('UPDATE mac_app_config SET gate_location = true');
+    const changed = await status();
+    assert.equal(changed.status, 'changed');
+    assert.match(changed.file, /-2\.mobileconfig$/);
+    assert.equal((await call('helper', 'GET', '/mac-app/profile')).status, 403);
+    assert.equal((await status()).status, 'changed', 'a refused download changes nothing');
+    await call('boss', 'GET', '/mac-app/profile');
+    assert.equal((await status()).file, changed.file);
+    assert.equal((await status()).status, 'current');
+  } finally {
+    await pool.query(
+      `UPDATE mac_app_config SET server_url = $1, profile_number = $2, profile_hash = $3, profile_downloaded_at = $4, gate_location = $5`,
+      [old.server_url, old.profile_number, old.profile_hash, old.profile_downloaded_at, old.gate_location]
+    );
+  }
 });

@@ -19,6 +19,7 @@ const time = v => new Date(v).toLocaleTimeString([], { timeStyle: 'short' });
 const SOURCES = [
   { key: 'chrome', label: 'Pages students opened', help: 'Web pages in students’ Chrome. This is the closest match to GoGuardian’s reports.' },
   { key: 'network', label: 'Network lookups', help: 'Every device that uses ClassGuard’s DNS, staff included. One page can cause many lookups, and ads and trackers count too, so these numbers are much higher.' },
+  { key: 'mac', label: 'Mac apps', help: 'Connections from students’ Macs, if the Mac app’s website filter is on.' },
 ];
 
 const ErrorNote = ({ error }) => (error
@@ -107,17 +108,18 @@ function Status({ state, canSwitch }) {
           <div>
             <h3 className="font-medium text-slate-900">Off</h3>
             <ul className="list-disc pl-5 mt-1 space-y-0.5">
-              <li>Blocking of websites, in Chrome and on the network</li>
+              <li>Blocking of websites, in Chrome, on the network and on Macs</li>
               <li>Safe search, YouTube limits and the switches for AI in Google Search</li>
               <li>The limit to school Google accounts</li>
               <li>Blurred pictures, and automatic blocking of unknown websites</li>
+              <li>Closing browsers other than Chrome on Macs</li>
             </ul>
           </div>
           <div>
             <h3 className="font-medium text-slate-900">Still works</h3>
             <ul className="list-disc pl-5 mt-1 space-y-0.5">
               <li>History, screenshots, safety alerts, AI chats and Site Review</li>
-              <li>Anything a person starts: lessons, Penalty Box and lockdown tests</li>
+              <li>Anything a person starts: lessons, Penalty Box, lockdown tests, screen locks and app blocks</li>
               <li>The setup screen on Macs, if you turned it on</li>
               <li>DHCP, VPN, RADIUS and your own DNS records</li>
             </ul>
@@ -196,6 +198,7 @@ function TestClasses({ state, canEdit }) {
         <ul className="list-disc pl-5 mt-2 space-y-1 max-w-3xl">
           <li><strong className="font-medium">In Chrome:</strong> everything in the student’s policy, on any device where they’re signed in to Chrome with the ClassGuard extension, at school and at home. Changes take about two minutes.</li>
           <li><strong className="font-medium">On the network:</strong> only while the student is signed in to that Chrome, and the device uses ClassGuard’s DNS. The DNS filter recognizes the device by its network address, so a device it can’t link to a student stays passive.</li>
+          <li><strong className="font-medium">On Macs:</strong> the Mac app’s website filter and the Chrome-only switch, on the Mac assigned to the student.</li>
           <li>Your other filter keeps blocking for these students too, unless you leave them out of it.</li>
         </ul>
       </details>

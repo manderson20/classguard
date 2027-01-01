@@ -9,6 +9,7 @@
 // The 12-hour expiry only stops a mirror entry outliving the school day if
 // an unlock never came through this node; it isn't a lock timeout.
 const redis = require('../redis');
+const { query } = require('../db');
 
 const LOCK_TTL_SECONDS = 12 * 60 * 60;
 
@@ -16,10 +17,22 @@ function screenLockKey(studentId) {
   return `teacher:screen_locked:${studentId}`;
 }
 
+// An unlock is remembered too, because a device that is offline misses it and
+// would stay locked.
+const unlockedKey = (studentId) => `teacher:screen_unlocked:${studentId}`;
+
 async function recordScreenLock(studentId, locked) {
   if (!studentId) return;
-  if (locked) await redis.set(screenLockKey(studentId), '1', 'EX', LOCK_TTL_SECONDS);
-  else await redis.del(screenLockKey(studentId));
+  const [on, off] = locked ? [screenLockKey(studentId), unlockedKey(studentId)] : [unlockedKey(studentId), screenLockKey(studentId)];
+  await redis.multi().set(on, '1', 'EX', LOCK_TTL_SECONDS).del(off).exec();
 }
 
-module.exports = { screenLockKey, recordScreenLock };
+const wasUnlocked = async (studentId) => !!(await redis.exists(unlockedKey(studentId)));
+
+// The name a student sees on the lock screen, or null.
+async function lockerName(staffId) {
+  const { rows: [user] } = await query('SELECT full_name FROM users WHERE id = $1', [staffId]);
+  return user?.full_name?.trim().slice(0, 100) || null;
+}
+
+module.exports = { screenLockKey, recordScreenLock, wasUnlocked, lockerName };

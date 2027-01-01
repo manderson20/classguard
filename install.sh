@@ -28,6 +28,13 @@ if [[ $EUID -ne 0 ]]; then
   error "Please run as root: sudo bash install.sh"
 fi
 
+# One update, backup or restore at a time. The lock ends with this script.
+STATE_DIR=/var/lib/classguard
+mkdir -p "$STATE_DIR"
+[[ ! -f "$STATE_DIR/restore/state" ]] || error "A restore is running. Wait until it has finished: systemctl status classguard-restore"
+exec 9>"$STATE_DIR/lock"
+flock -w 5 9 || error "Another update, backup or restore is running on this server. Try again when it has finished."
+
 section "ClassGuard Install"
 info "Working directory: $REPO_DIR"
 
@@ -242,6 +249,30 @@ DB_PASSWORD=$(grep '^DB_PASSWORD=' .env | cut -d= -f2- || true)
 [[ -n "$DB_PASSWORD" ]] || error "DB_PASSWORD missing from .env — cannot continue"
 
 # ---------------------------------------------------------------------------
+# 4b. Restore point — a copy of the database and the version it belongs to, so
+# this update can be taken back under Backup & Restore. Made before anything
+# changes; without one the update stops here. Skipped on a new install, on a
+# standby, and when the installed version is run again.
+# ---------------------------------------------------------------------------
+progress backup
+section "Step 4b — Restore point"
+if [[ -n "${CLASSGUARD_SKIP_RESTORE_POINT:-}" ]]; then
+  warn "Skipped, because CLASSGUARD_SKIP_RESTORE_POINT is set. This update can't be taken back."
+elif [[ -z "$(docker ps -aq --filter name='^classguard-postgres$')" ]]; then
+  info "New install, nothing to save yet"
+else
+  docker start classguard-postgres >/dev/null
+  PG_UP=false
+  for _ in $(seq 1 30); do
+    if timeout 5 docker exec classguard-postgres pg_isready -q -U classguard; then PG_UP=true; break; fi
+    sleep 2
+  done
+  [[ "$PG_UP" == "true" ]] || error "The database isn't running, so no restore point could be made. Fix it first (docker logs classguard-postgres), or update without one: sudo CLASSGUARD_SKIP_RESTORE_POINT=1 bash install.sh"
+  CLASSGUARD_LOCKED=1 CLASSGUARD_DIR="$REPO_DIR" bash "$REPO_DIR/infrastructure/restore-points/restore-points.sh" before-update \
+    || error "Not updated: $(cat "$STATE_DIR/restore/error" 2>/dev/null || echo 'the restore point could not be made')"
+fi
+
+# ---------------------------------------------------------------------------
 # 5. Build and start the stack
 # ---------------------------------------------------------------------------
 progress build
@@ -386,6 +417,9 @@ if [[ "$NODE_ROLE_CURRENT" == "standby" ]]; then
 else
   info "Running database migrations..."
   timeout 300 docker compose run --rm migrate || error "Migrations timed out or failed after 300s — check: docker compose logs migrate"
+  # A standby that hasn't followed an earlier restore yet should now follow this
+  # update instead.
+  timeout 30 docker exec classguard-postgres psql -q -U classguard classguard -c "DELETE FROM settings WHERE key = 'restored_code'" || true
   info "Migrations step finished"
 fi
 
@@ -457,6 +491,9 @@ if ! timeout 15 docker exec classguard-postgres pg_isready -U classguard >/dev/n
 else
   info "Database verified healthy"
 fi
+
+# What the running containers were built from, for the next restore point.
+[[ ! -d .git ]] || git rev-parse HEAD > "$STATE_DIR/installed-commit"
 
 SERVER_IP=$(grep '^APP_URL=' .env | cut -d= -f2- | sed 's|http://||;s|https://||' | cut -d/ -f1) || true
 SERVER_IP="${SERVER_IP:-this-server}"

@@ -1,7 +1,6 @@
 const path    = require('path');
 const webpack = require('webpack');
 const CopyPlugin = require('copy-webpack-plugin');
-const HtmlPlugin = require('html-webpack-plugin');
 require('dotenv').config({ path: '../.env' });
 
 const BACKEND_URL   = process.env.BACKEND_URL   || 'https://classguard.example.org';
@@ -102,6 +101,7 @@ const webConfig = {
   entry: {
     popup:            './src/pages/popup.js',
     blocked:          './src/pages/blocked.js',
+    lock:             './src/pages/lock.js',
     'content-script': './src/content/content-script.js',
     'youtube-filter': './src/content/youtube-filter.js',
     'google-search':  './src/content/google-search.js',
@@ -128,27 +128,10 @@ const webConfig = {
   },
   plugins: [
     define,
-    new HtmlPlugin({
-      template: './src/pages/popup.html',
-      filename: 'popup.html',
-      chunks:   ['popup'],
-      inject:   'body',
-    }),
-    new HtmlPlugin({
-      template: './src/pages/blocked.html',
-      filename: 'blocked.html',
-      chunks:   ['blocked'],
-      inject:   'body',
-    }),
-    new HtmlPlugin({
-      template: './src/pages/image-checker.html',
-      filename: 'image-checker.html',
-      chunks:   ['image-checker'],
-      inject:   'body',
-    }),
     new CopyPlugin({
       patterns: [
         ...imageModel,
+        { from: 'src/pages/*.html', to: '[name][ext]' },
         { from: 'src/content/image-check.css', to: 'image-check.css' },
         // Transform manifest: inject build-time values
         {

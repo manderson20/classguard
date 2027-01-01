@@ -79,6 +79,27 @@ jobs:
           JWT_SECRET: ci-test-secret-not-for-production
         run: npm test --if-present
 
+  restore-points:
+    name: Restore points — backup, restore, standby
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies (for the migrations)
+        run: npm ci
+        working-directory: backend
+
+      - name: Run against real database servers
+        run: sudo env "PATH=$PATH" bash infrastructure/restore-points/test.sh
+
   dns-engine:
     name: DNS Engine — lint & test
     runs-on: ubuntu-latest
@@ -168,6 +189,7 @@ jobs:
           test -f dist/service-worker.bundle.js
           test -f dist/popup.html
           test -f dist/blocked.html
+          test -f dist/lock.html
           test -f dist/image-checker.html
           test -f dist/image-model/model.json
           test "$(stat -c %s dist/image-model/weights.bin)" -gt 4000000

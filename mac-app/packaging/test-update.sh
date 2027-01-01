@@ -34,6 +34,18 @@ sudo launchctl print system/org.classguard.mac.updater >/dev/null || fail "the u
 [ "$(stat -f '%Su %Sp' "$updater")" = "root -rwxr-xr-x" ] || fail "the updater's owner or permissions are wrong"
 [ "$(stat -f '%Su %Sp' /Library/ClassGuard)" = "root drwxr-xr-x" ] || fail "the folder's owner or permissions are wrong"
 
+# Added after 0.4.0. The check for 0.4.0 can go once a newer version is signed.
+key=/Library/ClassGuard/device-key
+if [ "$version" != 0.4.0 ]; then
+  grep -Eqx '[0-9a-f]{64}' "$key" || fail "this Mac has no key of its own"
+  [ "$(stat -f '%Su %Sp' "$key")" = "root -rw-r--r--" ] || fail "the key's owner or permissions are wrong"
+  first_key=$(cat "$key")
+fi
+
+# It looks every minute, which would get in the way of the checks below.
+sudo launchctl disable system/org.classguard.mac.updater
+sudo launchctl bootout system/org.classguard.mac.updater
+
 echo "== Stand-in server"
 work=$(mktemp -d)
 openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
@@ -65,7 +77,20 @@ make_old
 sudo "$updater"
 [ "$(installed)" = "$version" ] || fail "the update was not installed"
 codesign --verify --strict "$app" || fail "the updated app is damaged"
+[ "$version" = 0.4.0 ] || [ "$(cat "$key")" = "$first_key" ] || fail "the update replaced this Mac's key"
 [ ! -e /Library/ClassGuard/backup ] || fail "the backup was left behind"
+
+echo "== Updates right away when asked to"
+if [ "$version" != 0.4.0 ]; then
+  sudo rm -f "$status"
+  sudo "$updater" --if-due
+  sudo plutil -replace CFBundleShortVersionString -string 0.0.1 "$app/Contents/Info.plist"
+  sudo "$updater" --if-due
+  [ "$(installed)" = 0.0.1 ] || fail "it looked for an update again within the hour"
+  echo "{\"version\":\"$version\",\"request\":\"1\"}" > "$site/update"
+  sudo "$updater" --if-due
+  [ "$(installed)" = "$version" ] || fail "it did not update when asked to"
+fi
 
 echo "== Refuses an unsigned package"
 offer "$version" dist/ClassGuard.pkg

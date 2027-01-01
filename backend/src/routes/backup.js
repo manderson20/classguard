@@ -11,6 +11,10 @@ const { requirePermission } = require('../middleware/permissions');
 const { requireSuperadmin }    = require('../middleware/roles');
 const configBackup    = require('../services/configBackup');
 const scheduledBackup = require('../services/scheduledBackup');
+const restorePoints   = require('../services/restorePoints');
+const { findPrimary } = require('../services/primaryNode');
+const config          = require('../config');
+const axios           = require('axios');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
@@ -64,6 +68,68 @@ router.post('/restore', authenticate, requireSuperadmin, upload.single('file'), 
     res.status(400).json({ error: err.message });
   }
 });
+
+// --- Restore points ----------------------------------------------------------
+// Full copies on the primary server for going back after an update. Making and
+// deleting them can be given to a role. Going back is superadmin-only: it also
+// brings back the roles, accounts and passwords of that time. There is no
+// download, because a copy holds all student activity unencrypted.
+
+// They live on the primary, but an admin can be signed in on a standby.
+const onPrimary = (handler) => async (req, res) => {
+  try {
+    if (config.node.role === 'primary') return await handler(req, res);
+    const primary = await findPrimary();
+    if (!primary) return res.status(503).json({ error: 'The primary server is not known here yet. Try again shortly.' });
+    const { status, data } = await axios({
+      method: req.method,
+      url: `${primary.apiUrl}/api/v1/backup${req.path}`,
+      data: req.method === 'GET' ? undefined : { ...req.body, requested_by: req.user.userId },
+      headers: { 'x-internal-secret': primary.secret },
+      timeout: 10000,
+      validateStatus: () => true,
+    });
+    res.status(status).json(data);
+  } catch (err) {
+    if (err instanceof restorePoints.Refused) return res.status(409).json({ error: err.message });
+    console.error('[backup] restore point error:', err.message);
+    res.status(500).json({ error: 'Something went wrong with the restore points. Check the server log.' });
+  }
+};
+
+// Another ClassGuard server passes on who asked.
+const requester = (req) => req.user.userId || req.body?.requested_by || null;
+
+router.get('/restore-points', authenticate, requirePermission('restore_points'), onPrimary(async (req, res) => {
+  res.json({
+    points: restorePoints.list(),
+    task: await restorePoints.currentTask(),
+    current_version: config.version,
+  });
+}));
+
+router.post('/restore-points', authenticate, requirePermission('restore_points'), onPrimary(async (req, res) => {
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 200) : '';
+  await restorePoints.queue('create', { note, requestedBy: requester(req) });
+  res.status(202).json({ queued: true });
+}));
+
+// Before onPrimary, because the id becomes part of the address it calls.
+const checkId = (req, res, next) =>
+  (restorePoints.isId(req.params.id) ? next() : res.status(404).json({ error: 'No such restore point' }));
+
+const withPoint = (kind) => onPrimary(async (req, res) => {
+  const point = restorePoints.find(req.params.id);
+  if (!point) return res.status(404).json({ error: 'This restore point no longer exists' });
+  if (kind === 'restore') {
+    if (req.body?.confirm !== 'RESTORE') return res.status(400).json({ error: 'Type RESTORE to confirm' });
+    if (!point.restorable) return res.status(409).json({ error: 'The version of this restore point is unknown, so it can only be restored by hand' });
+  }
+  await restorePoints.queue(kind, { point, requestedBy: requester(req) });
+  res.status(202).json({ queued: true });
+});
+router.delete('/restore-points/:id', authenticate, requirePermission('restore_points'), checkId, withPoint('delete'));
+router.post('/restore-points/:id/restore', authenticate, requireSuperadmin, checkId, withPoint('restore'));
 
 // --- Scheduled backups -------------------------------------------------------
 // Everything below is hardcoded superadmin-only: scheduled files always carry

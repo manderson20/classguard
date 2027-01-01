@@ -366,6 +366,35 @@ of it (`backend/src/services/scheduler.js`). Nothing to schedule yourself.
 PostgreSQL runs inside the `postgres` container, so backups go through
 `docker compose exec`/`docker exec`, not a host-installed `pg_dump`.
 
+### Restore points: going back after an update
+
+Every update first saves a restore point on the primary server: the installed
+version and a full copy of the database. To go back, use **Admin > Backup &
+Restore**, or this on the primary when the site doesn't load:
+
+```bash
+cd /opt/classguard
+sudo bash infrastructure/restore-points/restore-points.sh list
+sudo bash infrastructure/restore-points/restore-points.sh restore 20261229T215500Z
+```
+
+It also has `create "a note"` and `delete <id>`. The current state is saved as a
+new restore point first. If a step fails, everything is put back as it was. A
+standby server switches to the same version by itself within a few minutes.
+
+- The files are in `/var/backups/classguard/restore-points` and hold student data
+  unencrypted, readable by root only. The last three automatic ones are kept.
+- `.env`, DHCP leases, screenshots and chat files aren't part of it and stay as
+  they are.
+- An update stops if its restore point can't be made. To update without one:
+  `sudo CLASSGUARD_SKIP_RESTORE_POINT=1 bash install.sh`
+- A restore refuses to run when the database or DHCP server version differs
+  between the two ClassGuard versions, or when files in the ClassGuard folder were
+  changed by hand. To load a copy by hand, follow "Restore the database" below,
+  but load it with
+  `docker exec -i classguard-postgres pg_restore -U classguard -d classguard < <id>.dump`
+  instead of the `gunzip` line.
+
 ### Daily pg_dump via cron
 
 ```bash
