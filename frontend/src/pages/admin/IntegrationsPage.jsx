@@ -166,7 +166,7 @@ function ZammadSection({ status }) {
   async function testConnection() {
     setTesting(true); setTestResult(null);
     try {
-      await api.put('/settings', connSettings);
+      if (Object.keys(connDraft).length) await api.put('/settings', connDraft);
       const result = await api.get('/integrations/zammad/test');
       setTestResult({ ok: true, message: `Connected as ${result.name} (${result.email})` });
       qc.invalidateQueries({ queryKey: ['integrations-status'] });
@@ -179,7 +179,7 @@ function ZammadSection({ status }) {
   async function saveConnSettings() {
     setConnSaving(true); setConnSaveError(null);
     try {
-      await api.put('/settings', connSettings);
+      if (Object.keys(connDraft).length) await api.put('/settings', connDraft);
       qc.invalidateQueries({ queryKey: ['integrations-status'] });
       qc.invalidateQueries({ queryKey: ['zammad-saved-settings'] });
       setModal(null);
@@ -379,7 +379,7 @@ function ZammadSection({ status }) {
                 placeholder="https://helpdesk.example.com"/>
             </Field>
             <Field label="API Token" hint="Profile → Token Access → Create token">
-              <input type="password" className={INPUT} value={connSettings.zammad_token}
+              <input type="password" autoComplete="new-password" className={INPUT} value={connSettings.zammad_token}
                 onChange={e => { setConnDraft(s => ({...s, zammad_token: e.target.value})); setTestResult(null); }}
                 placeholder="Paste token here — only shown once in Zammad"/>
             </Field>
@@ -1491,29 +1491,42 @@ function SnipeitSection({ status }) {
   const qc = useQueryClient();
   const [modal, setModal]   = useState(null);
   const [search, setSearch] = useState('');
-  const [form, setForm]     = useState({ snipeit_url:'', snipeit_token:'', snipeit_client_id:'', snipeit_client_secret:'' });
+  const [draft, setDraft]   = useState({}); // only what was typed, so saving never blanks the rest
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   // MAC field mapping
-  const [macFieldKeys, setMacFieldKeys]       = useState(new Set());
+  const [macDraft, setMacDraft]               = useState(null); // null until a box is changed
   const [discoveredFields, setDiscoveredFields] = useState([]);
   const [loadingFields, setLoadingFields]     = useState(false);
   const [fieldError, setFieldError]           = useState(null);
+  const configured  = status?.snipeit?.configured;
+  const savedMacFields = status?.snipeit?.macFields || [];
+  const macFieldKeys = macDraft || new Set(savedMacFields);
+
   const { data: appSettings } = useQuery({
     queryKey: ['app-settings'],
     queryFn:  () => api.get('/settings').catch(() => ({})),
   });
-  const configured  = status?.snipeit?.configured;
-  const savedMacFields = status?.snipeit?.macFields || [];
+  const input = key => ({
+    className: INPUT,
+    value: draft[key] ?? appSettings?.[key] ?? '',
+    onChange: e => setDraft(d => ({ ...d, [key]: e.target.value })),
+  });
+  // Tokens and secrets are never filled in. Blank keeps the saved one.
+  const secretInput = key => ({
+    ...input(key), type: 'password', autoComplete: 'new-password', value: draft[key] ?? '',
+    placeholder: appSettings?.[key] ? 'Leave blank to keep the saved one' : undefined,
+  });
 
-  // Initialise MAC selection from saved status whenever the modal opens
+  // Start from what is saved whenever the modal opens
   useEffect(() => {
     if (modal) {
-      setMacFieldKeys(new Set(savedMacFields));
+      setDraft({});
+      setMacDraft(null);
       setDiscoveredFields([]);
       setFieldError(null);
+      setSaveError(null);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modal]);
 
   const discoverFields = async () => {
@@ -1529,18 +1542,10 @@ function SnipeitSection({ status }) {
     }
   };
 
-  const openModal = () => {
-    setForm({ snipeit_url: appSettings?.snipeit_url || '', snipeit_token: '', snipeit_client_id: appSettings?.snipeit_client_id || '', snipeit_client_secret: '' });
-    setSaveError(null);
-    setModal(true);
-  };
-
   const toggleMacField = (key) => {
-    setMacFieldKeys(prev => {
-      const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
-      return next;
-    });
+    const next = new Set(macFieldKeys);
+    next.has(key) ? next.delete(key) : next.add(key);
+    setMacDraft(next);
   };
 
   // Before discovery runs, show already-saved keys as placeholder rows so the
@@ -1553,11 +1558,14 @@ function SnipeitSection({ status }) {
     setSaving(true);
     setSaveError(null);
     try {
-      // Blank passwords and keys keep the saved ones, and so does an address nobody changed.
-      const typed = Object.fromEntries(Object.entries(form).filter(([k, v]) => v || ['snipeit_url', 'snipeit_client_id'].includes(k)));
-      await api.put('/settings', { ...typed, snipeit_mac_fields: JSON.stringify([...macFieldKeys]) });
+      const body = { ...draft };
+      if (!body.snipeit_token)         delete body.snipeit_token;         // blank = keep current
+      if (!body.snipeit_client_secret) delete body.snipeit_client_secret; // blank = keep current
+      if (macDraft) body.snipeit_mac_fields = JSON.stringify([...macDraft]);
+      if (Object.keys(body).length) await api.put('/settings', body);
       qc.invalidateQueries({queryKey:['integrations-status']});
       qc.invalidateQueries({queryKey:['app-settings']});
+      setDraft({});
       setModal(null);
     } catch (e) {
       setSaveError(e.message || 'Save failed');
@@ -1569,9 +1577,9 @@ function SnipeitSection({ status }) {
   const fields = (
     <>
     <div className="flex flex-col gap-3">
-      <Field label="Snipe-IT URL"><input className={INPUT} value={form.snipeit_url} onChange={e=>setForm(f=>({...f,snipeit_url:e.target.value}))}/></Field>
+      <Field label="Snipe-IT URL"><input {...input('snipeit_url')}/></Field>
       <Field label="Personal Access Token">
-        <input type="password" autoComplete="new-password" placeholder={configured ? 'Leave blank to keep the saved one' : undefined} className={INPUT} value={form.snipeit_token} onChange={e=>setForm(f=>({...f,snipeit_token:e.target.value}))}/>
+        <input {...secretInput('snipeit_token')}/>
         <span className="text-[11px] text-slate-500 font-normal normal-case">From your account menu → Manage API Keys → Create New Token (a long JWT)</span>
       </Field>
       <div className="border-t border-slate-200 pt-3 mt-1">
@@ -1579,8 +1587,8 @@ function SnipeitSection({ status }) {
           Or, if your instance only lets you create an OAuth Client
         </p>
         <div className="flex flex-col gap-3">
-          <Field label="OAuth Client ID"><input className={INPUT} value={form.snipeit_client_id} onChange={e=>setForm(f=>({...f,snipeit_client_id:e.target.value}))}/></Field>
-          <Field label="OAuth Client Secret"><input type="password" autoComplete="new-password" placeholder={configured ? 'Leave blank to keep the saved one' : undefined} className={INPUT} value={form.snipeit_client_secret} onChange={e=>setForm(f=>({...f,snipeit_client_secret:e.target.value}))}/></Field>
+          <Field label="OAuth Client ID"><input {...input('snipeit_client_id')}/></Field>
+          <Field label="OAuth Client Secret"><input {...secretInput('snipeit_client_secret')}/></Field>
         </div>
       </div>
 
@@ -1636,7 +1644,7 @@ function SnipeitSection({ status }) {
     <div className="flex flex-col gap-4">
       {configured && (
         <PageActions>
-          <button onClick={openModal} className="btn-secondary">Settings</button>
+          <button onClick={()=>setModal(true)} className="btn-secondary">Settings</button>
           <SyncButton label="Sync Inventory" endpoint="/integrations/sync/snipeit" className="btn-primary"/>
         </PageActions>
       )}

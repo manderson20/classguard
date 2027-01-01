@@ -4,7 +4,7 @@ import { blockReason } from '../lib/blockReason';
 
 const STEP_LABELS = {
   policy_resolved:  'Policy in Effect',
-  global_allowlist: 'Global Allowlist (Managed Bookmarks)',
+  global_allowlist: 'District Allow List',
   lesson_mode:      'Lesson Mode',
   penalty_box:      'Penalty Box',
   allow_list:       "Policy's Allow List",
@@ -53,7 +53,7 @@ export function TraceContent({ studentId, domain }) {
     <div className="space-y-3">
       <p className="text-slate-500">
         Decision trace for <span className="font-mono">{domain}</span>
-        {!studentId && ' — no student identified, network floor applies to everyone'}:
+        {!studentId && ' (no student known, so only the rules for everyone apply)'}:
       </p>
       <Trace data={data} />
     </div>

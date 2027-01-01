@@ -7,7 +7,7 @@ import { useAuth } from '../../contexts/AuthContext';
 
 const count = (v, word) => `${v.toLocaleString()} ${word}${v === 1 ? '' : 's'}`;
 const PLACE = { on_campus: 'At School', off_campus: 'Away From School' };
-const levelLabel = ({ kind, target }) => ({ district: 'District', ou: target, group: `Group ${target}`, student: 'This Student' }[kind]);
+const levelLabel = ({ kind, target }) => ({ district: 'District', ou: target, group: `Group ${target}`, student: 'This Student', network: 'All School Networks', subnet: target }[kind]);
 
 const ErrorNote = ({ error }) => (error
   ? <p role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-2.5 text-sm">{error.message}</p> : null);
@@ -27,8 +27,8 @@ function Confirm({ turnOn, lists, onClose }) {
         <h2 id="inherit-title" className="text-lg font-bold text-slate-900">{verb} Policy Inheritance</h2>
         <p className="text-sm text-slate-600 mt-2 mb-4">
           {turnOn
-            ? 'The changes in the preview reach every student within about a minute.'
-            : 'Each student goes back to only their closest policy, and every active blocklist applies to everyone again.'}
+            ? 'The changes in the preview reach every student and network within about a minute.'
+            : 'Each student and network goes back to only its closest policy, and every active blocklist applies to everyone again.'}
         </p>
         {turnOn && lists.length > 0 && <p className="text-sm text-slate-600 mb-4">Also adds these blocklists to the District policy: {lists.join(', ')}.</p>}
         <label htmlFor="inherit-confirm" className="label">Type CONFIRM to Continue</label>
@@ -91,16 +91,34 @@ function Visited({ group }) {
   );
 }
 
+function AllChanges({ c }) {
+  return (
+    <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
+      <Changes title="Websites Newly Blocked" tone="text-red-700" items={hosts(c.sites_blocked.list)} total={c.sites_blocked.total} />
+      <Changes title="Websites That Open" tone="text-green-700" items={hosts(c.sites_opened.list)} total={c.sites_opened.total} />
+      <Changes title="Categories Newly Blocked" tone="text-red-700" items={names(c.categories_blocked)} />
+      <Changes title="Categories That Open" tone="text-green-700" items={names(c.categories_opened)} />
+      <Changes title="Allowed Below, Blocked by the District Policy" tone="text-red-700" items={hosts(c.overruled.list)} total={c.overruled.total} />
+      <Changes title="Allowed, Still Blocked by the School Network" items={hosts(c.network_blocks.list)} total={c.network_blocks.total} />
+      <Changes title="Page Address Rules" total={c.pages.total}
+        items={c.pages.list.map(p => ({ text: `${p.pattern}: ${RULE[p.before] || 'No rule'} → ${RULE[p.after] || 'No rule'}`, from: p.from }))} />
+      <Changes title="Settings" items={c.settings.map(s => ({ text: `${s.label}: ${s.before} → ${s.after}`, from: s.from }))} />
+      <Changes title="Blocklists No Longer Used" tone="text-green-700" items={c.lists_off.map(text => ({ text }))} />
+    </div>
+  );
+}
+const isEmpty = c => Object.values(c).every(v => !(v.total ?? v.length));
+
 function Group({ group, linked }) {
   const [open, setOpen] = useState(false);
-  const { changes: c } = group;
+  const { changes: c, students: studentChanges } = group;
   return (
     <section className="card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-semibold text-slate-900">{group.policy || 'No Policy'}</h2>
           <p className="text-sm text-slate-600">
-            {count(group.students, 'student')}{group.places.length === 1 && `, ${PLACE[group.places[0]]}`}
+            {group.subnet !== undefined ? group.subnet || 'All School Networks' : count(group.students, 'student')}{group.places?.length === 1 && `, ${PLACE[group.places[0]]}`}
           </p>
           <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2 text-sm">
             {group.levels.map((l, i) => (
@@ -121,19 +139,14 @@ function Group({ group, linked }) {
       </div>
       {open && (
         <div className="mt-4 pt-4 border-t border-slate-200 space-y-4">
-          <div className="grid md:grid-cols-2 gap-x-8 gap-y-4">
-            <Changes title="Websites Newly Blocked" tone="text-red-700" items={hosts(c.sites_blocked.list)} total={c.sites_blocked.total} />
-            <Changes title="Websites That Open" tone="text-green-700" items={hosts(c.sites_opened.list)} total={c.sites_opened.total} />
-            <Changes title="Categories Newly Blocked" tone="text-red-700" items={names(c.categories_blocked)} />
-            <Changes title="Categories That Open" tone="text-green-700" items={names(c.categories_opened)} />
-            <Changes title="Allowed Below, Blocked by the District Policy" tone="text-red-700" items={hosts(c.overruled.list)} total={c.overruled.total} />
-            <Changes title="Allowed, Still Blocked by the DNS Network Policy" items={hosts(c.network_blocks.list)} total={c.network_blocks.total} />
-            <Changes title="Page Address Rules" total={c.pages.total}
-              items={c.pages.list.map(p => ({ text: `${p.pattern}: ${RULE[p.before] || 'No rule'} → ${RULE[p.after] || 'No rule'}`, from: p.from }))} />
-            <Changes title="Settings" items={c.settings.map(s => ({ text: `${s.label}: ${s.before} → ${s.after}`, from: s.from }))} />
-            <Changes title="Blocklists No Longer Used" tone="text-green-700" items={c.lists_off.map(text => ({ text }))} />
-          </div>
-          <Visited group={group.id} />
+          <AllChanges c={c} />
+          {group.subnet && studentChanges && (
+            <div className="space-y-4">
+              <h3 className="font-semibold text-slate-900">Students on This Network</h3>
+              {isEmpty(studentChanges) ? <p className="text-sm text-slate-600">No Changes</p> : <AllChanges c={studentChanges} />}
+            </div>
+          )}
+          {group.id && <Visited group={group.id} />}
         </div>
       )}
     </section>
@@ -149,6 +162,8 @@ export default function PolicyInheritance() {
     queryFn: () => api.get(`/policies/inheritance${student ? `?student=${student.id}` : ''}`),
   });
   const changed = data?.groups.filter(g => !g.same) || [];
+  const networks = data?.networks || [];
+  const changedNetworks = networks.filter(n => !n.same);
   return (
     <div className="max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -178,6 +193,10 @@ export default function PolicyInheritance() {
         </h3>
       )}
       {data?.groups.map(g => <Group key={g.id} group={g} linked={can('policies.view')} />)}
+      {networks.length > 0 && (<>
+        <h3 className="font-semibold text-slate-900">Networks: {changedNetworks.length ? `${changedNetworks.length} of ${networks.length} ${data.on ? 'differ' : 'would change'}` : data.on ? 'no difference' : 'nothing would change'}</h3>
+        {networks.map(n => <Group key={n.subnet || 'network'} group={{ ...n, subnet: n.subnet || '' }} linked={can('policies.view')} />)}
+      </>)}
       {data && !data.groups.length && <p className="card p-10 text-center text-sm text-slate-600">No students yet.</p>}
       {confirm && <Confirm turnOn={!data.on} lists={data.lists} onClose={() => setConfirm(false)} />}
     </div>

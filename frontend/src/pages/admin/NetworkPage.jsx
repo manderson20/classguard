@@ -83,6 +83,16 @@ function ControllerForm({ initial, onSave, onCancel, isPending }) {
           </select>
         </Field>
       )}
+      {needsUrl && (
+        <Field label="Check the certificate">
+          <select className={INPUT} value={String(form.extra_config?.verify_ssl ?? '')}
+            onChange={e=>f('extra_config',{...(form.extra_config||{}),verify_ssl:e.target.value===''?null:e.target.value==='true'})}>
+            <option value="">Automatic (from the first time it has a real one)</option>
+            <option value="true">Always</option>
+            <option value="false">Never (it made its own certificate)</option>
+          </select>
+        </Field>
+      )}
       <div className="flex justify-end gap-2 mt-2">
         <button onClick={onCancel} className="btn-secondary">Cancel</button>
         <button onClick={()=>onSave(form)} disabled={isPending} className="btn-primary">

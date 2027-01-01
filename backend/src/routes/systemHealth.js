@@ -14,6 +14,8 @@ const { keaCommand } = require('../services/kea');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { getResourceUsage } = require('../services/systemResources');
+const storedSecrets = require('../services/storedSecrets');
+const osUpdates = require('../services/osUpdates');
 const { callServer } = require('../services/clusterLink');
 
 const router = Router();
@@ -96,7 +98,7 @@ async function ensureMetricsToken() {
 async function getClusterResources() {
   await ensureMetricsToken().catch(() => {});
   const nodeId = process.env.NODE_ID || os.hostname();
-  const local  = { node_id: nodeId, hostname: os.hostname(), reachable: true, ...getResourceUsage() };
+  const local  = { node_id: nodeId, hostname: os.hostname(), reachable: true, ...getResourceUsage(), os_updates: await osUpdates.get() };
 
   const { rows: nodes } = await pool.query('SELECT node_id, hostname, api_url FROM nodes WHERE node_id <> $1', [nodeId])
     .catch(() => ({ rows: [] }));
@@ -113,6 +115,7 @@ async function getClusterResources() {
         mem_used_pct:    r.data.os_mem_used_pct,
         disk_total_gb:   r.data.os_disk_total_gb,
         disk_used_pct:   r.data.os_disk_used_pct,
+        os_updates:      r.data.os_updates || null,
       };
     } catch {
       return { node_id: n.node_id, hostname: n.hostname, reachable: false };
@@ -125,6 +128,16 @@ async function getClusterResources() {
 router.get('/resources', ...auth, async (req, res) => {
   try {
     res.json(await getClusterResources());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Whether the passwords ClassGuard keeps are scrambled in the database. Never the
+// passwords, only what they are for.
+router.get('/stored-secrets', ...auth, async (req, res) => {
+  try {
+    res.json(await storedSecrets.status());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

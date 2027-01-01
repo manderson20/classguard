@@ -5,7 +5,10 @@ const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { getAdapter, VENDORS } = require('../services/network');
+const { settle, explain } = require('../services/tlsCheck');
 const { normaliseMac } = require('../services/radiusSync');
+
+const TURN_OFF = 'set Check the certificate to Never for this controller under Network';
 
 const auth = [authenticate, requirePermission('network')];
 
@@ -18,6 +21,7 @@ router.get('/controllers', ...auth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT id, name, vendor, base_url, site_id, is_active, last_sync, last_error, created_at,
+              jsonb_strip_nulls(jsonb_build_object('mode', extra_config->'mode', 'verify_ssl', extra_config->'verify_ssl')) AS extra_config,
               (SELECT COUNT(*) FROM network_clients nc WHERE nc.controller_id = n.id) AS client_count
        FROM network_controllers n
        ORDER BY created_at`
@@ -58,7 +62,7 @@ router.put('/controllers/:id', ...auth, async (req, res) => {
          username     = COALESCE($4, username),
          password     = CASE WHEN $5::text IS NOT NULL THEN $5 ELSE password END,
          api_key      = CASE WHEN $6::text IS NOT NULL THEN $6 ELSE api_key  END,
-         extra_config = COALESCE($7::jsonb, extra_config),
+         extra_config = jsonb_strip_nulls(COALESCE(extra_config, '{}') || COALESCE($7::jsonb, '{}')),
          is_active    = COALESCE($8, is_active)
        WHERE id = $9 RETURNING id, name, vendor, base_url, site_id, is_active, last_sync`,
       [name, base_url, site_id, username, password || null, api_key || null,
@@ -81,9 +85,9 @@ router.post('/controllers/:id/test', ...auth, async (req, res) => {
     const { rows } = await pool.query('SELECT * FROM network_controllers WHERE id = $1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Controller not found' });
     const adapter = getAdapter(rows[0].vendor);
-    const result  = await adapter.testConnection(rows[0]);
+    const result  = await adapter.testConnection(await settle(rows[0]));
     res.json(result);
-  } catch (err) { res.status(502).json({ error: err.message }); }
+  } catch (err) { res.status(502).json({ error: explain(err, TURN_OFF).message }); }
 });
 
 // GET /api/v1/network/controllers/:id/networks — live list of the
@@ -297,9 +301,10 @@ router.delete('/dns-forward-zones/:id', ...auth, async (req, res) => {
 async function syncController(controllerId) {
   const { rows } = await pool.query('SELECT * FROM network_controllers WHERE id = $1', [controllerId]);
   if (!rows.length) throw new Error('Controller not found');
-  const controller = rows[0];
+  let controller = rows[0];
 
   try {
+    controller = await settle(controller);
     const adapter = getAdapter(controller.vendor);
     const clients = await adapter.fetchClients(controller);
 
@@ -352,6 +357,7 @@ async function syncController(controllerId) {
     );
     console.log(`[network] synced ${clients.length} clients from controller ${controller.name}`);
   } catch (err) {
+    explain(err, TURN_OFF);
     await pool.query(
       'UPDATE network_controllers SET last_error = $1 WHERE id = $2',
       [err.message, controllerId]

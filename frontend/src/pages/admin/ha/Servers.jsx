@@ -88,6 +88,17 @@ function ExtensionKey({ status }) {
   return <div className={`text-xs mt-1 max-w-64 ${color}`}>{status.reason ? `No extension key yet. ${status.reason}` : text}</div>;
 }
 
+// Shown while a standby can't copy the database.
+const COPY_PROBLEMS = {
+  waiting:       () => 'Gets no changes right now, because its source for the database is gone. It looks for the new primary by itself.',
+  two_primaries: c => `Two servers say they are the primary: ${c.names.join(' and ')}. Until only one does, this server doesn't switch to either. Turn off the one that shouldn't be, or add it to the cluster again.`,
+  needs_copy:    c => `Can't go on copying from ${c.primary}. To get a fresh copy, open High Availability at this server's own address and use Join a Cluster. That replaces the data stored on it.`,
+};
+function CopyProblem({ copy }) {
+  const text = COPY_PROBLEMS[copy?.state]?.(copy);
+  return text ? <p role="alert" className="text-xs mt-1 max-w-64 text-red-700">{text}</p> : null;
+}
+
 function CopyBox({ label, text }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -211,9 +222,9 @@ function Overview() {
     <ul className="card divide-y divide-slate-100 text-sm">
       {rows.map(([name, page, [kind, text]]) => (
         <li key={page} className="px-4 py-3 grid grid-cols-[1fr_auto] sm:grid-cols-[12rem_1fr_auto] items-center gap-x-4 gap-y-1">
-          <span className="font-medium text-slate-900">{name}</span>
+          <span className="font-medium text-slate-900 row-start-1">{name}</span>
           <span className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-1 sm:col-start-2 [&>span]:whitespace-normal"><Status kind={kind}>{text}</Status></span>
-          <Link to={`/admin/ha/${page}`} className="font-medium text-primary-700 hover:underline row-start-1 sm:col-start-3">{text === 'Not set up' ? 'Set Up' : 'Open'}</Link>
+          <Link to={`/admin/ha/${page}`} className="font-medium text-primary-700 hover:underline row-start-1 col-start-2 sm:col-start-3">{text === 'Not set up' ? 'Set Up' : 'Open'}</Link>
         </li>
       ))}
     </ul>
@@ -292,6 +303,7 @@ export default function Servers({ may }) {
                       <div className="font-medium text-slate-900" title={`Node ID: ${n.node_id || n.id}`}>{n.hostname}</div>
                       <div className={`text-xs ${n.api_url ? 'text-slate-500' : 'text-amber-700'}`}>{n.api_url?.replace(/^https?:\/\//, '') || "No address, so it can't be checked"}</div>
                       <ExtensionKey status={n.extension_key} />
+                      <CopyProblem copy={n.copy} />
                     </div>
                   </div>
                 </td>

@@ -100,8 +100,10 @@ async function chromeReason(url, host, policy, allowed, lookup) {
 // The same order as resolveQuery() in dns-engine/src/resolver.js.
 async function networkReason(host, policy, allowed, lookup) {
   if (net.isIP(host.replace(/^\[|\]$/g, ''))) return null; // no DNS lookup to block
-  if (policy.mode === 'open' || inList(host, allowed) || inList(host, policy.resolvedAllowDomains)) return null;
-  if (inList(host, policy.resolvedDenyDomains)) return 'deny_list';
+  if (policy.mode === 'open' || inList(host, allowed)) return null;
+  const rule = siteRule(host, policy);
+  if (rule === 'allow') return districtBlock(host, policy, lookup);
+  if (rule === 'deny') return 'deny_list';
   if (policy.defaultAction === 'block') return 'default_deny';
   if (await lookup.isBlocklisted(host, policy.blocklistIds)) return 'blocklist';
   const category = await lookup.category(host);
@@ -123,9 +125,10 @@ async function wouldBlock(address, { policy, network, allowed }, lookup = LOOKUP
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   const inChrome = await chromeReason(url.href, host, policy, allowed, lookup);
   // Sites opened by an unblock request open on the network too.
-  const onNetwork = await networkReason(host, network, [...allowed, ...stillOpen(policy.siteAccess), ...stillOpen(network?.siteAccess)], lookup);
+  // What the district allows is one of the levels when policies inherit.
+  const onNetwork = await networkReason(host, network, [...(network?.closest ? [] : allowed), ...stillOpen(policy.siteAccess), ...stillOpen(network?.siteAccess)], lookup);
   if (!inChrome && !onNetwork) return null;
-  const policies = [inChrome && blocker(inChrome, await policyLevels.decidedBy(policy, inChrome, host)), onNetwork && blocker(onNetwork, network.id)].filter(Boolean);
+  const policies = [inChrome && blocker(inChrome, await policyLevels.decidedBy(policy, inChrome, host)), onNetwork && blocker(onNetwork, await policyLevels.decidedBy(network, onNetwork, host))].filter(Boolean);
   return { reason: inChrome || onNetwork, scope: inChrome ? 'anywhere' : 'school', policies: [...new Set(policies)].sort() };
 }
 
@@ -139,12 +142,25 @@ function sharedRules() {
   return value;
 }
 
+// The network filter's policy for a device's address.
+const networks = new Map();
+function networkAt(ip) {
+  const known = networks.get(ip);
+  if (known && Date.now() - known.at < 5000) return known.value;
+  if (networks.size > 2000) networks.clear();
+  const value = resolveNetworkPolicy(net.isIP(String(ip || '')) ? ip : null);
+  networks.set(ip, { at: Date.now(), value });
+  value.catch(() => networks.delete(ip));
+  return value;
+}
+
 // Lessons, Penalty Box and tests still apply in Chrome, so there is nothing to
 // compare while a student is in one.
 async function checkVisit(studentId, url, ip) {
   const policy = await resolvePolicy(studentId, await locationOf(ip));
   if (['lesson', 'penalty_box', 'lockdown'].includes(policy.mode)) return null;
-  return wouldBlock(url, { policy, ...await sharedRules() });
+  const [rules, network] = await Promise.all([sharedRules(), networkAt(ip)]);
+  return wouldBlock(url, { policy, ...rules, network });
 }
 
 // What a teacher set for the class that is going on.
@@ -261,7 +277,7 @@ async function labeller() {
 const NO_POLICY_NAMES = { [BLOCKLISTS]: 'Blocklists (every device)', [NO_POLICY]: 'No policy (always-blocked categories)' };
 async function policyNames() {
   const { rows } = await query('SELECT id, name, is_network_policy FROM policies');
-  const names = new Map(rows.map(r => [r.id, r.is_network_policy ? `${r.name} (DNS Network Policy)` : r.name]));
+  const names = new Map(rows.map(r => [r.id, r.is_network_policy ? `${r.name} (All School Networks)` : r.name]));
   return id => NO_POLICY_NAMES[id] || names.get(id) || 'Deleted policy';
 }
 
