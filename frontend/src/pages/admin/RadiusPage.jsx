@@ -6,6 +6,13 @@ import api from '../../lib/api';
 import FailoverPriorityList from '../../components/FailoverPriorityList';
 import { downloadFile } from '../../lib/download';
 import { useAuth } from '../../contexts/AuthContext';
+import { ask } from '../../lib/ask';
+import Modal from '../../components/Modal';
+import Choice from '../../components/page/Choice';
+import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import SideMenu from '../../components/page/SideMenu';
+import Status from '../../components/page/Status';
 
 // ---------------------------------------------------------------------------
 // Shared primitives
@@ -22,27 +29,11 @@ function Field({ label, hint, children }) {
   );
 }
 
-function Modal({ title, onClose, children, wide }) {
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className={`bg-white rounded-xl shadow-xl ${wide ? 'w-full max-w-3xl' : 'w-full max-w-lg'} max-h-[90vh] overflow-y-auto`}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl leading-none">×</button>
-        </div>
-        <div className="px-6 py-4">{children}</div>
-      </div>
-    </div>
-  );
-}
+const DEVICE_STATUS = { approved: ['good', 'Approved'], blocked: ['bad', 'Blocked'], pending: ['wait', 'Pending'] };
 
 function StatusBadge({ status }) {
-  const map = {
-    approved: 'bg-green-100 text-green-800',
-    blocked:  'bg-red-100 text-red-800',
-    pending:  'bg-amber-100 text-amber-800',
-  };
-  return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${map[status] || 'bg-slate-100 text-slate-600'}`}>{status}</span>;
+  const [kind, label] = DEVICE_STATUS[status] || ['off', status];
+  return <Status kind={kind}>{label}</Status>;
 }
 
 const SOURCE_STYLE = {
@@ -76,11 +67,7 @@ function SourcesList({ sources = [] }) {
 
 function ResultBadge({ result }) {
   if (!result) return null;
-  return (
-    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${result === 'accepted' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-      {result}
-    </span>
-  );
+  return result === 'accepted' ? <Status kind="good">Accepted</Status> : <Status kind="bad">Rejected</Status>;
 }
 
 // ---------------------------------------------------------------------------
@@ -103,66 +90,66 @@ function OverviewTab() {
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'Active sessions',    value: stats.active_sessions ?? '—', color: 'blue'  },
-          { label: 'Accepted (24h)',      value: stats.accepted_24h    ?? '—', color: 'green' },
-          { label: 'Rejected (24h)',      value: stats.rejected_24h    ?? '—', color: 'red'   },
-          { label: 'Pending devices',     value: stats.pending_devices ?? '—', color: 'amber' },
-        ].map(({ label, value, color }) => (
-          <div key={label} className="bg-white border border-slate-200 rounded-xl p-4 text-center shadow-sm">
-            <div className={`text-3xl font-bold text-${color}-600`}>{value}</div>
-            <div className="text-xs text-slate-500 mt-1">{label}</div>
+          ['Active sessions', stats.active_sessions, 'text-slate-900'],
+          ['Accepted (24h)',  stats.accepted_24h,    'text-green-700'],
+          ['Rejected (24h)',  stats.rejected_24h,    'text-red-700'],
+          ['Pending devices', stats.pending_devices, 'text-amber-700'],
+        ].map(([label, value, color]) => (
+          <div key={label} className="card px-5 py-4">
+            <div className={`text-2xl font-bold ${color}`}>{value ?? '—'}</div>
+            <div className="text-sm text-slate-500">{label}</div>
           </div>
         ))}
       </div>
 
-      {/* Architecture diagram / explanation */}
-      <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
-        <h3 className="font-semibold text-slate-800 text-sm mb-3">IP Address Architecture</h3>
-        <div className="grid md:grid-cols-3 gap-4 text-xs text-slate-600">
-          <div className="bg-white rounded-lg p-3 border border-blue-200">
-            <div className="font-semibold text-blue-800 mb-1">Primary Node (real IP)</div>
-            <div>DNS · DHCP</div>
-            <div className="text-slate-400 mt-1">Always answers DNS independently</div>
-          </div>
-          <div className="bg-white rounded-lg p-3 border border-blue-200">
-            <div className="font-semibold text-blue-800 mb-1">Secondary Node (real IP)</div>
-            <div>DNS · DHCP, takes over when the primary stops</div>
-            <div className="text-slate-400 mt-1">Also set as fallback RADIUS on switches/APs</div>
-          </div>
-          <div className="bg-white rounded-lg p-3 border border-primary-200">
-            <div className="font-semibold text-primary-800 mb-1">VIP (Keepalived VRRP)</div>
-            <div>RADIUS · Web UI</div>
-            <div className="text-slate-400 mt-1">Floats to standby if primary fails (~2s)</div>
-          </div>
+      {/* Recent auth log */}
+      <div>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="font-semibold text-slate-900">Recent Authenticated Activity</h2>
+          <span className="text-xs text-slate-500">auto-refreshes every 10s</span>
+        </div>
+        <div className="table-card">
+          <table>
+            <thead>
+              <tr>{['Date & time','User / MAC','SSID','Authentication type','Result','Reason'].map(h=>
+                <th key={h}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {logData.map(r => (
+                <tr key={r.id}>
+                  <td className="text-slate-500 whitespace-nowrap">{new Date(r.logged_at).toLocaleString()}</td>
+                  <td className="font-mono text-xs text-slate-700">{r.username || r.mac_address || '—'}</td>
+                  <td>{r.ssid || '—'}</td>
+                  <td className="text-slate-500">{r.auth_type || '—'}</td>
+                  <td><ResultBadge result={r.result}/></td>
+                  <td className="text-slate-500 truncate max-w-xs">{r.reject_reason || '—'}</td>
+                </tr>
+              ))}
+              {!logData.length && <tr><td colSpan={6} className="text-center text-slate-500">No authentication activity yet</td></tr>}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      {/* Recent auth log */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="font-semibold text-slate-800 text-sm">Recent Authenticated Activity</h3>
-          <span className="text-xs text-slate-400">auto-refreshes every 10s</span>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-              <tr>{['Date & time','User / MAC','SSID','Authentication type','Result','Reason'].map(h=>
-                <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {logData.map(r => (
-                <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">{new Date(r.logged_at).toLocaleString()}</td>
-                  <td className="px-3 py-2 font-mono text-xs text-slate-700">{r.username || r.mac_address || '—'}</td>
-                  <td className="px-3 py-2 text-xs">{r.ssid || '—'}</td>
-                  <td className="px-3 py-2 text-xs text-slate-500">{r.auth_type || '—'}</td>
-                  <td className="px-3 py-2"><ResultBadge result={r.result}/></td>
-                  <td className="px-3 py-2 text-xs text-slate-400 truncate max-w-xs">{r.reject_reason || '—'}</td>
-                </tr>
-              ))}
-              {!logData.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-sm text-slate-400">No authentication activity yet</td></tr>}
-            </tbody>
-          </table>
+      {/* Architecture diagram / explanation */}
+      <div className="card p-5">
+        <h2 className="font-semibold text-slate-900 mb-3">IP Address Architecture</h2>
+        <div className="grid md:grid-cols-3 gap-4 text-sm text-slate-600">
+          <div className="bg-slate-50 rounded-lg p-3">
+            <div className="font-semibold text-slate-800 mb-1">Primary Node (real IP)</div>
+            <div>DNS · DHCP</div>
+            <div className="text-slate-500 mt-1">Always answers DNS independently</div>
+          </div>
+          <div className="bg-slate-50 rounded-lg p-3">
+            <div className="font-semibold text-slate-800 mb-1">Secondary Node (real IP)</div>
+            <div>DNS · DHCP, takes over when the primary stops</div>
+            <div className="text-slate-500 mt-1">Also set as fallback RADIUS on switches/APs</div>
+          </div>
+          <div className="bg-slate-50 rounded-lg p-3">
+            <div className="font-semibold text-slate-800 mb-1">VIP (Keepalived VRRP)</div>
+            <div>RADIUS · Web UI</div>
+            <div className="text-slate-500 mt-1">Floats to standby if primary fails (~2s)</div>
+          </div>
         </div>
       </div>
     </div>
@@ -396,39 +383,41 @@ function NasTab() {
 
   return (
     <>
-      <div className="flex justify-end gap-2 mb-4">
+      <SectionHeader title="NAS Clients" actions={<>
         {can('radius_secrets.edit') && nas.length > 0 && (
-          <button onClick={()=>setBulk(true)} className="btn-secondary text-sm">Change shared secret</button>
+          <button onClick={()=>setBulk(true)} className="btn-secondary">Change Shared Secret</button>
         )}
-        <button onClick={()=>{setForm(EMPTY_NAS);setModal('add')}} className="btn-primary text-sm">+ Add NAS Client</button>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Name','IP Address','Vendor','Default VLAN','Status',''].map(h=><th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+        <button onClick={()=>{setForm(EMPTY_NAS);setModal('add')}} className="btn-primary">Add NAS Client</button>
+      </>}>The access points and switches that ask ClassGuard.</SectionHeader>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Name','IP Address','Vendor','Default VLAN','Status',''].map(h=><th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {nas.map(n=>(
-              <tr key={n.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2">
+              <tr key={n.id}>
+                <td>
                   <div className="font-medium text-slate-800">{n.name}</div>
                   <div className="text-xs text-slate-400">{n.shortname}</div>
                 </td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{n.ip_address}</td>
-                <td className="px-3 py-2 text-xs capitalize text-slate-500">{n.vendor}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{n.default_vlan || '—'}</td>
-                <td className="px-3 py-2">
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${n.is_active?'bg-green-100 text-green-800':'bg-slate-100 text-slate-500'}`}>
-                    {n.is_active?'active':'inactive'}
-                  </span>
+                <td className="font-mono text-xs">{n.ip_address}</td>
+                <td className="capitalize text-slate-500">{n.vendor}</td>
+                <td className="text-slate-500">{n.default_vlan || '—'}</td>
+                <td>
+                  {n.is_active ? <Status kind="good">Active</Status> : <Status kind="off">Inactive</Status>}
                 </td>
-                <td className="px-3 py-2 text-right space-x-2 text-xs">
-                  <button onClick={()=>{setForm({...n,shared_secret:''});setModal(n)}} className="text-slate-500 hover:underline">Edit</button>
-                  <button onClick={()=>del.mutate(n.id)} className="text-red-500 hover:underline">Remove</button>
+                <td className="text-right">
+                  <RowMenu label={n.name} items={[
+                    { label: 'Edit', onClick: () => { setForm({...n,shared_secret:''}); setModal(n); } },
+                    { label: 'Remove', danger: true, onClick: async () => {
+                      if (await ask({ title: `Remove ${n.name}?`, text: 'Wi-Fi and network sign-ins through it stop working.', action: 'Remove' })) del.mutate(n.id);
+                    } },
+                  ]}/>
                 </td>
               </tr>
             ))}
-            {!nas.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-sm text-slate-400">No NAS clients yet — add your switches and access points</td></tr>}
+            {!nas.length && <tr><td colSpan={6} className="text-center text-slate-500">No NAS clients yet — add your switches and access points</td></tr>}
           </tbody>
         </table>
       </div>
@@ -590,7 +579,8 @@ function DevicesTab() {
     );
   };
 
-  const AddModal = () => {
+  // Called as a function, see NasForm.
+  const addWindow = () => {
     const f = (k, v) => setAddForm(p=>({...p,[k]:v}));
     return (
       <Modal title="Add Device" onClose={()=>setAddModal(false)}>
@@ -635,37 +625,25 @@ function DevicesTab() {
 
   return (
     <>
-      {/* Count pills */}
-      <div className="flex gap-2 mb-4 flex-wrap">
-        {[
-          { s:'', label:`All (${total_approved+total_blocked+total_pending})`, color:'slate' },
-          { s:'pending',  label:`Pending (${total_pending})`,  color:'amber' },
-          { s:'approved', label:`Approved (${total_approved})`, color:'green' },
-          { s:'blocked',  label:`Blocked (${total_blocked})`,  color:'red'   },
-        ].map(({s, label, color})=>(
-          <button key={s} onClick={()=>setStatusFilter(s)}
-            className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors
-              ${statusFilter===s ? `bg-${color}-600 text-white border-${color}-600` : `text-${color}-700 border-${color}-200 bg-${color}-50 hover:bg-${color}-100`}`}>
-            {label}
-          </button>
-        ))}
+      <SectionHeader title="Devices / NAC" actions={<>
+        <button onClick={syncDevices} disabled={syncing} className="btn-secondary">{syncing?'Syncing…':'Sync from MDM'}</button>
+        <button onClick={()=>setAddModal(true)} className="btn-primary">Add Device</button>
+      </>}>Approve or block single devices.</SectionHeader>
 
-        <div className="ml-auto flex gap-2">
-          <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search MAC or name…"
-            className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-48 focus:outline-none focus:ring-1 focus:ring-primary-500"/>
-          <select className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}>
-            <option value="">All sources</option>
-            {['mosyle','snipeit','google_admin','radius_seen','manual'].map(s=><option key={s} value={s}>{s.replace('_',' ')}</option>)}
-          </select>
-          <select className="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}>
-            <option value="">All categories</option>
-            {DEVICE_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
-          </select>
-          <button onClick={syncDevices} disabled={syncing} className="btn-secondary text-xs">
-            {syncing?'Syncing…':'Sync from MDM'}
-          </button>
-          <button onClick={()=>setAddModal(true)} className="btn-primary text-xs">+ Add Device</button>
-        </div>
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <Choice label="Status" value={statusFilter} onChange={setStatusFilter} options={[
+          ['', `All ${total_approved+total_blocked+total_pending}`], ['pending', `Pending ${total_pending}`],
+          ['approved', `Approved ${total_approved}`], ['blocked', `Blocked ${total_blocked}`],
+        ]}/>
+        <input type="search" className="input !w-auto flex-1 min-w-44" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search MAC or name…" aria-label="Search MAC or name"/>
+        <select aria-label="Source" className="input !w-auto bg-white" value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}>
+          <option value="">All sources</option>
+          {['mosyle','snipeit','google_admin','radius_seen','manual'].map(s=><option key={s} value={s}>{SOURCE_STYLE[s].label}</option>)}
+        </select>
+        <select aria-label="Category" className="input !w-auto bg-white" value={typeFilter} onChange={e=>setTypeFilter(e.target.value)}>
+          <option value="">All categories</option>
+          {DEVICE_TYPES.map(t=><option key={t} value={t}>{t}</option>)}
+        </select>
       </div>
 
       {/* Bulk actions on selected rows (current page) */}
@@ -684,11 +662,11 @@ function DevicesTab() {
           <span className="text-sm font-medium text-amber-800">
             Apply to ALL devices matching this filter ({data.total} total, not just the {data.devices.length} shown)
           </span>
-          <button onClick={()=>{ if(confirm(`Set ALL ${data.total} matching devices to approved?`)) bulkByFilter.mutate('approved'); }}
+          <button onClick={async ()=>{ if (await ask({ title: `Approve all ${data.total} matching devices?`, action: 'Approve All', danger: false })) bulkByFilter.mutate('approved'); }}
             disabled={bulkByFilter.isPending} className="text-xs text-green-700 hover:underline font-semibold">
             Approve all matching
           </button>
-          <button onClick={()=>{ if(confirm(`Set ALL ${data.total} matching devices to blocked?`)) bulkByFilter.mutate('blocked'); }}
+          <button onClick={async ()=>{ if (await ask({ title: `Block all ${data.total} matching devices?`, action: 'Block All', danger: true })) bulkByFilter.mutate('blocked'); }}
             disabled={bulkByFilter.isPending} className="text-xs text-red-700 hover:underline font-semibold">
             Block all matching
           </button>
@@ -696,39 +674,39 @@ function DevicesTab() {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>
-              <th className="px-3 py-2"><input type="checkbox" onChange={e=>e.target.checked?selAll():selNone()} checked={selected.size===data.devices.length&&data.devices.length>0}/></th>
+              <th><input type="checkbox" onChange={e=>e.target.checked?selAll():selNone()} checked={selected.size===data.devices.length&&data.devices.length>0}/></th>
               {['MAC Address','Device','Type','Data Sources','Status','Last seen','Authentication',''].map(h=>
-                <th key={h} className="px-3 py-2 text-left">{h}</th>)}
+                <th key={h}>{h}</th>)}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {data.devices.map(d=>(
-              <tr key={d.id} className={`hover:bg-slate-50 ${d.status==='blocked'?'bg-red-50/30':d.status==='pending'?'bg-amber-50/30':''}`}>
-                <td className="px-3 py-2"><input type="checkbox" checked={selected.has(d.id)} onChange={()=>toggleSel(d.id)}/></td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-700">{d.mac_address}</td>
-                <td className="px-3 py-2">
+              <tr key={d.id}>
+                <td><input type="checkbox" checked={selected.has(d.id)} onChange={()=>toggleSel(d.id)}/></td>
+                <td className="font-mono text-xs text-slate-700">{d.mac_address}</td>
+                <td>
                   <div className="text-sm font-medium text-slate-800">{d.device_name || '—'}</div>
                   {d.assigned_user_name && <div className="text-xs text-slate-400">{d.assigned_user_name}</div>}
                   {d.notes && <div className="text-xs text-slate-400 italic truncate max-w-xs">{d.notes}</div>}
                 </td>
-                <td className="px-3 py-2 text-xs text-slate-500 capitalize">{d.device_type}</td>
-                <td className="px-3 py-2 max-w-xs"><SourcesList sources={d.sources||[]}/></td>
-                <td className="px-3 py-2"><StatusBadge status={d.status}/></td>
-                <td className="px-3 py-2 text-xs text-slate-400">
+                <td className="text-slate-500 capitalize">{d.device_type}</td>
+                <td className="max-w-xs"><SourcesList sources={d.sources||[]}/></td>
+                <td><StatusBadge status={d.status}/></td>
+                <td className="text-slate-500">
                   {d.last_seen ? new Date(d.last_seen).toLocaleDateString() : '—'}
                 </td>
-                <td className="px-3 py-2"><ResultBadge result={d.last_auth_result}/></td>
-                <td className="px-3 py-2">
-                  <button onClick={()=>setEditModal(d)} className="text-xs text-primary-600 hover:underline">Edit</button>
+                <td><ResultBadge result={d.last_auth_result}/></td>
+                <td>
+                  <button onClick={()=>setEditModal(d)} className="font-medium text-primary-700 hover:underline">Edit</button>
                 </td>
               </tr>
             ))}
             {!data.devices.length && (
-              <tr><td colSpan={9} className="px-3 py-8 text-center text-sm text-slate-400">
+              <tr><td colSpan={9} className="text-center text-slate-500">
                 {statusFilter === 'pending' ? 'No pending devices — all devices have been reviewed' : 'No devices yet — click "Sync from MDM" to import from Mosyle, Snipe-IT, and Google Admin'}
               </td></tr>
             )}
@@ -737,7 +715,7 @@ function DevicesTab() {
       </div>
 
       {editModal && <EditModal dev={editModal}/>}
-      {addModal  && <AddModal/>}
+      {addModal  && addWindow()}
     </>
   );
 }
@@ -924,41 +902,46 @@ function PoliciesTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
-        Controls which SSID a user/group/Google OU/email domain can authenticate on (via username + Google credentials, EAP) and which VLAN they land in.
-        An OU rule covers the OU and everything beneath it (e.g. /Students covers /Students/High School/11th Grade) and follows users automatically as Google sync moves them between OUs.
-        A domain rule (e.g. deny @students.school.org on the staff SSID) is checked before ClassGuard even needs to know who the
-        specific user is, so it works regardless of whether that account is synced into Users.
-        Doesn't apply to MAC-based device auth (Devices / NAC tab) — that's governed by device approval status instead.
-      </div>
-      <div className="flex justify-end">
-        <button onClick={()=>setModal('add')} className="btn-primary text-sm">+ Add Policy</button>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Applies to','SSID','VLAN','Access','Priority','Notes',''].map(h=><th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+      <SectionHeader title="Wi-Fi Policies" actions={<button onClick={()=>setModal('add')} className="btn-primary">Add Policy</button>}>
+        Who can sign in to which Wi-Fi network, and which VLAN they get.
+      </SectionHeader>
+      <details className="text-sm text-slate-600">
+        <summary className="cursor-pointer font-medium text-primary-700">How policies apply</summary>
+        <p className="mt-2 max-w-3xl">
+          Controls which SSID a user/group/Google OU/email domain can authenticate on (via username + Google credentials, EAP) and which VLAN they land in.
+          An OU rule covers the OU and everything beneath it (e.g. /Students covers /Students/High School/11th Grade) and follows users automatically as Google sync moves them between OUs.
+          A domain rule (e.g. deny @students.school.org on the staff SSID) is checked before ClassGuard even needs to know who the
+          specific user is, so it works regardless of whether that account is synced into Users.
+          Doesn't apply to MAC-based device auth (Devices / NAC) — that's governed by device approval status instead.
+        </p>
+      </details>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Applies to','SSID','VLAN','Access','Priority','Notes',''].map(h=><th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {policies.map(p=>(
-              <tr key={p.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 text-sm text-slate-800">{targetLabel(p)}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{p.ssid || 'All SSIDs'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{p.vlan ?? '—'}</td>
-                <td className="px-3 py-2">
-                  <span className={`px-2 py-0.5 rounded text-xs ${p.can_access?'bg-green-100 text-green-700':'bg-red-100 text-red-700'}`}>
-                    {p.can_access ? 'Allow' : 'Deny'}
-                  </span>
+              <tr key={p.id}>
+                <td className="text-slate-800">{targetLabel(p)}</td>
+                <td className="font-mono text-xs">{p.ssid || 'All SSIDs'}</td>
+                <td className="text-slate-500">{p.vlan ?? '—'}</td>
+                <td>
+                  {p.can_access ? <Status kind="good">Allow</Status> : <Status kind="bad">Deny</Status>}
                 </td>
-                <td className="px-3 py-2 text-xs text-slate-500">{p.priority}</td>
-                <td className="px-3 py-2 text-xs text-slate-400">{p.notes || '—'}</td>
-                <td className="px-3 py-2 whitespace-nowrap">
-                  <button onClick={()=>setModal({ mode:'edit', policy:p })} className="text-xs text-primary-600 hover:underline mr-3">Edit</button>
-                  <button onClick={()=>del.mutate(p.id)} className="text-xs text-red-500 hover:underline">Remove</button>
+                <td className="text-slate-500">{p.priority}</td>
+                <td className="text-slate-500">{p.notes || '—'}</td>
+                <td className="text-right">
+                  <RowMenu label={targetLabel(p)} items={[
+                    { label: 'Edit', onClick: () => setModal({ mode:'edit', policy:p }) },
+                    { label: 'Remove', danger: true, onClick: async () => {
+                      if (await ask({ title: 'Remove this Wi-Fi policy?', text: `${targetLabel(p)}, ${p.ssid || 'all SSIDs'}`, action: 'Remove' })) del.mutate(p.id);
+                    } },
+                  ]}/>
                 </td>
               </tr>
             ))}
-            {!policies.length && <tr><td colSpan={7} className="text-center text-slate-400 py-8">No policies yet — devices authenticate with default VLAN/access</td></tr>}
+            {!policies.length && <tr><td colSpan={7} className="text-center text-slate-500">No policies yet — devices authenticate with default VLAN/access</td></tr>}
           </tbody>
         </table>
       </div>
@@ -993,38 +976,32 @@ function LogTab() {
 
   return (
     <>
-      <div className="flex gap-2 mb-4 items-center">
-        {[['','All'],['accepted','Accepted'],['rejected','Rejected']].map(([v,l])=>(
-          <button key={v} onClick={()=>setResultFilter(v)}
-            className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors
-              ${resultFilter===v ? 'bg-primary-600 text-white border-primary-600' : 'text-slate-600 border-slate-200 hover:bg-slate-100'}`}>
-            {l}
-          </button>
-        ))}
-        <input className={INPUT + ' !w-64 text-xs'} value={search} onChange={e=>setSearch(e.target.value)}
-          placeholder="Filter by user or MAC…"/>
-        <span className="ml-auto text-xs text-slate-400 self-center">auto-refreshes every 10s</span>
+      <SectionHeader title="Sign-In Log">Everyone and everything that tried to join. Refreshes every 10 seconds.</SectionHeader>
+      <div className="flex flex-wrap gap-3 mb-4 items-center">
+        <Choice label="Result" value={resultFilter} onChange={setResultFilter} options={[['','All'],['accepted','Accepted'],['rejected','Rejected']]}/>
+        <input type="search" className="input !w-72" value={search} onChange={e=>setSearch(e.target.value)}
+          placeholder="Filter by user or MAC…" aria-label="Filter by user or MAC"/>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>{['Time','User / MAC','NAS IP','SSID','Authentication type','VLAN','Result','Reason'].map(h=>
-              <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+              <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {log.map(r=>(
-              <tr key={r.id} className={`hover:bg-slate-50 ${r.result==='rejected'?'bg-red-50/20':''}`}>
-                <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">{new Date(r.logged_at).toLocaleString()}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-700">{r.username || r.mac_address || '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-500">{r.nas_ip || '—'}</td>
-                <td className="px-3 py-2 text-xs">{r.ssid || '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{r.auth_type || '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{r.vlan_assigned || '—'}</td>
-                <td className="px-3 py-2"><ResultBadge result={r.result}/></td>
-                <td className="px-3 py-2 text-xs text-slate-400 max-w-xs truncate">{r.reject_reason || '—'}</td>
+              <tr key={r.id}>
+                <td className="text-slate-500 whitespace-nowrap">{new Date(r.logged_at).toLocaleString()}</td>
+                <td className="font-mono text-xs text-slate-700">{r.username || r.mac_address || '—'}</td>
+                <td className="font-mono text-xs text-slate-500">{r.nas_ip || '—'}</td>
+                <td>{r.ssid || '—'}</td>
+                <td className="text-slate-500">{r.auth_type || '—'}</td>
+                <td className="text-slate-500">{r.vlan_assigned || '—'}</td>
+                <td><ResultBadge result={r.result}/></td>
+                <td className="text-slate-500 max-w-xs truncate">{r.reject_reason || '—'}</td>
               </tr>
             ))}
-            {!log.length && <tr><td colSpan={8} className="px-3 py-8 text-center text-sm text-slate-400">No log entries yet</td></tr>}
+            {!log.length && <tr><td colSpan={8} className="text-center text-slate-500">No log entries yet</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1064,10 +1041,10 @@ function SessionsTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-slate-500">
+      <SectionHeader title="Sessions">
         Devices connected now. Disconnecting makes a device sign in again; to keep it off, block it
         under Devices / NAC or change its Wi-Fi policy first.
-      </p>
+      </SectionHeader>
 
       {notice && (
         <div role="status" className={`border rounded-lg p-3 text-sm flex items-start gap-3 ${notice.ok
@@ -1082,34 +1059,34 @@ function SessionsTab() {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>{['Device','User','IP','SSID','NAS IP','Connected since',''].map(h=>
-              <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+              <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {sessions.map(s=>(
-              <tr key={s.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2">
+              <tr key={s.id}>
+                <td>
                   <div className="text-xs text-slate-700">{s.device_name || '—'}</div>
                   <div className="font-mono text-xs text-slate-400">{s.mac_address || '—'}</div>
                 </td>
-                <td className="px-3 py-2 text-xs text-slate-700">{s.username || '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{s.ip_address || '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{s.ssid || '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-500">{s.nas_ip || '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">{new Date(s.started_at).toLocaleString()}</td>
-                <td className="px-3 py-2 text-right">
+                <td className="text-slate-700">{s.username || '—'}</td>
+                <td className="font-mono text-xs">{s.ip_address || '—'}</td>
+                <td className="text-slate-500">{s.ssid || '—'}</td>
+                <td className="font-mono text-xs text-slate-500">{s.nas_ip || '—'}</td>
+                <td className="text-slate-500 whitespace-nowrap">{new Date(s.started_at).toLocaleString()}</td>
+                <td className="text-right">
                   <button onClick={() => end.mutate({ session: s })} disabled={end.isPending}
-                    className="text-xs text-red-500 hover:underline disabled:opacity-50 disabled:no-underline whitespace-nowrap">
+                    className="font-medium text-red-700 hover:underline disabled:opacity-50 disabled:no-underline whitespace-nowrap">
                     {busyId === s.id ? 'Disconnecting…' : 'Disconnect'}
                   </button>
                 </td>
               </tr>
             ))}
             {!sessions.length && (
-              <tr><td colSpan={7} className="px-3 py-8 text-center text-sm text-slate-400">
+              <tr><td colSpan={7} className="text-center text-slate-500">
                 {isLoading ? 'Loading…' : error ? `Couldn't load sessions: ${error.message}` : 'No active sessions'}
               </td></tr>
             )}
@@ -1127,6 +1104,8 @@ function SessionsTab() {
 // as far back as the log goes. MAC-auth devices are excluded — those live
 // on the Devices / NAC tab, keyed by device rather than person.
 // ---------------------------------------------------------------------------
+const shortTime = t => new Date(t).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+
 function UserDevicesTab() {
   const [search, setSearch] = useState('');
 
@@ -1138,34 +1117,35 @@ function UserDevicesTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
-        Every device each user has authenticated with on Wi-Fi (from the auth log).
-        Note: personal devices ship with per-network randomized MAC addresses, so the same
-        phone shows one stable MAC per SSID — still useful for "how many devices does this
-        account sign in from" and spotting shared credentials.
+      <SectionHeader title="User Devices">Every device each person has joined Wi-Fi with.</SectionHeader>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <input type="search" className="input !w-72" value={search} onChange={e=>setSearch(e.target.value)}
+          placeholder="Filter by user or MAC…" aria-label="Filter by user or MAC"/>
+        <p className="flex-1 min-w-64 text-xs text-slate-500">
+          From the sign-in log. Personal devices use a different random MAC address for each SSID, so one
+          phone can be listed once per network.
+        </p>
       </div>
-      <input className={INPUT + ' !w-72 text-xs'} value={search} onChange={e=>setSearch(e.target.value)}
-        placeholder="Filter by user or MAC…"/>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>{['User','Device MAC','SSIDs','Last VLAN','Accepted','Rejected','First seen','Last seen'].map(h=>
-              <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+              <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {rows.map(r=>(
-              <tr key={`${r.username}|${r.mac_address}`} className="hover:bg-slate-50">
-                <td className="px-3 py-2 text-xs text-slate-700">{r.username}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{r.mac_address}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{(r.ssids || []).join(', ') || '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{r.last_vlan ?? '—'}</td>
-                <td className="px-3 py-2 text-xs text-green-700">{r.accepts}</td>
-                <td className="px-3 py-2 text-xs text-red-600">{r.rejects}</td>
-                <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">{new Date(r.first_seen).toLocaleString()}</td>
-                <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">{new Date(r.last_seen).toLocaleString()}</td>
+              <tr key={`${r.username}|${r.mac_address}`}>
+                <td className="text-slate-700">{r.username}</td>
+                <td className="font-mono text-xs">{r.mac_address}</td>
+                <td className="text-slate-500">{(r.ssids || []).join(', ') || '—'}</td>
+                <td className="text-slate-500">{r.last_vlan ?? '—'}</td>
+                <td className="text-green-700">{r.accepts}</td>
+                <td className="text-red-600">{r.rejects}</td>
+                <td className="text-slate-500 whitespace-nowrap">{shortTime(r.first_seen)}</td>
+                <td className="text-slate-500 whitespace-nowrap">{shortTime(r.last_seen)}</td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={8} className="px-3 py-8 text-center text-sm text-slate-400">No user authentications logged yet</td></tr>}
+            {!rows.length && <tr><td colSpan={8} className="text-center text-slate-500">No user authentications logged yet</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1195,9 +1175,10 @@ function HaConfigTab() {
   const set = (k, v) => setHaForm(p => ({...(p||ha),[k]:v}));
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
+      <SectionHeader title="High Availability">The address the access points and switches use, shared by your servers.</SectionHeader>
       {/* VRRP config */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+      <div className="card p-5">
         <h3 className="font-semibold text-slate-900 mb-1">VRRP / Keepalived — Virtual IP Configuration</h3>
         <p className="text-xs text-slate-500 mb-4">
           This VIP is shared with the ClassGuard web UI — it can also be configured from{' '}
@@ -1241,7 +1222,7 @@ function HaConfigTab() {
 
 
       {/* Android / WiFi profile guide */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+      <div className="card p-5">
         <h3 className="font-semibold text-slate-900 mb-1">Android Device Configuration</h3>
         <p className="text-xs text-slate-500 mb-3">iPhones auto-negotiate EAP-TTLS. Android requires explicit configuration — push a WiFi profile via Google Admin for managed devices, or share these manual settings for BYOD.</p>
         <div className="grid md:grid-cols-2 gap-4">
@@ -1278,14 +1259,12 @@ function HaConfigTab() {
 }
 
 // ---------------------------------------------------------------------------
-// Main page
-// ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
 // UniFi Setup Tab
 // Wires ClassGuard into the UniFi controller as its RADIUS server: one
 // "ClassGuard" RADIUS profile shared by every WLAN, then per-WLAN switches
 // for 802.1X (BYOD) or PSK + MAC auth (corporate NAC). All buttons push a
-// change to the live controller immediately, hence the confirm()s.
+// change to the live controller immediately, so each asks first.
 // ---------------------------------------------------------------------------
 const MAC_FORMAT_LABELS = {
   none_lower:   'aabbccddeeff',
@@ -1307,6 +1286,15 @@ function SecurityBadge({ security }) {
 }
 
 function UnifiTab() {
+  return (
+    <>
+      <SectionHeader title="UniFi Setup">Makes ClassGuard the RADIUS server of your UniFi networks.</SectionHeader>
+      <UnifiSetup/>
+    </>
+  );
+}
+
+function UnifiSetup() {
   const qc = useQueryClient();
   const [macFormat, setMacFormat] = useState('none_lower');
   const { data, isLoading, error, refetch } = useQuery({
@@ -1351,7 +1339,7 @@ function UnifiTab() {
   }
 
   const applyAll = async (wlans, action, label) => {
-    if (!confirm(`${label} for all ${wlans.length} "${wlans[0].name}" WLANs? This pushes to the UniFi controller immediately.`)) return;
+    if (!await ask({ title: `${label} for all ${wlans.length} "${wlans[0].name}" WLANs?`, text: 'This pushes to the UniFi controller immediately.', action: 'Push to UniFi', danger: false })) return;
     for (const w of wlans) await wlanMut.mutateAsync({ id: w._id, action });
   };
 
@@ -1384,9 +1372,9 @@ function UnifiTab() {
             )}
           </div>
           <button
-            onClick={()=>{ if (confirm(`${cg ? 'Update' : 'Create'} the "ClassGuard" RADIUS profile on the UniFi controller?`)) profileMut.mutate(); }}
+            onClick={async ()=>{ if (await ask({ title: `${cg ? 'Update' : 'Create'} the "ClassGuard" RADIUS profile?`, text: 'This changes the UniFi controller immediately.', action: cg ? 'Update Profile' : 'Create Profile', danger: false })) profileMut.mutate(); }}
             disabled={profileMut.isPending || !data.radius_server.ip || !data.radius_server.secret_set}
-            className="flex-shrink-0 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium px-4 py-2 rounded-lg disabled:opacity-50">
+            className="btn-primary flex-shrink-0 disabled:opacity-50">
             {profileMut.isPending ? 'Pushing…' : cg ? 'Update profile' : 'Create profile'}
           </button>
         </div>
@@ -1418,42 +1406,42 @@ function UnifiTab() {
       </div>
 
       {/* WLANs */}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs text-slate-500 uppercase">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>
-              <th className="px-4 py-2">WLAN</th>
-              <th className="px-4 py-2">Security</th>
-              <th className="px-4 py-2">MAC authentication</th>
-              <th className="px-4 py-2">RADIUS profile</th>
-              <th className="px-4 py-2 text-right">Actions</th>
+              <th>WLAN</th>
+              <th>Security</th>
+              <th>MAC authentication</th>
+              <th>RADIUS profile</th>
+              <th className="text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
             {groups.map(g => g.wlans.map((w, i) => (
               <tr key={w._id} className={`border-t border-slate-100 ${!w.enabled ? 'opacity-40' : ''}`}>
-                <td className="px-4 py-2 font-medium text-slate-800">
+                <td className="font-medium text-slate-800">
                   {i === 0 ? g.name : <span className="text-slate-300 pl-3">└</span>}
                   {i === 0 && g.wlans.length > 1 && <span className="ml-2 text-xs text-slate-400">×{g.wlans.length} (per building)</span>}
                   {!w.enabled && <span className="ml-2 text-xs text-slate-400">disabled</span>}
                 </td>
-                <td className="px-4 py-2"><SecurityBadge security={w.security}/></td>
-                <td className="px-4 py-2 text-xs">
+                <td><SecurityBadge security={w.security}/></td>
+                <td>
                   {w.macauth_enabled
                     ? <span className="text-green-700 font-semibold">on <span className="font-mono font-normal text-slate-400">({MAC_FORMAT_LABELS[w.radius_mac_auth_format] || w.radius_mac_auth_format})</span></span>
                     : <span className="text-slate-400">off</span>}
                 </td>
-                <td className="px-4 py-2 text-xs">
+                <td>
                   {w.uses_classguard
                     ? <span className="text-green-700 font-semibold">ClassGuard</span>
                     : w.radiusprofile_id
                       ? <span className="text-slate-500">{(data.other_profiles.find(p=>p._id===w.radiusprofile_id)||{}).name || 'other'}</span>
                       : <span className="text-slate-400">—</span>}
                 </td>
-                <td className="px-4 py-2 text-right whitespace-nowrap">
+                <td className="text-right whitespace-nowrap">
                   {w.security === 'wpapsk' && !w.macauth_enabled && (
                     <button disabled={!cg || wlanMut.isPending}
-                      onClick={()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpapsk' && !x.macauth_enabled), 'enable_macauth', 'Enable MAC authentication'); } else if (confirm(`Enable MAC auth on "${w.name}"? Unapproved devices will be kicked off this WLAN.`)) wlanMut.mutate({ id: w._id, action: 'enable_macauth' }); }}
+                      onClick={async ()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpapsk' && !x.macauth_enabled), 'enable_macauth', 'Enable MAC authentication'); } else if (await ask({ title: `Enable MAC authentication on "${w.name}"?`, text: 'Unapproved devices will be kicked off this WLAN.', action: 'Enable' })) wlanMut.mutate({ id: w._id, action: 'enable_macauth' }); }}
                       className="text-xs font-medium text-primary-700 hover:underline disabled:opacity-40 disabled:no-underline mr-3"
                       title={!cg ? 'Create the ClassGuard profile first' : undefined}>
                       {i === 0 && g.wlans.length > 1 ? 'Add MAC authentication (all)' : 'Add MAC authentication'}
@@ -1461,14 +1449,14 @@ function UnifiTab() {
                   )}
                   {w.macauth_enabled && (
                     <button disabled={wlanMut.isPending}
-                      onClick={()=>{ if (confirm(`Disable MAC authentication on "${w.name}"?`)) wlanMut.mutate({ id: w._id, action: 'disable_macauth' }); }}
+                      onClick={async ()=>{ if (await ask({ title: `Disable MAC authentication on "${w.name}"?`, action: 'Disable' })) wlanMut.mutate({ id: w._id, action: 'disable_macauth' }); }}
                       className="text-xs font-medium text-red-600 hover:underline disabled:opacity-40 mr-3">
                       Remove MAC authentication
                     </button>
                   )}
                   {w.security === 'wpaeap' && !w.uses_classguard && (
                     <button disabled={!cg || wlanMut.isPending}
-                      onClick={()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpaeap' && !x.uses_classguard), 'enable_byod', 'Point 802.1X at ClassGuard'); } else if (confirm(`Point "${w.name}" 802.1X at ClassGuard? Every client on it will re-authenticate against ClassGuard.`)) wlanMut.mutate({ id: w._id, action: 'enable_byod' }); }}
+                      onClick={async ()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpaeap' && !x.uses_classguard), 'enable_byod', 'Point 802.1X at ClassGuard'); } else if (await ask({ title: `Point "${w.name}" 802.1X at ClassGuard?`, text: 'Every client on it will re-authenticate against ClassGuard.', action: 'Use ClassGuard', danger: false })) wlanMut.mutate({ id: w._id, action: 'enable_byod' }); }}
                       className="text-xs font-medium text-primary-700 hover:underline disabled:opacity-40 disabled:no-underline"
                       title={!cg ? 'Create the ClassGuard profile first' : undefined}>
                       {i === 0 && g.wlans.length > 1 ? 'Use ClassGuard (all)' : 'Use ClassGuard'}
@@ -1519,10 +1507,11 @@ function CertificatesTab() {
   const error = createCa.error || save.error || download.error;
   const ssidValue = ssid ?? cfg.ssid ?? '';
   const ready = cfg.ca_info && cfg.ssid && cfg.server_name;
-  const card = 'bg-white border border-slate-200 rounded-xl p-5 shadow-sm';
+  const card = 'card p-5';
 
   return (
     <div className="flex flex-col gap-5">
+      <SectionHeader title="Certificates">Wi-Fi sign-in for school devices with their own certificate.</SectionHeader>
       <div className={card}>
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -1534,9 +1523,7 @@ function CertificatesTab() {
               address sign-in keep working as before.
             </p>
           </div>
-          <span className={`shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full ${cfg.enabled ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'}`}>
-            {cfg.enabled ? 'On' : 'Off'}
-          </span>
+          {cfg.enabled ? <Status kind="good">On</Status> : <Status kind="off">Off</Status>}
         </div>
         {!canEdit && <p className="text-xs text-slate-500 mt-3">Only super admins can change these settings.</p>}
         {error && <p className="text-sm text-red-600 mt-3">{error.message}</p>}
@@ -1646,32 +1633,32 @@ function CertificatesTab() {
         </div>
       )}
 
-      <div className={card}>
+      <div>
         <h3 className="font-semibold text-slate-900 mb-1">Certificate requests</h3>
         <p className="text-xs text-slate-500 mb-3">
           {cfg.devices_issued} {cfg.devices_issued === 1 ? 'device has' : 'devices have'} been issued a
           certificate. A new one is normal after a device is wiped. Several for one device that wasn't
           can mean that something else is using its serial number.
         </p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead><tr className="text-left text-xs text-slate-500 border-b border-slate-200">
-              <th className="py-2 pr-3">Time</th><th className="pr-3">Device</th><th className="pr-3">Serial number</th>
-              <th className="pr-3">Result</th><th>Issued so far</th>
+        <div className="table-card">
+          <table>
+            <thead><tr>
+              <th>Time</th><th>Device</th><th>Serial number</th>
+              <th>Result</th><th>Issued so far</th>
             </tr></thead>
             <tbody>
               {cfg.requests.map(r => (
-                <tr key={r.id} className="border-b border-slate-100">
-                  <td className="py-2 pr-3 whitespace-nowrap text-slate-500">{new Date(r.created_at).toLocaleString()}</td>
-                  <td className="pr-3">{r.device_name || '—'} {r.device_status && <StatusBadge status={r.device_status}/>}</td>
-                  <td className="pr-3 font-mono text-xs">{r.serial_number}</td>
-                  <td className="pr-3">{r.result === 'issued'
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap text-slate-500">{new Date(r.created_at).toLocaleString()}</td>
+                  <td>{r.device_name || '—'} {r.device_status && <StatusBadge status={r.device_status}/>}</td>
+                  <td className="font-mono text-xs">{r.serial_number}</td>
+                  <td>{r.result === 'issued'
                     ? <span className="text-green-700">Issued</span>
                     : <span className="text-red-700">Refused: {r.reason}</span>}</td>
                   <td>{r.issued_count}</td>
                 </tr>
               ))}
-              {!cfg.requests.length && <tr><td colSpan={5} className="py-6 text-center text-slate-400">No requests yet</td></tr>}
+              {!cfg.requests.length && <tr><td colSpan={5} className="text-center text-slate-500">No requests yet</td></tr>}
             </tbody>
           </table>
         </div>
@@ -1680,43 +1667,33 @@ function CertificatesTab() {
   );
 }
 
-const TABS = ['Overview','NAS Clients','Devices / NAC','Wi-Fi Policies','Sessions','Sign-in Log','User Devices','UniFi Setup','Certificates','High Availability'];
+const PAGES = [
+  ['Activity', [
+    ['overview', 'Overview', OverviewTab], ['sessions', 'Sessions', SessionsTab],
+    ['sign-in-log', 'Sign-In Log', LogTab], ['user-devices', 'User Devices', UserDevicesTab],
+  ]],
+  ['Access', [
+    ['devices', 'Devices / NAC', DevicesTab], ['policies', 'Wi-Fi Policies', PoliciesTab], ['nas-clients', 'NAS Clients', NasTab],
+  ]],
+  ['Setup', [
+    ['unifi', 'UniFi Setup', UnifiTab], ['certificates', 'Certificates', CertificatesTab], ['high-availability', 'High Availability', HaConfigTab],
+  ]],
+];
+const address = key => (key === 'overview' ? '/admin/radius' : `/admin/radius/${key}`);
 
-export default function RadiusPage() {
-  const [tab, setTab] = useState('Overview');
-
+export default function RadiusPage({ page }) {
+  const [, , Page] = PAGES.flatMap(([, pages]) => pages).find(([key]) => key === page);
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold text-slate-900">RADIUS / NAC</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          FreeRADIUS integration — WiFi authentication, device access control, and automatic failover
-        </p>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="RADIUS / NAC">Wi-Fi sign-in, which devices may join, and automatic failover.</PageHeader>
 
       <div className="mb-5 empty:hidden"><LdapCertificateNotice/></div>
       <div className="mb-5 empty:hidden"><OldRadiusSecretNotice/></div>
 
-      <div className="flex flex-wrap gap-1 border-b border-slate-200 mb-5">
-        {TABS.map(t=>(
-          <button key={t} onClick={()=>setTab(t)}
-            className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors
-              ${tab===t?'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px':'text-slate-500 hover:text-slate-700'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {tab==='Overview'     && <OverviewTab/>}
-      {tab==='NAS Clients'  && <NasTab/>}
-      {tab==='Devices / NAC' && <DevicesTab/>}
-      {tab==='Wi-Fi Policies' && <PoliciesTab/>}
-      {tab==='Sessions'     && <SessionsTab/>}
-      {tab==='Sign-in Log'     && <LogTab/>}
-      {tab==='User Devices' && <UserDevicesTab/>}
-      {tab==='UniFi Setup'  && <UnifiTab/>}
-      {tab==='Certificates' && <CertificatesTab/>}
-      {tab==='High Availability'  && <HaConfigTab/>}
+      <SideMenu label="RADIUS / NAC" current={address(page)}
+        groups={PAGES.map(([heading, pages]) => [heading, pages.map(([key, label]) => [address(key), label])])}>
+        <Page/>
+      </SideMenu>
     </div>
   );
 }

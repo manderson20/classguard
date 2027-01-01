@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import api from '../../lib/api';
+import PageHeader from '../../components/page/PageHeader';
 
 function OutputBlock({ text, placeholder }) {
   return (
@@ -20,7 +21,7 @@ function PublicIpCard() {
     <div className="card p-5">
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-semibold text-slate-900">Public IP Address (per node)</h2>
-        <button className="btn-secondary text-xs" disabled={isFetching} onClick={() => refetch()}>
+        <button className="btn-secondary" disabled={isFetching} onClick={() => refetch()}>
           {isFetching ? 'Checking…' : 'Refresh'}
         </button>
       </div>
@@ -29,7 +30,7 @@ function PublicIpCard() {
         confirming what to allowlist on a vendor's end, or that failover didn't silently change the apparent source IP.
       </p>
       {isLoading ? (
-        <p className="text-sm text-slate-400">Loading…</p>
+        <p className="text-sm text-slate-500">Loading…</p>
       ) : (
         <div className="space-y-2">
           {(data || []).map(n => (
@@ -65,7 +66,7 @@ function PingCard() {
           onChange={e => setHost(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && host && run.mutate()}
         />
-        <button className="btn-primary text-sm" disabled={!host || run.isPending} onClick={() => run.mutate()}>
+        <button className="btn-primary" disabled={!host || run.isPending} onClick={() => run.mutate()}>
           {run.isPending ? 'Pinging…' : 'Ping'}
         </button>
       </div>
@@ -95,7 +96,7 @@ function TracerouteCard() {
           onChange={e => setHost(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && host && run.mutate()}
         />
-        <button className="btn-primary text-sm" disabled={!host || run.isPending} onClick={() => run.mutate()}>
+        <button className="btn-primary" disabled={!host || run.isPending} onClick={() => run.mutate()}>
           {run.isPending ? 'Tracing…' : 'Trace'}
         </button>
       </div>
@@ -109,14 +110,11 @@ function TracerouteCard() {
 
 export default function NetworkToolsPage() {
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Network Tools</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Ping, traceroute, and outbound public IP — run directly from the server, not your browser.</p>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Network Tools">Run from the server, not from your browser.</PageHeader>
 
-      <div className="space-y-6">
-        <PublicIpCard />
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+        <div className="xl:col-span-2"><PublicIpCard /></div>
         <PingCard />
         <TracerouteCard />
       </div>

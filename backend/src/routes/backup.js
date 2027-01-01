@@ -11,6 +11,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { requireSuperadmin }    = require('../middleware/roles');
 const configBackup    = require('../services/configBackup');
 const scheduledBackup = require('../services/scheduledBackup');
+const sftpBackup = require('../services/sftpBackup');
 const restorePoints   = require('../services/restorePoints');
 const screenshotBackup = require('../services/screenshotBackup');
 const screenshotFiles  = require('../services/screenshotFiles');
@@ -223,6 +224,24 @@ router.get('/scheduled', ...scheduledAuth, async (req, res) => {
     res.status(500).json({ error: 'Failed to list backups' });
   }
 });
+
+// Copies on an SFTP server. Super admins only, because it says where the backups go.
+const sftpRoute = (work) => async (req, res) => {
+  try {
+    res.json(await work(req));
+  } catch (err) {
+    if (err instanceof sftpBackup.Refused) return res.status(400).json({ error: err.message });
+    console.error('[backup] SFTP error:', err.message);
+    res.status(500).json({ error: 'Something went wrong with the SFTP server. Check the server log.' });
+  }
+};
+router.get('/sftp', ...scheduledAuth, sftpRoute(() => sftpBackup.status()));
+router.put('/sftp', ...scheduledAuth, sftpRoute(req => sftpBackup.save(req.body)));
+router.post('/sftp/check', ...scheduledAuth, sftpRoute(async (req) => {
+  const result = await sftpBackup.check(typeof req.body?.trust === 'string' ? req.body.trust : '');
+  if (result.ok) sftpBackup.send(scheduledBackup.BACKUP_DIR).catch(err => console.error('[backup] SFTP error:', err.message));
+  return result;
+}));
 
 router.post('/scheduled/run', ...scheduledAuth, async (req, res) => {
   try {

@@ -1,6 +1,16 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { Icon } from '@mdi/react';
+import { mdiAlertOutline, mdiChevronDown, mdiChevronRight, mdiMagnify } from '@mdi/js';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { ask, tell } from '../../lib/ask';
+import Modal from '../../components/Modal';
+import Choice from '../../components/page/Choice';
+import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import SideMenu from '../../components/page/SideMenu';
+import Status from '../../components/page/Status';
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -21,20 +31,6 @@ function Badge({ label, color = 'slate' }) {
     <span className={`px-2 py-0.5 rounded text-xs font-medium ${colors[color] ?? colors.slate}`}>
       {label}
     </span>
-  );
-}
-
-function Modal({ title, onClose, children, wide }) {
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className={`bg-white rounded-xl shadow-xl ${wide ? 'w-full max-w-2xl' : 'w-full max-w-lg'} max-h-[90vh] overflow-y-auto`}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl leading-none">×</button>
-        </div>
-        <div className="px-6 py-4">{children}</div>
-      </div>
-    </div>
   );
 }
 
@@ -79,7 +75,7 @@ function UtilBar({ used, total, compact = false, threshold = 90 }) {
           <div className={`h-full ${barColor} rounded-full`} style={{ width: `${pct}%` }} />
         </div>
         <span className="text-xs text-slate-500 tabular-nums">{used}/{total}</span>
-        {overAlert && <span className="text-amber-500 text-xs" title={`Over ${threshold}% alert threshold`}>⚠</span>}
+        {overAlert && <span className="text-amber-700" title={`Over ${threshold}% alert threshold`}><Icon path={mdiAlertOutline} size={0.65} /></span>}
       </div>
     );
   }
@@ -96,22 +92,18 @@ function UtilBar({ used, total, compact = false, threshold = 90 }) {
   );
 }
 
-const STATUS_COLOR = {
-  used:     'bg-green-100 text-green-800',
-  free:     'bg-slate-100 text-slate-600',
-  reserved: 'bg-blue-100 text-blue-800',
-  offline:  'bg-amber-100 text-amber-800',
-  dhcp:     'bg-cyan-100 text-cyan-800',
-};
+const capital = s => (s ? s[0].toUpperCase() + s.slice(1) : '—');
+
+function AddressStatus({ status = 'used' }) {
+  const [kind, label] = {
+    used: ['good', 'Used'], reserved: ['info', 'Reserved'], offline: ['warn', 'Offline'], dhcp: ['info', 'DHCP'], free: ['off', 'Free'],
+  }[status] || ['off', capital(status)];
+  return <Status kind={kind}>{label}</Status>;
+}
 
 // address_status — distinct from the presence/inventory `status` above:
 // where the address's assignment comes from (admin-documented, a fixed
 // DHCP reservation, or a currently-active dynamic lease).
-const ADDRESS_STATUS_COLOR = {
-  static:   'bg-slate-100 text-slate-600',
-  reserved: 'bg-purple-100 text-purple-800',
-  leased:   'bg-cyan-100 text-cyan-800',
-};
 const ADDRESS_STATUS_LABEL = { static: 'Static', reserved: 'Reserved', leased: 'Leased' };
 
 function leaseRelativeTime(expiresAt) {
@@ -191,7 +183,8 @@ function CidrCalculator() {
   }) : [];
 
   return (
-    <div className="max-w-2xl space-y-5">
+    <div className="max-w-3xl flex flex-col gap-5">
+      <SectionHeader title="Calculator">Works out what a network holds and how it can be split.</SectionHeader>
       <div>
         <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wide">Enter CIDR block</label>
         <input className={`${INPUT} font-mono text-base`} value={cidr} onChange={e => setCidr(e.target.value)}
@@ -221,19 +214,19 @@ function CidrCalculator() {
           {splitOptions.length > 0 && (
             <div>
               <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Split options</h3>
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-xs text-slate-500 font-semibold uppercase">
+              <div className="table-card">
+                <table>
+                  <thead>
                     <tr>{['Prefix','Subnets','Hosts/subnet','Total hosts'].map(h =>
-                      <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+                      <th key={h}>{h}</th>)}</tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {splitOptions.map(o => (
-                      <tr key={o.prefix} className="hover:bg-slate-50">
-                        <td className="px-3 py-2 font-mono font-semibold text-primary-700">/{o.prefix}</td>
-                        <td className="px-3 py-2 text-slate-700">{o.count.toLocaleString()}</td>
-                        <td className="px-3 py-2 text-slate-700">{o.hosts.toLocaleString()}</td>
-                        <td className="px-3 py-2 text-slate-500">{(o.count * o.hosts).toLocaleString()}</td>
+                      <tr key={o.prefix}>
+                        <td className="font-mono font-semibold text-primary-700">/{o.prefix}</td>
+                        <td className="text-slate-700">{o.count.toLocaleString()}</td>
+                        <td className="text-slate-700">{o.hosts.toLocaleString()}</td>
+                        <td className="text-slate-500">{(o.count * o.hosts).toLocaleString()}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -269,27 +262,27 @@ function LocationsTab() {
   const setF = (k, v) => setForm(p => ({ ...p, [k]: v }));
   return (
     <>
-      <div className="flex justify-end mb-3">
-        <button className="btn-primary text-sm" onClick={() => { setForm({ name:'',address:'',description:'' }); setModal('add'); }}>+ Add Location</button>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Name','Address','Description',''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+      <SectionHeader title="Locations" actions={<button className="btn-primary" onClick={() => { setForm({ name:'',address:'',description:'' }); setModal('add'); }}>Add Location</button>}>Buildings and rooms that subnets belong to.</SectionHeader>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Name','Address','Description',''].map(h => <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {locations.map(l => (
-              <tr key={l.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-semibold text-slate-800">{l.name}</td>
-                <td className="px-3 py-2 text-slate-600 text-xs">{l.address || '—'}</td>
-                <td className="px-3 py-2 text-slate-500 text-xs">{l.description || '—'}</td>
-                <td className="px-3 py-2 text-right space-x-3">
-                  <button onClick={() => { setForm(l); setModal(l); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(l.id)} className="text-xs text-red-500 hover:underline">Delete</button>
+              <tr key={l.id}>
+                <td className="font-semibold text-slate-800">{l.name}</td>
+                <td>{l.address || '—'}</td>
+                <td className="text-slate-500">{l.description || '—'}</td>
+                <td className="text-right">
+                  <RowMenu label={l.name} items={[
+                    { label: 'Edit', onClick: () => { setForm(l); setModal(l); } },
+                    { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete ${l.name}?` })) del.mutate(l.id); } },
+                  ]}/>
                 </td>
               </tr>
             ))}
-            {!locations.length && <tr><td colSpan={4} className="text-center text-slate-400 py-8">No locations yet</td></tr>}
+            {!locations.length && <tr><td colSpan={4} className="text-center text-slate-500">No locations yet</td></tr>}
           </tbody>
         </table>
       </div>
@@ -531,20 +524,20 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
 
   const scanNow = useMutation({
     mutationFn: () => api.post(`/ipam/ipam-subnets/${subnet.id}/scan`),
-    onSuccess: (r) => { invalidate(); alert(r.skipped || `Scanned ${r.scanned} address(es), ${r.alive} responded.`); },
-    onError: (e) => alert('Scan failed: ' + (e.message || 'unknown')),
+    onSuccess: (r) => { invalidate(); tell('Scan finished', r.skipped || `Scanned ${r.scanned} address(es), ${r.alive} responded.`); },
+    onError: (e) => tell('Scan failed', e.message),
   });
 
   const reserveDhcp = useMutation({
     mutationFn: addr => api.post(`/ipam/ipam-subnets/${subnet.id}/addresses/${addr.id}/reserve-dhcp`, {}),
     onSuccess: invalidate,
-    onError: (e) => alert('Reserve failed: ' + (e.message || 'unknown')),
+    onError: (e) => tell('Reserve failed', e.message),
   });
 
   const unreserveDhcp = useMutation({
     mutationFn: addr => api.delete(`/ipam/ipam-subnets/${subnet.id}/addresses/${addr.id}/reserve-dhcp`),
     onSuccess: invalidate,
-    onError: (e) => alert('Remove reservation failed: ' + (e.message || 'unknown')),
+    onError: (e) => tell('Remove reservation failed', e.message),
   });
 
   const dhcpLinked = subnet.dhcp_enabled && subnet.dhcp_subnet_id;
@@ -560,14 +553,14 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
     <div className="space-y-5">
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-sm">
-        <button onClick={onBack} className="text-primary-600 hover:underline font-medium">← Subnets</button>
-        <span className="text-slate-400">›</span>
+        <button onClick={onBack} className="text-primary-700 hover:underline font-medium">Subnets</button>
+        <Icon path={mdiChevronRight} size={0.6} className="text-slate-400" />
         <span className="font-mono text-slate-700">{subnet.subnet}</span>
         {subnet.name && <span className="text-slate-500">{subnet.name}</span>}
       </div>
 
       {/* Header */}
-      <div className="flex items-start justify-between">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-slate-900">
             <span className="font-mono">{subnet.subnet}</span>
@@ -590,7 +583,7 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
             )}
           </div>
         </div>
-        <div className="flex gap-2 flex-shrink-0">
+        <div className="flex flex-wrap gap-2">
           <button onClick={openSubnetEdit} className="btn-secondary text-sm">Edit Subnet</button>
           <button
             onClick={() => {
@@ -609,7 +602,7 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
           <button onClick={() => scanNow.mutate()} disabled={scanNow.isPending} className="btn-secondary text-sm">
             {scanNow.isPending ? 'Scanning…' : 'Scan Now'}
           </button>
-          <button onClick={openAdd} className="btn-primary text-sm">+ Add IP</button>
+          <button onClick={() => openAdd()} className="btn-primary text-sm">Add IP</button>
         </div>
       </div>
 
@@ -642,79 +635,67 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
       )}
 
       {/* Status filters + search */}
-      <div className="flex gap-2 flex-wrap items-center">
-        {[
-          ['', `All (${util.total ?? total ?? 0})`],
-          ['used',     `Used (${util.used     ?? 0})`],
-          ['reserved', `Reserved (${util.reserved ?? 0})`],
-          ['offline',  `Offline (${util.offline  ?? 0})`],
-          ['free',     `Free (${util.free     ?? 0})`],
-        ].map(([v, l]) => (
-          <button key={v} onClick={() => setStatusFilter(v)}
-            className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors
-              ${statusFilter === v
-                ? 'bg-primary-600 text-white border-primary-600'
-                : 'text-slate-600 border-slate-200 hover:bg-slate-100'}`}>
-            {l}
-          </button>
-        ))}
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Search IP, hostname, MAC, owner, tag…"
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-xs w-56 ml-auto focus:outline-none focus:ring-1 focus:ring-primary-500"
-        />
+      <div className="flex gap-3 flex-wrap items-center">
+        <Choice label="Status" value={statusFilter} onChange={setStatusFilter} options={[
+          ['', `All ${util.total ?? total ?? 0}`],
+          ['used',     `Used ${util.used     ?? 0}`],
+          ['reserved', `Reserved ${util.reserved ?? 0}`],
+          ['offline',  `Offline ${util.offline  ?? 0}`],
+          ['free',     `Free ${util.free     ?? 0}`],
+        ]}/>
+        <input type="search" value={search} onChange={e => setSearch(e.target.value)} className="input !w-auto flex-1 min-w-56"
+          placeholder="Search IP, hostname, MAC, owner, tag…" aria-label="Search IP, hostname, MAC, owner, tag" />
       </div>
 
       {/* IP table */}
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>
               {['IP Address','Hostname','MAC','Owner','Device','Tags','Status','Assignment','Last Seen',''].map(h =>
-                <th key={h} className="px-3 py-2 text-left">{h}</th>)}
+                <th key={h}>{h}</th>)}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {isLoading && (
-              <tr><td colSpan={10} className="px-3 py-8 text-center text-sm text-slate-400">Loading…</td></tr>
+              <tr><td colSpan={10} className="text-center text-slate-500">Loading…</td></tr>
             )}
             {!isLoading && data.addresses.map(addr => addr._synthetic ? (
               // Free / available IP — not yet documented
               <tr key={addr.ip} className="hover:bg-emerald-50/40">
-                <td className="px-3 py-2">
+                <td>
                   <span className="font-mono text-slate-400">{addr.ip}</span>
                 </td>
-                <td className="px-3 py-2 text-slate-300 text-xs">—</td>
-                <td className="px-3 py-2 text-slate-300 text-xs">—</td>
-                <td className="px-3 py-2 text-slate-300 text-xs">—</td>
-                <td className="px-3 py-2 text-slate-300 text-xs">—</td>
-                <td className="px-3 py-2 text-slate-300 text-xs">—</td>
-                <td className="px-3 py-2">
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Available</span>
+                <td className="text-slate-300">—</td>
+                <td className="text-slate-300">—</td>
+                <td className="text-slate-300">—</td>
+                <td className="text-slate-300">—</td>
+                <td className="text-slate-300">—</td>
+                <td>
+                  <Status kind="off">Available</Status>
                 </td>
-                <td className="px-3 py-2 text-slate-300 text-xs">—</td>
-                <td className="px-3 py-2 text-slate-300 text-xs">—</td>
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  <button onClick={() => openAdd(addr.ip)} className="text-xs text-primary-600 hover:underline">+ Add</button>
+                <td className="text-slate-300">—</td>
+                <td className="text-slate-300">—</td>
+                <td className="text-right whitespace-nowrap">
+                  <button onClick={() => openAdd(addr.ip)} className="font-medium text-primary-700 hover:underline">Add</button>
                 </td>
               </tr>
             ) : (
               // Documented IP
               <tr key={addr.id}
                 className={`hover:bg-slate-50 ${addr.is_gateway ? 'bg-blue-50/30' : ''}`}>
-                <td className="px-3 py-2">
+                <td>
                   <span className="font-mono text-slate-800">{addr.ip}</span>
                   {addr.is_gateway && <span className="ml-1 text-[10px] text-blue-600 font-semibold">GW</span>}
                 </td>
-                <td className="px-3 py-2 text-slate-700">{addr.hostname || '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-500">
+                <td className="text-slate-700">{addr.hostname || '—'}</td>
+                <td className="font-mono text-xs text-slate-500">
                   {addr.mac_address || '—'}
                   {addr.mac_vendor && <div className="text-[10px] text-slate-400 font-sans">{addr.mac_vendor}</div>}
                 </td>
-                <td className="px-3 py-2 text-xs text-slate-600 max-w-[140px] truncate">{addr.owner || '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500 capitalize">{addr.device_type || '—'}</td>
-                <td className="px-3 py-2">
+                <td className="max-w-[140px] truncate">{addr.owner || '—'}</td>
+                <td className="text-slate-500 capitalize">{addr.device_type || '—'}</td>
+                <td>
                   <div className="flex flex-wrap gap-1 max-w-[140px]">
                     {(addr.tags || []).map(t => (
                       <span key={t} className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-full">{t}</span>
@@ -722,23 +703,19 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
                     {!addr.tags?.length && '—'}
                   </div>
                 </td>
-                <td className="px-3 py-2">
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STATUS_COLOR[addr.status] || 'bg-slate-100 text-slate-600'}`}>
-                    {addr.status}
-                  </span>
+                <td>
+                  <AddressStatus status={addr.status}/>
                 </td>
-                <td className="px-3 py-2">
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${ADDRESS_STATUS_COLOR[addr.address_status] || 'bg-slate-100 text-slate-600'}`}>
-                    {ADDRESS_STATUS_LABEL[addr.address_status] || addr.address_status}
-                  </span>
+                <td>
+                  {ADDRESS_STATUS_LABEL[addr.address_status] || addr.address_status}
                   {addr.dhcp_conflict && (
-                    <div className="text-[10px] font-semibold text-amber-700 mt-0.5">Could be given away</div>
+                    <Status kind="warn">Could be given away</Status>
                   )}
                   {addr.address_status === 'leased' && (
                     <div className="text-[10px] text-slate-400 mt-0.5">{leaseRelativeTime(addr.lease_expires_at)}</div>
                   )}
                 </td>
-                <td className="px-3 py-2 text-xs text-slate-400 whitespace-nowrap">
+                <td className="text-slate-500 whitespace-nowrap">
                   <span
                     className={`inline-block w-1.5 h-1.5 rounded-full mr-1 ${
                       addr.ping_status === 'online' ? 'bg-green-500' : addr.ping_status === 'offline' ? 'bg-slate-300' : 'bg-slate-200'
@@ -747,33 +724,24 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
                   />
                   {addr.last_seen ? new Date(addr.last_seen).toLocaleDateString() : '—'}
                 </td>
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  <button onClick={() => openEdit(addr)} className="text-xs text-primary-600 hover:underline mr-2">Edit</button>
-                  {dhcpLinked && addr.address_status === 'reserved' && (
-                    <button
-                      onClick={() => { if (confirm(`Remove the DHCP reservation for ${addr.ip}? It will become a regular DHCP-assignable address again.`)) unreserveDhcp.mutate(addr); }}
-                      className="text-xs text-amber-600 hover:underline mr-2">
-                      Un-reserve
-                    </button>
-                  )}
-                  {dhcpLinked && addr.address_status !== 'reserved' && (
-                    <button
-                      onClick={() => {
-                        if (!addr.mac_address) { alert('Add a MAC address to this IP before reserving it for DHCP.'); return; }
-                        reserveDhcp.mutate(addr);
-                      }}
-                      className="text-xs text-purple-600 hover:underline mr-2">
-                      Reserve
-                    </button>
-                  )}
-                  <button onClick={() => { if (confirm(`Delete ${addr.ip}?`)) delIp.mutate(addr.id); }}
-                    className="text-xs text-red-500 hover:underline">Delete</button>
+                <td className="text-right">
+                  <RowMenu label={addr.ip} items={[
+                    { label: 'Edit', onClick: () => openEdit(addr) },
+                    dhcpLinked && addr.address_status === 'reserved' && { label: 'Un-reserve', onClick: async () => {
+                      if (await ask({ title: `Remove the DHCP reservation for ${addr.ip}?`, text: 'It will become a regular DHCP-assignable address again.', action: 'Un-reserve', danger: false })) unreserveDhcp.mutate(addr);
+                    } },
+                    dhcpLinked && addr.address_status !== 'reserved' && { label: 'Reserve', onClick: () => {
+                      if (!addr.mac_address) tell('Add a MAC address first', 'DHCP needs the MAC address of the device to reserve this IP for it.');
+                      else reserveDhcp.mutate(addr);
+                    } },
+                    { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete ${addr.ip}?` })) delIp.mutate(addr.id); } },
+                  ]}/>
                 </td>
               </tr>
             ))}
             {!isLoading && !data.addresses.length && (
-              <tr><td colSpan={10} className="px-3 py-10 text-center text-sm text-slate-400">
-                No IPs documented in this subnet — click <strong>+ Add IP</strong> to start
+              <tr><td colSpan={10} className="text-center text-slate-500">
+                No IPs documented in this subnet — click <strong>Add IP</strong> to start
               </td></tr>
             )}
           </tbody>
@@ -1037,18 +1005,18 @@ function ImportModal({ onClose, onDone }) {
               <input type="file" accept=".csv,.txt" className="hidden" onChange={onFile} />
             </label>
           </div>
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="text-xs w-full">
-              <thead className="bg-slate-50 text-slate-500">
+          <div className="table-card">
+            <table>
+              <thead>
                 <tr>{rows[0] && Object.keys(rows[0]).map(h => (
-                  <th key={h} className="px-2 py-1.5 text-left font-semibold">{h}</th>
+                  <th key={h}>{h}</th>
                 ))}</tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {rows.slice(0, 5).map((r, i) => (
-                  <tr key={i} className="hover:bg-slate-50">
+                  <tr key={i}>
                     {Object.values(r).map((v, j) => (
-                      <td key={j} className="px-2 py-1.5 text-slate-700 max-w-[140px] truncate font-mono">{v || <span className="text-slate-300">—</span>}</td>
+                      <td key={j} className="text-slate-700 max-w-[140px] truncate font-mono">{v || <span className="text-slate-300">—</span>}</td>
                     ))}
                   </tr>
                 ))}
@@ -1237,24 +1205,24 @@ function AuditModal({ subnet, onClose }) {
       ) : !logs.length ? (
         <p className="text-sm text-slate-400 py-4 text-center">No audit history yet for this subnet.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 max-h-[60vh] overflow-y-auto">
-          <table className="w-full text-xs">
-            <thead className="bg-slate-50 text-slate-500 font-semibold uppercase sticky top-0">
-              <tr>{['When','Action','By','Summary'].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+        <div className="table-card">
+          <table>
+            <thead>
+              <tr>{['When','Action','By','Summary'].map(h => <th key={h}>{h}</th>)}</tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {logs.map(l => (
-                <tr key={l.id} className="hover:bg-slate-50">
-                  <td className="px-3 py-2 text-slate-500 whitespace-nowrap">
+                <tr key={l.id}>
+                  <td className="text-slate-500 whitespace-nowrap">
                     {new Date(l.changed_at).toLocaleString()}
                   </td>
-                  <td className="px-3 py-2">
+                  <td>
                     <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${actionColor[l.action] || 'bg-slate-100 text-slate-600'}`}>
                       {l.action}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-slate-600">{l.changed_by_name || '—'}</td>
-                  <td className="px-3 py-2 text-slate-600">{l.summary || '—'}</td>
+                  <td>{l.changed_by_name || '—'}</td>
+                  <td>{l.summary || '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -1353,36 +1321,30 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
 
   return (
     <>
-      <div className="flex items-center gap-3 mb-3 flex-wrap">
-        <select value={ipvFilter} onChange={e => setIpv(e.target.value)} className={`${INPUT} w-36`}>
+      <SectionHeader title="Subnets" actions={<>
+        <RowMenu label="subnets" text="Import & Export" items={[
+          { label: 'Import CSV', onClick: () => setImport(true) },
+          { label: 'Export CSV', onClick: exportSubnets },
+          { label: syncControllers.isPending ? 'Syncing…' : 'Sync from Controllers', disabled: syncControllers.isPending, onClick: () => syncControllers.mutate() },
+        ]}/>
+        <button className="btn-primary" onClick={() => { setForm(EMPTY_SUBNET); setModal('add'); }}>Add Subnet</button>
+      </>}>Your networks and how full they are. Click one to see its addresses.</SectionHeader>
+
+      <div className="flex items-center gap-3 mb-4 flex-wrap">
+        <input type="search" value={subnetSearch} onChange={e => setSubnetSearch(e.target.value)} className="input !w-auto flex-1 min-w-52"
+          placeholder="Filter subnets by name or CIDR…" aria-label="Filter subnets by name or CIDR" />
+        <select aria-label="IP version" value={ipvFilter} onChange={e => setIpv(e.target.value)} className="input !w-auto bg-white">
           <option value="">All versions</option>
           <option value="4">IPv4 only</option>
           <option value="6">IPv6 only</option>
         </select>
-        <input
-          value={subnetSearch}
-          onChange={e => setSubnetSearch(e.target.value)}
-          placeholder="Filter subnets by name or CIDR…"
-          className={`${INPUT} w-60`}
-        />
         {parentIds.size > 0 && (
           <button
-            className="btn-secondary text-sm"
+            className="btn-secondary"
             onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(parentIds))}>
             {allCollapsed ? 'Expand All' : 'Collapse All'}
           </button>
         )}
-        <div className="flex gap-2 ml-auto flex-wrap">
-          <button className="btn-secondary text-sm" onClick={exportSubnets}>Export CSV</button>
-          <button className="btn-secondary text-sm" onClick={() => setImport(true)}>Import CSV</button>
-          <button
-            className="btn-secondary text-sm"
-            onClick={() => syncControllers.mutate()}
-            disabled={syncControllers.isPending}>
-            {syncControllers.isPending ? 'Syncing…' : 'Sync from Controllers'}
-          </button>
-          <button className="btn-primary text-sm" onClick={() => { setForm(EMPTY_SUBNET); setModal('add'); }}>+ Add Subnet</button>
-        </div>
       </div>
 
       {syncResult && (
@@ -1399,11 +1361,11 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>{['Subnet','Version','Name','VRF','VLAN','Gateway','Utilization',''].map(h =>
-              <th key={h} className="px-3 py-2 text-left">{h}</th>)}
+              <th key={h}>{h}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -1420,9 +1382,9 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
                 if (s._depth === 0 && s.section_name !== lastSection) {
                   lastSection = s.section_name;
                   rows.push(
-                    <tr key={`sec-${s.section_name}`} className="bg-slate-100 border-t border-slate-300">
-                      <td colSpan={8} className="px-3 py-1.5">
-                        <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">
+                    <tr key={`sec-${s.section_name}`} className="bg-slate-100">
+                      <td colSpan={8}>
+                        <span className="text-xs font-semibold text-slate-700">
                           {s.section_name || 'No Section'}
                         </span>
                       </td>
@@ -1431,13 +1393,14 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
                 }
 
                 rows.push(
-                  <tr key={s.id} className="hover:bg-slate-50 border-t border-slate-100">
-                    <td className="py-2 pr-3" style={{ paddingLeft: `${8 + indent}px` }}>
+                  <tr key={s.id}>
+                    <td style={{ paddingLeft: `${12 + indent}px` }}>
                       <div className="flex items-center gap-1">
                         {hasKids ? (
                           <button onClick={() => toggleCollapse(s.id)}
-                            className="text-slate-400 hover:text-slate-700 w-4 text-xs flex-shrink-0 select-none leading-none">
-                            {isExpanded ? '▼' : '▶'}
+                            aria-label={isExpanded ? 'Collapse' : 'Expand'} aria-expanded={isExpanded}
+                            className="text-slate-500 hover:text-slate-800 w-4 flex-shrink-0">
+                            <Icon path={isExpanded ? mdiChevronDown : mdiChevronRight} size={0.7} />
                           </button>
                         ) : (
                           <span className="w-4 flex-shrink-0" />
@@ -1454,22 +1417,22 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-2"><Badge label={`IPv${s.ip_version}`} color={ipvColor(s.ip_version)} /></td>
-                    <td className="px-3 py-2 text-slate-700">{s.name || '—'}</td>
-                    <td className="px-3 py-2 text-slate-500 text-xs">{s.vrf_name || '—'}</td>
-                    <td className="px-3 py-2 text-slate-500 text-xs">{s.vlan_name ? `${s.vlan_id} ${s.vlan_name}` : '—'}</td>
-                    <td className="px-3 py-2 font-mono text-xs text-slate-600">{s.gateway || '—'}</td>
-                    <td className="px-3 py-2 min-w-[120px]">
+                    <td><Badge label={`IPv${s.ip_version}`} color={ipvColor(s.ip_version)} /></td>
+                    <td className="text-slate-700">{s.name || '—'}</td>
+                    <td className="text-slate-500">{s.vrf_name || '—'}</td>
+                    <td className="text-slate-500">{s.vlan_name ? `${s.vlan_id} ${s.vlan_name}` : '—'}</td>
+                    <td className="font-mono text-xs">{s.gateway || '—'}</td>
+                    <td className="min-w-[120px]">
                       <UtilBar used={parseInt(s.ip_count) || 0} total={total} compact threshold={s.alert_threshold_pct || 90} />
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap text-right space-x-3">
-                      <button onClick={() => onSelect(s)} className="text-xs text-primary-600 hover:underline">IPs</button>
-                      <button onClick={() => setSplit(s)} className="text-xs text-violet-600 hover:underline">Split</button>
-                      <button onClick={() => { setForm({ ...s, parent_id: s.parent_id ?? null, tags: s.tags || [], location_id: s.location_id ?? null }); setModal(s); }}
-                        className="text-xs text-slate-500 hover:underline">Edit</button>
-                      <button onClick={() => setAuditTarget(s)} className="text-xs text-slate-400 hover:underline">History</button>
-                      <button onClick={() => { if (confirm(`Delete ${s.subnet}?`)) del.mutate(s.id); }}
-                        className="text-xs text-red-500 hover:underline">Delete</button>
+                    <td className="text-right">
+                      <RowMenu label={s.subnet} items={[
+                        { label: 'View IPs', onClick: () => onSelect(s) },
+                        { label: 'Edit', onClick: () => { setForm({ ...s, parent_id: s.parent_id ?? null, tags: s.tags || [], location_id: s.location_id ?? null }); setModal(s); } },
+                        { label: 'Split', onClick: () => setSplit(s) },
+                        { label: 'History', onClick: () => setAuditTarget(s) },
+                        { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete ${s.subnet}?` })) del.mutate(s.id); } },
+                      ]}/>
                     </td>
                   </tr>
                 );
@@ -1477,8 +1440,8 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
               });
             })()}
             {!flatRows.length && (
-              <tr><td colSpan={8} className="text-center text-slate-400 py-8 text-sm">
-                No subnets yet — click <strong>+ Add Subnet</strong> to get started
+              <tr><td colSpan={8} className="text-center text-slate-500">
+                No subnets yet — click <strong>Add Subnet</strong> to get started
               </td></tr>
             )}
           </tbody>
@@ -1653,30 +1616,28 @@ function VlansTab({ sections }) {
 
   return (
     <>
-      <div className="flex justify-end mb-3">
-        <button className="btn-primary text-sm" onClick={() => { setForm({ vlan_id: '', name: '', description: '' }); setModal('add'); }}>
-          + Add VLAN
-        </button>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['VLAN ID', 'Name', 'Description', 'Section', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+      <SectionHeader title="VLANs" actions={<button className="btn-primary" onClick={() => { setForm({ vlan_id: '', name: '', description: '' }); setModal('add'); }}>Add VLAN</button>}>The virtual networks your subnets use.</SectionHeader>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['VLAN ID', 'Name', 'Description', 'Section', ''].map(h => <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {vlans.map(v => (
-              <tr key={v.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-bold text-slate-800 font-mono">{v.vlan_id}</td>
-                <td className="px-3 py-2 text-slate-700">{v.name || '—'}</td>
-                <td className="px-3 py-2 text-slate-500 text-xs">{v.description || '—'}</td>
-                <td className="px-3 py-2 text-slate-500 text-xs">{v.section_name || '—'}</td>
-                <td className="px-3 py-2 text-right space-x-3">
-                  <button onClick={() => { setForm(v); setModal(v); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Delete</button>
+              <tr key={v.id}>
+                <td className="font-bold text-slate-800 font-mono">{v.vlan_id}</td>
+                <td className="text-slate-700">{v.name || '—'}</td>
+                <td className="text-slate-500">{v.description || '—'}</td>
+                <td className="text-slate-500">{v.section_name || '—'}</td>
+                <td className="text-right">
+                  <RowMenu label={`VLAN ${v.vlan_id}`} items={[
+                    { label: 'Edit', onClick: () => { setForm(v); setModal(v); } },
+                    { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete VLAN ${v.vlan_id}?` })) del.mutate(v.id); } },
+                  ]}/>
                 </td>
               </tr>
             ))}
-            {!vlans.length && <tr><td colSpan={5} className="text-center text-slate-400 py-8">No VLANs yet</td></tr>}
+            {!vlans.length && <tr><td colSpan={5} className="text-center text-slate-500">No VLANs yet</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1727,29 +1688,27 @@ function VrfsTab() {
 
   return (
     <>
-      <div className="flex justify-end mb-3">
-        <button className="btn-primary text-sm" onClick={() => { setForm({ name: '', rd: '', description: '' }); setModal('add'); }}>
-          + Add VRF
-        </button>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Name', 'Route Distinguisher', 'Description', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+      <SectionHeader title="VRFs" actions={<button className="btn-primary" onClick={() => { setForm({ name: '', rd: '', description: '' }); setModal('add'); }}>Add VRF</button>}>Separate routing tables, for networks that may reuse addresses.</SectionHeader>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Name', 'Route Distinguisher', 'Description', ''].map(h => <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {vrfs.map(v => (
-              <tr key={v.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-semibold text-slate-800">{v.name}</td>
-                <td className="px-3 py-2 font-mono text-slate-600">{v.rd || '—'}</td>
-                <td className="px-3 py-2 text-slate-500 text-xs">{v.description || '—'}</td>
-                <td className="px-3 py-2 text-right space-x-3">
-                  <button onClick={() => { setForm(v); setModal(v); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(v.id)} className="text-xs text-red-500 hover:underline">Delete</button>
+              <tr key={v.id}>
+                <td className="font-semibold text-slate-800">{v.name}</td>
+                <td className="font-mono">{v.rd || '—'}</td>
+                <td className="text-slate-500">{v.description || '—'}</td>
+                <td className="text-right">
+                  <RowMenu label={v.name} items={[
+                    { label: 'Edit', onClick: () => { setForm(v); setModal(v); } },
+                    { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete ${v.name}?` })) del.mutate(v.id); } },
+                  ]}/>
                 </td>
               </tr>
             ))}
-            {!vrfs.length && <tr><td colSpan={4} className="text-center text-slate-400 py-8">No VRFs yet</td></tr>}
+            {!vrfs.length && <tr><td colSpan={4} className="text-center text-slate-500">No VRFs yet</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1777,7 +1736,7 @@ function VrfsTab() {
 // ---------------------------------------------------------------------------
 // BGP tab
 // ---------------------------------------------------------------------------
-const BGP_STATUS_COLOR = { active: 'green', inactive: 'slate', withdrawn: 'red' };
+const BGP_STATUS_KIND = { active: 'good', inactive: 'off', withdrawn: 'bad' };
 const EMPTY_BGP = { prefix: '', ip_version: 4, asn: '', peer_asn: '', peer_ip: '', next_hop: '', origin: 'IGP', status: 'active', description: '' };
 
 function BgpTab({ vrfs }) {
@@ -1804,34 +1763,34 @@ function BgpTab({ vrfs }) {
 
   return (
     <>
-      <div className="flex items-center gap-3 mb-3">
-        <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Filter by prefix or ASN…" className={`${INPUT} max-w-xs`} />
-        <button className="btn-primary text-sm ml-auto" onClick={() => { setForm(EMPTY_BGP); setModal('add'); }}>+ Add Prefix</button>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Prefix', 'Version', 'ASN', 'Peer ASN', 'Peer IP', 'Next Hop', 'Origin', 'Status', 'VRF', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+      <SectionHeader title="BGP" actions={<button className="btn-primary" onClick={() => { setForm(EMPTY_BGP); setModal('add'); }}>Add Prefix</button>}>Prefixes you announce or receive.</SectionHeader>
+      <input type="search" value={filter} onChange={e => setFilter(e.target.value)} placeholder="Filter by prefix or ASN…" aria-label="Filter by prefix or ASN" className="input max-w-xs mb-4" />
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Prefix', 'Version', 'ASN', 'Peer ASN', 'Peer IP', 'Next Hop', 'Origin', 'Status', 'VRF', ''].map(h => <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {filtered.map(p => (
-              <tr key={p.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-mono font-semibold text-slate-800">{p.prefix}</td>
-                <td className="px-3 py-2"><Badge label={`IPv${p.ip_version}`} color={p.ip_version === 6 ? 'purple' : 'blue'} /></td>
-                <td className="px-3 py-2 text-slate-600">{p.asn || '—'}</td>
-                <td className="px-3 py-2 text-slate-600">{p.peer_asn || '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{p.peer_ip || '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{p.next_hop || '—'}</td>
-                <td className="px-3 py-2"><Badge label={p.origin || '—'} color="slate" /></td>
-                <td className="px-3 py-2"><Badge label={p.status} color={BGP_STATUS_COLOR[p.status] || 'slate'} /></td>
-                <td className="px-3 py-2 text-xs text-slate-500">{p.vrf_name || '—'}</td>
-                <td className="px-3 py-2 text-right space-x-3">
-                  <button onClick={() => { setForm(p); setModal(p); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(p.id)} className="text-xs text-red-500 hover:underline">Delete</button>
+              <tr key={p.id}>
+                <td className="font-mono font-semibold text-slate-800">{p.prefix}</td>
+                <td><Badge label={`IPv${p.ip_version}`} color={p.ip_version === 6 ? 'purple' : 'blue'} /></td>
+                <td>{p.asn || '—'}</td>
+                <td>{p.peer_asn || '—'}</td>
+                <td className="font-mono text-xs">{p.peer_ip || '—'}</td>
+                <td className="font-mono text-xs">{p.next_hop || '—'}</td>
+                <td><Badge label={p.origin || '—'} color="slate" /></td>
+                <td><Status kind={BGP_STATUS_KIND[p.status] || 'off'}>{capital(p.status)}</Status></td>
+                <td className="text-slate-500">{p.vrf_name || '—'}</td>
+                <td className="text-right">
+                  <RowMenu label={p.prefix} items={[
+                    { label: 'Edit', onClick: () => { setForm(p); setModal(p); } },
+                    { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete ${p.prefix}?` })) del.mutate(p.id); } },
+                  ]}/>
                 </td>
               </tr>
             ))}
-            {!filtered.length && <tr><td colSpan={10} className="text-center text-slate-400 py-8">No BGP prefixes</td></tr>}
+            {!filtered.length && <tr><td colSpan={10} className="text-center text-slate-500">No BGP prefixes</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1900,41 +1859,41 @@ function NatTab() {
 
   return (
     <>
-      <div className="flex justify-end mb-3">
-        <button className="btn-primary text-sm" onClick={() => { setForm(EMPTY_NAT); setModal('add'); }}>+ Add NAT Rule</button>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Name', 'Type', 'Source', 'Destination', 'Translated Source', 'Translated Destination', 'Protocol', 'Active', 'IPAM', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+      <SectionHeader title="NAT" actions={<button className="btn-primary" onClick={() => { setForm(EMPTY_NAT); setModal('add'); }}>Add NAT Rule</button>}>Which addresses are translated to which.</SectionHeader>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Name', 'Type', 'Source', 'Destination', 'Translated Source', 'Translated Destination', 'Protocol', 'Active', 'IPAM', ''].map(h => <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {rules.map(r => (
-              <tr key={r.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-semibold text-slate-800">{r.name}</td>
-                <td className="px-3 py-2"><Badge label={r.nat_type} color="blue" /></td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{r.src_prefix || 'any'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{r.dst_prefix || 'any'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{r.translated_src || '—'}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{r.translated_dst || '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{r.protocol}</td>
-                <td className="px-3 py-2">
-                  <span className={`w-2 h-2 rounded-full inline-block ${r.is_active ? 'bg-green-400' : 'bg-slate-300'}`} />
+              <tr key={r.id}>
+                <td className="font-semibold text-slate-800">{r.name}</td>
+                <td><Badge label={r.nat_type} color="blue" /></td>
+                <td className="font-mono text-xs">{r.src_prefix || 'any'}</td>
+                <td className="font-mono text-xs">{r.dst_prefix || 'any'}</td>
+                <td className="font-mono text-xs">{r.translated_src || '—'}</td>
+                <td className="font-mono text-xs">{r.translated_dst || '—'}</td>
+                <td className="text-slate-500">{r.protocol}</td>
+                <td>
+                  {r.is_active ? <Status kind="good">On</Status> : <Status kind="off">Off</Status>}
                 </td>
-                <td className="px-3 py-2 text-xs text-slate-500">
+                <td className="text-slate-500">
                   {r.private_ip ? (
                     <span title={r.private_ip} className="font-mono">
                       {r.private_hostname || r.private_ip}
                     </span>
                   ) : '—'}
                 </td>
-                <td className="px-3 py-2 text-right space-x-3">
-                  <button onClick={() => { setForm(r); setModal(r); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => del.mutate(r.id)} className="text-xs text-red-500 hover:underline">Delete</button>
+                <td className="text-right">
+                  <RowMenu label={r.name} items={[
+                    { label: 'Edit', onClick: () => { setForm(r); setModal(r); } },
+                    { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete ${r.name}?` })) del.mutate(r.id); } },
+                  ]}/>
                 </td>
               </tr>
             ))}
-            {!rules.length && <tr><td colSpan={10} className="text-center text-slate-400 py-8">No NAT rules</td></tr>}
+            {!rules.length && <tr><td colSpan={10} className="text-center text-slate-500">No NAT rules</td></tr>}
           </tbody>
         </table>
       </div>
@@ -2003,21 +1962,19 @@ function SectionsTab() {
 
   return (
     <>
-      <div className="flex justify-end mb-3">
-        <button className="btn-primary text-sm" onClick={() => { setForm({ name: '', description: '', color: '#3b82f6' }); setModal('add'); }}>
-          + Add Section
-        </button>
-      </div>
+      <SectionHeader title="Sections" actions={<button className="btn-primary" onClick={() => { setForm({ name: '', description: '', color: '#3b82f6' }); setModal('add'); }}>Add Section</button>}>Groups that the subnets are listed under.</SectionHeader>
       <div className="grid gap-3">
         {sections.map(s => (
-          <div key={s.id} className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg bg-white shadow-sm">
+          <div key={s.id} className="card flex items-center gap-3 px-4 py-3">
             <div className="w-4 h-4 rounded-full flex-shrink-0" style={{ background: s.color || '#3b82f6' }} />
             <div className="flex-1 min-w-0">
               <div className="font-medium text-slate-800 text-sm">{s.name}</div>
               <div className="text-xs text-slate-500 truncate">{s.description || 'No description'}</div>
             </div>
-            <button onClick={() => { setForm(s); setModal(s); }} className="text-xs text-primary-600 hover:underline">Edit</button>
-            <button onClick={() => del.mutate(s.id)} className="text-xs text-red-500 hover:underline">Delete</button>
+            <RowMenu label={s.name} items={[
+              { label: 'Edit', onClick: () => { setForm(s); setModal(s); } },
+              { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete section ${s.name}?` })) del.mutate(s.id); } },
+            ]}/>
           </div>
         ))}
         {!sections.length && <p className="text-center text-slate-400 py-8 text-sm">No sections yet</p>}
@@ -2082,36 +2039,34 @@ function MulticastTab({ vlans }) {
 
   return (
     <>
-      <div className="flex justify-end mb-3">
-        <button className="btn-primary text-sm" onClick={openAdd}>+ Add Multicast Group</button>
-      </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+      <SectionHeader title="Multicast" actions={<button className="btn-primary" onClick={openAdd}>Add Multicast Group</button>}>Group addresses, such as paging zones for phones.</SectionHeader>
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>{['Group Address', 'Name', 'Application', 'VLAN', 'Location', 'Port', 'Active', ''].map(h =>
-              <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+              <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {groups.map(g => (
-              <tr key={g.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-mono text-slate-800">{g.group_address}</td>
-                <td className="px-3 py-2 text-slate-700">{g.name}</td>
-                <td className="px-3 py-2 text-xs text-slate-600">{MULTICAST_APP_LABEL[g.application] || g.application}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{g.vlan_tag ? `${g.vlan_tag} — ${g.vlan_name || ''}` : '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{g.location_name || '—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{g.port || '—'}</td>
-                <td className="px-3 py-2">
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${g.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
-                    {g.is_active ? 'Active' : 'Inactive'}
-                  </span>
+              <tr key={g.id}>
+                <td className="font-mono text-slate-800">{g.group_address}</td>
+                <td className="text-slate-700">{g.name}</td>
+                <td>{MULTICAST_APP_LABEL[g.application] || g.application}</td>
+                <td className="text-slate-500">{g.vlan_tag ? `${g.vlan_tag} — ${g.vlan_name || ''}` : '—'}</td>
+                <td className="text-slate-500">{g.location_name || '—'}</td>
+                <td className="text-slate-500">{g.port || '—'}</td>
+                <td>
+                  {g.is_active ? <Status kind="good">Active</Status> : <Status kind="off">Inactive</Status>}
                 </td>
-                <td className="px-3 py-2 text-right space-x-3 whitespace-nowrap">
-                  <button onClick={() => openEdit(g)} className="text-xs text-primary-600 hover:underline">Edit</button>
-                  <button onClick={() => { if (confirm(`Delete multicast group ${g.name}?`)) del.mutate(g.id); }} className="text-xs text-red-500 hover:underline">Delete</button>
+                <td className="text-right">
+                  <RowMenu label={g.name} items={[
+                    { label: 'Edit', onClick: () => openEdit(g) },
+                    { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete multicast group ${g.name}?` })) del.mutate(g.id); } },
+                  ]}/>
                 </td>
               </tr>
             ))}
-            {!groups.length && <tr><td colSpan={8} className="text-center text-slate-400 py-8">No multicast groups yet — used for things like VoIP paging zones.</td></tr>}
+            {!groups.length && <tr><td colSpan={8} className="text-center text-slate-500">No multicast groups yet — used for things like VoIP paging zones.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -2170,7 +2125,7 @@ const AUDIT_TABLES = {
 function ActivityTab() {
   const [tableFilter, setTableFilter] = useState('');
   const [limit, setLimit] = useState(50);
-  const actionColor = { INSERT: 'bg-green-100 text-green-700', UPDATE: 'bg-blue-100 text-blue-700', DELETE: 'bg-red-100 text-red-700' };
+  const actions = { INSERT: 'Added', UPDATE: 'Changed', DELETE: 'Deleted' };
 
   const { data: logs = [], isLoading } = useQuery({
     queryKey: ['ipam-audit-global', tableFilter, limit],
@@ -2178,38 +2133,39 @@ function ActivityTab() {
   });
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <select className={SELECT + ' w-48'} value={tableFilter} onChange={e => { setTableFilter(e.target.value); setLimit(50); }}>
+    <div>
+      <SectionHeader title="Activity">Who changed what, newest first.</SectionHeader>
+      <div className="flex items-center gap-3 mb-4">
+        <select aria-label="Table" className="input !w-48 bg-white" value={tableFilter} onChange={e => { setTableFilter(e.target.value); setLimit(50); }}>
           {Object.entries(AUDIT_TABLES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <span className="text-xs text-slate-400">{logs.length} entries</span>
+        <span className="text-sm text-slate-500">{logs.length} entries</span>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-xs">
-          <thead className="bg-slate-50 text-slate-500 font-semibold uppercase">
-            <tr>{['When', 'Table', 'Action', 'By', 'Summary'].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['When', 'Table', 'Action', 'By', 'Summary'].map(h => <th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {isLoading && <tr><td colSpan={5} className="px-3 py-8 text-center text-slate-400">Loading…</td></tr>}
+          <tbody>
+            {isLoading && <tr><td colSpan={5} className="text-center text-slate-500">Loading…</td></tr>}
             {!isLoading && logs.map(l => (
-              <tr key={l.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 text-slate-500 whitespace-nowrap">{new Date(l.changed_at).toLocaleString()}</td>
-                <td className="px-3 py-2 text-slate-500">{AUDIT_TABLES[l.table_name] || l.table_name}</td>
-                <td className="px-3 py-2">
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${actionColor[l.action] || 'bg-slate-100 text-slate-600'}`}>{l.action}</span>
+              <tr key={l.id}>
+                <td className="text-slate-500 whitespace-nowrap">{new Date(l.changed_at).toLocaleString()}</td>
+                <td className="text-slate-500">{AUDIT_TABLES[l.table_name] || l.table_name}</td>
+                <td>
+                  {actions[l.action] || l.action}
                 </td>
-                <td className="px-3 py-2 text-slate-600">{l.changed_by_name || '—'}</td>
-                <td className="px-3 py-2 text-slate-600">{l.summary || '—'}</td>
+                <td>{l.changed_by_name || '—'}</td>
+                <td>{l.summary || '—'}</td>
               </tr>
             ))}
-            {!isLoading && !logs.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-slate-400">No activity recorded yet</td></tr>}
+            {!isLoading && !logs.length && <tr><td colSpan={5} className="text-center text-slate-500">No activity recorded yet</td></tr>}
           </tbody>
         </table>
       </div>
       {logs.length >= limit && (
         <div className="text-center">
-          <button onClick={() => setLimit(l => l + 50)} className="text-xs text-primary-600 hover:underline">Load more</button>
+          <button onClick={() => setLimit(l => l + 50)} className="btn-secondary mt-4">Load more</button>
         </div>
       )}
     </div>
@@ -2219,16 +2175,6 @@ function ActivityTab() {
 // ---------------------------------------------------------------------------
 // Main page
 // ---------------------------------------------------------------------------
-const TABS = ['Subnets', 'VLANs', 'VRFs', 'Sections', 'BGP', 'NAT', 'Locations', 'Multicast', 'Calculator', 'Activity'];
-
-const STATUS_COLORS = {
-  used:     'bg-green-100 text-green-800',
-  reserved: 'bg-amber-100 text-amber-800',
-  offline:  'bg-slate-100 text-slate-600',
-  dhcp:     'bg-blue-100 text-blue-800',
-  free:     'bg-slate-50 text-slate-400',
-};
-
 // ---------------------------------------------------------------------------
 // Inline search results — replaces tab content when a query is active
 // ---------------------------------------------------------------------------
@@ -2293,7 +2239,7 @@ function IpamSearchResults({ query, onGoToSubnet }) {
   if (!ips.length && !subnets.length) {
     return (
       <div className="py-16 text-center">
-        <div className="text-2xl mb-2">🔍</div>
+        <Icon path={mdiMagnify} size={1.4} className="mx-auto mb-2 text-slate-400" />
         <div className="text-slate-500 text-sm">No results for <strong>"{query}"</strong></div>
         <div className="text-slate-400 text-xs mt-1">Try an IP address, hostname, owner, MAC, or description</div>
       </div>
@@ -2312,21 +2258,21 @@ function IpamSearchResults({ query, onGoToSubnet }) {
 
       {subnets.length > 0 && (
         <div className="mb-6">
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Subnets</div>
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <table className="w-full text-sm">
+          <div className="font-semibold text-slate-900 mb-2">Subnets</div>
+          <div className="table-card">
+            <table>
               <tbody>
-                {subnets.map((s, i) => (
-                  <tr key={s.id} className={i % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
-                    <td className="px-4 py-2.5 font-mono text-slate-900 font-medium">{s.subnet}</td>
-                    <td className="px-4 py-2.5 text-slate-700">{s.name || <span className="text-slate-400">—</span>}</td>
-                    <td className="px-4 py-2.5 text-slate-500 text-xs">{s.description || ''}</td>
-                    <td className="px-4 py-2.5 text-slate-400 text-xs">{s.section_name}</td>
-                    <td className="px-4 py-2.5 text-right text-xs text-slate-400">{s.ip_count} IPs</td>
-                    <td className="px-4 py-2.5 text-right">
+                {subnets.map(s => (
+                  <tr key={s.id} >
+                    <td className="font-mono text-slate-900 font-medium">{s.subnet}</td>
+                    <td className="text-slate-700">{s.name || <span className="text-slate-400">—</span>}</td>
+                    <td className="text-slate-500">{s.description || ''}</td>
+                    <td className="text-slate-500">{s.section_name}</td>
+                    <td className="text-right text-slate-500">{s.ip_count} IPs</td>
+                    <td className="text-right">
                       <button onClick={() => onGoToSubnet(s.id)}
                         className="text-xs text-primary-600 hover:underline whitespace-nowrap">
-                        View IPs →
+                        View IPs
                       </button>
                     </td>
                   </tr>
@@ -2340,56 +2286,46 @@ function IpamSearchResults({ query, onGoToSubnet }) {
       {ips.length > 0 && (
         <div>
           {subnets.length > 0 && (
-            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">IP Addresses</div>
+            <div className="font-semibold text-slate-900 mb-2">IP Addresses</div>
           )}
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <table className="w-full text-sm">
+          <div className="table-card">
+            <table>
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 font-medium">
-                  <th className="px-4 py-2.5 text-left">IP Address</th>
-                  <th className="px-4 py-2.5 text-left">Hostname</th>
-                  <th className="px-4 py-2.5 text-left">Owner</th>
-                  <th className="px-4 py-2.5 text-left">MAC</th>
-                  <th className="px-4 py-2.5 text-left">Type</th>
-                  <th className="px-4 py-2.5 text-left">Status</th>
-                  <th className="px-4 py-2.5 text-left">Subnet</th>
-                  <th className="px-4 py-2.5 text-left">Section</th>
-                  <th className="px-4 py-2.5"></th>
+                <tr className="font-medium">
+                  <th>IP Address</th>
+                  <th>Hostname</th>
+                  <th>Owner</th>
+                  <th>MAC</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Subnet</th>
+                  <th>Section</th>
+                  <th></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {ips.map(r => (
-                  <tr key={r.id} className="hover:bg-primary-50 transition-colors">
-                    <td className="px-4 py-2.5 font-mono text-slate-900 font-medium whitespace-nowrap">{r.ip}</td>
-                    <td className="px-4 py-2.5 text-slate-800">{r.hostname || <span className="text-slate-300">—</span>}</td>
-                    <td className="px-4 py-2.5 text-slate-600 text-xs">{r.owner || <span className="text-slate-300">—</span>}</td>
-                    <td className="px-4 py-2.5 font-mono text-slate-500 text-xs whitespace-nowrap">
+                  <tr key={r.id} className="hover:bg-primary-50">
+                    <td className="font-mono text-slate-900 font-medium whitespace-nowrap">{r.ip}</td>
+                    <td className="text-slate-800">{r.hostname || <span className="text-slate-300">—</span>}</td>
+                    <td>{r.owner || <span className="text-slate-300">—</span>}</td>
+                    <td className="font-mono text-slate-500 text-xs whitespace-nowrap">
                       {r.mac_address
                         ? <span title={r.mac_vendor || ''}>{String(r.mac_address)}</span>
                         : <span className="text-slate-300">—</span>}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-500 text-xs">{r.device_type || <span className="text-slate-300">—</span>}</td>
-                    <td className="px-4 py-2.5">
-                      <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${STATUS_COLORS[r.status] || STATUS_COLORS.free}`}>
-                        {r.status || 'used'}
-                      </span>
+                    <td className="text-slate-500">{r.device_type || <span className="text-slate-300">—</span>}</td>
+                    <td>
+                      <AddressStatus status={r.status || 'used'}/>
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">{r.subnet || '—'}</td>
-                    <td className="px-4 py-2.5 text-xs text-slate-400">{r.section_name || '—'}</td>
-                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                      <button onClick={() => openEdit(r)}
-                        className="text-xs text-primary-600 hover:underline mr-3">
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => { if (confirm(`Delete ${r.ip}?`)) deleteIp.mutate(r); }}
-                        className="text-xs text-red-500 hover:underline mr-3">
-                        Delete
-                      </button>
-                      <button onClick={() => onGoToSubnet(r.subnet_id)}
-                        className="text-xs text-slate-400 hover:text-slate-600 hover:underline">
-                        View subnet →
-                      </button>
+                    <td className="font-mono text-xs text-slate-500 whitespace-nowrap">{r.subnet || '—'}</td>
+                    <td className="text-slate-500">{r.section_name || '—'}</td>
+                    <td className="text-right">
+                      <RowMenu label={r.ip} items={[
+                        { label: 'Edit', onClick: () => openEdit(r) },
+                        { label: 'View Subnet', onClick: () => onGoToSubnet(r.subnet_id) },
+                        { label: 'Delete', danger: true, onClick: async () => { if (await ask({ title: `Delete ${r.ip}?` })) deleteIp.mutate(r); } },
+                      ]}/>
                     </td>
                   </tr>
                 ))}
@@ -2428,9 +2364,17 @@ function IpamSearchResults({ query, onGoToSubnet }) {
   );
 }
 
-export default function IpamFullPage() {
-  const [tab, setTab]                   = useState('Subnets');
-  const [activeSubnet, setActiveSubnet] = useState(null);
+const PAGES = [
+  ['Addresses', [['subnets', 'Subnets', SubnetsTab], ['vlans', 'VLANs', VlansTab], ['vrfs', 'VRFs', VrfsTab], ['sections', 'Sections', SectionsTab], ['locations', 'Locations', LocationsTab]]],
+  ['Routing', [['bgp', 'BGP', BgpTab], ['nat', 'NAT', NatTab], ['multicast', 'Multicast', MulticastTab]]],
+  ['Tools', [['calculator', 'Calculator', CidrCalculator], ['activity', 'Activity', ActivityTab]]],
+];
+const address = key => (key === 'subnets' ? '/admin/ipam' : `/admin/ipam/${key}`);
+
+export default function IpamFullPage({ page }) {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const subnetId = page === 'subnets' ? params.get('subnet') : null;
   const [rawSearch, setRawSearch]       = useState('');
   const [headerSearch, setHeaderSearch] = useState('');
 
@@ -2442,79 +2386,36 @@ export default function IpamFullPage() {
   const { data: sections = [] } = useQuery({ queryKey: ['ipam-sections'], queryFn: () => api.get('/ipam/sections') });
   const { data: vrfs = [] }     = useQuery({ queryKey: ['vrfs'],          queryFn: () => api.get('/ipam/vrfs') });
   const { data: vlans = [] }    = useQuery({ queryKey: ['vlans'],         queryFn: () => api.get('/ipam/vlans') });
+  const { data: subnet, error } = useQuery({
+    queryKey: ['ipam-subnet', subnetId], queryFn: () => api.get(`/ipam/ipam-subnets/${subnetId}`), enabled: !!subnetId, staleTime: 0, gcTime: 0,
+  });
 
-  const goToSubnet = useCallback(async (subnetId) => {
-    try {
-      const s = await api.get(`/ipam/ipam-subnets/${subnetId}`);
-      setRawSearch('');
-      setHeaderSearch('');
-      setActiveSubnet(s);
-      setTab('Subnets');
-    } catch {}
-  }, []);
-
-  const searching = headerSearch.length >= 2;
+  const openSubnet = id => {
+    setRawSearch('');
+    setHeaderSearch('');
+    navigate(`/admin/ipam?subnet=${id}`);
+  };
+  const [, , Page] = PAGES.flatMap(([, pages]) => pages).find(([key]) => key === page);
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex items-start justify-between mb-5 gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">IPAM</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            IP Address Management — IPv4, IPv6, VLANs, VRFs, BGP, NAT
-          </p>
+      <PageHeader title="IPAM" actions={
+        <div className="relative w-full sm:w-80">
+          <Icon path={mdiMagnify} size={0.75} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+          <input type="search" value={rawSearch} onChange={e => setRawSearch(e.target.value)} className="input !pl-9 bg-white"
+            placeholder="Search IPs, hostnames, MACs, owners…" aria-label="Search IPs, hostnames, MACs, owners" />
         </div>
-        {/* Always-visible global search */}
-        <div className="relative w-80">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm select-none">🔍</span>
-          <input
-            value={rawSearch}
-            onChange={e => setRawSearch(e.target.value)}
-            placeholder="Search IPs, hostnames, MACs, owners…"
-            className="w-full border border-slate-300 rounded-lg pl-9 pr-8 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-400 bg-white"
-          />
-          {rawSearch && (
-            <button
-              onClick={() => { setRawSearch(''); setHeaderSearch(''); }}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-lg leading-none">
-              ×
-            </button>
-          )}
-        </div>
-      </div>
+      }>IP Address Management: which addresses your network has and what uses them.</PageHeader>
 
-      {/* Hide tabs while search is active or a subnet is open */}
-      {!searching && !activeSubnet && (
-        <div className="flex gap-1 border-b border-slate-200 mb-5">
-          {TABS.map(t => (
-            <button key={t} onClick={() => setTab(t)}
-              className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors
-                ${tab === t
-                  ? 'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px'
-                  : 'text-slate-500 hover:text-slate-700'}`}>
-              {t}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {searching ? (
-        <IpamSearchResults query={headerSearch} onGoToSubnet={goToSubnet} />
-      ) : activeSubnet ? (
-        <SubnetIpView subnet={activeSubnet} onBack={() => setActiveSubnet(null)} />
+      {headerSearch.length >= 2 ? (
+        <IpamSearchResults query={headerSearch} onGoToSubnet={openSubnet} />
       ) : (
-        <>
-          {tab === 'Subnets'    && <SubnetsTab sections={sections} vrfs={vrfs} vlans={vlans} onSelect={setActiveSubnet} />}
-          {tab === 'VLANs'      && <VlansTab sections={sections} />}
-          {tab === 'VRFs'       && <VrfsTab />}
-          {tab === 'Sections'   && <SectionsTab />}
-          {tab === 'BGP'        && <BgpTab vrfs={vrfs} />}
-          {tab === 'NAT'        && <NatTab />}
-          {tab === 'Locations'  && <LocationsTab />}
-          {tab === 'Multicast'  && <MulticastTab vlans={vlans} />}
-          {tab === 'Calculator' && <CidrCalculator />}
-          {tab === 'Activity'   && <ActivityTab />}
-        </>
+        <SideMenu label="IPAM" current={address(page)}
+          groups={PAGES.map(([heading, pages]) => [heading, pages.map(([key, label]) => [address(key), label])])}>
+          {!subnetId ? <Page sections={sections} vrfs={vrfs} vlans={vlans} onSelect={s => openSubnet(s.id)} />
+            : error ? <p className="text-sm text-red-700">{error.message}</p>
+            : subnet && <SubnetIpView key={subnet.id} subnet={subnet} onBack={() => navigate('/admin/ipam')} />}
+        </SideMenu>
       )}
     </div>
   );

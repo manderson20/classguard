@@ -5,7 +5,7 @@ const HAS_DB = !!process.env.DATABASE_URL;
 process.env.DATABASE_URL ||= 'postgresql://nobody@127.0.0.1:1/none';
 process.env.DB_WATCHDOG = 'off';
 
-const { test } = require('node:test');
+const { test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const jwt = require('jsonwebtoken');
@@ -113,6 +113,123 @@ test('a teacher asks, and an administrator puts the student in', { skip: !HAS_DB
     await query('DELETE FROM class_members WHERE student_id = ANY($1)', [ids]);
     await query('DELETE FROM classes WHERE teacher_id = ANY($1)', [ids]);
     await query('DELETE FROM users WHERE id = ANY($1)', [ids]);
+  }
+});
+
+test('administrators get an email about requests, without the student', { skip: !HAS_DB }, async () => {
+  const mails = [];
+  let works = false;
+  const mailer = require('../src/services/mailer');
+  mock.method(mailer, 'sendMail', async (mail) => { if (!works) throw new Error('mail server is down'); mails.push(mail); return { sent: true }; });
+  const { query } = require('../src/db');
+  const redis = require('../src/redis');
+  const requests = require('../src/services/penaltyRequests');
+  const noWait = async () => { for (const key of await redis.keys('classguard:penalty-requests:wait:*')) await redis.del(key); };
+  const recipients = require('../src/services/safetyRecipients');
+  const schoolIds = [];
+  const SETTINGS = ['penalty_request_emails', 'penalty_request_email_error'];
+  const { rows: before } = await query('SELECT key, value FROM settings WHERE key = ANY($1)', [SETTINGS]);
+  const tag = `mail${Date.now().toString(36)}`;
+  const ids = [];
+  const user = async (name, role) => {
+    const { rows: [u] } = await query('INSERT INTO users (google_id, email, full_name, role) VALUES ($1, $2, $3, $4) RETURNING id', [`${tag}-${name}`, `${name}-${tag}@s.example`, `${name} ${tag}`, role]);
+    ids.push(u.id);
+    return u.id;
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/penalty-box', require('../src/routes/penaltyBox'));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(done => server.once('listening', done));
+  const notices = async (userId, role, emails) => {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/penalty-box/requests/notices`, {
+      method: emails ? 'PUT' : 'GET', body: emails && JSON.stringify({ emails }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt.sign({ userId, role }, process.env.JWT_SECRET, { expiresIn: '5m' })}` },
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const send = async () => { await noWait(); return requests.emailNew(); };
+  try {
+    const teacher = await user('teacher', 'teacher');
+    const admin = await user('admin', 'admin');
+    const kids = [];
+    for (const n of ['early', 'one', 'two', 'three']) kids.push(await user(n, 'student'));
+    const ask = id => requests.ask({ studentIds: [id], userId: teacher, reason: 'secret reason' });
+
+    assert.equal((await notices(teacher, 'teacher')).status, 403);
+    assert.equal((await notices(teacher, 'teacher', ['a@s.example'])).status, 403);
+    assert.equal((await notices(admin, 'admin', ['nope'])).status, 400);
+    const { schools, schools_with_people } = (await notices(admin, 'admin', [])).body;
+    const counts = { schools, schools_with_people };
+    await ask(kids[0]);
+    assert.equal((await send()).sent, false, 'off until someone adds an address');
+    assert.deepEqual((await notices(admin, 'admin', ['it@s.example'])).body, { ...counts, emails: ['it@s.example'], error: null });
+    assert.equal((await send()).sent, false, 'requests from before stay quiet');
+
+    await ask(kids[1]);
+    assert.equal((await send()).sent, false);
+    assert.match((await notices(admin, 'admin')).body.error, /mail server is down/);
+    works = true;
+    assert.equal((await send()).sent, true);
+    assert.equal(mails[0].to, 'it@s.example');
+    assert.match(mails[0].text, new RegExp(`teacher ${tag}[^]*/penalty-box$`));
+    assert.doesNotMatch(mails[0].subject + mails[0].text, new RegExp(`one ${tag}|secret reason`));
+    assert.equal((await notices(admin, 'admin')).body.error, null);
+
+    await ask(kids[2]);
+    assert.equal((await requests.emailNew()).sent, false, 'collected after an email');
+    await ask(kids[3]);
+    const two = (await requests.list({ userId: teacher, all: false })).find(r => r.student_id === kids[2]);
+    await requests.answer({ id: two.id, status: 'declined', userId: admin });
+    assert.equal((await send()).requests, 1, 'answered ones are left out');
+
+    // The people of the student's own school, and the chosen list for the rest
+    const school = async name => {
+      const { rows: [s] } = await query('INSERT INTO schools (name) VALUES ($1) RETURNING id', [`${name} ${tag}`]);
+      schoolIds.push(s.id);
+      return s.id;
+    };
+    const [high, middle, empty] = [await school('High'), await school('Middle'), await school('Empty')];
+    const person = (name, penalty_box) => ({ email: `${name}@s.example`, safety: !penalty_box, penalty_box });
+    await recipients.setPeople(high, [person('high', true), person('counselor', false)]);
+    await recipients.setPeople(middle, [person('middle', true)]);
+    await recipients.setPeople(empty, [person('other', false)]);
+    assert.deepEqual((await notices(admin, 'admin')).body, { emails: ['it@s.example'], error: null, schools: schools + 3, schools_with_people: schools_with_people + 2 });
+    const inSchools = async (name, ...list) => {
+      const id = await user(name, 'student');
+      for (const s of list) await query(`INSERT INTO user_schools (user_id, school_id, source) VALUES ($1, $2, 'ou')`, [id, s]);
+      return id;
+    };
+    const sentTo = async () => { const from = mails.length; await send(); return mails.slice(from).map(m => `${m.to.split(',').sort().join()} ${m.subject}`).sort(); };
+    await requests.ask({ studentIds: [await inSchools('h1', high), await inSchools('h2', high), await inSchools('m', middle),
+      await inSchools('both', high, middle), await inSchools('e', empty), await inSchools('none')], userId: teacher, reason: 'x' });
+    assert.deepEqual(await sentTo(), [
+      'high@s.example [ClassGuard] 2 Penalty Box requests', 'high@s.example,middle@s.example [ClassGuard] Penalty Box request',
+      'it@s.example [ClassGuard] 2 Penalty Box requests', 'middle@s.example [ClassGuard] Penalty Box request']);
+
+    // One school's wait doesn't hold up another's first email
+    await noWait();
+    await ask(await inSchools('h3', high));
+    assert.equal((await requests.emailNew()).requests, 1);
+    await ask(await inSchools('h4', high));
+    await ask(await inSchools('m2', middle));
+    assert.equal((await requests.emailNew()).requests, 1);
+    assert.equal(mails.at(-1).to, 'middle@s.example');
+    assert.deepEqual(await sentTo(), ['high@s.example [ClassGuard] Penalty Box request']);
+
+    // Without the list, schools with people still hear
+    await notices(admin, 'admin', []);
+    await ask(await inSchools('e2', empty));
+    await ask(await inSchools('m3', middle));
+    assert.deepEqual(await sentTo(), ['middle@s.example [ClassGuard] Penalty Box request']);
+  } finally {
+    server.close();
+    mock.restoreAll();
+    await query('DELETE FROM users WHERE id = ANY($1)', [ids]);
+    await query('DELETE FROM settings WHERE key = ANY($1)', [SETTINGS]);
+    for (const { key, value } of before) await query('INSERT INTO settings (key, value) VALUES ($1, $2)', [key, value]);
+    await query('DELETE FROM schools WHERE id = ANY($1)', [schoolIds]);
+    await noWait();
   }
 });
 

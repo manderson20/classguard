@@ -65,6 +65,8 @@ BEGIN
     ('unprotected-devices', 'Never cover', 'Never Cover'),
     ('device-fleet', 'Model estimate', 'Model Estimate'),
     ('my-classes', 'Never cover', 'Never Cover'),
+    ('backup-restore', 'Send copies', 'Send Copies'),
+    ('backup-restore', 'Key made by ClassGuard', 'Key Made by ClassGuard'),
     ('mac-app-use', 'School hours only', 'School Hours Only'),
     ('categories', 'Default block', 'Default Block'),
     ('categories', 'Import website list', 'Import Website List'),
