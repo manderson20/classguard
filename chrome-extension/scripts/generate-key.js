@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// One-time setup: generates the RSA keypair that permanently determines this
-// extension's Chrome extension ID. Run manually, once, ever (per ClassGuard
-// deployment) — re-running this is destructive: a new key means a new
-// extension ID, which Chrome treats as an entirely different extension, and
-// every already-enrolled device loses its update path to the old one.
+// Makes a new key that signs the Chrome extension. You almost never need this:
+// ClassGuard makes the key itself on a new install and gives it to every server
+// of a cluster (backend/src/services/extensionKey.js).
+//
+// Only for when the key is gone from every server and every backup. A new key
+// means a new extension ID. Chrome treats that as another extension, so every
+// device needs the new ID from Google Admin.
 //
 //   docker compose run --rm extension-builder node scripts/generate-key.js
 //
-// The printed key must be copied into EVERY node's .env as
-// EXTENSION_SIGNING_KEY — there is no shared filesystem between HA nodes,
-// only Postgres replication, which doesn't cover .env. Same manual-sync
-// requirement JWT_SECRET/DB_PASSWORD already have.
+// Put the printed line in .env on the primary. Every other server that has no
+// key gets it from there.
 const crypto = require('crypto');
 const ChromeExtension = require('crx');
 
@@ -40,9 +40,9 @@ printExtensionId().then((extensionId) => {
   console.log('Extension ID (will be permanent once this key is saved):');
   console.log('  ' + extensionId);
   console.log('');
-  console.log('Add this EXACT line to .env on EVERY node in this cluster, then rerun');
-  console.log('the extension build. Losing or regenerating this key changes the');
-  console.log('extension ID and breaks auto-update for every already-enrolled device.');
+  console.log('Add this EXACT line to .env on the primary server. Losing or regenerating');
+  console.log('this key changes the extension ID and breaks auto-update for every');
+  console.log('already-enrolled device.');
   console.log('');
   console.log('EXTENSION_SIGNING_KEY=' + encoded);
   console.log('='.repeat(78));

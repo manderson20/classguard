@@ -1504,9 +1504,7 @@ function ExtensionDownloadStatus() {
     return (
       <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800">
         No build found yet. Set the <strong>OAuth Client ID</strong> above — the builder rebuilds automatically
-        within about a minute of saving. (A code/version change, rather than a config change, still needs a
-        manual image rebuild on the host:{' '}
-        <code className="font-mono">docker compose build extension-builder &amp;&amp; docker compose up -d extension-builder</code>.)
+        within about a minute of saving.
       </div>
     );
   }
@@ -1536,24 +1534,15 @@ function ExtensionDownloadStatus() {
 }
 
 function ExtensionIdentity({ serverUrl, onExtensionId }) {
-  const [status, setStatus]         = useState('checking'); // checking | ready | missing
-  const [extensionId, setExtensionId] = useState(null);
-  const [copied, setCopied]         = useState('');
+  const [copied, setCopied] = useState('');
 
-  useEffect(() => {
-    fetch('/downloads/extension-id.txt')
-      .then((res) => {
-        if (!res.ok) { setStatus('missing'); return null; }
-        return res.text();
-      })
-      .then((text) => {
-        if (text == null) return;
-        setExtensionId(text.trim());
-        onExtensionId?.(text.trim());
-        setStatus('ready');
-      })
-      .catch(() => setStatus('missing'));
-  }, []);
+  // The ID comes from this server's key, so it's known before the first build.
+  const { data: build, isPending } = useQuery({
+    queryKey: ['extension-build-config'],
+    queryFn:  () => api.get('/extension/build-config').catch(() => null),
+  });
+  const extensionId = build?.extensionId;
+  useEffect(() => { if (extensionId) onExtensionId?.(extensionId); }, [extensionId, onExtensionId]);
 
   const updateUrl = `${serverUrl}/downloads/update.xml`;
 
@@ -1563,15 +1552,13 @@ function ExtensionIdentity({ serverUrl, onExtensionId }) {
     setTimeout(() => setCopied(''), 2000);
   };
 
-  if (status === 'checking') return null;
+  if (isPending) return null;
 
-  if (status === 'missing') {
+  if (!extensionId) {
     return (
       <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800 mb-3">
-        No signed build found yet — auto-update requires a one-time signing key. On the host, run:
-        <pre className="bg-slate-800 text-green-300 rounded p-2 mt-2 font-mono leading-5">docker compose run --rm extension-builder node scripts/generate-key.js</pre>
-        then add the printed <code className="font-mono">EXTENSION_SIGNING_KEY</code> line to <code className="font-mono">.env</code> on every node
-        in this cluster, and recreate <code className="font-mono">extension-builder</code>.
+        This server doesn't have its extension key yet. ClassGuard adds it by itself within a few minutes.
+        If it takes longer, <strong>HA Cluster</strong> shows what it's waiting for.
       </div>
     );
   }
@@ -1676,7 +1663,7 @@ function ExtensionOAuthSection({ extensionId }) {
               </a> → APIs &amp; Services → Credentials → Create Credentials → OAuth client ID.
             </li>
             <li>Application type: <strong>Chrome Extension</strong> (not Web application).</li>
-            <li>Item ID: <code className="bg-slate-100 px-1 rounded font-mono">{extensionId || '(see Extension ID below, once a build exists)'}</code></li>
+            <li>Item ID: <code className="bg-slate-100 px-1 rounded font-mono">{extensionId || '(see Extension ID below)'}</code></li>
             <li>Copy the resulting Client ID and paste it below.</li>
           </ol>
           <div className="flex flex-col gap-3">
@@ -1706,7 +1693,9 @@ function ExtensionSection() {
   const [copied, setCopied] = useState('');
   const [extensionId, setExtensionId] = useState(null);
   const serverUrl = window.location.origin;
-  const policy = JSON.stringify({ serverUrl }, null, 2);
+  // Google Admin wants each setting's value inside "Value":
+  // https://chromium.org/administrators/configuring-policy-for-extensions
+  const policy = JSON.stringify({ serverUrl: { Value: serverUrl } }, null, 2);
 
   const copy = (key, text) => {
     navigator.clipboard.writeText(text);
@@ -1771,20 +1760,19 @@ function ExtensionSection() {
             </p>
             <ol className="text-xs text-slate-500 space-y-1.5 list-decimal list-inside">
               <li>
-                Google Workspace Admin Console → Security → Access and data control → API controls →{' '}
-                <strong>Manage third-party app access</strong>.
+                Google Admin → Security → Access and data control → API controls → <strong>Manage App Access</strong> →{' '}
+                <strong>Configure new app</strong>.
               </li>
-              <li>Add app → search by <strong>OAuth Client ID</strong> → paste the Chrome Extension OAuth Client ID from the section above.</li>
-              <li>Select it, choose scopes <code className="font-mono">openid</code>, <code className="font-mono">email</code>, <code className="font-mono">profile</code>, and set access to <strong>Trusted</strong>.</li>
-              <li>Apply it to the same OU the extension is force-installed in.</li>
+              <li>Search for the OAuth Client ID from the section above and click the app.</li>
+              <li>For the scope, pick the same OU the extension is force-installed in.</li>
+              <li>For access to Google data, choose <strong>Trusted</strong>, then finish.</li>
             </ol>
           </div>
 
           <div className="bg-green-50 border border-green-200 rounded p-3 text-xs text-green-800">
-            <strong>Future code updates:</strong> bump the version in <code className="font-mono">chrome-extension/package.json</code>,
-            then on every node: <code className="font-mono">docker compose build extension-builder &amp;&amp; docker compose up -d extension-builder</code>.
-            Chrome checks the Update URL on its own schedule and installs automatically — no re-upload, no re-pasting the policy.
-            Configuration-only changes (the OAuth Client ID above, or the public URL) rebuild on their own within about a minute.
+            <strong>Updates:</strong> every ClassGuard update also builds the extension again, on every server. Chrome checks the
+            Update URL by itself and installs the new version, usually within a few hours. Nothing has to be changed in Google
+            Admin. A new OAuth Client ID or public URL is built in within about a minute.
           </div>
         </div>
       </Card>

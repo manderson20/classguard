@@ -40,7 +40,7 @@ The version lives in `VERSION`, the backend and frontend `package.json`, the UI 
 
 Once `dev` is in use, work towards 0.60.0 is numbered `0.60.0-dev.1`, `0.60.0-dev.2` and so on. That leaves `0.59.1` free for an urgent fix to a stable 0.59.0.
 
-The **Chrome extension** has its own version (`chrome-extension/package.json`), bumped only when extension code changes. On update, an extension-builder container packs and signs the new `.crx` and publishes it with an `update.xml` manifest under `/downloads/`; managed Chrome devices pick it up through Chrome's normal extension auto-update, usually within a few hours.
+The **Chrome extension** has its own version (`chrome-extension/package.json`), bumped only when extension code changes. On update, an extension-builder container on every server packs and signs the new `.crx` and publishes it with an `update.xml` manifest under `/downloads/`; managed Chrome devices pick it up through Chrome's normal extension auto-update, usually within a few hours. The key that signs it is made on a new install and given to every server of a cluster; the **HA Cluster** page shows which servers have it.
 
 **ClassGuard for Mac** has its own version too (`mac-app/packaging/Info.plist`). The signed installer is built once per Mac app release and ships inside the server, so there's nothing for a school to build or upload. After an update, Macs install the matching version by themselves, and the [[Mac App]] page marks any that haven't yet.
 

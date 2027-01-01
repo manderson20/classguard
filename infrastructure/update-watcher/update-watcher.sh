@@ -68,6 +68,11 @@ bash "$REPO_DIR/infrastructure/freeradius/sync-freeradius.sh" || true
 # infrastructure/zabbix/sync-zabbix-agent.sh.
 bash "$REPO_DIR/infrastructure/zabbix/sync-zabbix-agent.sh" || true
 
+# --- Chrome extension key ---------------------------------------------------
+# Gives a server without the key that signs the Chrome extension the cluster's
+# key. Does nothing once it's there. See infrastructure/extension-key.
+bash "$REPO_DIR/infrastructure/extension-key/sync-extension-key.sh" >/dev/null 2>&1 || true
+
 # --- Backups and restores from the Backup & Restore page --------------------
 # Fails after a restore replaced the code on disk, this file included, so
 # leave the rest to the next tick. See infrastructure/restore-points.

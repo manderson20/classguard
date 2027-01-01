@@ -500,9 +500,8 @@ function RestoreSection() {
                 them so existing logins stay valid and deployed Chrome extensions keep trusting this server. Run
                 this in your ClassGuard directory on the host:
               </p>
-              {/* Replace-or-append per key: a fresh install's .env may not have the
-                  line at all (install.sh doesn't write EXTENSION_SIGNING_KEY), and a
-                  replace-only sed would silently drop that key. Then force-recreate —
+              {/* Replace-or-append per key: an older .env may not have the
+                  line at all, and a replace-only sed would silently drop that key. Then force-recreate —
                   NOT `compose restart`, which documentedly does not re-read env_file —
                   exactly the services that consume the changed keys. */}
               <pre className="text-[11px] font-mono bg-white border border-amber-200 rounded p-2 overflow-x-auto select-all">

@@ -16,11 +16,9 @@ async function runBuild({ backendUrl, googleClientId }) {
   if (!keyB64) {
     throw new Error(
       'EXTENSION_SIGNING_KEY is not set — refusing to build.\n\n' +
-      'This key permanently determines the extension\'s Chrome extension ID,\n' +
-      'so it is generated once, deliberately, not invented on every build.\n' +
-      'Run this once, then add the printed EXTENSION_SIGNING_KEY line to .env\n' +
-      'on every node in this cluster:\n\n' +
-      '  docker compose run --rm extension-builder node scripts/generate-key.js'
+      'This key permanently determines the extension\'s Chrome extension ID.\n' +
+      'ClassGuard sets it up by itself within a few minutes. If it doesn\'t,\n' +
+      'the HA Cluster page says what it is waiting for.'
     );
   }
   const privateKey = Buffer.from(keyB64, 'base64');

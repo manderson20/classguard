@@ -729,6 +729,23 @@ function LinkStatus({ link }) {
   );
 }
 
+// Whether that server has the key that signs the Chrome extension.
+const EXTENSION_KEYS = {
+  ok:         ['text-green-700 bg-green-50', 'Has the extension key'],
+  missing:    ['text-amber-700 bg-amber-50', 'No extension key yet. ClassGuard adds it by itself within a few minutes.'],
+  different:  ['text-red-700 bg-red-50',     'Has another extension key than the primary. Chromebooks would not update from this server.'],
+  unreadable: ['text-red-700 bg-red-50',     'The extension key in this server\'s settings file can\'t be read'],
+};
+function ExtensionKeyStatus({ status }) {
+  const [style, text] = EXTENSION_KEYS[status?.state] || [];
+  if (!text) return null;
+  return (
+    <div className={`mt-2 mr-2 inline-flex items-center text-xs rounded px-2 py-0.5 ${style}`}>
+      {status.reason ? `No extension key yet. ${status.reason}` : text}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Add Server Modal
 // ---------------------------------------------------------------------------
@@ -1113,6 +1130,7 @@ export default function HaPage() {
                   <div><span className="font-medium">Database lag:</span> {formatBytes(n.db_lag_bytes)}</div>
                 </div>
                 <LinkStatus link={n.link} />
+                <ExtensionKeyStatus status={n.extension_key} />
                 {n.healthy && n.probe && (
                   <div className="mt-2 inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 rounded px-2 py-0.5">
                     /health: {n.probe.status}
