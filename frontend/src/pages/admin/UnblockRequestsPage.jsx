@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
-import EmailAlerts from '../../components/admin/EmailAlerts';
+import EmailAlerts, { EmailProblem } from '../../components/admin/EmailAlerts';
 import PictureTarget from '../../components/admin/PictureTarget';
+import Modal from '../../components/Modal';
+import PageHeader from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
 
-const STATUS_STYLES = {
-  pending:  'bg-amber-100  text-amber-800  border border-amber-200',
-  approved: 'bg-green-100  text-green-800  border border-green-200',
-  denied:   'bg-red-100    text-red-700    border border-red-200',
-};
+const STATUS = { pending: ['wait', 'Pending'], approved: ['good', 'Approved'], denied: ['bad', 'Denied'] };
+const when = time => new Date(time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 const HOURS_OPTIONS = [
   { label: '30 Minutes', value: 0.5 },
@@ -39,59 +41,40 @@ function OverrideCodeModal({ request, onClose }) {
   });
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
-        <h2 className="text-lg font-bold text-slate-900 mb-1">Generate Override Code</h2>
-        <p className="text-sm text-slate-500 mb-4">
-          Creates a one-time code for <span className="font-mono font-semibold text-slate-700">{request.domain}</span>.
-          Give the code to the student verbally or via chat. It cannot be regenerated.
-        </p>
-
-        {!code ? (
-          <>
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-700 mb-1">Valid For</label>
-              <select className="input text-sm" value={hours} onChange={e => setHours(parseFloat(e.target.value))}>
-                {HOURS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </div>
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-700 mb-1">Notes <span className="text-slate-400 font-normal">(Optional)</span></label>
-              <input className="input text-sm" placeholder="e.g. Approved for research project"
-                value={notes} onChange={e => setNotes(e.target.value)} />
-            </div>
-            <div className="flex gap-3 mt-5">
-              <button className="btn-primary flex-1" onClick={() => generate.mutate()} disabled={generate.isPending}>
-                {generate.isPending ? 'Generating…' : 'Generate Code'}
-              </button>
-              <button className="btn-secondary" onClick={onClose}>Cancel</button>
-            </div>
-            {generate.error && (
-              <p className="text-red-600 text-sm mt-3">{generate.error.message}</p>
-            )}
-          </>
-        ) : (
-          <div className="text-center">
-            <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-xl py-6 px-4 mb-4">
-              <p className="text-xs text-slate-500 mb-2 uppercase tracking-wide font-semibold">Override Code</p>
-              <p className="text-4xl font-black tracking-[.3em] font-mono text-slate-800">{code}</p>
-              <p className="text-xs text-slate-400 mt-2">Valid for {hours < 1 ? '30 minutes' : `${hours} hour${hours !== 1 ? 's' : ''}`} · Single-use</p>
-            </div>
-            <p className="text-sm text-slate-600 mb-4">
-              Share this code with the student. It will allow access to <strong>{request.domain}</strong> for the specified duration.
-              CIPA-protected content cannot be overridden.
-            </p>
-            <div className="flex gap-3">
-              <button className="btn-secondary flex-1"
-                onClick={() => navigator.clipboard.writeText(code)}>
-                Copy Code
-              </button>
-              <button className="btn-primary flex-1" onClick={onClose}>Done</button>
-            </div>
+    <Modal title="Generate Override Code" onClose={onClose} footer={code ? <>
+      <button className="btn-secondary" onClick={() => navigator.clipboard.writeText(code)}>Copy Code</button>
+      <button className="btn-primary" onClick={onClose}>Done</button>
+    </> : <>
+      <button className="btn-secondary" onClick={onClose}>Cancel</button>
+      <button className="btn-primary" onClick={() => generate.mutate()} disabled={generate.isPending}>{generate.isPending ? 'Generating…' : 'Generate Code'}</button>
+    </>}>
+      {!code ? (
+        <>
+          <p className="text-sm text-slate-600 mb-4">
+            Creates a one-time code for <span className="font-mono font-semibold text-slate-800 break-all">{request.domain}</span>.
+            Give it to the student yourself. It is shown only once.
+          </p>
+          <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="code-hours">Valid For</label>
+          <select id="code-hours" className="input text-sm" value={hours} onChange={e => setHours(parseFloat(e.target.value))}>
+            {HOURS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="code-notes">Notes <span className="text-slate-500 font-normal">(Optional)</span></label>
+          <input id="code-notes" className="input text-sm" placeholder="e.g. Approved for research project"
+            value={notes} onChange={e => setNotes(e.target.value)} />
+          {generate.error && <p role="alert" className="text-red-600 text-sm mt-3">{generate.error.message}</p>}
+        </>
+      ) : (
+        <>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl py-6 px-4 mb-4 text-center">
+            <p className="text-3xl sm:text-4xl font-bold tracking-[.2em] font-mono text-slate-900 break-all">{code}</p>
+            <p className="text-sm text-slate-500 mt-2">Valid for {hours < 1 ? '30 minutes' : `${hours} hour${hours !== 1 ? 's' : ''}`}, works once</p>
           </div>
-        )}
-      </div>
-    </div>
+          <p className="text-sm text-slate-600">
+            It opens <strong className="break-all">{request.domain}</strong> for the student who enters it. It can’t open sites that are always blocked under CIPA.
+          </p>
+        </>
+      )}
+    </Modal>
   );
 }
 
@@ -119,28 +102,21 @@ function DenyModal({ request, onClose }) {
   });
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6">
-        <h2 className="text-lg font-bold text-slate-900 mb-1">Deny Request</h2>
-        <p className="text-sm text-slate-500 mb-4">
-          Deny access to <span className="font-mono font-semibold text-slate-700">{request.domain}</span>
-          {request.student_name ? ` for ${request.student_name}` : ''}.
-        </p>
-        <AnswerMessage value={message} onChange={setMessage} />
-        <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="deny-note">Note for Staff <span className="text-slate-500 font-normal">(Optional)</span></label>
-        <textarea id="deny-note" className="input text-sm resize-none" rows={2}
-          placeholder="Not shown to the person who asked"
-          value={note} onChange={e => setNote(e.target.value)} />
-        {deny.error && <p role="alert" className="text-red-600 text-sm mt-3">{deny.error.message}</p>}
-        <div className="flex gap-3 mt-4">
-          <button className="flex-1 px-3 py-2 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-40"
-            onClick={() => deny.mutate()} disabled={deny.isPending}>
-            {deny.isPending ? 'Denying…' : 'Deny Request'}
-          </button>
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </div>
+    <Modal title="Deny This Request" onClose={onClose} footer={<>
+      <button className="btn-secondary" onClick={onClose}>Cancel</button>
+      <button className="btn-danger" onClick={() => deny.mutate()} disabled={deny.isPending}>{deny.isPending ? 'Denying…' : 'Deny Request'}</button>
+    </>}>
+      <p className="text-sm text-slate-600">
+        <span className="font-mono font-semibold text-slate-800 break-all">{request.domain}</span>
+        {request.student_name ? ` for ${request.student_name}` : ''} stays blocked.
+      </p>
+      <AnswerMessage value={message} onChange={setMessage} />
+      <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="deny-note">Note for Staff <span className="text-slate-500 font-normal">(Optional)</span></label>
+      <textarea id="deny-note" className="input text-sm resize-none" rows={2}
+        placeholder="Not shown to the person who asked"
+        value={note} onChange={e => setNote(e.target.value)} />
+      {deny.error && <p role="alert" className="text-red-600 text-sm mt-3">{deny.error.message}</p>}
+    </Modal>
   );
 }
 
@@ -209,11 +185,11 @@ function WhoChoice({ who, legend, source, children }) {
     <fieldset className="space-y-2 mb-4">
       <legend className="text-sm font-medium text-slate-700 mb-1">{legend}</legend>
       {suggestions.map((s, i) => (
-        <label key={`${s.target}-${s.id}`} className="flex items-center gap-2 text-sm text-slate-700">
+        <label key={`${s.target}-${s.id}`} className="flex items-center gap-2 text-sm text-slate-700 pointer-coarse:py-1.5">
           <input type="radio" name="who" checked={choice === String(i)} onChange={() => setChoice(String(i))} /> {s.label}
         </label>
       ))}
-      <label className="flex items-center gap-2 text-sm text-slate-700">
+      <label className="flex items-center gap-2 text-sm text-slate-700 pointer-coarse:py-1.5">
         <input type="radio" name="who" checked={choice === 'other'} onChange={() => setChoice('other')} /> Another class, group or student
       </label>
       {choice === 'other' && <div className="pl-6"><PictureTarget value={other} onChange={setOther} source={source} /></div>}
@@ -254,44 +230,38 @@ function OpenSiteModal({ request, onClose }) {
   const approve = useApprove(request, { target, target_ids: ids, duration, reason, message }, onClose);
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="open-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
-        <h2 id="open-title" className="text-lg font-bold text-slate-900 mb-1">Open This Site</h2>
-        <p className="text-sm text-slate-500 mb-4">
-          Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. The people you
-          choose can use it within about a minute, except in a Focus lesson, the Penalty Box or a lockdown test.
-        </p>
-        {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
-        <WhoChoice who={who} legend="Who Can Open It" source="/unblock-requests/targets">
-          {can('policies.edit') && <>
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="radio" name="who" checked={who.choice === 'policy'} onChange={() => who.setChoice('policy')} /> Everyone on One or More Policies
-            </label>
-            {who.choice === 'policy' && <div className="pl-6"><PolicyChoice request={request} picked={policies} onChange={setPolicies} /></div>}
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input type="radio" name="who" checked={who.choice === 'district'} onChange={() => who.setChoice('district')} /> The Whole District
-            </label>
-          </>}
-        </WhoChoice>
-        {target && <Reach target={target} ids={ids} />}
-        <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="open-duration">For How Long</label>
-        <select id="open-duration" className="input text-sm" value={duration} onChange={e => setDuration(e.target.value)}>
-          {DURATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-        <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="open-reason">
-          Why {!wide && <span className="text-slate-500 font-normal">(optional)</span>}
-        </label>
-        <input id="open-reason" className="input text-sm" maxLength={500} placeholder="For staff, kept with the request" value={reason} onChange={e => setReason(e.target.value)} />
-        <AnswerMessage value={message} onChange={setMessage} />
-        {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
-        <div className="flex gap-3 mt-5">
-          <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!ready || approve.isPending}>
-            {approve.isPending ? 'Opening…' : 'Approve and Open'}
-          </button>
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </div>
+    <Modal title="Open This Site" onClose={onClose} footer={<>
+      <button className="btn-secondary" onClick={onClose}>Cancel</button>
+      <button className="btn-primary" onClick={() => approve.mutate()} disabled={!ready || approve.isPending}>{approve.isPending ? 'Opening…' : 'Approve and Open'}</button>
+    </>}>
+      <p className="text-sm text-slate-500 mb-4">
+        Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. The people you
+        choose can use it within about a minute, except in a Focus lesson, the Penalty Box or a lockdown test.
+      </p>
+      {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
+      <WhoChoice who={who} legend="Who Can Open It" source="/unblock-requests/targets">
+        {can('policies.edit') && <>
+          <label className="flex items-center gap-2 text-sm text-slate-700 pointer-coarse:py-1.5">
+          <input type="radio" name="who" checked={who.choice === 'policy'} onChange={() => who.setChoice('policy')} /> Everyone on One or More Policies
+          </label>
+          {who.choice === 'policy' && <div className="pl-6"><PolicyChoice request={request} picked={policies} onChange={setPolicies} /></div>}
+          <label className="flex items-center gap-2 text-sm text-slate-700 pointer-coarse:py-1.5">
+          <input type="radio" name="who" checked={who.choice === 'district'} onChange={() => who.setChoice('district')} /> The Whole District
+          </label>
+        </>}
+      </WhoChoice>
+      {target && <Reach target={target} ids={ids} />}
+      <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="open-duration">For How Long</label>
+      <select id="open-duration" className="input text-sm" value={duration} onChange={e => setDuration(e.target.value)}>
+        {DURATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+      <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="open-reason">
+        Why {!wide && <span className="text-slate-500 font-normal">(Optional)</span>}
+      </label>
+      <input id="open-reason" className="input text-sm" maxLength={500} placeholder="For staff, kept with the request" value={reason} onChange={e => setReason(e.target.value)} />
+      <AnswerMessage value={message} onChange={setMessage} />
+      {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
+    </Modal>
   );
 }
 
@@ -303,29 +273,23 @@ function PicturesModal({ request, onClose }) {
   const approve = useApprove(request, { target: who.picked?.target, target_id: who.picked?.id, everywhere, message }, onClose);
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="pictures-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6">
-        <h2 id="pictures-title" className="text-lg font-bold text-slate-900 mb-1">Show Blurred Pictures</h2>
-        <p className="text-sm text-slate-500 mb-4">
-          Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. ClassGuard
-          won’t blur any picture there for the people you choose.
-        </p>
-        {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
-        <WhoChoice who={who} legend="Who Sees Them" source="/picture-exceptions/targets" />
-        <label className="flex items-start gap-2 text-sm text-slate-700">
-          <input type="checkbox" className="mt-0.5" checked={everywhere} onChange={e => setEverywhere(e.target.checked)} />
-          <span>On every site, not only this one. They then have no blurring at all.</span>
-        </label>
-        <AnswerMessage value={message} onChange={setMessage} />
-        {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
-        <div className="flex gap-3 mt-5">
-          <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!who.picked || approve.isPending}>
-            {approve.isPending ? 'Approving…' : 'Approve'}
-          </button>
-          <button className="btn-secondary" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </div>
+    <Modal title="Show Blurred Pictures" onClose={onClose} footer={<>
+      <button className="btn-secondary" onClick={onClose}>Cancel</button>
+      <button className="btn-primary" onClick={() => approve.mutate()} disabled={!who.picked || approve.isPending}>{approve.isPending ? 'Approving…' : 'Approve'}</button>
+    </>}>
+      <p className="text-sm text-slate-500 mb-4">
+        Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. ClassGuard
+        won’t blur any picture there for the people you choose.
+      </p>
+      {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
+      <WhoChoice who={who} legend="Who Sees Them" source="/picture-exceptions/targets" />
+      <label className="flex items-start gap-2 text-sm text-slate-700">
+        <input type="checkbox" className="mt-0.5" checked={everywhere} onChange={e => setEverywhere(e.target.checked)} />
+        <span>On every site, not only this one. They then have no blurring at all.</span>
+      </label>
+      <AnswerMessage value={message} onChange={setMessage} />
+      {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
+    </Modal>
   );
 }
 
@@ -342,44 +306,46 @@ function OpenSites({ canClose, canCloseWide }) {
   });
   if (isLoading) return <div className="text-slate-500 text-sm">Loading…</div>;
   if (error) return <p role="alert" className="text-red-600 text-sm">{error.message}</p>;
-  if (!data.length) return <div className="card p-12 text-center text-slate-500">No site is open because of a request</div>;
+  if (!data.length) return <Empty>No site is open because of a request.</Empty>;
   return (
-    <div className="card overflow-x-auto">
-      {close.error && <p role="alert" className="text-red-600 text-sm px-4 pt-3">{close.error.message}</p>}
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 border-b border-slate-100">
-          <tr>
-            {['Site', 'Open For', 'Until', 'Opened By'].map(h => (
-              <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
+    <>
+      {close.error && <p role="alert" className="text-red-600 text-sm mb-3">{close.error.message}</p>}
+      <div className="table-card table-stack">
+        <table>
+          <thead>
+            <tr><th>Site</th><th>Open For</th><th>Until</th><th>Opened By</th><th /></tr>
+          </thead>
+          <tbody>
+            {data.map(s => (
+              <tr key={s.id}>
+                <td className="font-semibold text-slate-900 break-all">{s.host}</td>
+                <td data-label="Open for">
+                  {OPEN_FOR[s.target] || <>{s.name} <span className="text-slate-500">({s.target})</span></>}
+                  {s.reason && <span className="block text-xs text-slate-500 break-words">{s.reason}</span>}
+                </td>
+                <td data-label="Until" className="whitespace-nowrap">{s.expires_at ? when(s.expires_at) : 'Someone closes it'}</td>
+                <td data-label="Opened by">{s.created_by_name || '—'}</td>
+                <td className="text-right">
+                  {canClose && (canCloseWide || !['policy', 'district'].includes(s.target)) && (
+                    <button className="btn-secondary btn-sm" onClick={() => close.mutate(s.id)} disabled={close.isPending}
+                      aria-label={`Close ${s.host} for ${OPEN_FOR[s.target] || s.name}`}>
+                      Close
+                    </button>
+                  )}
+                </td>
+              </tr>
             ))}
-            <th className="px-4 py-3" />
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-50">
-          {data.map(s => (
-            <tr key={s.id}>
-              <td className="px-4 py-3 font-mono font-medium text-slate-800 break-all">{s.host}</td>
-              <td className="px-4 py-3 text-slate-700">
-                {OPEN_FOR[s.target] || <>{s.name} <span className="text-slate-500">({s.target})</span></>}
-                {s.reason && <span className="block text-xs text-slate-500 break-words">{s.reason}</span>}
-              </td>
-              <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{s.expires_at ? new Date(s.expires_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Someone closes it'}</td>
-              <td className="px-4 py-3 text-slate-600">{s.created_by_name || '—'}</td>
-              <td className="px-4 py-3 text-right">
-                {canClose && (canCloseWide || !['policy', 'district'].includes(s.target)) && (
-                  <button className="text-xs px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 font-medium hover:bg-red-50 disabled:opacity-40"
-                    onClick={() => close.mutate(s.id)} disabled={close.isPending} aria-label={`Close ${s.host} for ${OPEN_FOR[s.target] || s.name}`}>
-                    Close
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
+
+const Empty = ({ children }) => <div className="table-card p-10 text-center text-sm text-slate-500">{children}</div>;
+
+// One line of a request's own details, under its name or site.
+const Small = ({ children, title }) => <div className="text-xs text-slate-500 mt-0.5 break-words" title={title}>{children}</div>;
 
 export default function UnblockRequestsPage() {
   const { can } = useAuth();
@@ -387,7 +353,7 @@ export default function UnblockRequestsPage() {
   const [statusFilter, setStatusFilter] = useState('pending');
   const [modal, setModal] = useState(null); // { type: 'open'|'pictures'|'override'|'deny', request }
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['unblock-requests', statusFilter],
     queryFn:  () => api.get(`/unblock-requests?status=${statusFilter}`),
     enabled:  statusFilter !== 'open',
@@ -399,154 +365,85 @@ export default function UnblockRequestsPage() {
     onSuccess:  () => qc.invalidateQueries(['unblock-requests']),
   });
 
+  const mayAnswer = can('unblock_requests.edit');
   const requests = data?.requests || [];
   const total    = data?.total    || 0;
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Unblock Requests</h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Requests from the block page for blocked sites, and requests to show pictures ClassGuard blurred.
-          </p>
-        </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Unblock Requests" actions={
         <EmailAlerts url="/unblock-requests/notices" permission="unblock_requests.edit">It names the person who asked, so only add people who may know that.</EmailAlerts>
-      </div>
+      }>
+        Requests to open a blocked site or to show pictures ClassGuard blurred
+      </PageHeader>
+      <EmailProblem url="/unblock-requests/notices" />
 
-      {/* Filter tabs */}
-      <div className="flex gap-2 mb-5">
-        {[['pending', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['open', 'Open Now']].map(([s, label]) => (
-          <button key={s}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-colors ${
-              statusFilter === s
-                ? 'bg-primary-600 text-white border-primary-600'
-                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
-            onClick={() => setStatusFilter(s)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs tabs={[['pending', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['open', 'Open Now']]} value={statusFilter} onChange={setStatusFilter} />
+      {approve.error && <p role="alert" className="text-red-600 text-sm mb-3">{approve.error.message}</p>}
 
-      {statusFilter === 'open' ? <OpenSites canClose={can('unblock_requests.edit')} canCloseWide={can('policies.edit')} /> : isLoading ? (
-        <div className="text-slate-400 text-sm">Loading…</div>
+      {statusFilter === 'open' ? <OpenSites canClose={mayAnswer} canCloseWide={can('policies.edit')} /> : isLoading ? (
+        <p className="text-slate-500 text-sm">Loading…</p>
+      ) : error ? (
+        <p role="alert" className="text-red-600 text-sm">{error.message}</p>
       ) : requests.length === 0 ? (
-        <div className="card p-12 text-center text-slate-400">
-          <div className="text-3xl mb-3">📬</div>
-          <div className="font-medium">No {statusFilter} requests</div>
-        </div>
+        <Empty>No {statusFilter} requests.</Empty>
       ) : (
-        <div className="card overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-100">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Domain</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Requester</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Reason</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Requested</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">Status</th>
-                {statusFilter === 'pending' && (
-                  <th className="px-4 py-3"></th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {requests.map(r => (
-                <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <span className="font-mono text-slate-800 font-medium">{r.domain}</span>
-                    {r.kind === 'pictures' && (
-                      <div className="mt-0.5">
-                        <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-medium">
-                          Blurred pictures{r.class_name && ` for ${r.class_name}`}
-                        </span>
-                      </div>
-                    )}
-                    {r.penalty_box_id && (
-                      <div className="mt-0.5">
-                        <span className="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-medium"
-                          title="Requested by a teacher from Penalty Box. Approving it lets this student reach this site until they're released.">
-                          Penalty Box
-                        </span>
-                      </div>
-                    )}
-                    {r.source_ip && <div className="text-xs text-slate-400">{r.source_ip}</div>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-medium text-slate-700">{r.student_name || r.requester_name || '—'}</span>
-                      {r.student_id ? (
-                        <span className="text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded font-medium" title="Cryptographically verified via the signed-in Google account, not a typed name">
-                          Verified
-                        </span>
-                      ) : (
-                        <span className="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-medium" title="Typed on the block page, without signing in, so this name isn't checked">
-                          Self-reported
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-400">{r.student_email || r.requester_email || r.student_ou}</div>
-                    {r.kind === 'site' && r.class_name && <div className="text-sm text-slate-700 mt-0.5">For {r.for_student_name ? `${r.for_student_name} in ${r.class_name}` : `the class ${r.class_name}`}</div>}
-                  </td>
-                  <td className="px-4 py-3 text-slate-500 max-w-xs">
-                    <span className="line-clamp-2">{r.reason || <span className="italic text-slate-300">No reason given</span>}</span>
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">
-                    {new Date(r.requested_at).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-block text-xs font-semibold px-2 py-0.5 rounded-full capitalize ${STATUS_STYLES[r.status]}`}>
-                      {r.status}
-                    </span>
-                    {r.review_note && (
-                      <div className="text-xs text-slate-500 mt-0.5 max-w-xs">{r.review_note}</div>
-                    )}
-                    {r.answer_message && (
-                      <div className="text-xs text-slate-500 mt-0.5 max-w-xs break-words">Told them: “{r.answer_message}”</div>
-                    )}
-                  </td>
-                  {statusFilter === 'pending' && (
-                    <td className="px-4 py-3">
-                      <div className="flex gap-2 justify-end">
-                        <button
-                          className="text-xs px-2.5 py-1.5 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 disabled:opacity-40"
-                          onClick={() => (r.penalty_box_id ? approve.mutate(r.id) : setModal({ type: r.kind === 'pictures' ? 'pictures' : 'open', request: r }))}
-                          disabled={approve.isPending || (r.kind === 'pictures' && !can('picture_exceptions.edit'))}
-                          title={r.kind === 'pictures' ? (can('picture_exceptions.edit') ? 'Choose who sees the pictures' : 'Needs the "Unblurred Pictures" permission (Edit)')
-                            : r.penalty_box_id ? 'Approve: the student can reach this site until released from Penalty Box' : 'Choose who can open the site and for how long'}
-                        >
-                          Approve
-                        </button>
-                        {r.kind !== 'pictures' && (
-                          <button
-                            className="text-xs px-2.5 py-1.5 rounded-lg bg-primary-600 text-white font-medium hover:bg-primary-700"
-                            onClick={() => setModal({ type: 'override', request: r })}
-                            title="Generate a temporary override code"
-                          >
-                            + Code
-                          </button>
-                        )}
-                        <button
-                          className="text-xs px-2.5 py-1.5 rounded-lg border border-red-200 text-red-600 font-medium hover:bg-red-50"
-                          onClick={() => setModal({ type: 'deny', request: r })}
-                        >
-                          Deny
-                        </button>
+        <>
+          <div className="table-card table-stack">
+            <table>
+              <thead>
+                <tr><th>Site</th><th>Asked By</th><th>Reason</th><th>Asked</th><th>{statusFilter === 'pending' ? '' : 'Answer'}</th></tr>
+              </thead>
+              <tbody>
+                {requests.map(r => (
+                  <tr key={r.id}>
+                    <td>
+                      <div className="font-semibold text-slate-900 break-all">{r.domain}</div>
+                      {r.kind === 'pictures' && <Small>Blurred pictures{r.class_name && ` for ${r.class_name}`}</Small>}
+                      {r.penalty_box_id && <Small title="Requested by a teacher from Penalty Box. Approving it lets this student reach this site until they're released.">From the Penalty Box</Small>}
+                      {r.source_ip && <Small>{r.source_ip}</Small>}
+                    </td>
+                    <td>
+                      <div className="text-slate-900">{r.student_name || r.requester_name || '—'}</div>
+                      {(r.student_email || r.requester_email || r.student_ou) && <Small>{r.student_email || r.requester_email || r.student_ou}</Small>}
+                      {r.kind === 'site' && r.class_name && <Small>For {r.for_student_name ? `${r.for_student_name} in ${r.class_name}` : `the class ${r.class_name}`}</Small>}
+                      <div className="text-xs mt-0.5">
+                        {r.student_id
+                          ? <Status kind="good" title="Signed in with their Google account">Verified</Status>
+                          : <Status kind="warn" title="Typed on the block page without signing in, so the name isn't checked">Self-reported</Status>}
                       </div>
                     </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {total > requests.length && (
-            <div className="px-4 py-3 text-xs text-slate-400 border-t border-slate-100">
-              Showing {requests.length} of {total}
-            </div>
-          )}
-        </div>
+                    <td className="md:max-w-xs"><span className="line-clamp-3 break-words" title={r.reason}>{r.reason || <span className="text-slate-400">No reason given</span>}</span></td>
+                    <td className="whitespace-nowrap text-slate-500">{when(r.requested_at)}</td>
+                    {statusFilter === 'pending' ? (
+                      <td>
+                        {mayAnswer && (
+                          <div className="flex items-center gap-2 md:justify-end max-md:pt-2">
+                            <button className="btn-primary btn-sm max-md:flex-1" onClick={() => (r.penalty_box_id ? approve.mutate(r.id) : setModal({ type: r.kind === 'pictures' ? 'pictures' : 'open', request: r }))}
+                              disabled={approve.isPending || (r.kind === 'pictures' && !can('picture_exceptions.edit'))}
+                              title={r.kind === 'pictures' ? (can('picture_exceptions.edit') ? 'Choose who sees the pictures' : 'Needs the "Unblurred Pictures" permission (Edit)')
+                                : r.penalty_box_id ? 'The student can reach this site until released from Penalty Box' : 'Choose who can open the site and for how long'}>
+                              Approve
+                            </button>
+                            <button className="btn-secondary btn-sm max-md:flex-1" onClick={() => setModal({ type: 'deny', request: r })}>Deny</button>
+                            {r.kind !== 'pictures' && <RowMenu label={r.domain} items={[{ label: 'Generate Override Code', onClick: () => setModal({ type: 'override', request: r }) }]} />}
+                          </div>
+                        )}
+                      </td>
+                    ) : (
+                      <td>
+                        <Status kind={STATUS[r.status][0]}>{STATUS[r.status][1]}</Status>
+                        {r.review_note && <Small>{r.review_note}</Small>}
+                        {r.answer_message && <Small>Told them: “{r.answer_message}”</Small>}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {total > requests.length && <p className="text-sm text-slate-500 mt-3">Showing {requests.length} of {total}</p>}
+        </>
       )}
 
       {/* Modals */}

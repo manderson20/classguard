@@ -120,6 +120,14 @@
     min-height: 2.75rem;
     margin-block: -0.625rem;
   }
+  .table-stack td :is(a, button):not([popover] *) {
+    margin-block: 0;
+  }
+  /* Everything in a part with this class, such as the live class page. */
+  .tap-targets :is(button, a) {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
   input:is([type='checkbox'], [type='radio']) {
     width: 1.375rem;
     height: 1.375rem;
@@ -131,10 +139,29 @@
   }
 }
 
+/* With table-stack too, each row of a .table-card is a block on a phone, so its
+   buttons and all its columns fit. data-label on a cell shows the column's name. */
+@media (width < 48rem) {
+  .table-stack > table > thead { display: none; }
+  .table-stack > table :is(tbody, tr, td) { display: block; }
+  .table-stack > table > tbody > tr { padding: 0.75rem 1rem; }
+  .table-stack > table > tbody > tr > td:is(td, :first-child, :last-child) {
+    position: static;
+    box-shadow: none;
+    background: none;
+    max-width: none;
+    padding: 0.125rem 0;
+    text-align: left;
+    white-space: normal;
+  }
+  .table-stack td:empty { display: none; }
+  .table-stack td[data-label]::before { content: attr(data-label) ': '; color: var(--color-slate-500); }
+}
+
 /* A wide table scrolls sideways on a phone. The column with the row's buttons
    stays in view. */
 @media (width < 48rem) {
-  .table-card tr > td:last-child:has(button) {
+  .table-card:not(.table-stack) tr > td:last-child:has(button) {
     position: sticky;
     right: 0;
     background: white;

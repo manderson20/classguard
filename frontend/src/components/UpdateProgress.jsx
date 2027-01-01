@@ -36,7 +36,7 @@ export function UpdateStatusBar() {
   const { held, reloaded } = useAutoReload(!running && updated ? updated.target_version : null);
 
   const details = (
-    <button className="text-white/80 hover:text-white text-xs underline" onClick={() => navigate('/admin/system-updates')}>
+    <button className="text-white/80 hover:text-white text-xs underline pointer-coarse:py-2.5" onClick={() => navigate('/admin/system-updates')}>
       Details
     </button>
   );
@@ -110,7 +110,7 @@ export function UpdateServers({ run, onCancel, cancelling }) {
       <ul className="border border-slate-200 rounded-lg divide-y divide-slate-100">
         {nodes.map(n => (
           <li key={n.node_id} className="px-4 py-3">
-            <div className="flex items-center gap-3 text-sm mb-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm mb-1.5">
               <span className="font-medium text-slate-900">{n.hostname}</span>
               <span className={n.cancelled ? 'text-slate-500' : TEXT_COLOR[n.status] || 'text-slate-600'}>{n.text}</span>
               <span className="ml-auto text-xs text-slate-400 tabular-nums whitespace-nowrap">
@@ -118,7 +118,7 @@ export function UpdateServers({ run, onCancel, cancelling }) {
                 {n.status === 'completed' && `took ${duration(n.elapsed_seconds)}`}
               </span>
               {(n.status === 'pending' || n.quiet) && (
-                <button onClick={() => onCancel(n.node_id)} disabled={cancelling} className="text-xs text-red-600 hover:underline">
+                <button onClick={() => onCancel(n.node_id)} disabled={cancelling} className="text-sm font-medium text-red-700 hover:underline pointer-coarse:py-2.5">
                   Cancel
                 </button>
               )}

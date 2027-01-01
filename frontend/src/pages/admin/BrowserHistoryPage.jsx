@@ -4,15 +4,15 @@ import { useSearchParams } from 'react-router';
 import api from '../../lib/api';
 import { blockReason } from '../../lib/blockReason';
 import WhyBlockedTrace from '../../components/WhyBlockedTrace';
+import PageHeader from '../../components/page/PageHeader';
+import Pager from '../../components/page/Pager';
+import Status from '../../components/page/Status';
 
 function hostnameOf(url) {
   try { return new URL(url).hostname; } catch { return null; }
 }
 
-const ACTION_COLORS = {
-  allowed: 'badge-green',
-  blocked: 'badge-red',
-};
+const ACTIONS = { allowed: ['good', 'Allowed'], blocked: ['bad', 'Blocked'] };
 
 function toLocalInput(date) {
   const d = new Date(date);
@@ -57,11 +57,8 @@ export default function BrowserHistoryPage() {
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold text-slate-900">Browser History</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Persisted page navigations reported by the Chrome extension</p>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Browser History">Pages students opened, reported by the Chrome extension</PageHeader>
 
       {/* Filters */}
       <div className="card p-4 mb-5">
@@ -97,87 +94,53 @@ export default function BrowserHistoryPage() {
         </div>
       </div>
 
-      {/* Results header */}
-      <div className="flex items-center justify-between mb-3 text-sm text-slate-600">
-        <span>
-          {isLoading ? 'Loading…' : `${total.toLocaleString()} results`}
-          {total > 0 && ` · page ${page} of ${totalPages}`}
-        </span>
-        <div className="flex gap-2">
-          <button className="btn-secondary btn-sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>← Prev</button>
-          <button className="btn-secondary btn-sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>Next →</button>
-        </div>
-      </div>
+      <p className="text-sm text-slate-500 mb-3">{isLoading ? 'Loading…' : `${total.toLocaleString()} ${total === 1 ? 'result' : 'results'}`}</p>
 
-      {error && <div className="card p-4 text-red-600 text-sm mb-4">Error: {error.message}</div>}
+      {error && <p role="alert" className="text-red-600 text-sm mb-3">{error.message}</p>}
 
-      {/* Table */}
-      <div className="card overflow-hidden">
-        <table className="w-full text-left text-sm">
+      <div className="table-card table-stack">
+        <table>
           <thead>
-            <tr className="bg-slate-50 border-b border-slate-200">
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Time</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Student</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Page</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Action</th>
-            </tr>
+            <tr><th>Time</th><th>Student</th><th>Page</th><th>Action</th><th /></tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {results.map(row => (
               <Fragment key={row.id}>
-              <tr className="hover:bg-slate-50">
-                <td className="px-4 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">
-                  {new Date(row.visited_at).toLocaleString()}
+              <tr>
+                <td className="text-slate-500 whitespace-nowrap">{new Date(row.visited_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'medium' })}</td>
+                <td className="md:max-w-48">
+                  <div className="truncate text-slate-900">{row.student_name || row.user_id?.slice(0, 8) || '—'}</div>
+                  {row.student_email && <div className="text-xs text-slate-500 truncate">{row.student_email}</div>}
                 </td>
-                <td className="px-4 py-2.5 max-w-[160px]">
-                  <div className="text-xs truncate">{row.student_name || row.user_id?.slice(0, 8) || '—'}</div>
-                  {row.student_email && <div className="text-xs text-slate-400 truncate">{row.student_email}</div>}
-                </td>
-                <td className="px-4 py-2.5 max-w-md">
-                  <a href={row.url} target="_blank" rel="noreferrer"
-                    className="text-xs text-slate-700 hover:text-primary-600 hover:underline truncate block"
-                    title={row.url}>
-                    {row.title || row.url}
+                <td className="md:max-w-md">
+                  <a href={row.url} target="_blank" rel="noreferrer" title={row.url}
+                    className="block! min-w-0 max-w-full pointer-coarse:py-2 text-slate-900 hover:text-primary-700 hover:underline">
+                    <span className="block truncate">{row.title || row.url}</span>
+                    {row.title && <span className="block text-xs text-slate-500 truncate">{row.url}</span>}
                   </a>
-                  <div className="text-xs text-slate-400 font-mono truncate">{row.url}</div>
-                  {row.block_reason && (
-                    <div className="text-xs text-red-500 mt-0.5">Blocked: {blockReason(row.block_reason)}</div>
-                  )}
                 </td>
-                <td className="px-4 py-2.5">
-                  <div className="flex items-center gap-2">
-                    {row.action ? (
-                      <span className={ACTION_COLORS[row.action] || 'badge-slate'}>{row.action}</span>
-                    ) : (
-                      <span className="badge-slate">unknown</span>
-                    )}
-                    {row.action === 'blocked' && hostnameOf(row.url) && (
-                      <button
-                        className="text-xs text-slate-500 hover:underline whitespace-nowrap"
-                        onClick={() => setWhyKey(whyKey === row.id ? null : row.id)}
-                        title="Show why this was blocked"
-                      >
-                        Why?
-                      </button>
-                    )}
-                  </div>
+                <td>
+                  {row.action ? <Status kind={ACTIONS[row.action]?.[0] || 'info'}>{ACTIONS[row.action]?.[1] || row.action}</Status> : <span className="text-slate-500">Not recorded</span>}
+                  {row.block_reason && <div className="text-xs text-slate-500 mt-0.5">{blockReason(row.block_reason)}</div>}
+                </td>
+                <td className="text-right">
+                  {row.action === 'blocked' && hostnameOf(row.url) && (
+                    <button className="btn-secondary btn-sm" aria-expanded={whyKey === row.id} onClick={() => setWhyKey(whyKey === row.id ? null : row.id)}>Why?</button>
+                  )}
                 </td>
               </tr>
               {whyKey === row.id && (
-                <WhyBlockedTrace studentId={row.user_id} domain={hostnameOf(row.url)} colSpan={4} />
+                <WhyBlockedTrace studentId={row.user_id} domain={hostnameOf(row.url)} colSpan={5} />
               )}
               </Fragment>
             ))}
             {!isLoading && results.length === 0 && (
-              <tr>
-                <td colSpan={4} className="px-4 py-10 text-center text-slate-400 text-sm">
-                  No browsing history matches your filters
-                </td>
-              </tr>
+              <tr><td colSpan={5} className="py-8! text-center! text-slate-500">No pages match your filters.</td></tr>
             )}
           </tbody>
         </table>
       </div>
+      <Pager page={page} pages={totalPages} onChange={setPage} />
     </div>
   );
 }

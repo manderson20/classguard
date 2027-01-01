@@ -12,6 +12,30 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.76.0] - 2027-01-01
+
+The pages you need for a quick change work well on a phone.
+
+### Changed
+
+- **Unblock Requests**, **Users**, a student's page, **Browser History**, **DNS Query Logs** and the update history show each row as a block on a phone, so nothing is cut off at the side. **Approve** and **Deny** are always in view.
+- The live class page has large buttons on a phone, in two even columns.
+- **Unblock Requests**, **Users**, **Safety Alerts**, **Browser History** and **System Updates** have the new design on a computer too: the same header, tables and **⋯** menus as **DNS & Network** and **System**.
+- **Penalty Box** has the new design, on a computer and on a phone. Its **Email Alerts** window is the same as the one of **Unblock Requests**. Who gets the emails is in that window.
+- On a user's page, **View Browser** is at the top, with the other actions under **More Actions**.
+- Deleting a flagged keyword and turning on an account ask first in ClassGuard's own window.
+
+### Fixed
+
+- **Full Logs** on a student's page opened the DNS logs of everyone instead of that student.
+- **Approve** and **Deny** no longer show for people who can only look at unblock requests.
+
+### Upgrade notes
+
+- One migration (341), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
+---
+
 ## [0.75.0] - 2027-01-01
 
 The System pages have the new design too, and work on a phone.

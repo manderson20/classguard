@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { ask } from '../../lib/ask';
 
 const REASONS = {
   google: {
@@ -35,12 +36,16 @@ export default function AccountOff({ user, compact = false }) {
   if (!user.off_reason) return null;
 
   const reason = REASONS[user.off_reason] || REASONS.unknown;
-  const ask = () => {
+  const start = async () => {
     setError(null);
-    if (window.confirm(`Turn on the account of ${user.full_name || user.email}? They can sign in to ClassGuard again.\n\n${reason.long}`)) turnOn.mutate();
+    const yes = await ask({
+      title: `Turn on the account of ${user.full_name || user.email}?`,
+      text: `They can sign in to ClassGuard again. ${reason.long}`, action: 'Turn On', danger: false,
+    });
+    if (yes) turnOn.mutate();
   };
   const button = can('turn_on_accounts.edit') && (
-    <button onClick={ask} disabled={turnOn.isPending}
+    <button onClick={start} disabled={turnOn.isPending}
       aria-label={`Turn on the account of ${user.full_name || user.email}`}
       className={compact ? 'text-xs text-primary-600 hover:underline disabled:opacity-60' : 'btn-secondary text-sm w-full disabled:opacity-60'}>
       {turnOn.isPending ? 'Turning On…' : 'Turn On'}
