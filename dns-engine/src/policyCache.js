@@ -4,10 +4,10 @@ const { api, keep, recent } = require('./memory');
 
 const POLICY_TTL         = 60;   // seconds
 const DEVICE_TTL         = 300;
-const ALLOWLIST_TTL      = 300;
+const ALLOWLIST_TTL      = 60;
 const SUBNET_POLICY_TTL  = 60;
 const NETWORK_POLICY_TTL = 60;
-const ALLOWLIST_KEY      = 'classguard:global-allowlist';
+const ALLOWLIST_KEY      = 'classguard:district-allow-list';
 const SUBNET_POLICIES_KEY = 'classguard:dns:subnet-policies';
 const NETWORK_POLICY_KEY  = 'classguard:dns:network-policy';
 const DEFAULT_POLICY = { mode: 'standard', resolvedAllowDomains: [], resolvedDenyDomains: [], activeBloclistIds: [], blockedCategories: [], allowedCategories: [] };
@@ -116,14 +116,14 @@ async function invalidatePolicy(studentId) {
 }
 
 /**
- * Global allowlist — managed bookmarks and admin overrides.
+ * District Allow List: [{ domain, inLessons }].
  * Cached in Redis for 5 minutes; fetched from backend API on miss.
- * Applied BEFORE any policy block — if a domain is here it's always allowed.
+ * inLessons: also open in classes that limit websites and in the Penalty Box.
  */
 async function getGlobalAllowlist() {
   return await keep(ALLOWLIST_KEY, ALLOWLIST_TTL, async () => {
     const data = await api('/ai/allowlist');
-    return Array.isArray(data) ? data.map(r => r.domain) : [];
+    return Array.isArray(data) ? data.map(r => ({ domain: r.domain, inLessons: r.in_lessons !== false })) : [];
   }) || [];
 }
 

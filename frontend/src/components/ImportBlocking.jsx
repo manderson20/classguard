@@ -81,7 +81,7 @@ export default function ImportBlocking({ rows, categories, policies, policyIds, 
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="text-sm text-slate-600 max-w-3xl">
-          Choose what to block for each policy. Nothing is saved or blocked until the last step. <InstructionsLink to="import-websites" />
+          Choose what to block for each policy. Nothing is saved or blocked until the last step. Only student accounts are filtered in Chrome, so set a block for students in a student policy. <InstructionsLink to="import-websites" />
         </p>
         <div className="flex gap-2 ml-auto">
           <button className="btn-secondary text-sm" onClick={onBack}>Back</button>

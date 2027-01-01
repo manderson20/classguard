@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { mdiChevronDown, mdiChevronRight, mdiFolderOutline, mdiPencilOutline, mdiShieldOutline, mdiAccountGroupOutline, mdiAccountOutline } from '@mdi/js';
+import { mdiChevronDown, mdiChevronRight, mdiFolderOutline, mdiPencilOutline, mdiShieldOutline, mdiAccountGroupOutline, mdiAccountOutline, mdiLaptop, mdiLanConnect } from '@mdi/js';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { Icon, PLACES, Result, count, setHere } from '../../components/policy/levels';
@@ -15,14 +15,14 @@ function summary(p) {
   if (p.open) return 'No Filtering';
   const blocks = p.sites + p.categories + p.blocklists;
   return [p.only_allowed && 'Only Allowed Websites Open', blocks && `Blocks ${blocks.toLocaleString()} More`, p.allows && `Allows ${p.allows.toLocaleString()}`,
-    p.settings && `${p.settings} Setting${p.settings === 1 ? '' : 's'}`].filter(Boolean).join(', ') || 'Inherits Everything';
+    p.bookmarks && `Bookmarks ${p.bookmarks === 'on' ? 'On' : 'Off'}`, p.settings && `${p.settings} Setting${p.settings === 1 ? '' : 's'}`].filter(Boolean).join(', ') || 'Inherits Everything';
 }
 
 function PolicyTag({ policy }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
       <span className="badge-blue text-xs">{policy.name}</span>
-      <span className="text-xs text-slate-600">{summary(policy)}{policy.place !== 'any' && `, ${PLACES[policy.place]}`}</span>
+      <span className="text-xs text-slate-600">{summary(policy)}{policy.place && policy.place !== 'any' && `, ${PLACES[policy.place]}`}</span>
     </span>
   );
 }
@@ -38,13 +38,13 @@ function MoveDialog({ item, policies, onClose }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onKeyDown={e => e.key === 'Escape' && onClose()}>
       <form role="dialog" aria-modal="true" aria-labelledby="move-title" className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
         <h2 id="move-title" className="text-lg font-bold text-slate-900">Move Down {item.name}</h2>
-        <p className="text-sm text-slate-600 mt-2 mb-4">It stays blocked for the policy you choose, and lower levels can then allow it. It opens for students that policy doesn’t reach.</p>
+        <p className="text-sm text-slate-600 mt-2 mb-4">It stays blocked for the policy you choose, and lower levels can then allow it. It opens at once where that policy doesn’t reach, or where a lower policy already allows it.</p>
         {policies.length ? (<>
           <label htmlFor="move-to" className="label">Block It In</label>
           <select id="move-to" autoFocus className="input w-full" value={to} onChange={e => setTo(e.target.value)}>
             {policies.map(p => <option key={p.id} value={p.id}>{p.name} ({p.where})</option>)}
           </select>
-        </>) : <p className="text-sm text-slate-700">Assign a policy to an OU first.</p>}
+        </>) : <p className="text-sm text-slate-700">Apply a policy to an OU or a network first.</p>}
         <div className="mt-3"><ErrorNote error={save.error} /></div>
         <div className="flex justify-end gap-2 mt-4">
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
@@ -55,28 +55,35 @@ function MoveDialog({ item, policies, onClose }) {
   );
 }
 
+// All School Networks, and each network under it. Networks with the DNS of the
+// school but no policy are there too, as they are in IP Address Management.
+const networkNodes = map => [
+  { kind: 'network', subnet: '', name: 'All School Networks', depth: 0, policies: map.network.policy ? [map.network.policy] : [] },
+  ...map.subnets.map(s => ({ ...s, kind: 'network', name: s.name || s.subnet, depth: s.depth + 1 })),
+];
+
 // What applies at the chosen level.
 function Panel({ node, map }) {
   const { can } = useAuth();
   const [onlyHere, setOnlyHere] = useState(false);
   const [place, setPlace] = useState('on_campus');
   const [moving, setMoving] = useState(null);
-  const isDistrict = node === map.district;
-  const byPlace = map.ous.some(o => o.policies.some(p => p.place !== 'any'));
+  const isDistrict = node === map.district, network = node.kind === 'network';
+  const byPlace = !network && map.ous.some(o => o.policies.some(p => p.place !== 'any'));
   const { data, error, isLoading } = useQuery({
-    queryKey: ['policy-map', isDistrict ? 'district' : node.path, byPlace && place],
-    queryFn: () => api.get(isDistrict ? `/policies/map/policy/${node.id}` : `/policies/map/ou?path=${encodeURIComponent(node.path)}&place=${byPlace ? place : 'any'}`),
+    queryKey: ['policy-map', isDistrict ? 'district' : network ? `network ${node.subnet}` : node.path, byPlace && place],
+    queryFn: () => api.get(isDistrict ? `/policies/map/policy/${node.id}` : network ? `/policies/map/network${node.subnet ? `?address=${encodeURIComponent(node.subnet)}` : ''}` : `/policies/map/ou?path=${encodeURIComponent(node.path)}&place=${byPlace ? place : 'any'}`),
   });
   const here = data ? setHere(data) : 0;
   const policies = isDistrict ? [node] : node.policies;
-  const targets = map.ous.flatMap(o => o.policies.map(p => ({ id: p.id, name: p.name, where: o.path }))).filter((p, i, all) => p.id !== map.district?.id && all.findIndex(x => x.id === p.id) === i);
+  const targets = [...map.ous.flatMap(o => o.policies.map(p => ({ id: p.id, name: p.name, where: p.place && p.place !== 'any' ? `${o.path}, ${PLACES[p.place]}` : o.path }))), ...networkNodes(map).flatMap(n => n.policies.map(p => ({ id: p.id, name: p.name, where: n.subnet || n.name })))].filter((p, i, all) => p.id !== map.district?.id && all.findIndex(x => x.id === p.id) === i);
   return (
     <section aria-label={node.name} className="card overflow-hidden">
       <div className="p-4 pb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          {!isDistrict && <p className="text-xs text-slate-600 break-words">{[map.district?.name, ...node.path.split('/').filter(Boolean)].filter(Boolean).join(' › ')}</p>}
+          {!isDistrict && <p className="text-xs text-slate-600 break-words">{[map.district?.name, ...(network ? [node.subnet && 'All School Networks', node.subnet] : node.path.split('/'))].filter(Boolean).join(' › ')}</p>}
           <h2 className="text-lg font-bold text-slate-900 mt-0.5">{node.name}</h2>
-          <p className="text-sm text-slate-600">{count(isDistrict ? map.students : node.students, 'student')}</p>
+          <p className="text-sm text-slate-600">{network ? 'Every device, staff and guests included' : isDistrict ? `Every network, ${count(map.students, 'student')}` : count(node.students, 'student')}</p>
         </div>
         <span className="flex flex-col gap-1.5 items-end">
           {[...new Map(policies.map(p => [p.id, p])).values()].map(p => (
@@ -109,7 +116,7 @@ function Units({ map, search }) {
   const [closed, setClosed] = useState(() => new Set());
   const [all, setAll] = useState(false);
   const chosen = map.ous.find(o => o.path === params.get('ou')) || map.district;
-  const choose = path => setParams(path ? { ou: path } : {}, { replace: true });
+  const choose = path => setParams(path ? { tab: 'units', ou: path } : { tab: 'units' }, { replace: true });
   const used = o => o.students > 0 || map.ous.some(x => x.policies.length && (x === o || x.path.startsWith(`${o.path}/`)));
   const text = search.trim().toLowerCase();
   const fits = o => [o.name, ...o.policies.map(p => p.name)].some(t => t.toLowerCase().includes(text));
@@ -123,15 +130,7 @@ function Units({ map, search }) {
     <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_30rem] gap-5 items-start">
       <div>
         {d && (<>
-          <button onClick={() => choose(null)} aria-pressed={chosen === d}
-            className={`card w-full text-left p-4 border-2 flex items-center gap-3 ${chosen === d ? 'border-primary-600' : 'border-slate-300 hover:border-primary-300'}`}>
-            <Icon path={mdiShieldOutline} size={1} className="text-primary-600" />
-            <span className="flex-1 min-w-0">
-              <span className="block font-semibold text-slate-900">{d.name}</span>
-              <span className="block text-xs text-slate-600">District Policy. Blocks {d.categories.toLocaleString()} {d.categories === 1 ? 'category' : 'categories'}, {count(d.sites, 'website')} and {count(d.blocklists, 'blocklist')} at every level.</span>
-            </span>
-            <span className="text-sm text-slate-600">{count(map.students, 'student')}</span>
-          </button>
+          <District map={map} chosen={chosen === d} onClick={() => choose(null)} />
           <div className="ml-6 border-l-2 border-slate-300 h-4" />
         </>)}
         <ul className="card divide-y divide-slate-100 overflow-hidden">
@@ -200,7 +199,109 @@ function Groups({ map, search }) {
   );
 }
 
-const TABS = [['units', 'Organizational Units'], ['groups', 'Groups and Students'], ['check', 'Check a Student'], ['inheritance', 'Inheritance']];
+function District({ map, chosen, onClick }) {
+  const d = map.district;
+  return (
+    <button onClick={onClick} aria-pressed={chosen}
+      className={`card w-full text-left p-4 border-2 flex items-center gap-3 ${chosen ? 'border-primary-600' : 'border-slate-300 hover:border-primary-300'}`}>
+      <Icon path={mdiShieldOutline} size={1} className="text-primary-600" />
+      <span className="flex-1 min-w-0">
+        <span className="block font-semibold text-slate-900">{d.name}</span>
+        <span className="block text-xs text-slate-600">District Policy. Blocks {d.categories.toLocaleString()} {d.categories === 1 ? 'category' : 'categories'}, {count(d.sites, 'website')} and {count(d.blocklists, 'blocklist')} on every network and for every student.</span>
+      </span>
+    </button>
+  );
+}
+
+function NetworkRow({ node, chosen, onClick }) {
+  return (
+    <li>
+      <button className={`w-full flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-1 py-2.5 pr-4 text-left ${chosen ? 'bg-primary-50 ring-2 ring-inset ring-primary-600' : 'hover:bg-slate-50'}`} style={{ paddingLeft: 16 + node.depth * 26 }} aria-pressed={chosen} onClick={onClick}>
+        <Icon path={mdiLanConnect} className="text-slate-500" />
+        <span className="flex-1 min-w-0 sm:flex-none sm:w-44">
+          <span className="block text-sm font-medium text-slate-900 break-words">{node.name}</span>
+          {node.subnet && node.name !== node.subnet && <span className="block text-xs text-slate-600">{node.subnet}</span>}
+        </span>
+        <span className="flex flex-col gap-1 min-w-0 order-last w-full pl-7 sm:order-none sm:w-auto sm:pl-0 sm:flex-1">
+          {node.policies.map(p => <PolicyTag key={p.id} policy={p} />)}
+          {!node.policies.length && <span className="text-xs text-slate-500">Inherits Everything</span>}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function Networks({ map, search }) {
+  const [params, setParams] = useSearchParams();
+  const nodes = networkNodes(map);
+  const at = params.get('network');
+  const chosen = nodes.find(n => n.subnet === at) || (at === 'network' && nodes[0]) || map.district || nodes[0];
+  const choose = n => setParams({ tab: 'networks', ...(n && { network: n.subnet || 'network' }) }, { replace: true });
+  const text = search.trim().toLowerCase();
+  const rows = nodes.filter(n => [n.name, n.subnet, ...n.policies.map(p => p.name)].some(t => t.toLowerCase().includes(text)));
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_30rem] gap-5 items-start">
+      <div>
+        {map.district && (<><District map={map} chosen={chosen === map.district} onClick={() => choose(null)} /><div className="ml-6 border-l-2 border-slate-300 h-4" /></>)}
+        <ul className="card divide-y divide-slate-100 overflow-hidden">
+          {rows.map(n => <NetworkRow key={n.subnet} node={n} chosen={chosen === n} onClick={() => choose(n)} />)}
+          {!rows.length && <li className="p-8 text-center text-sm text-slate-600">Nothing Found</li>}
+        </ul>
+        <p className="mt-3 text-sm text-slate-600">Networks come from <Link to="/admin/ipam" className="text-primary-600 hover:underline">IP Address Management</Link>.</p>
+      </div>
+      <Panel key={chosen.subnet ?? 'district'} node={chosen} map={map} />
+    </div>
+  );
+}
+
+// The District policy, and where it splits: networks for DNS, OUs for Chrome.
+// Below the first levels only places with their own policy are listed.
+function Everything({ map }) {
+  const [, setParams] = useSearchParams();
+  const own = o => o.policies.length > 0 || map.ous.some(x => x.policies.length && x.path.startsWith(`${o.path}/`));
+  const ous = map.ous.filter(o => own(o) || (o.depth < 2 && o.students > 0));
+  const all = networkNodes(map), networks = all.filter(n => n.depth < 2 || n.policies.length);
+  const column = (title, text, icon, rows, more, tab) => (
+    <section className="card overflow-hidden" aria-label={title}>
+      <div className="flex items-center gap-3 px-4 py-3 bg-slate-50 border-b border-slate-200">
+        <Icon path={icon} size={1.1} className="text-primary-600" />
+        <div><h2 className="font-semibold text-slate-900">{title}</h2><p className="text-xs text-slate-600">{text}</p></div>
+      </div>
+      <ul className="divide-y divide-slate-100">{rows}</ul>
+      {more > 0 && <button className="px-4 py-2.5 text-sm text-primary-600 hover:underline" onClick={() => setParams({ tab })}>{`Show ${more.toLocaleString()} More`}</button>}
+    </section>
+  );
+  const split = <div className="hidden xl:grid grid-cols-2 gap-5" aria-hidden="true">{[0, 1].map(i => <span key={i} className="mx-auto border-l-2 border-slate-300 h-5" />)}</div>;
+  return (
+    <div>
+      {map.district && (<><District map={map} chosen={false} onClick={() => setParams({ tab: 'units' })} />{split}</>)}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start mt-5 xl:mt-0">
+        {column('Networks', 'Filtered by DNS: every device, staff included', mdiLanConnect,
+          networks.map(n => <NetworkRow key={n.subnet} node={n} chosen={false} onClick={() => setParams({ tab: 'networks', network: n.subnet || 'network' })} />), all.length - networks.length, 'networks')}
+        {column('Google Organizational Units', 'Filtered by the Chrome extension: at school and at home', mdiLaptop, ous.length ? ous.map(o => (
+          <li key={o.path}>
+            <button className="w-full flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-1 py-2.5 pr-4 text-left hover:bg-slate-50" style={{ paddingLeft: 16 + o.depth * 26 }} title={o.path} onClick={() => setParams({ tab: 'units', ou: o.path })}>
+              <Icon path={mdiFolderOutline} className="text-slate-500" />
+              <span className="text-sm font-medium text-slate-900 flex-1 min-w-0 sm:flex-none sm:w-40 break-words">{o.name}</span>
+              <span className="flex flex-col gap-1 min-w-0 order-last w-full pl-7 sm:order-none sm:w-auto sm:pl-0 sm:flex-1">
+                {o.policies.map((p, i) => <PolicyTag key={i} policy={p} />)}
+                {!o.policies.length && <span className="text-xs text-slate-500">Inherits Everything</span>}
+              </span>
+              <span className="text-xs text-slate-600 whitespace-nowrap">{count(o.students, 'student')}</span>
+            </button>
+          </li>
+        )) : <li className="p-8 text-center text-sm text-slate-600">No OUs yet. Sync Google first.</li>, map.ous.filter(o => o.students > 0 && !ous.includes(o)).length, 'units')}
+      </div>
+      {map.groups.length + map.singles.length > 0 && (
+        <button className="mt-4 text-sm text-primary-600 hover:underline" onClick={() => setParams({ tab: 'groups' })}>
+          {[map.groups.length > 0 && count(map.groups.length, 'group'), map.singles.length > 0 && count(map.singles.length, 'student')].filter(Boolean).join(' and ')} with {map.groups.length + map.singles.length === 1 ? 'its' : 'their'} own policy
+        </button>
+      )}
+    </div>
+  );
+}
+
+const TABS = [['everything', 'Everything'], ['units', 'Organizational Units'], ['networks', 'Networks'], ['groups', 'Groups and Students'], ['check', 'Check'], ['inheritance', 'Inheritance']];
 
 export default function PolicyMapPage() {
   const { can } = useAuth();
@@ -208,7 +309,7 @@ export default function PolicyMapPage() {
   const [search, setSearch] = useState('');
   const canMap = can('policies.view'), canInherit = can('policy_inheritance.view');
   const tabs = TABS.filter(([id]) => (id === 'inheritance' ? canInherit : canMap));
-  const tab = tabs.some(([id]) => id === params.get('tab')) ? params.get('tab') : tabs[0][0];
+  const tab = tabs.some(([id]) => id === params.get('tab')) ? params.get('tab') : canMap && params.get('ou') ? 'units' : tabs[0][0];
   const { data: map, error, isLoading } = useQuery({ queryKey: ['policy-map', 'map'], queryFn: () => api.get('/policies/map'), enabled: canMap });
   return (
     <div className="p-6">
@@ -217,17 +318,17 @@ export default function PolicyMapPage() {
           <h1 className="text-2xl font-bold text-slate-900">Policy Map</h1>
           <p className="text-sm text-slate-600 mt-1">Each level inherits from the one above it. District blocks are final.</p>
         </div>
-        {(tab === 'units' || tab === 'groups') && <input type="search" aria-label="Find" className="input w-72" placeholder="Find an OU, group or policy" value={search} onChange={e => setSearch(e.target.value)} />}
+        {['units', 'networks', 'groups'].includes(tab) && <input type="search" aria-label="Find" className="input w-72" placeholder="Find a place or policy" value={search} onChange={e => setSearch(e.target.value)} />}
       </div>
       <div role="tablist" className="flex flex-wrap gap-x-6 border-b border-slate-200 mb-5">
         {tabs.map(([id, text]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setParams(id === 'units' ? {} : { tab: id })}
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setParams(id === 'everything' ? {} : { tab: id })}
             className={`pb-2.5 text-sm font-semibold -mb-px border-b-2 ${tab === id ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{text}</button>
         ))}
       </div>
       {map && !map.on && tab !== 'inheritance' && (
         <p className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-2.5 text-sm mb-5">
-          Inheritance is off, so students get only their closest policy. {tab === 'check' ? '' : 'This map shows how it will work. '}
+          Inheritance is off, so students and networks get only their closest policy. {tab === 'check' ? '' : 'This map shows how it will work. '}
           {canInherit && <button className="font-medium underline" onClick={() => setParams({ tab: 'inheritance' })}>See What Would Change</button>}
         </p>
       )}
@@ -236,6 +337,8 @@ export default function PolicyMapPage() {
       {tab === 'check' && map && <PolicyCheck on={map.on} />}
       {canMap && isLoading && <p className="text-sm text-slate-600">Loading…</p>}
       {map && !map.district && tab !== 'inheritance' && <p className="text-sm text-slate-700 mb-4">Choose a District policy first: open a policy and turn on “District Default Policy” under Settings.</p>}
+      {map && tab === 'everything' && <Everything map={map} />}
+      {map && tab === 'networks' && <Networks map={map} search={search} />}
       {map && tab === 'units' && <Units map={map} search={search} />}
       {map && tab === 'groups' && <Groups map={map} search={search} />}
     </div>
