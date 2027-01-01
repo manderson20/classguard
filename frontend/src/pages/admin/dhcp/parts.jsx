@@ -101,7 +101,7 @@ function OptionsSection({ common, title, note, fetchFn, queryKey, createFn, upda
       <div className="flex flex-wrap gap-1.5 mb-3">
         {common.map(p => (
           <button key={p.option_name} onClick={() => openQuick(p)}
-            className="text-xs px-2.5 py-1 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700">
+            className="text-xs px-2.5 py-1 pointer-coarse:px-4 pointer-coarse:py-3 rounded-full border border-slate-300 bg-white text-slate-700 hover:border-primary-400 hover:text-primary-700">
             + {p.label}
           </button>
         ))}
