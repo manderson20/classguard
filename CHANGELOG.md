@@ -12,6 +12,20 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.0] - 2027-01-01
+
+### Added
+
+- **Copies on Other Servers** under **Backup & Restore**. Always shows for each server whether its copies of the restore points are up to date, how many it has, when it last checked, and what is wrong if it isn't up to date. Says so when there is no other server.
+- A server that can't connect to the primary's database, or whose copying job has stopped, now reports why. Until now that was only in its own log.
+- The page says that scheduled encrypted backups aren't copied to other servers.
+
+### Fixed
+
+- A server whose role isn't "standby" was left out of the list of copies without a word.
+
+---
+
 ## [0.53.0] - 2027-01-01
 
 ### Added

@@ -118,19 +118,85 @@ function OtherServers({ point, copies }) {
   });
 }
 
-function CopyStatus({ server, points }) {
-  const missing = points.filter(p => !holds(server, p.id)).length;
-  let text;
-  let problem = true;
-  if (!server.state) text = 'hasn\'t reported any copies yet. This is normal until every server has this version.';
-  else if (server.stale) text = `last checked on ${time(server.updated_at)}. If the server is off, it catches up by itself when it's back.`;
-  else if (server.state === 'failed') text = `couldn't copy the last one. ${server.error}`;
-  else {
-    problem = false;
-    if (missing) text = `is copying ${missing === 1 ? 'the last one' : `${missing} restore points`}.`;
-    else text = `has a checked copy of all of them. Last checked on ${time(server.updated_at)}.`;
+const TONES = {
+  good: 'bg-green-100 text-green-800',
+  busy: 'bg-blue-100 text-blue-800',
+  bad:  'bg-amber-100 text-amber-900',
+};
+
+// What one other server's copies look like: [tone, short status, explanation].
+function copyState(server, points) {
+  const missing = points.filter(p => !holds(server, p.id));
+  if (!server.state || server.stale) {
+    if (server.role === 'primary') {
+      return ['bad', 'Not copying', 'This server is set as a primary too, and only standby servers keep copies. Check its role under High Availability.'];
+    }
+    if (server.role === 'demoted') {
+      return ['bad', 'Not copying', 'This server was the primary before. It keeps copies again once it\'s set up as a standby under High Availability.'];
+    }
+    if (server.offline) {
+      return ['bad', 'Server not reachable', `${server.last_seen ? `Last seen on ${time(server.last_seen)}.` : 'It was never seen.'} It catches up by itself when it's back.`];
+    }
+    return server.state
+      ? ['bad', 'Stopped checking', 'The server is on, but hasn\'t checked for new restore points lately. It should continue within a few minutes.']
+      : ['bad', 'No report yet', 'The server is on, but hasn\'t reported any copies. After an update this can take a few minutes.'];
   }
-  return <li className={problem ? 'text-amber-800' : 'text-slate-500'}><strong>{server.name}</strong> {text}</li>;
+  if (server.state === 'failed') return ['bad', 'Problem', server.error];
+  if (!points.length) return ['good', 'Ready', 'There is nothing to copy yet.'];
+  if (!missing.length) return ['good', 'Up to date', 'Every copy was checked against the original.'];
+  const current = server.state === 'copying' && missing.find(p => p.id === server.point_id);
+  return ['busy', current ? `Copying, ${Math.floor((server.copied_bytes / current.size) * 100)}%` : 'Copying', 'This runs slowly in the background, so a large one can take a while.'];
+}
+
+// Always there, so that no copies never looks the same as nothing to report.
+function CopiesOnOtherServers({ data, points, copies }) {
+  return (
+    <div className="card p-5">
+      <h2 className="text-sm font-semibold text-slate-700 mb-1">Copies on Other Servers</h2>
+      <p className="text-xs text-slate-500 mb-4">
+        Every standby server keeps its own copy of each restore point, in case the primary server is lost.
+      </p>
+      {!data && <p className="text-xs text-slate-500">This shows once the primary server answers.</p>}
+      {data && !copies.length && (
+        <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
+          There is no other server, so the restore points are only on this one. If it&apos;s lost, they are too. You can add
+          a standby server under High Availability.
+        </p>
+      )}
+      {copies.length > 0 && (
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="text-left text-slate-500 border-b border-slate-200">
+              <th className="py-1.5 pr-3">Server</th>
+              <th className="py-1.5 pr-3">Status</th>
+              <th className="py-1.5 pr-3">Restore points copied</th>
+              <th className="py-1.5 pr-3">Last checked</th>
+            </tr>
+          </thead>
+          <tbody>
+            {copies.map(s => {
+              const [tone, label, text] = copyState(s, points);
+              return (
+                <tr key={s.node_id} className="border-b border-slate-100 align-top">
+                  <td className="py-2 pr-3 font-medium whitespace-nowrap">{s.name}</td>
+                  <td className="py-2 pr-3">
+                    <span className={`inline-block rounded-full px-2 py-0.5 font-medium whitespace-nowrap ${TONES[tone]}`}>{label}</span>
+                    <p className={`mt-1 break-words ${tone === 'bad' ? 'text-amber-900' : 'text-slate-500'}`}>{text}</p>
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap">{points.filter(p => holds(s, p.id)).length} of {points.length}</td>
+                  <td className="py-2 pr-3 whitespace-nowrap">{s.updated_at ? time(s.updated_at) : 'Never'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="text-xs text-slate-500 mt-4">
+        The scheduled encrypted backups further down aren&apos;t copied. They stay on the server that makes them, so
+        download them regularly and keep them somewhere else.
+      </p>
+    </div>
+  );
 }
 
 // On a standby whose primary doesn't answer: what there is to go back to.
@@ -196,6 +262,7 @@ export default function RestorePoints() {
   });
 
   return (
+    <>
     <div className="card p-5">
       <h2 className="text-sm font-semibold text-slate-700 mb-1">Restore Points</h2>
       <p className="text-xs text-slate-500 mb-4">
@@ -274,11 +341,6 @@ export default function RestorePoints() {
         query.data && <p className="text-xs text-slate-400">None yet. The first one is made at the next update.</p>
       )}
 
-      {points.length > 0 && copies.length > 0 && (
-        <ul className="text-xs mt-3 space-y-1">
-          {copies.map(s => <CopyStatus key={s.node_id} server={s} points={points} />)}
-        </ul>
-      )}
       {elsewhere.length > 0 && (
         <div className="text-xs text-slate-500 mt-3">
           <p>Not on the primary, only on another server:</p>
@@ -295,5 +357,7 @@ export default function RestorePoints() {
         </div>
       )}
     </div>
+    <CopiesOnOtherServers data={query.data} points={points} copies={copies} />
+    </>
   );
 }
