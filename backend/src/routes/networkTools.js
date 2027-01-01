@@ -2,11 +2,12 @@
 // outbound traffic using." Same permission tier as Network Infrastructure: this is
 // the same conceptual "network operations" surface, not a separate concern.
 const { Router } = require('express');
-const axios = require('axios');
 const { pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const networkTools = require('../services/networkTools');
+const { callServer } = require('../services/clusterLink');
+const config = require('../config');
 
 const router = Router();
 const auth = [authenticate, requirePermission('network_tools.view')];
@@ -49,10 +50,8 @@ router.get('/public-ip/all', ...auth, async (req, res) => {
     rows.map(async (n) => {
       if (!n.api_url) return { node_id: n.node_id, ip: null, error: 'no api_url configured' };
       try {
-        const r = await axios.get(`${n.api_url}/api/v1/network-tools/public-ip`, {
-          timeout: 6000,
-          headers: { Authorization: req.headers.authorization },
-        });
+        if (n.node_id === config.node.id) return { node_id: n.node_id, ip: await networkTools.getPublicIp() };
+        const r = await callServer(n, { path: '/api/v1/network-tools/public-ip', timeout: 6000 });
         return { node_id: n.node_id, ip: r.data.ip };
       } catch (err) {
         return { node_id: n.node_id, ip: null, error: err.message };

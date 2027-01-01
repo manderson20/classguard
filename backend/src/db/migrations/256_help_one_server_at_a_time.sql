@@ -14,4 +14,4 @@ UPDATE kb_articles SET content_version = '0.59.0', updated_at = NOW(),
   content = replace(content,
     $kb$Never promote one while the old primary is still running: both would then accept changes, and one set would be lost.$kb$,
     $kb$Never promote one while the old primary is still running: both would then accept changes, and one set would be lost. While the primary is being updated, automatic promotion waits up to 20 minutes for it.$kb$)
-WHERE slug = 'ha-cluster' AND md5(content) = 'bfb0f04ae595e26bedf1861d1625bb8c';
+WHERE slug = 'ha-cluster' AND md5(content) = '9d1988c3a7f2b70925d74975fcb2f443';

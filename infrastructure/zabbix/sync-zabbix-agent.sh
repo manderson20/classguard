@@ -19,6 +19,11 @@ if [ "$ENABLED" != "true" ]; then exit 0; fi
 ZBX_SERVER=$(echo "$RESPONSE" | jq -r '.server')
 ZBX_HOSTNAME=$(echo "$RESPONSE" | jq -r '.hostname')
 if [ -z "$ZBX_SERVER" ] || [ "$ZBX_SERVER" = "null" ]; then exit 0; fi
+# Both go into a sed command below, so nothing but names, addresses and commas.
+if [[ ! "$ZBX_SERVER" =~ ^[A-Za-z0-9_.:/,\ -]+$ || ! "$ZBX_HOSTNAME" =~ ^[A-Za-z0-9_.\ -]+$ ]]; then
+  logger "ClassGuard zabbix-sync: the Zabbix server address or this server's name has characters that aren't allowed"
+  exit 0
+fi
 
 if ! command -v zabbix_agent2 >/dev/null 2>&1; then
   # Ubuntu 24.04 ships no zabbix packages at all — the agent comes from the

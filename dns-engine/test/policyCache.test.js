@@ -7,6 +7,7 @@ const guard = (f) => async (...a) => { if (redisDown) throw new Error('Connectio
 require.cache[require.resolve('../src/redis')] = { exports: {
   get: guard((k) => store.get(k) ?? null),
   set: guard((k, v) => { store.set(k, v); }),
+  mget: guard((keys) => keys.map(k => store.get(k) ?? null)),
 } };
 let backend; // what the backend answers, or null while it's down
 require.cache[require.resolve('axios')] = { exports: {
@@ -107,4 +108,13 @@ test('a student stays in a lesson while the backend or Redis is down', async () 
   await cache.getPolicy('s1', '10.0.0.9');
   redisDown = true;
   assert.equal((await cache.getPolicy('s1', '10.0.0.9')).mode, 'standard', 'not after the lesson ended');
+});
+
+test('a code opens the site and what is under it, only for that address', async () => {
+  const cache = fresh();
+  store.set('classguard:override:10.0.0.9:example.org', '1');
+  for (const [ip, domain, open] of [['10.0.0.9', 'example.org', true], ['10.0.0.9', 'www.example.org', true],
+    ['10.0.0.9', 'notexample.org', false], ['10.0.0.9', 'org', false], ['10.0.0.8', 'example.org', false]]) {
+    assert.equal(await cache.getOverrideForIp(ip, domain), open, domain);
+  }
 });

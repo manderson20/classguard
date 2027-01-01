@@ -33,8 +33,117 @@ Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an up
 
 ### Upgrade notes
 
-- Migration 197. No new permissions.
+- Migration 256. No new permissions.
 - The update to this version still runs on all servers at once. It works one at a time from the next version on.
+
+---
+
+## [0.58.5] - 2027-01-01
+
+### Fixed
+
+- **An old primary server that comes back** after another server took over no longer gives out DHCP addresses next to the new one, and no longer takes the shared address. It stops DHCP within about half a minute and gives up the address within two minutes. **High Availability** says so on both servers, with the steps to add the old one again.
+- **A server that is promoted** becomes the first in line for the shared address, so the address stays with the primary after the old one is added again.
+- **Adding a second server** starts copying the database right away instead of after up to five minutes, and uses the database version that ClassGuard installs.
+
+### Changed
+
+- The High Availability warning in Zabbix also counts two primary servers. The template doesn't have to be imported again.
+- The steps to move to a new server say to turn the old ones off first, because the backup also holds the shared address.
+
+### Upgrade notes
+
+- Update all servers. A server with an older version still shows that there are two primaries, but doesn't stop DHCP.
+
+## [0.58.4] - 2027-01-01
+
+### Fixed
+
+- **The DNS filter no longer stops blocking on a busy day.** The server's general limit on requests also counted the DNS filter's own. With a few hundred students browsing, the server refused to tell it the policies for up to 15 minutes. Sites that only a policy blocks opened in DNS during that time; downloaded blocklists and ClassGuard in Chrome kept blocking. Wi-Fi sign-ins counted toward the same limit. Requests from ClassGuard's own parts don't count any more.
+- **More than a few hundred Chromebooks can stay connected.** The web server ran out of connections, so some students got errors or no live updates. Tried with 1,000 pretend students.
+- **A changed policy counts at once.** Chrome and DNS could follow the old one for up to two minutes, unless the policy was given to a student directly. Signed-in devices now hear about it right away, a few at a time, so a thousand devices take about 20 seconds.
+- **Policies are worked out once instead of dozens of times.** When a page opened, each of its DNS lookups could ask the database for the same student's policy. With 1,000 students that made answers take 10 seconds or more.
+- **A whole school can sign in from one public address.** Only failed sign-ins count toward the limit now: 20 for one account, 100 for one address in 15 minutes.
+- **Students marked as deleted in OneRoster are turned off.** As with the Google sync, nobody is turned off when it would be a big part of the school. Staff, students with a Google account and students someone added to a class by hand are left alone. An administrator listed on a class is no longer added as one of its students.
+- **The next free IP address is really free.** In IP Address Management, "next free" always offered the first address of a network, even when it was taken. It now skips addresses in use, the gateway and the range DHCP gives out. An address outside the network can't be added to it any more, and one left over from a deleted network can be added again.
+- A wrong address, date or number gets a clear message instead of "Internal server error".
+- Spreadsheets made from IP addresses, DHCP leases and the Device Fleet show a hostname that starts with "=" as text.
+
+### Added
+
+- The **Dashboard** and Zabbix warn when the DNS filter can't get its policies for more than a minute.
+
+### Upgrade notes
+
+- Re-import the Zabbix template to get the new warning.
+- No migration and no new permissions.
+
+---
+
+## [0.58.3] - 2027-01-01
+
+### Fixed
+
+- **A policy for one organizational unit no longer reaches another with a similar name.** One for `/Students/Grade 1` also applied to `/Students/Grade 10`. It now applies to that unit and the ones below it. Bell schedules, student counts and the blocking check on the Categories page had the same mistake.
+- **Raise Hand always reaches the class page.** It was lost when the student had opened no page for 5 minutes, and so were new safety pictures. A student added to a class now shows up in the live class within a minute instead of 5.
+- **Codes from staff open the site in Chrome.** They only opened it in DNS, so a site blocked by the student's policy stayed blocked, and Chrome's block page had no box for a code.
+  - The block page in Chrome now has one, unless codes are turned off under **Settings**.
+  - The site opens for the student who typed the code, until the time is up, on both servers. It is listed under **Open now** on **Unblock Requests**, where it can be closed early.
+  - A code also works on pages under the site, such as `www.example.org` for `example.org`.
+  - A code never opens anything in a class that only allows some sites, in the Penalty Box or during a locked test.
+  - A code made for one student is refused when ClassGuard can't tell who is typing it.
+- A wrong end time for the Penalty Box or a wrong length for a locked test gives a clear message instead of a server error.
+- **Restoring a backup file over 10 MB works.** It was refused before it reached ClassGuard. Files up to 100 MB are accepted now, and only there.
+
+### Changed
+
+- The Chrome extension is now 0.0.40.
+
+---
+
+## [0.58.2] - 2027-01-01
+
+### Security
+
+- The servers of a High Availability cluster have their own certificates and check each other's before they send anything. This is separate from the website's certificate, so renewing or replacing that one doesn't affect it. It starts by itself once every server has been updated, so **update all of your servers**. There is nothing to set up, and a cluster of one server isn't affected.
+- The secret that servers share is replaced automatically once all of them have been updated.
+- A new server needs the same version of ClassGuard as the primary. Invites are longer now, because they hold the primary's certificate. Invites made before this update no longer work.
+- A standby's database copy also checks that it's talking to the primary.
+
+### Added
+
+- High Availability shows the state of the connection to each server.
+- Zabbix has an alarm (High) when the connection between servers hasn't been encrypted for 30 minutes. Import the template again to get it.
+
+### Fixed
+
+- A server that joins a cluster now gets the Chrome extension's signing key when its settings file had no line for it. A server that joined earlier without the key needs the `EXTENSION_SIGNING_KEY` line copied from the primary's `.env` by hand.
+- The result of an update is delivered later when the primary can't be reached at the moment it finishes.
+
+---
+
+## [0.58.1] - 2027-01-01
+
+### Security
+
+Install this update soon.
+
+- **Google sign-in in the Chrome extension** only accepts sign-ins made for ClassGuard's extension, by verified accounts in the school's domains. The domains under **Integrations ▸ Google Workspace** now count there too, and so do the domains of accounts from the Google sync. While no domain is set, people who already have an account can sign in as well.
+- **Adding, changing and removing servers** under High Availability takes a super admin, and so does making an invite for a new server. The invite is shown once.
+- **Names, secrets and addresses typed in ClassGuard** are checked before they go into RADIUS, Keepalived, time server and Zabbix settings on the server. A RADIUS client with a space or quote in its short name no longer stops RADIUS from starting.
+- **The server and DNS** ignore malformed messages from a browser or device instead of restarting.
+
+### Added
+
+- **Integrations ▸ Chrome Extension** shows when a sign-in was refused because it was made for another app, with its client ID.
+
+### Upgrade notes
+
+- Invites for new servers that haven't been used stop working. Make a new one under High Availability.
+- Roles with Edit or Delete for High Availability keep View. Super admins do the rest.
+- If Chromebooks can't sign in after this update, look under **Integrations ▸ Chrome Extension** for a refused client ID.
+- To see whether an outside Google account ever got in, search for `@gmail.com` under **Users**. The Google sync turns off accounts that aren't in your directory.
+- Migration 245.
 
 ---
 

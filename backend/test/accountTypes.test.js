@@ -122,7 +122,7 @@ test('a type sets the role it is based on, and deleting it keeps that role', opt
   assert.equal((await stored('kid')).role, 'student');
 });
 
-test('Google OU rules can give a type, and survive its deletion', options, async () => {
+test('Google OU rules can give a type, and survive its deletion', options, async (t) => {
   const type = await newType('Paraprofessional', 'staff');
   await setRules([{ ouPrefix: `/${tag}`, role: 'student' }, { ouPrefix: `/${tag}/Paras`, role: 'staff', typeId: type.id }]);
   await google.backfillRolesFromOu(people.boss.id);
@@ -131,6 +131,13 @@ test('Google OU rules can give a type, and survive its deletion', options, async
   assert.equal((await google.backfillRolesFromOu(people.boss.id)).changed, 0, 'a second run has nothing to do');
 
   // The directory sync itself, with a stand-in for Google
+  // It would turn off every account that isn't in this list, and with it the
+  // accounts of the test files running beside this one. rosterSync.test.js
+  // covers that part.
+  const query = pool.query;
+  t.mock.method(pool, 'query', function (sql, ...rest) {
+    return /UPDATE users SET is_active = false/.test(sql) ? Promise.resolve({ rows: [], rowCount: 0 }) : query.call(this, sql, ...rest);
+  });
   const sync = () => google.syncUsers({ users: { list: async () => ({ data: { users: [
     { id: `g-new-${tag}`, primaryEmail: email('new'), orgUnitPath: `/${tag}/Paras/North` },
     { id: `g-kid-${tag}`, primaryEmail: email('kid'), orgUnitPath: `/${tag}/Paras` },

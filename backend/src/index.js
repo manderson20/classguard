@@ -13,6 +13,7 @@ const config          = require('./config');
 const setupSockets    = require('./sockets');
 const { startScheduler } = require('./services/scheduler');
 const { startHeartbeat } = require('./routes/ha');
+const { same } = require('./services/clusterLink');
 
 const app    = express();
 const server = http.createServer(app);
@@ -65,7 +66,12 @@ app.use('/api/', rateLimit({
   legacyHeaders: false,
   // Every student Mac checks in all day, often from behind one shared address.
   // Those routes have their own limits (see routes/macApp.js).
-  skip: (req) => ['/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || hasValidToken(req),
+  // The same goes for a student's sign-in in Chrome (routes/extension.js).
+  // ClassGuard's own parts, such as the DNS filter and Wi-Fi sign-in, all come
+  // from one address and ask more the more people there are. Refusing them would
+  // switch off filtering and Wi-Fi. They show this server's own secret, and a
+  // wrong one still counts.
+  skip: (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || ['/v1/extension/auth', '/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || hasValidToken(req),
 }));
 
 // ---------------------------------------------------------------------------
@@ -187,8 +193,11 @@ app.get('/health', healthLimiter, async (req, res) => {
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
 // Global error handler
+const NOT_READABLE = new Set(['22P02', '22003', '22007', '22008']);
 app.use((err, req, res, _next) => {
   console.error(err.stack);
+  // The database couldn't read an id, address, date or number: the request is wrong, not the server.
+  if (NOT_READABLE.has(err.code)) return res.status(400).json({ error: "Something you entered isn't valid. Check the addresses, dates and numbers." });
   res.status(500).json({ error: 'Internal server error' });
 });
 
@@ -223,6 +232,9 @@ const shutdown = async (signal) => {
   });
   setTimeout(() => process.exit(1), 10_000);
 };
+
+// Background work that fails on its own must not take the whole server down.
+process.on('unhandledRejection', (err) => console.error('[server] unhandled error:', err));
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT',  () => shutdown('SIGINT'));

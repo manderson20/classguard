@@ -7,6 +7,7 @@ const { dohHandler }         = require('./doh');
 const { getCount }           = require('./blocklistLoader');
 const config                 = require('./config');
 const redis                  = require('./redis');
+const backendHealth          = require('./backendHealth');
 
 // ---------------------------------------------------------------------------
 // DNS Server (UDP + TCP on port 53)
@@ -14,7 +15,10 @@ const redis                  = require('./redis');
 const dnsServer = DNS.createServer({
   udp: true,
   tcp: true,
-  handle: async (request, send, rinfo) => {
+  handle: async (request, sendRaw, rinfo) => {
+    // Sending fails for a sender that can't be answered, such as one that gives
+    // port 0 or has hung up. That must never stop DNS for everyone else.
+    const send = async (response) => { try { await sendRaw(response); } catch { /* nobody to answer */ } };
     const [question] = request.questions;
 
     if (!question) {
@@ -79,6 +83,7 @@ app.get('/health', healthLimiter, async (req, res) => {
       dns:            `listening on :${config.dns.port}`,
       blocklist:      blocklistCount,
       upstreamPrimary: config.dns.upstreamPrimary,
+      policies:       backendHealth.state(),
     });
   } catch (err) {
     res.status(503).json({ status: 'error', detail: err.message });
@@ -111,6 +116,8 @@ const shutdown = async (signal) => {
   await redis.quit().catch(() => {});
   process.exit(0);
 };
+
+process.on('unhandledRejection', (err) => console.error('[dns] unhandled error:', err?.message));
 
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT',  () => shutdown('SIGINT'));

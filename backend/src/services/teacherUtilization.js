@@ -1,4 +1,5 @@
 const { pool } = require('../db');
+const { ouWithin } = require('./ouMatch');
 const schoolTime = require('./schoolTime');
 const { END } = require('./screenTime');
 
@@ -32,7 +33,7 @@ async function computeTeacherUtilization(fromDate, toDate) {
         COALESCE(
           CASE WHEN mm.mode = 'ou' THEN (
             SELECT ba.schedule_id FROM bell_schedule_assignments ba
-            WHERE ba.target_type = 'ou' AND u.google_ou LIKE ba.target_ou || '%'
+            WHERE ba.target_type = 'ou' AND ${ouWithin('u.google_ou', 'ba.target_ou')}
             ORDER BY LENGTH(ba.target_ou) DESC LIMIT 1
           ) END,
           CASE WHEN mm.mode = 'grade_level' THEN (

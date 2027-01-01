@@ -2,7 +2,8 @@ const { Router } = require('express');
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
-const { resolvePolicy, invalidatePolicy } = require('../services/policyResolver');
+const { resolvePolicy, invalidatePolicy, invalidateAllPolicies } = require('../services/policyResolver');
+const events = require('../events');
 
 const router = Router();
 
@@ -76,13 +77,17 @@ router.post('/', async (req, res) => {
     ));
   }
 
-  // Invalidate cache for the directly-assigned student
-  if (target_type === 'student' && target_id) {
-    await invalidatePolicy(target_id);
-  }
+  await refresh(rows[0]);
 
   res.status(201).json(rows[0]);
 });
+
+// The new policy counts at once, also on devices already signed in.
+async function refresh({ target_type, target_id }) {
+  if (target_type !== 'student') return invalidateAllPolicies();
+  await invalidatePolicy(target_id);
+  events.emit('policy:updated', { studentId: target_id });
+}
 
 // DELETE /api/v1/assignments/:id
 router.delete('/:id', async (req, res) => {
@@ -92,9 +97,7 @@ router.delete('/:id', async (req, res) => {
   );
   if (!rows[0]) return res.status(404).json({ error: 'Assignment not found' });
 
-  if (rows[0].target_type === 'student' && rows[0].target_id) {
-    await invalidatePolicy(rows[0].target_id);
-  }
+  await refresh(rows[0]);
 
   res.json({ deleted: rows[0].id });
 });

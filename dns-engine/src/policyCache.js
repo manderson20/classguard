@@ -271,8 +271,11 @@ async function getNetworkPolicy() {
 // ---------------------------------------------------------------------------
 async function getOverrideForIp(ip, domain) {
   try {
-    const val = await redis.get(`classguard:override:${ip}:${domain}`);
-    return val !== null;
+    // A code for example.org also opens www.example.org.
+    const parts = domain.split('.');
+    const names = parts.slice(0, -1).map((_, i) => parts.slice(i).join('.'));
+    const found = await redis.mget(names.map(name => `classguard:override:${ip}:${name}`));
+    return found.some(val => val !== null);
   } catch { return false; }
 }
 

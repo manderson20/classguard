@@ -750,6 +750,16 @@ async function blockedVisit({ url, reason }, tab) {
 // ---------------------------------------------------------------------------
 // Message handler (popup / content scripts ↔ service worker)
 // ---------------------------------------------------------------------------
+// Goes on to the page a code was typed for. The address comes from the block
+// page, so only a web page of the site that the code opened is accepted.
+async function openSiteOfCode(tabId, url, domain) {
+  let page = null;
+  try { page = new URL(url); } catch { /* the site's first page, then */ }
+  const onSite = page && ['http:', 'https:'].includes(page.protocol)
+    && (page.hostname === domain || page.hostname.endsWith(`.${domain}`));
+  await chrome.tabs.update(tabId, { url: onSite ? page.href : `https://${domain}/` }).catch(() => {});
+}
+
 async function handleMessage(msg, sender) {
   switch (msg.type) {
     // ClassPulse auto-join: hands the student's JWT to ClassGuard's own
@@ -893,7 +903,7 @@ async function handleMessage(msg, sender) {
 
     // Student enters an override code from the block page
     case 'CG_VERIFY_OVERRIDE': {
-      const { code, domain } = msg;
+      const { code, domain, url } = msg;
       const jwt = await getStoredJWT();
       const serverUrl = await getServerUrl();
       if (!serverUrl) return { valid: false, error: 'Server not configured' };
@@ -910,10 +920,11 @@ async function handleMessage(msg, sender) {
         if (data.valid && data.expires_at) {
           // Store override so next enforcePolicy call includes an allow rule
           const { cg_overrides = [] } = await chrome.storage.local.get('cg_overrides');
-          cg_overrides.push({ domain, expires_at: data.expires_at });
+          cg_overrides.push({ domain: data.domain || domain, expires_at: data.expires_at });
           await chrome.storage.local.set({ cg_overrides });
           // Re-enforce policy immediately with new override rule included
           await syncPolicy();
+          if (sender.tab) await openSiteOfCode(sender.tab.id, url, data.domain || domain);
         }
         return data;
       } catch (e) {

@@ -1,5 +1,7 @@
 const redis      = require('../redis');
+const events     = require('../events');
 const { query }  = require('../db');
+const { ouWithin } = require('./ouMatch');
 const { manualBlockedSites } = require('./manualSites');
 const { accountDomainsFor } = require('./googleAccounts');
 const { blockedSites } = require('./blockedSites');
@@ -19,10 +21,37 @@ function policyKey(studentId, location) {
 
 const LOCATIONS = ['any', 'on_campus', 'off_campus'];
 
+// Policies being worked out now. A page that opens asks DNS for dozens of names at
+// once, and all of them wait for one answer instead of asking the database each.
+// After a change, an answer that was already on its way isn't shared or kept.
+const working = new Map(); // key -> promise
+const stopSharing = studentId => policyKeys(studentId).forEach(key => working.delete(key));
+
 const policyKeys = studentId => LOCATIONS.map(l => policyKey(studentId, l));
 
 async function invalidatePolicy(studentId) {
+  stopSharing(studentId);
   await redis.del(...policyKeys(studentId));
+}
+
+const forget = ids => {
+  ids.forEach(stopSharing);
+  const pipeline = redis.pipeline();
+  for (const id of ids) pipeline.del(...policyKeys(id));
+  return pipeline.exec();
+};
+
+// After a change that can reach anyone. Working out a policy takes a few
+// database queries, so signed-in students get theirs a few at a time, as they're
+// told about it (sockets/index.js). DNS and everyone else get it at once.
+let signedIn = () => [];
+const setSignedIn = (fn) => { signedIn = fn; };
+async function invalidateAllPolicies() {
+  await redis.del(NETWORK_POLICY_KEY, 'classguard:dns:network-policy', 'classguard:dns:subnet-policies');
+  const online = new Set(signedIn());
+  const { rows } = await query(`SELECT id FROM users WHERE role = 'student' AND is_active`);
+  await forget(rows.map(r => r.id).filter(id => !online.has(id)));
+  events.emit('policies:changed');
 }
 
 async function invalidatePoliciesForClass(classId) {
@@ -33,6 +62,7 @@ async function invalidatePoliciesForClass(classId) {
   if (rows.length === 0) return [];
   const pipeline = redis.pipeline();
   for (const { student_id } of rows) {
+    stopSharing(student_id);
     for (const l of LOCATIONS) pipeline.del(policyKey(student_id, l));
   }
   await pipeline.exec();
@@ -67,12 +97,21 @@ async function resolvePolicy(studentId, location = 'any') {
   if (!LOCATIONS.includes(location)) location = 'any';
   if (!studentId) return await defaultPassthrough();
 
-  // --- Cache hit ---
-  const cached = await redis.get(policyKey(studentId, location));
+  const key = policyKey(studentId, location);
+  const cached = await redis.get(key);
   if (cached) {
     try { return JSON.parse(cached); } catch {}
   }
+  if (!working.has(key)) {
+    const work = workOutPolicy(studentId, location, () => working.get(key) === work)
+      .finally(() => { if (working.get(key) === work) working.delete(key); });
+    working.set(key, work);
+  }
+  // Each caller gets a copy, as from the cache.
+  return globalThis.structuredClone(await working.get(key));
+}
 
+async function workOutPolicy(studentId, location, isCurrent) {
   let policy = null;
   let mode   = null;
   let resolvedAllowDomains = [];
@@ -186,7 +225,7 @@ async function resolvePolicy(studentId, location = 'any') {
         `SELECT p.* FROM policies p
          JOIN policy_assignments pa ON pa.policy_id = p.id
          WHERE pa.target_type = 'ou'
-           AND $1 LIKE pa.target_ou || '%'
+           AND ${ouWithin('$1', 'pa.target_ou')}
            AND pa.location IN ($2, 'any')
          ORDER BY LENGTH(pa.target_ou) DESC, (pa.location = $2) DESC
          LIMIT 1`,
@@ -253,7 +292,7 @@ async function resolvePolicy(studentId, location = 'any') {
   }
 
   // Cache the resolved policy
-  await redis.set(policyKey(studentId, location), JSON.stringify(result), 'EX', ttl);
+  if (isCurrent()) await redis.set(policyKey(studentId, location), JSON.stringify(result), 'EX', ttl);
 
   return result;
 }
@@ -411,7 +450,7 @@ async function studentsPerPolicy() {
       ORDER BY (pa.location = place.name) DESC, pa.priority DESC LIMIT 1) g ON true
     LEFT JOIN LATERAL (
       SELECT policy_id FROM policy_assignments
-      WHERE target_type = 'ou' AND u.google_ou LIKE target_ou || '%' AND location IN (place.name, 'any')
+      WHERE target_type = 'ou' AND ${ouWithin('u.google_ou', 'target_ou')} AND location IN (place.name, 'any')
       ORDER BY LENGTH(target_ou) DESC, (location = place.name) DESC LIMIT 1) o ON true
     LEFT JOIN policies d ON d.id::text = (SELECT value FROM settings WHERE key = 'default_policy_id')
     WHERE u.role = 'student' AND u.is_active IS NOT FALSE
@@ -491,7 +530,7 @@ async function explainPolicyChain(studentId, location = 'any') {
     const { rows: ouRows } = await query(
       `SELECT p.id, p.name, pa.target_ou FROM policies p
        JOIN policy_assignments pa ON pa.policy_id = p.id
-       WHERE pa.target_type = 'ou' AND $1 LIKE pa.target_ou || '%' AND pa.location IN ($2, 'any')
+       WHERE pa.target_type = 'ou' AND ${ouWithin('$1', 'pa.target_ou')} AND pa.location IN ($2, 'any')
        ORDER BY LENGTH(pa.target_ou) DESC, (pa.location = $2) DESC LIMIT 1`,
       [ou, location]
     );
@@ -575,7 +614,7 @@ async function invalidateNetworkPolicy() {
 
 module.exports = {
   blockedBySchool,
-  resolvePolicy, invalidatePolicy, policyKeys, invalidatePoliciesForClass,
+  resolvePolicy, invalidatePolicy, invalidateAllPolicies, setSignedIn, forget, policyKeys, invalidatePoliciesForClass,
   resolveNetworkPolicy, invalidateNetworkPolicy,
   buildResolvedPolicy, explainPolicyChain, studentsPerPolicy, getActiveLessonSessionId,
 };
