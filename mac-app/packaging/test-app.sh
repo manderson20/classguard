@@ -204,6 +204,37 @@ if can_type; then
   covered && fail "the lock came back after Teacher Override"
   live "{\"rev\":\"lock3\",\"lock\":{\"id\":\"3\",\"by\":\"Terry Teacher\",\"message\":null,\"seconds\":600},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
   until_ok 10 "a new lock covers the Mac again" covered
+  # Like a person: a real click on the button right away, then slowly, key by key,
+  # starting before the box may be ready.
+  rm -f "$work"/override-*.json
+  osascript <<'OSA' || fail "Teacher Override could not be clicked"
+tell application "System Events"
+  set gate to first process whose bundle identifier is "org.classguard.mac"
+  set found to missing value
+  repeat with i from 1 to count of windows of gate
+    set parts to entire contents of window i of gate
+    repeat with n from 1 to count of parts
+      set part to item n of parts
+      try
+        if role of part is "AXButton" and (name of part is "Teacher Override" or title of part is "Teacher Override") then set found to part
+      end try
+    end repeat
+  end repeat
+  set {x, y} to position of found
+  set {w, h} to size of found
+  click at {x + w div 2, y + h div 2}
+  repeat with letter in characters of "setup-test-code"
+    keystroke letter
+    delay 0.4
+  end repeat
+  key code 36
+end tell
+OSA
+  until_ok 5 "a code that is typed slowly unlocks the Mac" not covered
+  until_ok 5 "the server hears about that too" received override-ok.json
+  [ ! -e "$work/override-wrong.json" ] || fail "the code was refused first"
+  live "{\"rev\":\"lock4\",\"lock\":{\"id\":\"4\",\"by\":\"Terry Teacher\",\"message\":null,\"seconds\":600},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
+  until_ok 10 "the next lock covers the Mac" covered
   live "{\"rev\":\"open3\",$quiet}"
   until_ok 10 "unlocking uncovers the screen" not covered
 else

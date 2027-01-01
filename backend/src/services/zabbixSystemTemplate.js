@@ -57,7 +57,11 @@ function valueFields(m) {
 // ClassGuard leaves out what it can't tell. Dropping the value keeps the item
 // working and its last value in place.
 const jsonPath = (path) => ({ type: 'JSONPATH', parameters: [path], error_handler: 'DISCARD_VALUE' });
-const ON_OFF   = (id) => ({ valuemap: { name: id } });
+// Each item with states has a value map, such as "Down / Working".
+const mapName  = (states) => states.join(' / ');
+const stateMap = (m) => m.states && { valuemap: { name: mapName(m.states) } };
+const allStates = () => [...new Map([...SECTIONS, ...Object.values(LISTS)]
+  .flatMap(s => Object.values(s.metrics)).filter(m => m.states).map(m => [mapName(m.states), m.states]))];
 
 function systemItem(key, m, component) {
   return {
@@ -67,7 +71,7 @@ function systemItem(key, m, component) {
     key: itemKey(key),
     delay: '0',
     ...valueFields(m),
-    ...(/_(up|on|overdue)$/.test(key) && ON_OFF('Yes or no')),
+    ...stateMap(m),
     preprocessing: [jsonPath(`$.${key}`), ...(m.text ? [{ type: 'DISCARD_UNCHANGED_HEARTBEAT', parameters: ['1d'] }] : [])],
     master_item: { key: MASTER },
     tags: [{ tag: 'component', value: component }],
@@ -84,6 +88,7 @@ function discoveryRule(list, { name, macro, prefix = '', metrics }) {
     key: `classguard.system.${list}.discovery`,
     delay: '0',
     lifetime: '30d',
+    enabled_lifetime_type: 'DISABLE_IMMEDIATELY', // or its open problem would stay for 30 days
     description: `Finds ${name} in ClassGuard's answer and adds items for each.`,
     item_prototypes: Object.entries(metrics).map(([key, m]) => {
       const protoKey = `classguard.system.${list}[{#ID},${key}]`;
@@ -94,7 +99,7 @@ function discoveryRule(list, { name, macro, prefix = '', metrics }) {
         key: protoKey,
         delay: '0',
         ...valueFields(m),
-        ...(['online', 'active', 'failed', 'overdue'].includes(key) && ON_OFF('Yes or no')),
+        ...stateMap(m),
         preprocessing: [jsonPath(`$.${list}[?(@.id == '{#ID}')].${key}.first()`)],
         master_item: { key: MASTER },
         tags: [{ tag: 'component', value: list }, { tag: list, value: `{#${macro}}` }],
@@ -107,7 +112,7 @@ function discoveryRule(list, { name, macro, prefix = '', metrics }) {
       { lld_macro: `{#${macro}}`, path: '$.name' },
     ],
     preprocessing: [
-      { type: 'JSONPATH', parameters: [`$.${list}`] },
+      jsonPath(`$.${list}`),
       { type: 'DISCARD_UNCHANGED_HEARTBEAT', parameters: ['1h'] },
     ],
   };
@@ -116,17 +121,31 @@ function discoveryRule(list, { name, macro, prefix = '', metrics }) {
 // ---------------------------------------------------------------------------
 // Dashboard, shown on the host under Dashboards
 // ---------------------------------------------------------------------------
-const BLUE = '3987E5', ORANGE = 'D95926', GREEN = '429E47', RED = 'D03B3B', AMBER = 'F39C12';
+const BLUE = '3987E5', ORANGE = 'D95926', GREEN = '429E47', RED = 'D03B3B', AMBER = 'F39C12', YELLOW = 'E5C039', GREY = '6B7280';
 const int  = (name, value) => ({ type: 'INTEGER', name, value: String(value) });
 const str  = (name, value) => ({ type: 'STRING', name, value: String(value) });
 const item = (name, key) => ({ type: 'ITEM', name, value: { host: TEMPLATE, key: itemKey(key) } });
 const place = (x, y, width, height) => ({ x: String(x), y: String(y), width: String(width), height: String(height) });
 
-function tile(x, y, key, label, thresholds = []) {
+// Zabbix has no thousands separators and shows a state as "Running (1)". Its
+// description text can be reworked, so a tile shows the value as that.
+const COMMAS = ['(\\d)(?=(\\d{3})+$)', '\\1,'];
+function pretty(key) {
+  const { states } = SECTIONS.map(s => s.metrics[key]).find(Boolean);
+  const pairs = states ? states.flatMap((text, value) => [`^${value}$`, text]) : COMMAS;
+  return `{{ITEM.LASTVALUE}.regrepl(${pairs.map(p => `"${p}"`).join(',')})}`;
+}
+
+// plain: the value as Zabbix formats it, for ages, sizes and anything that can
+// be missing ("No data").
+function tile(x, y, key, label, { thresholds = [], plain = false } = {}) {
   return {
     type: 'item', name: label, ...place(x, y, 12, 2),
     fields: [
-      item('itemid.0', key), int('show.0', 2), int('value_size', 45), int('decimal_places', 0), // 2: only the value
+      item('itemid.0', key),
+      ...(plain
+        ? [int('show.0', 2), int('value_size', 45), int('decimal_places', 0)] // 2: only the value
+        : [int('show.0', 1), str('description', pretty(key)), int('desc_v_pos', 1), int('desc_size', 45), int('desc_bold', 1)]), // 1: only the description
       ...thresholds.flatMap(([at, color], i) => [str(`thresholds.${i}.color`, color), str(`thresholds.${i}.threshold`, at)]),
     ],
   };
@@ -137,8 +156,11 @@ function graph(x, y, width, name, lines, ref) {
     type: 'svggraph', name, ...place(x, y, width, 6),
     fields: [
       str('reference', ref),
-      ...lines.flatMap(([key, color], i) => [
-        int(`ds.${i}.dataset_type`, 0), item(`ds.${i}.itemids.0`, key), str(`ds.${i}.color.0`, color), int(`ds.${i}.fill`, 2),
+      ...lines.flatMap(([key, color, label], i) => [
+        int(`ds.${i}.dataset_type`, 0), item(`ds.${i}.itemids.0`, key), str(`ds.${i}.color.0`, color),
+        // Averaging per minute changes nothing, but Zabbix only shows the label with it.
+        int(`ds.${i}.aggregate_function`, 3), str(`ds.${i}.aggregate_interval`, '1m'), int(`ds.${i}.aggregate_grouping`, 1),
+        str(`ds.${i}.data_set_label`, label), int(`ds.${i}.fill`, 2),
       ]),
     ],
   };
@@ -153,11 +175,12 @@ function discoveredGraph(x, y, width, name, pattern, ref) {
 }
 
 const problems = (x, y, width, height) => ({
-  type: 'problems', name: 'Open problems', ...place(x, y, width, height), fields: [str('reference', 'PRBLM'), int('show_opdata', 2)],
+  type: 'problems', name: 'Open problems', ...place(x, y, width, height), fields: [str('reference', 'PRBLM'), int('show', 3), int('show_timeline', 0)], // 3: only what is open now
 });
 
-const ALERT = [['1', AMBER]];
-const DOWN  = [['0', RED], ['1', GREEN]];
+const ALERT = { thresholds: [['1', AMBER]] };
+const STATE = { thresholds: [['0', RED], ['1', GREEN], ['2', GREY]] }; // 2: not used
+const MODE  = { thresholds: [['1', BLUE]] }; // a choice, not a problem
 
 function dashboard() {
   return {
@@ -169,30 +192,30 @@ function dashboard() {
       { name: 'Overview', widgets: [
         tile(0, 0, 'dns_queries_24h', 'DNS queries, 24 hours'),
         tile(12, 0, 'dns_blocked_24h', 'Blocked, 24 hours'),
-        tile(24, 0, 'dns_blocked_sites_24h', 'Sites blocked, 24 hours'),
+        tile(24, 0, 'dns_would_block_24h', 'Would have been blocked'),
         tile(36, 0, 'students_active_15m', 'Students browsing'),
         tile(48, 0, 'dhcp_leases_active', 'DHCP leases'),
-        tile(60, 0, 'servers_online', 'Servers online', DOWN),
-        graph(0, 2, 36, 'DNS queries and blocks, per 5 minutes', [['dns_queries_5m', BLUE], ['dns_blocked_5m', ORANGE]], 'DNSQB'),
+        tile(60, 0, 'passive_mode_on', 'Passive Mode', MODE),
+        graph(0, 2, 36, 'DNS queries, per 5 minutes', [['dns_queries_5m', BLUE, 'All'], ['dns_blocked_5m', ORANGE, 'Blocked'], ['dns_would_block_5m', YELLOW, 'Would have been blocked']], 'DNSQB'),
         problems(36, 2, 36, 6),
-        tile(0, 8, 'dns_engine_up', 'DNS filter', DOWN),
-        tile(12, 8, 'dhcp_up', 'DHCP server', DOWN),
-        tile(24, 8, 'internet_up', 'Internet', DOWN),
-        tile(36, 8, 'internet_dns_up', 'Upstream DNS', DOWN),
-        tile(48, 8, 'certificate_days_left', 'Certificate days left', [['0', RED], ['14', AMBER], ['30', GREEN]]),
-        tile(60, 8, 'passive_mode_on', 'Passive Mode', ALERT),
+        tile(0, 8, 'servers_online', 'Servers online', { thresholds: [['0', RED], ['1', GREEN]] }),
+        tile(12, 8, 'dns_engine_up', 'DNS filter', STATE),
+        tile(24, 8, 'dhcp_up', 'DHCP server', STATE),
+        tile(36, 8, 'internet_up', 'Internet', STATE),
+        tile(48, 8, 'internet_dns_up', 'Upstream DNS', STATE),
+        tile(60, 8, 'certificate_days_left', 'Certificate days left', { thresholds: [['0', RED], ['14', AMBER], ['30', GREEN]], plain: true }),
       ] },
       { name: 'Filtering', widgets: [
-        tile(0, 0, 'blocklist_sites', 'Sites on blocklists'),
-        tile(12, 0, 'block_rules_total', 'Blocked by hand'),
-        tile(24, 0, 'sites_auto_blocked', 'Blocked by Site Review'),
+        tile(0, 0, 'dns_blocked_sites_24h', 'Sites blocked, 24 hours'),
+        tile(12, 0, 'dns_would_block_sites_24h', 'Sites that would be blocked'),
+        tile(24, 0, 'blocklist_sites', 'Sites on blocklists'),
         tile(36, 0, 'site_reviews_waiting', 'Sites to review', ALERT),
         tile(48, 0, 'unblock_requests_pending', 'Unblock requests', ALERT),
         tile(60, 0, 'safety_alerts_new', 'Safety alerts to review', ALERT),
-        graph(0, 2, 36, 'DNS block rate %', [['dns_block_rate_pct', ORANGE]], 'BRATE'),
-        graph(36, 2, 36, 'Pages opened and blocked in Chrome', [['pages_visited_5m', BLUE], ['pages_blocked_5m', ORANGE]], 'PAGES'),
-        graph(0, 8, 36, 'Students browsing', [['students_active_15m', BLUE]], 'STUDS'),
-        graph(36, 8, 36, 'Lessons running', [['lessons_active', GREEN]], 'LESSN'),
+        graph(0, 2, 36, 'Blocked by DNS, per 5 minutes', [['dns_blocked_5m', ORANGE, 'Blocked'], ['dns_would_block_5m', YELLOW, 'Would have been blocked']], 'BRATE'),
+        graph(36, 2, 36, 'Pages in Chrome, per 5 minutes', [['pages_visited_5m', BLUE, 'Opened'], ['pages_blocked_5m', ORANGE, 'Blocked']], 'PAGES'),
+        graph(0, 8, 36, 'Students browsing', [['students_active_15m', BLUE, 'Students']], 'STUDS'),
+        graph(36, 8, 36, 'Lessons running', [['lessons_active', GREEN, 'Lessons']], 'LESSN'),
       ] },
       { name: 'Network', widgets: [
         tile(0, 0, 'dhcp_leases_active', 'DHCP leases'),
@@ -202,17 +225,17 @@ function dashboard() {
         tile(48, 0, 'radius_devices_pending', 'RADIUS to approve', ALERT),
         tile(60, 0, 'vpn_clients_connected', 'VPN clients'),
         discoveredGraph(0, 2, 36, 'DHCP pool use %, by subnet', 'ClassGuard: DHCP * pool use', 'POOLS'),
-        graph(36, 2, 36, 'DHCP leases', [['dhcp_leases_active', BLUE]], 'LEASE'),
-        graph(0, 8, 36, 'RADIUS sign-ins, per 5 minutes', [['radius_accepts_5m', BLUE], ['radius_rejects_5m', RED]], 'RADIU'),
-        graph(36, 8, 36, 'Internet response time (ms)', [['internet_latency_ms', BLUE]], 'INETL'),
+        graph(36, 2, 36, 'DHCP leases', [['dhcp_leases_active', BLUE, 'Leases in use']], 'LEASE'),
+        graph(0, 8, 36, 'RADIUS sign-ins, per 5 minutes', [['radius_accepts_5m', BLUE, 'Accepted'], ['radius_rejects_5m', RED, 'Rejected']], 'RADIU'),
+        graph(36, 8, 36, 'Internet response time (ms)', [['internet_latency_ms', BLUE, 'Response time']], 'INETL'),
       ] },
       { name: 'Servers', widgets: [
-        tile(0, 0, 'servers_online', 'Servers online', DOWN),
-        tile(12, 0, 'shared_address_holders', 'Hold shared address', [['0', RED], ['1', GREEN], ['2', RED]]),
+        tile(0, 0, 'servers_online', 'Servers online', { thresholds: [['0', RED], ['1', GREEN]] }),
+        tile(12, 0, 'shared_address_holders', 'Hold shared address', { thresholds: [['0', RED], ['1', GREEN], ['2', RED]], plain: true }),
         tile(24, 0, 'server_warnings', 'Shared address warnings', ALERT),
-        tile(36, 0, 'backup_age', 'Last backup'),
-        tile(48, 0, 'database_bytes', 'Database size'),
-        tile(60, 0, 'security_findings_critical', 'Security findings', [['1', RED]]),
+        tile(36, 0, 'backup_age', 'Last backup', { plain: true }),
+        tile(48, 0, 'database_bytes', 'Database size', { plain: true }),
+        tile(60, 0, 'security_findings_critical', 'Security findings', { thresholds: [['1', RED]] }),
         discoveredGraph(0, 2, 24, 'CPU %', 'ClassGuard: * CPU use', 'CPUPC'),
         discoveredGraph(24, 2, 24, 'Memory %', 'ClassGuard: * memory use', 'MEMPC'),
         discoveredGraph(48, 2, 24, 'Disk %', 'ClassGuard: * disk use', 'DSKPC'),
@@ -247,7 +270,7 @@ function buildTemplate({ url = '' } = {}) {
       tags: [{ tag: 'component', value: 'raw' }],
     },
     systemItem('version', { name: 'version', text: true, trigger: {
-      expression: 'last({item},#1)<>last({item},#2)', name: 'ClassGuard was updated', priority: 'INFO', manualClose: true } }, 'system'),
+      expression: 'last({item},#1)<>last({item},#2) and nodata({item},1h)=0', name: 'ClassGuard was updated', priority: 'INFO', manualClose: true } }, 'system'),
     systemItem('uptime', { name: 'running for', units: 'uptime', trigger: {
       expression: 'nodata({item},5m)=1', name: 'no answer for 5 minutes. Check {$CLASSGUARD.URL} and the metrics token', priority: 'HIGH' } }, 'system'),
     systemItem('sections_failed', { name: 'groups of totals that could not be read', trigger: {
@@ -272,7 +295,9 @@ function buildTemplate({ url = '' } = {}) {
           ? { macro, type: 'SECRET_TEXT', description }
           : { macro, ...((macro === '{$CLASSGUARD.URL}' && url) || value ? { value: (macro === '{$CLASSGUARD.URL}' && url) || value } : {}), description })),
         dashboards: [dashboard()],
-        valuemaps: [{ uuid: uuid('valuemap:yes-no'), name: 'Yes or no', mappings: [{ value: '0', newvalue: 'No' }, { value: '1', newvalue: 'Yes' }] }],
+        valuemaps: allStates().map(([name, states]) => ({
+          uuid: uuid(`valuemap:${name}`), name, mappings: states.map((newvalue, value) => ({ value: String(value), newvalue })),
+        })),
       }],
     },
   };

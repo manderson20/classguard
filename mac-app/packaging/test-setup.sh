@@ -3,6 +3,7 @@
 # real permissions, turning one off again, and a teacher's lock. A stand-in for the
 # ClassGuard server runs on this Mac too. Removes everything afterwards.
 #   bash packaging/test-setup.sh
+#   bash packaging/test-setup.sh --only-lock    a teacher's lock, in about 2 minutes
 # The setup screen covers this Mac during the test. It ends by itself after
 # about 12 minutes at most, or 14 if this script was stopped. To get out early,
 # press Control-Option-Command-U and type setup-test-code.
@@ -25,7 +26,7 @@ if [ "$(id -u)" -ne 0 ]; then
   : > "$copy/log"
   tail -f "$copy/log" > >(tee "$here/setup-test.txt") & follow=$!
   trap 'kill "$follow" 2>/dev/null; rm -rf "$copy"' EXIT
-  cp -R "$here/dist" "$here/packaging" "$copy/" && chmod -R a+rX "$copy" || exit 1
+  cp -R "$here/dist" "$here/packaging" "$copy/" && echo "${1:-}" > "$copy/mode" && chmod -R a+rX "$copy" || exit 1
   osascript - "$copy/packaging/test-setup.sh" "$copy/log" <<'APPLESCRIPT'
 on run {script_file, log_file}
   do shell script "bash " & quoted form of script_file & " > " & quoted form of log_file & " 2>&1" with prompt "ClassGuard wants to test its setup screen on this Mac." with administrator privileges
@@ -36,6 +37,7 @@ APPLESCRIPT
   exit "$status"
 fi
 cd "$(dirname "$0")/.."
+mode=$(cat mode 2>/dev/null)
 bundle=/Applications/ClassGuard.app
 prefs=/Library/Preferences/org.classguard.mac
 managed="/Library/Managed Preferences/org.classguard.mac"
@@ -61,7 +63,7 @@ check() { # MESSAGE COMMAND...
 }
 within() { # SECONDS COMMAND...
   local until=$((SECONDS + $1)); shift
-  until "$@"; do [ "$SECONDS" -lt "$until" ] && [ "$SECONDS" -lt 720 ] || return 1; sleep 0.5; done
+  until "$@"; do [ "$SECONDS" -lt "$until" ] && [ "$SECONDS" -lt 840 ] || return 1; sleep 0.5; done
 }
 seen=
 state() { cat "$work/state" 2>/dev/null; }
@@ -71,7 +73,11 @@ is() { # PATTERN: what the app says about the two permissions
   [[ "$now" == $1 ]]
 }
 covering() { [ "$(as_user "$work/windows")" = yes ]; }
-uncovered() { ! covering; }
+# Not while macOS's own lock screen is up, which hides every window.
+uncovered() { [ "$(as_user "$work/windows")" = no ]; }
+codes() { # What was typed so far: never the code itself, only whether it was right.
+  [ ! -s "$work/codes" ] || sed 's/^/  a code was typed: /' "$work/codes" | while read -r line; do note "  $line"; done
+}
 says() { as_user osascript -e "display dialog \"$1\" with title \"ClassGuard test\" buttons {\"OK\"} default button 1 giving up after 90" >/dev/null 2>&1 & }
 
 cat > "$work/server.py" <<'PY'
@@ -83,7 +89,8 @@ def staff_codes(serial):
     print_ = hashlib.sha256(f'{slow}:{serial.upper()}'.encode()).hexdigest()
     return {'salt': 'salt', 'rounds': 1000, 'lock': [print_], 'setup': [print_]}
 work = sys.argv[1]
-settings = {'gate_enabled': True, 'gate_location': True, 'gate_administrators': True,
+setup = sys.argv[2] != '--only-lock'
+settings = {'gate_enabled': setup, 'gate_location': setup, 'gate_administrators': True,
             'organization_name': 'Setup test'}
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
@@ -103,10 +110,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except OSError: lock = ''
                 if 'rev' + lock != body.get('rev') or time.time() > until: break
                 time.sleep(0.2)
-            return self.answer({'rev': 'rev' + lock, 'lock': {'id': lock, 'by': 'Terry Teacher', 'message': None, 'seconds': int(lock)} if lock else None,
+            return self.answer({'rev': 'rev' + lock, 'lock': {'id': lock, 'by': 'Terry Teacher', 'message': 'This is a test. Click Teacher Override, type setup-test-code and press Return.', 'seconds': int(lock)} if lock else None,
                                 'blocked_apps': [], 'chrome_only': False, 'send_screen': None, 'send_apps': False})
         if what == 'override':
-            open(work + ('/override-ok' if body.get('ok') and body.get('proof') else '/override-wrong'), 'w').close()
+            right = bool(body.get('ok') and body.get('proof'))
+            with open(work + '/codes', 'a') as f: print(time.strftime('%T'), body.get('screen'), 'right' if right else 'WRONG', file=f)
+            if right: open(work + '/override-ok', 'w').close()
         if what == 'site-filter': return self.answer({'on': False, 'administrators': True, 'rev': '1'})
         self.answer({'ok': True})
     def answer(self, value):
@@ -130,7 +139,9 @@ CGGetActiveDisplayList(count, &displays, &count)
 let covers = windows.filter { ($0[kCGWindowOwnerName as String] as? String)?.hasPrefix("ClassGuard") == true
     && ($0[kCGWindowLayer as String] as? Int ?? 0) >= NSWindow.Level.screenSaver.rawValue }
     .map { CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary) ?? .zero }
-print(!displays.isEmpty && displays.allSatisfy { covers.contains(CGDisplayBounds($0)) } ? "yes" : "no")
+let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+if displays.isEmpty || session?["CGSSessionScreenIsLocked"] as? Bool == true { print("locked"); exit(0) }
+print(displays.allSatisfy { covers.contains(CGDisplayBounds($0)) } ? "yes" : "no")
 SWIFT
 swiftc -o "$work/windows" "$work/windows.swift" || exit 1
 chmod 755 "$work/windows"
@@ -141,7 +152,7 @@ stop_server() {
   for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f "$servers" >/dev/null || return 0; sleep 0.5; done
   pkill -9 -f "$servers"
 }
-start_server() { python3 "$work/server.py" "$work" & }
+start_server() { python3 "$work/server.py" "$work" "$mode" & }
 answers() { curl -fsS --max-time 2 http://localhost:8444/ >/dev/null 2>&1; }
 finish() {
   echo "Removing the test"
@@ -174,11 +185,12 @@ fi
 # Uncovers this Mac even if this script is stopped or hangs.
 guard=$(mktemp -d /private/var/root/classguard-setup.XXXXXX) || exit 1
 cp packaging/uninstall.sh "$guard/"
-nohup bash -c 'sleep 840; bash "$1/uninstall.sh"; rm -rf "$1"' _ "$guard" >/dev/null 2>&1 &
+nohup bash -c 'sleep 960; bash "$1/uninstall.sh"; rm -rf "$1"' _ "$guard" >/dev/null 2>&1 &
 watchdog=$!
 installer -pkg dist/ClassGuard.pkg -target / || exit 1
 
 SECONDS=0
+if [ "$mode" != --only-lock ]; then
 check "the setup screen covers the Mac" within 60 covering
 check "Screen Recording starts off" within 20 is "False *"
 is "* granted" && note "  Location was already on for ClassGuard, so that part isn't tested."
@@ -193,13 +205,17 @@ if [ "$failures" -eq 0 ]; then
   check "the app sees that it is on again" within 180 is "True *"
   check "the setup screen goes away again" within 15 uncovered
 fi
+else
+  check "the app is running" within 60 test -s "$work/state"
+fi
 if [ "$failures" -eq 0 ]; then
   says "Now a teacher's lock. In a few seconds this Mac is locked. Click Teacher Override, type setup-test-code and press Return."
   sleep 8
   echo 600 > "$work/lock"
   check "a teacher's lock covers the Mac" within 15 covering
-  check "the override code unlocks it" within 120 uncovered
-  check "the server hears that the code was right" within 15 test -e "$work/override-ok"
+  check "the override code unlocks it" within 240 test -e "$work/override-ok"
+  check "the lock screen goes away" within 5 uncovered
+  codes
   sleep 3
   check "it stays unlocked" uncovered
   echo 700 > "$work/lock"

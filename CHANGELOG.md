@@ -62,7 +62,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **Downloads for Macs have a clear name and version**, such as `ClassGuard_Mac_App_v0.5.0.pkg` and `ClassGuard_MDM_Profile_v0.5.0-1.mobileconfig`. The last number of the profile goes up when its settings change, and the profile shows it in your MDM and in the Mac's list of profiles.
 - **Device Fleet > Mac App** says when the profile has changed and needs to be downloaded again.
 - **The setup screen on Macs is a checklist.** It shows everything the school asks for, such as Screen Recording and Location. Each one gets a green check mark when it's on, or has a button that opens the right setting. It gives numbered steps for the one to do now, and keeps them beside System Settings while that's open. ClassGuard's menu in the menu bar shows the same. Needs version 0.5.0 of the app.
-- **Updating the Mac app leaves the website filter alone** unless the filter itself changed. Then the new one waits until after school hours, when nobody is using the Mac. ClassGuard never restarts a Mac. If macOS wants a restart to finish, the old filter stays until then, and **Device Fleet > Mac App** shows which Macs are waiting and since when.
+- **Updating the Mac app leaves the website filter alone** unless the filter itself changed. Then the new one waits until after school hours, when nobody is using the Mac. ClassGuard never restarts a Mac. If macOS wants a restart to finish, **Device Fleet > Mac App** shows which Macs are waiting and since when.
 - **The shared staff unlock code is gone**, and so is its button on the setup screen. Tech staff press Control-Option-Command-U there and type their own code to pause setup for an hour.
 - **The setup screen on Macs is harder to get around.** Force Quit is off while it covers the screen, and a Mac that starts without internet now also asks for Location. Needs version 0.5.0 of the app.
 
@@ -81,6 +81,38 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - Staff are never locked, and none of the teacher controls apply to their Macs.
 - Migrations 154 and 156 add the tables and settings; 155, 159 and 168 update the help articles, and 155 adds two, for Mac App Use and Staff Override Codes.
 - App use, locks and app blocks aren't in configuration backups.
+
+---
+
+## [0.46.2] - 2027-01-01
+
+### Fixed
+
+- **Website lists that could no longer be downloaded.** Both Hagezi category lists and the two OISD blocklists have new addresses. Three lists are turned off: Shallalist closed, URLhaus now needs a personal key, and OpenPhish allows personal use only. Phishing Army takes their place, next to Hagezi's threat list. Websites already imported stay, and a list whose address you changed is left alone.
+- **Sync now** beside one category list did nothing.
+- A download with no websites in it counts as failed instead of as a successful sync.
+- Zabbix: an alert about a list or sync says which one, and a list that was never downloaded alerts too. "ClassGuard was updated" clears after an hour instead of a day. An alert about something that is gone closes by itself. One failed read no longer makes servers and syncs look gone.
+
+### Added
+
+- **Categories ▸ Sources** shows why and when a list last failed. ClassGuard tries it again every night instead of a week later.
+- Zabbix dashboard: what would have been blocked in Passive Mode or Dry Run Mode, for DNS queries and for sites.
+
+### Changed
+
+- Zabbix dashboard: numbers have thousands separators, states say On, Running or Working instead of "Yes (1)", and the DHCP server shows "Not used" when no subnets are set up. Passive Mode is blue, not a warning. Graphs have short labels, and **Open problems** lists only what is open now. Download and import the template again to get this.
+
+---
+
+## [0.46.1] - 2027-01-01
+
+### Changed
+
+- Routine package updates for the dashboard (Recharts, React Query, Vite and Tailwind) and the Chrome extension's build (webpack). Nothing looks or works differently, and the extension's version stays 0.0.33.
+
+### Removed
+
+- `dotenv-webpack` from the Chrome extension's build. Nothing used it.
 
 ---
 

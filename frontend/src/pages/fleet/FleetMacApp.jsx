@@ -351,15 +351,14 @@ function KeyConflict({ device }) {
 
 function SiteFilterCell({ device }) {
   if (device.filter_update) {
-    const since = new Date(device.filter_update_since).toLocaleDateString([], { dateStyle: 'medium' });
+    const since = new Date(device.filter_update_since).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    const [label, why] = device.filter_update === 'restart'
+      ? ['Waiting for a restart', 'The next restart finishes it.']
+      : ['New version waiting', 'Goes in after school hours.'];
     return (
       <>
-        <span className="badge-yellow">{device.filter_update === 'restart' ? 'Waiting for a restart' : 'New version waiting'}</span>
-        <div className="text-xs text-slate-500 whitespace-normal max-w-56 mt-1">
-          Since {since}. {device.filter_update === 'restart'
-            ? 'macOS finishes updating the filter when this Mac restarts.'
-            : 'It goes in after school hours, when nobody is using this Mac.'}
-        </div>
+        <span className="badge-yellow whitespace-nowrap">{label}</span>
+        <div className="text-xs text-slate-500 whitespace-nowrap mt-1">Since {since}. {why}</div>
       </>
     );
   }
@@ -419,7 +418,7 @@ function DevicesCard({ version, autoUpdate, siteFilter }) {
         </p>
         {restart.length > 0 && (
           <p className="text-sm text-amber-800 mt-1">
-            {restart.length} {restart.length === 1 ? 'is' : 'are'} waiting for a restart to finish updating the website filter.{' '}
+            {restart.length} {restart.length === 1 ? 'Mac is' : 'Macs are'} waiting for a restart to finish updating the website filter.{' '}
             <button className="text-blue-600 hover:underline" aria-pressed={onlyRestart} onClick={() => setOnlyRestart(!onlyRestart)}>
               {onlyRestart ? 'Show all Macs' : 'Show only these'}
             </button>
@@ -448,7 +447,7 @@ function DevicesCard({ version, autoUpdate, siteFilter }) {
             <thead>
               <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
                 {mayUpdate && <th className="pl-4 py-2"><span className="sr-only">Select</span></th>}
-                {['Mac', 'Signed in', 'Screen Recording', 'Location', ...(siteFilter ? ['Site filter'] : []), 'Setup screen', 'Profile', 'macOS', 'App', 'Uptime', 'Last seen', ''].map(h => (
+                {['Mac', 'App', 'Signed in', 'Screen Recording', 'Location', ...(siteFilter ? ['Site filter'] : []), 'Setup screen', 'Profile', 'macOS', 'Uptime', 'Last seen', ''].map(h => (
                   <th key={h} className="px-4 py-2 font-medium whitespace-nowrap">{h}</th>
                 ))}
               </tr>
@@ -472,6 +471,9 @@ function DevicesCard({ version, autoUpdate, siteFilter }) {
                     <div className="text-xs text-slate-500">{d.serial_number}{d.assigned_user && ` · ${d.assigned_user}`}</div>
                     <KeyConflict device={d} />
                   </td>
+                  <td className="px-4 py-2 whitespace-nowrap">
+                    <VersionCell device={d} latest={version} autoUpdate={autoUpdate} />
+                  </td>
                   <td className="px-4 py-2">{d.console_user || '—'}</td>
                   <td className="px-4 py-2"><PermissionBadge value={d.screen_recording} /></td>
                   <td className="px-4 py-2 whitespace-nowrap"><LocationBadge value={d.location_status} /></td>
@@ -479,9 +481,6 @@ function DevicesCard({ version, autoUpdate, siteFilter }) {
                   <td className="px-4 py-2 whitespace-nowrap"><SetupScreenCell device={d} /></td>
                   <td className="px-4 py-2">{d.has_profile ? 'Yes' : 'No'}</td>
                   <td className="px-4 py-2">{d.os_version || '—'}</td>
-                  <td className="px-4 py-2 whitespace-nowrap">
-                    <VersionCell device={d} latest={version} autoUpdate={autoUpdate} />
-                  </td>
                   <td className="px-4 py-2 whitespace-nowrap"><UptimeCell device={d} /></td>
                   <td className="px-4 py-2 whitespace-nowrap">
                     {d.online ? <span className="badge-green">Online</span> : timeAgo(d.last_seen_at)}
@@ -512,7 +511,7 @@ export default function FleetMacApp() {
   const { data: info, error } = useQuery({ queryKey: ['mac-app'], queryFn: () => api.get('/mac-app') });
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
+    <div className="p-6 max-w-6xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-900 mb-1">Mac App</h1>
         <p className="text-slate-500 text-sm">
