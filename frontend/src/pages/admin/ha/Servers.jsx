@@ -224,7 +224,7 @@ function Overview() {
         <li key={page} className="px-4 py-3 grid grid-cols-[1fr_auto] sm:grid-cols-[12rem_1fr_auto] items-center gap-x-4 gap-y-1">
           <span className="font-medium text-slate-900 row-start-1">{name}</span>
           <span className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-1 sm:col-start-2 [&>span]:whitespace-normal"><Status kind={kind}>{text}</Status></span>
-          <Link to={`/admin/ha/${page}`} className="font-medium text-primary-700 hover:underline row-start-1 col-start-2 sm:col-start-3">{text === 'Not set up' ? 'Set Up' : 'Open'}</Link>
+          <Link to={`/admin/ha/${page}`} className="font-medium text-primary-700 hover:underline row-start-1 col-start-2 sm:col-start-3">{text === 'Not Set Up' ? 'Set Up' : 'Open'}</Link>
         </li>
       ))}
     </ul>
