@@ -10,6 +10,7 @@ const tls = require('tls');
 const { query } = require('../db');
 
 const PROBLEM = /CERT|certificate|SELF_SIGNED|UNABLE_TO_(GET_ISSUER|VERIFY_LEAF)/i;
+const isAboutCertificate = (err) => PROBLEM.test(`${err.code || ''} ${err.message}`);
 
 // Does this address have a certificate that holds? null when it didn't answer.
 function certificateHolds(address, timeout = 5000) {
@@ -18,10 +19,10 @@ function certificateHolds(address, timeout = 5000) {
     try { url = new URL(address); } catch { return resolve(null); }
     if (url.protocol !== 'https:') return resolve(null);
     const host = url.hostname.replace(/^\[|\]$/g, '');
-    const socket = tls.connect({ host, port: Number(url.port) || 443, rejectUnauthorized: false, ...(!net.isIP(host) && { servername: host }) },
-      () => { resolve(socket.authorized); socket.destroy(); });
+    const socket = tls.connect({ host, port: Number(url.port) || 443, ...(!net.isIP(host) && { servername: host }) },
+      () => { resolve(true); socket.destroy(); });
     socket.setTimeout(timeout, () => { resolve(null); socket.destroy(); });
-    socket.on('error', () => resolve(null));
+    socket.on('error', (err) => resolve(isAboutCertificate(err) ? false : null));
   });
 }
 
@@ -37,7 +38,7 @@ async function settle(controller) {
 
 // Says what to do about a certificate that was refused. Other errors stay as they are.
 function explain(err, how) {
-  if (PROBLEM.test(`${err.code || ''} ${err.message}`)) {
+  if (isAboutCertificate(err)) {
     err.message = `The certificate of this address can't be trusted (${err.code || err.message}), so ClassGuard sent no password. Renew the certificate, or ${how}.`;
   }
   return err;
