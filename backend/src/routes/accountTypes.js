@@ -43,7 +43,7 @@ router.param('id', (req, res, next, id) => {
 
 // GET /api/v1/account-types — the names also label people on Users and in the
 // Google OU rules, so those pages' permissions are enough to read them.
-router.get('/', authenticate, requirePermission('account_types.view', 'users.view', 'integrations.view'), async (req, res) => {
+router.get('/', authenticate, requirePermission('account_types.view', 'users.view', 'integrations.view', { places: true }), async (req, res) => {
   const { rows } = await query(
     `SELECT t.id, t.name, t.description, t.base_role,
             (SELECT COUNT(*)::int FROM users u WHERE u.account_type_id = t.id AND u.role = t.base_role) AS user_count

@@ -11,7 +11,7 @@ ClassGuard runs as a set of Docker containers on each node, orchestrated by Comp
 - **PostgreSQL** — primary datastore. In an HA pair, one node is the writable primary and the other a streaming replica.
 - **Redis** — cache and the real-time event/log stream backbone.
 - **DNS engine** — the network-level filtering resolver (bulk blocklists, category filtering, per-policy resolution).
-- **FreeRADIUS** *(optional)* — network access control front-end; see [[RADIUS / NAC|RADIUS NAC]]. Runs on the host, driven by the API.
+- **FreeRADIUS** *(optional)* — network access control front-end; see [[Network Access (RADIUS)]]. Runs on the host, driven by the API.
 - **ClassGuard for Mac** *(first version, test Macs only)* — a native Mac app that the server hosts and manages. It currently handles the Screen Recording permission and reports each Mac's status; it doesn't filter, or send screens or app use, yet. See [[Mac App]].
 
 ## Two filtering layers

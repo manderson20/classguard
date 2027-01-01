@@ -46,9 +46,7 @@ export default function SecurityScanPage() {
       {isLoading ? (
         <div className="text-slate-500 text-sm">Loading…</div>
       ) : !scan ? (
-        <div className="card p-8 text-center text-slate-500 text-sm">
-          No scan has run yet — click "Run Scan Now" or wait for tonight's scheduled scan (5:30am).
-        </div>
+        <div className="card p-8 text-center text-slate-500 text-sm">No scan yet. Click "Run Scan Now", or wait for tonight's scan at 5:30 AM.</div>
       ) : (
         <>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 mb-6">
@@ -61,7 +59,7 @@ export default function SecurityScanPage() {
 
           <p className="text-xs text-slate-500 mb-4">
             Last scanned {new Date(scan.started_at).toLocaleString()}
-            {scan.status === 'failed' && <span className="text-red-600 ml-2">— scan failed: {scan.error}</span>}
+            {scan.status === 'failed' && <span className="text-red-600 ml-2">Scan failed: {scan.error}</span>}
           </p>
 
           <div className="table-card">
@@ -88,7 +86,7 @@ export default function SecurityScanPage() {
                         <div className="flex items-center gap-1.5">
                           <Status kind={SEVERITY[f.severity]?.[0] || 'info'}>{SEVERITY[f.severity]?.[1] || f.severity}</Status>
                           {f.is_kev && (
-                            <span className="text-xs font-bold text-red-700" title={`CISA KEV — required action by ${f.kev_due_date}`}>
+                            <span className="text-xs font-bold text-red-700" title={`CISA KEV: action required by ${f.kev_due_date}`}>
                               KEV
                             </span>
                           )}

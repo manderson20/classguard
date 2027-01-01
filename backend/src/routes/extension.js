@@ -13,6 +13,7 @@ const { authenticate }    = require('../middleware/auth');
 const { requireSuperadmin }  = require('../middleware/roles');
 const { can } = require('../services/permissions');
 const { Allowance, roomOnDisk, firstAlert, forgetAlert } = require('../services/fairUse');
+const places = require('../services/places');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const deviceProtection = require('../services/deviceProtection');
 const unblockNotices = require('../services/unblockNotices');
@@ -613,7 +614,7 @@ router.post('/internal/tab-events/bulk', authenticate, requireSuperadmin, async 
 //
 // Query params: student_id, url (substring match), action, is_direct_ip, from, to, page, limit
 // ---------------------------------------------------------------------------
-router.get('/browser-history', authenticate, requirePermission('browser_history.view', 'class_activity.view'), async (req, res) => {
+router.get('/browser-history', authenticate, requirePermission('browser_history.view', 'class_activity.view', { places: true }), async (req, res) => {
   const {
     student_id, url, action, is_direct_ip, lesson_session_id,
     from, to,
@@ -654,11 +655,12 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
 
   // Teachers can only see their own students — same scoping as dns.js's /logs
   if (!can(req.user, 'browser_history.view')) {
-    conditions.push(`user_id IN (
+    const covered = places.personIn(places.limitsOf(req.user, 'browser_history.view'), 'bh.user_id', values);
+    conditions.push(`(${covered} OR user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
       WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
-    )`);
+    ))`);
     values.push(req.user.userId);
   }
 
@@ -674,7 +676,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
        LIMIT ${PAGE_LIMIT} OFFSET ${OFFSET}`,
       values
     ),
-    query(`SELECT COUNT(*) AS total FROM browser_history ${where}`, values),
+    query(`SELECT COUNT(*) AS total FROM browser_history bh ${where}`, values),
   ]);
 
   res.json({
@@ -990,10 +992,18 @@ async function analyseScreenshot(screenshotId, filePath, buffer) {
   }
 }
 
+// One student's screenshots: with the permission, in the places it is limited to,
+// or for a student of their own. Without class_screens that last one never
+// applies, since the action has to match.
+async function mayReview(req, permission, studentId) {
+  if (await places.reaches(req.user, studentId, permission)) return true;
+  return can(req.user, `class_screens.${permission.split('.')[1]}`) && teacherOwnsStudent(req.user.userId, studentId);
+}
+
 // ---------------------------------------------------------------------------
 // GET /api/v1/extension/screenshots  — admin/teacher list
 // ---------------------------------------------------------------------------
-router.get('/screenshots', authenticate, requirePermission('screenshots.view', 'class_screens.view'), async (req, res) => {
+router.get('/screenshots', authenticate, requirePermission('screenshots.view', 'class_screens.view', { places: true }), async (req, res) => {
   const { student_id, class_id, from, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
 
   // A teacher could previously browse ANY student's screenshots, not just
@@ -1002,7 +1012,7 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
   // (that's the point of the Live View feature too), but a teacher is.
   if (!can(req.user, 'screenshots.view')) {
     if (student_id) {
-      if (!(await teacherOwnsStudent(req.user.userId, student_id))) {
+      if (!(await mayReview(req, 'screenshots.view', student_id))) {
         return res.status(403).json({ error: 'This student is not on one of your rosters' });
       }
     } else {
@@ -1024,11 +1034,12 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
   }
   if (status) { conditions.push(`s.status = $${params.length+1}`); params.push(status); }
   if (!can(req.user, 'screenshots.view') && !student_id) {
-    conditions.push(`s.student_id IN (
+    const covered = places.personIn(places.limitsOf(req.user, 'screenshots.view'), 's.student_id', params);
+    conditions.push(`(${covered} OR s.student_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
       WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${params.length+1})
-    )`);
+    ))`);
     params.push(req.user.userId);
   }
 
@@ -1062,11 +1073,11 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
 // ---------------------------------------------------------------------------
 // GET /api/v1/extension/screenshots/:id/image  — stream the PNG file
 // ---------------------------------------------------------------------------
-router.get('/screenshots/:id/image', authenticate, requirePermission('screenshots.view', 'class_screens.view'), async (req, res) => {
+router.get('/screenshots/:id/image', authenticate, requirePermission('screenshots.view', 'class_screens.view', { places: true }), async (req, res) => {
   const { rows } = await pool.query('SELECT file_path, student_id FROM screenshots WHERE id = $1', [req.params.id]);
   if (!rows.length) return res.status(404).json({ error: 'not found' });
 
-  if (!can(req.user, 'screenshots.view') && !(await teacherOwnsStudent(req.user.userId, rows[0].student_id))) {
+  if (!(await mayReview(req, 'screenshots.view', rows[0].student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
 
@@ -1093,7 +1104,7 @@ router.get('/screenshots/:id/image', authenticate, requirePermission('screenshot
 // ---------------------------------------------------------------------------
 const SCREENSHOT_STATUSES = ['new', 'in_review', 'resolved', 'dismissed'];
 
-router.patch('/screenshots/:id', authenticate, requirePermission('screenshots.edit', 'class_screens.edit'), async (req, res) => {
+router.patch('/screenshots/:id', authenticate, requirePermission('screenshots.edit', 'class_screens.edit', { places: true }), async (req, res) => {
   const { status, resolution_notes } = req.body;
   const assigned_to = req.body.assigned_to === 'self' ? req.user.userId : req.body.assigned_to;
   if (status && !SCREENSHOT_STATUSES.includes(status)) {
@@ -1103,7 +1114,7 @@ router.patch('/screenshots/:id', authenticate, requirePermission('screenshots.ed
   if (!can(req.user, 'screenshots.edit')) {
     const { rows: [shot] } = await pool.query('SELECT student_id FROM screenshots WHERE id = $1', [req.params.id]);
     if (!shot) return res.status(404).json({ error: 'not found' });
-    if (!(await teacherOwnsStudent(req.user.userId, shot.student_id))) {
+    if (!(await mayReview(req, 'screenshots.edit', shot.student_id))) {
       return res.status(403).json({ error: 'This student is not on one of your rosters' });
     }
   }
@@ -1137,11 +1148,11 @@ router.patch('/screenshots/:id', authenticate, requirePermission('screenshots.ed
 // Teacher requests a live screenshot from a student's device via Socket.io.
 // Body: { student_id }
 // ---------------------------------------------------------------------------
-router.post('/request-screenshot', authenticate, requirePermission('screenshots.view', 'class_screens.view'), async (req, res) => {
+router.post('/request-screenshot', authenticate, requirePermission('screenshots.view', 'class_screens.view', { places: true }), async (req, res) => {
   const { student_id } = req.body;
   if (!student_id) return res.status(400).json({ error: 'student_id required' });
 
-  if (!can(req.user, 'screenshots.view') && !(await teacherOwnsStudent(req.user.userId, student_id))) {
+  if (!(await mayReview(req, 'screenshots.view', student_id))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
 

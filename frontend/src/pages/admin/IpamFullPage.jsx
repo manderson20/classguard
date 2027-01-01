@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { ask, tell } from '../../lib/ask';
 import Modal from '../../components/Modal';
+import InstructionsLink from '../../components/InstructionsLink';
 import Choice from '../../components/page/Choice';
 import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
@@ -37,7 +38,7 @@ function Badge({ label, color = 'slate' }) {
 function Field({ label, children, hint }) {
   return (
     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-      <span>{label}{hint && <span className="ml-1 font-normal text-slate-400">— {hint}</span>}</span>
+      <span>{label}{hint && <span className="ml-1 font-normal text-slate-400">({hint})</span>}</span>
       {children}
     </label>
   );
@@ -83,7 +84,7 @@ function UtilBar({ used, total, compact = false, threshold = 90 }) {
     <div>
       <div className="flex justify-between text-xs text-slate-500 mb-1">
         <span>{used} used / {total} hosts</span>
-        <span className={overAlert ? 'text-red-600 font-semibold' : ''}>{pct}%{overAlert ? ` — over ${threshold}% threshold` : ''}</span>
+        <span className={overAlert ? 'text-red-600 font-semibold' : ''}>{pct}%{overAlert ? `, over ${threshold}% threshold` : ''}</span>
       </div>
       <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
         <div className={`h-full ${barColor} rounded-full transition-all`} style={{ width: `${pct}%` }} />
@@ -186,7 +187,7 @@ function CidrCalculator() {
     <div className="max-w-3xl flex flex-col gap-5">
       <SectionHeader title="Calculator">Works out what a network holds and how it can be split.</SectionHeader>
       <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wide">Enter CIDR block</label>
+        <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wide">Enter CIDR Block</label>
         <input className={`${INPUT} font-mono text-base`} value={cidr} onChange={e => setCidr(e.target.value)}
           placeholder="10.10.0.0/24" />
       </div>
@@ -213,11 +214,11 @@ function CidrCalculator() {
 
           {splitOptions.length > 0 && (
             <div>
-              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Split options</h3>
+              <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Split Options</h3>
               <div className="table-card">
                 <table>
                   <thead>
-                    <tr>{['Prefix','Subnets','Hosts/subnet','Total hosts'].map(h =>
+                    <tr>{['Prefix','Subnets','Hosts/subnet','Total Hosts'].map(h =>
                       <th key={h}>{h}</th>)}</tr>
                   </thead>
                   <tbody>
@@ -367,16 +368,16 @@ function IpForm({ form, setForm, isNew, subnetId, subnetIsPublic, error }) {
         </Field>
         <Field label="Status">
           <select className={SELECT} value={form.status} onChange={e => f('status', e.target.value)}>
-            <option value="used">Used — in service</option>
-            <option value="reserved">Reserved — held for future use</option>
-            <option value="offline">Offline — device down</option>
-            <option value="free">Free — available</option>
+            <option value="used">Used: In Service</option>
+            <option value="reserved">Reserved: Held for Future Use</option>
+            <option value="offline">Offline: Device Down</option>
+            <option value="free">Free: Available</option>
           </select>
         </Field>
         <div className="flex items-end pb-1">
           <label className="flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
             <input type="checkbox" checked={form.is_gateway} onChange={e => f('is_gateway', e.target.checked)} className="rounded"/>
-            Mark as gateway
+            Mark as Gateway
           </label>
         </div>
       </div>
@@ -396,10 +397,10 @@ function IpForm({ form, setForm, isNew, subnetId, subnetIsPublic, error }) {
           <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">NAT Mapping</div>
           {publicIps.length === 0 ? (
             <p className="text-xs text-slate-400">
-              No public IPs available — mark a subnet as "Public IP space" in its settings first.
+              No public IP addresses yet. Turn on "Public IP Space" in a subnet's settings first.
             </p>
           ) : (
-            <Field label="Paired public IP" hint="auto-creates a static NAT rule in the NAT tab">
+            <Field label="Paired Public IP" hint="auto-creates a static NAT rule in the NAT tab">
               <select
                 className={SELECT}
                 value={form.nat_public_ip || ''}
@@ -408,7 +409,7 @@ function IpForm({ form, setForm, isNew, subnetId, subnetIsPublic, error }) {
                 <option value="">None</option>
                 {publicIps.map(ip => (
                   <option key={ip.id} value={ip.ip}>
-                    {ip.ip}{ip.hostname ? ` — ${ip.hostname}` : ''}{ip.subnet_name ? ` (${ip.subnet_name})` : ''}
+                    {ip.ip}{ip.hostname ? `: ${ip.hostname}` : ''}{ip.subnet_name ? ` (${ip.subnet_name})` : ''}
                   </option>
                 ))}
               </select>
@@ -574,11 +575,11 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
           <div className="flex flex-wrap gap-3 text-xs text-slate-500 mt-1">
             {subnet.section_name && <span>Section: <strong className="text-slate-700">{subnet.section_name}</strong></span>}
             {subnet.vrf_name     && <span>VRF: <strong className="text-slate-700">{subnet.vrf_name}</strong></span>}
-            {subnet.vlan_name    && <span>VLAN <strong className="text-slate-700">{subnet.vlan_id} — {subnet.vlan_name}</strong></span>}
+            {subnet.vlan_name    && <span>VLAN <strong className="text-slate-700">{subnet.vlan_id}: {subnet.vlan_name}</strong></span>}
             {subnet.gateway      && <span>GW: <span className="font-mono text-slate-700">{subnet.gateway}</span></span>}
             {dhcpLinked && (
               <span className="bg-cyan-100 text-cyan-800 px-2 py-0.5 rounded-full font-medium">
-                DHCP scope linked — pool {subnet.dhcp_pool_start} – {subnet.dhcp_pool_end}
+                DHCP subnet linked, pool {subnet.dhcp_pool_start} – {subnet.dhcp_pool_end}
               </span>
             )}
           </div>
@@ -727,8 +728,8 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
                 <td className="text-right">
                   <RowMenu label={addr.ip} items={[
                     { label: 'Edit', onClick: () => openEdit(addr) },
-                    dhcpLinked && addr.address_status === 'reserved' && { label: 'Un-reserve', onClick: async () => {
-                      if (await ask({ title: `Remove the DHCP reservation for ${addr.ip}?`, text: 'It will become a regular DHCP-assignable address again.', action: 'Un-reserve', danger: false })) unreserveDhcp.mutate(addr);
+                    dhcpLinked && addr.address_status === 'reserved' && { label: 'Unreserve', onClick: async () => {
+                      if (await ask({ title: `Remove the DHCP reservation for ${addr.ip}?`, text: 'It will become a regular DHCP-assignable address again.', action: 'Unreserve', danger: false })) unreserveDhcp.mutate(addr);
                     } },
                     dhcpLinked && addr.address_status !== 'reserved' && { label: 'Reserve', onClick: () => {
                       if (!addr.mac_address) tell('Add a MAC address first', 'DHCP needs the MAC address of the device to reserve this IP for it.');
@@ -741,7 +742,7 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
             ))}
             {!isLoading && !data.addresses.length && (
               <tr><td colSpan={10} className="text-center text-slate-500">
-                No IPs documented in this subnet — click <strong>Add IP</strong> to start
+                No addresses documented in this subnet yet. Click <strong>Add IP</strong> to start.
               </td></tr>
             )}
           </tbody>
@@ -799,7 +800,7 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
 
       {/* Edit Subnet modal */}
       {subnetEditOpen && (
-        <Modal title={`Edit Subnet — ${subnet.subnet}`} onClose={() => setSubnetEditOpen(false)} wide>
+        <Modal title={`Edit Subnet ${subnet.subnet}`} onClose={() => setSubnetEditOpen(false)} wide>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Subnet CIDR">
               <input className={INPUT} value={subnetForm.subnet || ''} disabled
@@ -832,7 +833,7 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
             <Field label="VLAN">
               <select className={SELECT} value={subnetForm.vlan_id || ''} onChange={e => setSF('vlan_id', e.target.value || null)}>
                 <option value="">None</option>
-                {vlans.map(v => <option key={v.id} value={v.id}>{v.vlan_id} — {v.name}</option>)}
+                {vlans.map(v => <option key={v.id} value={v.id}>{v.vlan_id}: {v.name}</option>)}
               </select>
             </Field>
             <Field label="Location">
@@ -844,7 +845,7 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
             <Field label="Description">
               <input className={INPUT} value={subnetForm.description || ''} onChange={e => setSF('description', e.target.value)} />
             </Field>
-            <Field label="Alert threshold %" hint="Warn when utilization reaches this %">
+            <Field label="Alert Threshold %" hint="Warn when utilization reaches this %">
               <input type="number" min="1" max="100" className={INPUT}
                 value={subnetForm.alert_threshold_pct ?? 90}
                 onChange={e => setSF('alert_threshold_pct', e.target.value ? parseInt(e.target.value, 10) : 90)} />
@@ -860,7 +861,7 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-primary-600"
                 checked={!!subnetForm.is_public} onChange={e => setSF('is_public', e.target.checked)} />
-              <span className="text-sm font-semibold text-slate-700">Public IP space</span>
+              <span className="text-sm font-semibold text-slate-700">Public IP Space</span>
             </label>
           </div>
           <div className="flex justify-end gap-2 mt-4">
@@ -922,7 +923,7 @@ function ImportModal({ onClose, onDone }) {
   const filename = type === 'subnets' ? 'classguard_subnets_sample.csv' : 'classguard_addresses_sample.csv';
   const hint = type === 'subnets'
     ? 'Required: subnet (CIDR). Optional: name, gateway, ip_version (default 4), description, notes, section (name), vlan_id (numeric).'
-    : 'Required: subnet (CIDR matching an existing IPAM subnet), ip. Optional: hostname, mac_address, owner, description, status (used|free|reserved|offline|dhcp), device_type.';
+    : 'Required: subnet (CIDR matching a subnet that is already here), ip. Optional: hostname, mac_address, owner, description, status (used|free|reserved|offline|dhcp), device_type.';
 
   function onFile(e) {
     const file = e.target.files?.[0];
@@ -969,7 +970,7 @@ function ImportModal({ onClose, onDone }) {
           <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">CSV Format</span>
           <button onClick={() => downloadSample(filename, sample)}
             className="text-xs text-primary-600 hover:underline font-medium">
-            Download sample file
+            Download Sample File
           </button>
         </div>
         <pre className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs font-mono text-slate-700 overflow-x-auto">
@@ -978,7 +979,7 @@ function ImportModal({ onClose, onDone }) {
         <p className="text-xs text-slate-400 mt-1.5">{hint}</p>
         {type === 'addresses' && (
           <p className="text-xs text-amber-600 mt-1">
-            For phpIPAM exports: the subnet field must be CIDR notation (e.g. 10.10.0.0/24). Combine phpIPAM's subnet address + mask columns before importing.
+            The subnet column has to look like 10.10.0.0/24. <InstructionsLink to="ipam" />
           </p>
         )}
       </div>
@@ -989,7 +990,7 @@ function ImportModal({ onClose, onDone }) {
           <svg className="w-8 h-8 text-slate-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
           </svg>
-          <span className="text-sm font-medium text-slate-600">Click to upload CSV</span>
+          <span className="text-sm font-medium text-slate-600">Click to Upload CSV</span>
           <span className="text-xs text-slate-400 mt-1">Header row required · comma-separated</span>
           <input type="file" accept=".csv,.txt" className="hidden" onChange={onFile} />
         </label>
@@ -999,9 +1000,9 @@ function ImportModal({ onClose, onDone }) {
       {rows && !result && (
         <div className="mb-4">
           <div className="flex items-center justify-between mb-1.5">
-            <p className="text-xs font-medium text-slate-600">{rows.length} row{rows.length !== 1 ? 's' : ''} parsed — preview (first 5):</p>
+            <p className="text-xs font-medium text-slate-600">{rows.length} row{rows.length !== 1 ? 's' : ''} read. The first 5:</p>
             <label className="text-xs text-primary-600 hover:underline cursor-pointer">
-              Change file
+              Change File
               <input type="file" accept=".csv,.txt" className="hidden" onChange={onFile} />
             </label>
           </div>
@@ -1061,7 +1062,7 @@ function ImportModal({ onClose, onDone }) {
         )}
         {result && (
           <button onClick={() => { setRows(null); setResult(null); }} className="btn-primary text-sm">
-            Import another file
+            Import Another File
           </button>
         )}
       </div>
@@ -1135,12 +1136,12 @@ function SplitModal({ subnet, onClose, onDone }) {
             <span className="font-mono font-semibold">{subnet.subnet}</span>
             {subnet.name && <span className="text-slate-400"> ({subnet.name})</span>}.
           </p>
-          <Field label="Split into prefix length">
+          <Field label="Split into Prefix Length">
             <select className={SELECT} value={prefix} onChange={e => setPrefix(e.target.value)}>
               <option value="">Select…</option>
               {options.map(p => (
                 <option key={p} value={p}>
-                  /{p} — {Math.pow(2, p - parentPre).toLocaleString()} subnets × {hostsInCidr(`0.0.0.0/${p}`, 4).toLocaleString()} hosts each
+                  /{p}: {Math.pow(2, p - parentPre).toLocaleString()} subnets × {hostsInCidr(`0.0.0.0/${p}`, 4).toLocaleString()} hosts each
                 </option>
               ))}
             </select>
@@ -1148,7 +1149,7 @@ function SplitModal({ subnet, onClose, onDone }) {
           {prefix && (
             <div className={`mt-3 p-3 rounded-lg text-sm ${tooMany ? 'bg-red-50 border border-red-200 text-red-700' : 'bg-blue-50 border border-blue-200 text-blue-700'}`}>
               {tooMany
-                ? `${numSubs.toLocaleString()} subnets exceeds the 1,024 limit — choose a smaller split.`
+                ? `${numSubs.toLocaleString()} subnets is over the limit of 1,024. Choose a smaller split.`
                 : `Will create ${numSubs.toLocaleString()} × /${prefix} subnets as children of ${subnet.subnet}. Already-existing subnets are skipped.`}
             </div>
           )}
@@ -1199,7 +1200,7 @@ function AuditModal({ subnet, onClose }) {
   });
   const actionColor = { INSERT: 'bg-green-100 text-green-700', UPDATE: 'bg-blue-100 text-blue-700', DELETE: 'bg-red-100 text-red-700' };
   return (
-    <Modal title={`Change History — ${subnet.subnet}${subnet.name ? ` (${subnet.name})` : ''}`} onClose={onClose} wide>
+    <Modal title={`Change History: ${subnet.subnet}${subnet.name ? ` (${subnet.name})` : ''}`} onClose={onClose} wide>
       {isLoading ? (
         <p className="text-sm text-slate-400 py-4 text-center">Loading…</p>
       ) : !logs.length ? (
@@ -1322,7 +1323,7 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
   return (
     <>
       <SectionHeader title="Subnets" actions={<>
-        <RowMenu label="subnets" text="Import & Export" items={[
+        <RowMenu label="Subnets" text="Import & Export" items={[
           { label: 'Import CSV', onClick: () => setImport(true) },
           { label: 'Export CSV', onClick: exportSubnets },
           { label: syncControllers.isPending ? 'Syncing…' : 'Sync from Controllers', disabled: syncControllers.isPending, onClick: () => syncControllers.mutate() },
@@ -1334,9 +1335,9 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
         <input type="search" value={subnetSearch} onChange={e => setSubnetSearch(e.target.value)} className="input !w-auto flex-1 min-w-52"
           placeholder="Filter subnets by name or CIDR…" aria-label="Filter subnets by name or CIDR" />
         <select aria-label="IP version" value={ipvFilter} onChange={e => setIpv(e.target.value)} className="input !w-auto bg-white">
-          <option value="">All versions</option>
-          <option value="4">IPv4 only</option>
-          <option value="6">IPv6 only</option>
+          <option value="">All Versions</option>
+          <option value="4">IPv4 Only</option>
+          <option value="6">IPv6 Only</option>
         </select>
         {parentIds.size > 0 && (
           <button
@@ -1355,7 +1356,7 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
           <span>
             {syncResult.error
               ? `Sync error: ${syncResult.error}`
-              : `Sync complete — ${syncResult.created} created, ${syncResult.updated} updated${syncResult.errors ? `, ${syncResult.errors} errors` : ''} (${syncResult.total} clients scanned)`}
+              : `Sync complete: ${syncResult.created} created, ${syncResult.updated} updated${syncResult.errors ? `, ${syncResult.errors} errors` : ''} (${syncResult.total} clients scanned)`}
           </span>
           <button onClick={() => setSyncResult(null)} className="ml-4 opacity-60 hover:opacity-100 text-lg leading-none">×</button>
         </div>
@@ -1441,7 +1442,7 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
             })()}
             {!flatRows.length && (
               <tr><td colSpan={8} className="text-center text-slate-500">
-                No subnets yet — click <strong>Add Subnet</strong> to get started
+                No subnets yet. Click <strong>Add Subnet</strong> to get started.
               </td></tr>
             )}
           </tbody>
@@ -1481,15 +1482,15 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
             <Field label="VLAN">
               <select className={SELECT} value={form.vlan_id || ''} onChange={e => setF('vlan_id', e.target.value || null)}>
                 <option value="">None</option>
-                {vlans.map(v => <option key={v.id} value={v.id}>{v.vlan_id} — {v.name}</option>)}
+                {vlans.map(v => <option key={v.id} value={v.id}>{v.vlan_id}: {v.name}</option>)}
               </select>
             </Field>
             <div className="col-span-2">
-              <Field label="Parent Subnet" hint="Supernet this subnet belongs to — e.g. 10.0.0.0/8 is parent of 10.10.0.0/16">
+              <Field label="Parent Subnet" hint="the larger network it belongs to, such as 10.0.0.0/8 for 10.10.0.0/16">
                 <select className={SELECT} value={form.parent_id || ''} onChange={e => setF('parent_id', e.target.value || null)}>
-                  <option value="">None (top-level)</option>
+                  <option value="">None (Top-Level)</option>
                   {parentOptions.map(s => (
-                    <option key={s.id} value={s.id}>{s.subnet}{s.name ? ` — ${s.name}` : ''}</option>
+                    <option key={s.id} value={s.id}>{s.subnet}{s.name ? `: ${s.name}` : ''}</option>
                   ))}
                 </select>
               </Field>
@@ -1508,12 +1509,12 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
             <TagInput value={form.tags || []} onChange={v => setF('tags', v)} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Alert threshold" hint="Warn when utilization reaches this %">
+            <Field label="Alert Threshold" hint="Warn when utilization reaches this %">
               <input type="number" min="1" max="100" className={INPUT}
                 value={form.alert_threshold_pct ?? 90}
                 onChange={e => setF('alert_threshold_pct', e.target.value ? parseInt(e.target.value, 10) : 90)} />
             </Field>
-            <Field label="Presence scanning" hint="Periodic ping sweep for this subnet">
+            <Field label="Presence Scanning" hint="Periodic ping sweep for this subnet">
               <label className="flex items-center gap-2 mt-1.5 cursor-pointer select-none">
                 <input type="checkbox" checked={form.scan_enabled !== false} onChange={e => setF('scan_enabled', e.target.checked)} />
                 <span className="text-sm text-slate-600">Enabled</span>
@@ -1529,7 +1530,7 @@ function SubnetsTab({ sections, vrfs, vlans, onSelect }) {
             <label className="flex items-center gap-2 cursor-pointer select-none mb-3">
               <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
                 checked={!!form.is_public} onChange={e => setF('is_public', e.target.checked)}/>
-              <span className="text-sm font-semibold text-slate-700">Public IP space</span>
+              <span className="text-sm font-semibold text-slate-700">Public IP Space</span>
               <span className="text-xs text-slate-400">IPs in this subnet appear in the NAT pairing picker for private IPs</span>
             </label>
           </div>
@@ -1863,7 +1864,7 @@ function NatTab() {
       <div className="table-card">
         <table>
           <thead>
-            <tr>{['Name', 'Type', 'Source', 'Destination', 'Translated Source', 'Translated Destination', 'Protocol', 'Active', 'IPAM', ''].map(h => <th key={h}>{h}</th>)}</tr>
+            <tr>{['Name', 'Type', 'Source', 'Destination', 'Translated Source', 'Translated Destination', 'Protocol', 'Active', 'IP Address', ''].map(h => <th key={h}>{h}</th>)}</tr>
           </thead>
           <tbody>
             {rules.map(r => (
@@ -2052,7 +2053,7 @@ function MulticastTab({ vlans }) {
                 <td className="font-mono text-slate-800">{g.group_address}</td>
                 <td className="text-slate-700">{g.name}</td>
                 <td>{MULTICAST_APP_LABEL[g.application] || g.application}</td>
-                <td className="text-slate-500">{g.vlan_tag ? `${g.vlan_tag} — ${g.vlan_name || ''}` : '—'}</td>
+                <td className="text-slate-500">{g.vlan_tag ? `${g.vlan_tag}: ${g.vlan_name || ''}` : '—'}</td>
                 <td className="text-slate-500">{g.location_name || '—'}</td>
                 <td className="text-slate-500">{g.port || '—'}</td>
                 <td>
@@ -2066,7 +2067,7 @@ function MulticastTab({ vlans }) {
                 </td>
               </tr>
             ))}
-            {!groups.length && <tr><td colSpan={8} className="text-center text-slate-500">No multicast groups yet — used for things like VoIP paging zones.</td></tr>}
+            {!groups.length && <tr><td colSpan={8} className="text-center text-slate-500">No multicast groups yet. They are used for phone paging zones, for example.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -2087,7 +2088,7 @@ function MulticastTab({ vlans }) {
             <Field label="VLAN">
               <select className={SELECT} value={form.vlan_id || ''} onChange={e => setForm(f => ({ ...f, vlan_id: e.target.value || null }))}>
                 <option value="">None</option>
-                {vlans.map(v => <option key={v.id} value={v.id}>{v.vlan_id} — {v.name}</option>)}
+                {vlans.map(v => <option key={v.id} value={v.id}>{v.vlan_id}: {v.name}</option>)}
               </select>
             </Field>
             <Field label="Location">
@@ -2165,7 +2166,7 @@ function ActivityTab() {
       </div>
       {logs.length >= limit && (
         <div className="text-center">
-          <button onClick={() => setLimit(l => l + 50)} className="btn-secondary mt-4">Load more</button>
+          <button onClick={() => setLimit(l => l + 50)} className="btn-secondary mt-4">Load More</button>
         </div>
       )}
     </div>
@@ -2333,7 +2334,7 @@ function IpamSearchResults({ query, onGoToSubnet }) {
             </table>
           </div>
           {ips.length === 200 && (
-            <p className="text-xs text-slate-400 mt-2 text-center">Showing first 200 matches — refine your search to narrow results</p>
+            <p className="text-xs text-slate-400 mt-2 text-center">Showing the first 200 matches. Refine your search to see fewer.</p>
           )}
         </div>
       )}
@@ -2399,18 +2400,18 @@ export default function IpamFullPage({ page }) {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <PageHeader title="IPAM" actions={
+      <PageHeader title="IP Address Management" actions={
         <div className="relative w-full sm:w-80">
           <Icon path={mdiMagnify} size={0.75} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
           <input type="search" value={rawSearch} onChange={e => setRawSearch(e.target.value)} className="input !pl-9 bg-white"
             placeholder="Search IPs, hostnames, MACs, owners…" aria-label="Search IPs, hostnames, MACs, owners" />
         </div>
-      }>IP Address Management: which addresses your network has and what uses them.</PageHeader>
+      }>Which addresses your network has and what uses them.</PageHeader>
 
       {headerSearch.length >= 2 ? (
         <IpamSearchResults query={headerSearch} onGoToSubnet={openSubnet} />
       ) : (
-        <SideMenu label="IPAM" current={address(page)}
+        <SideMenu label="IP Address Management" current={address(page)}
           groups={PAGES.map(([heading, pages]) => [heading, pages.map(([key, label]) => [address(key), label])])}>
           {!subnetId ? <Page sections={sections} vrfs={vrfs} vlans={vlans} onSelect={s => openSubnet(s.id)} />
             : error ? <p className="text-sm text-red-700">{error.message}</p>

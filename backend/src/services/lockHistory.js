@@ -8,6 +8,7 @@
 const { query } = require('../db');
 const { noFormula } = require('./spreadsheet');
 const redis  = require('../redis');
+const { personIn } = require('./places');
 const events = require('../events');
 const { includesNeverLocked } = require('./neverLocked');
 const schoolTime = require('./schoolTime');
@@ -84,7 +85,7 @@ const settled = () => last;
 const name = (u) => `COALESCE(${u}.full_name, ${u}.email)`;
 // $1 student, $2 and $3 from and until, $4 the student's name, $5 a staff
 // member's name, $6 how many, $7 how many to skip.
-const LIST = `
+const listSql = (reach) => `
   SELECT * FROM (
     SELECT 'lock' AS kind, h.id, h.locked_at AS at, h.student_id, ${name('k')} AS student, ${name('s')} AS staff, ${name('a')} AS admin,
            h.class_name, h.classpulse, h.message, h.devices, h.ended_at, h.ended_how, ${name('e')} AS ended_by, ${name('ea')} AS ended_admin,
@@ -105,15 +106,18 @@ const LIST = `
     AND ($2::timestamptz IS NULL OR at >= $2) AND ($3::timestamptz IS NULL OR at < $3)
     AND ($4::text IS NULL OR student ILIKE $4)
     AND ($5::text IS NULL OR concat_ws('|', staff, admin, ended_by, ended_admin) ILIKE $5)
+    AND ${reach}
   ORDER BY at DESC, id LIMIT $6 OFFSET $7`;
 
 const like = (text) => (typeof text === 'string' && text.trim() ? `%${text.trim().slice(0, 100).replace(/[\\%_]/g, '\\$&')}%` : null);
 const time = (text) => { const at = new Date(text); return text && !isNaN(at) ? at : null; };
 
-async function list({ student_id: studentId, from, until, student, staff, page = 1 }, limit = PAGE) {
-  const { rows } = await query(LIST, [
+// places: only students in these places (services/places.js), or undefined for all.
+async function list({ student_id: studentId, from, until, student, staff, page = 1 }, limit = PAGE, places) {
+  const values = [
     studentId || null, time(from), time(until), like(student), like(staff), limit + 1, (Math.max(1, parseInt(page, 10) || 1) - 1) * limit,
-  ]);
+  ];
+  const { rows } = await query(listSql(places === undefined ? 'true' : personIn(places, 'x.student_id', values)), values);
   return { entries: rows.slice(0, limit), more: rows.length > limit };
 }
 
@@ -124,8 +128,8 @@ const ENDING_WORDS = {
 const person = (who, admin) => (admin ? `${who || 'Unknown'} (${admin} viewing as them)` : who || '');
 const place  = (d) => [d.name, d.serial, SYSTEMS[d.system], d.place === 'mac_app' ? 'ClassGuard app' : 'Chrome', d.ip].filter(Boolean).join(' / ');
 
-async function csv(filters) {
-  const { entries } = await list({ ...filters, page: 1 }, 20_000);
+async function csv(filters, places) {
+  const { entries } = await list({ ...filters, page: 1 }, 20_000, places);
   // Messages and names are typed by people, and a spreadsheet would run "=...".
   const cell = v => `"${noFormula(v).replace(/"/g, '""')}"`;
   const at = (t) => (t ? schoolTime.formatDateTime(t) : '');

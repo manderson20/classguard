@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Icon } from '@mdi/react';
 import { mdiChevronLeft } from '@mdi/js';
-import { useParams, Link, useNavigate } from 'react-router';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router';
+import EditRolesModal from '../../components/admin/EditRolesModal';
+import { coversOf } from '../../lib/places';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { levelKind } from '../../components/policy/levels';
@@ -46,9 +48,10 @@ const NOW = { lesson: 'In a class that allows only some websites.', penalty_box:
 export default function UserDetail() {
   const { userId } = useParams();
   const navigate = useNavigate();
-  const { user: viewer, can, startImpersonation } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams(); // ?roles=1 opens Edit Roles
+  const { user: viewer, can, canHere, startImpersonation } = useAuth();
   const [liveViewOpen, setLiveViewOpen] = useState(false);
-  const canLiveView    = can('live_view.view');
+  const canLiveView    = canHere('live_view.view');
   const isSuperAdmin   = viewer?.role === 'superadmin';
   const canImpersonate = can('impersonate_users.edit');
   const canEditSchools = can('users.edit');
@@ -144,7 +147,7 @@ export default function UserDetail() {
       const from = new Date(Date.now() - 86400_000).toISOString();
       return api.get(`/extension/browser-history?student_id=${userId}&from=${from}&limit=50`).then(r => r.results || []);
     },
-    enabled:  can('browser_history.view'),
+    enabled:  canHere('browser_history.view'),
   });
 
   const { data: infosecData } = useQuery({
@@ -172,14 +175,16 @@ export default function UserDetail() {
       </Link>
       <PageHeader title={name} actions={<>
         <RowMenu text="More Actions" items={[
-          student && can('reports.view') && { label: 'Generate Parent Filter Report', onClick: () => { setReportOpen(true); setReportError(null); } },
+          student && (can('reports.view') || viewer?.limited?.includes('class_reports.view')) && { label: 'Generate Parent Filter Report', onClick: () => { setReportOpen(true); setReportError(null); } },
           canImpersonate && user.role === 'teacher' && user.id !== viewer?.id && { label: 'View as This Teacher', onClick: viewAs, disabled: impersonate.isPending },
+          isSuperAdmin && user.id !== viewer?.id && { label: 'Edit Roles', onClick: () => setSearchParams({ roles: 1 }) },
           isSuperAdmin && { label: 'Set / Reset Local Password', onClick: () => { setResetResult(null); setResetOpen(true); } },
         ]} />
         {canLiveView && student && <button className="btn-primary" onClick={() => setLiveViewOpen(true)}>View Browser</button>}
       </>}>
         {user.full_name && user.email}
       </PageHeader>
+      {isSuperAdmin && searchParams.has('roles') && user.id !== viewer?.id && <EditRolesModal user={user} onClose={() => setSearchParams({}, { replace: true })} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* Profile */}
@@ -191,6 +196,7 @@ export default function UserDetail() {
           <div className="space-y-2.5 text-sm">
             <Row label="Account Type" value={accountTypeLabel(user)} />
             {!student && user.role !== 'superadmin' && user.extra_roles?.length > 0 && <Row label="Roles" value={user.extra_roles.map(r => r.name).join(', ')} />}
+            {user.role_limits && !student && coversOf(user).length > 0 && <Row label="Covers" value={coversOf(user).join('; ')} />}
             <Row label="Google OU" value={<span className="break-words">{user.google_ou || '—'}</span>} />
             <Row label="School" value={<UserSchools user={user} canEdit={canEditSchools} />} />
             <Row label="Joined" value={new Date(user.created_at).toLocaleDateString()} />
@@ -214,10 +220,10 @@ export default function UserDetail() {
         )}
       </div>
 
-      {user.role === 'student' && can('lock_history.view') && <div className="mt-6"><LockHistory studentId={user.id} /></div>}
+      {user.role === 'student' && canHere('lock_history.view') && <div className="mt-6"><LockHistory studentId={user.id} /></div>}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mt-4 sm:mt-6">
-        {can('browser_history.view') && (
+        {canHere('browser_history.view') && (
           <Activity title="Extension Activity" link="Full History" more={`/admin/browser-history?student_id=${userId}`} empty="No extension activity in the last 24 hours."
             rows={history.map(r => ({ at: r.visited_at, text: r.title || r.url, full: r.url, action: r.action }))} />
         )}
@@ -427,7 +433,7 @@ function UserSchools({ user, canEdit }) {
             {automatic.has(s.id) && <span className="text-slate-400">(automatic)</span>}
           </label>
         ))}
-        {allSchools.length === 0 && <div className="text-slate-400">No schools set up yet (Roster Sync → Schools).</div>}
+        {allSchools.length === 0 && <div className="text-slate-400">No schools set up yet (Roster Sync › Schools).</div>}
         {error && <div className="text-red-600">{error}</div>}
         <div className="flex gap-2 pt-1">
           <button className="btn-primary btn-sm" onClick={() => save.mutate()} disabled={save.isPending}>Save</button>

@@ -50,6 +50,71 @@ ClassPulse lessons are interactive slideshows now: students draw, drag and answe
 - **Drawing** under **Policies & Safety > ClassPulse** is on after the update. Turn it off there if your school doesn't want it.
 - No new permissions: **ClassPulse lessons** covers all of this, and the Zabbix template stays the same.
 
+## [0.80.0] - 2027-01-01
+
+Administrators can be limited to the schools or Google OUs you choose for them.
+
+### Added
+
+- **Covers**, under **Users > Edit Roles**: choose the whole district, or only some schools and Google OUs, for the Admin role and for each extra role. Only super admins can change it, and every change is recorded.
+- Someone with a limited role sees and changes only the people in those places: **Penalty Box**, **Unblock Requests**, **Screenshots**, **Filter Bypass Alerts**, **AI Chats**, **Browser History**, **Screen Time**, **Users** and student pages. Menu counts, notices, searches and downloads follow the same places, and the name of the school is at the top of the page.
+- **Users** has a **Covers** column for super admins, and a user's page has **Edit Roles** under **More Actions**.
+- When a school or OU that a role covers no longer exists, super admins see a line at the top of ClassGuard. The role then covers fewer people, never everyone.
+- Emails about **Unblock Requests** can go to the people of the student's or class's own school, like those about Penalty Box requests: **Safety Alerts** > **Alerting** > **By School**. The addresses under **Email Alerts** get the others.
+- A pin on **Roles & Permissions** shows which permissions work for a limited role.
+
+### Changed
+
+- **Safety Alerts** also points out people who get a school's alert emails but whose role doesn't cover that school.
+- When someone's roles change, the live notices on their open pages follow right away.
+
+### Upgrade notes
+
+- Nothing changes for anyone until you limit a role.
+- A limited role doesn't open the pages that aren't on the list above, such as **Policies**, **Classes**, **Reports** and **DNS & Network**. More pages follow in a later version.
+- **Email Alerts** keeps getting every unblock request until you choose people for a school.
+- Three migrations (350 to 352). Two new tables, which are part of the backup. No new permissions, and the Zabbix template stays the same.
+
+## [0.79.2] - 2027-01-01
+
+The System pages have shorter text and consistent names, and their steps are in the help articles.
+
+### Changed
+
+- Titles, buttons, labels and columns on the System pages use Title Case, like the rest of ClassGuard: backup, bell schedules, High Availability, integrations, lost devices, reports, roles, roster sync, security scan, settings, system health, updates, VPN and the wall display. Long explanations became one line with a link to the instructions. Warnings stay on the page.
+- **NTP** is now called **Time Server (NTP)**, and **IPAM Import** under **Integrations** is **phpIPAM Import**. Their addresses stay the same.
+- The names of permissions use Title Case too. What each one allows hasn't changed.
+- The articles about integrations, settings, the time server, VPN, High Availability, Lost Mode, updates and the security scan have the steps that used to be on the pages.
+
+### Fixed
+
+- The command on the **Settings** page for changing how long DNS logs are kept didn't exist in the database. The article has one that works.
+
+### Upgrade notes
+
+- One migration (346), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
+---
+
+## [0.79.1] - 2027-01-01
+
+One guide for putting ClassGuard on Chromebooks.
+
+### Added
+
+- **Chromebook Setup** in the Help Center and the wiki has every step: the sign-in client, a test on one student, taking them out of another filter, installing the extension, closing ways around it, what to try, rolling out to everyone and undoing it. It hasn't been followed on a managed Chromebook yet.
+
+### Changed
+
+- The **Chrome Extension** page under **Integrations > Google Workspace** shows what to copy and links to the guide for the steps.
+- The articles about policies, Passive Mode, integrations, Device Fleet and unprotected devices link to the guide, and so does `DEPLOYMENT.md`. Turning off guests on a Chromebook is now described where Google has it, under the device settings.
+
+### Upgrade notes
+
+- One migration (345), which adds the guide and updates help articles. No new permissions, and the Zabbix template stays the same.
+
+---
+
 ## [0.79.0] - 2027-01-01
 
 The Overview, ClassPulse and Help Center pages have the new design and work on a phone.
@@ -75,6 +140,8 @@ The Overview, ClassPulse and Help Center pages have the new design and work on a
 ### Upgrade notes
 
 - One migration (344), which updates a help article. No new permissions, and the Zabbix template stays the same.
+
+---
 
 ## [0.78.0] - 2027-01-01
 
@@ -102,7 +169,6 @@ The Policies & Safety pages have the new design and work on a phone.
 
 - One migration (343), which updates help articles. No new permissions, and the Zabbix template stays the same.
 
-
 ---
 
 ## [0.77.0] - 2027-01-01
@@ -122,6 +188,8 @@ The Device Fleet pages have the new design and work on a phone.
 
 - **Old Certificate Expires On** wasn't saved, so **Detect Stale Devices** never appeared.
 - **Certificate Created On** was shown one day too early below the form.
+
+---
 
 ## [0.76.0] - 2027-01-01
 
@@ -144,7 +212,6 @@ The pages you need for a quick change work well on a phone.
 ### Upgrade notes
 
 - One migration (341), which updates help articles. No new permissions, and the Zabbix template stays the same.
-
 
 ---
 
@@ -170,7 +237,25 @@ The System pages have the new design too, and work on a phone.
 
 ---
 
-## [0.74.1] - 2027-01-01
+## [0.74.4] - 2027-01-01
+
+The DNS & Network pages use Title Case names, full names instead of abbreviations, and shorter text.
+
+### Changed
+
+- **IPAM** is now called **IP Address Management**, and **RADIUS / NAC** is called **Network Access (RADIUS)**, in the menu, on the pages, in the permissions and in the help articles. The addresses of the pages stay the same.
+- Titles, buttons, labels and choices on the **DNS & Network** pages are written in the same style as the other pages.
+- Long notes on these pages are now one line. The steps are in the help articles: setting up your router for DHCPv6, using ClassGuard with Active Directory, writing a Wi-Fi policy, and setting up switches, access points and UniFi.
+- The pages say "server" and "shared address" instead of "node" and "virtual IP".
+- The **IPAM Subnet Utilization** report is now called **Subnet Utilization**.
+
+### Upgrade notes
+
+- Nothing to do.
+
+---
+
+## [0.74.3] - 2027-01-01
 
 Names on most pages are now written in Title Case, and long explanations are shorter.
 
@@ -181,10 +266,6 @@ Names on most pages are now written in Title Case, and long explanations are sho
 - **Show to Class** in ClassPulse now says it is for the classroom display screen.
 - The notices about a server taking over as the primary are in plain words.
 - The help articles use the new names, and **Users** has steps for adding someone by hand, and **Device Fleet** has steps for Apple's push certificate.
-- The policy editor, **DNS & Network** and **System** follow in later versions.
-
----
-
 - **DNS & Network** and **System** follow in later versions.
 
 ### Developer notes
@@ -194,12 +275,6 @@ Names on most pages are now written in Title Case, and long explanations are sho
 ### Upgrade notes
 
 - Nothing to do.
-
-
----
-
-
----
 
 ---
 
@@ -254,12 +329,6 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - **DNS Records** has **Add Zone** at the top, shows the first zone right away, and its buttons to edit, export or delete a zone are together under **Zone**.
 - **Network Infrastructure** lists your controllers in a table, with the result of the last test or sync.
 - Questions such as "Delete this subnet?" appear in ClassGuard's own window instead of the browser's. Removing a network controller or a DNS forward zone now asks first too.
-
----
-
-
----
-
 - The **Passive Mode** bar is orange now, and is the first thing on every staff page while Passive Mode is on. It stays in view while you scroll and can't be closed. The bar about an internet problem is yellow, so the two don't look alike.
 - These pages work on a phone: bigger buttons to tap, and wide tables scroll inside their own box while the **⋯** menu stays in view. On a computer nothing gets bigger.
 
@@ -268,13 +337,6 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - In **RADIUS / NAC**, the form to add a device lost the cursor after every letter.
 - In **IPAM**, **Add IP** opened with a wrong address filled in.
 - **Phone System** remembers how you sorted the phones.
-
-
----
-
-## [0.72.2] - 2027-01-01
-
----
 
 ---
 
@@ -421,16 +483,7 @@ A new server joins a cluster with one click. Nothing has to be typed in Terminal
 - One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
 - Servers that are already in a cluster stay as they are.
 
-
 ---
-
-
----
-
----
-
----
-
 
 ## [0.72.0] - 2027-01-01
 
@@ -570,12 +623,6 @@ Student computers with Windows or Linux get their own ClassGuard app.
 - Students must not be administrators of the computer. An administrator is never locked.
 - Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
 - The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
-
----
-
-
----
-
 
 ---
 

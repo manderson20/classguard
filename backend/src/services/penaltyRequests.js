@@ -8,6 +8,7 @@ const { siteAddress } = require('./siteAddress');
 const recipients = require('./safetyRecipients');
 const schoolTime = require('./schoolTime');
 const events = require('../events');
+const { personIn, andReach } = require('./places');
 
 const KEEP_DAYS = 7; // how long a teacher sees an answer
 const MOST = 100;    // students in one request
@@ -66,23 +67,30 @@ async function ask({ studentIds, userId, classId = null, reason }) {
   if (!rows.length) fail(409, ids.length === 1 ? 'This student is already in the Penalty Box or waiting for an answer' : 'These students are already in the Penalty Box or waiting for an answer');
   for (const { id } of rows) {
     const r = await one(id);
-    if (r) events.emit('penalty:requested', { id, name: r.student_name, teacher: r.requested_by_name || 'A teacher' });
+    if (r) events.emit('penalty:requested', { id, studentId: r.student_id, name: r.student_name, teacher: r.requested_by_name || 'A teacher' });
   }
   return { requested: rows.length, left_out: ids.length - rows.length };
 }
 
-// Everyone's waiting requests, plus the person's own with recent answers.
-async function list({ userId, all }) {
+const studentOf = async id => (await one(id))?.student_id;
+
+// Everyone's waiting requests, or those of students in the places the person
+// covers, plus the person's own with recent answers.
+async function list({ userId, all, places = null }) {
+  const values = [userId, all, KEEP_DAYS];
+  const covered = personIn(places, 'r.student_id', values);
   const { rows } = await query(
     `${DETAILS}
-     WHERE ($2 AND r.status = 'pending')
+     WHERE (($2 OR ${covered}) AND r.status = 'pending')
         OR (r.requested_by = $1 AND (r.status = 'pending' OR r.reviewed_at > NOW() - make_interval(days => $3)))
-     ORDER BY r.status <> 'pending', r.requested_at DESC LIMIT 300`, [userId, all, KEEP_DAYS]);
+     ORDER BY r.status <> 'pending', r.requested_at DESC LIMIT 300`, values);
   return rows;
 }
 
-async function waiting() {
-  const { rows: [{ count }] } = await query(`SELECT COUNT(*)::int AS count FROM penalty_box_requests WHERE status = 'pending'`);
+async function waiting(user) {
+  const values = [];
+  const reach = andReach(user, 'penalty_box_requests.view', 'r.student_id', values);
+  const { rows: [{ count }] } = await query(`SELECT COUNT(*)::int AS count FROM penalty_box_requests r WHERE r.status = 'pending'${reach}`, values);
   return count;
 }
 
@@ -148,4 +156,4 @@ const notices = async settings => ({ ...settings, ...await recipients.coverage('
 const getNotices = async () => notices(await emails.getSettings());
 const setEmails = async list => notices(await emails.setEmails(list));
 
-module.exports = { place, ask, list, waiting, answer, cancel, emailNew: emails.emailNew, getNotices, setEmails };
+module.exports = { place, ask, studentOf, list, waiting, answer, cancel, emailNew: emails.emailNew, getNotices, setEmails };

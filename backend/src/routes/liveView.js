@@ -20,22 +20,25 @@ const { pool, query } = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
+const { covers } = require('../services/places');
 const { teacherOwnsStudent, teachesClass } = require('../services/teacherRoster');
 const events = require('../events');
 const { logDeviceView } = require('../services/deviceViewAudit');
 const personFilter = require('../services/personFilter');
 
 const router = Router();
-const auth = [authenticate, requirePermission('live_view.view', 'class_screens.view')];
+const auth = [authenticate, requirePermission('live_view.view', 'class_screens.view', { places: true })];
 const broadcastAuth = [authenticate, requirePermission('class_control.edit')];
 const adminAuth = [authenticate, requirePermission('device_view_audit')];
 
 function isAdminViewer(req) {
-  return can(req.user, 'live_view.view');
+  return can(req.user, 'live_view.view') || req.inPlaces === true;
 }
 
-// live_view covers any student; without it, only the person's own rosters.
+// live_view covers any student, or those in the places the role is limited to;
+// without it, only the person's own rosters.
 async function requireLiveViewAccess(req, res, next) {
+  req.inPlaces = await covers(req.user, req.params.studentId, 'live_view.view');
   if (isAdminViewer(req)) return next();
   if (!(await teacherOwnsStudent(req.user.userId, req.params.studentId))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });

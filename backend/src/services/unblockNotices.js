@@ -2,15 +2,18 @@
 // answer was. Everything that makes or answers a request calls asked() or
 // answered(), whichever page it came from.
 //
-// Staff: a line at the top of ClassGuard for people who may answer, and an email
-// to the addresses chosen on the Unblock Requests page.
+// Staff: a line at the top of ClassGuard for people who may answer, and an email to
+// the people chosen for the student's or the class's school (safetyRecipients.js).
+// The addresses chosen on the Unblock Requests page get the others.
 // Who asked: a note in Chrome, from the next heartbeat (routes/extension.js).
 // Staff, and people known only by the address they typed, get an email.
 // review_note is for staff only. answer_message is what the person who asked sees.
 const { query } = require('../db');
 const events = require('../events');
 const { requestEmails } = require('./requestEmails');
+const recipients = require('./safetyRecipients');
 const schoolTime = require('./schoolTime');
+const { getAccess } = require('./permissions');
 const mailer = require('./mailer');
 
 const IN_EMAIL   = 30;
@@ -46,9 +49,12 @@ function line(r) {
 
 // Requests that were answered before their email went out are left out, and so
 // are old ones, such as after a backup was restored.
-const { emailNew, getSettings, setEmails } = requestEmails({
+const emails = requestEmails({
   name: 'unblock-notices', emailsKey: 'unblock_request_emails', errorKey: 'unblock_request_email_error',
   waitKey: 'classguard:unblock-notices:wait', table: 'unblock_requests',
+  // The same order as requestIn() in places.js, which says who may open it.
+  peopleFor: async r => (r.class_id && !r.for_student_id ? await recipients.classPeople('unblock_requests', r.class_id)
+    : await recipients.schoolPeople('unblock_requests', r.for_student_id || r.student_id)).emails,
   waiting: async () => (await query(
     `${DETAILS} WHERE r.status = 'pending' AND r.emailed_at IS NULL AND r.requested_at > NOW() - INTERVAL '1 day' ORDER BY r.requested_at`)).rows,
   compose(rows) {
@@ -64,6 +70,19 @@ const { emailNew, getSettings, setEmails } = requestEmails({
     };
   },
 });
+
+// too_much: addresses whose account only covers some places, and that still get the
+// requests of every school without people of its own.
+async function withSchools(settings) {
+  const { rows } = await query('SELECT id, email FROM users WHERE lower(email) = ANY($1)', [settings.emails.map(e => e.toLowerCase())]);
+  const access = await Promise.all(rows.map(u => getAccess(u.id)));
+  return {
+    ...settings, ...await recipients.coverage('unblock_requests'),
+    too_much: rows.filter((_, i) => access[i]?.limits['unblock_requests.view']?.only).map(u => u.email),
+  };
+}
+const getSettings = async () => withSchools(await emails.getSettings());
+const setEmails = async list => withSchools(await emails.setEmails(list));
 
 // --- To whoever asked ---------------------------------------------------------------
 // What happened, in one sentence. Approving can open a site for others than the
@@ -125,4 +144,4 @@ const markSeen = (userId, ids) => query(
    WHERE student_id = $1 AND id::text = ANY($2::text[]) AND status <> 'pending' AND answer_seen_at IS NULL`,
   [userId, (Array.isArray(ids) ? ids : []).slice(0, 20).map(String)]);
 
-module.exports = { asked, answered, answersFor, markSeen, emailNew, getSettings, setEmails, cleanMessage };
+module.exports = { asked, answered, answersFor, markSeen, emailNew: emails.emailNew, getSettings, setEmails, withSchools, cleanMessage };

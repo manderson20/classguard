@@ -13,6 +13,7 @@ const { locationOf } = require('../services/studentLocation');
 const { ACCOUNT_TYPES, can, getAccess, invalidateAccess } = require('../services/permissions');
 const signIns = require('../services/signIns');
 const { hashPassword } = require('../services/passwordHash');
+const places = require('../services/places');
 const { schoolsForUsers, setManualSchools, recompute } = require('../services/schools');
 
 const router = Router();
@@ -74,10 +75,32 @@ router.get('/me/effective-policy', authenticate, async (req, res) => {
   res.json({ ...current, youtubeAllowVideos, youtubeBlockVideos: current?.dryRun ? [] : youtubeBlockVideos, imageCheck });
 });
 
+// What a request says about the places of someone's roles. Returns the roles that
+// can have a limit, and a Map with the limits to set.
+async function readLimits(sent, role, extraRoles) {
+  const { rows: [admin] } = role === 'admin' ? await query(`SELECT id FROM custom_roles WHERE base_role = 'admin'`) : { rows: [] };
+  const roles = admin ? [...extraRoles, admin.id] : extraRoles;
+  const set = new Map();
+  if (sent === undefined || sent === null) return { roles, set };
+  if (typeof sent !== 'object' || Array.isArray(sent)) return { error: 'limits must be an object' };
+  try {
+    for (const [id, limit] of Object.entries(sent)) {
+      if (!roles.includes(id)) return { error: 'Only the Admin role and extra roles this person has can be limited' };
+      set.set(id, await places.read(limit));
+    }
+  } catch (err) {
+    if (!err.status) throw err;
+    return { error: err.message };
+  }
+  return { roles, set };
+}
+const limitNames = (set) => Object.fromEntries([...set].map(([id, at]) => [id, at ? at.map(p => p.name) : 'whole district']));
+
 // GET /api/v1/users
 // The full list needs users.view. Pages that assign things to people need to
 // look anyone up by name, so their permissions get a basic version of it.
-// Everyone else sees only the students in their own classes.
+// Everyone else sees only the students in their own classes. With Users (View) for
+// some schools or OUs, the people in those are in the list with their details.
 const PEOPLE_PICKERS = ['policies.view', 'filter_groups.view', 'groups.view', 'radius.view', 'vpn_config.view', 'classes.edit'];
 
 const EXTRA_ROLES_SQL = `(
@@ -95,9 +118,10 @@ const OFF_REASON = `(CASE WHEN u.is_active IS DISTINCT FROM false THEN NULL
   WHEN u.google_id LIKE 'local:%' THEN 'old_sync'
   WHEN u.google_id IS NOT NULL THEN 'google' ELSE 'unknown' END)`;
 
-router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS, 'my_classes.view'), async (req, res) => {
+router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS, 'my_classes.view', { places: true }), async (req, res) => {
   const { userId } = req.user;
   const fullList   = can(req.user, 'users.view');
+  const covered    = fullList ? null : places.limitsOf(req.user, 'users.view');
   const everyone   = fullList || PEOPLE_PICKERS.some(p => can(req.user, p));
   const { search, google_ou, role: filterRole, school_id } = req.query;
   // Capped at 500/page -- a district can have 40-50k users, and an
@@ -115,11 +139,11 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
   const values     = [];
 
   if (!everyone) {
-    conditions.push(`u.id IN (
+    conditions.push(`(${places.personIn(covered, 'u.id', values)} OR u.id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
       WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
-    )`);
+    ))`);
     values.push(userId);
   }
 
@@ -139,7 +163,7 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
     conditions.push(`u.account_type_id::text = $${values.length + 1}`);
     values.push(String(req.query.account_type_id));
   }
-  if (fullList && ['0', '1'].includes(req.query.off)) conditions.push(`u.is_active IS ${req.query.off === '1' ? '' : 'DISTINCT FROM '}false`);
+  if ((fullList || (covered && !everyone)) && ['0', '1'].includes(req.query.off)) conditions.push(`u.is_active IS ${req.query.off === '1' ? '' : 'DISTINCT FROM '}false`);
   if (req.query.staff === '1') conditions.push(`u.role <> 'student'`);
   if (school_id) {
     conditions.push(`u.id IN (SELECT user_id FROM user_schools WHERE school_id = $${values.length + 1})`);
@@ -147,26 +171,34 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const shown = [...values];
+  const detailed = fullList ? 'true' : places.personIn(covered, 'u.id', shown);
   const { rows } = await query(
-    `SELECT u.id, u.full_name, u.given_name, u.email, u.role, u.google_ou, u.google_id,
+    `SELECT u.id, u.full_name, u.given_name, u.email, u.role, u.google_ou, u.google_id, ${detailed} AS detailed,
             u.photo_url, u.created_at, u.last_synced_at, ${OFF_REASON} AS off_reason,
             ${EXTRA_ROLES_SQL} AS extra_roles, ${ACCOUNT_TYPE_JSON} AS account_type
      FROM users u
      ${where}
      ORDER BY u.full_name
-     LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
-    [...values, limit, offset]
+     LIMIT $${shown.length + 1} OFFSET $${shown.length + 2}`,
+    [...shown, limit, offset]
   );
   const { rows: [{ count }] } = await query(
     `SELECT COUNT(*) FROM users u ${where}`, values
   );
-  if (everyone && !fullList) {
-    const basic = ({ id, full_name, email, role, google_ou }) => ({ id, full_name, email, role, google_ou });
-    return res.json({ users: rows.map(basic), total: parseInt(count, 10) });
-  }
-  const [schoolMap, nearest] = await Promise.all([
-    schoolsForUsers(rows.map(r => r.id)), policyLevels.nearest(rows.filter(r => r.role === 'student').map(r => r.id))]);
-  res.json({ users: rows.map(r => ({ ...r, schools: schoolMap[r.id] || [], policy: nearest[r.id] || null })), total: parseInt(count, 10) });
+  const basic = ({ id, full_name, email, role, google_ou }) => ({ id, full_name, email, role, google_ou });
+  const own = !everyone && !covered; // only their own classes
+  const known = rows.filter(r => r.detailed || own);
+  const isSuper = req.user.role === 'superadmin';
+  const [schoolMap, nearest, limits] = await Promise.all([
+    schoolsForUsers(known.map(r => r.id)), policyLevels.nearest(known.filter(r => r.role === 'student').map(r => r.id)),
+    isSuper ? places.limitsFor(rows.filter(r => r.role !== 'student').map(r => r.id)) : {}]);
+  res.json({
+    users: rows.map(({ detailed: inReach, ...r }) => (inReach || own
+      ? { ...r, schools: schoolMap[r.id] || [], policy: nearest[r.id] || null, ...(isSuper && { role_limits: limits[r.id] || {} }) }
+      : basic(r))),
+    total: parseInt(count, 10),
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -193,6 +225,8 @@ router.post('/', authenticate, requireSuperadmin, async (req, res) => {
   const { role, typeId } = account;
   const extraRoles = await validExtraRoles(role_ids);
   if (!extraRoles) return res.status(400).json({ error: 'Unknown role in role_ids' });
+  const limits = await readLimits(req.body.limits, role, extraRoles);
+  if (limits.error) return res.status(400).json({ error: limits.error });
 
   try {
     const hash = hashPassword(password);
@@ -205,6 +239,11 @@ router.post('/', authenticate, requireSuperadmin, async (req, res) => {
         [googleId, email.toLowerCase().trim(), fullName, fullName.split(' ')[0], role, hash, typeId]
       );
       await setExtraRoles(client, rows[0].id, extraRoles);
+      await places.save(client, rows[0].id, limits.roles, limits.set, req.user.userId);
+      if (limits.set.size) {
+        await client.query(`INSERT INTO audit_log (actor_id, action, target_type, target_id, details) VALUES ($1, 'user_roles_changed', 'user', $2, $3)`,
+          [req.user.userId, rows[0].id, JSON.stringify({ to: role, role_ids: extraRoles, limits: limitNames(limits.set) })]);
+      }
       return rows[0];
     });
     res.status(201).json(user);
@@ -237,7 +276,8 @@ router.put('/:id/password', authenticate, requireSuperadmin, async (req, res) =>
 });
 
 // GET /api/v1/users/:id
-router.get('/:id', authenticate, requirePermission('users'), async (req, res) => {
+router.get('/:id', authenticate, requirePermission('users', { places: true }), async (req, res) => {
+  if (!(await places.reaches(req.user, req.params.id, 'users.view'))) return res.status(404).json({ error: 'User not found' });
   const { rows } = await query(
     `SELECT u.id, u.full_name, u.given_name, u.email, u.role, u.google_ou, u.google_id,
             u.photo_url, u.created_at, u.last_synced_at, ${OFF_REASON} AS off_reason, ${EXTRA_ROLES_SQL} AS extra_roles, ${ACCOUNT_TYPE_JSON} AS account_type
@@ -245,9 +285,13 @@ router.get('/:id', authenticate, requirePermission('users'), async (req, res) =>
     [req.params.id]
   );
   if (!rows[0]) return res.status(404).json({ error: 'User not found' });
-  const schoolMap = await schoolsForUsers([rows[0].id]);
-  res.json({ ...rows[0], schools: schoolMap[rows[0].id] || [] });
+  const [schoolMap, limits] = await Promise.all([schoolsForUsers([rows[0].id]), req.user.role === 'superadmin' ? places.limitsFor([rows[0].id]) : null]);
+  res.json({ ...rows[0], schools: schoolMap[rows[0].id] || [], ...(limits && { role_limits: limits[rows[0].id] || {} }) });
 });
+
+// What a role can be limited to, and who lost a place since.
+router.get('/places/choices', authenticate, requireSuperadmin, async (_req, res) => res.json(await places.choices()));
+router.get('/places/lost', authenticate, requireSuperadmin, async (_req, res) => res.json(await places.lost()));
 
 // PUT /api/v1/users/:id/schools  body: { school_ids: [] }
 // Sets the user's MANUAL school memberships (e.g. staff who serve several
@@ -270,6 +314,9 @@ router.put('/:id/schools', authenticate, requirePermission('users'), async (req,
 // body: { role, account_type_id?, role_ids: [] } — the account type plus every
 // extra role.
 // Permissions from all of them add together (services/permissions.js).
+// limits: { <role id>: null | { schools: [id], ous: [path] } } says what a role
+// covers, null for the whole district. The Admin role counts as the built-in
+// role's id. A role that isn't named keeps the limit it has.
 router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
   const { role_ids = [] } = req.body;
   const account = await readAccountType(req.body);
@@ -277,6 +324,9 @@ router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
   const { role, typeId } = account;
   const extraRoles = await validExtraRoles(role_ids);
   if (!extraRoles) return res.status(400).json({ error: 'Unknown role in role_ids' });
+
+  const limits = await readLimits(req.body.limits, role, extraRoles);
+  if (limits.error) return res.status(400).json({ error: limits.error });
 
   const result = await withTransaction(async (client) => {
     // Locks every super admin row, so two people demoting each other at the
@@ -299,12 +349,14 @@ router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
       [role, req.params.id, typeId]
     );
     await setExtraRoles(client, req.params.id, extraRoles);
+    await places.save(client, req.params.id, limits.roles, limits.set, req.user.userId);
     await client.query(
       `INSERT INTO audit_log (actor_id, action, target_type, target_id, details)
        VALUES ($1, 'user_roles_changed', 'user', $2, $3)`,
       [req.user.userId, req.params.id, JSON.stringify({
         from: before.role, to: role, role_ids: extraRoles,
         from_account_type: before.account_type_id, to_account_type: typeId,
+        limits: limitNames(limits.set),
       })]
     );
     return { id: req.params.id, role, account_type_id: typeId, role_ids: extraRoles };
@@ -318,7 +370,8 @@ router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
 // Lets someone whose account is off sign in again. Never an account that can
 // do more than the person turning it on, which would be a way to get a
 // stronger account.
-router.post('/:id/turn-on', authenticate, requirePermission('turn_on_accounts.edit'), async (req, res) => {
+router.post('/:id/turn-on', authenticate, requirePermission('turn_on_accounts.edit', { places: true }), async (req, res) => {
+  if (!(await places.reaches(req.user, req.params.id, 'turn_on_accounts.edit'))) return res.status(404).json({ error: 'User not found' });
   const result = await withTransaction(async (client) => {
     const { rows: [user] } = await client.query(
       `SELECT u.email, u.role, ${OFF_REASON} AS off_reason FROM users u WHERE u.id::text = $1 FOR UPDATE`, [req.params.id]);
@@ -326,7 +379,7 @@ router.post('/:id/turn-on', authenticate, requirePermission('turn_on_accounts.ed
     if (!user.off_reason) return { ok: true };
     await invalidateAccess(req.params.id); // so that the check below reads today's roles
     const access = await getAccess(req.params.id);
-    if (req.user.role !== 'superadmin' && (user.role === 'superadmin' || access.permissions.some(p => !can(req.user, p)))) {
+    if (req.user.role !== 'superadmin' && (user.role === 'superadmin' || [...access.permissions, ...Object.keys(access.limits || {})].some(p => !can(req.user, p)))) {
       return { status: 403, error: 'This account can do more than yours, so you can\'t turn it on. Ask a super admin.' };
     }
     await client.query('UPDATE users SET is_active = true, updated_at = NOW() WHERE id = $1', [req.params.id]);
@@ -344,7 +397,7 @@ router.post('/:id/turn-on', authenticate, requirePermission('turn_on_accounts.ed
 // GET /api/v1/users/:id/effective-policy
 // Returns the fully-resolved policy for a student — used by teacher dashboard
 // and DNS engine policy API endpoint.
-router.get('/:id/effective-policy', authenticate, requirePermission('users.view', 'policies.view', 'my_classes.view'), async (req, res) => {
+router.get('/:id/effective-policy', authenticate, requirePermission('users.view', 'policies.view', 'my_classes.view', { places: true }), async (req, res) => {
   const { rows: user } = await query(
     'SELECT id, role FROM users WHERE id = $1',
     [req.params.id]
@@ -355,7 +408,7 @@ router.get('/:id/effective-policy', authenticate, requirePermission('users.view'
   }
 
   // With only My Classes, limited to their own students
-  if (!can(req.user, 'users.view') && !can(req.user, 'policies.view')) {
+  if (!can(req.user, 'policies.view') && !(await places.reaches(req.user, req.params.id, 'users.view'))) {
     const { rows: membership } = await query(
       `SELECT 1 FROM class_members cm
        JOIN classes c ON c.id = cm.class_id

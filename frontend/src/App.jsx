@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate, useLocation } from 'react-router';
 import { useAuth } from './contexts/AuthContext';
-import { PAGE_ACCESS, hasAccess } from './lib/access';
+import { mayOpen } from './lib/access';
 
 // Layout
 import Layout, { firstPage } from './components/Layout';
@@ -135,7 +135,7 @@ function RequireAuth({ children, path }) {
     return <Navigate to="/wizard" replace />;
   }
 
-  if (path && !hasAccess(user, PAGE_ACCESS[path])) return <NoAccess />;
+  if (path && !mayOpen(user, path)) return <NoAccess />;
 
   return children;
 }

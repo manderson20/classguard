@@ -12,6 +12,7 @@ const redis = require('../redis');
 const events = require('../events');
 const schoolTime = require('./schoolTime');
 const { siteOf } = require('./pictureExceptions');
+const { personIn, classIn } = require('./places');
 
 const TARGETS = { class: 'class_id', group: 'group_id', student: 'student_id', policy: 'policy_id' };
 // These reach far beyond the person who asked, so they also need Policies (Edit).
@@ -210,7 +211,13 @@ async function approve(requestId, { target, targetIds, duration, reason, message
   return { ...request, granted: true };
 }
 
-async function list() {
+// SQL: opened for a class or a student in these places (services/places.js).
+const openedIn = (places, values) => `(CASE WHEN a.class_id IS NOT NULL THEN ${classIn(places, 'a.class_id', values)}
+  WHEN a.student_id IS NOT NULL THEN ${personIn(places, 'a.student_id', values)} ELSE false END)`;
+
+async function list(places = null) {
+  const values = [];
+  const reach = places ? `AND ${openedIn(places, values)}` : '';
   const { rows } = await query(
     `SELECT a.id, a.host, a.expires_at, a.created_at, a.reason, b.full_name AS created_by_name,
             CASE WHEN a.class_id IS NOT NULL THEN 'class' WHEN a.group_id IS NOT NULL THEN 'group'
@@ -222,14 +229,17 @@ async function list() {
      LEFT JOIN policies p ON p.id = a.policy_id
      LEFT JOIN users s   ON s.id = a.student_id
      LEFT JOIN users b   ON b.id = a.created_by
-     WHERE (a.expires_at IS NULL OR a.expires_at > NOW()) AND c.is_active IS DISTINCT FROM false
-     ORDER BY a.created_at DESC`);
+     WHERE (a.expires_at IS NULL OR a.expires_at > NOW()) AND c.is_active IS DISTINCT FROM false ${reach}
+     ORDER BY a.created_at DESC`, values);
   return rows;
 }
 
 // mayWide: may this person change what a policy or the district can open?
-async function close(id, { mayWide = false } = {}) {
-  const { rows: [found] } = UUID.test(id) ? await query('SELECT policy_id, district FROM site_access WHERE id = $1', [id]) : { rows: [] };
+// within: only what was opened in these places.
+async function close(id, { mayWide = false, within = null } = {}) {
+  const values = [id];
+  const reach = within ? `AND ${openedIn(within, values)}` : '';
+  const { rows: [found] } = UUID.test(id) ? await query(`SELECT a.policy_id, a.district FROM site_access a WHERE a.id = $1 ${reach}`, values) : { rows: [] };
   if (!found) throw fail(404, 'That site is already closed');
   if ((found.policy_id || found.district) && !mayWide) throw fail(403, WIDE_NEEDS);
   const { rows: [row] } = await query('DELETE FROM site_access WHERE id = $1 RETURNING *', [id]);

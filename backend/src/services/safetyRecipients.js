@@ -2,8 +2,8 @@
 // own school hear first. The district list hears after a wait, and only if
 // nobody has started on the alert by then. Without people for that school, the
 // district list hears right away.
-// The same people can get the emails about Penalty Box requests, which are sent
-// by services/penaltyRequests.js and have no wait.
+// The same people can get the emails about Penalty Box and unblock requests, which are
+// sent by services/penaltyRequests.js and unblockNotices.js and have no wait.
 const { query } = require('../db');
 const mailer = require('./mailer');
 const emailList = require('./emailList');
@@ -30,7 +30,9 @@ const KINDS = {
     started: "SELECT 1 FROM filter_bypass_alerts WHERE id = $1 AND status <> 'open'",
     exists: 'SELECT 1 FROM filter_bypass_alerts WHERE id = $1',
   },
-  penalty_box: { page: 'penalty_box_requests.view' }, // not sent from here
+  // Not sent from here:
+  penalty_box: { page: 'penalty_box_requests.view' },
+  unblock_requests: { page: 'unblock_requests.view' },
 };
 const NAMES = Object.keys(KINDS);
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -53,10 +55,15 @@ const districtList = () => emailList.get('safety_alert_emails');
 
 async function schoolPeople(kind, studentId) {
   if (!studentId) return { emails: [], schools: [] };
+  return peopleOf(kind, 'SELECT school_id FROM user_schools WHERE user_id = $1', studentId);
+}
+const classPeople = (kind, classId) => peopleOf(kind, 'SELECT school_id FROM classes WHERE id = $1', classId);
+
+async function peopleOf(kind, schools, id) {
   const { rows } = await query(
     `SELECT DISTINCT p.email, s.name FROM school_alert_people p
      JOIN schools s ON s.id = p.school_id AND s.is_active
-     WHERE p.${kind} AND s.id IN (SELECT school_id FROM user_schools WHERE user_id = $1)`, [studentId]);
+     WHERE p.${kind} AND s.id IN (${schools})`, [id]);
   const emails = rows.map(r => r.email).filter((e, i, all) => all.findIndex(x => same(x, e)) === i);
   return { emails, schools: [...new Set(rows.map(r => r.name))] };
 }
@@ -123,7 +130,7 @@ async function sendWaiting(onlyId = null) {
 // What the Safety Alerts page shows.
 async function overview() {
   const [{ rows: schools }, { rows: people }, { rows: [n] }, delay] = await Promise.all([
-    query('SELECT id, name FROM schools WHERE is_active ORDER BY name'),
+    query('SELECT id, name, ou_prefixes FROM schools WHERE is_active ORDER BY name'),
     query(`SELECT p.*, u.id AS user_id, u.full_name FROM school_alert_people p
            LEFT JOIN users u ON lower(u.email) = lower(p.email) ORDER BY p.email`),
     query(`SELECT COUNT(*)::int AS n FROM users u WHERE role = 'student' AND is_active IS NOT FALSE AND NOT EXISTS
@@ -131,9 +138,13 @@ async function overview() {
     getDelay(),
   ]);
   const { getAccess } = require('./permissions');
+  // A role can be limited to some schools or OUs (services/places.js).
+  const inPlaces = (limit, school) => !!limit && (limit.schools.includes(school.id)
+    || (school.ou_prefixes.length > 0 && school.ou_prefixes.every(p => limit.ous.some(ou => p === ou || p.startsWith(`${ou}/`)))));
   const list = await Promise.all(people.map(async p => {
     const access = p.user_id ? await getAccess(p.user_id) : null;
-    const open = key => !!access?.active && (access.role === 'superadmin' || access.permissions.includes(key));
+    const open = key => !!access?.active && (access.role === 'superadmin' || access.permissions.includes(key)
+      || inPlaces(access.limits?.[key], schools.find(s => s.id === p.school_id) || { ou_prefixes: [] }));
     return {
       school_id: p.school_id, email: p.email, name: p.full_name || null,
       ...Object.fromEntries(NAMES.map(k => [k, p[k]])),
@@ -143,7 +154,7 @@ async function overview() {
   }));
   return {
     delay_minutes: delay, delays: DELAYS, students_without_school: n.n,
-    schools: schools.map(s => ({ ...s, people: list.filter(p => p.school_id === s.id).map(({ school_id: _s, ...p }) => p) })),
+    schools: schools.map(({ ou_prefixes: _ous, ...s }) => ({ ...s, people: list.filter(p => p.school_id === s.id).map(({ school_id: _s, ...p }) => p) })),
   };
 }
 
@@ -168,14 +179,14 @@ async function setPeople(schoolId, people) {
   const on = key => people.map(p => p[key] === true);
   // One statement, so an alert never meets a half-saved list.
   await query(
-    `WITH sent AS (SELECT * FROM unnest($2::text[], $3::bool[], $4::bool[], $5::bool[], $6::bool[]) AS t(email, safety, ai_chats, filter_bypass, penalty_box)),
+    `WITH sent AS (SELECT * FROM unnest($2::text[], $3::bool[], $4::bool[], $5::bool[], $6::bool[], $7::bool[]) AS t(email, safety, ai_chats, filter_bypass, penalty_box, unblock_requests)),
      gone AS (DELETE FROM school_alert_people WHERE school_id = $1 AND lower(email) NOT IN (SELECT lower(email) FROM sent))
-     INSERT INTO school_alert_people (school_id, email, safety, ai_chats, filter_bypass, penalty_box)
-     SELECT $1, email, safety, ai_chats, filter_bypass, penalty_box FROM sent
+     INSERT INTO school_alert_people (school_id, email, safety, ai_chats, filter_bypass, penalty_box, unblock_requests)
+     SELECT $1, email, safety, ai_chats, filter_bypass, penalty_box, unblock_requests FROM sent
      ON CONFLICT (school_id, lower(email)) DO UPDATE SET
        email = EXCLUDED.email, safety = EXCLUDED.safety, ai_chats = EXCLUDED.ai_chats, filter_bypass = EXCLUDED.filter_bypass,
-       penalty_box = EXCLUDED.penalty_box`,
-    [schoolId, emails, on('safety'), on('ai_chats'), on('filter_bypass'), on('penalty_box')]);
+       penalty_box = EXCLUDED.penalty_box, unblock_requests = EXCLUDED.unblock_requests`,
+    [schoolId, emails, on('safety'), on('ai_chats'), on('filter_bypass'), on('penalty_box'), on('unblock_requests')]);
 }
 
 async function sendTest(schoolId) {
@@ -192,4 +203,4 @@ async function sendTest(schoolId) {
   return to;
 }
 
-module.exports = { schoolPeople, coverage, deliver, sendWaiting, districtList, overview, setPeople, setDelay, sendTest, KINDS };
+module.exports = { schoolPeople, classPeople, coverage, deliver, sendWaiting, districtList, overview, setPeople, setDelay, sendTest, KINDS };

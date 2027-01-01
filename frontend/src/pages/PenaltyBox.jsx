@@ -73,7 +73,7 @@ const STATUS = {
 // For who may answer: every request that is waiting. For who asked: their own,
 // and the answers of the last week.
 function Requests({ mine, rows, onChange }) {
-  const { can } = useAuth();
+  const { canHere } = useAuth();
   const [declining, setDeclining] = useState(null);
   const approve = useMutation({ mutationFn: id => api.patch(`/penalty-box/requests/${id}`, { status: 'approved' }), onSettled: onChange });
   const cancel  = useMutation({ mutationFn: id => api.delete(`/penalty-box/requests/${id}`), onSettled: onChange });
@@ -105,7 +105,7 @@ function Requests({ mine, rows, onChange }) {
                 )}
                 <td className="text-right md:whitespace-nowrap">
                   {mine && r.status === 'pending' && <button className="btn-secondary btn-sm max-md:mt-2" disabled={busy} onClick={() => cancel.mutate(r.id)}>Cancel Request</button>}
-                  {!mine && can('penalty_box_requests.edit') && (
+                  {!mine && canHere('penalty_box_requests.edit') && (
                     <div className="flex md:justify-end gap-2 max-md:mt-2">
                       <button className="btn-primary btn-sm max-md:flex-1" disabled={busy} onClick={() => approve.mutate(r.id)}>Approve</button>
                       <button className="btn-secondary btn-sm max-md:flex-1" disabled={busy} onClick={() => setDeclining(r)}>Decline</button>
@@ -126,14 +126,15 @@ const NOTICES = '/penalty-box/requests/notices';
 
 export default function PenaltyBox() {
   const qc = useQueryClient();
-  const { can, user } = useAuth();
+  const { can, canHere, user } = useAuth();
   const { socket } = useSocket();
   const [allowModal, setAllowModal] = useState(null); // entry object or null
-  const answers = can('penalty_box_requests.view');
+  const answers = canHere('penalty_box_requests.view');
+  const everywhere = can('penalty_box_requests.view'); // not limited to some schools
   const asks = can('penalty_box_ask.edit');
 
   const { data: entries = [], isLoading } = useQuery({
-    queryKey: ['penalty-box'], queryFn: () => api.get('/penalty-box'), refetchInterval: 30_000, enabled: can('penalty_box.view'),
+    queryKey: ['penalty-box'], queryFn: () => api.get('/penalty-box'), refetchInterval: 30_000, enabled: canHere('penalty_box.view'),
   });
   const { data: requests = [] } = useQuery({
     queryKey: ['penalty-requests', 'list'], queryFn: () => api.get('/penalty-box/requests'), refetchInterval: 30_000, enabled: answers || asks,
@@ -156,12 +157,12 @@ export default function PenaltyBox() {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="Penalty Box" actions={answers && (
+      <PageHeader title="Penalty Box" actions={everywhere && (
         <EmailAlerts url={NOTICES} permission="penalty_box_requests.edit">It names the teacher and the class, not the student.</EmailAlerts>
       )}>
         Students here can’t open websites, except any allowed just for them
       </PageHeader>
-      {answers && <EmailProblem url={NOTICES} />}
+      {everywhere && <EmailProblem url={NOTICES} />}
 
       {answers && <Requests rows={requests.filter(r => r.status === 'pending')} onChange={refresh} />}
       {asks && <Requests mine rows={requests.filter(r => r.requested_by === user?.id)} onChange={refresh} />}
@@ -186,8 +187,8 @@ export default function PenaltyBox() {
                   <td data-label="Ends" className="md:whitespace-nowrap">{entry.expires_at ? new Date(entry.expires_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'When released'}</td>
                   <td className="text-right md:whitespace-nowrap">
                     <div className="flex md:justify-end gap-2 max-md:mt-2">
-                      {(asks || can('penalty_box_place.edit')) && <button onClick={() => setAllowModal(entry)} className="btn-secondary btn-sm max-md:flex-1">Request Site Access</button>}
-                      {can('penalty_box_release.edit') && <button onClick={() => release.mutate(entry.student_id)} disabled={release.isPending} className="btn-secondary btn-sm max-md:flex-1">Release</button>}
+                      {(asks || canHere('penalty_box_place.edit')) && <button onClick={() => setAllowModal(entry)} className="btn-secondary btn-sm max-md:flex-1">Request Site Access</button>}
+                      {canHere('penalty_box_release.edit') && <button onClick={() => release.mutate(entry.student_id)} disabled={release.isPending} className="btn-secondary btn-sm max-md:flex-1">Release</button>}
                     </div>
                   </td>
                 </tr>

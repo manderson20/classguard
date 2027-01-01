@@ -12,6 +12,7 @@ import AccountTypeOptions from '../../components/admin/AccountTypeOptions';
 import Pager from '../../components/page/Pager';
 import PageHeader from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
+import { coversOf } from '../../lib/places';
 import { ACCOUNT_TYPES, accountTypeLabel, useAccountTypes } from '../../lib/accountTypes';
 
 const PAGE_SIZE = 50;
@@ -101,11 +102,11 @@ export default function UsersPage() {
       <div className="table-card table-stack">
         <table>
           <thead>
-            <tr><th>User</th><th>Account Type</th><th>School</th><th>Google OU</th><th>Policy</th><th /></tr>
+            <tr><th>User</th><th>Account Type</th>{isSuperAdmin && <th>Covers</th>}<th>School</th><th>Google OU</th><th>Policy</th><th /></tr>
           </thead>
           <tbody>
             {(isLoading || users.length === 0) && !error && (
-              <tr><td colSpan={6} className="py-8! text-center! text-slate-500">{isLoading ? 'Loading…' : 'No users found.'}</td></tr>
+              <tr><td colSpan={isSuperAdmin ? 7 : 6} className="py-8! text-center! text-slate-500">{isLoading ? 'Loading…' : 'No users found.'}</td></tr>
             )}
             {users.map(u => (
               <tr key={u.id} className="relative">
@@ -125,6 +126,7 @@ export default function UsersPage() {
                     <span className="block text-xs text-slate-500">{u.extra_roles.map(r => r.name).join(', ')}</span>
                   )}
                 </td>
+                {isSuperAdmin && <td data-label="Covers" className={coversOf(u).length ? '' : 'max-md:hidden!'}>{coversOf(u).map(c => <span key={c} className="block">{c}</span>)}{!coversOf(u).length && '—'}</td>}
                 <td>{(u.schools || []).map(s => s.name).join(', ') || <span className="max-md:hidden">—</span>}</td>
                 <td className="max-md:hidden! break-words">{u.google_ou || '—'}</td>
                 <td className="max-md:hidden!">{u.effective_policy_name || '—'}</td>

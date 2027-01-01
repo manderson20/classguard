@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Icon } from '@mdi/react';
+import { mdiMapMarkerOutline } from '@mdi/js';
 import api from '../../lib/api';
 import { ask } from '../../lib/ask';
 import Modal from '../../components/Modal';
@@ -66,7 +68,7 @@ function PermissionTable({ section, areas, checked, onChange }) {
             {section}
             <button type="button" className="ml-2 text-xs font-normal text-primary-600 hover:underline" onClick={toggleAll}
               aria-label={`${allOn ? 'Clear' : 'Select'} all in ${section}`}>
-              {allOn ? 'Clear all' : 'Select all'}
+              {allOn ? 'Clear All' : 'Select All'}
             </button>
           </th>
           {ACTIONS.map(a => <th key={a.key} className="w-16 py-2 text-xs font-medium text-slate-500">{a.label}</th>)}
@@ -78,6 +80,7 @@ function PermissionTable({ section, areas, checked, onChange }) {
             <td className="py-2 pr-3">
               <span className="text-slate-800">{area.label}</span>
               {area.sensitive && <span className="ml-2 badge-yellow">Sensitive</span>}
+              {area.places && <Icon path={mdiMapMarkerOutline} size={0.6} className="inline ml-1.5 -mt-0.5 text-slate-500" title="Also works when the role is limited to some schools or OUs" />}
               {area.hint && <span className="block text-xs text-slate-500">{area.hint}</span>}
             </td>
             {ACTIONS.map(a => (
@@ -141,7 +144,7 @@ function RoleDetail({ role, catalog, onDeleted }) {
               if (await ask({ title: `Delete "${role.name}"?`, text: 'The people who have it lose what it gives them and keep what their other roles give.' })) remove.mutate();
             }}
           >
-            Delete role
+            Delete Role
           </button>
         )}
       </div>
@@ -208,9 +211,9 @@ function CreateRoleModal({ roles, onClose, onCreated }) {
             <input id="role-description" className="input" placeholder="Optional" value={form.description} onChange={f('description')} />
           </div>
           <div>
-            <label className="label" htmlFor="role-copy">Start from</label>
+            <label className="label" htmlFor="role-copy">Start From</label>
             <select id="role-copy" className="input" value={form.copy_from} onChange={f('copy_from')}>
-              <option value="">No permissions</option>
+              <option value="">No Permissions</option>
               {roles.filter(r => !r.is_locked).map(r => <option key={r.id} value={r.id}>Same as {r.name}</option>)}
             </select>
           </div>
@@ -253,11 +256,11 @@ export default function CustomRolesPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="space-y-4">
           <div className="space-y-2">
-            <h2 className="text-xs font-semibold text-slate-500 px-1">Built-in roles</h2>
+            <h2 className="text-xs font-semibold text-slate-500 px-1">Built-In Roles</h2>
             {builtin.map(r => <RoleButton key={r.id} role={r} active={selected === r.id} onClick={() => setSelected(r.id)} />)}
           </div>
           <div className="space-y-2">
-            <h2 className="text-xs font-semibold text-slate-500 px-1">Extra roles</h2>
+            <h2 className="text-xs font-semibold text-slate-500 px-1">Extra Roles</h2>
             {isLoading && <div className="text-slate-500 text-sm">Loading…</div>}
             {extra.map(r => <RoleButton key={r.id} role={r} active={selected === r.id} onClick={() => setSelected(r.id)} />)}
             {!isLoading && extra.length === 0 && (

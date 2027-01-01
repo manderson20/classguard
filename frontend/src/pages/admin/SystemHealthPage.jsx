@@ -46,12 +46,12 @@ function ResourceCard({ node }) {
       </div>
       {node.reachable ? (
         <div className="space-y-3">
-          <Gauge label="CPU load" pct={node.cpu_load_pct} detail={node.cpu_count ? `${node.cpu_count} cores` : null} />
+          <Gauge label="CPU Load" pct={node.cpu_load_pct} detail={node.cpu_count ? `${node.cpu_count} cores` : null} />
           <Gauge label="Memory" pct={node.mem_used_pct} />
           <Gauge label="Disk" pct={node.disk_used_pct} detail={node.disk_total_gb ? `${node.disk_total_gb} GB total` : null} />
         </div>
       ) : (
-        <div className="text-xs text-slate-500">No response from this node.</div>
+        <div className="text-xs text-slate-500">No response from this server.</div>
       )}
     </div>
   );
@@ -108,9 +108,7 @@ export default function SystemHealthPage() {
       </PageHeader>
 
       {!isLoading && offlineCount > 0 && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg p-3 mb-5">
-          {offlineCount} service{offlineCount > 1 ? 's' : ''} not responding — see below.
-        </div>
+        <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg p-3 mb-5">{offlineCount} service{offlineCount > 1 ? 's' : ''} not responding. See below.</div>
       )}
 
       {isLoading ? (
@@ -151,7 +149,7 @@ export default function SystemHealthPage() {
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-semibold text-slate-900">External Integrations</h2>
           <Link to="/admin/integrations" className="text-sm font-medium text-primary-700 hover:underline">
-            Full integrations page
+            Full Integrations Page
           </Link>
         </div>
         {!integrations ? (
@@ -170,7 +168,7 @@ export default function SystemHealthPage() {
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-semibold text-slate-800 text-sm">{label}</span>
                   <span className="text-sm">
-                    {!d.configured ? <Status kind="off">Not configured</Status>
+                    {!d.configured ? <Status kind="off">Not Configured</Status>
                       : d.lastError ? <Status kind="bad">Error</Status> : <Status kind="good">OK</Status>}
                   </span>
                 </div>

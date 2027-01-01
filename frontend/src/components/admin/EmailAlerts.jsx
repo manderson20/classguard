@@ -19,7 +19,18 @@ function goesTo({ emails, schools_with_people: covered = 0 }) {
 export function EmailProblem({ url }) {
   const { data, error } = useNotices(url);
   const text = error ? `Email alerts couldn’t be loaded: ${error.message}` : data?.error && `The last email alert couldn’t be sent: ${data.error}`;
-  return text ? <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4">{text}</p> : null;
+  const some = data?.too_much || []; // accounts limited to some schools, on the list for all of them
+  return (
+    <>
+      {text && <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4">{text}</p>}
+      {some.length > 0 && (
+        <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-4 break-words">
+          {some.join(', ')} {some.length === 1 ? 'covers' : 'cover'} only some schools, but {some.length === 1 ? 'is' : 'are'} emailed about students of others too.
+          Add {some.length === 1 ? 'this person' : 'them'} under <Link className="font-medium underline" to="/admin/safety-alerts?tab=alerting">By School</Link> instead.
+        </p>
+      )}
+    </>
+  );
 }
 
 // Who gets an email about new requests, as a button for the page's header.

@@ -7,16 +7,17 @@ const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { covers } = require('../services/places');
 const { generateParentReport } = require('../services/parentReport');
 const { dayEdge } = require('../services/schoolTime');
 const { query } = require('../db');
 
 const router = Router();
 
-router.get('/:studentId', authenticate, requirePermission('reports.view', 'class_reports.view'), async (req, res) => {
+router.get('/:studentId', authenticate, requirePermission('reports.view', 'class_reports.view', { places: true }), async (req, res) => {
   const { studentId } = req.params;
 
-  if (!can(req.user, 'reports.view') && !(await teacherOwnsStudent(req.user.userId, studentId))) {
+  if (!can(req.user, 'reports.view') && !(await covers(req.user, studentId, 'class_reports.view')) && !(await teacherOwnsStudent(req.user.userId, studentId))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
 

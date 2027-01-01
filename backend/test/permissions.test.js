@@ -178,7 +178,7 @@ test('every page has a permission, and every permission named in the UI exists',
   assert.deepEqual(named.filter(p => !PERMISSION_SET.has(p)), []);
 
   const files = fs.readdirSync(front, { recursive: true }).filter(f => /\.jsx?$/.test(f));
-  const inCode = files.flatMap(f => [...fs.readFileSync(path.join(front, f), 'utf8').matchAll(/\bcan\('([^']+)'\)/g)].map(m => m[1]));
+  const inCode = files.flatMap(f => [...fs.readFileSync(path.join(front, f), 'utf8').matchAll(/\bcan(?:Here)?\('([^']+)'\)/g)].map(m => m[1]));
   assert.ok(inCode.length > 10);
   assert.deepEqual(inCode.filter(p => !PERMISSION_SET.has(p)), []);
 
@@ -202,4 +202,15 @@ test('roles from before 0.25 keep every action of what they had, and nothing els
   for (const p of ['dhcp.view', 'dhcp.edit', 'dhcp.delete', 'integrations.edit', 'infoseciq.edit', 'api_tokens.delete']) assert.ok(now.has(p), p);
   for (const p of ['settings.view', 'impersonate_users.edit', 'policies.view', 'reports.view']) assert.ok(!now.has(p), p);
   assert.deepEqual([...now].filter(p => !PERMISSION_SET.has(p)), []);
+});
+
+test('what the UI shows to limited roles is what the API lets them do', async () => {
+  const front = path.join(__dirname, '../../frontend/src');
+  const { inPlaces } = require('../src/services/permissionCatalog');
+  const { PAGE_ACCESS, PAGES_IN_PLACES } = await import(pathToFileURL(path.join(front, 'lib/access.js')));
+  for (const page of PAGES_IN_PLACES) assert.ok([PAGE_ACCESS[page]].flat().some(inPlaces), page);
+  const files = fs.readdirSync(front, { recursive: true }).filter(f => /\.jsx?$/.test(f));
+  const inCode = files.flatMap(f => [...fs.readFileSync(path.join(front, f), 'utf8').matchAll(/\bcanHere\('([^']+)'\)/g)].map(m => m[1]));
+  assert.ok(inCode.length > 10);
+  assert.deepEqual(inCode.filter(p => !inPlaces(p)), []);
 });

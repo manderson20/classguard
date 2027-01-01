@@ -181,6 +181,7 @@ function PolicyChoice({ request, picked, onChange }) {
 // children: more choices, under the same radio buttons.
 function WhoChoice({ who, legend, source, children }) {
   const { suggestions, choice, setChoice, other, setOther } = who;
+  const { can } = useAuth();
   return (
     <fieldset className="space-y-2 mb-4">
       <legend className="text-sm font-medium text-slate-700 mb-1">{legend}</legend>
@@ -190,9 +191,9 @@ function WhoChoice({ who, legend, source, children }) {
         </label>
       ))}
       <label className="flex items-center gap-2 text-sm text-slate-700 pointer-coarse:py-1.5">
-        <input type="radio" name="who" checked={choice === 'other'} onChange={() => setChoice('other')} /> Another class, group or student
+        <input type="radio" name="who" checked={choice === 'other'} onChange={() => setChoice('other')} /> {can('unblock_requests.edit') ? <>Another class, group or student</> : <>Another class or student</>}
       </label>
-      {choice === 'other' && <div className="pl-6"><PictureTarget value={other} onChange={setOther} source={source} /></div>}
+      {choice === 'other' && <div className="pl-6"><PictureTarget value={other} onChange={setOther} source={source} groups={source !== '/unblock-requests/targets' || can('unblock_requests.edit')} /></div>}
       {children}
     </fieldset>
   );
@@ -348,7 +349,7 @@ const Empty = ({ children }) => <div className="table-card p-10 text-center text
 const Small = ({ children, title }) => <div className="text-xs text-slate-500 mt-0.5 break-words" title={title}>{children}</div>;
 
 export default function UnblockRequestsPage() {
-  const { can } = useAuth();
+  const { can, canHere } = useAuth();
   const qc = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('pending');
   const [modal, setModal] = useState(null); // { type: 'open'|'pictures'|'override'|'deny', request }
@@ -365,18 +366,19 @@ export default function UnblockRequestsPage() {
     onSuccess:  () => qc.invalidateQueries(['unblock-requests']),
   });
 
-  const mayAnswer = can('unblock_requests.edit');
+  const everywhere = can('unblock_requests.view'); // not limited to some schools
+  const mayAnswer = canHere('unblock_requests.edit');
   const requests = data?.requests || [];
   const total    = data?.total    || 0;
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="Unblock Requests" actions={
+      <PageHeader title="Unblock Requests" actions={everywhere && (
         <EmailAlerts url="/unblock-requests/notices" permission="unblock_requests.edit">It names the person who asked, so only add people who may know that.</EmailAlerts>
-      }>
+      )}>
         Requests to open a blocked site or to show pictures ClassGuard blurred
       </PageHeader>
-      <EmailProblem url="/unblock-requests/notices" />
+      {everywhere && <EmailProblem url="/unblock-requests/notices" />}
 
       <Tabs tabs={[['pending', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['open', 'Open Now']]} value={statusFilter} onChange={setStatusFilter} />
       {approve.error && <p role="alert" className="text-red-600 text-sm mb-3">{approve.error.message}</p>}
@@ -426,7 +428,7 @@ export default function UnblockRequestsPage() {
                               Approve
                             </button>
                             <button className="btn-secondary btn-sm max-md:flex-1" onClick={() => setModal({ type: 'deny', request: r })}>Deny</button>
-                            {r.kind !== 'pictures' && <RowMenu label={r.domain} items={[{ label: 'Generate Override Code', onClick: () => setModal({ type: 'override', request: r }) }]} />}
+                            {r.kind !== 'pictures' && can('unblock_requests.edit') && <RowMenu label={r.domain} items={[{ label: 'Generate Override Code', onClick: () => setModal({ type: 'override', request: r }) }]} />}
                           </div>
                         )}
                       </td>
