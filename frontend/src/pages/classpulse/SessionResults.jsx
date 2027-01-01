@@ -1,10 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router';
+import { Icon } from '@mdi/react';
+import { mdiCheck, mdiFlagOutline } from '@mdi/js';
 import api from '../../lib/api';
+import Numbers from '../../components/page/Numbers';
+import PageHeader from '../../components/page/PageHeader';
+import Status from '../../components/page/Status';
 
 // Post-session results view — the stored answers from a ClassPulse session,
 // readable after the fact. Reached from the session-ended screen, the Hub's
 // recent-sessions list, or a bookmarked URL.
+
+const QUESTION_NAMES = { multiple_choice: 'Multiple Choice', true_false: 'True / False', exit_ticket: 'Exit Ticket' };
 
 function fmtDate(ts) {
   if (!ts) return '—';
@@ -27,13 +34,13 @@ function McResults({ question, studentsById }) {
           <div key={o.id}>
             <div className="flex items-center justify-between mb-0.5">
               <span className={`text-sm font-medium ${o.is_correct ? 'text-emerald-700' : 'text-slate-600'}`}>
-                {o.is_correct && <span className="mr-1">✓</span>}{o.text}
+                {o.text}{o.is_correct && <Icon path={mdiCheck} size={0.7} className="inline ml-1" title="Correct" />}
               </span>
-              <span className="text-xs text-slate-400">{counts[o.id] || 0}</span>
+              <span className="text-sm font-semibold text-slate-700">{counts[o.id] || 0}</span>
             </div>
             <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-full ${o.is_correct ? 'bg-emerald-400' : 'bg-indigo-400'}`}
+                className={`h-full rounded-full ${o.is_correct ? 'bg-emerald-400' : 'bg-primary-400'}`}
                 style={{ width: `${((counts[o.id] || 0) / max) * 100}%` }}
               />
             </div>
@@ -43,7 +50,7 @@ function McResults({ question, studentsById }) {
 
       {/* Per-student answers */}
       <details className="group">
-        <summary className="text-xs font-medium text-indigo-600 cursor-pointer select-none">
+        <summary className="text-sm font-medium text-primary-700 cursor-pointer select-none pointer-coarse:py-3">
           Show Each Student's Answer ({total})
         </summary>
         <div className="mt-2 divide-y divide-slate-100 border border-slate-100 rounded-lg">
@@ -51,11 +58,11 @@ function McResults({ question, studentsById }) {
             const picked = question.options.filter(o => (r.option_ids || []).includes(o.id));
             const correct = picked.length > 0 && picked.every(o => o.is_correct);
             return (
-              <div key={i} className="flex items-center justify-between px-3 py-1.5 text-sm">
+              <div key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <span className="text-slate-700">{studentsById[r.student_id]?.full_name || 'Unknown student'}</span>
-                <span className={correct ? 'text-emerald-600 font-medium' : 'text-slate-500'}>
-                  {picked.map(o => o.text).join(', ') || '—'} {correct ? '✓' : '✗'}
-                </span>
+                <Status kind={correct ? 'good' : 'off'} title={correct ? 'Correct' : 'Not correct'}>
+                  {picked.map(o => o.text).join(', ') || '—'}
+                </Status>
               </div>
             );
           })}
@@ -74,7 +81,7 @@ function TextResults({ question, studentsById }) {
             <span className="text-xs font-medium text-slate-500">
               {studentsById[r.student_id]?.full_name || 'Unknown student'}
             </span>
-            {r.is_flagged && <span className="text-[10px] font-semibold text-amber-600">⚑ Flagged</span>}
+            {r.is_flagged && <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700"><Icon path={mdiFlagOutline} size={0.6} />Flagged</span>}
           </div>
           <p className="text-sm text-slate-700 mt-0.5 whitespace-pre-wrap">{r.text_value || '—'}</p>
         </div>
@@ -92,12 +99,12 @@ export default function SessionResults() {
   });
 
   if (isLoading) {
-    return <div className="p-10 text-center text-slate-400 text-sm">Loading results…</div>;
+    return <div className="p-10 text-center text-slate-500 text-sm">Loading results…</div>;
   }
   if (error || !report) {
     return (
       <div className="p-10 text-center">
-        <p className="text-rose-600 text-sm mb-3">{error?.message || 'Results not found'}</p>
+        <p className="text-red-700 text-sm mb-3">{error?.message || 'Results not found'}</p>
         <Link to="/classpulse" className="btn btn-secondary text-sm">Back to ClassPulse</Link>
       </div>
     );
@@ -107,63 +114,40 @@ export default function SessionResults() {
   const studentsById = Object.fromEntries(students.map(s => [s.student_id, s]));
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-5">
-      {/* Header */}
-      <div>
-        <Link to="/classpulse" className="text-xs text-indigo-600 hover:text-indigo-800">← ClassPulse</Link>
-        <div className="flex items-start justify-between gap-4 mt-1 flex-wrap">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800">{session.lesson_title || 'Session Results'}</h1>
-            <p className="text-sm text-slate-500 mt-0.5">
-              {session.class_name ? `${session.class_name} · ` : ''}
-              {fmtDate(session.started_at)} · {session.duration_minutes} min
-              {session.status === 'active' && <span className="ml-2 text-emerald-600 font-medium">● Still live</span>}
-            </p>
-          </div>
-          {session.status === 'active' && (
-            <Link to={`/classpulse/sessions/${session.id}/teach`} className="btn btn-primary text-sm">
-              Rejoin live session
-            </Link>
-          )}
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <Link to="/classpulse" className="text-sm text-primary-700 hover:underline inline-flex items-center pointer-coarse:min-h-11">← ClassPulse</Link>
+      <PageHeader title={session.lesson_title || 'Session Results'} actions={session.status === 'active' && (
+        <Link to={`/classpulse/sessions/${session.id}/teach`} className="btn-primary">Rejoin Live Session</Link>
+      )}>
+        {session.class_name ? `${session.class_name} · ` : ''}
+        {fmtDate(session.started_at)} · {session.duration_minutes} min
+        {session.status === 'active' && ' · Still live'}
+      </PageHeader>
 
-      {/* Summary tiles */}
-      <div className="grid grid-cols-3 gap-4">
-        {[
-          { label: 'Students Joined', value: participation.total_joined },
-          { label: 'Responded',       value: participation.responded },
-          { label: 'Participation',   value: `${participation.participation_pct}%` },
-        ].map(t => (
-          <div key={t.label} className="bg-white border border-slate-200 rounded-xl p-4 text-center">
-            <p className="text-2xl font-bold text-slate-800">{t.value}</p>
-            <p className="text-xs text-slate-400 mt-0.5">{t.label}</p>
-          </div>
-        ))}
-      </div>
+      <Numbers items={[
+        ['Students Joined', participation.total_joined],
+        ['Responded', participation.responded],
+        ['Participation', `${participation.participation_pct}%`],
+      ]} />
 
-      {/* Questions */}
       {questions.length === 0 && (
-        <div className="bg-white border border-dashed border-slate-300 rounded-xl p-8 text-center text-sm text-slate-400">
-          No responses were recorded in this session.
-        </div>
+        <p className="card p-8 text-center text-sm text-slate-500">No responses were recorded in this session.</p>
       )}
+      <div className="grid lg:grid-cols-2 gap-5 items-start">
       {questions.map(q => (
-        <div key={q.question_id} className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+        <section key={q.question_id} className="card p-5 space-y-3">
           <div>
-            <span className="text-[10px] font-semibold text-indigo-500 uppercase tracking-wide">
-              {q.page_title || `Slide ${q.page_position}`} ·{' '}
-              {q.question_type === 'multiple_choice' ? 'Multiple Choice' :
-               q.question_type === 'true_false'      ? 'True / False'    :
-               q.question_type === 'exit_ticket'     ? 'Exit Ticket'     : 'Short Answer'}
-            </span>
-            <p className="text-base font-semibold text-slate-800 mt-0.5">{q.prompt}</p>
+            <p className="text-sm text-slate-500">
+              {q.page_title || `Slide ${q.page_position}`} · {QUESTION_NAMES[q.question_type] || 'Short Answer'}
+            </p>
+            <h2 className="text-base font-semibold text-slate-900 mt-0.5">{q.prompt}</h2>
           </div>
           {['multiple_choice', 'true_false'].includes(q.question_type)
             ? <McResults question={q} studentsById={studentsById} />
             : <TextResults question={q} studentsById={studentsById} />}
-        </div>
+        </section>
       ))}
+      </div>
     </div>
   );
 }

@@ -1,18 +1,13 @@
 import { useState } from 'react';
-import InstructionsLink from '../../components/InstructionsLink';
 import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import Avatar from '../../components/Avatar';
+import Choice from '../../components/page/Choice';
+import EmptyRow from '../../components/page/EmptyRow';
+import Numbers from '../../components/page/Numbers';
+import PageHeader from '../../components/page/PageHeader';
 
-function StatCard({ label, value, sub }) {
-  return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-      <div className="text-2xl font-bold text-slate-900">{value ?? '—'}</div>
-      <div className="text-sm font-medium text-slate-600 mt-0.5">{label}</div>
-      {sub && <div className="text-xs text-slate-400 mt-0.5">{sub}</div>}
-    </div>
-  );
-}
+const SORTS = [['last_login', 'Last Login'], ['lessons', 'Lessons'], ['students', 'Students'], ['penalty', 'Penalty Box'], ['utilization', 'Device Activity']];
 
 function ActivityBar({ value, max }) {
   const pct = max ? Math.round((value / max) * 100) : 0;
@@ -27,7 +22,7 @@ function ActivityBar({ value, max }) {
 }
 
 function UtilizationBar({ pct }) {
-  if (pct == null) return <span className="text-xs text-slate-300">No data</span>;
+  if (pct == null) return <span className="text-xs text-slate-500">No data</span>;
   const color = pct >= 60 ? 'bg-amber-500' : pct >= 25 ? 'bg-primary-500' : 'bg-slate-300';
   return (
     <div className="flex items-center gap-2">
@@ -40,7 +35,7 @@ function UtilizationBar({ pct }) {
 }
 
 function RelativeTime({ ts }) {
-  if (!ts) return <span className="text-slate-400">Never</span>;
+  if (!ts) return <span className="text-slate-500">Never</span>;
   const diff   = Date.now() - new Date(ts).getTime();
   const mins   = Math.floor(diff / 60000);
   const hours  = Math.floor(diff / 3600000);
@@ -48,7 +43,7 @@ function RelativeTime({ ts }) {
   const label  = days > 0 ? `${days}d ago` : hours > 0 ? `${hours}h ago` : `${mins}m ago`;
   const fresh  = days < 1;
   return (
-    <span className={fresh ? 'text-green-600 font-medium' : 'text-slate-500'}>{label}</span>
+    <span className={fresh ? 'text-green-700 font-medium' : 'text-slate-500'}>{label}</span>
   );
 }
 
@@ -90,106 +85,65 @@ export default function StaffAnalyticsPage() {
   });
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Staff Analytics</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          Classroom activity in the last 30 days. Device Activity is how much of their scheduled periods students
-          were active on a device. <InstructionsLink to="staff-analytics" />
-        </p>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Staff Analytics">
+        Classroom activity in the last 30 days. Device Activity is how much of their scheduled periods students
+        were active on a device.
+      </PageHeader>
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <StatCard label="Total Teachers"        value={summary.total_teachers}    sub="with teacher role" />
-        <StatCard label="Active This Week"       value={summary.active_this_week}  sub="logged in ≤ 7 days" />
-        <StatCard label="Lessons Started (30d)"  value={summary.total_lessons_30d} sub="across all classes" />
-        <StatCard label="Average Class Size"         value={summary.avg_class_size}    sub="enrolled students" />
-      </div>
+      <Numbers items={[
+        ['Total Teachers', summary.total_teachers, { note: 'with teacher role' }],
+        ['Active This Week', summary.active_this_week, { note: 'logged in ≤ 7 days' }],
+        ['Lessons Started (30d)', summary.total_lessons_30d, { note: 'across all classes' }],
+        ['Average Class Size', summary.avg_class_size, { note: 'enrolled students' }],
+      ]} />
 
-      {/* Teacher table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-800">Teacher Activity</h2>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span>Sort By</span>
-            {[
-              { key: 'last_login', label: 'Last Login'  },
-              { key: 'lessons',    label: 'Lessons'     },
-              { key: 'students',   label: 'Students'    },
-              { key: 'penalty',    label: 'Penalty Box' },
-              { key: 'utilization', label: 'Device Activity' },
-            ].map(opt => (
-              <button
-                key={opt.key}
-                onClick={() => setSort(opt.key)}
-                className={`px-2 py-1 rounded-md transition-colors ${
-                  sort === opt.key
-                    ? 'bg-primary-100 text-primary-700 font-medium'
-                    : 'hover:bg-slate-100 text-slate-500'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h2 className="text-lg font-bold text-slate-900">Teacher Activity</h2>
+        <div className="flex max-w-full flex-wrap items-center gap-2 text-sm text-slate-600">
+          <span>Sort By</span>
+          <Choice label="Sort By" options={SORTS} value={sort} onChange={setSort} />
         </div>
+      </div>
 
-        {isLoading ? (
-          <div className="p-10 text-center text-slate-400 text-sm">Loading…</div>
-        ) : sorted.length === 0 ? (
-          <div className="p-10 text-center">
-            <div className="text-2xl mb-2">👩‍🏫</div>
-            <div className="text-sm text-slate-500">No teachers found. Assign the teacher role to staff in the Users page.</div>
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-100">
-              <tr>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Teacher</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Last Login</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Classes</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Students</th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-40">Lessons (30d)</th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-40">Penalty Box (30d)</th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-44">Device Activity (Scheduled Periods)</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">OU</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {sorted.map(t => (
-                <tr key={t.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-3">
-                      <Avatar photoUrl={t.photo_url} name={t.full_name} email={t.email} />
-                      <div>
-                        <div className="font-medium text-slate-800 leading-none">{t.full_name || '—'}</div>
-                        <div className="text-xs text-slate-400 mt-0.5">{t.email}</div>
-                      </div>
+      <div className="table-card table-stack">
+        <table>
+          <thead>
+            <tr>
+              <th>Teacher</th>
+              <th>Last Login</th>
+              <th>Classes</th>
+              <th>Students</th>
+              <th className="w-36">Lessons (30d)</th>
+              <th className="w-36">Penalty Box (30d)</th>
+              <th className="w-44 whitespace-normal!">Device Activity (Scheduled Periods)</th>
+              <th>OU</th>
+            </tr>
+          </thead>
+          <tbody>
+            {!sorted.length && <EmptyRow loading={isLoading} columns={8}>No teachers found. Assign the teacher role to staff in the Users page.</EmptyRow>}
+            {sorted.map(t => (
+              <tr key={t.id}>
+                <td>
+                  <div className="flex items-center gap-3">
+                    <Avatar photoUrl={t.photo_url} name={t.full_name} email={t.email} />
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-900">{t.full_name || '—'}</div>
+                      <div className="text-xs text-slate-500 break-all">{t.email}</div>
                     </div>
-                  </td>
-                  <td className="px-4 py-3 text-xs">
-                    <RelativeTime ts={t.last_login_at} />
-                  </td>
-                  <td className="px-4 py-3 text-sm text-slate-700 font-medium">{t.class_count ?? 0}</td>
-                  <td className="px-4 py-3 text-sm text-slate-700 font-medium">{t.student_count ?? 0}</td>
-                  <td className="px-4 py-3">
-                    <ActivityBar value={t.lessons_30d ?? 0} max={maxLessons} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <ActivityBar value={t.penalty_actions_30d ?? 0} max={maxPenalty} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <UtilizationBar pct={t.utilization_pct} />
-                  </td>
-                  <td className="px-4 py-3 text-xs text-slate-400 truncate max-w-[160px]">
-                    {t.google_ou || <span className="text-slate-300">—</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+                  </div>
+                </td>
+                <td data-label="Last Login" className="whitespace-nowrap"><RelativeTime ts={t.last_login_at} /></td>
+                <td data-label="Classes">{t.class_count ?? 0}</td>
+                <td data-label="Students">{t.student_count ?? 0}</td>
+                <td data-label="Lessons (30d)"><ActivityBar value={t.lessons_30d ?? 0} max={maxLessons} /></td>
+                <td data-label="Penalty Box (30d)"><ActivityBar value={t.penalty_actions_30d ?? 0} max={maxPenalty} /></td>
+                <td data-label="Device Activity"><UtilizationBar pct={t.utilization_pct} /></td>
+                <td data-label="OU" className="text-slate-500 truncate max-w-40" title={t.google_ou}>{t.google_ou || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

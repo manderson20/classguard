@@ -12,6 +12,32 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.79.0] - 2027-01-01
+
+The Overview, ClassPulse and Help Center pages have the new design and work on a phone.
+
+### Changed
+
+- **Dashboard**, **Staff Analytics**, **Screen Time**, **ClassPulse Admin** and the **Help Center** have the same header, width and tables as the rest of ClassGuard. On the Dashboard, **Internet Health** is beside the chart, so there is no empty space left.
+- The ClassPulse pages are blue like the rest of ClassGuard, for teachers and students. They were purple.
+- In the **Lesson Library**, the small symbols are now named choices in a **⋯** menu, such as **Duplicate**, **Archive** and **Delete**. You only see what you may do with that lesson.
+- The lesson builder shows one slide at a time on a phone, and lesson details, new slides and importing have their own windows.
+- The page for teaching a live session works on a phone. The buttons to flag or hide an answer are always there, not only when you point at it.
+- The Help Center on a phone shows the guide you opened. Before, you had to scroll past the whole list first.
+- Ending a session and deleting a lesson, slide, question or help article ask first in ClassGuard's own window.
+
+### Fixed
+
+- A question you added to a slide was gone when you went to another slide and back, until you reloaded the page.
+- The Pulse Score dial was turned on its side and cut off.
+- Actions that fail in the lesson builder now say so. Before, nothing happened.
+- A help article you edited showed its old text for a minute.
+- While the Dashboard loads, **System** no longer says Degraded.
+
+### Upgrade notes
+
+- One migration (344), which updates a help article. No new permissions, and the Zabbix template stays the same.
+
 ## [0.78.0] - 2027-01-01
 
 The Policies & Safety pages have the new design and work on a phone.
