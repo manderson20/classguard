@@ -13,11 +13,12 @@ const KEYS = {
   },
 };
 const nameOf = (key) => KEYS[key]?.name || key;
+const list = (keys) => keys.map(k => nameOf(k).replace('Sign-in', 'sign-in')).join(' and the ');
 
 function Missing({ keys }) {
   return (
     <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-900 space-y-1">
-      <p className="font-semibold">This backup has no {keys.map(k => nameOf(k).toLowerCase()).join(' and no ')}.</p>
+      <p className="font-semibold">This backup has no {list(keys).replace(' and the ', ' and no ')}.</p>
       <p>It was made by someone who isn't a super admin, by an older version, or on a server without that key. This server keeps its own.</p>
       {keys.map(k => KEYS[k] && <p key={k}>{KEYS[k].missing}</p>)}
       <p>If you have a scheduled backup, or one a super admin made, use that instead.</p>
@@ -35,7 +36,7 @@ export function BackupKeys({ preview, replaceExtension, onReplaceExtension }) {
       {missing.length > 0 && <Missing keys={missing} />}
       {has.length > 0 && !others && (
         <p className="text-xs text-slate-600">
-          The backup has the {has.map(k => nameOf(k).toLowerCase()).join(' and the ')}. They replace the ones of this server,
+          The backup has the {list(has)}. They replace the ones of this server,
           which restarts for about a minute.
         </p>
       )}
@@ -85,7 +86,13 @@ export function RestoreFinish({ keys }) {
       {keys.kept.map(k => <p key={k.key} className="text-xs text-amber-800">{nameOf(k.key)}: {k.why} This server keeps its own.</p>)}
       <div role="status" className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm text-slate-700">
         {status.state === 'working' && (
-          <p>{keys.used.length > 0 ? 'Putting the keys from the backup in place and restarting.' : 'Restarting.'} This takes a minute or two. You don't have to do anything.</p>
+          <>
+            <p>{keys.used.length > 0 ? 'Putting the keys from the backup in place and restarting.' : 'Restarting.'} This takes a minute or two. You don't have to do anything.</p>
+            <p className="text-xs text-slate-500 mt-1">
+              The server may also get its web certificate back. If this page stops loading, open ClassGuard at its usual address
+              and sign in with an account from the backup.
+            </p>
+          </>
         )}
         {status.state === 'done' && (
           <p>Done. Now <a href="/login" className="text-blue-600 underline">sign in</a> with an account from the backup.</p>
