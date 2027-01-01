@@ -4,6 +4,7 @@ import XCTest
 private final class FakeSystem: UpdateSystem {
     var installedVersion: AppVersion? = AppVersion("0.3.0")
     var offered: Result<AppVersion?, Error> = .success(AppVersion("0.4.0"))
+    var request: String?
     var download: Result<URL, Error> = .success(URL(fileURLWithPath: "/package"))
     var hasBackup = false
     var healthy = true
@@ -12,7 +13,7 @@ private final class FakeSystem: UpdateSystem {
 
     private struct Broken: Error {}
 
-    func offeredVersion() async throws -> AppVersion? { try offered.get() }
+    func offer() async throws -> UpdateOffer? { try offered.get().map { UpdateOffer(version: $0, request: request) } }
     func downloadPackage(_ version: AppVersion) async throws -> URL { steps.append("download"); return try download.get() }
     func backUp() throws { steps.append("backUp"); if backUpFails { throw Broken() } }
     func install(_ package: URL) throws { steps.append("install"); if installFails { throw Broken() } }
@@ -114,6 +115,51 @@ final class UpdaterTests: XCTestCase {
         system.offered = .success(AppVersion("0.4.1"))
         _ = await run(previous: UpdateStatus(failedVersion: "0.4.0", failedAt: now, error: "failed"), after: 60)
         XCTAssertTrue(system.steps.contains("install"))
+    }
+
+    func testLooksOnceAnHourUnlessAsked() async {
+        func run(_ previous: UpdateStatus, after: TimeInterval) async -> UpdateStatus {
+            await Updater.run(system, previous: previous, now: now.addingTimeInterval(after), onlyIfDue: true)
+        }
+        var last = UpdateStatus()
+        last.checkedAt = now
+        let early = await run(last, after: 60)
+        XCTAssertEqual(early, last)
+        XCTAssertEqual(system.steps, [])
+
+        system.request = "1"
+        let asked = await run(last, after: 120)
+        XCTAssertEqual(asked.request, "1")
+        XCTAssertEqual(asked.checkedAt, now.addingTimeInterval(120))
+        XCTAssertEqual(system.steps, ["download", "backUp", "install", "discard"])
+
+        system.steps = []
+        _ = await run(asked, after: 180)
+        XCTAssertEqual(system.steps, [], "one request counts once")
+        system.request = nil
+        _ = await run(last, after: 3600)
+        XCTAssertTrue(system.steps.contains("install"))
+    }
+
+    func testAskingAgainRetriesAFailedVersion() async {
+        var failure = UpdateStatus(failedVersion: "0.4.0", failedAt: now, error: "failed")
+        failure.request = "1"
+        system.request = "1"
+        _ = await run(previous: failure, after: 60)
+        XCTAssertEqual(system.steps, [])
+        system.request = "2"
+        system.download = .failure(URLError(.networkConnectionLost))
+        let lost = await run(previous: failure, after: 60)
+        XCTAssertEqual(lost.request, "1", "so the next run tries again")
+        system.download = .success(URL(fileURLWithPath: "/package"))
+        let done = await run(previous: failure, after: 120)
+        XCTAssertNil(done.error)
+        XCTAssertEqual(done.request, "2")
+    }
+
+    func testFindsTheAppsProcess() {
+        XCTAssertEqual(LaunchdJob.pid(in: "gui/501/x = {\n\tstate = running\n\n\tpid = 812\n\tlast exit code = 0\n}"), 812)
+        XCTAssertNil(LaunchdJob.pid(in: "gui/501/x = {\n\tstate = not running\n}"))
     }
 
     func testFinishesAnInterruptedUpdate() async {

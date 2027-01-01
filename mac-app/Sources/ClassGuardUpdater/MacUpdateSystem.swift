@@ -7,11 +7,10 @@ struct MacUpdateSystem: UpdateSystem {
 
     private static let app = URL(fileURLWithPath: "/Applications/ClassGuard.app")
     private static let updater = UpdateStatus.folder.appendingPathComponent("ClassGuardUpdater")
-    private static let agent = "org.classguard.mac.agent"
     /// Everything the package installs.
     private static let installed = [
         app, updater,
-        URL(fileURLWithPath: "/Library/LaunchAgents/\(agent).plist"),
+        URL(fileURLWithPath: "/Library/LaunchAgents/\(Agent.label).plist"),
         URL(fileURLWithPath: "/Library/LaunchDaemons/org.classguard.mac.updater.plist"),
     ]
 
@@ -35,14 +34,17 @@ struct MacUpdateSystem: UpdateSystem {
         return (info?["CFBundleShortVersionString"] as? String).flatMap { AppVersion($0) }
     }
 
-    private struct Offer: Decodable { var version: String? }
+    private struct Answer: Decodable { var version: String?, request: String? }
 
-    func offeredVersion() async throws -> AppVersion? {
-        try JSONDecoder().decode(Offer.self, from: await get("api/v1/mac-app/update")).version.flatMap { AppVersion($0) }
+    func offer() async throws -> UpdateOffer? {
+        let serial = Server.serialNumber.map { [URLQueryItem(name: "serial", value: $0)] } ?? []
+        let answer = try JSONDecoder().decode(Answer.self, from: await get("api/v1/mac-app/update", query: serial))
+        return answer.version.flatMap { AppVersion($0) }.map { UpdateOffer(version: $0, request: answer.request) }
     }
 
-    private func get(_ path: String) async throws -> Data {
-        let (data, response) = try await session.data(from: server.appendingPathComponent(path))
+    private func get(_ path: String, query: [URLQueryItem] = []) async throws -> Data {
+        let url = server.appendingPathComponent(path)
+        let (data, response) = try await session.data(from: query.isEmpty ? url : url.appending(queryItems: query))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return data
     }
@@ -107,7 +109,7 @@ struct MacUpdateSystem: UpdateSystem {
             if files.fileExists(atPath: original.path) { try files.removeItem(at: original) }
             try copy(saved, to: original)
         }
-        restartApp()
+        Agent.restart()
     }
 
     func discardBackup() { try? files.removeItem(at: backup) }
@@ -116,11 +118,5 @@ struct MacUpdateSystem: UpdateSystem {
     private func copy(_ source: URL, to destination: URL) throws {
         let result = Command.run("/usr/bin/ditto", [source.path, destination.path])
         guard result.exitCode == 0 else { throw UpdateFailure(result.output) }
-    }
-
-    private func restartApp() {
-        guard let owner = try? files.attributesOfItem(atPath: "/dev/console")[.ownerAccountID] as? NSNumber,
-              owner.intValue >= 500 else { return }
-        _ = Command.run("/bin/launchctl", ["kickstart", "-k", "gui/\(owner)/\(Self.agent)"])
     }
 }

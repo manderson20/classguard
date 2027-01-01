@@ -6,10 +6,10 @@
   <!-- Not inside the app: administrators can change /Applications without a
        password, and this runs as root. -->
   <key>ProgramArguments</key>
-  <array><string>/Library/ClassGuard/ClassGuardUpdater</string></array>
+  <array><string>/Library/ClassGuard/ClassGuardUpdater</string><string>--if-due</string></array>
   <key>AssociatedBundleIdentifiers</key><array><string>org.classguard.mac</string></array>
   <key>RunAtLoad</key><true/>
-  <key>StartInterval</key><integer>3600</integer>
+  <key>StartInterval</key><integer>60</integer>
   <key>StandardOutPath</key><string>/Library/ClassGuard/updater.log</string>
   <key>StandardErrorPath</key><string>/Library/ClassGuard/updater.log</string>
 </dict>

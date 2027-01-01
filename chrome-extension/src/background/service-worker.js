@@ -11,6 +11,7 @@ import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { handleSiteReply }        from '../lib/siteCheck.js';
 import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/imageCheck.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
+import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
@@ -21,7 +22,6 @@ const BRANDING_TS_KEY    = 'cg_branding_ts';
 const ALARM_POLICY_SYNC  = 'cg-policy-sync';
 const ALARM_HEARTBEAT    = 'cg-heartbeat';
 const ALARM_KEYWORD_SYNC = 'cg-keyword-sync';
-const IDLE_THRESHOLD_SECONDS = 60;
 const SEARCH_HOSTS = { url: [{ hostContains: '.google.' }, { hostPrefix: 'google.' }, { hostSuffix: 'bing.com' }] };
 
 // ---------------------------------------------------------------------------
@@ -44,6 +44,8 @@ chrome.runtime.onStartup.addListener(init);
 // reboot. The alarms themselves persist across restarts; only the listeners
 // need re-registering.
 chrome.alarms.onAlarm.addListener(onAlarm);
+// The moment it's locked, left or used again, not up to 30 seconds later.
+chrome.idle.onStateChanged.addListener((state) => { recordScreenTime(state).catch(() => {}); });
 chrome.tabs.onUpdated.addListener(onTabUpdated);
 chrome.tabs.onRemoved.addListener(onTabRemoved);
 chrome.webNavigation.onBeforeNavigate.addListener(onBeforeNavigate);
@@ -65,11 +67,7 @@ async function init() {
   await chrome.alarms.create(ALARM_HEARTBEAT,    { periodInMinutes: 0.5 });
   await chrome.alarms.create(ALARM_KEYWORD_SYNC, { periodInMinutes: 360 }); // every 6 hours
 
-  // Screen-time tracking — IDLE_THRESHOLD_SECONDS is both the detection
-  // window passed to queryState() below and Chrome's own idle-state
-  // granularity; 60s keeps it well above the 30s heartbeat interval so a
-  // single missed beat can't flip the state spuriously.
-  chrome.idle.setDetectionInterval(IDLE_THRESHOLD_SECONDS);
+  await followIdleSetting();
 
   const jwt = await getStoredJWT();
   if (jwt) {
@@ -517,7 +515,7 @@ async function onTabRemoved(tabId) {
 // ---------------------------------------------------------------------------
 async function lockScreen(data) {
   // Back-compat: pre-focus-lock callers passed a bare message string.
-  const { message = null, targetPath = null, allowPulse = false } =
+  const { message = null, lockedBy = null, targetPath = null, allowPulse = false } =
     typeof data === 'string' ? { message: data } : (data || {});
 
   // ClassPulse focus lock: exemptOrigin lets the content script leave the
@@ -526,7 +524,7 @@ async function lockScreen(data) {
   const serverUrl = allowPulse ? await getServerUrl() : null;
   const exemptOrigin = serverUrl ? new URL(serverUrl).origin : null;
 
-  const lockState = { message, allowPulse, exemptOrigin };
+  const lockState = { id: crypto.randomUUID(), message, lockedBy, allowPulse, exemptOrigin };
   await chrome.storage.local.set({ cg_locked: lockState });
 
   // Put the student on the session page before locking: focus an existing
@@ -553,6 +551,31 @@ async function unlockScreen() {
   for (const tab of tabs) {
     chrome.tabs.sendMessage(tab.id, { type: 'CG_UNLOCK_SCREEN' }).catch(() => {});
   }
+}
+
+// A staff member typed their code on the lock screen (pages/lock.js). Only the
+// server can tell whether it's right, so this needs a connection.
+async function teacherOverride(code) {
+  const { cg_locked: lock } = await chrome.storage.local.get('cg_locked');
+  const jwt = await getStoredJWT();
+  if (!jwt) return { error: 'This device isn\'t signed in to ClassGuard. Unlock it from the class page.' };
+  let res;
+  try {
+    const { os } = await chrome.runtime.getPlatformInfo();
+    res = await fetch(`${await getServerUrl()}/api/v1/extension/override`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt}` },
+      body:    JSON.stringify({ code, os }),
+    });
+  } catch {
+    return { error: 'Can\'t reach your school\'s ClassGuard server. Check the internet connection.' };
+  }
+  const answer = await res.json().catch(() => ({}));
+  if (!res.ok) return { error: answer.error || 'That didn\'t work. Unlock it from the class page.' };
+  // A code ends one lock. Another teacher may have locked it again since.
+  const { cg_locked: now } = await chrome.storage.local.get('cg_locked');
+  if (now?.id === lock?.id) await unlockScreen();
+  return { ok: true };
 }
 
 async function openTab(url) {
@@ -650,17 +673,15 @@ async function downloadChatAttachment(messageId, filename) {
 // ---------------------------------------------------------------------------
 // Heartbeat
 // ---------------------------------------------------------------------------
-function queryIdleState() {
-  return new Promise((resolve) => chrome.idle.queryState(IDLE_THRESHOLD_SECONDS, resolve));
-}
-
 async function sendHeartbeat() {
+  // Also without a connection or sign-in: it's sent once there is one.
+  await recordScreenTime().catch(() => {});
   const jwt = await getStoredJWT();
   if (!jwt) return;
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const idleState = await queryIdleState(); // 'active' | 'idle' | 'locked'
+    const screenTime = await screenTimeToSend();
     const reply = await apiFetch('/extension/heartbeat', {
       method: 'POST',
       jwt,
@@ -668,9 +689,10 @@ async function sendHeartbeat() {
         url:    tab?.url   || null,
         title:  tab?.title || null,
         socket: isConnected(),
-        idle_state: idleState,
+        screen_time: screenTime,
       },
     });
+    await screenTimeSent(screenTime, reply);
     await setAiChatRecording(reply?.record_ai_chats === true);
   } catch {}
 }
@@ -814,6 +836,9 @@ async function handleMessage(msg, sender) {
         return { error: e.message };
       }
     }
+
+    case 'CG_TEACHER_OVERRIDE':
+      return await teacherOverride(msg.code);
 
     // Student enters an override code from the block page
     case 'CG_VERIFY_OVERRIDE': {

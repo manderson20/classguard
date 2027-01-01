@@ -63,9 +63,9 @@ app.use('/api/', rateLimit({
   max: 3000,
   standardHeaders: true,
   legacyHeaders: false,
-  // Every student Mac checks in once a minute, often from behind one shared
-  // address. That route has its own limit (see routes/macApp.js).
-  skip: (req) => req.path === '/v1/mac-app/check-in' || hasValidToken(req),
+  // Every student Mac checks in all day, often from behind one shared address.
+  // Those routes have their own limits (see routes/macApp.js).
+  skip: (req) => ['/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || hasValidToken(req),
 }));
 
 // ---------------------------------------------------------------------------
@@ -116,6 +116,7 @@ app.use('/api/v1/dns',         require('./routes/dnsRecords'));
 app.use('/api/v1/penalty-box', require('./routes/penaltyBox'));
 app.use('/api/v1/classes',     require('./routes/classes'));
 app.use('/api/v1/scenes',      require('./routes/scenes'));
+app.use('/api/v1/lock-history', require('./routes/lockHistory'));
 app.use('/api/v1/extension',   require('./routes/extension'));
 app.use('/api/v1/sync',        require('./routes/sync'));
 app.use('/api/v1/dhcp',        require('./routes/dhcp'));
@@ -124,6 +125,9 @@ app.use('/api/v1/ipam',        require('./routes/ipam'));
 app.use('/api/v1/youtube',       require('./routes/youtube'));
 app.use('/api/v1/branding',         require('./routes/branding'));
 app.use('/api/v1/unblock-requests', require('./routes/unblockRequests'));
+app.use('/api/v1/mac-control',      require('./routes/macControl'));
+app.use('/api/v1/mac-app-use',      require('./routes/macAppUse'));
+app.use('/api/v1/staff-codes',      require('./routes/staffCodes'));
 app.use('/api/v1/screen-time',      require('./routes/screenTime'));
 app.use('/api/v1/bell-schedule',    require('./routes/bellSchedule'));
 app.use('/api/v1/lockdown',         require('./routes/lockdown'));

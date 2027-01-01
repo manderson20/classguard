@@ -11,6 +11,8 @@ let package = Package(
         .executableTarget(name: "ClassGuardMac", dependencies: ["ClassGuardCore", "CMembership"]),
         // Runs as root, so it is separate from the app and as small as possible.
         .executableTarget(name: "ClassGuardUpdater", dependencies: ["ClassGuardCore"]),
+        // Loaded by macOS as a system extension, and runs as root.
+        .executableTarget(name: "ClassGuardFilter", dependencies: ["ClassGuardCore", "CMembership"]),
         .testTarget(name: "ClassGuardCoreTests", dependencies: ["ClassGuardCore"]),
     ]
 )
