@@ -14,6 +14,7 @@ const setupSockets    = require('./sockets');
 const { studentLimit } = require('./services/fairUse');
 const { startScheduler } = require('./services/scheduler');
 const { startHeartbeat } = require('./routes/ha');
+const radiusSecret = require('./services/radiusSecret');
 const { same } = require('./services/clusterLink');
 
 const app    = express();
@@ -74,9 +75,10 @@ app.use('/api/', rateLimit({
   // The same goes for a student's sign-in in Chrome (routes/extension.js).
   // ClassGuard's own parts, such as the DNS filter and Wi-Fi sign-in, all come
   // from one address and ask more the more people there are. Refusing them would
-  // switch off filtering and Wi-Fi. They show this server's own secret, and a
-  // wrong one still counts.
-  skip: (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || ['/v1/extension/auth', '/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || !!req.claims,
+  // switch off filtering and Wi-Fi. They show this server's own secret, or the
+  // one for Wi-Fi sign-in, and a wrong one still counts.
+  skip: async (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || ['/v1/extension/auth', '/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || !!req.claims
+    || (req.path.startsWith('/v1/radius/') && await radiusSecret.check(req.headers['x-internal-secret']).catch(() => false)),
 }));
 
 // ---------------------------------------------------------------------------
@@ -120,6 +122,7 @@ app.use('/api/v1/assignments', require('./routes/assignments'));
 app.use('/api/v1/blocklists',  require('./routes/blocklists'));
 app.use('/api/v1/categories',  require('./routes/categories'));
 app.use('/api/v1/category-imports', require('./routes/categoryImports'));
+app.use('/api/v1/windows-import',   require('./routes/windowsImport'));
 app.use('/api/v1/site-reviews', require('./routes/siteReviews'));
 app.use('/api/v1/picture-exceptions', require('./routes/pictureExceptions'));
 app.use('/api/v1/dns',         require('./routes/dns'));

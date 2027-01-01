@@ -16,6 +16,7 @@ const { Allowance, roomOnDisk, firstAlert, forgetAlert } = require('../services/
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const liveClass = require('../services/liveClass');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const { logDeviceView }   = require('../services/deviceViewAudit');
 const { getCategoryForDomain } = require('../services/categoryLookup');
@@ -204,6 +205,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   const idleState  = req.body.idle_state;
 
   const deviceId = await registerDevice(studentId, ip).catch(() => null);
+  liveClass.online(studentId).catch(() => {});
   // Refresh IP → student mapping
   await redis.set(`device:${ip}`, JSON.stringify({ studentId, deviceId, at: Date.now() }), 'EX', 8 * 60 * 60);
 
@@ -571,7 +573,9 @@ router.post('/raise-hand', authenticate, async (req, res) => {
   if (!hands.take(studentId)) return res.json({ ok: true }); // the teacher already knows
   const lessonSessionId = await getActiveLessonSessionId(studentId).catch(() => null);
   if (lessonSessionId) {
-    events.emit('student:raise_hand', { studentId, ts: Date.now() });
+    const ts = Date.now();
+    await liveClass.raiseHand(studentId, ts).catch(() => {});
+    events.emit('student:raise_hand', { studentId, ts });
   }
   res.json({ ok: true });
 });
@@ -649,7 +653,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }
@@ -997,7 +1001,7 @@ async function analyseScreenshot(screenshotId, filePath, buffer) {
 // GET /api/v1/extension/screenshots  — admin/teacher list
 // ---------------------------------------------------------------------------
 router.get('/screenshots', authenticate, requirePermission('screenshots.view', 'class_screens.view'), async (req, res) => {
-  const { student_id, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
+  const { student_id, class_id, from, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
 
   // A teacher could previously browse ANY student's screenshots, not just
   // their own roster — the old role check only looked at role, never
@@ -1018,6 +1022,8 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
   const params     = [];
 
   if (student_id) { conditions.push(`s.student_id = $${params.length+1}`); params.push(student_id); }
+  if (class_id)   { conditions.push(`s.student_id IN (SELECT student_id FROM class_members WHERE class_id::text = $${params.length+1})`); params.push(String(class_id)); }
+  if (from && !Number.isNaN(Date.parse(from))) { conditions.push(`s.created_at >= $${params.length+1}`); params.push(new Date(from)); }
   if (trigger)    { conditions.push(`s.trigger = $${params.length+1}`);    params.push(trigger); }
   if (flagged !== undefined) {
     conditions.push(`s.ai_flagged = $${params.length+1}`);
@@ -1028,7 +1034,7 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
     conditions.push(`s.student_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${params.length+1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${params.length+1})
     )`);
     params.push(req.user.userId);
   }
@@ -1214,7 +1220,7 @@ router.post('/liveview-frame', authenticate, async (req, res) => {
 async function classFor(req, student_id) {
   const { rows } = await query(
     `SELECT c.id FROM class_members cm JOIN classes c ON c.id = cm.class_id
-     WHERE cm.student_id = $1 AND (c.id::text = $3 OR c.teacher_id = $2) ORDER BY (c.id::text = $3) DESC NULLS LAST LIMIT 1`,
+     WHERE cm.student_id = $1 AND (c.id::text = $3 OR c.id IN (SELECT class_id FROM class_staff WHERE user_id = $2)) ORDER BY (c.id::text = $3) DESC NULLS LAST LIMIT 1`,
     [student_id, req.user.userId, typeof req.body.class_id === 'string' ? req.body.class_id : null]
   );
   return rows[0]?.id || null;
@@ -1299,29 +1305,29 @@ router.post('/unlock-request', authenticate, requirePermission('class_control.ed
 });
 
 router.post('/open-tab-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
-  const { student_id, url } = req.body;
-  if (!student_id) return res.status(400).json({ error: 'student_id required' });
-  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
-    return res.status(403).json({ error: 'This student is not on one of your rosters' });
+  const { url } = req.body;
+  const target = await targets(req, res);
+  if (!target) return;
+  for (const id of target.ids) {
+    events.emit('teacher:open_tab_request', { studentId: id, url: url || null });
+    await logTeacherAction(req, id, 'open_tab', url || null);
   }
-  events.emit('teacher:open_tab_request', { studentId: student_id, url: url || null });
-  await logTeacherAction(req, student_id, 'open_tab', url || null);
-  res.json({ ok: true });
+  res.json({ ok: true, students: target.ids.length });
 });
 
 // Body: { student_id, tab_id?, url? } — tab_id closes that specific tab (ids
 // come from a Live View frame's tabs list); without it the active tab closes.
 // url is only recorded in the action log.
 router.post('/close-tab-request', authenticate, requirePermission('class_control.edit'), async (req, res) => {
-  const { student_id, tab_id, url } = req.body;
-  if (!student_id) return res.status(400).json({ error: 'student_id required' });
+  const { tab_id, url } = req.body;
   if (tab_id != null && !Number.isInteger(tab_id)) return res.status(400).json({ error: 'tab_id must be an integer' });
-  if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, student_id))) {
-    return res.status(403).json({ error: 'This student is not on one of your rosters' });
+  const target = await targets(req, res);
+  if (!target) return;
+  for (const id of target.ids) {
+    events.emit('teacher:close_tab_request', { studentId: id, tabId: target.group ? null : tab_id ?? null });
+    await logTeacherAction(req, id, 'close_tab', typeof url === 'string' ? url.slice(0, 2000) : null);
   }
-  events.emit('teacher:close_tab_request', { studentId: student_id, tabId: tab_id ?? null });
-  await logTeacherAction(req, student_id, 'close_tab', typeof url === 'string' ? url.slice(0, 2000) : null);
-  res.json({ ok: true });
+  res.json({ ok: true, students: target.ids.length });
 });
 
 module.exports = router;

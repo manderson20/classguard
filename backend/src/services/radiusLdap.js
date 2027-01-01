@@ -7,12 +7,12 @@
  *   Permissions: Read user info + Verify user credentials (both needed --
  *     see the search-then-bind flow below)
  *   Download the certificate + private key (PKCS12 or separate PEM files)
- *   Store paths in ClassGuard settings:
- *     ldap_client_cert_path  = /etc/classguard/ldap-client.crt
- *     ldap_client_key_path   = /etc/classguard/ldap-client.key
+ *   Upload them under Integrations > Google Workspace > Secure LDAP, with
  *     ldap_base_dn           = dc=school,dc=k12,dc=us  (your Workspace org's
  *                              base DN -- this is fixed per org, shared by
  *                              every domain/subdomain and every OU in it)
+ *   The pair is kept encrypted in the database, so it reaches every server in
+ *   the cluster and each one can check sign-ins by itself.
  *
  * Auth flow (called from /radius/authenticate) -- search-then-bind, not a
  * guessed DN:
@@ -28,7 +28,11 @@
 
 const fs   = require('fs');
 const ldap = require('ldapjs');
+const crypto = require('crypto');
 const { pool } = require('../db');
+const { seal, open } = require('./secretBox');
+
+const SEALED_KEY = 'ldap_client_sealed'; // not one of the settings the API returns
 
 // Cache settings for 60s so we don't query DB on every auth
 let settingsCache   = null;
@@ -40,11 +44,70 @@ async function getLdapSettings() {
   const { rows } = await pool.query(
     `SELECT key, value FROM settings
      WHERE key IN ('ldap_client_cert_path','ldap_client_key_path','ldap_base_dn',
-                   'ldap_google_domain','ldap_google_enabled')`
+                   'ldap_google_domain','ldap_google_enabled','${SEALED_KEY}')`
   );
   settingsCache   = Object.fromEntries(rows.map(r => [r.key, r.value]));
   settingsCacheAt = Date.now();
   return settingsCache;
+}
+
+// The certificate and key files, where older versions kept them and where
+// restoring a backup puts them. Only on the server they were uploaded to.
+function readFiles(cfg) {
+  const certPath = cfg.ldap_client_cert_path || process.env.LDAP_CLIENT_CERT_PATH;
+  const keyPath  = cfg.ldap_client_key_path  || process.env.LDAP_CLIENT_KEY_PATH;
+  if (!certPath || !keyPath) return { reason: 'Google Secure LDAP has no certificate yet' };
+  try {
+    return { cert: fs.readFileSync(certPath, 'utf8'), key: fs.readFileSync(keyPath, 'utf8') };
+  } catch (e) {
+    return { reason: `This server can't read the Google LDAP certificate (${e.code || 'error'})` };
+  }
+}
+
+function clientCert(cfg) {
+  const opened = open(cfg[SEALED_KEY]);
+  return opened ? JSON.parse(opened) : readFiles(cfg);
+}
+
+// What's wrong with an uploaded certificate and key, or null.
+function checkPair(cert, key) {
+  try {
+    if (!new crypto.X509Certificate(cert).checkPrivateKey(crypto.createPrivateKey(key))) {
+      return 'The private key does not belong to this certificate.';
+    }
+    return null;
+  } catch {
+    return 'These files could not be read. Upload the certificate and the private key from Google as they are.';
+  }
+}
+
+async function storeClientCert(cert, key) {
+  await pool.query(
+    `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, NOW())
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+    [SEALED_KEY, seal(JSON.stringify({ cert, key }))]
+  );
+  invalidateSettingsCache();
+}
+
+// On the primary: a pair that is only in files, from before version 0.61.0 or
+// from a backup of another server, goes into the database for the others.
+async function shareClientCert() {
+  invalidateSettingsCache();
+  const cfg = await getLdapSettings();
+  if (open(cfg[SEALED_KEY])) return false;
+  const { cert, key } = readFiles(cfg);
+  if (!cert || checkPair(cert, key)) return false;
+  await storeClientCert(cert, key);
+  return true;
+}
+
+// Null while Google sign-in is off or not set up.
+async function certExpiry() {
+  const cfg = await getLdapSettings();
+  const { cert } = clientCert(cfg);
+  if (!cert || cfg.ldap_google_enabled === 'false') return null;
+  try { return new Date(new crypto.X509Certificate(cert).validTo); } catch { return null; }
 }
 
 function makeTlsClient(cert, key, timeout = 10_000) {
@@ -161,6 +224,12 @@ function releaseBindConn(c) {
   else destroyClient(c);
 }
 
+function closeConnections() {
+  destroyClient(searchConn);
+  searchConn = null;
+  while (bindPool.length) destroyClient(bindPool.pop());
+}
+
 function cacheDn(email, dn) {
   if (dnCache.size >= DN_CACHE_MAX) dnCache.clear(); // crude but bounded
   dnCache.set(email, { dn, at: Date.now() });
@@ -238,22 +307,13 @@ async function authenticateUser(username, password) {
     return { ok: false, reason: 'Google Secure LDAP is disabled in settings' };
   }
 
-  const certPath = cfg.ldap_client_cert_path || process.env.LDAP_CLIENT_CERT_PATH;
-  const keyPath  = cfg.ldap_client_key_path  || process.env.LDAP_CLIENT_KEY_PATH;
-  const baseDn   = cfg.ldap_base_dn          || process.env.LDAP_BASE_DN;
+  const baseDn = cfg.ldap_base_dn || process.env.LDAP_BASE_DN;
+  if (!baseDn) return { ok: false, reason: 'Google Secure LDAP has no base DN yet' };
 
-  if (!certPath || !keyPath || !baseDn) {
-    return { ok: false, reason: 'Google Secure LDAP not configured (missing cert/key/base_dn)' };
-  }
+  const { cert, key, reason } = clientCert(cfg);
+  if (reason) return { ok: false, reason };
 
-  let cert, key;
-  try {
-    cert = fs.readFileSync(certPath);
-    key  = fs.readFileSync(keyPath);
-  } catch (e) {
-    return { ok: false, reason: `Cannot read LDAP cert/key: ${e.message}` };
-  }
-
+  if (lastCreds && lastCreds.cert !== cert) closeConnections(); // opened with the old certificate
   lastCreds = { cert, key, baseDn };
   ensureKeepalive();
 
@@ -312,20 +372,8 @@ async function authenticateUser(username, password) {
 async function testConnection() {
   const cfg = await getLdapSettings();
 
-  const certPath = cfg.ldap_client_cert_path || process.env.LDAP_CLIENT_CERT_PATH;
-  const keyPath  = cfg.ldap_client_key_path  || process.env.LDAP_CLIENT_KEY_PATH;
-
-  if (!certPath || !keyPath) {
-    return { ok: false, reason: 'cert/key paths not configured' };
-  }
-
-  let cert, key;
-  try {
-    cert = fs.readFileSync(certPath);
-    key  = fs.readFileSync(keyPath);
-  } catch (e) {
-    return { ok: false, reason: `Cannot read cert/key: ${e.message}` };
-  }
+  const { cert, key, reason } = clientCert(cfg);
+  if (reason) return { ok: false, reason };
 
   return new Promise((resolve) => {
     const client = makeTlsClient(cert, key, 8_000);
@@ -348,4 +396,7 @@ function invalidateSettingsCache() {
   settingsCacheAt = 0;
 }
 
-module.exports = { authenticateUser, testConnection, invalidateSettingsCache };
+module.exports = {
+  authenticateUser, testConnection, invalidateSettingsCache,
+  checkPair, storeClientCert, shareClientCert, certExpiry, getLdapSettings, clientCert,
+};

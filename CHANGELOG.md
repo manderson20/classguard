@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.59.1] - 2027-01-01
+## [0.63.1] - 2027-01-01
 
 ### Changed
 
@@ -23,11 +23,131 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - The page shown for a website blocked by DNS says "your school account" instead of the name and email address.
 - **Repeated urgent alerts are one alert.** If the same student has the same category again within ten minutes, **Screenshots** counts it on the first alert instead of sending another email, ticket and banner. After that alert is resolved or dismissed, the next one alerts again.
 - **Limits for each student** on messages to the server, pictures, files, unblock requests and wrong codes, so that one device can't slow ClassGuard down for everyone. They are far above normal use, and count per account, so a school behind one address isn't affected. Unblock requests from people who aren't signed in have a wider limit for each address.
-- The Chrome extension is now 0.0.41.
+- The Chrome extension is now 0.0.43.
 
 ### Upgrade notes
 
 - Chromebooks get the new extension by themselves within a few hours. A page that is open at that moment is covered or locked as well.
+
+---
+
+## [0.63.0] - 2027-01-01
+
+### Added
+
+- **The live class page has a new layout.** Every student's screen shows with their full name and device, and a line that says what needs the teacher: a raised hand, a blocked website or off task. Show only some of the students, sort them, and choose the size of the screens.
+- **Request Unblock.** When the school blocks a website during class, the teacher asks for it on the student's card, for the class or only that student. The answer shows on the page, and an approved website is added to the class. This is the new permission "Ask for an unblock", which the built-in Teacher and Admin roles get.
+- **Allow in Class.** When the class's own filter blocks a website, the teacher lets it through with one click.
+- **A filter for some students.** Select them and choose **Change Filter**. It lasts until the class ends.
+- **Off-task alerts** and **Student chat** switches for each class.
+- **Timelines**, **Screenshots**, **Chat** and **ClassPulse** tabs.
+- Open and close tabs, lock, and take screenshots for several students at once.
+
+### Changed
+
+- Where students are, raised hands and off task stay after the page is reloaded.
+- Student screens show from the start. **Size > No screens** hides them.
+
+### Fixed
+
+- A raised hand or a new screenshot didn't always reach the teacher's page if the student hadn't opened a website for a few minutes.
+
+### Upgrade notes
+
+- Migrations 217 and 218 run by themselves. Custom roles don't get the new permission until you add it.
+- Update the Chrome extension to 0.0.42. Until then, **Allow in Class** doesn't open a website in a class that blocks websites.
+
+---
+
+## [0.62.0] - 2027-01-01
+
+### Added
+
+- **My Classes** has a new layout. Each card shows the period, how many students use a Chromebook or a MacBook, and, while the class is going on, the time left. Choose when a class ends and its filter on the card itself. The card keeps both for next time.
+- **A class can end by itself**: at the bell, after a number of minutes, or when the teacher ends it. The time can be changed during class.
+- **The strip along the top** of the classroom pages shows the class in session, the next class today, and a search through the teacher's own students.
+- **Co-teachers.** A teacher can let other staff teach a class with them. They see and help the same students. This is the new permission "Co-teachers", which the built-in Teacher and Admin roles get.
+- **Import from Google Classroom.** Teachers can bring in the courses they teach. This is the new permission "Import from Google Classroom", which the built-in Teacher and Admin roles get.
+- **Check a Website** shows whether a website opens for a class, and whether the school or the class's filter blocks it.
+- **Student Groups** on the class page, such as lab tables.
+- **Archive** a class, or **combine** two classes and separate them again.
+
+### Changed
+
+- The class page has the tabs Sessions, Students, Student Groups, Teachers and Settings. Past sessions have a table with the date, time, length, filter, students and blocked websites. Blurred pictures moved to Settings.
+- **Administrators get the same class pages as teachers**, also from the new **Classes** in the Admin menu. Who can see every class starts with the ones they teach, and finds the others under **All classes**, with a search by class or teacher.
+- Administrators also see classes that have no teacher yet.
+
+### Fixed
+
+- My Classes never showed that a class was in session.
+
+### Upgrade notes
+
+- Migrations 215 and 216 run by themselves. Custom roles don't get the two new permissions until you add them.
+
+---
+
+## [0.61.0] - 2027-01-01
+
+Wi-Fi sign-in (RADIUS) keeps working on every server.
+
+### Added
+
+- **A warning 30 days before Google's certificate for Secure LDAP expires**, on the RADIUS / NAC and Secure LDAP pages and in Zabbix. Without it, Wi-Fi sign-in with Google accounts would stop from one day to the next.
+- The Secure LDAP page refuses a certificate and key that don't belong together.
+
+### Changed
+
+- **Google's certificate for Secure LDAP reaches every server.** It was only on the server where it was uploaded. It is now kept encrypted in the database that the servers share, and ClassGuard moves an existing one there by itself.
+- **FreeRADIUS has its own secret for asking ClassGuard about sign-ins**, kept encrypted and shared by the servers. It can't be used for anything else. An existing setup keeps working with the old secret until you turn that off on the RADIUS / NAC page.
+- The sign-in addresses for FreeRADIUS always need a secret.
+- The downloadable FreeRADIUS package asks the ClassGuard server it runs on, instead of going over the network.
+- **PEAP is no longer offered for Wi-Fi sign-in.** It never worked with ClassGuard: it needs password hashes, which Google doesn't give out and ClassGuard doesn't keep. Devices use TTLS, as before.
+
+### Fixed
+
+- **A standby server refused every Wi-Fi sign-in**, because it tried to save a record in its read-only database first. It now answers by itself and sends its records to the primary server within seconds, or once the primary is back.
+- **Access points that were offline during a sync were dropped** and couldn't sign anyone in once they were back. The update also brings back the ones dropped earlier.
+- On the server, only FreeRADIUS can read its files with secrets now.
+- Turning off an access point or switch under NAS Clients was undone by the next sync.
+
+### Upgrade notes
+
+- Migration 261. No new permissions.
+- FreeRADIUS restarts once on each server to take its new secret. Then open RADIUS / NAC and follow the notice about the old secret. Only super admins see it.
+- If you turned off an access point or switch that was found through your network controller, check it under NAS Clients after the update.
+- Import the Zabbix template again to get the new certificate warning.
+
+---
+
+## [0.60.0] - 2027-01-01
+
+Move DHCP and DNS from a Windows server, with a preview first.
+
+### Added
+
+- **Windows Import**, under DNS & Network. A script that only reads saves the setup of a Windows server to one file. ClassGuard shows what is in it and what can't be copied, and imports it switched off. **Import and turn on** brings along the addresses that devices are using at that moment, so they keep them.
+- **Turn on** and **Turn off** for a DHCP subnet. If the DHCP server refuses a subnet, it stays off and the page says why.
+- **Excluded Addresses** on a DHCP subnet: addresses ClassGuard never gives out.
+- DNS records named `*`, which answer for every name without a record of its own.
+
+### Changed
+
+- The two older imports for a Windows scope and a Windows zone are replaced by Windows Import. They guessed the size of the network, left out excluded addresses and lease times, and started giving out addresses right away.
+- A reservation can use any address in its subnet, not only one from the pool.
+
+### Fixed
+
+- The address of a reservation couldn't be changed.
+- Turning a DNS zone back on had no effect until the next restart.
+- A CNAME record only worked when it pointed to an IPv4 address in the same server's zones, one step away. It now also works for IPv6, across several steps and for names outside your zones.
+- DNS records for services (SRV and MX) with a port, weight or priority above 32767 were refused.
+
+### Upgrade notes
+
+- Migration 260. No new permissions: each part of Windows Import needs Edit for DHCP, DNS Records or Network Infrastructure.
+- Nothing is imported or turned on by the update.
 
 ---
 

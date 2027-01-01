@@ -854,6 +854,30 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Wi-Fi sign-in and network"
+        - uuid: "22e30b8c0ce04e0bbee5d0588db7c6f9"
+          name: "ClassGuard: Google Secure LDAP certificate days left"
+          type: "DEPENDENT"
+          key: "classguard.system[ldap_certificate_days_left]"
+          delay: "0"
+          value_type: "FLOAT"
+          description: "Nobody can sign in to Wi-Fi with a Google account after it expires."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.ldap_certificate_days_left"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Wi-Fi sign-in and network"
+          triggers:
+            - uuid: "98c3a8a20d884eb2a302e300d79394eb"
+              expression: "(last(/ClassGuard system by HTTP/classguard.system[ldap_certificate_days_left])<{$CLASSGUARD.LDAP.CERT.DAYS}) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[ldap_certificate_days_left])<{$CLASSGUARD.LDAP.CERT.DAYS})"
+              name: "ClassGuard: Google Secure LDAP certificate expires in under {$CLASSGUARD.LDAP.CERT.DAYS} days"
+              priority: "HIGH"
         - uuid: "2154c46f9b8340028915eb9a04fd2667"
           name: "ClassGuard: Devices online on the network controllers"
           type: "DEPENDENT"
@@ -2068,6 +2092,9 @@ zabbix_export:
         - macro: "{$CLASSGUARD.CERT.DAYS}"
           value: "14"
           description: "Days before the web certificate expires."
+        - macro: "{$CLASSGUARD.LDAP.CERT.DAYS}"
+          value: "30"
+          description: "Days before the Google Secure LDAP certificate expires."
         - macro: "{$CLASSGUARD.CPU.WARN}"
           value: "90"
           description: "CPU use in %."

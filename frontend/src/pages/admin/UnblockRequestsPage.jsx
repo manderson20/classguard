@@ -130,6 +130,7 @@ function DenyModal({ request, onClose }) {
 // Who a request is approved for: the people it is most likely about, or anyone else.
 function useWho(request) {
   const suggestions = [
+    ...(request.for_student_id ? [{ target: 'student', id: request.for_student_id, label: `Only ${request.for_student_name}` }] : []),
     ...(request.class_id ? [{ target: 'class', id: request.class_id, label: `The whole class: ${request.class_name}` }] : []),
     ...(request.requester_role === 'student' ? [{ target: 'student', id: request.student_id, label: `Only ${request.student_name || request.student_email}` }] : []),
     ...(request.student_classes || []).map(c => ({ target: 'class', id: c.id, label: `The whole class: ${c.name}` })),
@@ -463,6 +464,7 @@ export default function UnblockRequestsPage() {
                       )}
                     </div>
                     <div className="text-xs text-slate-400">{r.student_email || r.requester_email || r.student_ou}</div>
+                    {r.kind === 'site' && r.class_name && <div className="text-sm text-slate-700 mt-0.5">For {r.for_student_name ? `${r.for_student_name} in ${r.class_name}` : `the class ${r.class_name}`}</div>}
                   </td>
                   <td className="px-4 py-3 text-slate-500 max-w-xs">
                     <span className="line-clamp-2">{r.reason || <span className="italic text-slate-300">No reason given</span>}</span>

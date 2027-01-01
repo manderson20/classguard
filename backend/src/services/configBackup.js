@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const { query, pool, withTransaction } = require('../db');
 const config = require('../config');
 const { syncRoles } = require('./roleSync');
+const radiusLdap = require('./radiusLdap');
 
 const MAGIC         = 'CGBK';
 // v2 adds two sections to the encrypted payload: `files` (cert-dir files
@@ -52,7 +53,7 @@ const TABLES = [
   'api_tokens',
   'schools', 'user_schools',
   'groups', 'group_members',
-  'classes', 'class_members', 'classroom_course_map',
+  'classes', 'class_members', 'class_teachers', 'class_groups', 'class_group_members', 'classroom_course_map',
   'policies', 'policy_assignments', 'policy_blocklists',
   'policy_category_rules', 'policy_domain_rules', 'policy_url_rules',
   // domain_categories deliberately excluded -- it's a multi-million-row
@@ -86,7 +87,7 @@ const TABLES = [
   'phone_parking_lots', 'phone_ring_groups', 'phone_changes', 'phone_change_tasks',
   'apple_os_reference', 'chromebook_aup_reference', 'tech_lab_classes',
   'oneroster_sources', 'youtube_video_rules',
-  'unblock_requests', 'picture_exceptions', 'site_access', 'penalty_box', 'teacher_scenes', 'teacher_scene_shares', 'lesson_sessions', 'lockdown_sessions',
+  'unblock_requests', 'picture_exceptions', 'site_access', 'penalty_box', 'teacher_scenes', 'teacher_scene_shares', 'lesson_sessions', 'lesson_student_filters', 'lockdown_sessions',
   'passive_test_classes',
   // Lessons without their imported slide pictures, which are files on disk.
   'classpulse_lessons', 'classpulse_lesson_shares', 'classpulse_pages',
@@ -180,16 +181,18 @@ async function collectFiles() {
     `SELECT key, value FROM settings WHERE key = ANY($1) AND value IS NOT NULL AND value <> ''`,
     [FILE_PATH_SETTINGS]
   );
+  // The database copy, because the files are only on the server they were
+  // uploaded to.
+  const ldap = radiusLdap.clientCert(await radiusLdap.getLdapSettings());
+  const contents = { ldap_client_cert_path: ldap.cert, ldap_client_key_path: ldap.key };
   const files = [];
   for (const { key, value } of rows) {
     // A path outside the certs dir (hand-edited setting) or an unreadable
     // file is left out rather than failing the whole export — the header
     // lists exactly which files made it in, so the admin can see a gap
     // before they ever need the backup.
-    if (!insideCertDir(value)) continue;
-    try {
-      files.push({ settingKey: key, path: value, dataBase64: fs.readFileSync(value).toString('base64') });
-    } catch { /* unreadable — see above */ }
+    if (!insideCertDir(value) || !contents[key]) continue;
+    files.push({ settingKey: key, path: value, dataBase64: Buffer.from(contents[key]).toString('base64') });
   }
   return files;
 }

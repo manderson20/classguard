@@ -55,8 +55,14 @@ test('a class that blocks kinds of sites: also what the school allows, and in Pa
     assert.deepEqual(await blockedSites({ ...policy, dryRun }), { school: [], teacher: ['video.example'] });
     assert.equal(await open('video.example', { ...policy, dryRun }), 'not asked', 'a rule stops it by then');
   }
+  const allowed = { ...policy, lessonAllowDomains: ['video.example'] };
+  await forgetIfChanged(policy, allowed);
+  answers = {};
+  assert.equal(await open('video.example', allowed), 'asked', 'the teacher let it through');
+  await forgetIfChanged(allowed, policy);
   const after = { mode: 'standard', resolvedAllowDomains: ['video.example'] };
   assert.deepEqual((await blockedSites(after)).teacher, []);
+  await chrome.storage.local.set({ cg_blocked_in_class: ['video.example'] });
   await forgetIfChanged(policy, after);
   assert.deepEqual((await blockedSites(policy)).teacher, [], 'forgotten when class ends');
   assert.equal(await open('video.example', after), 'not asked');

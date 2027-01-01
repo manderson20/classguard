@@ -57,7 +57,7 @@ router.get('/', async (req, res) => {
     sql += ` AND EXISTS (
       SELECT 1 FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE cm.student_id = pb.student_id AND c.teacher_id = $1
+      WHERE cm.student_id = pb.student_id AND c.id IN (SELECT class_id FROM class_staff WHERE user_id = $1)
     )`;
     values.push(userId);
   }

@@ -41,6 +41,7 @@ import BrowserHistoryPage from './pages/admin/BrowserHistoryPage';
 import BlocklistsPage     from './pages/admin/BlocklistsPage';
 import ContentCategories  from './pages/admin/ContentCategories';
 import ImportWebsitesPage from './pages/admin/ImportWebsitesPage';
+import WindowsImportPage from './pages/admin/WindowsImportPage';
 import SiteReviewPage from './pages/admin/SiteReviewPage';
 import UnblurredPicturesPage from './pages/admin/UnblurredPicturesPage';
 import PassiveModePage from './pages/admin/PassiveModePage';
@@ -206,6 +207,7 @@ export default function App() {
         <Route path="/admin/phones"                 element={<PhoneSystemPage />} />
         <Route path="/admin/dhcp"                   element={<DhcpManagement />} />
         <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
+        <Route path="/admin/windows-import"        element={<WindowsImportPage />} />
         <Route path="/admin/integrations"           element={<IntegrationsPage />} />
         <Route path="/admin/ha"                     element={<HaPage />} />
         <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />

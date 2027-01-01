@@ -512,7 +512,13 @@ import { screenCover } from '../lib/screenCover.js';
     if (!body || !_activeThread) return;
     input.value = '';
     const res = await chrome.runtime.sendMessage({ type: 'CG_CHAT_SEND_MESSAGE', threadId: _activeThread, body }).catch(() => null);
-    if (res && !res.error) {
+    // "API POST … → 403: {\"error\":\"…\"}": only what the server says.
+    input.placeholder = res?.error ? /"error":"([^"]+)"/.exec(res.error)?.[1] || 'Not sent. Try again.' : 'Type a message…';
+    if (!res || res.error) {
+      // Not sent, such as when the teacher turned chat off: say why, and bring the text back.
+      const note = input.placeholder;
+      setTimeout(() => { if (!input.value) input.value = body; if (input.placeholder === note) input.placeholder = 'Type a message…'; }, 4000);
+    } else {
       _selfId = _selfId || res.sender_id;
       _messages.push(res);
       renderMessages();
