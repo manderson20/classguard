@@ -12,6 +12,15 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.45.1] - 2027-01-01
+
+### Security
+
+- The Chrome extension is built without `html-webpack-plugin`, which brought in a package with known security problems and no fix. It was only used while building, never on devices. The extension works the same, so its version stays 0.0.33.
+- Updated two other packages with known problems in the server, the site and the extension build.
+
+---
+
 ## [0.45.0] - 2026-12-31
 
 ### Added
