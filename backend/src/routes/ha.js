@@ -14,6 +14,7 @@ const keepalived = require('../services/keepalived');
 const { isServerList } = require('../services/hostConfig');
 const vipStatus  = require('../services/vipStatus');
 const primaryVote = require('../services/primaryVote');
+const followPrimary = require('../services/followPrimary');
 const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
 const changelog = require('../services/changelog');
@@ -214,6 +215,7 @@ async function maybeAutoPromote() {
 function startHeartbeat() {
   registerSelf();
   replaced.start();
+  followPrimary.start();
   setInterval(async () => {
     const { rows: [{ in_recovery }] } = await pool.query('SELECT pg_is_in_recovery() AS in_recovery')
       .catch(() => ({ rows: [{ in_recovery: false }] }));
@@ -258,6 +260,7 @@ router.get('/nodes', ...auth, async (req, res) => {
       delete n.tls_cert;
       n.link = links.get(n.node_id) || null;
       n.extension_key = keys.get(n.node_id) || null;
+      n.copy = n.node_id === config.node.id ? followPrimary.getStatus() : links.get(n.node_id)?.copy || null;
     }
 
     const probed = await Promise.allSettled(
@@ -303,15 +306,29 @@ router.get('/role-check', async (req, res) => {
     .catch(() => ({ rows: [{ in_recovery: null }] }));
   res.json({
     node_id: config.node.id, role: config.node.role, in_recovery: row.in_recovery,
-    ...(row.in_recovery === false && await replaced.identity()),
+    ...(row.in_recovery === false && { ...await replaced.identity(), replaced: replaced.getState() === 'replaced' }),
   });
 });
 
 // GET /api/v1/ha/link-check — whether another server in the cluster can reach
 // this one over their encrypted connection (services/clusterLink.js), the ID of
-// the extension key this one has, and whether it can read the same stored passwords
+// the extension key this one has, whether it can read the same stored passwords, and
+// how its copy of the database is doing
 router.get('/link-check', authenticate, requireSuperadmin, (req, res) =>
-  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId(), secrets_id: fingerprint() }));
+  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId(), secrets_id: fingerprint(), copy: followPrimary.getStatus() }));
+
+// POST /api/v1/ha/follow — a standby asks the new primary whether it can go on
+// copying from here (services/followPrimary.js)
+router.post('/follow', authenticate, requireSuperadmin, async (req, res) => {
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for other servers of the cluster' });
+  try {
+    const answer = await followPrimary.prepareFor(req.body || {});
+    if (!answer) return res.status(409).json({ error: 'This server can\'t take it as a standby' });
+    res.json(answer);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // The key that signs the Chrome extension, see services/extensionKey.js. Neither
 // of these answers a person, also not a super admin.
@@ -554,6 +571,8 @@ async function promoteThisNode() {
 
   const nodeId = config.node.id;
   await pool.query(`UPDATE nodes SET ha_role = 'primary', is_active = true WHERE node_id = $1`, [nodeId]);
+  // The other standbys go on copying from here, see services/followPrimary.js.
+  await followPrimary.keepForOthers().catch(err => console.warn('[ha] keeping changes for the other servers:', err.message));
   // Purely informational on this node's own (now-authoritative) copy —
   // does NOT reach out and touch the old primary, which may not even be
   // reachable right now.
@@ -604,7 +623,8 @@ router.post('/promote', ...superauth, async (req, res) => {
 // bring up the rest of the stack (Kea included, this node is a real primary
 // now).
 router.get('/promote-status', localOnly, async (req, res) => {
-  const { rows: [row] } = await pool.query(`SELECT value FROM settings WHERE key = 'pending_promotion_env_update'`);
+  // A standby that copies its database from the new primary gets this setting too.
+  const { rows: [row] } = await pool.query(`SELECT value FROM settings WHERE key = 'pending_promotion_env_update' AND NOT pg_is_in_recovery()`);
   res.json({ pending: row?.value === 'true' });
 });
 
@@ -918,10 +938,12 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
   if (!primary_url || !token) {
     return res.status(400).json({ error: 'primary_url and token are required' });
   }
+  // Without it, the script that does the work can't ask what to do, see middleware/ownScript.js.
+  if (!process.env.INTERNAL_SECRET) return res.status(409).json({ error: 'INTERNAL_SECRET is missing from .env on this server. In the ClassGuard folder, run: echo "INTERNAL_SECRET=$(openssl rand -hex 32)" >> .env && docker compose up -d' });
   if (clusterJoin.inProgress()) return res.status(409).json({ error: 'This server is already joining a cluster.' });
   const { rows: [others] } = await pool.query(
     `SELECT pg_is_in_recovery() AS copy, (SELECT COUNT(*)::int FROM pg_stat_replication) AS copies`);
-  if (others.copy) return res.status(409).json({ error: 'This server is already a standby in a cluster.' });
+  if (others.copy && followPrimary.getStatus().state !== 'needs_copy') return res.status(409).json({ error: 'This server is already a standby in a cluster.' });
   if (others.copies && replaced.getState() !== 'replaced') return res.status(409).json({ error: 'Other servers copy this one\'s database, so it is the primary of a cluster. Do this on the new server.' });
 
   const cleanUrl = primary_url.trim().replace(/\/+$/, '');

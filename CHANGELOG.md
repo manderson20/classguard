@@ -12,6 +12,27 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.74.2] - 2027-01-01
+
+With three or more servers, the others follow the new primary by themselves after a takeover.
+
+### Added
+
+- **When a standby is promoted, the other standbys copy the database from it** within about a minute. Before, they kept waiting for the old primary, and got no changes.
+- **High Availability shows when a server gets no changes**, and why. If two servers both say that they are the primary, a standby follows neither.
+- **Join Cluster says so when `INTERNAL_SECRET` is missing from `.env`.** Before, it kept waiting.
+- **Join Cluster also works on a standby that can't go on copying**, because it has changes that the new primary never got. It makes a fresh copy, after you confirm that this replaces the data on that server.
+
+### Fixed
+
+- **Backup & Restore** no longer says that a restore replaces the extension key when you can still choose to keep it.
+
+### Upgrade notes
+
+- One migration (313), which updates the High Availability help article. No new permissions, and no change to the Zabbix template: its numbers for the database copy come from the new primary after the switch.
+
+---
+
 ## [0.74.1] - 2027-01-01
 
 Restoring a backup on a new server needs no Terminal any more.
