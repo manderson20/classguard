@@ -28,7 +28,9 @@ const router = Router();
 // that's an admin-only capability for testing a policy still being drafted.
 // ---------------------------------------------------------------------------
 router.post('/simulate', authenticate, requirePermission('policies.view', 'my_filters.view', 'my_classes.view'), async (req, res) => {
+  // location: 'on_campus' or 'off_campus', for a student. At home only Chrome filters.
   const { student_id, policy_id, domain: rawDomain } = req.body;
+  const location = ['on_campus', 'off_campus'].includes(req.body.location) ? req.body.location : null;
   if (!rawDomain) return res.status(400).json({ error: 'domain required' });
 
   if (!can(req.user, 'policies.view')) {
@@ -46,7 +48,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   // chain (student/group/OU/default) this student resolves to, independent
   // of which policy actually decided the block below (see explainPolicyChain's
   // own `note` field for why those usually differ).
-  const policyChain = student_id ? await explainPolicyChain(student_id) : null;
+  const policyChain = student_id ? await explainPolicyChain(student_id, location || 'any') : null;
 
   let policy;
   let siteAccess = [];
@@ -68,7 +70,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     // is what actually gets enforced. resolvePolicy(null) on its own returns
     // a much narrower "default passthrough" with no domain rules at all, which
     // made every "no student selected" simulation diverge from real traffic.
-    const ouPolicy = await resolvePolicy(student_id);
+    const ouPolicy = await resolvePolicy(student_id, location || 'any');
     lesson = ouPolicy;
     policy = ouPolicy?.mode === 'penalty_box'
       ? ouPolicy
@@ -85,12 +87,20 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   // Chrome. Passive Mode isn't looked at here, like in the rest of the trace.
   const send = async (answer) => {
     if (student_id && !policy_id && !answer.blocked && policy?.mode === 'standard') {
-      const reason = await whyChromeBlocked(student_id, `https://${domain}/`).catch(() => null);
+      const reason = await whyChromeBlocked(student_id, `https://${domain}/`, null, { place: location }).catch(() => null);
       trace.push({ step: 'chrome', result: reason ? 'blocked' : 'allowed', reason });
       if (reason) Object.assign(answer, { blocked: true, reason });
     }
     res.json(answer);
   };
+
+  if (student_id && !policy_id && location === 'off_campus') {
+    const reason = ['penalty_box', 'lockdown'].includes(lesson?.mode) && !(lesson.resolvedAllowDomains || []).some(d => domain === d || domain.endsWith(`.${d}`))
+      ? lesson.mode : await whyChromeBlocked(student_id, `https://${domain}/`, null, { place: location });
+    trace.length = 0;
+    trace.push({ step: 'chrome', result: reason ? 'blocked' : 'allowed', reason });
+    return res.json({ blocked: !!reason, reason: reason || 'allowed', domain, trace, policy_chain: policyChain });
+  }
 
   // Global allowlist (admin "AI/Allowlist" overrides) — checked first, before
   // even lesson_mode/penalty_box, same precedence as resolver.js step 4.
@@ -205,6 +215,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
 // (before the Policies permission below: it has its own)
 // ---------------------------------------------------------------------------
 const inheritance = require('../services/policyInheritance');
+const policyMap = require('../services/policyMap');
 const answer = work => async (req, res) => {
   try { res.json(await work(req)); } catch (err) {
     if (!err.status) throw err;
@@ -217,6 +228,14 @@ router.put('/inheritance', authenticate, requirePermission('policy_inheritance.e
   if (typeof req.body.on !== 'boolean') throw Object.assign(new Error('Choose on or off'), { status: 400 });
   return inheritance.turn(req.body.on, req.user.userId);
 }));
+
+// Policy Map: every level, and where each part of a policy comes from
+const mapView = [authenticate, requirePermission('policies.view')];
+router.get('/map', ...mapView, answer(req => policyMap.map({ names: can(req.user, 'users.view') })));
+router.get('/map/ou', ...mapView, answer(req => policyMap.forOu(req.query.path, req.query.place)));
+router.get('/map/policy/:id', ...mapView, answer(req => policyMap.forPolicy(req.params.id, req.query.assignment)));
+router.get('/map/student/:id', ...mapView, answer(req => policyMap.forStudent(req.params.id, req.query.place, req.query.site)));
+router.post('/map/move', authenticate, requirePermission('policies.edit'), answer(req => policyMap.move(req.body, req.user.userId)));
 
 // Filter Groups assigns policies, so it needs their names, but not the rest.
 router.get('/', authenticate, requirePermission('policies.view', 'filter_groups.view'), async (req, res, next) => {
@@ -261,25 +280,7 @@ async function setNetworkPolicy(policyId) {
 // (must come before /:id)
 // ---------------------------------------------------------------------------
 router.get('/ou-list', async (req, res) => {
-  const [fromSettings, fromUsers, fromAssignments] = await Promise.all([
-    query(`SELECT value FROM settings WHERE key = 'google_ous'`),
-    query(`SELECT DISTINCT google_ou AS path FROM users
-           WHERE google_ou IS NOT NULL AND google_ou <> ''
-           ORDER BY google_ou`),
-    query(`SELECT DISTINCT target_ou AS path FROM policy_assignments
-           WHERE target_type = 'ou' AND target_ou IS NOT NULL
-           ORDER BY target_ou`),
-  ]);
-  let fromTree = [];
-  try {
-    fromTree = (JSON.parse(fromSettings.rows[0]?.value || '[]')).map(ou => ou.path).filter(Boolean);
-  } catch { /* google_ous not set or not valid JSON yet — fall back to the other two sources */ }
-  const paths = [...new Set([
-    ...fromTree,
-    ...fromUsers.rows.map(r => r.path),
-    ...fromAssignments.rows.map(r => r.path),
-  ])].sort();
-  res.json(paths);
+  res.json(await policyMap.ouPaths());
 });
 
 // ---------------------------------------------------------------------------

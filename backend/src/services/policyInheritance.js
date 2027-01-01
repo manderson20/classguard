@@ -51,6 +51,17 @@ async function rules() {
   return { now, district, attach, data };
 }
 
+const distinct = (next, district) => [...new Map([...next.values()].map(l => [JSON.stringify(l), l])).values()].filter(l => l[0]?.policy_id === district);
+
+// The policies as they are, or while it is off as switching it on would make them.
+async function asInherited() {
+  const r = await rules();
+  if (r.now !== 'on' && r.district) {
+    for (const [id, names] of matching(distinct(await everyonesLevels(), r.district.id), r.data, r.district.id)) r.data.policies.get(id).inherits = names;
+  }
+  return r;
+}
+
 // Today's rules for a policy, in the same form as merge() gives them.
 async function today(policyId, { data, allLists }) {
   const row = data.policies.get(policyId);
@@ -218,8 +229,7 @@ async function turn(on, userId) {
       }
       const { rows } = await client.query('SELECT id FROM policies');
       const data = await load(rows.map(r => r.id));
-      const lists = [...new Map([...next.values()].map(l => [JSON.stringify(l), l])).values()].filter(l => l[0]?.policy_id === district.id);
-      for (const [id, names] of matching(lists, data, district.id)) await client.query('UPDATE policies SET inherits = $2 WHERE id = $1', [id, names]);
+      for (const [id, names] of matching(distinct(next, district.id), data, district.id)) await client.query('UPDATE policies SET inherits = $2 WHERE id = $1', [id, names]);
     }
     await client.query(`INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [SETTING, on ? 'on' : 'off']);
     await client.query(`INSERT INTO audit_log (actor_id, action, target_type, details) VALUES ($1, 'policy_inheritance', 'policy', $2)`, [userId, JSON.stringify({ on })]);
@@ -228,4 +238,4 @@ async function turn(on, userId) {
   return { on };
 }
 
-module.exports = { preview, visited, turn };
+module.exports = { preview, visited, turn, asInherited, show };

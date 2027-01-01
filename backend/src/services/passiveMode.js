@@ -167,10 +167,10 @@ const schoolRules = (policy) => {
 };
 
 // { byTeacher, reason }: reason is null when nothing blocks the page in Chrome.
-async function chromeBlocks(studentId, address, ip, { school = true } = {}) {
+async function chromeBlocks(studentId, address, ip, { school = true, place = null } = {}) {
   const { href, hostname } = new URL(address);
   const host = hostname.toLowerCase().replace(/\.$/, '');
-  const [policy, { allowed }] = await Promise.all([locationOf(ip).then(place => resolvePolicy(studentId, place)), sharedRules()]);
+  const [policy, { allowed }] = await Promise.all([Promise.resolve(place || locationOf(ip)).then(at => resolvePolicy(studentId, at)), sharedRules()]);
   if (await closedInClass(host, policy, LOOKUP)) return { byTeacher: true, reason: 'lesson_mode' };
   return { byTeacher: false, reason: school ? await chromeReason(href, host, schoolRules(policy), allowed, LOOKUP) : null };
 }

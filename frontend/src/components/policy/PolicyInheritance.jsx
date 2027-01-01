@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import StudentPicker from './StudentPicker';
 import { useAuth } from '../../contexts/AuthContext';
 
 const count = (v, word) => `${v.toLocaleString()} ${word}${v === 1 ? '' : 's'}`;
@@ -139,40 +140,7 @@ function Group({ group, linked }) {
   );
 }
 
-function StudentPicker({ student, onChoose }) {
-  const [text, setText] = useState('');
-  const [search, setSearch] = useState('');
-  useEffect(() => { const t = setTimeout(() => setSearch(text.trim()), 300); return () => clearTimeout(t); }, [text]);
-  const { data } = useQuery({
-    queryKey: ['student-picker', search], enabled: search.length > 1,
-    queryFn: () => api.get(`/users?role=student&limit=8&search=${encodeURIComponent(search)}`),
-  });
-  if (student) {
-    return (
-      <p className="text-sm text-slate-700">Showing {student.full_name || student.email}.{' '}
-        <button className="text-primary-600 hover:underline" onClick={() => onChoose(null)}>Show Everyone</button>
-      </p>
-    );
-  }
-  const found = search.length > 1 ? data?.users || [] : [];
-  return (
-    <div className="max-w-sm">
-      <label htmlFor="inherit-student" className="label">Show One Student</label>
-      <input id="inherit-student" className="input w-full" placeholder="Name or email" autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
-      {found.length > 0 && (
-        <ul className="card mt-1 divide-y divide-slate-100">
-          {found.map(u => (
-            <li key={u.id}>
-              <button className="w-full text-left px-3 py-2 text-sm hover:bg-slate-50" onClick={() => { onChoose(u); setText(''); }}>{u.full_name || u.email}</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-export default function PolicyInheritancePage() {
+export default function PolicyInheritance() {
   const { can } = useAuth();
   const [student, setStudent] = useState(null);
   const [confirm, setConfirm] = useState(false);
@@ -182,9 +150,9 @@ export default function PolicyInheritancePage() {
   });
   const changed = data?.groups.filter(g => !g.same) || [];
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-5">
+    <div className="max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-slate-900">Policy Inheritance</h1>
+        <h2 className="text-lg font-semibold text-slate-900">Policy Inheritance</h2>
         {data && (
           <div className="flex items-center gap-3">
             <span className={data.on ? 'badge-green' : 'badge-slate'}>{data.on ? 'On' : 'Off'}</span>
@@ -196,21 +164,18 @@ export default function PolicyInheritancePage() {
           </div>
         )}
       </div>
-      <p className="text-sm text-slate-600">
-        Each policy inherits from the levels above it: the District policy, then each Google OU, groups and the student. The closest level wins, except that District blocks are final.
-      </p>
       <ErrorNote error={error} />
       {isLoading && <p className="text-sm text-slate-600">Comparing policies…</p>}
       {data && !data.district && (
         <p className="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-2.5 text-sm">
-          Choose a District policy first: open a policy and turn on “District default policy” under Settings.
+          Choose a District policy first: open a policy and turn on “District Default Policy” under Settings.
         </p>
       )}
-      {data && can('users.view') && <StudentPicker student={student} onChoose={setStudent} />}
+      {data && can('users.view') && <StudentPicker label="Show One Student" student={student} onChoose={setStudent} />}
       {data && (
-        <h2 className="text-lg font-semibold text-slate-900">
+        <h3 className="font-semibold text-slate-900">
           {data.on ? 'Compared With Inheritance Off' : 'Preview'}{data.groups.length > 0 && `: ${changed.length ? `${changed.length} of ${count(data.groups.length, 'group')} ${data.on ? 'differ' : 'would change'}` : data.on ? 'no difference' : 'nothing would change'}`}
-        </h2>
+        </h3>
       )}
       {data?.groups.map(g => <Group key={g.id} group={g} linked={can('policies.view')} />)}
       {data && !data.groups.length && <p className="card p-10 text-center text-sm text-slate-600">No students yet.</p>}

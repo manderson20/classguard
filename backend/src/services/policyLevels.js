@@ -19,16 +19,16 @@ const YOUTUBE = ['off', 'moderate', 'strict'];
 const isTrue = v => (v ? 1 : 0);
 const SETTINGS = {
   mode:               { columns: ['mode'],               label: 'Mode', strict: v => (v === 'open' ? 0 : 1) },
-  default_action:     { columns: ['default_action'],     label: 'Block by default', strict: v => (v === 'block' ? 1 : 0) },
+  default_action:     { columns: ['default_action'],     label: 'Block by Default', strict: v => (v === 'block' ? 1 : 0) },
   safe_search:        { columns: ['safe_search'],        label: 'Safe Search', strict: isTrue },
   youtube_restricted: { columns: ['youtube_restricted'], label: 'YouTube Restricted Mode', strict: v => YOUTUBE.indexOf(v) },
-  youtube_categories: { columns: ['youtube_categories'], label: 'YouTube categories', strict: v => (v?.mode && v.mode !== 'off' ? 1 : 0) },
-  block_direct_ip:    { columns: ['block_direct_ip'],    label: 'Block addresses made of numbers', strict: isTrue },
+  youtube_categories: { columns: ['youtube_categories'], label: 'YouTube Categories', strict: v => (v?.mode && v.mode !== 'off' ? 1 : 0) },
+  block_direct_ip:    { columns: ['block_direct_ip'],    label: 'Block Addresses Made of Numbers', strict: isTrue },
   block_ai_overviews: { columns: ['block_ai_overviews'], label: 'Block AI Overviews', strict: isTrue },
   block_ai_mode:      { columns: ['block_ai_mode'],      label: 'Block AI Mode', strict: isTrue },
   block_google_lens:  { columns: ['block_google_lens'],  label: 'Block Google Lens', strict: isTrue },
-  google_accounts:    { columns: ['limit_google_accounts', 'google_account_domains'], label: 'Limit Google accounts', strict: isTrue },
-  block_page_message: { columns: ['block_page_message'], label: 'Block page message', strict: isTrue },
+  google_accounts:    { columns: ['limit_google_accounts', 'google_account_domains'], label: 'Limit Google Accounts', strict: isTrue },
+  block_page_message: { columns: ['block_page_message'], label: 'Block Page Message', strict: isTrue },
 };
 
 async function setting() {
@@ -69,6 +69,17 @@ const PLACES = ['any', 'on_campus', 'off_campus'];
 async function levelsOf(studentId, place = 'any') {
   const { rows } = await query(levelsSql('u.id = $1', [PLACES.includes(place) ? place : 'any']), [studentId]);
   return rows.map(({ kind, policy_id, target, tie }) => ({ kind, policy_id, target, tie }));
+}
+
+// The level closest to each student, or the only one while inheritance is off.
+// → { [studentId]: { kind, id, name, target } }
+async function nearest(studentIds) {
+  if (!studentIds.length) return {};
+  const { rows } = await query(levelsSql('u.id = ANY($1)', ['any']), [studentIds]);
+  const last = new Map(rows.map(r => [r.student_id, r])); // rows come top down
+  const { rows: names } = await query('SELECT id, name FROM policies WHERE id = ANY($1)', [[...new Set([...last.values()].map(r => r.policy_id))]]);
+  const nameOf = new Map(names.map(p => [p.id, p.name]));
+  return Object.fromEntries([...last].map(([student, { kind, policy_id: id, target }]) => [student, { kind, id, name: nameOf.get(id) ?? null, target }]));
 }
 
 // Everyone's levels at once: Map of 'studentId place' -> levels.
@@ -346,6 +357,6 @@ function blame({ from, levels, resolvedDenyDomains }, reason, host) {
 }
 
 module.exports = {
-  SETTING, SETTINGS, EVERYONE, setting, isOn, levelsOf, everyonesLevels, load, merge, mergedFor, settle, policyFor, policyAlone,
+  SETTING, SETTINGS, EVERYONE, setting, isOn, levelsOf, nearest, everyonesLevels, load, merge, mergedFor, settle, policyFor, policyAlone,
   openSites, networkBlocklists, decidedBy, blame, forget,
 };
