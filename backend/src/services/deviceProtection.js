@@ -117,14 +117,14 @@ const MACS = `
     SELECT UPPER(serial_number) AS serial, device_name, device_model, last_seen FROM integration_devices
     WHERE source = 'mosyle' AND os_type = 'macOS' AND serial_number IS NOT NULL
       AND synced_at > (SELECT MAX(synced_at) FROM integration_devices WHERE source = 'mosyle') - INTERVAL '2 days'),
-  macs AS (SELECT serial FROM mosyle UNION SELECT UPPER(serial_number) FROM mac_app_devices)
+  macs AS (SELECT serial FROM mosyle UNION SELECT UPPER(serial_number) FROM mac_app_devices WHERE system = 'mac')
   SELECT s.serial, COALESCE(m.computer_name, y.device_name) AS name, y.device_model AS model, y.last_seen AS mdm_seen,
          m.serial_number IS NOT NULL AS has_app, m.app_version AS version, m.screen_recording, m.location_status, m.never_cover,
          m.last_seen_at AS seen, m.site_filter_seen_at, u.id AS user_id, u.full_name, u.email, u.role,
          ${neverLockedMacSql('s.serial', '$1')} AS never_locked
   FROM macs s
   LEFT JOIN mosyle y USING (serial)
-  LEFT JOIN mac_app_devices m ON UPPER(m.serial_number) = s.serial
+  LEFT JOIN mac_app_devices m ON UPPER(m.serial_number) = s.serial AND m.system = 'mac'
   LEFT JOIN LATERAL (
     SELECT u.* FROM integration_devices d JOIN users u ON LOWER(u.email) = LOWER(d.assigned_email)
     WHERE UPPER(d.serial_number) = s.serial AND u.is_active

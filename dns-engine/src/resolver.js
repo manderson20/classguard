@@ -35,6 +35,11 @@ async function checkLists(domain) {
   }
 }
 
+// A policy can name the blocklists it uses (blocklistIds). A site on any list is
+// then looked up in those. If that fails, it counts as listed.
+const onPolicyLists = (domain, policy) => !policy?.blocklistIds
+  || blocklist.isBlocked(domain, policy.blocklistIds).catch(() => true);
+
 /**
  * Core resolution function — DNS answer is returned BEFORE the log write.
  * All logQuery() calls are fire-and-forget to keep resolution latency near zero.
@@ -236,7 +241,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
     }
     return unavailable({ domain, sourceIp, studentId, deviceId, policyId, lessonSessionId });
   }
-  if (lists.isBlocked) {
+  if (lists.isBlocked && await onPolicyLists(domain, policy)) {
     if (isDryRun) {
       logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'blocklist', dryRun: true });
       return dryRunForward(domain, typeNum);

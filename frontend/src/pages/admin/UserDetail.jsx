@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { levelKind } from '../../components/policy/levels';
 import Avatar from '../../components/Avatar';
 import { accountTypeLabel } from '../../lib/accountTypes';
 import { useAuth } from '../../contexts/AuthContext';
@@ -19,6 +20,9 @@ const HISTORY_ACTION_COLORS = {
   allowed: 'text-green-600',
   blocked: 'text-red-600',
 };
+
+// What replaces or limits the policy for the moment.
+const NOW = { lesson: 'In a class that allows only some websites.', penalty_box: 'In the Penalty Box.', lockdown: 'In a locked test.' };
 
 export default function UserDetail() {
   const { userId } = useParams();
@@ -97,7 +101,7 @@ export default function UserDetail() {
 
   const { data: policy } = useQuery({
     queryKey: ['user-policy', userId],
-    queryFn:  () => api.get(`/users/${userId}/effective-policy`),
+    queryFn:  () => api.get(`/users/${userId}/effective-policy`), enabled: user?.role === 'student',
   });
 
   const { data: logs = [] } = useQuery({
@@ -251,49 +255,21 @@ export default function UserDetail() {
           )}
         </div>
 
-        {/* Effective policy */}
-        <div className="card p-5 lg:col-span-2">
-          <h2 className="text-sm font-semibold text-slate-700 mb-3">Effective Policy</h2>
-          {policy ? (
-            <div className="space-y-2 text-sm">
-              <Row label="Policy"   value={<Link to={`/admin/policies/${policy.id}`} className="text-primary-600 hover:underline">{policy.name}</Link>} />
-              <Row label="Resolved via" value={policy.resolved_via || '—'} />
-              <Row label="Mode"   value={policy.mode || '—'} />
-              {policy.lesson_session && (
-                <div className="mt-3 bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs">
-                  <span className="font-semibold text-amber-700">Active Lesson: </span>
-                  <span className="text-amber-700">{policy.lesson_session.name || 'Unnamed'}</span>
-                </div>
-              )}
-              {policy.penalty_box && (
-                <div className="mt-3 bg-red-50 border border-red-200 rounded-lg p-3 text-xs">
-                  <span className="font-semibold text-red-700">In Penalty Box</span>
-                </div>
-              )}
-              <div className="mt-3">
-                <div className="text-xs font-semibold text-slate-500 mb-1.5">Rules ({(policy.rules || []).length})</div>
-                {(policy.rules || []).length === 0 ? (
-                  <div className="text-xs text-slate-400">No rules configured</div>
-                ) : (
-                  <ul className="space-y-1">
-                    {(policy.rules || []).map((r, i) => (
-                      <li key={i} className="flex items-center gap-2 text-xs">
-                        <span className={`w-12 text-center rounded px-1 py-0.5 text-xs font-medium
-                          ${r.action === 'allow' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                          {r.action}
-                        </span>
-                        <span className="font-mono text-slate-600">{r.domain_pattern}</span>
-                        {r.comment && <span className="text-slate-400 italic">{r.comment}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+        {user.role === 'student' && (
+          <div className="card p-5 lg:col-span-2">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-semibold text-slate-700">Policy</h2>
+              {can('policies.view') && <Link to={`/admin/policy-map?tab=check&student=${user.id}`} className="text-sm text-primary-600 hover:underline">Check a Website</Link>}
             </div>
-          ) : (
-            <div className="text-slate-400 text-sm">No policy assigned</div>
-          )}
-        </div>
+            {policy && (<>
+              {NOW[policy.mode] && <p className="mb-3 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-sm text-amber-900">{NOW[policy.mode]}</p>}
+              <ol className="space-y-2 text-sm">
+                {(policy.levels || []).map((l, i) => <Row key={i} label={levelKind(l)} value={can('policies.view') ? <Link to={`/admin/policies/${l.id}`} className="text-primary-600 hover:underline">{l.name}</Link> : l.name} />)}
+              </ol>
+              {!policy.levels?.length && <p className="text-sm text-slate-600">No Policy</p>}
+            </>)}
+          </div>
+        )}
       </div>
 
       {user.role === 'student' && can('lock_history.view') && <div className="mt-6"><LockHistory studentId={user.id} /></div>}

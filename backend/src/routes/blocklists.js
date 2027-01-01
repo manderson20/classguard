@@ -3,6 +3,8 @@ const redis   = require('../redis');
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
+const { invalidateAllPolicies } = require('../services/policyResolver');
+const policyLevels = require('../services/policyLevels');
 const { syncSource, removeSource } = require('../services/blocklistSync');
 
 const router = express.Router();
@@ -74,6 +76,12 @@ router.post('/', ...adminOnly, async (req, res) => {
        RETURNING *`,
       [name, url, format, category, sync_schedule]
     );
+    // Lists work through policies once those inherit. A new one covers everyone
+    // until someone moves it to another policy.
+    if (await policyLevels.isOn()) {
+      await query(`INSERT INTO policy_blocklists (policy_id, source_id) SELECT p.id, $1 FROM policies p
+                   JOIN settings s ON s.key = 'default_policy_id' AND s.value = p.id::text ON CONFLICT DO NOTHING`, [rows[0].id]);
+    }
     return res.status(201).json(rows[0]);
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'A source with this URL already exists' });
@@ -127,6 +135,7 @@ router.put('/:id', ...adminOnly, async (req, res) => {
     );
 
     if (!rows[0]) return res.status(404).json({ error: 'Not found' });
+    if (is_active !== undefined) await invalidateAllPolicies();
     return res.json(rows[0]);
   } catch (err) {
     console.error(err);

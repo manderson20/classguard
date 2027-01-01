@@ -12,6 +12,7 @@ const STEP_LABELS = {
   deny_list:        "Policy's deny list",
   blocklist:        'Blocklist',
   category:         'Category',
+  district_policy:  "Blocked by the District policy",
   upstream:         'No block on the school network',
   chrome:           "Student's own policy, in Chrome",
 };
@@ -50,11 +51,20 @@ export function TraceContent({ studentId, domain }) {
 
   return (
     <div className="space-y-3">
+      <p className="text-slate-500">
+        Decision trace for <span className="font-mono">{domain}</span>
+        {!studentId && ' — no student identified, network floor applies to everyone'}:
+      </p>
+      <Trace data={data} />
+    </div>
+  );
+}
+
+// The answer of POST /policies/simulate, step by step.
+export function Trace({ data, showChain = true }) {
+  return (
+    <div className="space-y-3">
       <div>
-        <p className="text-slate-500 mb-1.5">
-          Decision trace for <span className="font-mono">{domain}</span>
-          {!studentId && ' — no student identified, network floor applies to everyone'}:
-        </p>
         <ol className="space-y-1">
           {data.trace.map((step, i) => (
             <li key={i} className="flex items-center gap-2">
@@ -63,7 +73,7 @@ export function TraceContent({ studentId, domain }) {
               {step.policy_name && <span className="text-slate-400">({step.policy_name})</span>}
               {step.result && (
                 <span className={RESULT_COLOR[step.result] || 'text-slate-400'}>
-                  {step.result}
+                  {step.result.replace(/_/g, ' ')}
                   {step.matched ? ` — ${step.matched}` : ''}
                   {step.category ? ` — ${step.category}` : ''}
                   {step.step === 'chrome' && step.reason ? ` — ${blockReason(step.reason)}` : ''}
@@ -74,11 +84,11 @@ export function TraceContent({ studentId, domain }) {
         </ol>
       </div>
 
-      {data.policy_chain && (
+      {showChain && data.policy_chain && (
         <div className="border-t border-slate-200 pt-2">
-          <p className="text-slate-500 mb-1.5">This student's policy precedence chain:</p>
+          <p className="text-slate-500 mb-1.5">{data.policy_chain.inherited_levels ? 'This student’s policies, from the top down. Each adds to the ones above it:' : 'This student\'s policy precedence chain:'}</p>
           <ol className="space-y-1">
-            {data.policy_chain.tiers.map(t => {
+            {data.policy_chain.tiers.filter(t => !data.policy_chain.inherited_levels || 'active' in t).map(t => {
               const won = t.tier === data.policy_chain.resolved_tier;
               const present = t.active === true || !!t.policy;
               return (
@@ -92,8 +102,14 @@ export function TraceContent({ studentId, domain }) {
                 </li>
               );
             })}
+            {data.policy_chain.inherited_levels?.map(l => (
+              <li key={`${l.kind}${l.target}${l.id}`} className="flex items-center gap-2">
+                <span className="w-4" />
+                <span className="text-slate-600">{{ district: 'District', ou: `OU ${l.target}`, group: `Group ${l.target}`, student: 'This student' }[l.kind]}: {l.name}</span>
+              </li>
+            ))}
           </ol>
-          {data.policy_chain.note && (
+          {data.policy_chain.note && !data.policy_chain.inherited_levels && (
             <p className="text-amber-600 mt-2">{data.policy_chain.note}</p>
           )}
         </div>

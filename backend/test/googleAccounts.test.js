@@ -84,7 +84,12 @@ test('turning the limit on needs a domain, and reaches the student', options, as
   assert.equal((await call(boss, 'PATCH', `/policies/${policy.id}`, { limit_google_accounts: true, google_account_domains: [] })).status, 400);
   assert.equal((await call(boss, 'PATCH', `/policies/${policy.id}`, { google_account_domains: [] })).status, 400);
 
+  await pool.query(`UPDATE policies SET default_action = 'block', block_direct_ip = true, youtube_categories = '{"mode":"allow"}' WHERE id = $1`, [policy.id]);
+  await pool.query(`INSERT INTO policy_url_rules (policy_id, pattern, rule_type) VALUES ($1, '||a.example/x', 'deny')`, [policy.id]);
   const copy = (await call(boss, 'POST', `/policies/${policy.id}/clone`)).body;
+  assert.deepEqual([copy.default_action, copy.block_direct_ip, copy.youtube_categories, copy.is_default], ['block', true, { mode: 'allow' }, false]);
+  const { rows: pages } = await pool.query('SELECT pattern FROM policy_url_rules WHERE policy_id = $1', [copy.id]);
+  assert.deepEqual(pages, [{ pattern: '||a.example/x' }]);
   assert.equal(copy.limit_google_accounts, true);
   assert.deepEqual(copy.google_account_domains, ['pupils.example']);
 

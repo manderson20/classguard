@@ -107,7 +107,7 @@ const SECTIONS = [
     },
   },
   {
-    id: 'rules', name: 'Filter rules', areas: ['policies', 'blocklists', 'categories', 'dry_run', 'passive_results', 'unblock_requests', 'site_reviews'],
+    id: 'rules', name: 'Filter rules', areas: ['policies', 'policy_inheritance', 'blocklists', 'categories', 'dry_run', 'passive_results', 'unblock_requests', 'site_reviews'],
     metrics: {
       policies_total:           { name: 'Policies' },
       blocklists_active:        { name: 'Blocklists in use' },
@@ -117,6 +117,7 @@ const SECTIONS = [
       unblock_requests_pending: { name: 'Unblock requests waiting' },
       site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
       sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
+      policy_inheritance_on: { name: 'Policy Inheritance', states: ['Off', 'On'], description: 'Each policy adds to the ones above it. While off, only the closest policy counts.' },
       // No alert: a school can run it for months on purpose.
       passive_mode_on: { name: 'Passive Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.' },
       // A Zabbix tile reads one item, so this holds both. Zabbix's whole
@@ -132,7 +133,8 @@ const SECTIONS = [
                     (SELECT COUNT(DISTINCT domain) FROM policy_domain_rules WHERE rule_type = 'deny')::int AS block_rules_total,
                     (SELECT COUNT(*) FROM unblock_requests WHERE status = 'pending')::int AS unblock_requests_pending,
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'review')::int AS site_reviews_waiting,
-                    (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked`),
+                    (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked,
+                    (EXISTS (SELECT 1 FROM settings WHERE key = 'policy_inheritance' AND value = 'on'))::int AS policy_inheritance_on`),
         currentState(),
       ]);
       return { ...r, passive_mode_on: flag(state) };
@@ -281,12 +283,15 @@ const SECTIONS = [
     },
   },
   {
-    id: 'devices', name: 'Devices', areas: ['device_fleet', 'device_protection', 'mac_app', 'mac_location'],
+    id: 'devices', name: 'Devices', areas: ['device_fleet', 'device_protection', 'mac_app', 'mac_location', 'pc_app'],
     metrics: {
       chromebooks_total:   { name: 'Chromebooks' },
       mosyle_devices:      { name: 'Apple devices in Mosyle' },
       mac_app_installed:   { name: 'Macs with the ClassGuard app' },
       mac_app_seen_24h:    { name: 'Macs with the ClassGuard app seen in the last 24 hours' },
+      pc_app_installed:    { name: 'Windows and Linux PCs with the ClassGuard app' },
+      pc_app_seen_24h:     { name: 'Windows and Linux PCs with the ClassGuard app seen in the last 24 hours' },
+      pc_app_problems:     { name: 'Windows and Linux PCs where the ClassGuard app can\'t work', description: 'Seen in the last 24 hours. The reason is under Device Fleet > Windows & Linux App.' },
       macs_lost:           { name: 'Macs marked lost' },
       // No alert: until the switch from another filter, devices without it are expected.
       chromebooks_unprotected: { name: 'Student Chromebooks in use with a ClassGuard problem' },
@@ -295,8 +300,11 @@ const SECTIONS = [
     collect: async () => ({ ...await deviceProtection.counts(), ...await one(
       `SELECT (SELECT COUNT(*) FROM integration_devices WHERE source = 'google_admin')::int AS chromebooks_total,
               (SELECT COUNT(*) FROM integration_devices WHERE source = 'mosyle')::int AS mosyle_devices,
-              (SELECT COUNT(*) FROM mac_app_devices)::int AS mac_app_installed,
-              (SELECT COUNT(*) FROM mac_app_devices WHERE last_seen_at > NOW() - INTERVAL '24 hours')::int AS mac_app_seen_24h,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system = 'mac')::int AS mac_app_installed,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system = 'mac' AND last_seen_at > NOW() - INTERVAL '24 hours')::int AS mac_app_seen_24h,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system <> 'mac')::int AS pc_app_installed,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system <> 'mac' AND last_seen_at > NOW() - INTERVAL '24 hours')::int AS pc_app_seen_24h,
+              (SELECT COUNT(*) FROM mac_app_devices WHERE system <> 'mac' AND problem IS NOT NULL AND last_seen_at > NOW() - INTERVAL '24 hours')::int AS pc_app_problems,
               (SELECT COUNT(*) FROM mac_lost_reports WHERE found_at IS NULL)::int AS macs_lost`) }),
   },
   {
@@ -526,7 +534,7 @@ const LISTS = {
 // can tell a decision from something forgotten.
 const NOT_MONITORED = {
   class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
-  class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
+  class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', pc_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
   my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',

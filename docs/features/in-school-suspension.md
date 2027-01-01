@@ -127,7 +127,7 @@ The student's block page says access is limited during ISS, and that coursework 
 - `resolvePolicy()` gets a new `mode: 'iss'` step between Penalty Box and the lesson step.
 - `resolvedAllowDomains` is the §5 union.
 - The policy result carries `issPlacementId` and `issAllowDomains`, so the extension can show the ISS block page and allow exactly those sites.
-- `explainPolicyChain()` gets the matching tier, so the Filter Simulator shows it.
+- `explainPolicyChain()` gets the matching tier, so Check a Student on the Policy Map shows it.
 
 **DNS.** The DNS engine honors identity-aware modes only for `lesson` and `penalty_box` today (`dns-engine/src/resolver.js`). `iss` is added to that list, with the same block-everything-but-the-allow-list behavior, and logs with `blockReason: 'iss'`.
 

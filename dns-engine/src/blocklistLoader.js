@@ -21,14 +21,16 @@ function getDomainsToCheck(domain) {
 /**
  * Returns true if the domain (or any of its parent domains) is on the blocklist.
  * Uses a Redis pipeline to batch all SISMEMBER calls into one round-trip.
+ * lists: only on one of these blocklists, by id. Otherwise any active one.
  */
-async function isBlocked(domain) {
+async function isBlocked(domain, lists = null) {
   const toCheck = getDomainsToCheck(domain);
-  if (toCheck.length === 0) return false;
+  if (toCheck.length === 0 || lists?.length === 0) return false;
 
   const pipeline = redis.pipeline();
+  const keys = lists ? lists.map(id => `${BLOCKLIST_KEY}:${id}`) : [BLOCKLIST_KEY];
   for (const d of toCheck) {
-    pipeline.sismember(BLOCKLIST_KEY, d);
+    for (const key of keys) pipeline.sismember(key, d);
   }
 
   const results = await pipeline.exec();

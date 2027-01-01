@@ -125,3 +125,6 @@ scripts/wiki/kb-export.json
 
 # Left behind by a local Redis
 dump.rdb
+
+# Built by pc-app/build.sh
+pc-app/dist/

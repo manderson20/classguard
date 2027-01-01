@@ -43,7 +43,7 @@ export const PAGE_ACCESS = {
   // Policies & Safety
   '/admin/policies':            'policies.view',
   '/admin/policies/:policyId':  'policies.view',
-  '/admin/policy-simulator':    'policies.view',
+  '/admin/policy-map':          ['policies.view', 'policy_inheritance.view'],
   '/admin/filter-groups':       'filter_groups.view',
   '/admin/groups':              'groups.view',
   '/admin/blocklists':          'blocklists.view',
@@ -95,6 +95,7 @@ export const PAGE_ACCESS = {
   '/fleet/lifecycle':   'device_fleet.view',
   '/fleet/unprotected': 'device_protection.view',
   '/fleet/mac-app':     'mac_app.view',
+  '/fleet/pc-app':      'pc_app.view',
   '/fleet/mac-app-use': 'mac_app_use.view',
   '/fleet/override-codes': ['staff_codes.view', 'lock_history.view'],
 

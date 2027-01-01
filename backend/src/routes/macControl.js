@@ -6,6 +6,7 @@ const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can }    = require('../services/permissions');
 const macControl = require('../services/macControl');
+const { mainId } = require('../services/appFamilies');
 const { teachesClass } = require('../services/teacherRoster');
 
 const router = Router();
@@ -49,10 +50,13 @@ router.get('/:classId/apps', ...auth, ownClass, async (req, res) => {
      FROM mac_app_blocks WHERE class_id = $1 AND expires_at > NOW() GROUP BY app_id ORDER BY 2`, [req.classId]
   );
   const known = new Set(open.map(a => a.id));
+  // The same app on a Mac and a PC is listed once.
+  const more = recent.map(a => ({ ...a, id: mainId(a.id) }))
+    .filter(a => macControl.canBlock(a.id) && !known.has(a.id) && known.add(a.id));
   res.json({
     macs:   req.members.filter(macControl.isConnected).length,
     open,
-    recent: recent.filter(a => !known.has(a.id) && macControl.canBlock(a.id)),
+    recent: more,
     blocks,
   });
 });
@@ -63,7 +67,7 @@ router.post('/:classId/blocks', ...auth, ownClass, async (req, res) => {
   const appId = macControl.clean(req.body?.app_id, 200);
   const appName = macControl.clean(req.body?.app_name, 100) || appId;
   if (!appId) return res.status(400).json({ error: 'app_id required' });
-  if (!macControl.canBlock(appId)) return res.status(400).json({ error: `${appName} can't be blocked, because the Mac needs it` });
+  if (!macControl.canBlock(appId)) return res.status(400).json({ error: `${appName} can't be blocked, because the computer needs it` });
   if (!MINUTES.includes(minutes)) return res.status(400).json({ error: `minutes must be one of ${MINUTES.join(', ')}` });
   const students = chosen(req);
   if (!students) return res.status(400).json({ error: 'Choose students in this class' });

@@ -399,7 +399,7 @@ function UsageRetention() {
   const shorter = chosen !== null && length(chosen) < length(data.keep_days);
   return (
     <>
-      <Field label="Keep screen time and app use for" hint="Covers the Screen Time and Mac App Use pages and screen time in parent reports.">
+      <Field label="Keep screen time and app use for" hint="Covers the Screen Time and App Use pages and screen time in parent reports.">
         <select className="input text-sm" aria-label="Keep screen time and app use for" disabled={!can('settings.edit')}
           value={chosen ?? data.keep_days} onChange={e => { save.reset(); setChosen(Number(e.target.value)); }}>
           {KEEP_CHOICES.map(([days, label]) => <option key={days} value={days}>{label}</option>)}

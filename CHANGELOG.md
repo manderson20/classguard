@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.72.2] - 2027-01-01
+## [0.72.1] - 2027-01-01
 
 A new server joins a cluster with one click. Nothing has to be typed in Terminal.
 
@@ -36,6 +36,122 @@ A new server joins a cluster with one click. Nothing has to be typed in Terminal
 
 - One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
 - Servers that are already in a cluster stay as they are.
+
+---
+
+## [0.71.1] - 2027-01-01
+
+Saving an integration no longer erases its saved address and token.
+
+### Fixed
+
+- **Integrations > Snipe-IT:** the settings show the saved address, and saving changes only what you typed. Before, choosing the MAC address fields and saving erased the address, the token and the OAuth client.
+- **Integrations > Zammad > Connection** and **AI Classifier > AI Settings** had the same fault. A blank key or token now keeps the saved one.
+- **AI Classifier:** choosing another provider clears the old one's key, model and address, so they never go to the new one.
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same.
+- If an address or token was erased before this update, enter it once more.
+
+---
+
+## [0.71.0] - 2027-01-01
+
+A map shows every filtering policy on your Google OU tree.
+
+### Added
+
+- **Policy Map** (Policies & Safety): the Google OU tree with the District policy on top, the policy at each OU and what it changes. Choose an OU to see everything its students get and which policy each part comes from. Groups and single students with a policy have their own tab.
+- **Move Down** on the map takes a category, website or blocklist out of the District policy and blocks it in another policy, where lower levels can allow it.
+- **The policy editor shows inheritance.** Settings, categories, blocklists and YouTube categories each have **Inherit**, show which policy they come from, and mark what is looser than the level above. Inherited websites and videos are listed too. New policies start with everything on **Inherit**.
+- The **Policy** column in Users and the **Policy** card on a student's page are filled in. They were always empty.
+
+### Changed
+
+- **Check a Student** on the Policy Map replaces the Filter Simulator. It shows what each level says about a website and which one decides, at school or away from school. Old links still work.
+- Policy Inheritance, with its preview, is now the **Inheritance** tab of the Policy Map.
+- Anyone who can edit policies can change a policy's categories. That needed the Categories permission as well.
+- The **Monitor only** choice for a category is gone. It never did anything.
+
+---
+
+## [0.70.0] - 2027-01-01
+
+Filtering policies can inherit from each other, like settings in Google Admin. This arrives switched off.
+
+### Added
+
+- **Policy Inheritance** (Policies & Safety), switched off. Once it's on, policies work like settings in Google Admin: each Google OU, group and student inherits from the levels above and changes only what is set there. The closest level wins, except that what the District policy blocks stays blocked.
+- **A preview before you turn it on.** It shows, for each group of students, which websites, categories, page addresses and settings would change and which policy causes it, which allowed websites the District policy or the DNS Network Policy would still block, and which websites students visited in the last 30 days would open or close. You can also look at one student.
+- While it's on, blocklists belong to policies. All active ones go into the District policy, and a policy lower down can add more.
+- While it's on, **Passive Mode** names the policy that really blocks a website, and the decision trace lists every policy that counts.
+- New permission **Policy Inheritance**: View shows the preview, Edit turns it on or off. Only super admins have it at first.
+- Zabbix: a new item says whether Policy Inheritance is on.
+
+### Fixed
+
+- **Copying a policy copies all of it.** Page address rules, allowlist-only mode, YouTube categories and videos, and the block on addresses made of numbers were left out.
+- **Allowlist-only mode works for a policy assigned to a DNS subnet.** Devices on that network could open everything that wasn't blocked.
+- Changes to the Global Allowlist reach students at once.
+
+### Upgrade notes
+
+- Nothing changes for students until someone turns Policy Inheritance on. Wait for the new policy editor, which comes in a later version, because today's editor can't show what a policy inherits.
+- New Chrome extension (0.0.47). Every Chromebook should have it before you turn Policy Inheritance on.
+- If you assigned an allowlist-only policy to a DNS subnet, that network now opens only the listed websites. Check the list before you update.
+- Migration 280 adds a column to policies, and 281 adds a help article and updates the one about policies.
+- Import the Zabbix template again for the new item.
+
+---
+
+---
+
+## [0.69.1] - 2027-01-01
+
+ClassGuard is now usable on a phone, and Bell Schedule shows every day again.
+
+### Fixed
+
+- On **Bell Schedule**, the table of periods was cut off: Friday, Saturday and **Delete** could not be reached on any screen size.
+- The menu took up more than half of a phone's screen. On phones, tablets and narrow windows it now folds away behind a button at the top left, and the pages of a category open below it.
+- The bar with your current class and the student search fits on a phone.
+- The version at the bottom of the menu still said 0.68.7. It now always shows the installed version.
+
+### Changed
+
+- On small screens, the Help button is at the top instead of on top of the page.
+
+### Upgrade notes
+
+- Migration 275 runs by itself. It only changes a help article.
+
+## [0.69.0] - 2027-01-01
+
+Student computers with Windows or Linux get their own ClassGuard app.
+
+### Added
+
+- **ClassGuard for Windows and Linux.** Teachers can lock the whole computer, block apps and see the whole screen on student computers with Windows 10 or 11, or with Linux, the same as on Macs. It also records app use and screen time for the student who is signed in, and can close browsers other than Chrome. Download the installers under **Device Fleet > Windows & Linux App**. They already know your server.
+- Blocking a common app, such as Discord or Microsoft Word, in a class with different computers blocks it on all of them.
+- Permissions "Windows & Linux App" and "Update Windows & Linux PCs now". Only super admins have them until you tick them for a role.
+- Zabbix: how many Windows and Linux computers have the app, were seen in the last 24 hours, and have a problem. Import the template again to get them.
+- Help article "Windows & Linux App".
+
+### Fixed
+
+- On the live class page, a student at a Mac with the ClassGuard app was "Not online" while Chrome was closed, and their screen didn't show.
+
+### Changed
+
+- "Mac App Use" is now called "App Use", because it covers Windows and Linux too. The permission is called "App Use on Computers". Roles that have it keep it.
+
+### Upgrade notes
+
+- Migrations 270 and 271 run by themselves. Nothing changes for computers until you install the app on one.
+- Students must not be administrators of the computer. An administrator is never locked.
+- Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
+- The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
 
 ---
 

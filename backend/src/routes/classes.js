@@ -412,7 +412,7 @@ router.get('/:id/lessons', readClass, async (req, res) => {
   });
 });
 
-const NO_MAC_APPS = "This filter blocks Mac apps, which your role doesn't allow";
+const NO_MAC_APPS = "This filter blocks apps on computers, which your role doesn't allow";
 const stored = value => (Array.isArray(value) ? JSON.stringify(value) : value);
 
 // The apps a class's filter blocks. They open again when class ends, or after a

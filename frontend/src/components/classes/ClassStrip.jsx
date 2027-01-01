@@ -34,11 +34,11 @@ function StudentSearch({ everyone }) {
     return () => document.removeEventListener('pointerdown', away);
   }, []);
   return (
-    <div ref={box} className="relative w-72" onKeyDown={e => e.key === 'Escape' && setText('')}>
+    <div ref={box} className="relative w-full sm:w-72" onKeyDown={e => e.key === 'Escape' && setText('')}>
       <Icon path={mdiMagnify} size={0.75} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
       <input type="search" className="input !pl-9" placeholder={label} aria-label={label} value={text} onChange={e => setText(e.target.value)} />
       {term.length >= 2 && (
-        <div className="absolute right-0 top-full mt-1 w-80 max-h-96 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-2">
+        <div className="absolute right-0 top-full mt-1 w-80 max-w-full max-h-96 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-40 p-2">
           {data.map(s => (
             <div key={s.id} className="px-2 py-1.5">
               <p className="font-medium text-slate-900">{s.full_name || s.email}</p>
@@ -70,7 +70,7 @@ export default function ClassStrip() {
   const next = classes.filter(c => c.period_times && new Date(c.period_times.starts_at) > now && !c.active_lesson)
     .sort((a, b) => new Date(a.period_times.starts_at) - new Date(b.period_times.starts_at))[0];
   return (
-    <div className="bg-white border-b border-slate-200 px-6 py-2 min-h-14 flex items-center gap-6 text-sm flex-shrink-0">
+    <div className="bg-white border-b border-slate-200 px-6 py-2 min-h-14 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm flex-shrink-0">
       {live.length === 0 && classes.length > 0 && <span className="text-slate-500">No class in session</span>}
       {live.slice(0, 2).map(c => (
         <Link key={c.id} to={`/classes/${c.id}/lesson`} className="flex items-center gap-2.5 min-w-0 group">
@@ -91,7 +91,7 @@ export default function ClassStrip() {
           </span>
         </Link>
       )}
-      <div className="ml-auto"><StudentSearch everyone={everyone} /></div>
+      <div className="ml-auto w-full sm:w-auto"><StudentSearch everyone={everyone} /></div>
     </div>
   );
 }
