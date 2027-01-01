@@ -5,7 +5,7 @@
 const fs     = require('fs');
 const path   = require('path');
 const { query } = require('../db');
-const { getConfig: getMacConfig } = require('./macApp');
+const { getConfig: getMacConfig } = require('./macAppConfig');
 
 const DATA_DIR  = path.join(__dirname, '../data/pc-app');
 const PLATFORMS = { 'windows-amd64': 'classguard.exe', 'linux-amd64': 'classguard' };

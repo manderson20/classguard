@@ -65,10 +65,14 @@ function Click($x, $y) {
   Start-Sleep -Milliseconds 300
 }
 # Real key presses with scan codes, because Remote Desktop ignores others.
+function Press($k, $up) {
+  $far = if ($k -ge 0x21 -and $k -le 0x2E) { 1 } else { 0 }
+  [Win]::keybd_event($k, [Win]::MapVirtualKey($k, 0), $up + $far, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40
+}
 function Key([byte[]]$keys) {
-  foreach ($k in $keys) { [Win]::keybd_event($k, [Win]::MapVirtualKey($k, 0), 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+  foreach ($k in $keys) { Press $k 0 }
   [array]::Reverse($keys)
-  foreach ($k in $keys) { [Win]::keybd_event($k, [Win]::MapVirtualKey($k, 0), 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+  foreach ($k in $keys) { Press $k 2 }
 }
 function TypeText($text) { foreach ($c in $text.ToCharArray()) { Key @([byte]([Win]::VkKeyScan($c) -band 0xff)) } }
 function ScreenColor($x, $y) {
@@ -88,10 +92,13 @@ function Covered {
 }
 function Lock($id) { Tell @{ control = @{ lock = @{ id = "$id"; by = 'Terry Teacher'; message = $null; seconds = 600 } } } }
 function Unlock { Tell @{ control = @{ lock = $null } } }
-# Runs something on the student's own screen, as the student.
+# Runs something on the student's own screen, as the student. A new task each time,
+# because Windows doesn't start one again while it still runs.
+$tasks = 0
 function AsStudent($command) {
-  schtasks /create /f /tn student /tr $command /sc once /st 00:00 /ru student /it | Out-Null
-  schtasks /run /tn student | Out-Null
+  $script:tasks++
+  schtasks /create /f /tn "student$tasks" /tr $command /sc once /st 00:00 /ru student /it | Out-Null
+  schtasks /run /tn "student$tasks" | Out-Null
 }
 function Theirs($name) { @(Get-Process -IncludeUserName -Name ($name -replace '\.exe$') -ErrorAction SilentlyContinue | Where-Object UserName -like '*\student').Count }
 
@@ -135,7 +142,8 @@ Start-Sleep 3; Picture desktop
 Lock 1
 WaitFor 10 'a lock covers the screen' { Covered }
 Picture lock
-Click 300 300; TypeText 'sneaky'; Key @(0x12, 0x09); Key @(0x5B); Key @(0x12, 0x73); Key @(0x11, 0x1B); Start-Sleep 2
+# Alt+Home, Alt+Page Up and Alt+Insert are the Start menu, Alt+Tab and Alt+Esc in Remote Desktop.
+Click 300 300; TypeText 'sneaky'; Key @(0x12, 0x24); Key @(0x12, 0x21); Key @(0x12, 0x2D); Key @(0x11, 0x57); Key @(0x1B); Start-Sleep 2
 WaitFor 2 'it stays, whatever keys are pressed' { Covered }
 New-Item -ItemType Directory -Force C:\try | Out-Null; icacls C:\try /grant 'Everyone:(OI)(CI)M' | Out-Null
 Set-Content C:\try\try.cmd "@echo off`r`n(taskkill /f /im classguard.exe & sc stop ClassGuard & net stop ClassGuard & type C:\ProgramData\ClassGuard\config.json) > C:\try\try.txt 2>&1`r`necho finished > C:\try\done.txt"

@@ -6,6 +6,7 @@ const { query, withTransaction } = require('../db');
 const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const macApp     = require('../services/macApp');
+const { getConfig } = require('../services/macAppConfig');
 const macLocation = require('../services/macLocation');
 const macAppUse   = require('../services/macAppUse');
 const macControl  = require('../services/macControl');
@@ -18,8 +19,6 @@ const admin  = [authenticate, requirePermission('mac_app')];
 
 const text = (v, max = 100) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const limiter = (max) => rateLimit({ windowMs: 15 * 60 * 1000, max, standardHeaders: true, legacyHeaders: false });
-
-const { getConfig } = macApp;
 
 // ---------------------------------------------------------------------------
 // Public: the package has no secrets in it, and an MDM can't sign in.
