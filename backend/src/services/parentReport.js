@@ -9,6 +9,8 @@ const { query } = require('../db');
 const screenTime = require('./screenTime');
 const { getTimeZone, formatDate, formatDateTime } = require('./schoolTime');
 
+const STATUS_LABELS = { new: 'Waiting for staff review', in_review: 'Being reviewed by staff', resolved: 'Reviewed by staff' };
+
 const RISK_TIER = (score) => {
   if (score == null) return 'Flagged';
   if (score >= 85) return 'Urgent';
@@ -37,14 +39,20 @@ async function getStudent(studentId) {
   return rows[0];
 }
 
+// What staff would take seriously: a score of 60 or more ("needs review" in
+// riskScoring.js) or a second opinion from an AI service. Left out: what staff
+// dismissed, and sites that Site Review only suspects.
+const LISTED_FROM = 60;
 async function getSafetyEvents(studentId, from, to) {
   const { rows } = await query(
-    `SELECT created_at, risk_category, risk_score, status
-     FROM screenshots
-     WHERE student_id = $1 AND ai_flagged = true
+    `SELECT created_at, COALESCE(risk_category, ai_category) AS risk_category, risk_score, status
+     FROM screenshots s
+     WHERE student_id = $1 AND (ai_flagged = true OR risk_score >= $4)
+       AND status <> 'dismissed'
+       AND NOT EXISTS (SELECT 1 FROM site_reviews r WHERE r.screenshot_id = s.id AND r.status <> 'blocked')
        AND created_at >= $2 AND created_at < $3
      ORDER BY created_at DESC`,
-    [studentId, from, to]
+    [studentId, from, to, LISTED_FROM]
   );
   return rows;
 }
@@ -98,16 +106,16 @@ async function generateParentReport(studentId, { from, to }) {
   doc.fontSize(13).font('Helvetica-Bold').text('Flagged Safety Events');
   doc.moveDown(0.3);
   if (!safetyEvents.length) {
-    doc.fontSize(11).font('Helvetica').fillColor('#666').text('No flagged safety events in this period.');
+    doc.fontSize(11).font('Helvetica').fillColor('#666').text('No serious safety events were flagged on web pages in this period.');
     doc.fillColor('#000');
   } else {
     doc.fontSize(10).font('Helvetica').fillColor('#444')
-      .text('Each entry below reflects content automatically flagged for staff review. Specific page content and screenshots are retained by school staff and are not included in this summary.', { width: 500 });
+      .text('Each entry below is a web page that was automatically flagged for staff review as serious. Less serious matches are not listed. Specific page content and screenshots are retained by school staff and are not included in this summary.', { width: 500 });
     doc.fillColor('#000').moveDown(0.5);
     for (const e of safetyEvents) {
       const tier = RISK_TIER(e.risk_score);
       doc.font('Helvetica-Bold').fontSize(10).text(`${fmtDate(e.created_at)} — ${tier}`, { continued: true })
-        .font('Helvetica').text(`   Category: ${e.risk_category || 'unspecified'}   Status: ${e.status}`);
+        .font('Helvetica').text(`   Category: ${(e.risk_category || 'unspecified').replace(/_/g, ' ')}   Status: ${STATUS_LABELS[e.status] || e.status}`);
     }
   }
 
@@ -122,4 +130,4 @@ async function generateParentReport(studentId, { from, to }) {
   return done;
 }
 
-module.exports = { generateParentReport };
+module.exports = { generateParentReport, getSafetyEvents };

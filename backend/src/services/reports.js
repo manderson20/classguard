@@ -92,7 +92,7 @@ async function generateIpamUtilization() {
 // DNS Filtering / Compliance
 // ---------------------------------------------------------------------------
 async function generateDnsFiltering({ from, to }) {
-  const [{ rows: totals }, { rows: topDomains }, { rows: topReasons }, { rows: cacheRow }] = await Promise.all([
+  const [{ rows: totals }, { rows: topDomains }, { rows: topReasons }, { rows: cacheRow }, { rows: pageSites }] = await Promise.all([
     query(`SELECT action, COUNT(*)::int AS count FROM dns_logs WHERE queried_at >= $1 AND queried_at < $2 GROUP BY action`, [from, to]),
     query(
       `SELECT domain, COUNT(*)::int AS count FROM dns_logs
@@ -111,7 +111,16 @@ async function generateDnsFiltering({ from, to }) {
        FROM dns_logs WHERE queried_at >= $1 AND queried_at < $2`,
       [from, to]
     ),
+    // Chrome stops these before there is a lookup, also away from school.
+    query(
+      `SELECT lower(substring(url from '^https?://(?:www\\.)?([^/:?#]+)')) AS site, COUNT(*)::int AS count,
+              SUM(COUNT(*)) OVER ()::int AS total
+       FROM browser_history WHERE action = 'blocked' AND visited_at >= $1 AND visited_at < $2
+       GROUP BY site ORDER BY count DESC LIMIT 15`,
+      [from, to]
+    ),
   ]);
+  const pagesBlocked = pageSites[0]?.total || 0;
 
   const totalQueries = totals.reduce((s, t) => s + t.count, 0);
   const blocked = totals.find(t => t.action === 'blocked')?.count || 0;
@@ -143,10 +152,16 @@ async function generateDnsFiltering({ from, to }) {
   } else {
     renderTable(doc, ['Domain', 'Count'], topDomains.map(d => [d.domain, d.count]), [350, 100]);
   }
+  doc.moveDown(1);
+
+  doc.fontSize(13).font('Helvetica-Bold').text('Pages Blocked in Students\' Chrome');
+  doc.moveDown(0.3);
+  doc.fontSize(10).font('Helvetica').text(`${pagesBlocked.toLocaleString()} times, at school and away from it.`);
+  if (pageSites.length) renderTable(doc, ['Site', 'Count'], pageSites.map(s => [s.site || 'unknown', s.count]), [350, 100]);
 
   const pdfBuffer = await pdfToBuffer(doc);
   return {
-    summary: { total_queries: totalQueries, blocked, block_rate_pct: blockRate, cache_hit_rate_pct: cacheHitRate },
+    summary: { total_queries: totalQueries, blocked, pages_blocked_in_chrome: pagesBlocked, block_rate_pct: blockRate, cache_hit_rate_pct: cacheHitRate },
     pdfBuffer,
   };
 }

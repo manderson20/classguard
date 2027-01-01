@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import Avatar from '../../components/Avatar';
 import AddUserModal from '../../components/admin/AddUserModal';
 import EditRolesModal from '../../components/admin/EditRolesModal';
+import AccountOff from '../../components/admin/AccountOff';
 import AccountTypesModal from '../../components/admin/AccountTypesModal';
 import AccountTypeOptions from '../../components/admin/AccountTypeOptions';
 import { ACCOUNT_TYPES, accountTypeLabel, useAccountTypes } from '../../lib/accountTypes';
@@ -26,6 +27,7 @@ export default function UsersPage() {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [schoolFilter, setSchoolFilter] = useState('');
+  const [offFilter, setOffFilter] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [typesOpen, setTypesOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -38,6 +40,8 @@ export default function UsersPage() {
   const handleRoleFilter = (v) => { setRoleFilter(v); setPage(0); };
   const handleSchoolFilter = (v) => { setSchoolFilter(v); setPage(0); };
 
+  const handleOffFilter = (v) => { setOffFilter(v); setPage(0); };
+
   const { data: schools = [] } = useQuery({
     queryKey: ['schools'],
     queryFn:  () => api.get('/schools'),
@@ -45,13 +49,14 @@ export default function UsersPage() {
   });
 
   const { data, isLoading } = useQuery({
-    queryKey: ['users', search, roleFilter, schoolFilter, page],
+    queryKey: ['users', search, roleFilter, schoolFilter, offFilter, page],
     queryFn:  () => {
       const p = new URLSearchParams();
       if (search)     p.set('search', search);
       if (roleFilter.startsWith('type:')) p.set('account_type_id', roleFilter.slice(5));
       else if (roleFilter) p.set('role', roleFilter);
       if (schoolFilter) p.set('school_id', schoolFilter);
+      if (offFilter) p.set('off', offFilter);
       p.set('limit', PAGE_SIZE);
       p.set('offset', page * PAGE_SIZE);
       return api.get(`/users?${p}`);
@@ -103,6 +108,11 @@ export default function UsersPage() {
             {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         )}
+        <select className="input w-44" aria-label="On and off" value={offFilter} onChange={e => handleOffFilter(e.target.value)}>
+          <option value="">On and off</option>
+          <option value="0">On</option>
+          <option value="1">Off</option>
+        </select>
       </div>
 
       {/* Table */}
@@ -133,6 +143,7 @@ export default function UsersPage() {
                     <div>
                       <div className="font-medium text-slate-800">{u.full_name || '—'}</div>
                       <div className="text-xs text-slate-400">{u.email}</div>
+                      <AccountOff user={u} compact />
                     </div>
                   </div>
                 </td>

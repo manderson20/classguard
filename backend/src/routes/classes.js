@@ -97,9 +97,10 @@ router.post('/', manageClass, async (req, res) => {
 
   const { rows } = await query(
     `INSERT INTO classes (name, teacher_id, google_classroom_id)
-     VALUES ($1,$2,$3) RETURNING *`,
-    [name, teacher_id, google_classroom_id]
+     VALUES ($1,$2,$3) ON CONFLICT (google_classroom_id) DO NOTHING RETURNING *`,
+    [name, teacher_id, google_classroom_id || null]
   );
+  if (!rows[0]) return res.status(409).json({ error: 'Another class already has this Google Classroom id' });
   res.status(201).json(rows[0]);
 });
 

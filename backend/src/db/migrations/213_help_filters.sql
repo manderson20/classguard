@@ -66,7 +66,7 @@ WHERE slug = 'unblock-requests' AND content LIKE '%It stays closed during a Focu
 UPDATE kb_articles SET content_version = '0.59.0', updated_at = NOW(),
   content = replace(content, $kb$A running **Focus** lesson, the **Penalty Box** and a lockdown test come before all of these.$kb$,
   $kb$A filter a teacher uses in class adds its own limits on top, and never opens what the policy blocks. The **Penalty Box** and a lockdown test come before all of these.$kb$)
-WHERE slug = 'policies' AND md5(content) = '76799d8bcbb133e2432d86d6877cfdcc';
+WHERE slug = 'policies' AND strpos(content, 'A running **Focus** lesson, the **Penalty Box** and a lockdown test come before all of these.') > 0;
 
 UPDATE kb_articles SET content_version = '0.59.0', updated_at = NOW(),
   content = replace(content, $kb$The Penalty Box takes priority over a class in **Focus** mode: a restricted student stays restricted during Focus classes too, and can't reach the class's allowed sites$kb$,

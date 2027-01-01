@@ -41,6 +41,7 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /extension/tab-event',
   'POST /extension/site-check',
   'POST /extension/attempt',
+  'POST /extension/may-open',
   'POST /extension/image-hit',
   'POST /extension/override',
   'POST /extension/raise-hand',

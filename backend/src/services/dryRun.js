@@ -54,6 +54,7 @@ async function forChrome(policy, studentId) {
     ...(policy.mode === 'lesson' && {
       resolvedAllowDomains: [...policy.resolvedAllowDomains, ...(policy.lessonSchoolBlocked || [])], lessonSchoolBlocked: [],
     }),
+    defaultAction: 'allow',
     resolvedUrlRules: (policy.resolvedUrlRules || []).filter(r => r.rule_type !== 'deny'),
     block_direct_ip: false,
     safe_search: false,

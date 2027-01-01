@@ -99,6 +99,9 @@ export default function BlocklistsPage() {
                       Last synced {new Date(bl.last_synced_at).toLocaleString()}
                     </div>
                   )}
+                  {bl.last_error && (
+                    <div className="text-xs text-red-700 mt-1 break-words">Last try failed: {bl.last_error}</div>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2 flex-shrink-0">

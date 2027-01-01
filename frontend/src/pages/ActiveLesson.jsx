@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import { blockReason } from '../lib/blockReason';
 import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
 import Avatar from '../components/Avatar';
@@ -89,7 +90,7 @@ function SessionHistoryPanel({ studentId, lesson, limit = 25, live = false, clas
                   onClick={() => setWhyDomain(whyDomain === hostnameOf(r.url) ? null : hostnameOf(r.url))}
                   className="text-red-500 hover:underline"
                 >
-                  Blocked: {r.block_reason || 'why?'}
+                  Blocked: {blockReason(r.block_reason) || 'why?'}
                 </button>
               )}
               {whyDomain === hostnameOf(r.url) && (
@@ -490,7 +491,7 @@ function StudentTile({ student, activity, lesson, selected, onToggleSelect, onRe
           <span className="text-xs text-amber-600 font-medium">⚠️ Restricted</span>
         ) : isBlocked ? (
           <div>
-            <div className="text-xs font-semibold text-red-600 truncate">Blocked: {activity.block_reason || hostname}</div>
+            <div className="text-xs font-semibold text-red-600 truncate">Blocked: {blockReason(activity.block_reason) || hostname}</div>
             <div className="text-xs text-slate-400 font-mono truncate">{hostname}</div>
           </div>
         ) : hostname ? (

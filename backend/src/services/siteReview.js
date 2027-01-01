@@ -19,6 +19,7 @@ const { decide, termsFor, LEVELS } = require('./siteCheck');
 const { blockedSites } = require('./blockedSites');
 const { unblurredFor } = require('./pictureExceptions');
 const { isOn } = require('./dryRun');
+const { locationOf } = require('./studentLocation');
 const { SCHOOL_SERVICES, SHARED_HOSTS } = require('../data/siteHints');
 
 // How sure the image check must be before it blurs a picture, from 0 to 1.
@@ -84,11 +85,11 @@ async function imageCheckFor(policy, studentId) {
 // it, whatever category it has. It never blocks the site by itself: the report
 // comes from the student's device. A site someone allowed comes back once, the
 // first time a picture is blurred there.
-async function recordImageHit({ studentId, url, images, score }) {
+async function recordImageHit({ studentId, url, images, score, ip }) {
   const { host } = normalizeSite(url);
   const count = Math.min(Math.max(parseInt(images, 10) || 1, 1), 500);
   const percent = Math.round(Number(score) * 100);
-  const rules = await imageCheckFor(await resolvePolicy(studentId), studentId);
+  const rules = await imageCheckFor(await resolvePolicy(studentId, await locationOf(ip)), studentId);
   if (!host || !rules || !(Number(score) >= rules.threshold && percent <= 100)) return { recorded: false };
   // Blocking a search engine or a whole shared host isn't something to offer.
   if (rules.unblurred === true) return { recorded: false };
@@ -134,11 +135,11 @@ async function protection(host, policy) {
 //   { check }           look the page over and send the result to checkSite()
 //   { screenshot }      the site is waiting for review and has no picture yet
 //   { off: true }       the site check is turned off
-async function onVisit({ studentId, hostname, category }) {
+async function onVisit({ studentId, hostname, category, ip }) {
   const { host } = normalizeSite(hostname);
   if (!host) return {};
   if (!(await getSettings()).enabled) return { off: true };
-  const policy = await resolvePolicy(studentId);
+  const policy = await resolvePolicy(studentId, await locationOf(ip));
   // In a lesson, lockdown or restriction only sites staff chose can open.
   if (policy.mode !== 'standard') return {};
 
@@ -182,12 +183,12 @@ const words = v => (Array.isArray(v) ? v.filter(w => typeof w === 'string').slic
 // The student's device looked the page over. id is from onVisit(): only the
 // student who was asked may answer, once, and the site is the one we asked
 // about, never one the device names (this server is about to visit it). Returns { action: 'block' | 'review' | 'none', host, slug }.
-async function checkSite({ studentId, id, page = {}, lookup = lookupSite }) {
+async function checkSite({ studentId, id, page = {}, ip, lookup = lookupSite }) {
   const asked = /^[0-9a-f-]{36}$/.test(id) ? JSON.parse(await redis.get(askKey(id))) : null;
   if (asked?.studentId !== studentId) throw fail(409, 'This site isn’t being checked by this device');
   await redis.del(askKey(id));
   const { host } = asked;
-  const [policy, settings] = await Promise.all([resolvePolicy(studentId), getSettings()]);
+  const [policy, settings] = await Promise.all([locationOf(ip).then(place => resolvePolicy(studentId, place)), getSettings()]);
   const { skip, reviewOnly } = await protection(host, policy);
   if (skip || !settings.enabled || policy.mode !== 'standard') return { action: 'none' };
 

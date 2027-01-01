@@ -33,11 +33,184 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **A website the school blocks opened during class if the teacher's list had it.** The school's blocks now always win, in Chrome, on the network and on Macs.
 - A site opened by an approved unblock request now also opens during class, if the teacher's filter lists it.
 - Network lookups during a class without a filter are now kept with that class too.
+- A part of a listed site that the school blocks by its lists, such as a games address under a site the teacher allows, stays closed during class, also away from school.
 
 ### Upgrade notes
 
 - Migrations 212 and 213 run by themselves. Saved filters stay and work as before.
-- Opening websites, the tab limit and blocking websites for a class in Chrome start once Chrome has updated the ClassGuard extension.
+- Opening websites, the tab limit and blocking websites for a class in Chrome start once Chrome has updated the ClassGuard extension to version 0.0.39, which happens by itself.
+
+---
+
+## [0.57.3] - 2027-01-01
+
+### Fixed
+
+- **Downloaded blocklists and categories now block in students' Chrome, also away from school.** Only the school's DNS filter used them before, so a listed site opened at home. Chrome now asks ClassGuard about each site as it starts to open. The page may show for a moment the first time. After that the device stops the site by itself.
+- **Policies for On-Campus or Off-Campus only now apply in Chrome and on Macs.** They were ignored, so a student with only those got neither. A device is at school when its address is in a subnet listed under **IP Address Management**. Chrome follows a change of place within about a minute.
+- **"Why?" and the Filter Simulator look at the student's own policy too**, so a site that only Chrome blocks is no longer shown as allowed.
+
+### Upgrade notes
+
+- **Check your policies before you turn Passive Mode off.** A category that a student's policy blocks now really blocks at home and at school, and On-Campus and Off-Campus assignments start to count. **Passive Mode** shows what would be blocked.
+- If devices at school reach ClassGuard from your public address, add that address as a subnet under **IP Address Management**. Otherwise they count as away from school.
+- If a device can't reach ClassGuard, sites it already blocked stay blocked, and other sites open.
+- Pages inside another page (frames) aren't checked against the downloaded lists away from school.
+- Migration 202 updates a help article. No new permissions. Students' Chrome needs version 0.0.38 of the extension, which updates by itself.
+
+---
+
+## [0.57.2] - 2027-01-01
+
+### Fixed
+
+- **Pages that Chrome blocks are now recorded.** Only blocks by the school's DNS filter showed up before. A page that Chrome stopped left no trace in Browser History, in a class's history or in the live class. Now each try shows there as blocked, with the reason, at school and at home. It's saved like any other visit: the address, the time and the student.
+- Reasons for a block are written in words, such as "not on the allow list", instead of `default_deny`.
+
+### Added
+
+- The **DNS Filtering Report** has a section with the pages blocked in students' Chrome, and the sites blocked most often there.
+
+### Upgrade notes
+
+- Migration 201 updates two help articles. No new permissions. Blocked pages from before this update can't be added afterwards.
+- Students' Chrome needs version 0.0.37 of the extension, which updates by itself.
+
+---
+
+## [0.57.1] - 2027-01-01
+
+### Changed
+
+- **Policies set to "Block by default" now really block in students' Chrome.** Until now this only worked on the school network, for the DNS Network Policy, and in other browsers on Macs. In Chrome, every site still opened. After this update, a student with such a policy can only open the sites it allows, at school and at home. Sites the school always allows, Google sign-in and ClassGuard itself stay open. Passive Mode turns it off, like other blocking. **Check your policies before you turn Passive Mode off**, including ones imported from GoGuardian: **Policies** now marks each one and shows how many students get it.
+- **Safety banners only reach people who can act on them.** The red banner for an urgent safety alert went to every signed-in staff member, and its button opened a page that teachers can't open. Now it goes to people whose role includes **Screenshots**, and the filter bypass banner to people whose role includes **Safety Alerts**. Emails go to the same people as before.
+
+### Fixed
+
+- **"Request to unblock this website" works on the block page in Chrome.** The button did nothing. The page also names the site that was blocked. It could show the site the student came from, or none.
+- **The parent report lists flagged safety events without an AI service.** It said there were none unless an AI service was connected. It now lists web pages with a risk score of 60 or more and leaves out what staff dismissed. It doesn't cover AI chats.
+
+### Upgrade notes
+
+- Migration 200 updates four help articles. No new permissions.
+- Students' Chrome needs version 0.0.36 of the extension, which updates by itself.
+
+---
+
+## [0.57.0] - 2027-01-01
+
+Repairs for DHCP and DNS, found while trying them out for a school that wants ClassGuard to take over from Windows Server.
+
+### Added
+
+- **DNS Forward Zones** take several servers for one domain. ClassGuard asks the first, and the next one if it doesn't answer.
+- The DHCP server is reported as stopped in Zabbix when it runs but has lost its networks, because it gives out no addresses then.
+
+### Changed
+
+- **DNS servers on a DHCP subnet can be left empty.** Devices then get the addresses of all your ClassGuard servers. Before, the field was filled in with 127.0.0.1, which tells a device to ask itself, and nothing loads. Subnets that still had it are changed to empty.
+- **An upstream DNS server that stops answering is skipped** after three tries, and tried again every 30 seconds. Before, every new lookup waited 4 seconds for it. The servers are still asked one at a time, in your order.
+
+### Fixed
+
+- **DHCP gave out no addresses for up to 10 minutes after a restart**, such as an update. ClassGuard now notices within about 15 seconds.
+- **Devices couldn't renew their address directly**, because DHCP told them to ask an address inside Docker. It now gives the server's own address.
+- **Active Leases was always empty**, and **Force Expire** failed. Address Management and the automatic DNS names, which use the same list, work again too. For IPv6, the time left on a lease was always shown in full.
+- Changing a subnet's lease time had no effect.
+- Turning DHCP off for a subnet in IP Address Management took up to 10 minutes.
+- The **Boot File** button under DHCP options used a name that the DHCP server refuses, which also blocked every later DHCP change. Options added with it are corrected.
+- **When ClassGuard's own service was down, DNS switched to 1.1.1.1 and 8.8.8.8** for up to a minute and forgot the forward zones. It now keeps using the last ones you saved.
+- Forward zones answered "no record" for names that don't exist and for servers that are down. Devices now get the real answer, so they can try their other DNS server.
+
+### Upgrade notes
+
+- Migration 194. No new permissions.
+- If DHCP is in use, check the DNS servers and lease time of each subnet after the update. A lease time that was changed earlier takes effect now.
+- Make sure your router relays DHCP to the primary server's own address, not the shared one.
+
+---
+
+## [0.56.8] - 2027-01-01
+
+### Added
+
+- **Turn an account back on.** The Users page now shows which accounts are off and why, and can list only those. **Turn on** lets the person sign in again, there and on the person's own page. Each use goes in the audit log.
+- An account that is off because the person isn't in Google is turned off again at the next sync if they still aren't there. The page says so.
+- A new permission, **Turn accounts back on**, for people who aren't super admins. Nobody can turn on an account that is allowed to do more than their own.
+
+### Upgrade notes
+
+- Only super admins have the new permission at first. Add it to a role under Roles & Permissions.
+- Migration 227 updates two help articles.
+
+---
+
+## [0.56.7] - 2027-01-01
+
+### Fixed
+
+- On the Zabbix wall dashboard, the CPU, memory and disk graphs stayed empty when the host's visible name in Zabbix differed from its host name.
+- In Zabbix, "last run failed" for blocklists and category lists never got a value and could keep an old error. It now says whether the last download failed, and the alarm for a list that keeps failing for an hour works.
+
+### Added
+
+- The Blocklists page shows why a list's last download failed.
+- The Zabbix steps say which host to use when you also have a host for the shared address or for each server.
+- Zabbix gets the number of sites on category lists. It takes the place of "Sites on Blocklists" on the Filtering page of the Zabbix dashboard, which only counted the separate Blocklists page.
+
+### Upgrade notes
+
+- Under Integrations ▸ Zabbix, download the template and the wall dashboard again and import both. Migration 226 adds a column for the blocklist errors.
+- Hosts made with the Zabbix file from before 0.46.0 have old items beside the new ones. The wiki says how to remove them.
+
+---
+
+## [0.56.6] - 2027-01-01
+
+### Fixed
+
+- When someone's email address changed in Google, such as after a new last name, the Google sync and the Google Classroom sync stopped with an error, and that person couldn't sign in with Google. They now keep their account, classes and history under the new address.
+- When Google gave an old address to someone new, that person took over the old account. They now get their own. The address of the old account then starts with "former-".
+- The Google sync turned off accounts made in ClassGuard with a password, unless their address was also in Google. It now leaves them alone.
+- OneRoster: people who share an address no longer end up as one account.
+
+### Changed
+
+- One person or Google group that can't be saved no longer stops the Google, Google Classroom or OneRoster sync. Everything else is updated, and the page names what needs a look and why. The audit log in the database keeps that too, and every changed address.
+- **Sync users/groups** now has the same stop as the nightly sync. When more than 20 accounts and 5% of the school (it was 25%) are missing from Google's list, both turn nobody off. The message says how many are missing and from which organizational units, and a separate button turns them off after you confirm.
+
+### Upgrade notes
+
+- Migration 225 updates a help article. Accounts the sync turned off before this version stay off.
+
+---
+
+## [0.56.5] - 2027-01-01
+
+### Fixed
+
+- The Google Classroom sync stopped with an error at the first course, so it never brought in any classes. It now works, and can be repeated.
+- The InfoSec IQ sync didn't save who finished each training campaign. The next sync fills that in, and any problem is now in the server's log.
+- Assigning a policy through the `/assignments` endpoint always failed. The website doesn't use that endpoint, so assigning policies there wasn't affected.
+
+### Upgrade notes
+
+- Migration 214 makes each Google Classroom id belong to one class. If several classes share an id, the oldest keeps it. The others stay, with their students.
+- To start the Google Classroom sync, click **Sync Now** for it on the Roster Sync page once. After that it also runs every night.
+
+---
+
+## [0.56.4] - 2027-01-01
+
+### Fixed
+
+- Under Content Categories ▸ Sources, a sync said "Sync complete" in green even when lists had failed. It now names the lists that failed, with the whole reason for each, in place of a shortened one.
+
+### Upgrade notes
+
+- No migration, and no new permissions.
+
+---
 
 ## [0.56.3] - 2027-01-01
 

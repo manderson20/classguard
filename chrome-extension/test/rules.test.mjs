@@ -46,10 +46,10 @@ function decide(policy, url) {
   const { hostname } = new URL(url);
   const on = list => list.some(d => hostname === d || hostname.endsWith(`.${d}`));
   const hits = buildRules(policy).filter(({ condition: c }) => c.resourceTypes.includes('main_frame') && !c.initiatorDomains
-    && (c.requestDomains ? on(c.requestDomains) : c.urlFilter === '|http' || (c.urlFilter && url.includes(c.urlFilter.replace('||', '')))));
+    && (c.requestDomains ? on(c.requestDomains) : (c.regexFilter && !c.requestDomains) || c.urlFilter === '|http' || (c.urlFilter && url.includes(c.urlFilter.replace('||', '')))));
   hits.sort((a, b) => b.priority - a.priority || (a.action.type === 'allow' ? -1 : 1));
   const { action } = hits[0] || { action: { type: 'allow' } };
-  return action.type === 'allow' ? 'open' : new URLSearchParams(action.redirect.extensionPath.split('?')[1]).get('reason');
+  return action.type === 'allow' ? 'open' : (action.redirect.extensionPath || action.redirect.regexSubstitution).match(/reason=([a-z-]+)/)[1];
 }
 
 test('in a class that only allows some sites, the school\'s blocks still win', () => {
@@ -75,4 +75,26 @@ test('in a class that blocks some sites, they close whatever the school allows',
   };
   const expected = { 'https://www.video.example/ok': 'lesson', 'https://video.example/ok': 'lesson', 'https://news.example/': 'open', 'https://bad.example/': 'policy', 'https://x.example/': 'open' };
   for (const [url, result] of Object.entries(expected)) assert.equal(decide(policy, url), result, url);
+});
+
+test('"Block by default" opens only the allow list, the server and private addresses', () => {
+  const allowOnly = { mode: 'standard', defaultAction: 'block', resolvedAllowDomains: ['ok.example'] };
+  const rules = buildRules(allowOnly, [], 'classguard.example');
+  const all = rules.filter(r => r.id === 1 || r.id === 2);
+  assert.deepEqual(all.map(r => r.condition.resourceTypes), [['main_frame'], ['sub_frame']]);
+  const allow = rules.find(r => r.id === 2000);
+  assert.deepEqual(allow.condition.requestDomains, ['ok.example', 'classguard.example']);
+  assert.ok(all.every(r => r.priority < allow.priority && r.priority < rules.find(x => x.id === 10).priority));
+  for (const policy of [{ ...allowOnly, defaultAction: 'allow' }, { ...allowOnly, mode: 'open' }]) {
+    assert.ok(!buildRules(policy).some(r => r.id === 1), policy.mode);
+  }
+});
+
+test('the block page is told which address was blocked', () => {
+  for (const policy of Object.values(policies)) {
+    for (const r of buildRules(policy).filter(x => x.action.redirect?.regexSubstitution && x.id < 2000)) {
+      assert.match(r.action.redirect.regexSubstitution, /blocked\.html\?reason=[a-z-]+#\\0$/);
+      assert.ok(r.condition.regexFilter && !r.condition.urlFilter);
+    }
+  }
 });

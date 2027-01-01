@@ -97,7 +97,8 @@ const SECTIONS = [
     metrics: {
       policies_total:           { name: 'Policies' },
       blocklists_active:        { name: 'Blocklists in use' },
-      blocklist_sites:          { name: 'Sites on blocklists', description: 'Added up over the lists, so a site on two lists counts twice.' },
+      blocklist_sites:          { name: 'Sites on blocklists', description: 'Only the lists on the Blocklists page. Added up, so a site on two lists counts twice.' },
+      category_sites:           { name: 'Sites on category lists', description: 'The lists under Content Categories, Sources. Policies choose which categories are blocked. Added up, so a site on two lists counts twice.' },
       block_rules_total:        { name: 'Sites blocked by hand in policies' },
       unblock_requests_pending: { name: 'Unblock requests waiting' },
       site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
@@ -113,6 +114,7 @@ const SECTIONS = [
         one(`SELECT (SELECT COUNT(*) FROM policies)::int AS policies_total,
                     (SELECT COUNT(*) FROM blocklist_sources WHERE is_active)::int AS blocklists_active,
                     (SELECT COALESCE(SUM(domain_count), 0) FROM blocklist_sources WHERE is_active)::int AS blocklist_sites,
+                    (SELECT COALESCE(SUM(domain_count), 0) FROM category_sources WHERE is_active)::int AS category_sites,
                     (SELECT COUNT(DISTINCT domain) FROM policy_domain_rules WHERE rule_type = 'deny')::int AS block_rules_total,
                     (SELECT COUNT(*) FROM unblock_requests WHERE status = 'pending')::int AS unblock_requests_pending,
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'review')::int AS site_reviews_waiting,
@@ -182,6 +184,8 @@ const SECTIONS = [
       const stats = await within(2500, kea.getStats()).catch(() => null);
       if (!stats) return { ...base, dhcp_up: 0 };
       const byId  = new Map(stats.map(s => [Number(s['subnet-id']), s]));
+      // Running but with none of the subnets, it gives out no addresses.
+      if (!rows.some(r => byId.has(r.id))) return { ...base, dhcp_up: 0 };
       const lists = rows.filter(r => byId.has(r.id)).map(r => {
         const s = byId.get(r.id);
         const total = s['total-addresses'] || 0, leases = s['assigned-addresses'] || 0, declined = s['declined-addresses'] || 0;
@@ -462,7 +466,7 @@ const NOT_MONITORED = {
   class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
   my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
-  staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', impersonate_users: 'access only',
+  staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',
   passive_classes: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
   device_view_audit: 'an audit trail', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
   infoseciq: 'another service', dns_records: 'setup only', radius_secrets: 'access only', network_tools: 'run by hand',
@@ -480,8 +484,8 @@ async function collectSyncs() {
              'google_superadmin_email', 'mosyle_access_token', 'snipeit_url')`),
     query('SELECT id, name, last_sync, last_error FROM network_controllers WHERE is_active ORDER BY created_at'),
     query('SELECT id, name, last_sync, last_error FROM oneroster_sources WHERE is_active ORDER BY created_at'),
-    query('SELECT id, name, last_synced_at, created_at FROM blocklist_sources WHERE is_active ORDER BY name'),
-    query('SELECT slug, name, last_synced_at, created_at FROM category_sources WHERE is_active ORDER BY name'),
+    query('SELECT id, name, last_synced_at, last_error, created_at FROM blocklist_sources WHERE is_active ORDER BY name'),
+    query('SELECT slug, name, last_synced_at, last_error, created_at FROM category_sources WHERE is_active ORDER BY name'),
   ]);
   const s = Object.fromEntries(settings.map(r => [r.key, r.value]));
   const out = [];
@@ -500,7 +504,7 @@ async function collectSyncs() {
   // One each, so an alert says which list. A list that was added long ago and
   // never downloaded is overdue too.
   const addList = (id, name, l, maxHours) => out.push({
-    id, name, age: ageSeconds(l.last_synced_at), failed: null, overdue: flag(ageSeconds(l.last_synced_at || l.created_at) > maxHours * HOUR),
+    id, name, age: ageSeconds(l.last_synced_at), failed: flag(l.last_error), overdue: flag(ageSeconds(l.last_synced_at || l.created_at) > maxHours * HOUR),
   });
   for (const b of blocklists) addList(`blocklist-${b.id}`, `Blocklist ${b.name}`, b, 50);
   for (const c of categories) addList(`category-${c.slug}`, `Category list ${c.name}`, c, 9 * 24);

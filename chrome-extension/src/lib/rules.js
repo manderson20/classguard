@@ -2,10 +2,11 @@
 //
 // Blocking architecture:
 //   • DNS engine  — handles bulk blocklist (400K+ domains) at network level
+//   • siteLists.js — asks the server about those lists, also away from school
 //   • Extension   — enforces lesson whitelists, penalty box, and per-policy custom rules
 //
 // Rule ID ranges:
-//   1     — catch-all block/redirect (lesson / penalty_box / lockdown modes)
+//   1     — catch-all block/redirect (lesson / penalty_box / lockdown modes, allow-only policies)
 //   2     — catch-all block for non-main-frame resources
 //   3     — allow the extension's own requests (every mode)
 //   10–9  — reserved
@@ -24,6 +25,8 @@
 
 import { buildSearchRules, SEARCH_RULE_PRIORITY } from './googleSearch.js';
 import { buildAccountRules } from './googleAccounts.js';
+import { getServerUrl } from './api.js';
+import { blockedSites } from './siteLists.js';
 
 const ALL_RESOURCE_TYPES = [
   'main_frame', 'sub_frame', 'script', 'stylesheet',
@@ -66,16 +69,19 @@ function deriveLockdownPrefix(targetUrl) {
   }
 }
 
-// Build a redirect rule for main_frame to the blocked page
-function redirectRule(id, condition, reason) {
+// Build a redirect rule for main_frame to the blocked page. The blocked address
+// goes after the #, so the page can name the right site. \0 is what the
+// regexFilter matched.
+const ANY_ADDRESS = '^https?://.*';
+function redirectRule(id, condition, reason, priority = 1) {
   return {
     id,
-    priority: 1,
+    priority,
     action: {
       type:     'redirect',
-      redirect: { extensionPath: `/blocked.html?reason=${reason}` },
+      redirect: { regexSubstitution: `chrome-extension://${chrome.runtime.id}/blocked.html?reason=${reason}#\\0` },
     },
-    condition: { ...condition, resourceTypes: PAGE_TYPES },
+    condition: { regexFilter: ANY_ADDRESS, ...condition, resourceTypes: PAGE_TYPES },
   };
 }
 
@@ -100,12 +106,7 @@ function allowRule(id, domains) {
 // Blocks sites with their subdomains: pages get the blocked page, parts of other
 // pages just don't load. Two rules for each hundred sites, numbered from id.
 function denyRules(id, domains, priority, reason = 'policy') {
-  return chunk(domains, 100).flatMap((batch, i) => [{
-    id:        id + i * 2,
-    priority,
-    action:    { type: 'redirect', redirect: { extensionPath: `/blocked.html?reason=${reason}` } },
-    condition: { requestDomains: batch, resourceTypes: PAGE_TYPES },
-  }, {
+  return chunk(domains, 100).flatMap((batch, i) => [redirectRule(id + i * 2, { requestDomains: batch }, reason, priority), {
     id:        id + i * 2 + 1,
     priority,
     action:    { type: 'block' },
@@ -143,7 +144,18 @@ function urlRules(list = []) {
   return rules;
 }
 
-export async function enforcePolicy(policy) {
+async function ownHost() {
+  try { return new URL(await getServerUrl()).hostname; } catch { return null; }
+}
+
+// One at a time: each change replaces the rules it found, so two at once clash.
+let lastChange = Promise.resolve();
+export function enforcePolicy(policy) {
+  lastChange = lastChange.catch(() => {}).then(() => applyPolicy(policy));
+  return lastChange;
+}
+
+async function applyPolicy(policy) {
   if (!policy) {
     const existing = await chrome.declarativeNetRequest.getDynamicRules();
     if (existing.length > 0) {
@@ -163,7 +175,14 @@ export async function enforcePolicy(policy) {
     await chrome.storage.local.set({ cg_overrides: activeOverrides });
   }
 
-  const newRules = buildRules(policy, activeOverrides.map(o => o.domain));
+  // Sites on the downloaded lists that this student already tried to open
+  const { school, teacher } = await blockedSites(policy);
+  const full = {
+    ...policy,
+    resolvedDenyDomains: [...new Set([...(policy.resolvedDenyDomains || []), ...school])],
+    lessonDenyDomains:   [...new Set([...(policy.lessonDenyDomains || []), ...teacher])],
+  };
+  const newRules = buildRules(full, activeOverrides.map(o => o.domain), await ownHost());
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
 
   try {
@@ -188,7 +207,7 @@ export async function enforcePolicy(policy) {
   }
 }
 
-export function buildRules(policy, overrideDomains = []) {
+export function buildRules(policy, overrideDomains = [], serverHost = null) {
   const rules = [];
 
   // Chrome applies these rules to the extension's own requests too, so the
@@ -211,7 +230,7 @@ export function buildRules(policy, overrideDomains = []) {
     // has no concept of tabs/windows, so escape-prevention (new tab/window,
     // tab switching, focus loss) is handled separately in the service
     // worker, not here.
-    rules.push(redirectRule(BLOCK_ALL_MAIN, { urlFilter: '|http' }, 'lockdown'));
+    rules.push(redirectRule(BLOCK_ALL_MAIN, {}, 'lockdown'));
     rules.push(blockRule(BLOCK_ALL_SUB,     { urlFilter: '|http' }));
 
     const targetUrl = policy?.lockdownTargetUrl;
@@ -239,7 +258,7 @@ export function buildRules(policy, overrideDomains = []) {
 
   } else if (mode === 'lesson') {
     // Whitelist mode: block everything, then allow specific domains
-    rules.push(redirectRule(BLOCK_ALL_MAIN, { urlFilter: '|http' }, 'lesson'));
+    rules.push(redirectRule(BLOCK_ALL_MAIN, {}, 'lesson'));
     rules.push(blockRule(BLOCK_ALL_SUB,     { urlFilter: '|http' }));
 
     if (resolvedAllowDomains.length > 0) {
@@ -260,7 +279,7 @@ export function buildRules(policy, overrideDomains = []) {
     // authenticate, plus any site an admin approved for this restriction
     // ("Allow site…" in Penalty Box, carried as penaltyAllowDomains). The
     // policy's other allow-list domains deliberately stay blocked here.
-    rules.push(redirectRule(BLOCK_ALL_MAIN, { urlFilter: '|http' }, 'penalty'));
+    rules.push(redirectRule(BLOCK_ALL_MAIN, {}, 'penalty'));
     rules.push(blockRule(BLOCK_ALL_SUB,     { urlFilter: '|http' }));
     const penaltyAllow = Array.isArray(policy.penaltyAllowDomains) ? policy.penaltyAllowDomains : [];
     rules.push(allowRule(2000, ['accounts.google.com', 'oauth2.googleapis.com', ...penaltyAllow]));
@@ -272,9 +291,24 @@ export function buildRules(policy, overrideDomains = []) {
     // Sites a teacher blocks for this class, whatever the school allows
     rules.push(...denyRules(3900, policy.lessonDenyDomains || [], 17, 'lesson'));
 
+    // "Block by default": only the allow list opens. Frames too, or an allowed
+    // page could show any other site. Scripts, pictures and the rest of an
+    // allowed page still load from wherever it keeps them.
+    const allowOnly = mode === 'standard' && policy.defaultAction === 'block';
+    if (allowOnly) {
+      rules.push(redirectRule(BLOCK_ALL_MAIN, {}, 'policy'));
+      rules.push({
+        id:        BLOCK_ALL_SUB,
+        priority:  1,
+        action:    { type: 'block' },
+        condition: { urlFilter: '|http', resourceTypes: ['sub_frame'] },
+      });
+    }
+
     // Explicit allow rules override any block
-    if (resolvedAllowDomains.length > 0) {
-      rules.push(allowRule(2000, resolvedAllowDomains));
+    const allowDomains = allowOnly && serverHost ? [...resolvedAllowDomains, serverHost] : resolvedAllowDomains;
+    if (allowDomains.length > 0) {
+      rules.push(allowRule(2000, allowDomains));
     }
 
     // URL-path rules (e.g. imported from GoGuardian) — these are MORE
@@ -290,7 +324,7 @@ export function buildRules(policy, overrideDomains = []) {
     // it; this is the one case the extension has to enforce entirely on
     // its own. Reserved IDs 10-13 (see file header) — well clear of every
     // other range.
-    if (policy?.block_direct_ip === true) {
+    if (policy?.block_direct_ip === true || allowOnly) {
       // Private/loopback/link-local ranges are never circumvention attempts
       // (the school's own printers, internal apps, this box itself) — allow
       // them outright, at a priority that beats the block rules below. DNR's
@@ -316,14 +350,11 @@ export function buildRules(policy, overrideDomains = []) {
         },
       });
 
+    }
+    if (policy?.block_direct_ip === true) {
       const directIpPattern =
         '^https?://(\\d{1,3}\\.){3}\\d{1,3}([:/]|$)|^https?://\\[[0-9a-fA-F:]+\\]';
-      rules.push({
-        id:        12,
-        priority:  5,
-        action:    { type: 'redirect', redirect: { extensionPath: '/blocked.html?reason=direct-ip' } },
-        condition: { regexFilter: directIpPattern, resourceTypes: PAGE_TYPES },
-      });
+      rules.push(redirectRule(12, { regexFilter: directIpPattern }, 'direct-ip', 5));
       rules.push({
         id:        13,
         priority:  5,

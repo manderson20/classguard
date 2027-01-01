@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
+import { blockReason } from '../lib/blockReason';
 
 const STEP_LABELS = {
   policy_resolved:  'Policy in effect',
@@ -11,7 +12,8 @@ const STEP_LABELS = {
   deny_list:        "Policy's deny list",
   blocklist:        'Blocklist',
   category:         'Category',
-  upstream:         'No block matched',
+  upstream:         'No block on the school network',
+  chrome:           "Student's own policy, in Chrome",
 };
 
 const RESULT_COLOR = {
@@ -64,6 +66,7 @@ export function TraceContent({ studentId, domain }) {
                   {step.result}
                   {step.matched ? ` — ${step.matched}` : ''}
                   {step.category ? ` — ${step.category}` : ''}
+                  {step.step === 'chrome' && step.reason ? ` — ${blockReason(step.reason)}` : ''}
                 </span>
               )}
             </li>

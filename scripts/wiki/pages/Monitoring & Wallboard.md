@@ -40,8 +40,8 @@ To set it up:
 
 1. Under **Integrations ▸ Zabbix**, choose **Generate** to make a token. **Show** and **Copy** are beside it, for people who can change settings.
 2. Choose **Download template**. In Zabbix, go to **Data collection ▸ Templates ▸ Import** and choose the file. The token is not in the file.
-3. Create one host with the template **ClassGuard system by HTTP** and no interfaces. One host covers all your ClassGuard servers.
-4. On the host's **Macros** tab, add `{$CLASSGUARD.TOKEN}` and paste the token, as secret text. Check that `{$CLASSGUARD.URL}` is the address shown in ClassGuard.
+3. Create one host with the template **ClassGuard system by HTTP** and no interfaces. One host covers all your ClassGuard servers. If you already have a host for the shared address, add the template to that one. Hosts for each server can stay for your own checks, such as ping or the Zabbix agent, but don't add this template to them, or every alert comes more than once and the wall dashboard's graphs show each server more than once.
+4. On the host's **Macros** tab, add `{$CLASSGUARD.TOKEN}` and paste the token, as secret text. Don't put it on the template, because importing a newer template clears it there. Check that `{$CLASSGUARD.URL}` is the address shown in ClassGuard.
 5. Within two minutes, **Integrations ▸ Zabbix** says that Zabbix is connected. The dashboard is under **Monitoring ▸ Hosts ▸ Dashboards**.
 
 If Zabbix shows no data, **Integrations ▸ Zabbix** says whether a request was turned away for a wrong token. In Zabbix, look at the host's item **ClassGuard: system totals (raw)**, which shows the error.
@@ -49,6 +49,10 @@ If Zabbix shows no data, **Integrations ▸ Zabbix** says whether a request was 
 In Passive Mode nothing is blocked, so the dashboard also shows what would have been blocked.
 
 It alerts on what is broken, not on ordinary use. Limits such as disk or DHCP pool use are macros you can change. DHCP and backup numbers come from the server that answers, so they stop while a standby server holds the shared address.
+
+### Items left from before 0.46.0
+
+Older versions had a file that made one Zabbix host for each server, with the items directly on the host. If you linked the new template to such a host, it has both. The old items have names in lower case, such as "dhcp kea reachable", and no tags. To remove them, go to **Data collection ▸ Hosts** and choose **Items** beside the host. In the filter, set **Inherited** to **No** and **Discovered** to **No**, and choose **Apply**. Check that only such items are listed, select them all and choose **Delete**. Their history and alerts go too. The new items are not touched.
 
 ### A screen on the wall
 
