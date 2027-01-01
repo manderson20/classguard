@@ -463,6 +463,7 @@ async function collectSyncs() {
   const [{ rows: settings }, { rows: controllers }, { rows: rosters }, { rows: blocklists }, { rows: categories }] = await Promise.all([
     query(`SELECT key, value FROM settings WHERE value <> '' AND key IN (
              'last_google_devices_sync', 'last_google_devices_error', 'last_mosyle_sync', 'last_mosyle_error', 'last_snipeit_sync', 'last_snipeit_error',
+             'last_google_sync', 'last_google_error', 'last_classroom_sync', 'last_classroom_error',
              'google_superadmin_email', 'mosyle_access_token', 'snipeit_url')`),
     query('SELECT id, name, last_sync, last_error FROM network_controllers WHERE is_active ORDER BY created_at'),
     query('SELECT id, name, last_sync, last_error FROM oneroster_sources WHERE is_active ORDER BY created_at'),
@@ -476,10 +477,13 @@ async function collectSyncs() {
     out.push({ id, name, age, failed: error === undefined ? null : flag(error), overdue: maxHours && age != null ? flag(age > maxHours * HOUR) : null });
   };
   if (s.google_superadmin_email || process.env.SUPERADMIN_EMAIL) add('google_devices', 'Google devices', s.last_google_devices_sync, s.last_google_devices_error || '', 36);
+  // These join the nightly run after the first sync by hand.
+  if (s.last_google_sync)    add('google', 'Google users and groups', s.last_google_sync, s.last_google_error || '', 36);
+  if (s.last_classroom_sync) add('classroom', 'Google Classroom', s.last_classroom_sync, s.last_classroom_error || '', 36);
   if (s.mosyle_access_token) add('mosyle', 'Mosyle', s.last_mosyle_sync, s.last_mosyle_error || '', 36);
   if (s.snipeit_url)         add('snipeit', 'Snipe-IT', s.last_snipeit_sync, s.last_snipeit_error || '', 36);
   for (const c of controllers) add(`network-${c.id}`, c.name, c.last_sync, c.last_error, 1);
-  for (const r of rosters)     add(`oneroster-${r.id}`, r.name, r.last_sync, r.last_error);
+  for (const r of rosters)     add(`oneroster-${r.id}`, r.name, r.last_sync, r.last_error, 36);
   // One each, so an alert says which list. A list that was added long ago and
   // never downloaded is overdue too.
   const addList = (id, name, l, maxHours) => out.push({

@@ -462,11 +462,6 @@ async function endScheduledLessons() {
 }
 
 // ---------------------------------------------------------------------------
-// Google Workspace sync stub  — nightly 2am
-// Real implementation added in Phase 8.
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Nightly fleet cross-sync (services/fleetSync.js): refreshes Google Admin
 // devices, Mosyle and Snipe-IT (live + archived), then creates in-use devices
 // missing from Snipe-IT, writes asset tags back to Google/Mosyle and AUP dates
@@ -494,10 +489,6 @@ async function runFleetNightlySync() {
       console.error('[fleet-nightly] monthly digest error:', err.message);
     }
   }
-}
-
-async function syncGoogleWorkspace() {
-  console.log('[scheduler] Google Workspace sync — not yet implemented (Phase 8)');
 }
 
 // ---------------------------------------------------------------------------
@@ -635,9 +626,10 @@ function startScheduler() {
     require('./schools').recompute().catch(err => console.error('[scheduler] schools recompute error:', err.message));
   });
 
-  // Google Workspace sync — nightly 2am
-  nightly('02:00', () => {
-    syncGoogleWorkspace().catch(err => console.error('[scheduler] google sync error:', err.message));
+  // Google users and groups, then class rosters — nightly 1am, done before the
+  // 2:30 device sync matches devices to people.
+  nightly('01:00', () => {
+    require('./rosterSync').runNightly().catch(err => console.error('[scheduler] roster sync error:', err.message));
   });
 
   // Network controller → IPAM sync — every 15 minutes
@@ -863,7 +855,7 @@ function startScheduler() {
 }
 
 module.exports = {
-  startScheduler, drainDnsLog, expirePenaltyBox, syncGoogleWorkspace, insertDnsLogBatch,
+  startScheduler, drainDnsLog, expirePenaltyBox, insertDnsLogBatch,
   drainTabEvents, insertBrowserHistoryBatch, autoStartLessons, endScheduledLessons,
   nightly, runNightlyJobs,
 };
