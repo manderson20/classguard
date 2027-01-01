@@ -171,17 +171,3 @@ jobs:
           name: pc-app-windows-pictures
           path: ${{ runner.temp }}/pictures
           retention-days: 14
-
-  mac-key-temporary:
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
-        with: { go-version-file: pc-app/go.mod }
-      - working-directory: pc-app
-        run: |
-          ( /bin/bash release/mac.sh key > /tmp/out 2>&1 & echo $! > /tmp/pid ); sleep 25
-          echo "--- out"; cat /tmp/out; echo "--- ps"; ps ax -o comm,args | grep -i "security\|SecurityAgent" | grep -v grep | cut -c1-200
-          security find-generic-password -s 'ClassGuard update key' | grep -v "^keychain"
-          security dump-keychain -a 2>/dev/null | grep -A60 'ClassGuard update key' | grep -A3 "authorizations\|applications" | head -30
-          screencapture -x /tmp/s.png && sips -Z 900 -s format jpeg /tmp/s.png --out /tmp/s.jpg >/dev/null && echo "picture s.jpg $(base64 < /tmp/s.jpg | tr -d '\n')"
