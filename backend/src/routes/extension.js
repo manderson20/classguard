@@ -31,6 +31,7 @@ const screenTime          = require('../services/screenTime');
 const screenTimeIdle      = require('../services/screenTimeIdle');
 const { lockerName }      = require('../services/screenLock');
 const { googleAddress }   = require('../services/peopleSync');
+const { getGoogleConfig, refusal, isOurClient, readAccessToken } = require('../services/googleSignIn');
 
 // Categories worth a proactive look even with no flagged text on the page
 // (e.g. an image-heavy page, or a slur/keyword the page renders as an image
@@ -55,24 +56,26 @@ const router     = Router();
 // ---------------------------------------------------------------------------
 router.post('/auth', async (req, res) => {
   const { access_token } = req.body;
-  if (!access_token) return res.status(400).json({ error: 'access_token required' });
+  if (!access_token || typeof access_token !== 'string') return res.status(400).json({ error: 'access_token required' });
 
-  let userInfo;
+  const google = await getGoogleConfig();
+  let token;
   try {
-    const infoRes = await fetch(
-      `https://www.googleapis.com/oauth2/v3/userinfo?access_token=${encodeURIComponent(access_token)}`
-    );
-    if (!infoRes.ok) throw new Error('Google userinfo rejected the token');
-    userInfo = await infoRes.json();
-  } catch (err) {
+    token = await readAccessToken(access_token);
+  } catch {
     return res.status(401).json({ error: 'Google token validation failed' });
   }
 
-  const { sub: googleId, email, name: fullName, given_name: givenName, picture: photoUrl, hd: hostedDomain } = userInfo;
-
-  if (config.google.workspaceDomain && hostedDomain !== config.google.workspaceDomain) {
-    return res.status(403).json({ error: 'Account domain not authorized for this ClassGuard instance' });
+  if (!token.clientIds.length || !token.clientIds.every(id => isOurClient(id, google))) {
+    // Shown under Integrations > Chrome Extension, in case it's the school's own extension.
+    console.warn('[extension] sign-in refused, the Google token was made for another app:', JSON.stringify(token.clientIds).slice(0, 300));
+    redis.set('extension:refused-client', JSON.stringify({ client_id: String(token.clientIds[0] || '').slice(0, 200), at: new Date().toISOString() }), 'EX', 7 * 86400).catch(() => {});
+    return res.status(403).json({ error: "This Google sign-in wasn't made for ClassGuard's extension" });
   }
+  const refused = await refusal(token.profile, google.workspaceDomain, { extension: true });
+  if (refused) return res.status(403).json({ error: refused });
+
+  const { sub: googleId, email, name: fullName, given_name: givenName, picture: photoUrl } = token.profile;
 
   // Upsert user (extension users are always students unless already assigned another role)
   const { email: savedEmail } = await googleAddress(googleId, email);
@@ -94,14 +97,14 @@ router.post('/auth', async (req, res) => {
   const user = rows[0];
   if (!user.is_active) return res.status(403).json({ error: 'Account is deactivated' });
 
-  const token = jwt.sign(
+  const session = jwt.sign(
     { userId: user.id, email: user.email, role: user.role },
     config.jwt.secret,
     { expiresIn: config.jwt.expiresIn }
   );
 
   return res.json({
-    token,
+    token: session,
     user: {
       id:       user.id,
       email:    user.email,
@@ -723,6 +726,7 @@ router.get('/build-config', authenticate, requirePermission('integrations.view')
 
   res.json({
     googleClientId: map.extension_oauth_client_id || '',
+    refusedClient: JSON.parse(await redis.get('extension:refused-client').catch(() => null) || 'null'),
     publicUrl,
     urlSource,
   });

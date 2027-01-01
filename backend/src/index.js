@@ -223,6 +223,9 @@ const shutdown = async (signal) => {
   setTimeout(() => process.exit(1), 10_000);
 };
 
+// Background work that fails on its own must not take the whole server down.
+process.on('unhandledRejection', (err) => console.error('[server] unhandled error:', err));
+
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT',  () => shutdown('SIGINT'));
 

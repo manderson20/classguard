@@ -12,6 +12,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.58.1] - 2027-01-01
+
+### Security
+
+Install this update soon.
+
+- **Google sign-in in the Chrome extension** only accepts sign-ins made for ClassGuard's extension, by verified accounts in the school's domains. The domains under **Integrations ▸ Google Workspace** now count there too, and so do the domains of accounts from the Google sync. While no domain is set, people who already have an account can sign in as well.
+- **Adding, changing and removing servers** under High Availability takes a super admin, and so does making an invite for a new server. The invite is shown once.
+- **Names, secrets and addresses typed in ClassGuard** are checked before they go into RADIUS, Keepalived, time server and Zabbix settings on the server. A RADIUS client with a space or quote in its short name no longer stops RADIUS from starting.
+- **The server and DNS** ignore malformed messages from a browser or device instead of restarting.
+
+### Added
+
+- **Integrations ▸ Chrome Extension** shows when a sign-in was refused because it was made for another app, with its client ID.
+
+### Upgrade notes
+
+- Invites for new servers that haven't been used stop working. Make a new one under High Availability.
+- Roles with Edit or Delete for High Availability keep View. Super admins do the rest.
+- If Chromebooks can't sign in after this update, look under **Integrations ▸ Chrome Extension** for a refused client ID.
+- To see whether an outside Google account ever got in, search for `@gmail.com` under **Users**. The Google sync turns off accounts that aren't in your directory.
+- Migration 245.
+
+---
+
 ## [0.57.5] - 2027-01-01
 
 ### Changed

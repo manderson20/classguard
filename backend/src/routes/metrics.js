@@ -23,6 +23,7 @@
 
 const express = require('express');
 const router  = express.Router();
+const { isServerList } = require('../services/hostConfig');
 const { pool }  = require('../db');
 const redis     = require('../redis');
 const os        = require('os');
@@ -422,7 +423,7 @@ router.get('/zabbix-sync', localOnly, metricsLimiter, async (req, res) => {
       `SELECT value FROM settings WHERE key = 'zabbix_server_address'`
     );
     const server = (rows[0]?.value || '').trim();
-    if (!server) return res.json({ enabled: false });
+    if (!isServerList(server)) return res.json({ enabled: false });
     res.json({
       enabled: true,
       server,
