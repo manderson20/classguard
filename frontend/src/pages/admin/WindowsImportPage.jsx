@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import PageHeader from '../../components/page/PageHeader';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import script from '../../assets/windows-export.ps1?raw';
@@ -227,11 +228,10 @@ export default function WindowsImportPage() {
   const registered = plan?.zones.some(z => z.registered);
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <h1 className="text-2xl font-bold text-slate-900">Windows Import</h1>
-      <p className="text-slate-500 text-sm mt-0.5 mb-5">
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Windows Import">
         Brings the DHCP networks and DNS zones of a Windows server to ClassGuard. You see everything first, and nothing is on until you turn it on.
-      </p>
+      </PageHeader>
 
       {result ? <Done result={result} onAgain={() => setResult(null)} /> : <>
         {!plan && <Script />}
