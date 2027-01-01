@@ -12,6 +12,23 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.74.1] - 2027-01-01
+
+Restoring a backup on a new server needs no Terminal any more.
+
+### Changed
+
+- **After a restore, the server takes over the keys from the backup by itself** and restarts once. These keep people signed in and Chromebooks connected. Before, the page showed commands with the keys in them to run in Terminal. If the server doesn't start with the keys, it goes back to its own, and the page says so.
+- **Before a restore, the page says plainly when a backup doesn't have those keys**, and what that means.
+- If Chromebooks already use the extension of the server you restore on, you choose which extension key stays. Normally that's the one the server has.
+- A server in a cluster keeps its own keys, because the other servers use them too.
+
+### Upgrade notes
+
+- One migration (312), which updates the Backup & Restore help article. No new permissions: restoring is for super admins only, as before. The Zabbix template stays the same.
+
+---
+
 ## [0.74.0] - 2027-01-01
 
 The DNS & Network pages have a new, calmer design with the same layout on every page.
