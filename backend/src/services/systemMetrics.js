@@ -298,14 +298,21 @@ const SECTIONS = [
       const servers = nodes.map(n => {
         const m = sample.get(n.node_id) || {};
         const v = held.get(n.node_id);
+        // The one answering is online, whatever the database last heard.
+        const online = n.node_id === config.node.id || ageSeconds(n.last_seen) < 90;
+        // Zabbix keeps showing the last number it got, so a screen needs one that
+        // says the server is offline (-1) or sent no numbers (-2).
+        const now = (pct) => (!online ? -1 : pct == null ? -2 : Math.round(pct));
         return {
           id: n.node_id, name: n.hostname || n.node_id,
-          // The one answering is online, whatever the database last heard.
-          online:       flag(n.node_id === config.node.id || ageSeconds(n.last_seen) < 90),
+          online:       flag(online),
           active:       vip.configured ? (v ? flag(v.holds) : null) : null,
           cpu_pct:      m.os_cpu_load_pct,
           memory_pct:   m.os_mem_used_pct,
           disk_pct:     m.os_disk_used_pct,
+          cpu_now:      now(m.os_cpu_load_pct),
+          memory_now:   now(m.os_mem_used_pct),
+          disk_now:     now(m.os_disk_used_pct),
           log_backlog:  m.dns_log_stream_backlog,
           db_lag_bytes: n.db_lag_bytes == null ? null : Number(n.db_lag_bytes),
         };
@@ -416,6 +423,10 @@ const LISTS = {
       cpu_pct:    { name: 'CPU use', units: '%', float: true, trigger: { expression: 'min({item},10m)>{$CLASSGUARD.CPU.WARN}', name: 'CPU above {$CLASSGUARD.CPU.WARN}% for 10 minutes on {name}', priority: PAGE.average } },
       memory_pct: { name: 'memory use', units: '%', float: true, trigger: { expression: 'min({item},10m)>{$CLASSGUARD.MEM.WARN}', name: 'Memory above {$CLASSGUARD.MEM.WARN}% for 10 minutes on {name}', priority: PAGE.average } },
       disk_pct:   { name: 'disk use', units: '%', float: true, trigger: { expression: 'last({item})>{$CLASSGUARD.DISK.WARN}', name: 'Disk above {$CLASSGUARD.DISK.WARN}% on {name}', priority: PAGE.high } },
+      // For the wall dashboard: -1 is offline, -2 is no numbers.
+      cpu_now:    { name: 'CPU on screen', units: '%', float: true },
+      memory_now: { name: 'memory on screen', units: '%', float: true },
+      disk_now:   { name: 'disk on screen', units: '%', float: true },
       log_backlog: { name: 'DNS log entries waiting to be saved', trigger: {
         expression: 'min({item},10m)>{$CLASSGUARD.BACKLOG.WARN}', name: 'DNS log entries are piling up on {name}', priority: PAGE.warning } },
       db_lag_bytes: { name: 'database copy behind by', units: 'B', trigger: {

@@ -1465,6 +1465,63 @@ zabbix_export:
                   expression: "last(/ClassGuard system by HTTP/classguard.system.servers[{#ID},disk_pct])>{$CLASSGUARD.DISK.WARN}"
                   name: "ClassGuard: Disk above {$CLASSGUARD.DISK.WARN}% on {#SERVER}"
                   priority: "HIGH"
+            - uuid: "01ac15bbf56845c9a74b65851c8c42df"
+              name: "ClassGuard: {#SERVER} CPU on screen"
+              type: "DEPENDENT"
+              key: "classguard.system.servers[{#ID},cpu_now]"
+              delay: "0"
+              value_type: "FLOAT"
+              units: "%"
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.servers[?(@.id == '{#ID}')].cpu_now.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "servers"
+                - tag: "servers"
+                  value: "{#SERVER}"
+            - uuid: "9c405eb6f17d46ce992a6f2f60742375"
+              name: "ClassGuard: {#SERVER} memory on screen"
+              type: "DEPENDENT"
+              key: "classguard.system.servers[{#ID},memory_now]"
+              delay: "0"
+              value_type: "FLOAT"
+              units: "%"
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.servers[?(@.id == '{#ID}')].memory_now.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "servers"
+                - tag: "servers"
+                  value: "{#SERVER}"
+            - uuid: "ee7a9c8462114afe92705dc73b70e41f"
+              name: "ClassGuard: {#SERVER} disk on screen"
+              type: "DEPENDENT"
+              key: "classguard.system.servers[{#ID},disk_now]"
+              delay: "0"
+              value_type: "FLOAT"
+              units: "%"
+              preprocessing:
+                - type: "JSONPATH"
+                  parameters:
+                    - "$.servers[?(@.id == '{#ID}')].disk_now.first()"
+                  error_handler: "DISCARD_VALUE"
+              master_item:
+                key: "classguard.system.raw"
+              tags:
+                - tag: "component"
+                  value: "servers"
+                - tag: "servers"
+                  value: "{#SERVER}"
             - uuid: "5860eb134548479e85087ed021e3d803"
               name: "ClassGuard: {#SERVER} DNS log entries waiting to be saved"
               type: "DEPENDENT"

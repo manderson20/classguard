@@ -315,20 +315,20 @@ function wallDashboard(host, { dhcp = true, radius = true, servers = 2 } = {}) {
   };
   // One number or one line for each server. The names are patterns, so a new
   // server shows up by itself.
-  const USES = [['CPU Use', 'CPU use', 'CPU'], ['Memory Use', 'memory use', 'MEM'], ['Disk Use', 'disk use', 'DSK']];
+  const USES = [['CPU Use', 'CPU', 'CPU'], ['Memory Use', 'memory', 'MEM'], ['Disk Use', 'disk', 'DSK']];
   const serverNumbers = (x, width, [, use, ref]) => ({
     type: 'honeycomb', ...place(x, 7, width, 5), hide_header: 'YES',
     fields: [
-      str('reference', `${ref}H`), hostField, str('items.0', `ClassGuard: * ${use}`),
-      str('primary_label', `{{ITEM.NAME}.regrepl("^ClassGuard: (.*) ${use}$","\\1")}`), int('primary_label_size_type', 1), int('primary_label_size', 25),
-      int('secondary_label_type', 1), int('secondary_label_decimal_places', 0), int('secondary_label_size_type', 1), int('secondary_label_size', 34),
-      ...[['0', GREEN], ['80', AMBER], ['90', RED]].flatMap(([at, color], i) => [str(`thresholds.${i}.color`, color), str(`thresholds.${i}.threshold`, at)]),
+      str('reference', `${ref}H`), hostField, str('items.0', `ClassGuard: * ${use} on screen`),
+      str('primary_label', `{{ITEM.NAME}.regrepl("^ClassGuard: (.*) ${use} on screen$","\\1")}`), int('primary_label_size_type', 1), int('primary_label_size', 25),
+      int('secondary_label_type', 0), str('secondary_label', '{{ITEM.LASTVALUE}.regrepl("^-1$","Offline","^-2$","No Data","^([0-9]+)$","\\1 %")}'), int('secondary_label_size_type', 1), int('secondary_label_size', 34),
+      ...[['-2', SLATE], ['-1', RED], ['0', GREEN], ['80', AMBER], ['90', RED]].flatMap(([at, color], i) => [str(`thresholds.${i}.color`, color), str(`thresholds.${i}.threshold`, at)]),
     ],
   });
   const serverLines = (x, width, [, use, ref], legend) => ({
     type: 'svggraph', ...place(x, 7, width, 5), hide_header: 'YES',
     fields: [
-      str('reference', `${ref}G`), str('ds.0.hosts.0', host), str('ds.0.items.0', `ClassGuard: * ${use}`), int('ds.0.color_palette', 0),
+      str('reference', `${ref}G`), str('ds.0.hosts.0', host), str('ds.0.items.0', `ClassGuard: * ${use} use`), int('ds.0.color_palette', 0),
       int('ds.0.fill', 0), int('ds.0.width', 3), str('lefty_min', '0'), str('lefty_max', '100'), int('legend', legend), ...lastDay,
     ],
   });

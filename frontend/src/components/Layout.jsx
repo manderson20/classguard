@@ -405,6 +405,7 @@ const TEACHER_SECTIONS = [
   },
 ];
 
+// Long categories are split into subcategories: give each page in them a group.
 const ADMIN_SECTIONS = [
   {
     label: 'Overview',
@@ -421,85 +422,85 @@ const ADMIN_SECTIONS = [
     label: 'Policies & Safety',
     icon: mdiShieldOutline,
     items: [
-      { to: '/admin/policies',          icon: mdiFileDocumentOutline,  label: 'Policies' },
-      { to: '/admin/filter-groups',     icon: mdiAccountGroupOutline,  label: 'Filter Groups' },
-      { to: '/admin/policy-simulator',  icon: mdiFilterOutline,        label: 'Filter Simulator' },
-      { to: '/admin/groups',            icon: mdiAccountGroupOutline,  label: 'Groups' },
-      { to: '/admin/blocklists',        icon: mdiShieldOutline,        label: 'Blocklists' },
-      { to: '/admin/categories',  icon: mdiTagOutline,          label: 'Categories' },
-      { to: '/admin/import-websites', icon: mdiFileImportOutline, label: 'Import Website List' },
-      { to: '/admin/site-review', icon: mdiShieldSearch, label: 'Site Review', badge: 'sites' },
-      { to: '/admin/unblurred-pictures', icon: mdiImageOutline, label: 'Unblurred Pictures' },
-      { to: '/admin/passive-mode', icon: mdiEyeOutline, label: 'Passive Mode' },
-      { to: '/admin/screenshots',       icon: mdiCameraOutline,  label: 'Screenshots' },
-      { to: '/admin/browser-history',   icon: mdiHistory,        label: 'Browser History' },
-      { to: '/admin/chat',              icon: mdiChatOutline,    label: 'Chat Audit' },
-      { to: '/admin/ai-chats',          icon: mdiForumOutline,   label: 'AI Chats', badge: 'aiChats' },
-      { to: '/admin/device-view-audit', icon: mdiEyeOutline,     label: 'Device View Audit' },
-      { to: '/admin/impersonation-audit', icon: mdiIncognito,   label: 'Impersonation Audit' },
-      { to: '/admin/ai',                icon: mdiRobotOutline,   label: 'AI Classifier' },
-      { to: '/admin/safety-alerts',     icon: mdiBellAlertOutline, label: 'Safety Alerts' },
-      { to: '/admin/filter-bypass',     icon: mdiWifiAlert,     label: 'Filter Bypass Alerts' },
-      { to: '/admin/unblock-requests',  icon: mdiEmailOutline,   label: 'Unblock Requests', badge: 'unblock' },
-      { to: '/admin/infoseciq',         icon: mdiShieldCheckOutline, label: 'Infosec IQ', children: [
+      { to: '/admin/policies', group: 'Policies & Groups', icon: mdiFileDocumentOutline, label: 'Policies' },
+      { to: '/admin/filter-groups', group: 'Policies & Groups', icon: mdiAccountGroupOutline, label: 'Filter Groups' },
+      { to: '/admin/policy-simulator', group: 'Policies & Groups', icon: mdiFilterOutline, label: 'Filter Simulator' },
+      { to: '/admin/groups', group: 'Policies & Groups', icon: mdiAccountGroupOutline, label: 'Groups' },
+      { to: '/admin/blocklists', group: 'Websites & Pictures', icon: mdiShieldOutline, label: 'Blocklists' },
+      { to: '/admin/categories', group: 'Websites & Pictures', icon: mdiTagOutline, label: 'Categories' },
+      { to: '/admin/import-websites', group: 'Websites & Pictures', icon: mdiFileImportOutline, label: 'Import Website List' },
+      { to: '/admin/site-review', group: 'Websites & Pictures', icon: mdiShieldSearch, label: 'Site Review', badge: 'sites' },
+      { to: '/admin/unblurred-pictures', group: 'Websites & Pictures', icon: mdiImageOutline, label: 'Unblurred Pictures' },
+      { to: '/admin/passive-mode', group: 'Policies & Groups', icon: mdiEyeOutline, label: 'Passive Mode' },
+      { to: '/admin/screenshots', group: 'Student Activity', icon: mdiCameraOutline, label: 'Screenshots' },
+      { to: '/admin/browser-history', group: 'Student Activity', icon: mdiHistory, label: 'Browser History' },
+      { to: '/admin/chat', group: 'Audits', icon: mdiChatOutline, label: 'Chat Audit' },
+      { to: '/admin/ai-chats', group: 'Student Activity', icon: mdiForumOutline, label: 'AI Chats', badge: 'aiChats' },
+      { to: '/admin/device-view-audit', group: 'Audits', icon: mdiEyeOutline, label: 'Device View Audit' },
+      { to: '/admin/impersonation-audit', group: 'Audits', icon: mdiIncognito, label: 'Impersonation Audit' },
+      { to: '/admin/ai', group: 'Websites & Pictures', icon: mdiRobotOutline, label: 'AI Classifier' },
+      { to: '/admin/safety-alerts', group: 'Alerts & Requests', icon: mdiBellAlertOutline, label: 'Safety Alerts' },
+      { to: '/admin/filter-bypass', group: 'Alerts & Requests', icon: mdiWifiAlert, label: 'Filter Bypass Alerts' },
+      { to: '/admin/unblock-requests', group: 'Alerts & Requests', icon: mdiEmailOutline, label: 'Unblock Requests', badge: 'unblock' },
+      { to: '/admin/infoseciq', group: 'Lessons & Training', icon: mdiShieldCheckOutline, label: 'Infosec IQ', children: [
         { to: '/admin/infoseciq',              label: 'Dashboard'    },
         { to: '/admin/infoseciq/grade-cards',  label: 'Grade Cards'  },
         { to: '/admin/infoseciq/learners',     label: 'Learners'     },
         { to: '/admin/infoseciq/campaigns',    label: 'Campaigns'    },
       ]},
-      { to: '/admin/classpulse', icon: mdiPresentationPlay, label: 'ClassPulse' },
+      { to: '/admin/classpulse', group: 'Lessons & Training', icon: mdiPresentationPlay, label: 'ClassPulse' },
     ],
   },
   {
     label: 'DNS & Network',
     icon: mdiIpNetworkOutline,
     items: [
-      { to: '/admin/dns/logs',     icon: mdiFormatListBulletedSquare, label: 'DNS Logs' },
-      { to: '/admin/dns/stats',    icon: mdiChartBar,                 label: 'DNS Statistics' },
-      { to: '/admin/dns/records',  icon: mdiDnsOutline,               label: 'DNS Records' },
-      { to: '/admin/radius',    icon: mdiLockOutline,              label: 'RADIUS / NAC' },
-      { to: '/admin/ipam',      icon: mdiIpNetworkOutline,         label: 'IPAM' },
-      { to: '/admin/dhcp',      icon: mdiServerOutline,            label: 'DHCP' },
-      { to: '/admin/dhcpv6',    icon: mdiServerOutline,            label: 'DHCPv6' },
-      { to: '/admin/network',   icon: mdiSitemap,                  label: 'Network Infrastructure' },
-      { to: '/admin/network-tools', icon: mdiNetworkOutline,       label: 'Network Tools' },
-      { to: '/admin/phones',    icon: mdiPhoneOutline,             label: 'Phone System' },
+      { to: '/admin/dns/logs', group: 'Domain Names (DNS)', icon: mdiFormatListBulletedSquare, label: 'DNS Logs' },
+      { to: '/admin/dns/stats', group: 'Domain Names (DNS)', icon: mdiChartBar, label: 'DNS Statistics' },
+      { to: '/admin/dns/records', group: 'Domain Names (DNS)', icon: mdiDnsOutline, label: 'DNS Records' },
+      { to: '/admin/radius', group: 'Equipment & Access', icon: mdiLockOutline, label: 'RADIUS / NAC' },
+      { to: '/admin/ipam', group: 'Network Addresses', icon: mdiIpNetworkOutline, label: 'IPAM' },
+      { to: '/admin/dhcp', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCP' },
+      { to: '/admin/dhcpv6', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCPv6' },
+      { to: '/admin/network', group: 'Equipment & Access', icon: mdiSitemap, label: 'Network Infrastructure' },
+      { to: '/admin/network-tools', group: 'Equipment & Access', icon: mdiNetworkOutline, label: 'Network Tools' },
+      { to: '/admin/phones', group: 'Equipment & Access', icon: mdiPhoneOutline, label: 'Phone System' },
     ],
   },
   {
     label: 'Device Fleet',
     icon: mdiLaptop,
     items: [
-      { to: '/fleet',             icon: mdiViewDashboardOutline, label: 'Overview', end: true },
-      { to: '/fleet/devices',     icon: mdiLaptop,               label: 'All Devices' },
-      { to: '/fleet/chromebooks', icon: mdiMonitor,              label: 'Chromebooks' },
-      { to: '/fleet/apple',       icon: mdiTablet,               label: 'Apple Devices' },
-      { to: '/fleet/mac-app',     icon: mdiLaptop,               label: 'Mac App' },
-      { to: '/fleet/mac-app-use', icon: mdiChartBar,             label: 'Mac App Use' },
-      { to: '/fleet/override-codes', icon: mdiKeyVariant,        label: 'Staff Override Codes' },
-      { to: '/fleet/cross-sync',  icon: mdiSync,                 label: 'Cross-System Sync' },
-      { to: '/fleet/offline',     icon: mdiWifiOff,              label: 'Offline Devices' },
-      { to: '/fleet/lifecycle',   icon: mdiCalendarClock,        label: 'Lifecycle & Warranty' },
+      { to: '/fleet', group: 'Devices', icon: mdiViewDashboardOutline, label: 'Overview', end: true },
+      { to: '/fleet/devices', group: 'Devices', icon: mdiLaptop, label: 'All Devices' },
+      { to: '/fleet/chromebooks', group: 'Devices', icon: mdiMonitor, label: 'Chromebooks' },
+      { to: '/fleet/apple', group: 'Devices', icon: mdiTablet, label: 'Apple Devices' },
+      { to: '/fleet/mac-app', group: 'Mac App & Codes', icon: mdiLaptop, label: 'Mac App' },
+      { to: '/fleet/mac-app-use', group: 'Mac App & Codes', icon: mdiChartBar, label: 'Mac App Use' },
+      { to: '/fleet/override-codes', group: 'Mac App & Codes', icon: mdiKeyVariant, label: 'Staff Override Codes' },
+      { to: '/fleet/cross-sync', group: 'Upkeep', icon: mdiSync, label: 'Cross-System Sync' },
+      { to: '/fleet/offline', group: 'Upkeep', icon: mdiWifiOff, label: 'Offline Devices' },
+      { to: '/fleet/lifecycle', group: 'Upkeep', icon: mdiCalendarClock, label: 'Lifecycle & Warranty' },
     ],
   },
   {
     label: 'System',
     icon: mdiCogOutline,
     items: [
-      { to: '/admin/roster',       icon: mdiAccountSyncOutline, label: 'Roster Sync' },
-      { to: '/admin/bell-schedule', icon: mdiClockOutline,      label: 'Bell Schedule' },
-      { to: '/admin/integrations', icon: mdiPuzzleOutline,      label: 'Integrations' },
-      { to: '/admin/ha',           icon: mdiSwapHorizontal,     label: 'High Availability' },
-      { to: '/admin/vpn',          icon: mdiVpn,                label: 'VPN' },
-      { to: '/admin/ntp',          icon: mdiClockOutline,       label: 'NTP' },
-      { to: '/admin/system-health', icon: mdiPulse,             label: 'System Health' },
-      { to: '/admin/system-updates', icon: mdiUpdate,           label: 'System Updates' },
-      { to: '/admin/backup',        icon: mdiBackupRestore,     label: 'Backup & Restore' },
-      { to: '/admin/security-scan', icon: mdiShieldAlertOutline, label: 'Security Scan' },
-      { to: '/admin/reports', icon: mdiClipboardTextMultipleOutline, label: 'Reports' },
-      { to: '/admin/lost-mode', icon: mdiLaptopOff, label: 'Lost Mode' },
-      { to: '/admin/settings',     icon: mdiCogOutline,         label: 'Settings' },
-      { to: '/admin/custom-roles', icon: mdiAccountKeyOutline,  label: 'Roles & Permissions' },
+      { to: '/admin/roster', group: 'People & Schedules', icon: mdiAccountSyncOutline, label: 'Roster Sync' },
+      { to: '/admin/bell-schedule', group: 'People & Schedules', icon: mdiClockOutline, label: 'Bell Schedule' },
+      { to: '/admin/integrations', group: 'Setup', icon: mdiPuzzleOutline, label: 'Integrations' },
+      { to: '/admin/ha', group: 'Servers', icon: mdiSwapHorizontal, label: 'High Availability' },
+      { to: '/admin/vpn', group: 'Setup', icon: mdiVpn, label: 'VPN' },
+      { to: '/admin/ntp', group: 'Servers', icon: mdiClockOutline, label: 'NTP' },
+      { to: '/admin/system-health', group: 'Health & Security', icon: mdiPulse, label: 'System Health' },
+      { to: '/admin/system-updates', group: 'Servers', icon: mdiUpdate, label: 'System Updates' },
+      { to: '/admin/backup', group: 'Servers', icon: mdiBackupRestore, label: 'Backup & Restore' },
+      { to: '/admin/security-scan', group: 'Health & Security', icon: mdiShieldAlertOutline, label: 'Security Scan' },
+      { to: '/admin/reports', group: 'Health & Security', icon: mdiClipboardTextMultipleOutline, label: 'Reports' },
+      { to: '/admin/lost-mode', group: 'Health & Security', icon: mdiLaptopOff, label: 'Lost Mode' },
+      { to: '/admin/settings', group: 'Setup', icon: mdiCogOutline, label: 'Settings' },
+      { to: '/admin/custom-roles', group: 'People & Schedules', icon: mdiAccountKeyOutline, label: 'Roles & Permissions' },
     ],
   },
 ];
@@ -519,6 +520,14 @@ function sortByLabel(items) {
   return items
     .map(item => (item.children ? { ...item, children: sortByLabel(item.children) } : item))
     .sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }));
+}
+
+// A category's pages by subcategory, both in alphabetical order. One unnamed
+// group when the category has no subcategories, or only one this person can see.
+function groupItems(items) {
+  const names = [...new Set(items.map(item => item.group))];
+  if (names.length < 2) return [{ items }];
+  return sortByLabel(names.map(name => ({ label: name, items: items.filter(item => item.group === name) })));
 }
 
 const SECTIONS_BY_VIEW = { admin: ADMIN_SECTIONS, teacher: TEACHER_SECTIONS };
@@ -671,6 +680,16 @@ function isItemActive({ to, end }, pathname) {
   return pathname === to || (!end && pathname.startsWith(`${to}/`));
 }
 
+function NavGroup({ label, children }) {
+  if (!label) return children;
+  return (
+    <div role="group" aria-label={label} className="break-inside-avoid pb-3">
+      <p className="px-3 pb-1 text-[11px] font-semibold text-slate-300">{label}</p>
+      {children}
+    </div>
+  );
+}
+
 function CategoryButton({ section, isOpen, onToggle }) {
   const { pathname } = useLocation();
   const isCurrent = section.items.some(item => isItemActive(item, pathname));
@@ -700,7 +719,9 @@ function CategoryButton({ section, isOpen, onToggle }) {
 function FlyoutPanel({ section, onClose }) {
   const panelRef = useRef(null);
   // Long categories use two columns so they fit without scrolling.
-  const rows = section.items.reduce((sum, item) => sum + 1 + (item.children?.length || 0), 0);
+  const groups = groupItems(section.items);
+  const headings = groups.filter(group => group.label).length;
+  const rows = section.items.reduce((sum, item) => sum + 1 + (item.children?.length || 0), headings);
   const twoColumns = rows > 10;
 
   // Moves keyboard users straight into the panel, which otherwise comes after
@@ -719,10 +740,14 @@ function FlyoutPanel({ section, onClose }) {
     >
       <p className="px-3 mb-3 text-sm font-semibold text-white">{section.label}</p>
       <div className={twoColumns ? 'columns-2 gap-2' : ''}>
-        {section.items.map(item => (
-          <div key={item.to} className="break-inside-avoid pb-0.5">
-            <NavItem {...item} expanded onNavigate={onClose} />
-          </div>
+        {groups.map(group => (
+          <NavGroup key={group.label || ''} label={group.label}>
+            {group.items.map(item => (
+              <div key={item.to} className="break-inside-avoid pb-0.5">
+                <NavItem {...item} expanded onNavigate={onClose} />
+              </div>
+            ))}
+          </NavGroup>
         ))}
       </div>
     </nav>
@@ -928,11 +953,15 @@ export default function Layout() {
             />
           )) : navSections.map(section => (
             <section key={section.label}>
-              <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-widest" style={{ color: '#475569' }}>
+              <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-widest text-white">
                 {section.label}
               </p>
               <div className="space-y-0.5">
-                {section.items.map(item => <NavItem key={item.to} {...item} />)}
+                {groupItems(section.items).map(group => (
+                  <NavGroup key={group.label || ''} label={group.label}>
+                    {group.items.map(item => <NavItem key={item.to} {...item} />)}
+                  </NavGroup>
+                ))}
               </div>
             </section>
           ))}

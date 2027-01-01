@@ -126,6 +126,26 @@ test('every total can be read, and is in the template', options, async () => {
   assert.equal(m.passive_mode_would_block, m.passive_mode_on ? m.dns_would_block_24h : -1);
 });
 
+test('a screen hears that a server is offline, instead of its last number', options, async () => {
+  const old = JSON.stringify({ os_cpu_load_pct: 41.6 });
+  await pool.query(
+    `INSERT INTO nodes (node_id, hostname, ip, last_seen) VALUES
+       ($1 || '-off', $1 || '-off', '192.0.2.1', NOW() - INTERVAL '2 minutes'), ($1 || '-on', $1 || '-on', '192.0.2.2', NOW())`, [tag]);
+  await pool.query(`INSERT INTO node_metrics_history (node_id, metrics) VALUES ($1 || '-off', $2), ($1 || '-on', $2)`, [tag, old]);
+  try {
+    clearCache();
+    const m = await collect();
+    const [off, on] = ['off', 'on'].map(k => m.servers.find(s => s.id === `${tag}-${k}`));
+    assert.deepEqual([off.online, off.cpu_now, off.memory_now], [0, -1, -1]);
+    assert.deepEqual([on.online, on.cpu_now, on.memory_now], [1, 42, -2]);
+    assert.equal(m.servers_status, m.servers.filter(s => !s.online).length * 1000 + m.servers.length);
+  } finally {
+    await pool.query(`DELETE FROM node_metrics_history WHERE node_id LIKE $1 || '-%'`, [tag]);
+    await pool.query(`DELETE FROM nodes WHERE node_id LIKE $1 || '-%'`, [tag]);
+    clearCache();
+  }
+});
+
 test('needs the token, and gives no names or visited sites', options, async () => {
   const outside = { 'x-forwarded-for': '203.0.113.9' };
   assert.equal((await fetch(`${base}/system`, { headers: outside })).status, 401);

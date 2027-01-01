@@ -16,7 +16,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Added
 
-- **A Zabbix dashboard for a screen on the wall**, under Integrations ▸ Zabbix. It fills one full screen with whether the servers, DNS filter and internet work, the main numbers, and ClassGuard's open problems, large enough to read from across a room. One spot changes every 10 seconds: DNS queries and students, then CPU, memory and disk for every server, however many there are. It includes DHCP and Wi-Fi sign-ins when ClassGuard handles them, and otherwise shows safety alerts and the web certificate. It needs Zabbix 8.0.
+- **A Zabbix dashboard for a screen on the wall**, under Integrations ▸ Zabbix. It fills one full screen with whether the servers, DNS filter and internet work, the main numbers, and ClassGuard's open problems, large enough to read from across a room. One spot changes every 10 seconds: DNS queries and students, then CPU, memory and disk for every server, however many there are. A server that is offline says so there. It includes DHCP and Wi-Fi sign-ins when ClassGuard handles them, and otherwise shows safety alerts and the web certificate. It needs Zabbix 8.0.
 
 ### Changed
 
@@ -26,6 +26,19 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Upgrade notes
 
 - Download the template again under Integrations ▸ Zabbix and import it, then download and import the wall dashboard. No migrations.
+
+---
+
+## [0.54.0] - 2027-01-01
+
+### Changed
+
+- **The long menu categories are split into subcategories.** Policies & Safety, DNS & Network, Device Fleet and System show their pages under headings, such as **Student Activity** or **Servers**, in the flyout menu and the full list. The headings and the pages under them are in alphabetical order, and no page takes an extra click.
+- New work goes straight to the stable version on `main` for now, with normal version numbers. The choice under **System Updates** and the `dev` branch stay, for when a separate development server is in use. `CONTRIBUTING.md` has the steps to switch.
+
+### Upgrade notes
+
+- Migration 191 adds a sentence about this to the Dashboard help article.
 
 ---
 
