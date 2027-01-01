@@ -210,6 +210,13 @@ export default function App() {
         <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
         <Route path="/admin/windows-import"        element={<WindowsImportPage />} />
         <Route path="/admin/integrations"           element={<IntegrationsPage />} />
+        <Route path="/admin/integrations/google/service-account" element={<IntegrationsPage google="service-account" />} />
+        <Route path="/admin/integrations/google/sync" element={<IntegrationsPage google="sync" />} />
+        <Route path="/admin/integrations/google/account-type-rules" element={<IntegrationsPage google="account-type-rules" />} />
+        <Route path="/admin/integrations/google/sign-in" element={<IntegrationsPage google="sign-in" />} />
+        <Route path="/admin/integrations/google/secure-ldap" element={<IntegrationsPage google="secure-ldap" />} />
+        <Route path="/admin/integrations/google/chrome-extension" element={<IntegrationsPage google="chrome-extension" />} />
+        <Route path="/admin/integrations/google/youtube-key" element={<IntegrationsPage google="youtube-key" />} />
         <Route path="/admin/ha"                     element={<HaPage />} />
         <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />
         <Route path="/admin/ntp"                    element={<NtpPage />} />
