@@ -256,6 +256,18 @@ function dashboard() {
         graph(0, 8, 36, 'Students Browsing', [['students_active_15m', BLUE, 'Students']], 'STUDS'),
         graph(36, 8, 36, 'Lessons Running', [['lessons_active', GREEN, 'Lessons']], 'LESSN'),
       ] },
+      { name: 'Use by Staff', widgets: [
+        tile(0, 0, 'usage_staff_24h', 'Staff Active, 24 Hours'),
+        tile(12, 0, 'usage_staff_7d', 'Staff Active, 7 Days'),
+        tile(24, 0, 'usage_staff_30d', 'Staff Active, 30 Days'),
+        tile(36, 0, 'usage_live_class_24h', 'Classes Started, 24 Hours'),
+        tile(48, 0, 'usage_classpulse_24h', 'ClassPulse, 24 Hours'),
+        tile(60, 0, 'usage_changes_24h', 'Changes, 24 Hours'),
+        graph(0, 2, 36, 'Staff Using ClassGuard', [['usage_staff_24h', BLUE, 'Last 24 hours'], ['usage_staff_7d', GREEN, 'Last 7 days']], 'USEST'),
+        graph(36, 2, 36, 'In Class, Last 24 Hours', [['usage_live_class_24h', BLUE, 'Classes started'], ['usage_filters_24h', GREEN, 'With a filter'], ['usage_classpulse_24h', ORANGE, 'ClassPulse sessions']], 'USECL'),
+        graph(0, 8, 36, 'Student Screens, Last 24 Hours', [['usage_screen_locks_24h', ORANGE, 'Locked'], ['usage_student_screens_24h', BLUE, 'Opened live'], ['usage_lockdown_tests_24h', GREEN, 'In a lockdown test']], 'USESC'),
+        graph(36, 8, 36, 'Requests and Codes, Last 24 Hours', [['usage_unblock_requests_24h', BLUE, 'Unblock requests'], ['usage_penalty_box_24h', ORANGE, 'Penalty Box'], ['usage_override_codes_24h', GREEN, 'Override codes']], 'USERQ'),
+      ] },
       { name: 'Network', widgets: [
         tile(0, 0, 'dhcp_leases_active', 'DHCP Leases'),
         tile(12, 0, 'dhcp_addresses_free', 'DHCP Addresses Free'),

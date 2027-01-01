@@ -25,7 +25,7 @@ It also reports **data-growth metrics** — total database size, DNS-log storage
 
 ## Zabbix integration
 
-The template **ClassGuard system by HTTP** watches everything from one Zabbix host, with no agent. It needs Zabbix 7.0 or later. That includes, for each server, whether Ubuntu's automatic security updates are on and whether a restart has been waiting for over 14 days. System Health in ClassGuard shows the same.
+The template **ClassGuard system by HTTP** watches everything from one Zabbix host, with no agent. It needs Zabbix 7.0 or later. That includes, for each server, whether Ubuntu's automatic security updates are on and whether a restart has been waiting for over 14 days. System Health in ClassGuard shows the same. It also has totals of how staff use ClassGuard (staff active, classes, ClassPulse, locks, requests and changes), on the host's dashboard page **Use by Staff**. They are counts only, never names, and raise no alarms. Who did what is under **Overview ▸ ClassGuard Usage** in ClassGuard.
 
 | Covers | Examples |
 |---|---|

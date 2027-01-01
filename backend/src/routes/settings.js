@@ -255,7 +255,7 @@ router.put('/time-zone', ...auth, async (req, res) => {
     [zone]
   );
   await schoolTime.getTimeZone();
-  // Staff Analytics covers 30 days, worked out with the old time zone.
+  // ClassGuard Usage covers 30 days, worked out with the old time zone.
   teacherUtilization.recomputeLast(30).catch(err => console.error('[settings] device activity recompute error:', err.message));
   res.json({ time_zone: zone, chosen: true });
 });
