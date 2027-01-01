@@ -12,6 +12,36 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.60.0] - 2027-01-01
+
+Move DHCP and DNS from a Windows server, with a preview first.
+
+### Added
+
+- **Windows Import**, under DNS & Network. A script that only reads saves the setup of a Windows server to one file. ClassGuard shows what is in it and what can't be copied, and imports it switched off. **Import and turn on** brings along the addresses that devices are using at that moment, so they keep them.
+- **Turn on** and **Turn off** for a DHCP subnet. If the DHCP server refuses a subnet, it stays off and the page says why.
+- **Excluded Addresses** on a DHCP subnet: addresses ClassGuard never gives out.
+- DNS records named `*`, which answer for every name without a record of its own.
+
+### Changed
+
+- The two older imports for a Windows scope and a Windows zone are replaced by Windows Import. They guessed the size of the network, left out excluded addresses and lease times, and started giving out addresses right away.
+- A reservation can use any address in its subnet, not only one from the pool.
+
+### Fixed
+
+- The address of a reservation couldn't be changed.
+- Turning a DNS zone back on had no effect until the next restart.
+- A CNAME record only worked when it pointed to an IPv4 address in the same server's zones, one step away. It now also works for IPv6, across several steps and for names outside your zones.
+- DNS records for services (SRV and MX) with a port, weight or priority above 32767 were refused.
+
+### Upgrade notes
+
+- Migration 260. No new permissions: each part of Windows Import needs Edit for DHCP, DNS Records or Network Infrastructure.
+- Nothing is imported or turned on by the update.
+
+---
+
 ## [0.59.0] - 2027-01-01
 
 Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an update.

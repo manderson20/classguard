@@ -79,6 +79,7 @@ export const PAGE_ACCESS = {
   '/admin/ipam':                   'ipam.view',
   '/admin/dhcp':                   'dhcp.view',
   '/admin/dhcpv6':                 'dhcp.view',
+  '/admin/windows-import':         ['dhcp.edit', 'dns_records.edit', 'network.edit'],
   '/admin/network':                'network.view',
   '/admin/network/device/:mac':    'network.view',
   '/admin/network-tools':          'network_tools.view',

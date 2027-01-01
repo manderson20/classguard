@@ -50,14 +50,16 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // are answered directly without touching the student policy pipeline.
   // The forwarding-zone list is read alongside it (step 1 below), so neither
   // fast path waits on the filtering lookups further down.
-  const [localAnswers, fwdZones] = await Promise.all([
+  const [local, fwdZones] = await Promise.all([
     localRecords.lookupLocal(domain, typeNum).catch(() => null),
     policyCache.getForwardZones().catch(() => []),
   ]);
-  if (localAnswers !== null) {
-    // null = not our zone; empty array = our zone but no record (NXDOMAIN)
+  if (local) {
     logQuery({ domain, action: 'local', sourceIp, studentId: null, deviceId: null, policyId: null, lessonSessionId: null, blockReason: null });
-    return { action: 'allowed', answers: localAnswers };
+    if (!local.target) return { action: 'allowed', answers: local.answers };
+    // An alias for a name elsewhere: that name goes through everything below.
+    const rest = await resolveQuery(local.target, typeNum, sourceIp);
+    return { ...rest, answers: [...local.answers, ...(rest.answers || [])] };
   }
 
   // --- 1. Conditional forwarding zones — highest priority of all ----------

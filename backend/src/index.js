@@ -115,6 +115,7 @@ app.use('/api/v1/assignments', require('./routes/assignments'));
 app.use('/api/v1/blocklists',  require('./routes/blocklists'));
 app.use('/api/v1/categories',  require('./routes/categories'));
 app.use('/api/v1/category-imports', require('./routes/categoryImports'));
+app.use('/api/v1/windows-import',   require('./routes/windowsImport'));
 app.use('/api/v1/site-reviews', require('./routes/siteReviews'));
 app.use('/api/v1/picture-exceptions', require('./routes/pictureExceptions'));
 app.use('/api/v1/dns',         require('./routes/dns'));

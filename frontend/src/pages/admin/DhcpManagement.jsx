@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -82,7 +84,7 @@ function HaStatus() {
 // ---------------------------------------------------------------------------
 const EMPTY_SUBNET = {
   kea_subnet_id: '', subnet: '', label: '', pool_start: '', pool_end: '',
-  gateway: '', dns_servers: '', domain_name: '', lease_time_seconds: 86400,
+  gateway: '', dns_servers: '', domain_name: '', lease_time_seconds: 86400, excluded_ranges: '',
 };
 
 function SubnetsTab() {
@@ -90,6 +92,7 @@ function SubnetsTab() {
   const [modal, setModal]   = useState(null); // null | 'add' | { ...editRow }
   const [form, setForm]     = useState(EMPTY_SUBNET);
   const [delTarget, setDel] = useState(null);
+  const [powerTarget, setPower] = useState(null);
   const [keaError, setErr]  = useState(null);
 
   const { data: subnets = [], isLoading } = useQuery({
@@ -116,6 +119,12 @@ function SubnetsTab() {
     onError:   err => setErr(err.message),
   });
 
+  const power = useMutation({
+    mutationFn: row => api.put(`/dhcp/subnets/${row.id}`, { is_active: !row.is_active }),
+    onSuccess:  () => { invalidate(); setPower(null); },
+    onError:    invalidate,
+  });
+
   const del = useMutation({
     mutationFn: id => api.delete(`/dhcp/subnets/${id}`),
     onSuccess:  () => { invalidate(); setDel(null); },
@@ -132,6 +141,7 @@ function SubnetsTab() {
       dns_servers: Array.isArray(row.dns_servers) ? row.dns_servers.join(', ') : (row.dns_servers ?? ''),
       domain_name: row.domain_name ?? '',
       lease_time_seconds: row.lease_time_seconds,
+      excluded_ranges: row.excluded_ranges?.join(', ') ?? '',
     });
     setModal(row);
   }
@@ -159,10 +169,14 @@ function SubnetsTab() {
           <tbody className="divide-y divide-slate-100">
             {subnets.map(s => (
               <tr key={s.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-medium text-slate-800">{s.label || '—'}</td>
+                <td className="px-3 py-2 font-medium text-slate-800">
+                  {s.label || '—'}
+                  {!s.is_active && <span className="ml-2 px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600">Off</span>}
+                </td>
                 <td className="px-3 py-2 font-mono text-slate-700">{s.subnet}</td>
                 <td className="px-3 py-2 font-mono text-xs text-slate-600">
                   {s.pool_start} – {s.pool_end}
+                  {s.excluded_ranges?.length > 0 && <div className="text-slate-400 font-sans">except {s.excluded_ranges.join(', ')}</div>}
                 </td>
                 <td className="px-3 py-2 text-slate-600">{s.gateway || '—'}</td>
                 <td className="px-3 py-2 text-slate-600 text-xs">
@@ -180,6 +194,8 @@ function SubnetsTab() {
                     : <span className="text-slate-300">—</span>}
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">
+                  <button onClick={() => setPower(s)}
+                    className="text-xs text-primary-600 hover:underline mr-2">{s.is_active ? 'Turn off' : 'Turn on'}</button>
                   <button onClick={() => openEdit(s)}
                     className="text-xs text-primary-600 hover:underline mr-2">Edit</button>
                   <button onClick={() => setDel(s)}
@@ -208,15 +224,16 @@ function SubnetsTab() {
                 ['Label',         'label',         'text'],
                 ['Pool Start',    'pool_start',    'text'],
                 ['Pool End',      'pool_end',      'text'],
+                ['Excluded Addresses', 'excluded_ranges', 'text', 'Such as 10.0.0.5-10.0.0.9, 10.0.0.20'],
                 ['Gateway',       'gateway',       'text'],
-                ['DNS Servers',   'dns_servers',   'text'],
+                ['DNS Servers',   'dns_servers',   'text', 'Empty: your ClassGuard servers'],
                 ['Domain Name',   'domain_name',   'text'],
                 ['Lease Time (s)','lease_time_seconds','number'],
-              ].map(([label, key, type]) => (
+              ].map(([label, key, type, placeholder]) => (
                 <label key={key} className="col-span-1 flex flex-col gap-1 text-xs font-medium text-slate-600">
                   {label}
                   <input type={type} value={form[key] ?? ''}
-                    placeholder={key === 'dns_servers' ? 'Empty: your ClassGuard servers' : undefined}
+                    placeholder={placeholder}
                     onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
                     className="border border-slate-300 rounded-md px-2 py-1.5 text-sm text-slate-800 focus:outline-none focus:ring-1 focus:ring-primary-500" />
                 </label>
@@ -227,6 +244,39 @@ function SubnetsTab() {
               <button onClick={() => setModal(null)} className="btn-secondary text-sm">Cancel</button>
               <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary text-sm">
                 {save.isPending ? 'Saving…' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Turn on / off */}
+      {powerTarget && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md">
+            <h2 className="text-lg font-bold text-slate-900 mb-2">
+              Turn {powerTarget.is_active ? 'off' : 'on'} {powerTarget.label || powerTarget.subnet}?
+            </h2>
+            {powerTarget.is_active ? (
+              <p className="text-slate-600 text-sm">
+                ClassGuard stops giving out addresses on {powerTarget.subnet}. Devices there need another DHCP server before their address expires.
+              </p>
+            ) : (
+              <div className="text-slate-600 text-sm space-y-2">
+                <p>ClassGuard starts giving out addresses on {powerTarget.subnet}. Turn off any other DHCP server for it first.</p>
+                {powerTarget.windows_import && (
+                  <p>
+                    ClassGuard doesn’t know which addresses Windows has given out since. To bring them along, save a new file in Windows
+                    and choose “Import and turn on” under <Link className="text-primary-700 underline" to="/admin/windows-import">Windows Import</Link> instead.
+                  </p>
+                )}
+              </div>
+            )}
+            {power.error && <p className="text-red-600 text-sm mt-2">{power.error.message}</p>}
+            <div className="flex justify-end gap-2 mt-5">
+              <button onClick={() => { setPower(null); power.reset(); }} className="btn-secondary text-sm">Cancel</button>
+              <button onClick={() => power.mutate(powerTarget)} disabled={power.isPending} className="btn-primary text-sm">
+                {power.isPending ? 'Saving…' : powerTarget.is_active ? 'Turn off' : 'Turn on'}
               </button>
             </div>
           </div>
@@ -706,142 +756,13 @@ function OptionsTab({ subnets }) {
 }
 
 // ---------------------------------------------------------------------------
-// Import a Windows DHCP scope — Address Pool / Scope Options / Reservations /
-// Leases / Policies exports from the Windows DHCP MMC console (right-click
-// scope or a tab → "Export List"). Preview (server rolls back, doesn't touch
-// Kea) then explicit commit, which also pushes the scope live to Kea.
-// ---------------------------------------------------------------------------
-function readFile(file) {
-  return new Promise(resolve => {
-    if (!file) return resolve(null);
-    const reader = new FileReader();
-    reader.onload = e => resolve(e.target.result);
-    reader.readAsText(file);
-  });
-}
-
-function FilePicker({ label, required, file, onChange }) {
-  return (
-    <label className="flex items-center justify-between border border-slate-200 rounded-lg px-3 py-2 cursor-pointer hover:border-primary-400 transition-colors">
-      <span className="text-sm text-slate-600">
-        {label} {required && <span className="text-red-500">*</span>}
-      </span>
-      <span className="text-xs text-slate-400 truncate max-w-[180px]">{file ? file.name : 'Choose file…'}</span>
-      <input type="file" accept=".txt,.csv" className="hidden" onChange={e => onChange(e.target.files?.[0] || null)} />
-    </label>
-  );
-}
-
-function ImportWindowsScopeModal({ onClose, onCommitted }) {
-  const [scopeName, setScopeName] = useState('');
-  const [files, setFiles] = useState({ pool: null, options: null, reservations: null, leases: null, policies: null });
-  const [preview, setPreview] = useState(null);
-  const [committed, setCommitted] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function send(commit) {
-    setBusy(true);
-    setError('');
-    try {
-      const [poolText, optionsText, reservationsText, leasesText, policiesText] = await Promise.all(
-        ['pool', 'options', 'reservations', 'leases', 'policies'].map(k => readFile(files[k]))
-      );
-      const res = await api.post('/dhcp/import-windows-scope', {
-        scopeName, poolText, optionsText, reservationsText, leasesText, policiesText, commit,
-      });
-      if (commit) { setCommitted(res); onCommitted(); } else { setPreview(res); }
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const c = (committed || preview)?.counts;
-
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-xl max-h-[90vh] overflow-y-auto">
-        <h2 className="text-lg font-bold text-slate-900 mb-1">Import Windows DHCP Scope</h2>
-        <p className="text-xs text-slate-500 mb-4">
-          From the Windows DHCP console: right-click the scope or each tab (Address Pool, Scope Options,
-          Reservations, Leases, Policies) → Export List. Upload one scope's files at a time — only the
-          Address Pool file is required. Windows doesn't export the scope's exact subnet mask in these
-          files, so the subnet is inferred from the gateway/pool range — double-check it after import.
-        </p>
-
-        {!committed && (
-          <div className="flex flex-col gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1 uppercase tracking-wide">Scope name</label>
-              <input className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm w-full" value={scopeName}
-                onChange={e => setScopeName(e.target.value)} placeholder="Elementary Data" />
-            </div>
-            <FilePicker label="Address Pool" required file={files.pool} onChange={f => setFiles(p => ({ ...p, pool: f }))} />
-            <FilePicker label="Scope Options" file={files.options} onChange={f => setFiles(p => ({ ...p, options: f }))} />
-            <FilePicker label="Reservations" file={files.reservations} onChange={f => setFiles(p => ({ ...p, reservations: f }))} />
-            <FilePicker label="Leases" file={files.leases} onChange={f => setFiles(p => ({ ...p, leases: f }))} />
-            <FilePicker label="Policies" file={files.policies} onChange={f => setFiles(p => ({ ...p, policies: f }))} />
-          </div>
-        )}
-
-        {error && <div className="bg-red-50 border border-red-200 text-red-700 text-xs rounded p-2 mt-3">{error}</div>}
-
-        {c && (
-          <div className={`rounded-lg p-4 border mt-3 ${committed ? 'bg-green-50 border-green-200' : 'bg-blue-50 border-blue-200'}`}>
-            <p className="text-sm font-semibold text-slate-800 mb-2">
-              {committed ? 'Import complete — scope is now live in Kea' : 'Preview — nothing has been saved or pushed to Kea yet'}
-            </p>
-            <div className="text-sm text-slate-700">
-              <div>Inferred subnet: <strong className="font-mono">{(committed || preview).subnet}</strong></div>
-              <div>Reservations imported: <strong>{c.reservations}</strong>{c.reservationsSkipped > 0 && <span className="text-slate-400"> ({c.reservationsSkipped} skipped — no MAC on file)</span>}</div>
-              <div>Scope options imported: <strong>{c.options}</strong></div>
-            </div>
-            {(preview || committed).warnings?.length > 0 && (
-              <ul className="mt-2 space-y-0.5 max-h-24 overflow-y-auto">
-                {(preview || committed).warnings.slice(0, 8).map((w, i) => <li key={i} className="text-xs text-amber-600 font-mono">{w}</li>)}
-              </ul>
-            )}
-            {(preview || committed).notes?.length > 0 && (
-              <div className="mt-2">
-                <p className="text-xs font-semibold text-slate-500 uppercase mb-1">Not auto-configured (saved as notes on the subnet)</p>
-                <ul className="space-y-0.5 max-h-24 overflow-y-auto">
-                  {(preview || committed).notes.map((n, i) => <li key={i} className="text-xs text-slate-500">{n}</li>)}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div className="flex justify-end gap-2 mt-4">
-          <button onClick={onClose} className="btn-secondary text-sm">{committed ? 'Close' : 'Cancel'}</button>
-          {!committed && (
-            <button onClick={() => send(false)} disabled={!scopeName.trim() || !files.pool || busy} className="btn-secondary text-sm">
-              {busy ? 'Previewing…' : 'Preview'}
-            </button>
-          )}
-          {!committed && preview && (
-            <button
-              onClick={() => { if (confirm('This will create the subnet/reservations shown above AND push them live to Kea immediately. Continue?')) send(true); }}
-              disabled={busy} className="btn-primary text-sm">
-              {busy ? 'Importing…' : 'Confirm Import (goes live in Kea)'}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Main page
 // ---------------------------------------------------------------------------
 const TABS = ['Subnets', 'Reservations', 'Active Leases', 'Options'];
 
 export default function DhcpManagement() {
   const [tab, setTab] = useState('Subnets');
-  const [showImport, setShowImport] = useState(false);
+  const { can } = useAuth();
   const qc = useQueryClient();
 
   const { data: subnets = [] } = useQuery({
@@ -862,20 +783,13 @@ export default function DhcpManagement() {
           <p className="text-slate-500 text-sm mt-0.5">ISC Kea integration — subnets, reservations, and active leases</p>
         </div>
         <div className="flex gap-2">
-          <button onClick={() => setShowImport(true)} className="btn-secondary text-sm">Import Windows Scope</button>
+          {can('dhcp.edit') && <Link to="/admin/windows-import" className="btn-secondary text-sm">Import from Windows</Link>}
           <button onClick={() => syncKea.mutate()} disabled={syncKea.isPending}
             className="btn-secondary text-sm">
             {syncKea.isPending ? 'Syncing…' : 'Sync to Kea'}
           </button>
         </div>
       </div>
-
-      {showImport && (
-        <ImportWindowsScopeModal
-          onClose={() => setShowImport(false)}
-          onCommitted={() => qc.invalidateQueries({ queryKey: ['dhcp-subnets'] })}
-        />
-      )}
 
       <HaStatus />
 
