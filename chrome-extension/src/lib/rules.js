@@ -21,7 +21,7 @@
 //   3010  — which Google accounts can sign in (see googleAccounts.js)
 //   4000+ — per-pattern URL-path rules (e.g. GoGuardian import) — one rule
 //           per pattern since urlFilter has no multi-pattern batching
-//   20000 — override codes (kept clear of the 4000+ range)
+//   20000 — override codes, below what a teacher blocks for the class (kept clear of the 4000+ range)
 
 import { buildSearchRules, SEARCH_RULE_PRIORITY } from './googleSearch.js';
 import { buildAccountRules } from './googleAccounts.js';
@@ -31,6 +31,7 @@ import { blockedSites } from './siteLists.js';
 const ALL_RESOURCE_TYPES = [
   'main_frame', 'sub_frame', 'script', 'stylesheet',
   'image', 'font', 'xmlhttprequest', 'media', 'websocket', 'other',
+  'object', 'ping', 'webtransport',
 ];
 const PAGE_TYPES    = ['main_frame'];
 const SUB_TYPES     = ALL_RESOURCE_TYPES.filter(t => t !== 'main_frame');
@@ -150,10 +151,14 @@ async function ownHost() {
   try { return new URL(await getServerUrl()).hostname; } catch { return null; }
 }
 
+// The rules Chrome has now. Kept, because every page that opens is checked (openPages.js).
+let applied = null;
+export const currentRules = async () => (applied ??= await chrome.declarativeNetRequest.getDynamicRules());
+
 // One at a time: each change replaces the rules it found, so two at once clash.
 let lastChange = Promise.resolve();
 export function enforcePolicy(policy) {
-  lastChange = lastChange.catch(() => {}).then(() => applyPolicy(policy));
+  lastChange = lastChange.catch(() => {}).then(() => applyPolicy(policy)).finally(() => { applied = null; });
   return lastChange;
 }
 
@@ -303,7 +308,7 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
         id:        BLOCK_ALL_SUB,
         priority:  1,
         action:    { type: 'block' },
-        condition: { urlFilter: '|http', resourceTypes: ['sub_frame'] },
+        condition: { urlFilter: '|http', resourceTypes: ['sub_frame', 'object'] },
       });
     }
 
@@ -366,13 +371,14 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
     }
   }
 
-  // Override codes — highest priority allow rules, bypass the policy's blocks.
+  // Override codes — bypass the policy's blocks, not what the teacher blocks for
+  // the class going on (17).
   // Not a lesson, the Penalty Box or a locked test, the same as in DNS.
   // (id kept well clear of the 4000+ per-pattern URL-rule range above)
   if (mode === 'standard' && overrideDomains.length > 0) {
     rules.push({
       id:       20000,
-      priority: 20,
+      priority: 16,
       action:   { type: 'allow' },
       condition: { requestDomains: overrideDomains, resourceTypes: ALL_RESOURCE_TYPES },
     });

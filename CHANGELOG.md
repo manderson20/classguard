@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.65.0] - 2027-01-01
+## [0.68.0] - 2027-01-01
 
 DHCP keeps working when one of two servers is off.
 
@@ -38,8 +38,87 @@ DHCP keeps working when one of two servers is off.
 - The servers need TCP port 8001 between them.
 - With two servers, a change to a subnet or reservation pauses DHCP for about 5 seconds, or about 15 when the other server is off.
 - DHCPv6 still runs on the primary only.
-- Going back to a version before 0.65 with a restore point hands that version the current list of addresses, and the next update takes it back.
+- Going back to a version before 0.68 with a restore point hands that version the current list of addresses, and the next update takes it back.
 - Import the Zabbix template again for the new alarm.
+
+---
+
+## [0.67.1] - 2027-01-01
+
+### Changed
+
+- **Pages that are already open follow the class too.** When a class with a filter or the Penalty Box starts, an open page that isn't allowed is covered by the usual message and muted. Nothing on it is lost, and it comes back when it's allowed again. The same goes for websites saved for offline use. Local web pages and `data:` addresses get the block page while only chosen websites are open.
+- **The lock screen stays in front of everything in Chrome**, including full-screen video and games, pop-ups of the website, new tabs and Chrome's own pages. **Teacher Override** works as before.
+- A code from staff no longer opens a website that the teacher blocks for the class.
+- Blocked websites can't be shown inside another page in any form.
+- The page shown for a website blocked by DNS says "your school account" instead of the name and email address.
+- **Repeated urgent alerts are one alert.** If the same student has the same category again within ten minutes, **Screenshots** counts it on the first alert instead of sending another email, ticket and banner. After that alert is resolved or dismissed, the next one alerts again.
+- **Limits for each student** on messages to the server, pictures, files, unblock requests and wrong codes, so that one device can't slow ClassGuard down for everyone. They are far above normal use, and count per account, so a school behind one address isn't affected. Unblock requests from people who aren't signed in have a wider limit for each address.
+- The Chrome extension is now 0.0.45.
+
+### Upgrade notes
+
+- Chromebooks get the new extension by themselves within a few hours. A page that is open at that moment is covered or locked as well.
+
+---
+
+## [0.67.0] - 2027-01-01
+
+### Added
+
+- **Screenshots are copied to every server.** Until now the pictures were only on the server that received them, so losing it meant losing them. Each standby server now copies them within a minute or two, and catches up by itself after it was off. **Backup & Restore** shows how many each server has. If a picture is missing on the primary after a switch, it gets it back from the other server.
+- **A deleted screenshot is deleted everywhere.** When ClassGuard deletes one, for example together with a test account, every server also removes the picture. It used to stay on the disk.
+- **Screenshots are backed up.** Each scheduled backup now also makes a second encrypted file with the screenshots, using the same passphrase. Only the newest two are kept. Pictures of blocked pages that nobody started to review are left out.
+- **Restore Screenshots**, for super admins. It only adds what is missing, so it's safe on a server in use.
+- **Two totals in Zabbix**, each with a warning: screenshots that a server is still missing after an hour, and screenshots that could not be backed up.
+
+---
+
+## [0.66.0] - 2027-01-01
+
+### Added
+
+- **Safety alerts by school.** Under **Safety Alerts**, on the **Alerting** tab, add the counselor and principal of each school. They get the email first when one of their own students sets off an urgent alert, and you choose which alerts each of them gets: flagged pages, AI chats and filter bypass.
+- **The district list hears later, if nobody has started on it.** That is 15 minutes unless you change it, or at the same time if you prefer. If the school's email can't be sent, the district list hears right away.
+- The page shows who gets the email but can't open the alert in ClassGuard, and how many students have no school.
+
+### Changed
+
+- Nothing changes for a school until someone is added for it. The list you already have is now called **District List**.
+- An email to the district list that fails is tried again for a day when it follows one to a school.
+
+---
+
+## [0.65.0] - 2027-01-01
+
+### Added
+
+- **Unprotected Devices.** A new page under **Device Fleet** lists the student Chromebooks and Macs that are in use while ClassGuard isn't working on them, with the student, the school and what to do. Devices of staff are left out.
+  - **Chromebooks:** the extension never checked in, stopped checking in, or is an old version.
+  - **Macs:** no ClassGuard app, the app stopped checking in or is old, Screen Recording or Location is off, or the website filter is off.
+  - Devices that are only lying in a drawer are kept apart, and so are devices whose owner ClassGuard doesn't know.
+- **Permission "Unprotected Devices".** Super admins have it. Add it to the other roles that need the page.
+- **Two totals in Zabbix:** student Chromebooks and student Macs in use with a ClassGuard problem.
+
+### Changed
+
+- The Chrome extension, now 0.0.44, tells the server which Chromebook it's on. Chromebooks that don't report are listed from 3 days after the first one does, so all of them have time to update.
+
+---
+
+## [0.64.0] - 2027-01-01
+
+### Added
+
+- **Staff hear about unblock requests right away.** People who may answer them see a line at the top of ClassGuard, on any page, as soon as a request comes in. It goes away when someone answers.
+- **Email alerts for unblock requests.** Choose the addresses with **Email Alerts** on the **Unblock Requests** page. The first request is emailed within about a minute, and later ones are collected for 10 minutes.
+- **The person who asked gets an answer.** It appears in Chrome within about half a minute, or the next time they use Chrome, for up to 7 days. Staff also get it by email. You can add a message when you approve or deny.
+
+### Changed
+
+- The note on a denied request is now labeled as a note for staff. What the student reads is a separate message.
+- A request can only be answered once. A second answer used to replace the first.
+- The Chrome extension is now 0.0.43.
 
 ---
 

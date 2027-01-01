@@ -148,18 +148,31 @@ function copyState(server, points) {
   return ['busy', current ? `Copying, ${Math.floor((server.copied_bytes / current.size) * 100)}%` : 'Copying', 'This runs slowly in the background, so a large one can take a while.'];
 }
 
+// The pictures of screenshots on that server. Older versions don't report them.
+function ScreenshotCopies({ shots }) {
+  if (!shots) return <span className="text-slate-500">No report yet</span>;
+  const { total, missing, gone, problem } = shots;
+  return (
+    <>
+      <p className="whitespace-nowrap">{(total - missing - gone).toLocaleString()} of {total.toLocaleString()}</p>
+      {missing > 0 && <p className="text-amber-900">{problem ? `${problem}. It tries again by itself.` : 'Still copying'}</p>}
+      {gone > 0 && <p className="text-slate-500">{gone.toLocaleString()} {gone === 1 ? 'is' : 'are'} on no server any more</p>}
+    </>
+  );
+}
+
 // Always there, so that no copies never looks the same as nothing to report.
 function CopiesOnOtherServers({ data, points, copies }) {
   return (
     <div className="card p-5">
       <h2 className="text-sm font-semibold text-slate-700 mb-1">Copies on Other Servers</h2>
       <p className="text-xs text-slate-500 mb-4">
-        Every standby server keeps its own copy of each restore point, in case the primary server is lost.
+        Every standby server keeps its own copy of each restore point and of the screenshots, in case the primary server is lost.
       </p>
       {!data && <p className="text-xs text-slate-500">This shows once the primary server answers.</p>}
       {data && !copies.length && (
         <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">
-          There is no other server, so the restore points are only on this one. If it&apos;s lost, they are too. You can add
+          There is no other server, so the restore points and screenshots are only on this one. If it&apos;s lost, they are too. You can add
           a standby server under High Availability.
         </p>
       )}
@@ -170,6 +183,7 @@ function CopiesOnOtherServers({ data, points, copies }) {
               <th className="py-1.5 pr-3">Server</th>
               <th className="py-1.5 pr-3">Status</th>
               <th className="py-1.5 pr-3">Restore points copied</th>
+              <th className="py-1.5 pr-3">Screenshots</th>
               <th className="py-1.5 pr-3">Last checked</th>
             </tr>
           </thead>
@@ -184,6 +198,7 @@ function CopiesOnOtherServers({ data, points, copies }) {
                     <p className={`mt-1 break-words ${tone === 'bad' ? 'text-amber-900' : 'text-slate-500'}`}>{text}</p>
                   </td>
                   <td className="py-2 pr-3 whitespace-nowrap">{points.filter(p => holds(s, p.id)).length} of {points.length}</td>
+                  <td className="py-2 pr-3"><ScreenshotCopies shots={s.screenshots} /></td>
                   <td className="py-2 pr-3 whitespace-nowrap">{s.updated_at ? time(s.updated_at) : 'Never'}</td>
                 </tr>
               );

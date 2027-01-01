@@ -11,6 +11,7 @@ const Redis = require('ioredis');
 
 const config          = require('./config');
 const setupSockets    = require('./sockets');
+const { studentLimit } = require('./services/fairUse');
 const { startScheduler } = require('./services/scheduler');
 const { startHeartbeat } = require('./routes/ha');
 const radiusSecret = require('./services/radiusSecret');
@@ -49,16 +50,20 @@ app.use(cors({
 // own separate, much stricter limiter since that's the actual brute-force
 // surface (see routes/auth.js) and by definition has no token yet.
 // ---------------------------------------------------------------------------
-function hasValidToken(req) {
+function claimsOf(req) {
   const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return false;
+  if (!header?.startsWith('Bearer ')) return null;
   try {
-    jwt.verify(header.slice(7), config.jwt.secret);
-    return true;
+    return jwt.verify(header.slice(7), config.jwt.secret);
   } catch {
-    return false;
+    return null;
   }
 }
+// Students have their own limit, per account. Before the body is read.
+app.use('/api/', (req, res, next) => {
+  req.claims = claimsOf(req);
+  studentLimit(req.claims, req, res, next);
+});
 
 app.use('/api/', rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -72,7 +77,7 @@ app.use('/api/', rateLimit({
   // from one address and ask more the more people there are. Refusing them would
   // switch off filtering and Wi-Fi. They show this server's own secret, or the
   // one for Wi-Fi sign-in, and a wrong one still counts.
-  skip: async (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || ['/v1/extension/auth', '/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || hasValidToken(req)
+  skip: async (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || ['/v1/extension/auth', '/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || !!req.claims
     || (req.path.startsWith('/v1/radius/') && await radiusSecret.check(req.headers['x-internal-secret']).catch(() => false)),
 }));
 
@@ -143,6 +148,7 @@ app.use('/api/v1/bell-schedule',    require('./routes/bellSchedule'));
 app.use('/api/v1/lockdown',         require('./routes/lockdown'));
 app.use('/api/v1/override-codes',   require('./routes/overrideCodes'));
 app.use('/api/v1/settings',      require('./routes/settings'));
+app.use('/api/v1/safety-recipients', require('./routes/safetyRecipients'));
 app.use('/api/v1/integrations',  require('./routes/integrations'));
 app.use('/api/v1/ha',            require('./routes/ha'));
 app.use('/api/v1/ntp',           require('./routes/ntp'));
@@ -155,6 +161,7 @@ app.use('/api/v1/radius',        require('./routes/radius'));
 app.use('/api/v1/tls',           require('./routes/tls'));
 app.use('/api/v1/analytics',     require('./routes/analytics'));
 app.use('/api/v1/fleet',         require('./routes/fleet'));
+app.use('/api/v1/device-protection', require('./routes/deviceProtection'));
 app.use('/api/v1/passive-mode',  require('./routes/passiveMode'));
 app.use('/api/v1/filter-groups', require('./routes/filterGroups'));
 app.use('/api/v1/infoseciq',     require('./routes/infosecIq'));
@@ -209,6 +216,7 @@ app.use((err, req, res, _next) => {
 // ---------------------------------------------------------------------------
 const io = new Server(server, {
   cors: { origin: config.frontendUrl, methods: ['GET', 'POST'] },
+  maxHttpBufferSize: 100_000, // what browsers send here is small; pictures go over HTTP
 });
 
 (async () => {

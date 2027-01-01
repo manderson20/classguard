@@ -538,6 +538,12 @@ function startScheduler() {
   syncPassiveMode();
   cron.schedule('*/15 * * * * *', syncPassiveMode);
 
+  // Pictures of screenshots this server doesn't have — every node, each from
+  // another one. See services/screenshotCopies.js.
+  cron.schedule('* * * * *', () => {
+    require('./screenshotCopies').copyMissing().catch(err => console.error('[scheduler] screenshot copies error:', err.message));
+  });
+
   // DNS filtering caches — every node, regardless of RUN_CRON_JOBS. Each
   // node's DNS engine reads its OWN local Redis, but the jobs that fill it
   // (category import, blocklist sync, local-record edits) only run on the
@@ -593,6 +599,16 @@ function startScheduler() {
   // period) — every minute, same cadence as the start.
   cron.schedule('*/1 * * * *', () => {
     endScheduledLessons().catch(err => console.error('[scheduler] end-scheduled-lessons error:', err.message));
+  });
+
+  // New unblock requests by email — every minute, collected while many come in
+  cron.schedule('*/1 * * * *', () => {
+    require('./unblockNotices').emailNew().catch(err => console.error('[scheduler] unblock-notices error:', err.message));
+  });
+
+  // Safety alerts nobody at the school has started on — every minute
+  cron.schedule('*/1 * * * *', () => {
+    require('./safetyRecipients').sendWaiting().catch(err => console.error('[scheduler] safety-alert error:', err.message));
   });
 
   // Blocklist sync — 2am daily, unless BLOCKLIST_SYNC_CRON says otherwise

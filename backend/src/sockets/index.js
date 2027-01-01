@@ -13,6 +13,13 @@ const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { includesNeverLocked } = require('../services/neverLocked');
 const { recordScreenLock, wasUnlocked } = require('../services/screenLock');
 const lockHistory = require('../services/lockHistory');
+const { Allowance } = require('../services/fairUse');
+
+// What one person's browsers may send. A class page joins one room per student
+// at once, and a combined class can have more than 150.
+const messages    = new Allowance({ burst: 600, perSecond: 20 });
+const connections = new Allowance({ burst: 40, perSecond: 0.5 });
+const MAX_IGNORED = 1000;
 
 const setupSockets = (io) => {
   // Authenticate every socket connection with the same JWT used by the REST API
@@ -20,7 +27,9 @@ const setupSockets = (io) => {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error('Authentication required'));
     try {
-      socket.user = await loadUser(jwt.verify(token, config.jwt.secret));
+      const claims = jwt.verify(token, config.jwt.secret);
+      if (claims.role === 'student' && !connections.take(claims.userId)) return next(new Error('Too many connections'));
+      socket.user = await loadUser(claims);
       if (!socket.user) return next(new Error('Account is no longer active'));
       next();
     } catch {
@@ -33,7 +42,15 @@ const setupSockets = (io) => {
 
     // Anyone signed in can send anything here, and an error nobody catches
     // stops the server for the whole school. So every event goes through this.
+    let ignored = 0;
     const on = (event, handler) => socket.on(event, async (...args) => {
+      if (event !== 'disconnect' && !messages.take(userId)) {
+        ignored += 1;
+        if (ignored === 1) console.warn(`[socket] ${userId} sends too much, so some of it is ignored`);
+        // Reading them takes time too, so a browser that goes on is let go.
+        if (ignored >= MAX_IGNORED) socket.disconnect(true);
+        return;
+      }
       try {
         await handler(...args);
       } catch (err) {
@@ -60,6 +77,9 @@ const setupSockets = (io) => {
     // whichever page they have open.
     if (can(socket.user, 'screenshots.view'))   socket.join('safety:screenshots');
     if (can(socket.user, 'safety_alerts.view')) socket.join('safety:filter-bypass');
+
+    // New unblock requests reach whoever may answer them.
+    if (can(socket.user, 'unblock_requests.edit')) socket.join('unblock-requests');
 
     // Urgent AI chats only reach people who may read them.
     if (can(socket.user, 'ai_chats.view'))       socket.join('ai-chats:student');
@@ -226,6 +246,15 @@ const setupSockets = (io) => {
     await redis.set(cacheKey, JSON.stringify(classIds), 'EX', 60);
     return classIds;
   }
+
+  events.on('unblock:requested', request => io.to('unblock-requests').emit('unblock:requested', request));
+
+  // Whoever asked, on any page they have open. The others who may answer only
+  // need to know that it's done.
+  events.on('unblock:answered', ({ userId, ...request }) => {
+    if (userId) io.to(`student:${userId}`).emit('unblock:answered', request);
+    io.to('unblock-requests').emit('unblock:done', { id: request.id });
+  });
 
   // Student tab activity: forward to all class rooms the student belongs to
   events.on('student:activity', async ({ studentId, url, title, ts, event, action, block_reason }) => {
@@ -395,11 +424,6 @@ const setupSockets = (io) => {
 
   events.on('teacher:close_tab_request', ({ studentId, tabId }) => {
     if (studentId) io.to(`student:${studentId}`).emit('tab:close', tabId != null ? { tabId } : undefined);
-  });
-
-  // An unblock request was answered: tell whoever asked, on any page they have open.
-  events.on('unblock:answered', ({ userId, ...request }) => {
-    if (userId) io.to(`student:${userId}`).emit('unblock:answered', request);
   });
 
   // Chat — every authenticated socket (student or staff) already joins its

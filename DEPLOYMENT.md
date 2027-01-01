@@ -424,7 +424,10 @@ sudo mkdir -p /var/backups/classguard
 
 These dumps hold the database only. Keep a copy of `.env` with them: it has
 the keys that sessions, the Chrome extension and other parts depend on.
-Screenshots and chat files are in Docker volumes and aren't in the dump.
+Screenshots and chat files are in Docker volumes and aren't in the dump. Standby
+servers copy the screenshots by themselves, and each scheduled backup on the
+**Backup & Restore** page also makes an encrypted file with them
+(`classguard-screenshots-….cgshots`). Chat files have no copy.
 
 ### Restore the database
 

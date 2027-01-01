@@ -200,18 +200,22 @@ async function recipients(audience, exceptUserId) {
 
 async function notifyUrgent({ id, user_id, audience, service, category }) {
   events.emit('ai-chats:urgent', { id, userId: user_id, audience, service: SERVICES[service].label, category: CATEGORY_LABELS[category] });
-  const to = await recipients(audience, user_id);
-  if (!to.length) return;
+  const district = await recipients(audience, user_id);
   const who = audience === 'staff' ? 'staff member' : 'student';
-  await require('./mailer').sendMail({
-    to: to.join(','),
+  const mail = {
     subject: `[ClassGuard] Urgent: a ${who}'s AI chat needs review`,
     text:
       `ClassGuard flagged a ${who}'s chat on ${SERVICES[service].label} as urgent.\n\n` +
       `Reason: ${CATEGORY_LABELS[category]}\n\n` +
       `Sign in to read it and see who it is:\n${await siteAddress()}/admin/ai-chats/${id}\n\n` +
       'The flag comes from fixed words and phrases, so it can be wrong. Read the whole chat before acting on it.',
-  });
+  };
+  // A student's own school hears first. Staff chats only go to their own list.
+  if (audience === 'student') {
+    await require('./safetyRecipients').deliver({ kind: 'ai_chats', studentId: user_id, refId: id, district, mail });
+  } else if (district.length) {
+    await require('./mailer').sendMail({ to: district.join(','), ...mail });
+  }
 }
 
 // Each morning: a reminder of what's still waiting, only when something is.

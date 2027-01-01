@@ -9,7 +9,8 @@ const { can } = require('../services/permissions');
 const { teachesClass } = require('../services/teacherRoster');
 const pictureExceptions = require('../services/pictureExceptions');
 const siteAccess = require('../services/siteAccess');
-const events = require('../events');
+const { Allowance } = require('../services/fairUse');
+const unblockNotices = require('../services/unblockNotices');
 
 // Authenticated admin middleware
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
@@ -24,11 +25,18 @@ const adminAuth = [authenticate, requirePermission('unblock_requests')];
 // A teacher can also ask for a site to be opened for a class (class_id), or for
 // one of its students (for_student_id with class_id).
 // ---------------------------------------------------------------------------
+// For one person, and for one address when nobody is signed in: the page that DNS
+// shows can't say who it is, and a whole school may share an address.
+const perPerson  = new Allowance({ burst: 20, perSecond: 1 / 60 });
+const perAddress = new Allowance({ burst: 150, perSecond: 0.25 });
+const words = (value, most) => (typeof value === 'string' && value.trim().slice(0, most)) || null;
+
 router.post('/', async (req, res) => {
-  const { reason, requester_email, requester_name, kind = 'site', class_id: classId = null, for_student_id: forStudent = null } = req.body;
+  const { kind = 'site', class_id: classId = null, for_student_id: forStudent = null } = req.body;
+  const reason = words(req.body.reason, 2000), requester_name = words(req.body.requester_name, 200), requester_email = words(req.body.requester_email, 254);
   let { domain } = req.body;
 
-  if (!domain || domain.length > 255) {
+  if (typeof domain !== 'string' || !domain || domain.length > 255) {
     return res.status(400).json({ error: 'domain is required' });
   }
 
@@ -82,6 +90,10 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'requester_email is required for anonymous requests' });
   }
 
+  if (!(studentId ? perPerson.take(studentId) : perAddress.take(req.ip))) {
+    return res.status(429).json({ error: 'That\'s a lot of requests in a short time. Wait a few minutes, then try again.' });
+  }
+
   const sourceIp = req.headers['x-real-ip'] || req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress;
 
   try {
@@ -109,6 +121,7 @@ router.post('/', async (req, res) => {
       customerEmail: requester_email || '',
     }).catch(err => console.error('[zammad/unblock-request]', err.message));
 
+    unblockNotices.asked(request.id);
     res.status(201).json(request);
   } catch (err) {
     if (err.code === '23505') { // unique_violation
@@ -199,6 +212,12 @@ router.get('/pending-count', ...adminAuth, async (req, res) => {
   }
 });
 
+// Answers Chrome has shown to the person signed in.
+router.post('/answers/seen', authenticate, async (req, res) => {
+  await unblockNotices.markSeen(req.user.userId, req.body.ids);
+  res.json({ ok: true });
+});
+
 // Sites that are open now because a request was approved, and closing one early.
 const handle = fn => async (req, res) => {
   try {
@@ -208,6 +227,10 @@ const handle = fn => async (req, res) => {
     res.status(err.status).json({ error: err.message });
   }
 };
+// Who gets an email about new requests.
+router.get('/notices', ...adminAuth, handle(() => unblockNotices.getSettings()));
+router.put('/notices', authenticate, requirePermission('unblock_requests.edit'), handle(req => unblockNotices.setEmails(req.body.emails)));
+
 router.get('/open', ...adminAuth, handle(() => siteAccess.list()));
 router.delete('/open/:id', authenticate, requirePermission('unblock_requests.edit'), handle(req => siteAccess.close(req.params.id, { mayWide: can(req.user, 'policies.edit') })));
 
@@ -227,12 +250,16 @@ router.get('/:id/policies', authenticate, requirePermission('unblock_requests.ed
 // PATCH /api/v1/unblock-requests/:id  — approve or deny
 // Approving a blocked site opens it: { target: class|group|student|policy|district,
 // target_id (target_ids for policies), duration: 1h|4h|today|7d|forever, reason }.
+// review_note and reason are for staff; message is shown to whoever asked.
 // ---------------------------------------------------------------------------
 router.patch('/:id', ...adminAuth, async (req, res) => {
   const { status, review_note } = req.body;
   if (!['approved', 'denied'].includes(status)) {
     return res.status(400).json({ error: 'status must be approved or denied' });
   }
+
+  const message = unblockNotices.cleanMessage(req.body.message);
+  const reply = (answer) => { unblockNotices.answered(req.params.id); res.json(answer); };
 
   try {
     const { rows: [found] } = await pool.query('SELECT kind, penalty_box_id FROM unblock_requests WHERE id::text = $1', [req.params.id]);
@@ -242,41 +269,33 @@ router.patch('/:id', ...adminAuth, async (req, res) => {
         return res.status(403).json({ error: 'You need the "Unblurred Pictures" permission (Edit) to approve this' });
       }
       const { target, target_id: targetId, everywhere } = req.body;
-      return res.json(await pictureExceptions.approve(req.params.id, { target, targetId, everywhere, userId: req.user.userId }));
+      return reply(await pictureExceptions.approve(req.params.id, { target, targetId, everywhere, message, userId: req.user.userId }));
     }
     if (status === 'approved' && !found.penalty_box_id) {
       const { target, target_id: targetId, target_ids: targetIds = targetId, duration, reason } = req.body;
       if (siteAccess.isWide(target) && !can(req.user, 'policies.edit')) return res.status(403).json({ error: siteAccess.WIDE_NEEDS });
-      const opened = await siteAccess.approve(req.params.id, { target, targetIds, duration, reason, userId: req.user.userId });
-      answered(opened);
-      return res.json(opened);
+      return reply(await siteAccess.approve(req.params.id, { target, targetIds, duration, reason, message, userId: req.user.userId }));
     }
 
     const { rows: [request] } = await pool.query(
       `UPDATE unblock_requests
-         SET status = $1, reviewed_by = $2, reviewed_at = NOW(), review_note = $3
-       WHERE id = $4
+         SET status = $1, reviewed_by = $2, reviewed_at = NOW(), review_note = $3, answer_message = $5
+       WHERE id = $4 AND status = 'pending'
        RETURNING *`,
-      [status, req.user.userId, review_note || null, req.params.id]
+      [status, req.user.userId, review_note || null, req.params.id, message]
     );
-    if (!request) return res.status(404).json({ error: 'Request not found' });
+    if (!request) return res.status(409).json({ error: 'Someone already answered this request' });
 
     // A Penalty Box "Allow site…" request: approving it lets the student
     // reach that site for the rest of the restriction it was made for (not
     // a later one).
     const granted = status === 'approved' ? await grantApprovedPenaltyRequest(request) : false;
-    answered(request);
-    res.json({ ...request, granted });
+    reply({ ...request, granted });
   } catch (err) {
     if (err.status) return res.status(err.status).json({ error: err.message });
     console.error('[unblock-requests] PATCH error:', err);
     res.status(500).json({ error: 'Failed to update request' });
   }
-});
-
-// A teacher sees the answer in the class they asked from.
-const answered = r => r.class_id && events.emit('unblock:answered', {
-  userId: r.student_id, id: r.id, classId: r.class_id, domain: r.domain, status: r.status, note: r.review_note,
 });
 
 module.exports = router;

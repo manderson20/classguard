@@ -6,10 +6,12 @@ const redis    = require('../redis');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { grantApprovedPenaltyRequest } = require('../services/penaltyGrants');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { siteOf } = require('../services/pictureExceptions');
 const { mustStayBlocked, openWithCode } = require('../services/siteAccess');
+const unblockNotices = require('../services/unblockNotices');
 
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
 
@@ -80,12 +82,14 @@ router.post('/', ...adminAuth, async (req, res) => {
       const { rows: [request] } = await pool.query(
         `UPDATE unblock_requests
            SET status = 'approved', reviewed_by = $1, reviewed_at = NOW(),
-               review_note = 'Approved with temporary override code'
+               review_note = 'Approved with temporary override code',
+               answer_message = 'You''ll get a code to type on the blocked page.'
          WHERE id = $2 AND kind = 'site'
          RETURNING *`,
         [req.user.userId, unblock_request_id]
       );
       granted = await grantApprovedPenaltyRequest(request);
+      if (request) unblockNotices.answered(request.id);
     } catch (err) {
       console.error('[override-codes] approving linked request failed:', err.message);
     }
@@ -105,7 +109,13 @@ async function studentAt(ip) {
 // POST /api/v1/override-codes/verify  — student submits a code from block page
 // Unauthenticated endpoint — the source IP is the identifier for DNS override.
 // ---------------------------------------------------------------------------
-router.post('/verify', async (req, res) => {
+// Wrong codes only. A whole school may share an address, so that limit is wider.
+const wrongCodes = (max, keyGenerator) => rateLimit({
+  windowMs: 60_000, max, keyGenerator, skip: (req) => !keyGenerator(req),
+  skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
+  message: { valid: false, error: 'Too many tries. Wait a minute, then try again.' },
+});
+router.post('/verify', wrongCodes(10, req => req.claims?.userId), wrongCodes(60, req => !req.claims && ipKeyGenerator(req.ip)), async (req, res) => {
   const { code, domain } = req.body;
   if (!code || !domain) return res.status(400).json({ error: 'code and domain are required' });
 

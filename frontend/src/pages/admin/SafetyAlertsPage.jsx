@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 
 function Section({ title, children }) {
   return (
@@ -144,17 +146,17 @@ function AlertingTab() {
   });
 
   return (
-    <Section title="Urgent Alert Delivery">
+    <Section title="District List">
       <p className="text-sm text-slate-600 mb-4">
-        A self-harm or violence-tier flag (risk score 85+) emails this list immediately, in addition to a
-        banner shown to every logged-in admin/teacher in real time. Lower-severity flags only appear in
-        the Screenshots review queue. Email delivery uses the mail server configured under
-        Settings &gt; Communications — set that up first if a test below fails with "SMTP not configured."
+        These people hear about urgent flagged pages (a risk score of 85 or more) and filter bypass: right away for
+        students whose school has nobody above, and after the wait for the others. They also hear about internet outages.
+        Less serious matches only appear under Screenshots. Email needs a mail server under
+        Settings &gt; Communications.
       </p>
       {recipientsLoading ? <div className="text-slate-400 text-sm">Loading…</div> : (
         <>
-          <Field label="Alert Recipients" hint="Comma-separated emails — counselors, admins, whoever should know immediately">
-            <input className="input" value={recipients} onChange={e => setRecipients(e.target.value)} placeholder="counselor@yourschool.org, admin@yourschool.org" />
+          <Field label="Email Addresses" hint="Separate addresses with commas.">
+            <input className="input" value={recipients} onChange={e => setRecipients(e.target.value)} aria-label="Email addresses of the district list" placeholder="safety@example.org, admin@example.org" />
           </Field>
 
           <div className="flex items-center gap-3 mt-4">
@@ -173,6 +175,110 @@ function AlertingTab() {
   );
 }
 
+const KINDS = [
+  { key: 'safety',        label: 'Flagged Pages', page: 'Screenshots' },
+  { key: 'ai_chats',      label: 'AI Chats',      page: 'AI Chats' },
+  { key: 'filter_bypass', label: 'Filter Bypass', page: 'Filter Bypass Alerts' },
+];
+const NEW_PERSON = { email: '', safety: true, ai_chats: true, filter_bypass: false, cannot_open: [] };
+const fields = list => JSON.stringify(list.map(p => [p.email.trim(), p.safety, p.ai_chats, p.filter_bypass]));
+
+function SchoolPeople({ school, mayEdit }) {
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState(null); // null: nothing changed
+  const people = draft || school.people;
+  const changed = !!draft && fields(draft) !== fields(school.people);
+  const edit = (i, change) => { save.reset(); test.reset(); setDraft(people.map((p, n) => (n === i ? { ...p, ...change } : p))); };
+
+  const save = useMutation({
+    mutationFn: () => api.put(`/safety-recipients/schools/${school.id}`, {
+      people: people.filter(p => p.email.trim()).map(({ email, safety, ai_chats, filter_bypass }) => ({ email: email.trim(), safety, ai_chats, filter_bypass })),
+    }),
+    onSuccess: data => { qc.setQueryData(['safety-recipients'], data); setDraft(null); },
+  });
+  const test = useMutation({ mutationFn: () => api.post(`/safety-recipients/schools/${school.id}/test`) });
+
+  return (
+    <div className="py-4 border-t border-slate-100 first:border-0" role="group" aria-label={school.name}>
+      <div className="flex items-center justify-between mb-2">
+        <h3 className="text-sm font-semibold text-slate-800">{school.name}</h3>
+        {mayEdit && <button className="text-sm text-primary-600 hover:underline" onClick={() => setDraft([...people, { ...NEW_PERSON }])}>Add Person</button>}
+      </div>
+      {!people.length && <p className="text-sm text-slate-500">Nobody yet. Alerts go to the district list right away.</p>}
+      {people.map((p, i) => (
+        <div key={i} className="py-1.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <input className="input flex-1 min-w-[14rem]" type="email" value={p.email} readOnly={!mayEdit} placeholder="counselor@example.org"
+              aria-label="Email address" onChange={e => edit(i, { email: e.target.value, name: null, cannot_open: [] })} />
+            {KINDS.map(k => (
+              <label key={k.key} className="flex items-center gap-1.5 text-sm text-slate-700 whitespace-nowrap">
+                <input type="checkbox" checked={p[k.key]} disabled={!mayEdit} onChange={e => edit(i, { [k.key]: e.target.checked })} />
+                {k.label}
+              </label>
+            ))}
+            {mayEdit && <button className="text-sm text-red-600 hover:underline" aria-label={`Remove ${p.email || 'this person'}`}
+              onClick={() => { save.reset(); setDraft(people.filter((_, n) => n !== i)); }}>Remove</button>}
+          </div>
+          {p.cannot_open.length > 0 && (
+            <p className="text-xs text-amber-700 mt-1">
+              Gets the email but can&rsquo;t open {KINDS.filter(k => p.cannot_open.includes(k.key)).map(k => k.page).join(', ')} in ClassGuard.{' '}
+              {p.name ? 'Add the permission to one of their roles.' : 'This address has no account yet.'}
+            </p>
+          )}
+        </div>
+      ))}
+      {mayEdit && (changed || school.people.length > 0) && (
+        <div className="flex flex-wrap items-center gap-3 mt-2">
+          {changed && <button className="btn-primary text-sm" disabled={save.isPending} onClick={() => save.mutate()}>Save</button>}
+          {changed && <button className="btn-secondary text-sm" onClick={() => { save.reset(); setDraft(null); }}>Cancel</button>}
+          {!changed && <button className="btn-secondary text-sm" disabled={test.isPending} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send Test'}</button>}
+          {save.isError && <span className="text-sm text-red-600" role="alert">{save.error.message}</span>}
+          {test.isError && <span className="text-sm text-red-600" role="alert">{test.error.message}</span>}
+          {test.isSuccess && !changed && <span className="text-sm text-green-700">Sent to {test.data.sentTo.join(', ')}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The people of a student's own school hear first.
+function SchoolAlerts() {
+  const qc = useQueryClient();
+  const { can } = useAuth();
+  const mayEdit = can('safety_alerts.edit');
+  const { data, error } = useQuery({ queryKey: ['safety-recipients'], queryFn: () => api.get('/safety-recipients') });
+  const delay = useMutation({
+    mutationFn: minutes => api.put('/safety-recipients/delay', { minutes }),
+    onSuccess: saved => qc.setQueryData(['safety-recipients'], saved),
+  });
+
+  return (
+    <Section title="By School">
+      <p className="text-sm text-slate-600 mb-4">
+        Add the counselor and principal of each school. They get the email first when one of their own students sets off an urgent alert.
+      </p>
+      {error && <p className="text-sm text-red-600" role="alert">{error.message}</p>}
+      {data && <>
+        <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700 mb-2">
+          The district list hears
+          <select className="input w-auto" value={data.delay_minutes} disabled={!mayEdit || delay.isPending} onChange={e => delay.mutate(Number(e.target.value))}>
+            {data.delays.map(m => <option key={m} value={m}>{m ? `${m} minutes later, if nobody has started on it` : 'at the same time'}</option>)}
+          </select>
+        </label>
+        {delay.isError && <p className="text-sm text-red-600" role="alert">{delay.error.message}</p>}
+        {data.schools.length
+          ? data.schools.map(s => <SchoolPeople key={s.id} school={s} mayEdit={mayEdit} />)
+          : <p className="text-sm text-slate-500">No schools yet. Add them under <Link className="text-primary-600 hover:underline" to="/admin/roster">Roster Sync</Link>.</p>}
+        {data.students_without_school > 0 && data.schools.length > 0 && (
+          <p className="text-sm text-slate-500 border-t border-slate-100 pt-3">
+            {data.students_without_school === 1 ? '1 student has' : `${data.students_without_school.toLocaleString()} students have`} no school. Their alerts go straight to the district list.
+          </p>
+        )}
+      </>}
+    </Section>
+  );
+}
+
 const TABS = ['Flagged Keywords', 'Alerting'];
 
 export default function SafetyAlertsPage() {
@@ -182,7 +288,7 @@ export default function SafetyAlertsPage() {
     <div className="p-6 max-w-3xl mx-auto">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">Safety Alerts</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Content flagging and urgent-alert delivery</p>
+        <p className="text-slate-500 text-sm mt-0.5">Which words are flagged, and who hears about urgent alerts</p>
       </div>
 
       <div className="flex gap-1 border-b border-slate-200 mb-5">
@@ -198,7 +304,7 @@ export default function SafetyAlertsPage() {
       </div>
 
       {tab === 'Flagged Keywords' && <FlaggedKeywordsTab />}
-      {tab === 'Alerting' && <AlertingTab />}
+      {tab === 'Alerting' && <><SchoolAlerts /><AlertingTab /></>}
     </div>
   );
 }

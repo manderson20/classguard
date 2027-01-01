@@ -404,7 +404,7 @@ cmd_switch() {
   rename_db "$NEW_DB" classguard
   DB=postgres sql "ALTER DATABASE classguard ALLOW_CONNECTIONS true"
 
-  # Versions before 0.65 read the DHCP leases from the database.
+  # Versions before 0.68 read the DHCP leases from the database.
   if ! grep -q leases-to-database infrastructure/kea/entrypoint.sh && docker exec "$KEA" grep -q leases-to-database /entrypoint.sh 2>/dev/null; then
     docker exec "$KEA" /entrypoint.sh leases-to-database || fail "The list of addresses that devices use couldn't be handed to the earlier version."
   fi
@@ -596,7 +596,7 @@ cmd_follow() {
   tree_is_clean || fail "Files in $REPO_DIR were changed by hand, so this standby can't switch to the primary's version."
   checkout_code "$2"
   docker compose build --parallel
-  # The same services install.sh starts on a standby. Before version 0.65 that
+  # The same services install.sh starts on a standby. Before version 0.68 that
   # was without DHCP, and a leftover Kea would go on giving out addresses.
   local services=(redis api dns frontend)
   if grep -q 'redis api dns frontend kea' install.sh; then services+=(kea); else docker compose rm -sf kea || true; fi

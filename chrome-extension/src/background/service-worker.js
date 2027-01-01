@@ -5,6 +5,7 @@
 import { getGoogleToken, getStoredJWT, getStoredUser, storeAuth, clearAuth } from '../lib/auth.js';
 import { apiFetch, getServerUrl }  from '../lib/api.js';
 import { enforcePolicy }           from '../lib/rules.js';
+import { checkOpened, checkOpenPages, checkPage, holdLock } from '../lib/openPages.js';
 import { applyLockdownState, dropExpiredLockdown, registerLockdownListeners } from '../lib/lockdownGuard.js';
 import { classifyPublicIpLiteral } from '../lib/directIp.js';
 import { fixSearchUrl }           from '../lib/googleSearch.js';
@@ -13,6 +14,8 @@ import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/
 import { checkOpening, forgetBlocked, forgetIfChanged, rememberBlocked } from '../lib/siteLists.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
 import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
+import { deviceId } from '../lib/deviceId.js';
+import { showUnblockAnswers } from '../lib/unblockAnswers.js';
 import { limitTabs, openClassPages, openTab as createTab } from '../lib/classTools.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
@@ -55,6 +58,11 @@ chrome.webNavigation.onCommitted.addListener(checkSearchUrl, SEARCH_HOSTS);
 chrome.webNavigation.onCommitted.addListener(checkSiteLists, { url: [{ schemes: ['http', 'https'] }] });
 chrome.webNavigation.onHistoryStateUpdated.addListener(checkSearchUrl, SEARCH_HOSTS);
 registerLockdownListeners();
+chrome.webNavigation.onCommitted.addListener((details) => { checkOpened(details).catch(() => {}); });
+chrome.tabs.onActivated.addListener(() => holdLock(createTab));
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (tab.active && (change.url || change.status === 'complete')) holdLock(createTab);
+});
 chrome.tabs.onCreated.addListener(async (tab) => {
   await limitTabs(tab, await getCachedPolicy(), (tabId, text) => {
     chrome.tabs.sendMessage(tabId, { type: 'CG_SHOW_NOTICE', text }).catch(() => {});
@@ -185,6 +193,7 @@ async function syncPolicy(jwtOverride) {
     await enforcePolicy(policy);
     await applyLockdownState(policy);
     await openClassPages(policy);
+    await checkOpenPages();
     chrome.runtime.sendMessage({ type: 'CG_POLICY_UPDATED', policy }).catch(() => {});
   } catch (err) {
     console.error('[ClassGuard] Policy sync failed:', err.message);
@@ -195,6 +204,7 @@ async function syncPolicy(jwtOverride) {
     if (cached) {
       await enforcePolicy(cached);
       await applyLockdownState(cached);
+      await checkOpenPages();
     }
   }
 }
@@ -210,6 +220,7 @@ async function releaseExpiredCachedLockdown() {
   await chrome.storage.local.set({ [POLICY_CACHE_KEY]: released });
   await enforcePolicy(released);
   await applyLockdownState(released);
+  await checkOpenPages();
 }
 
 async function getCachedPolicy() {
@@ -421,7 +432,7 @@ async function forgetTab(tabId) {
 function checkSiteLists({ tabId, frameId, url, documentLifecycle }) {
   if (frameId !== 0 || documentLifecycle === 'prerender' || !url.startsWith('http')) return;
   getCachedPolicy()
-    .then(policy => checkOpening({ tabId, url }, policy, () => enforcePolicy(policy)))
+    .then(policy => checkOpening({ tabId, url }, policy, () => enforcePolicy(policy).then(checkOpenPages)))
     .catch(() => {}); // no answer from the server
 }
 
@@ -571,6 +582,7 @@ async function lockScreen(data) {
   for (const tab of tabs) {
     chrome.tabs.sendMessage(tab.id, { type: 'CG_LOCK_SCREEN', ...lockState }).catch(() => {});
   }
+  await holdLock(createTab);
 }
 
 async function unlockScreen() {
@@ -579,6 +591,7 @@ async function unlockScreen() {
   for (const tab of tabs) {
     chrome.tabs.sendMessage(tab.id, { type: 'CG_UNLOCK_SCREEN' }).catch(() => {});
   }
+  await holdLock(createTab);
 }
 
 // A staff member typed their code on the lock screen (pages/lock.js). Only the
@@ -718,10 +731,13 @@ async function sendHeartbeat() {
         title:  tab?.title || null,
         socket: isConnected(),
         screen_time: screenTime,
+        device_id:   await deviceId(),
+        extension_version: chrome.runtime.getManifest().version,
       },
     });
     await screenTimeSent(screenTime, reply);
     await setAiChatRecording(reply?.record_ai_chats === true);
+    await showUnblockAnswers(reply?.unblock_answers);
   } catch {}
 }
 
@@ -868,6 +884,11 @@ async function handleMessage(msg, sender) {
       }
     }
 
+    // A page asks as it opens whether it may be seen.
+    case 'CG_CHECK_PAGE':
+      if (!sender?.tab || sender.frameId !== 0) return { reason: null };
+      return await checkPage({ id: sender.tab.id, url: sender.url });
+
     case 'CG_BLOCKED_VISIT':
       if (!sender?.url?.startsWith(chrome.runtime.getURL('/blocked.html'))) return { ok: false };
       return blockedVisit(msg, sender.tab);
@@ -924,7 +945,7 @@ async function handleMessage(msg, sender) {
           await chrome.storage.local.set({ cg_overrides });
           // Re-enforce policy immediately with new override rule included
           await syncPolicy();
-          if (sender.tab) await openSiteOfCode(sender.tab.id, url, data.domain || domain);
+          if (sender.tab && !sender.frameId) await openSiteOfCode(sender.tab.id, url, data.domain || domain);
         }
         return data;
       } catch (e) {
