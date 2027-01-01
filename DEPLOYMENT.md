@@ -112,14 +112,13 @@ docker compose run --rm migrate    # re-run migrations (idempotent, safe)
 `install.sh` leaves Google OAuth commented out in `.env` — Google sign-in,
 Workspace sync, and the Chrome extension all need a real domain and Google
 Cloud OAuth credentials, set up in [§5](#5-google-admin--service-account-and-domain-wide-delegation)
-and [§6](#6-google-admin--force-installing-the-chrome-extension) below. Once
-`APP_URL` changes from an IP to a real domain, rebuild the frontend and
-extension so they pick it up:
+and [§6](#6-google-admin--force-installing-the-chrome-extension) below. After
+`APP_URL` changes from an IP to a real domain, rebuild the frontend. The
+extension follows the certificate's domain by itself.
 
 ```bash
-docker compose build frontend extension-builder
+docker compose build frontend
 docker compose up -d frontend
-docker compose run --rm extension-builder
 ```
 
 ---
@@ -275,51 +274,17 @@ curl https://classguard.yourdomain.org/api/v1/sync/status \
 
 ## 6. Google Admin — force-installing the Chrome extension
 
-### Build the extension package
+The steps are in one guide, **Chromebook Setup**: in ClassGuard under **Help
+Center**, and on the
+[wiki](https://github.com/manderson20/classguard/wiki/Chromebook-Setup). It covers
+the sign-in client, a test on one student, the settings in Google Admin, rolling
+out to everyone and undoing it.
 
-The extension's manifest needs this server's Google OAuth client ID baked in
-at build time (`chrome.identity.getAuthToken` requires it to be static, not
-loaded at runtime). Build it once after `GOOGLE_CLIENT_ID`/`APP_URL` are set
-in `.env`:
-
-```bash
-cd /opt/classguard
-docker compose build extension-builder
-docker compose run --rm extension-builder
-```
-
-This writes the extension build to a shared volume that the frontend
-container serves at `https://classguard.yourdomain.org/downloads/`. Admin →
-Settings → Extension tab has a **Download Extension** button that fetches
-the same files. Re-run the two commands above any time `GOOGLE_CLIENT_ID` or
-`APP_URL` changes — the server's URL itself does *not* require a rebuild,
-since the extension discovers it at runtime via `chrome.storage.managed`
-(see "Upload to Google Admin" below).
-
-Use `infrastructure/google-admin/forced-extension-policy.json`.
-
-### Before uploading
-
-Replace the placeholders in the JSON:
-
-| Placeholder | Replace with |
-|-------------|---------------|
-| `EXTENSION_ID` | Your published extension's Chrome Web Store ID |
-| `CLASSGUARD_BACKEND_URL` | `https://classguard.yourdomain.org` |
-| `CLASSGUARD_GOOGLE_CLIENT_ID` | OAuth 2.0 client ID from Google Cloud Console |
-
-### Upload to Google Admin
-
-1. Devices > Chrome > Apps & Extensions > Users & Browsers.
-2. Select the target OU (e.g., `/Students`).
-3. Click **+** > Add from Chrome Web Store > enter the Extension ID.
-4. Set **Installation policy** to **Force install**.
-5. Under **Policy for extensions**, paste the `managed_configuration` block
-   from the JSON file.
-6. Save.
-
-Students will receive the extension silently on their next Chrome sign-in.
-It cannot be removed or disabled by the user.
+On the server there is nothing to run. ClassGuard builds the extension by itself
+within about a minute after the client ID is saved under **System > Integrations
+> Google Workspace > Chrome Extension**, and serves it at
+`https://classguard.yourdomain.org/downloads/`. Chrome needs a valid certificate
+at that address, see [§7](#7-tls-certificate--lets-encrypt-via-dns-01).
 
 ---
 
