@@ -205,6 +205,7 @@ router.post('/sync/google', ...auth, async (req, res) => {
   const turnOff = parseInt(req.body?.turn_off, 10) || 0;
   res.json({ status: 'started' });
   recordSyncOutcome('google', () => google.syncAll(req.user.userId, { turnOff }));
+  require('../services/bookmarks').syncIfUsed().catch(err => console.error('[sync] bookmarks:', err.message));
 });
 
 // GET /api/v1/integrations/google/ou-role-preview — every distinct OU

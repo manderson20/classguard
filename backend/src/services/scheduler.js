@@ -486,6 +486,9 @@ function startScheduler() {
     runNightlyJobs().catch(err => console.error('[scheduler] nightly jobs error:', err.message));
   });
 
+  // Every server, because each one serves the website with its own copy.
+  cron.schedule('* * * * *', () => acmeTls.syncCertFromDb());
+
   // DNS log drain runs on every node regardless of RUN_CRON_JOBS — a standby
   // actively serving DNS still has its own Redis stream of queries it
   // personally resolved, and those need draining (and, on a standby, forwarding
@@ -544,6 +547,11 @@ function startScheduler() {
     require('./screenshotCopies').copyMissing().catch(err => console.error('[scheduler] screenshot copies error:', err.message));
   });
 
+  // Chat files the school no longer keeps — every node, each its own files.
+  cron.schedule('50 4 * * *', () => {
+    require('./evidenceRetention').removeChatFiles().catch(err => console.error('[scheduler] chat file clean-up error:', err.message));
+  });
+
   // DNS filtering caches — every node, regardless of RUN_CRON_JOBS. Each
   // node's DNS engine reads its OWN local Redis, but the jobs that fill it
   // (category import, blocklist sync, local-record edits) only run on the
@@ -577,6 +585,11 @@ function startScheduler() {
   }
 
   console.log('[scheduler] starting background jobs');
+
+  // Stored passwords and keys — every minute, so a new one is soon scrambled
+  const scramble = () => require('./storedSecrets').sweep().catch(err => console.error('[scheduler] stored passwords error:', err.message));
+  setTimeout(scramble, 20_000);
+  cron.schedule('* * * * *', scramble);
 
   // Penalty box expiry — every 5 minutes
   cron.schedule('*/5 * * * *', () => {
@@ -809,6 +822,7 @@ function startScheduler() {
 
   // Screen time, app use and uses of override codes — daily 3:45am.
   nightly('03:45', () => {
+    require('./evidenceRetention').prune().catch(err => console.error('[scheduler] screenshot and chat file prune error:', err.message));
     require('./usageRetention').prune().catch(err => console.error('[scheduler] screen time and app use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
     staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));

@@ -83,3 +83,26 @@ db('the token is shown once, stored as a hash, works once, and decides the role'
   assert.equal(joined.body.node.ha_role, 'standby');
   assert.equal((await join(made.token)).status, 401);
 });
+
+db('a new server needs the same version and a name of its own, and keeps its invite until then', async () => {
+  const { body: made } = await call('superadmin', 'POST', '/invites', { label: tag, ha_role: 'standby' });
+  const join = (extra) => call(null, 'POST', '/join', { token: made.token, node_id: `m-${tag}`, api_url: 'http://10.9.9.8:3001', version: config.version, request_replica: true, tls_cert, pubkey, ...extra });
+  const older = await join({ version: '0.1.0' });
+  assert.equal(older.status, 409);
+  assert.match(older.body.error, /same version/);
+  for (const node_id of [config.node.id, `n-${tag}`]) assert.equal((await join({ node_id })).body.name_taken, true);
+  // Without an invite, nothing is said about the cluster.
+  assert.equal((await join({ token: made.token.replace(/^./, c => (c === '0' ? '1' : '0')), node_id: config.node.id })).status, 401);
+  assert.equal((await join({ request_replica: false })).status, 201);
+});
+
+db('only this server\'s own script gets the plan for joining', async () => {
+  process.env.INTERNAL_SECRET ||= 'own-secret';
+  for (const path of ['/join-plan', '/join-status']) assert.equal((await call(null, 'GET', path)).status, path === '/join-plan' ? 403 : 401);
+  assert.equal((await call('superadmin', 'GET', '/join-plan')).status, 403);
+  assert.equal((await call('admin', 'GET', '/join-status')).status, 403);
+  const own = await fetch(`${base}/join-plan`, { headers: { 'x-internal-secret': process.env.INTERNAL_SECRET } });
+  assert.deepEqual(await own.json(), { plan: null });
+  const outside = await fetch(`${base}/join-plan`, { headers: { 'x-internal-secret': process.env.INTERNAL_SECRET, 'x-real-ip': '10.0.0.9' } });
+  assert.equal(outside.status, 403);
+});

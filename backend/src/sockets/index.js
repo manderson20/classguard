@@ -68,6 +68,7 @@ const setupSockets = (io) => {
     // Every staff member joins this room, for notices such as an internet outage.
     if (role && role !== 'student') {
       socket.join('role:staff');
+      socket.join(`account:${socket.user.impersonatedBy?.id || userId}`);
     } else {
       // In case the screen was unlocked while this device was offline.
       wasUnlocked(userId).then(yes => { if (yes) socket.emit('lock:release'); }).catch(() => {});
@@ -80,6 +81,7 @@ const setupSockets = (io) => {
 
     // New unblock requests reach whoever may answer them.
     if (can(socket.user, 'unblock_requests.edit')) socket.join('unblock-requests');
+    if (can(socket.user, 'penalty_box_requests.edit')) socket.join('penalty-requests');
 
     // Urgent AI chats only reach people who may read them.
     if (can(socket.user, 'ai_chats.view'))       socket.join('ai-chats:student');
@@ -205,6 +207,8 @@ const setupSockets = (io) => {
   // ---------------------------------------------------------------------------
 
   // Policy updates: push to student's extension so it reloads its DNR rules
+  events.on('account:signed_out', ({ userId }) => io.in(`account:${userId}`).disconnectSockets(true));
+
   events.on('policy:updated', ({ studentId }) => {
     if (studentId) {
       io.to(`student:${studentId}`).emit('policy:updated', { studentId });
@@ -254,6 +258,13 @@ const setupSockets = (io) => {
   events.on('unblock:answered', ({ userId, ...request }) => {
     if (userId) io.to(`student:${userId}`).emit('unblock:answered', request);
     io.to('unblock-requests').emit('unblock:done', { id: request.id });
+  });
+
+  // The same for Penalty Box requests. userId is the teacher who asked.
+  events.on('penalty:requested', request => io.to('penalty-requests').emit('penalty:requested', request));
+  events.on('penalty:answered', ({ userId, ...request }) => {
+    if (userId) io.to(`student:${userId}`).emit('penalty:answered', request);
+    io.to('penalty-requests').emit('penalty:done', { id: request.id });
   });
 
   // Student tab activity: forward to all class rooms the student belongs to

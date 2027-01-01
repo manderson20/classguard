@@ -42,7 +42,6 @@ export default [
     // off the list once its names are in Title Case. New pages are checked.
     files: ['src/**/*.jsx'],
     ignores: [
-      'src/pages/PenaltyBox.jsx',
       'src/pages/Wallboard.jsx',
       'src/pages/admin/BackupPage.jsx',
       'src/pages/admin/BellSchedulePage.jsx',
@@ -61,9 +60,6 @@ export default [
       'src/pages/admin/NetworkToolsPage.jsx',
       'src/pages/admin/NtpPage.jsx',
       'src/pages/admin/PhoneSystemPage.jsx',
-      'src/pages/admin/PoliciesPage.jsx',
-      'src/pages/admin/PolicyEditor.jsx',
-      'src/pages/admin/PolicySimulator.jsx',
       'src/pages/admin/RadiusPage.jsx',
       'src/pages/admin/RosterPage.jsx',
       'src/pages/admin/SettingsPage.jsx',

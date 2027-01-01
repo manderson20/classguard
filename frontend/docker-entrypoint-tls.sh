@@ -43,17 +43,18 @@ if [ ! -s "$NODE_CERT" ] || [ ! -s "$NODE_KEY" ]; then
   mv "$NODE_CERT.new" "$NODE_CERT"
 fi
 
-# Background watcher: reload nginx whenever the cert files change (e.g. after
-# the API container issues/renews a Let's Encrypt cert into the shared volume).
+# Background watcher: reload nginx whenever the cert files or the domain name
+# change (e.g. after the API container issues/renews a Let's Encrypt cert into the
+# shared volume).
 # Runs detached — this script is sourced by nginx's own entrypoint, which
 # starts nginx itself afterward, so we must not exec/block here.
 (
   last=""
   while true; do
     sleep 30
-    cur=$(stat -c '%Y' "$CERT" "$KEY" 2>/dev/null | tr '\n' '-')
+    cur=$(stat -c '%n %Y' "$CERT" "$KEY" "$CERT_DIR/server-name.conf" 2>/dev/null | tr '\n' '-')
     if [ -n "$last" ] && [ "$cur" != "$last" ]; then
-      echo "[tls] Certificate changed — reloading nginx"
+      echo "[tls] Certificate or domain name changed — reloading nginx"
       nginx -s reload 2>/dev/null || true
     fi
     last="$cur"
