@@ -50,6 +50,8 @@ test('the wall dashboard only uses items that exist, on the host it is given', (
     const [dashboard] = wallDashboard('My host', { dhcp: used, radius: used, servers }).zabbix_export.dashboards;
     assert.equal(dashboard.pages.length, pages);
     assert.ok(!JSON.stringify(dashboard).includes(TEMPLATE));
+    // Zabbix finds these by visible name, so the host name may match nothing.
+    for (const { value } of dashboard.pages.flatMap(p => p.widgets).flatMap(w => w.fields).filter(f => f.name.includes('.hosts.'))) assert.equal(value, '*');
     assert.equal(JSON.stringify(dashboard).includes('DHCP'), used);
     assert.equal(JSON.stringify(dashboard).includes('radius'), used);
     const references = dashboard.pages.flatMap(p => p.widgets).flatMap(w => w.fields).filter(f => f.name === 'reference').map(f => f.value);
