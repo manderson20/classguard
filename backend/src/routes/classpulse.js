@@ -482,6 +482,8 @@ router.post('/lessons/:lessonId/import-slides', ownGoogleFiles, async (req, res)
     res.status(201).json(result);
   } catch (err) {
     res.status(502).json({ error: `Slides import failed: ${err.message}` });
+  }
+});
 
 // Newer pictures and new slides from the presentations this lesson came from.
 router.post('/lessons/:lessonId/update-slides', ownGoogleFiles, async (req, res) => {
@@ -495,8 +497,6 @@ router.post('/lessons/:lessonId/update-slides', ownGoogleFiles, async (req, res)
     res.json({ ...result, pages: (await getLessonDetail(lessonId)).pages });
   } catch (err) {
     res.status(err.status || 502).json({ error: err.status ? err.message : `Google Slides didn’t answer as expected: ${err.message}` });
-  }
-});
   }
 });
 

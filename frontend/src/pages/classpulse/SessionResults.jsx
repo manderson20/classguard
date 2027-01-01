@@ -116,7 +116,7 @@ function NumberResults({ question, studentsById }) {
 
 function SlideResults({ question, studentsById }) {
   const picture = useSlidePicture(question.image_url ? { id: question.page_id, image_url: question.image_url } : null);
-  const shown = question.has_image ? picture : null;
+  const shown = question.image_url ? picture : null;
   const nameOf = r => studentsById[r.student_id]?.full_name || 'Unknown student';
   return question.question_type === 'draw'
     ? <DrawingGrid answers={question.responses} picture={shown} nameOf={nameOf} />

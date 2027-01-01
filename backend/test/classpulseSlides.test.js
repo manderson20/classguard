@@ -1,3 +1,4 @@
+/* global Response */
 // A lesson that is updated after its Google Slides presentation changed.
 process.env.JWT_SECRET ||= 'test-secret';
 const HAS_DB = !!process.env.DATABASE_URL;
@@ -8,8 +9,11 @@ process.env.SCREENSHOT_DIR = require('fs').mkdtempSync(require('path').join(requ
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const express = require('express');
+const jwt = require('jsonwebtoken');
 const { query } = require('../src/db');
-const { importPresentation, updateFromGoogle, resolveSlideImagePath } = require('../src/services/googleSlides');
+const googleSlides = require('../src/services/googleSlides');
+const { importPresentation, updateFromGoogle, resolveSlideImagePath } = googleSlides;
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
@@ -60,4 +64,47 @@ test('an update keeps the questions, the order and what is gone in Google Slides
   globalThis.fetch.mock.mockImplementationOnce(async () => new Response('', { status: 500 }), globalThis.fetch.mock.callCount() + 2);
   await assert.rejects(update());
   assert.deepEqual(await sees(), before);
+});
+
+test('the update through the server, as the button asks for it', { skip: !HAS_DB }, async t => {
+  let words = 'one';
+  const google = { presentations: {
+    get: async () => ({ data: { title: 'Deck', slides: [{ objectId: 'a' }] } }),
+    pages: { getThumbnail: async () => ({ data: { contentUrl: 'x' } }) },
+  } };
+  const realFetch = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', (url, ...rest) => (url === 'x' ? Promise.resolve(new Response(Buffer.concat([PNG, Buffer.from(words)]))) : realFetch(url, ...rest)));
+  // Everything is real except Google itself
+  t.mock.method(googleSlides, 'importPresentation', (email, deck, lesson) => importPresentation(email, deck, lesson, google));
+  t.mock.method(googleSlides, 'updateFromGoogle', (email, lesson) => updateFromGoogle(email, lesson, google));
+
+  const app = express();
+  app.use(express.json());
+  app.use('/classpulse', require('../src/routes/classpulse'));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(done => server.once('listening', done));
+  t.after(() => server.close());
+  const person = async name => {
+    const { rows: [u] } = await query("INSERT INTO users (email, full_name, role) VALUES ($1, $2, 'teacher') RETURNING id", [`${name}-${Date.now()}@example.org`, name]);
+    t.after(() => query('DELETE FROM users WHERE id = $1', [u.id]));
+    return jwt.sign({ userId: u.id, role: 'teacher', email: 'x@example.org' }, process.env.JWT_SECRET, { expiresIn: '5m' });
+  };
+  const call = async (token, path, body = {}) => {
+    const res = await realFetch(`http://127.0.0.1:${server.address().port}/classpulse${path}`, {
+      method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` } });
+    return [res.status, await res.json()];
+  };
+  const [owner, other] = [await person('owner'), await person('other')];
+  const [, lesson] = await call(owner, '/lessons', { title: 'Deck' });
+  const update = token => call(token, `/lessons/${lesson.id}/update-slides`);
+
+  assert.equal((await update(other))[0], 403);
+  assert.deepEqual(await update(owner), [409, { error: 'This lesson has no slides from Google Slides' }]);
+  assert.equal((await call(owner, `/lessons/${lesson.id}/import-slides`, { presentation_id: 'deck' }))[0], 201);
+  words = 'better';
+  const [status, result] = await update(owner);
+  assert.deepEqual([status, result.changed, result.added, result.gone, result.pages.length], [200, 1, 0, [], 1]);
+  const [, session] = await call(owner, '/sessions/start', { lesson_id: lesson.id });
+  assert.match((await update(owner))[1].error, /End it first/);
+  await call(owner, `/sessions/${session.id}/end`);
 });
