@@ -46,8 +46,10 @@ const add = async (name, ids = {}) => (await run(
   [at(name), name, ids.google ?? null, ids.roster ?? null])).rows[0].id;
 const get = async id => (await run('SELECT email, google_id, oneroster_sourced_id AS roster, is_active FROM users WHERE id = $1', [id])).rows[0];
 const idOf = async email => (await run('SELECT id FROM users WHERE email = $1', [email])).rows[0]?.id;
-const syncGoogle = people => google.syncUsers(
-  { users: { list: async () => ({ data: { users: people.map(([id, name]) => ({ id: `${tag}-${id}`, primaryEmail: at(name), name: { fullName: name }, orgUnitPath: '/' })) } }) } }, null);
+const directoryOf = people => ({ users: { list: async () => ({ data: {
+  users: people.map(([id, name]) => ({ id: `${tag}-${id}`, primaryEmail: at(name), name: { fullName: name }, orgUnitPath: '/' })),
+} }) } });
+const syncGoogle = people => google.syncUsers(directoryOf(people), null);
 
 test('Google: the account follows the person, also when two swap addresses', options, async () => {
   const [ann, bea, cal] = [await add('ann', { google: `${tag}-1` }), await add('bea', { google: `${tag}-2` }), await add('cal', { google: `${tag}-3` })];
@@ -79,15 +81,51 @@ test('Google: only accounts never linked to Google stay on when they are not in 
 test('Google: an address another account here has is reported, and the rest still syncs', options, async () => {
   const [ann, made, oneRosterOnly] = [await add('ann', { google: `${tag}-1` }), await add('taken', { google: `local:${tag}` }), await add('kim')];
   const { problem } = await syncGoogle([[1, 'taken'], [2, 'x'.repeat(300)], [3, 'kim'], [4, 'zoe']]);
-  assert.match(problem, /^Everyone else is up to date, but 2 people need a look\./);
+  assert.match(problem, /^Everything else is up to date, but 2 records need a look\./);
   assert.match(problem, new RegExp(`ann\\.${tag}@example\\.test is now taken\\.${tag}@example\\.test in Google, but another ClassGuard account \\(taken\\)`));
   assert.match(problem, /was skipped: value too long/);
   assert.equal((await get(ann)).email, at('ann'));
   assert.deepEqual([(await get(made)).google_id, (await get(made)).is_active], [`local:${tag}`, true], 'an account made here stays on');
   assert.equal((await get(oneRosterOnly)).google_id, `${tag}-3`);
   assert.ok(await idOf(at('zoe')));
-  const { rows } = await run(`SELECT 1 FROM audit_log WHERE action = 'sync_person_problem' AND details->>'problem' LIKE $1`, [`%${tag}%`]);
+  const { rows } = await run(`SELECT 1 FROM audit_log WHERE action = 'sync_record_problem' AND details->>'problem' LIKE $1`, [`%${tag}%`]);
   assert.equal(rows.length, 2);
+});
+
+test('Google: catching up after a summer', options, async () => {
+  // 100 seniors left, 100 new students came (10 got a senior's address), 20
+  // students have a new name, and 5 teachers left.
+  const insert = (from, to, name, ou, role = 'student') => run(
+    `INSERT INTO users (google_id, email, full_name, role, google_ou)
+     SELECT $1 || i, $2 || i || $3, $2 || i, $4, $5 FROM generate_series($6::int, $7::int) i`,
+    [`${tag}-`, name, at(''), role, ou, from, to]);
+  await insert(1, 200, 'kid', '/Students/Grade 9');
+  await insert(201, 300, 'senior', '/Students/Class of 2026');
+  await insert(301, 305, 'teacher', '/Employees', 'teacher');
+  const list = [];
+  for (let i = 1; i <= 200; i++) list.push([i, i <= 20 ? `renamed${i}` : `kid${i}`]);
+  for (let i = 401; i <= 500; i++) list.push([i, i <= 410 ? `senior${i - 200}` : `new${i}`]);
+
+  const first = await syncGoogle(list);
+  assert.equal(first.missing, 105);
+  assert.match(first.problem, /^105 of 405 accounts are missing from Google's list of 300 people, so nobody was turned off\. They are 100 students, last in \/Students\/Class of 2026 \(100\); and 5 staff accounts, last in \/Employees \(5\)\. Everyone in Google's list was updated\.$/);
+  const seen = async where => (await run(`SELECT COUNT(*)::int AS n FROM users WHERE google_id LIKE $1 AND ${where}`, [`${tag}-%`])).rows[0].n;
+  assert.deepEqual([await seen('is_active'), await seen(`email LIKE 'renamed%'`), await seen(`email LIKE 'former-%'`)], [405, 20, 10]);
+
+  const second = await google.syncUsers(directoryOf(list), null, { turnOff: first.missing });
+  assert.deepEqual([second.problem, second.missing, await seen('is_active')], [null, 0, 300]);
+});
+
+test('Google: one bad group is skipped, and the others get their members', options, async () => {
+  const ann = await add('ann', { google: `${tag}-1` });
+  const { count, problem } = await google.syncGroups({
+    groups:  { list: async () => ({ data: { groups: [{ name: 'x'.repeat(300), email: at('bad') }, { name: 'Robotics', email: at('robotics') }] } }) },
+    members: { list: async () => ({ data: { members: [{ email: at('ann') }] } }) },
+  }, null);
+  assert.equal(count, 2);
+  assert.match(problem, /1 record needs a look\. The group bad\..* was skipped: value too long/);
+  const { rows } = await run('SELECT g.google_group_email FROM group_members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = $1', [ann]);
+  assert.deepEqual(rows.map(r => r.google_group_email), [at('robotics')]);
 });
 
 test('Google Classroom: a changed address keeps the account, and a bad one only skips that person', options, async () => {
@@ -98,7 +136,7 @@ test('Google Classroom: a changed address keeps the account, and a bad one only 
     teachers: { list: async () => ({ data: {} }) },
     students: { list: async () => ({ data: { students: [student(2, 'x'.repeat(300)), student(1, 'ann.new'), student(3, 'ben')] } }) },
   } });
-  await assert.rejects(classroom.syncClassroom(null), /1 person needs a look/);
+  await assert.rejects(classroom.syncClassroom(null), /1 record needs a look/);
   assert.equal((await get(ann)).email, at('ann.new'));
   const { rows } = await run('SELECT u.email FROM class_members m JOIN users u ON u.id = m.student_id JOIN classes c ON c.id = m.class_id WHERE c.google_classroom_id = $1 ORDER BY 1', [tag]);
   assert.deepEqual(rows.map(r => r.email), [at('ann.new'), at('ben')]);
@@ -122,7 +160,7 @@ test('OneRoster: follows the person, leaves Google addresses alone, and keeps si
     assert.equal((await get(cal)).roster, `${tag}-cal`);
     assert.equal((await get(await idOf(at('family')))).roster, `${tag}-sib1`);
     const { rows: [{ last_error }] } = await run('SELECT last_error FROM oneroster_sources WHERE id = $1', [source]);
-    assert.match(last_error, /2 people need a look.*belongs to more than one person.*sib2 was skipped.*none has no email/);
+    assert.match(last_error, /2 records need a look.*belongs to more than one person.*sib2 was skipped.*none has no email/);
   } finally { Object.assign(axios, real); }
 });
 

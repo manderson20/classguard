@@ -17,7 +17,7 @@
 
 const { pool } = require('../db');
 const { dropMissingStudents } = require('./rosterSync');
-const { rosterAddress, savePerson, report } = require('./peopleSync');
+const { rosterAddress, saveRecord, report } = require('./peopleSync');
 
 // ---------------------------------------------------------------------------
 // OAuth2 client credentials token fetch
@@ -118,7 +118,7 @@ async function upsertUser(orUser, sourcedIds, problems) {
 
   if (!sourcedId) return null;
 
-  return savePerson(problems, address || sourcedId, async () => {
+  return saveRecord(problems, address || sourcedId, async () => {
     const { email, problem } = await rosterAddress(sourcedId, address, sourcedIds);
     if (problem) problems.push(problem);
     if (!email) return null;

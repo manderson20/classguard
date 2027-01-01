@@ -21,7 +21,7 @@
 const { pool } = require('../db');
 const { getServiceAccountAuth } = require('./google');
 const { dropMissingStudents } = require('./rosterSync');
-const { googleAddress, savePerson, report } = require('./peopleSync');
+const { googleAddress, saveRecord, report } = require('./peopleSync');
 
 async function getAuth() {
   return getServiceAccountAuth([
@@ -45,7 +45,7 @@ async function upsertUser(profile, role, problems) {
 
   if (!address) return null;
 
-  return savePerson(problems, address, async () => {
+  return saveRecord(problems, address, async () => {
     const { email, problem } = await googleAddress(googleId, address);
     if (problem) problems.push(problem);
     const { rows } = await pool.query(

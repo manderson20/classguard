@@ -23,7 +23,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Changed
 
-- One person who can't be saved no longer stops the Google, Google Classroom or OneRoster sync. Everyone else is updated, and the page names who needs a look and why. The audit log in the database keeps that too, and every changed address.
+- One person or Google group that can't be saved no longer stops the Google, Google Classroom or OneRoster sync. Everything else is updated, and the page names what needs a look and why. The audit log in the database keeps that too, and every changed address.
+- **Sync users/groups** now has the same stop as the nightly sync. When more than 20 accounts and 5% of the school (it was 25%) are missing from Google's list, both turn nobody off. The message says how many are missing and from which organizational units, and a separate button turns them off after you confirm.
 
 ### Upgrade notes
 

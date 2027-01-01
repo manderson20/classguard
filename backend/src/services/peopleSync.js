@@ -66,10 +66,10 @@ async function rosterAddress(sourcedId, email, othersIds) {
   return { email: holder ? holder.email : email, problem: null };
 }
 
-// Saves one person. When the database refuses their data, notes it and returns
+// Saves one person or group. When the database refuses their data, notes it and returns
 // null, so that the others still sync. Anything else, such as a lost
 // connection, still stops the sync.
-async function savePerson(problems, who, save) {
+async function saveRecord(problems, who, save) {
   try {
     return await save();
   } catch (err) {
@@ -85,10 +85,10 @@ async function report(problems) {
   if (!all.length) return null;
   for (const problem of all) {
     console.warn('[people]', problem);
-    await audit('sync_person_problem', null, { problem });
+    await audit('sync_record_problem', null, { problem });
   }
   const more = all.length > 5 ? ` And ${all.length - 5} more, in the server's log.` : '';
-  return `Everyone else is up to date, but ${all.length === 1 ? '1 person needs' : `${all.length} people need`} a look. ${all.slice(0, 5).join(' ')}${more}`;
+  return `Everything else is up to date, but ${all.length === 1 ? '1 record needs' : `${all.length} records need`} a look. ${all.slice(0, 5).join(' ')}${more}`;
 }
 
-module.exports = { googleAddress, rosterAddress, savePerson, report };
+module.exports = { googleAddress, rosterAddress, saveRecord, report };
