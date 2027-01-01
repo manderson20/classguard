@@ -75,7 +75,7 @@ Every standby fetches its own copy of each restore point through the primary's d
 
 ## Backups
 
-Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node. Restoring such a file targets a fresh node; over a populated database it is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).
+Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node, and be sent to an SFTP server such as a NAS. Restoring such a file targets a fresh node; over a populated database it is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).
 
 ---
 _[[Home]] · ClassGuard Help Center_
