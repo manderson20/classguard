@@ -181,11 +181,11 @@ if [ -e dist/old.pkg ]; then
   check "the old one keeps running" test "$(pgrep -x ClassGuardFilter)" = "$old"
   check "and keeps blocking" not opens https://example.org
   # How long connections are interrupted.
-  (while sleep 1; do opens https://example.com && echo ok || echo "no $(date +%T)"; done > "$work/during") & watcher=$!
+  (while sleep 1 && [ ! -e "$work/stop" ] && [ -d "$work" ]; do opens https://example.com && echo ok || echo "no $(date +%T)"; done > "$work/during") & watcher=$!
   echo now > "$work/when"
   check "it goes in when asked to" within 120 is_new
   sleep 20
-  kill "$watcher" 2>/dev/null
+  touch "$work/stop"; wait "$watcher"
   echo "  an allowed site failed $(grep -c no "$work/during") of $(grep -c . "$work/during") times while it was replaced"
   sleep 60
   if is restart; then echo "  macOS WANTS A RESTART to finish this."; else echo "  macOS didn't ask for a restart."; fi
