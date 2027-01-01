@@ -398,12 +398,12 @@ const PHASE_LABEL = {
   parsing:         'Parsing domain files…',
   importing:       'Importing to database…',
   done:            'Done',
-  error:           'Error',
+  error:           'Failed',
   rebuilding_cache:'Building Redis cache…',
   starting:        'Starting…',
 };
 
-function PhaseIndicator({ phase, error, domains, pairs, fileSizeMb }) {
+function PhaseIndicator({ phase, domains, pairs, fileSizeMb }) {
   const isDone  = phase === 'done';
   const isError = phase === 'error';
   const isActive = !isDone && !isError && phase !== 'queued';
@@ -420,7 +420,6 @@ function PhaseIndicator({ phase, error, domains, pairs, fileSizeMb }) {
       {fileSizeMb && phase === 'extracting' && <span className="opacity-70">({fileSizeMb} MB)</span>}
       {pairs && phase === 'importing' && <span className="opacity-70">({pairs.toLocaleString()} domains)</span>}
       {isDone && domains != null && <span className="opacity-70">({domains.toLocaleString()} domains)</span>}
-      {error && <span className="opacity-70 truncate max-w-[200px]">{error}</span>}
     </div>
   );
 }
@@ -466,20 +465,32 @@ function SourcesTab() {
 
   const isRunning = syncStatus.running;
 
+  // "done" only means the sync got to the end. Lists may have failed on the way.
+  const listName = slug => sourcesData?.sources.find(s => s.slug === slug)?.name || slug;
+  const lists    = Object.entries(syncStatus.sources || {});
+  const failed   = lists.filter(([, s]) => s.phase === 'error').map(([slug]) => listName(slug));
+  const tone     = isRunning ? 'blue'
+    : syncStatus.phase === 'error' || (failed.length && failed.length === lists.length) ? 'red'
+    : failed.length ? 'amber' : 'green';
+  const syncTitle = isRunning ? 'Sync in progress…'
+    : tone === 'green' ? 'Sync complete'
+    : tone === 'amber' ? `Sync finished, but ${failed.length} of ${lists.length} lists failed: ${failed.join(', ')}`
+    : failed.length ? `Sync failed: ${failed.join(', ')}` : 'Sync failed';
+
   return (
     <div className="space-y-5">
 
       {/* Live sync status banner */}
       {(isRunning || syncStatus.phase === 'done' || syncStatus.phase === 'error') && (
-        <div className={`rounded-xl border p-4 ${
-          isRunning         ? 'bg-blue-50 border-blue-200' :
-          syncStatus.phase === 'error' ? 'bg-red-50 border-red-200' :
-                             'bg-green-50 border-green-200'}`}>
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
+        <div role="status" className={`rounded-xl border p-4 ${{
+          blue: 'bg-blue-50 border-blue-200', red: 'bg-red-50 border-red-200',
+          amber: 'bg-amber-50 border-amber-200', green: 'bg-green-50 border-green-200' }[tone]}`}>
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <div className="flex flex-wrap items-center gap-2">
               {isRunning && <span className="w-2.5 h-2.5 rounded-full bg-blue-500 animate-pulse" />}
-              <span className={`font-semibold text-sm ${isRunning ? 'text-blue-800' : syncStatus.phase === 'error' ? 'text-red-700' : 'text-green-800'}`}>
-                {isRunning ? 'Sync in progress…' : syncStatus.phase === 'done' ? 'Sync complete' : 'Sync failed'}
+              <span className={`font-semibold text-sm ${{
+                blue: 'text-blue-800', red: 'text-red-700', amber: 'text-amber-800', green: 'text-green-800' }[tone]}`}>
+                {syncTitle}
               </span>
               {syncStatus.started_at && (
                 <span className="text-xs text-slate-500">
@@ -488,7 +499,7 @@ function SourcesTab() {
               )}
             </div>
             {syncStatus.completed_at && (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-500 whitespace-nowrap">
                 Finished {new Date(syncStatus.completed_at).toLocaleTimeString()}
               </span>
             )}
@@ -497,20 +508,26 @@ function SourcesTab() {
           {/* Per-source status */}
           {syncStatus.sources && (
             <div className="space-y-2">
-              {Object.entries(syncStatus.sources).map(([slug, s]) => (
-                <div key={slug} className="flex items-center gap-3">
-                  <span className="text-xs font-semibold text-slate-600 w-24 flex-shrink-0 uppercase">{slug}</span>
-                  <PhaseIndicator phase={s.phase} error={s.error} domains={s.domains}
+              {lists.map(([slug, s]) => (
+                <div key={slug} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="text-xs font-semibold text-slate-600 w-48 flex-shrink-0">{listName(slug)}</span>
+                  <PhaseIndicator phase={s.phase} domains={s.domains}
                     pairs={s.pairs} fileSizeMb={s.file_size_mb} />
+                  {s.error && <span className="text-xs text-red-700 break-words min-w-0">{s.error}</span>}
                 </div>
               ))}
+              {!isRunning && failed.length > 0 && (
+                <p className="text-xs text-slate-600">
+                  A list that failed keeps the websites it had. ClassGuard tries it again every night, or choose <b>Sync now</b> beside it below.
+                </p>
+              )}
             </div>
           )}
 
           {/* Rebuilding cache / done totals */}
           {(syncStatus.phase === 'rebuilding_cache' || syncStatus.phase === 'done') && (
             <div className="mt-2 flex items-center gap-2">
-              <span className="text-xs font-semibold text-slate-600 w-24 flex-shrink-0">Cache</span>
+              <span className="text-xs font-semibold text-slate-600 w-48 flex-shrink-0">Cache</span>
               <PhaseIndicator
                 phase={syncStatus.phase === 'rebuilding_cache' ? 'rebuilding_cache' : 'done'}
                 domains={syncStatus.cache_size}
@@ -585,12 +602,12 @@ function SourcesTab() {
                       </td>
                       <td className="px-3 py-2">
                         {live ? (
-                          <PhaseIndicator phase={live.phase} error={live.error}
+                          <PhaseIndicator phase={live.phase}
                             domains={live.domains} pairs={live.pairs} fileSizeMb={live.file_size_mb} />
                         ) : (
                           !s.last_error && <span className="text-xs text-slate-400">{s.last_synced_at ? 'Up to date' : 'Not synced'}</span>
                         )}
-                        {s.last_error && live?.phase !== 'error' && (
+                        {s.last_error && (
                           <div className="text-xs text-red-700 max-w-[260px] break-words">Last try failed: {s.last_error}</div>
                         )}
                         {s.last_error && s.last_failed_at && (
