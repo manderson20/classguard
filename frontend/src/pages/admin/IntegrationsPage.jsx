@@ -2513,6 +2513,8 @@ function ZabbixSection() {
   const [show,  setShow]  = useState(false);
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
+  const [host,  setHost]  = useState('ClassGuard');
+  const [wallError, setWallError] = useState('');
 
   const savedToken = settings.zabbix_metrics_token || '';
   const token  = tokenDraft ?? savedToken;
@@ -2541,6 +2543,13 @@ function ZabbixSection() {
     setError('');
     try { await downloadFile('/integrations/zabbix/template', 'classguard_system_by_http.yaml'); }
     catch (err) { setError(err.message); }
+  }
+
+  async function downloadWall(e) {
+    e.preventDefault();
+    setWallError('');
+    try { await downloadFile(`/integrations/zabbix/wall?host=${encodeURIComponent(host.trim())}`, 'classguard_wall_dashboard.yaml'); }
+    catch (err) { setWallError(err.message); }
   }
 
   return (
@@ -2644,6 +2653,42 @@ function ZabbixSection() {
             )}
           </div>
         </details>
+      </Card>
+
+      <Card title="Zabbix wall dashboard" icon="📺" subtitle="One ClassGuard screen in Zabbix, for a wall monitor">
+        <p className="text-sm text-slate-600">
+          Shows whether everything works, the main numbers and the open problems, large enough to read
+          from across a room. It includes DHCP and Wi-Fi sign-ins if you use them here. Download it again
+          after you start using them, or when you grow past 4 servers. It needs Zabbix 8.0, and the steps above have to be done first.
+        </p>
+        <ol className="mt-3 list-decimal pl-5 space-y-4 text-sm text-slate-600 marker:font-semibold marker:text-slate-800">
+          <li>
+            <p className="font-medium text-slate-800">Download the dashboard</p>
+            <form onSubmit={downloadWall} className="mt-1 flex flex-col gap-2">
+              <Field label="Host name in Zabbix" hint="Copy the Host name field of your ClassGuard host, not its visible name.">
+                <input className={INPUT} value={host} onChange={e => setHost(e.target.value)} autoComplete="off" spellCheck={false} />
+              </Field>
+              <div><button type="submit" className="btn-primary text-sm" disabled={!host.trim()}>Download wall dashboard</button></div>
+              {wallError && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{wallError}</p>}
+            </form>
+          </li>
+          <li>
+            <p className="font-medium text-slate-800">Import it</p>
+            <p>
+              In Zabbix, go to <b>Dashboards ▸ All dashboards</b>, choose <b>Import</b> and pick the file. If
+              Zabbix says that references to missing objects were ignored, the host name was different, or the
+              template is an older one. Correct that and import the file again.
+            </p>
+          </li>
+          <li>
+            <p className="font-medium text-slate-800">Put it on the screen</p>
+            <p>
+              Open <b>ClassGuard wall</b>, choose the full-screen button at the top right, and press F11. It fits a
+              1920 × 1080 screen, and Zabbix's dark theme suits it best. Only you can see it at first. If the screen
+              signs in as another Zabbix user, share the dashboard with that user.
+            </p>
+          </li>
+        </ol>
       </Card>
 
       <Card title="Wallboard" icon="🖥️" subtitle="Full-screen cluster dashboard for a wall monitor">

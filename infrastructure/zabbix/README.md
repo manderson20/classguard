@@ -19,6 +19,10 @@ has its own dashboard and alerts. Zabbix 7.0 or later; tested on 8.0.1.
 4. The dashboard is under **Monitoring ▸ Hosts ▸ Dashboards** for that host.
    Alert limits are the other macros.
 
+For a screen on the wall, Zabbix 8.0 can import a full-screen dashboard:
+download it under **Integrations ▸ Zabbix ▸ Zabbix wall dashboard**, which asks
+for the host's name in Zabbix, and import it under **Dashboards**.
+
 Things to know:
 
 - It reads `/metrics/system` once a minute: counts, ages and on/off values only,
@@ -45,8 +49,8 @@ FreeRADIUS/keepalived/update-watcher services, EAP certificate expiry and
 failed-update markers, plus the per-server `/metrics` endpoint. Template:
 [`templates/classguard_node_by_agent2.yaml`](templates/classguard_node_by_agent2.yaml).
 
-Before 0.46.0, ClassGuard also generated per-server hosts and a wall dashboard.
-The system template replaces both. Hosts made from them keep working, and you
+Before 0.46.0, ClassGuard also generated per-server hosts and an older wall
+dashboard. The system template and the new wall dashboard replace them. Hosts made from them keep working, and you
 can delete them once the new host shows data.
 
 ## Install
