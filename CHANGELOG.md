@@ -25,7 +25,7 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - **DNS Records** has **Add Zone** at the top, shows the first zone right away, and its buttons to edit, export or delete a zone are together under **Zone**.
 - **Network Infrastructure** lists your controllers in a table, with the result of the last test or sync.
 - Questions such as "Delete this subnet?" appear in ClassGuard's own window instead of the browser's. Removing a network controller or a DNS forward zone now asks first too.
-- These pages fit on a phone. Wide tables scroll inside their own box.
+- These pages work on a phone: bigger buttons to tap, and wide tables scroll inside their own box while the **⋯** menu stays in view. On a computer nothing gets bigger.
 
 ### Fixed
 
