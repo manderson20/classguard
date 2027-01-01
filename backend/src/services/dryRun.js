@@ -1,9 +1,10 @@
-// Dry Run Mode and Passive Mode outside the DNS engine: what each student's
-// Chrome is told while one is on, and keeping every server of a cluster in step.
+// Passive Mode outside the DNS engine: what each student's Chrome is told while
+// it is on, and keeping every server of a cluster in step. It stays on until
+// someone turns it off, or ends by itself at state.expiresAt.
 //
-// Both use the same Redis key and setting, so everything that respects one
-// respects the other. Dry run ends by itself. Passive mode has no end time
-// (state.passive), and also turns off what changes pages without blocking them.
+// "Dry run" is its older name. It lives on in the Redis key, the setting, the
+// dry_run_blocked action in DNS logs and the dryRun flag Chrome gets, because
+// other servers, stored logs and installed extensions still use those.
 const { query } = require('../db');
 const redis = require('../redis');
 
@@ -30,31 +31,27 @@ async function currentState() {
 // of passive mode. If that can't be looked up, they are treated like the rest.
 async function stateFor(studentId) {
   const state = await currentState();
-  if (!state?.passive || !studentId) return state;
+  if (!state || !studentId) return state;
   const testing = await redis.sismember(TEST_KEY, studentId).catch(() => 0);
   return testing ? null : state;
 }
 
 const isOn = async studentId => !!(await stateFor(studentId));
-const isPassive = async studentId => !!(await stateFor(studentId))?.passive;
 
-// The policy as Chrome should apply it right now. While dry run is on, its
-// block rules are taken out. Lessons, Penalty Box and test locks stay, since a
-// person started those on purpose. Not cached, so it ends as soon as dry run does.
+// The policy as Chrome should apply it right now. While passive mode is on, its
+// block rules are taken out, and so is what changes pages without blocking them.
+// Lessons, Penalty Box and test locks stay, since a person started those on
+// purpose. Not cached, so it ends as soon as passive mode does.
 async function forChrome(policy, studentId) {
   const state = await stateFor(studentId);
   if (!policy || !state) return policy;
-  const open = {
+  return {
     ...policy,
     dryRun: true,
+    passive: true,
     resolvedDenyDomains: [],
     resolvedUrlRules: (policy.resolvedUrlRules || []).filter(r => r.rule_type !== 'deny'),
     block_direct_ip: false,
-  };
-  if (!state.passive) return open;
-  return {
-    ...open,
-    passive: true,
     safe_search: false,
     block_ai_overviews: false,
     block_ai_mode: false,
@@ -66,21 +63,31 @@ async function forChrome(policy, studentId) {
 }
 
 // The shared setting is written first. If Redis then fails, this server copies
-// it from there within 15 seconds, like every other one.
-async function setPassive(on, who) {
+// it from there within 15 seconds, like every other one. Without minutes it has
+// no end. Changing the end while it is on keeps who turned it on, and when.
+async function setPassive(on, who, minutes) {
   if (!on) {
     await query('DELETE FROM settings WHERE key = $1', [SETTING]);
     await redis.del(KEY);
     return null;
   }
-  const state = { active: true, passive: true, enabledBy: who, enabledAt: Date.now() };
+  const before = await currentState();
+  const state = {
+    active: true, passive: true,
+    enabledBy: before?.enabledBy ?? who, enabledAt: before?.enabledAt ?? Date.now(),
+    ...(minutes && { expiresAt: Date.now() + minutes * 60_000 }),
+  };
   await query(
     `INSERT INTO settings (key, value) VALUES ($1, $2)
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [SETTING, JSON.stringify(state)]);
   await syncTestStudents(); // before the switch, so they never go without blocking
-  await redis.set(KEY, JSON.stringify(state));
+  await store(state);
   return state;
 }
+
+const store = state => (state.expiresAt
+  ? redis.set(KEY, JSON.stringify(state), 'PX', Math.max(state.expiresAt - Date.now(), 1))
+  : redis.set(KEY, JSON.stringify(state)));
 
 // Class lists change all the time, so this runs with every sync.
 async function syncTestStudents() {
@@ -92,21 +99,17 @@ async function syncTestStudents() {
   await change.exec();
 }
 
-// Each server's DNS engine reads its own Redis, but dry run is switched on
+// Each server's DNS engine reads its own Redis, but passive mode is switched on
 // through one of them. The setting is in the shared database, so every server
-// copies it from there. If the database can't be reached, nothing changes: dry
-// run still expires by itself, and passive mode stays on.
+// copies it from there. If the database can't be reached, nothing changes: it
+// stays on, and an end time still counts.
 async function syncState() {
   const { rows: [row] } = await query('SELECT value FROM settings WHERE key = $1', [SETTING]);
   let state = null;
   try { state = JSON.parse(row?.value ?? 'null'); } catch { /* unreadable means off */ }
-  if (state?.active && state.passive) {
-    await syncTestStudents();
-    return redis.set(KEY, JSON.stringify(state));
-  }
-  const left = state?.active ? Math.floor((state.expiresAt - Date.now()) / 1000) : 0;
-  if (left > 0) await redis.set(KEY, JSON.stringify(state), 'EX', left);
-  else await redis.del(KEY);
+  if (!state?.active || !isLive(state)) return redis.del(KEY);
+  await syncTestStudents();
+  return store(state);
 }
 
-module.exports = { currentState, isOn, isPassive, forChrome, setPassive, syncTestStudents, syncState };
+module.exports = { currentState, isOn, forChrome, setPassive, syncTestStudents, syncState };

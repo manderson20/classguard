@@ -111,7 +111,6 @@ export const PAGE_ACCESS = {
   '/admin/reports':        'reports.view',
   '/admin/lost-mode':      ['lost_mode.view', 'mac_location.view'],
   '/admin/settings':       'settings.view',
-  '/admin/dry-run':        'dry_run.view',
   '/admin/custom-roles':   SUPERADMIN,
 };
 

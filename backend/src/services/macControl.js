@@ -91,7 +91,7 @@ async function desiredState(serial) {
      FROM mac_app_blocks WHERE student_id = $1 AND expires_at > NOW() GROUP BY app_id ORDER BY app_id`, [user.id]
   );
   const { rows: [config] } = await query('SELECT chrome_only FROM mac_app_config');
-  // Dry run and passive mode stop what happens by itself, not what a teacher started.
+  // Passive mode stops what happens by itself, not what a teacher started.
   return { studentId: user.id, lock: lock || null, blocked_apps: blocks, chrome_only: config.chrome_only && !(await isOn(user.id)) };
 }
 

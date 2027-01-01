@@ -136,7 +136,7 @@ zabbix_export:
           type: "DEPENDENT"
           key: "classguard.system[dns_would_block_5m]"
           delay: "0"
-          description: "What would have been blocked without Dry Run or Passive Mode."
+          description: "What would have been blocked without Passive Mode."
           preprocessing:
             - type: "JSONPATH"
               parameters:
@@ -269,7 +269,7 @@ zabbix_export:
           type: "DEPENDENT"
           key: "classguard.system[dns_would_block_sites_24h]"
           delay: "0"
-          description: "What would have been blocked without Dry Run or Passive Mode."
+          description: "What would have been blocked without Passive Mode."
           preprocessing:
             - type: "JSONPATH"
               parameters:
@@ -386,29 +386,6 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Filter rules"
-        - uuid: "a2a05ba2c4394a31982e84f67491fa3f"
-          name: "ClassGuard: Dry Run Mode"
-          type: "DEPENDENT"
-          key: "classguard.system[dry_run_on]"
-          delay: "0"
-          description: "Policies block nothing while it is on."
-          valuemap:
-            name: "Off / On"
-          preprocessing:
-            - type: "JSONPATH"
-              parameters:
-                - "$.dry_run_on"
-              error_handler: "DISCARD_VALUE"
-          master_item:
-            key: "classguard.system.raw"
-          tags:
-            - tag: "component"
-              value: "Filter rules"
-          triggers:
-            - uuid: "fee76239ef7b4d949825214941c11462"
-              expression: "last(/ClassGuard system by HTTP/classguard.system[dry_run_on])=1"
-              name: "ClassGuard: Dry Run Mode is on, so policies block nothing"
-              priority: "INFO"
         - uuid: "c66ef809ed4a412fb1d0c2b492d36b75"
           name: "ClassGuard: Passive Mode"
           type: "DEPENDENT"
