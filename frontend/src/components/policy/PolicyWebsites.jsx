@@ -500,7 +500,7 @@ function GoGuardianImportModal({ policyId, onClose }) {
         <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
         {!preview
           ? <button type="button" className="btn-primary" disabled={!file || busy} onClick={handlePreview}>{busy ? 'Reading…' : 'Preview'}</button>
-          : <button type="button" className="btn-primary" disabled={busy} onClick={handleConfirm}>{busy ? 'Importing…' : `Import ${preview.domainRules.length + preview.urlRules.length} rules`}</button>}
+          : <button type="button" className="btn-primary" disabled={busy} onClick={handleConfirm}>{busy ? 'Importing…' : `Import ${count(preview.domainRules.length + preview.urlRules.length, 'rule')}`}</button>}
       </>
     )}>
       {done ? (

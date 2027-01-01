@@ -50,11 +50,11 @@ function Rows({ title, rows, data, onMove }) {
       <Heading>{title}</Heading>
       <ul>
         {rows.slice(0, SHOWN).map(r => (
-          <li key={r.key} className={`flex items-center gap-3 px-4 py-2 border-t border-slate-100 ${!data.district && data.start !== null && r.from >= data.start && r.from !== null ? 'bg-blue-50/60' : ''}`}>
-            <span className="text-sm text-slate-800 flex-1 min-w-0 break-words">{r.name}{r.note && <span className="block text-xs text-slate-600">{r.note}</span>}</span>
+          <li key={r.key} className={`flex flex-wrap sm:flex-nowrap items-center gap-x-3 px-4 py-2 border-t border-slate-100 ${!data.district && data.start !== null && r.from >= data.start && r.from !== null ? 'bg-blue-50/60' : ''}`}>
+            <span className="text-sm text-slate-800 max-sm:basis-full flex-1 min-w-0 break-words">{r.name}{r.note && <span className="block text-xs text-slate-600">{r.note}</span>}</span>
             <span className="w-24 flex-shrink-0">{r.blocked === undefined ? <span className="text-sm font-medium text-slate-800 break-words">{r.shown}</span> : <Verdict blocked={r.blocked} />}</span>
             <span className="w-36 flex-shrink-0">
-              {!data.district ? <From data={data} at={r.from} final={r.final} /> : onMove && r.move ? <button className="text-xs text-primary-600 hover:underline" onClick={() => onMove(r.move)}>Move Down</button> : r.always && <span className="text-xs text-slate-600">Always Blocked</span>}
+              {!data.district ? <From data={data} at={r.from} final={r.final} /> : onMove && r.move ? <button className="text-sm text-primary-700 hover:underline pointer-coarse:min-h-11" onClick={() => onMove(r.move)}>Move Down</button> : r.always && <span className="text-xs text-slate-600">Always Blocked</span>}
             </span>
           </li>
         ))}

@@ -458,7 +458,7 @@ function Confirm({ rows, categories, policies, blocking, name, setName, onBack, 
             {groups.map(g => (
               <tr key={g.slug}>
                 <td className="font-medium text-slate-800">{g.name}</td>
-                <td className="text-right tabular-nums">{n(g.rows.length)}</td>
+                <td className="md:text-right tabular-nums" data-label="Sites">{n(g.rows.length)}</td>
                 <td>{policies ? <Outcome rows={g.rows} policies={policies} choices={choices} /> : effect(g)}</td>
               </tr>
             ))}

@@ -12,6 +12,32 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.78.0] - 2027-01-01
+
+The Policies & Safety pages have the new design and work on a phone.
+
+### Changed
+
+- All pages under **Policies & Safety** have the same header, width, tabs, tables and **⋯** menus as the rest of ClassGuard. On a phone, each row of a table is a block, and every button is large enough to tap.
+- **Groups** and **Filter Groups** show the list first on a phone, then the group you choose.
+- **Policies** and **Blocklists** are tables, so you can compare them at a glance.
+- The policy editor uses the whole page. **Applied To** has one list to choose the kind of place from. People who can only look at policies no longer see buttons that change them.
+- Deleting a policy, group, filter group, blocklist or school filter, clearing the Passive Mode results and undoing an import ask first in ClassGuard's own window.
+- On **Passive Mode**, the box that says it is on has the same orange as the bar at the top.
+- The **Monitor** choice for a category is gone from **Content Categories** too. It never did anything. A rule that has it still shows, and can be changed or removed.
+
+### Fixed
+
+- The filters in **Chat Audit**, **Device View Audit** and **Impersonation Audit** asked for an internal ID. They now take a name or an email address.
+- The **To** date in **Chat Audit** left out the messages of that day.
+- On **Infosec IQ**, the list of high-risk staff was always empty, the second page of **Learners** repeated the first, and sorting by department or last activity did nothing.
+- **Assign** on the **Blocklists** page did nothing. It now adds the blocklist to the policy.
+- Adding someone to a group who isn't in ClassGuard now says so. Before, nothing happened.
+
+### Upgrade notes
+
+- One migration (343), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
 ## [0.77.0] - 2027-01-01
 
 The Device Fleet pages have the new design and work on a phone.
