@@ -332,7 +332,7 @@ function startHeartbeat() {
       .catch(() => ({ rows: [{ in_recovery: false }] }));
 
     if (in_recovery) {
-      await relayToPrimary({ node_id: config.node.id, version: config.version });
+      await relayToPrimary({ node_id: config.node.id, version: config.version, copy_problem: restorePoints.copyProblem() });
       return maybeAutoPromote();
     }
 
@@ -1165,7 +1165,7 @@ router.post('/vrrp-local', localOnly, async (req, res) => {
 // clobbers hostname/ha_role/api_url with nulls.
 // ---------------------------------------------------------------------------
 router.post('/self-report', authenticate, requireSuperadmin, async (req, res) => {
-  const { node_id, hostname, ha_role, api_url, version } = req.body;
+  const { node_id, hostname, ha_role, api_url, version, copy_problem } = req.body;
   if (!node_id) return res.status(400).json({ error: 'node_id is required' });
   try {
     const { rows } = await pool.query(
@@ -1181,6 +1181,7 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
       [node_id, hostname || null, ha_role || null, api_url || null, version || null]
     );
     if (!rows.length) return res.status(404).json({ error: 'Node not found' });
+    if (copy_problem) await restorePoints.noteCopyProblem(node_id, copy_problem);
     res.json({ updated: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

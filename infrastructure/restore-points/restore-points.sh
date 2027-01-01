@@ -480,7 +480,9 @@ SQL
   log "Restored version $version. The state from just before is restore point $SAFETY."
 }
 
-node_id() { local id; id=$(grep '^NODE_ID=' "$REPO_DIR/.env" | cut -d= -f2-) || true; echo "${id:-classguard-1}"; }
+# A value from .env, without the quotes Docker Compose also leaves out.
+env_value() { sed -nE "s/^$1=//p" "$REPO_DIR/.env" | tail -1 | sed -E "s/^(['\"])(.*)\1\$/\2/"; }
+node_id()   { local id; id=$(env_value NODE_ID); echo "${id:-classguard-1}"; }
 
 # --- Put everything back as it was. Safe to repeat. ------------------------------
 undo() {
@@ -641,6 +643,17 @@ INSERT INTO restore_point_copies (node_id, points, state, point_id, copied_bytes
 SQL
 }
 
+# For problems that keep this server from reporting to the primary's database.
+# Its API reads the file and passes the text on (copyProblem in
+# backend/src/services/restorePoints.js). Written on every run, so an old file
+# means that this doesn't run anymore.
+note_status() { # [problem]
+  [[ -z "${1:-}" ]] || log "$1"
+  jq -n --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg problem "${1:-}" '{at: $at, problem: $problem}' > "$POINT_DIR/copy-status.tmp"
+  chmod 644 "$POINT_DIR/copy-status.tmp"
+  mv "$POINT_DIR/copy-status.tmp" "$POINT_DIR/copy-status"
+}
+
 cmd_copy() {
   local source listing id point problem="" failed="" kept=0 mismatch="$STATE_DIR/copy-mismatch"
   mkdir -p "$STATE_DIR" "$POINT_DIR"
@@ -648,12 +661,12 @@ cmd_copy() {
   flock -n 8 || return 0
   # Empty while the primary can't be reached.
   source=$(sql "SELECT sender_host || ' ' || sender_port FROM pg_stat_wal_receiver WHERE status = 'streaming'")
-  [[ -n "$source" ]] || { log "Not connected to the primary, so no restore points are copied now."; return 0; }
+  [[ -n "$source" ]] || { note_status "Its database isn't connected to the primary's, so it gets neither restore points nor current data. Check High Availability."; return 0; }
   PRIMARY_HOST=${source% *}; PRIMARY_PORT=${source##* }
-  PGPASSWORD=$(grep '^DB_PASSWORD=' "$REPO_DIR/.env" | cut -d= -f2-)
+  PGPASSWORD=$(env_value DB_PASSWORD)
   export PGPASSWORD
 
-  listing=$(on_primary -v dir="$SHARED_DIR" <<'SQL'
+  listing=$(on_primary -v dir="$SHARED_DIR" 2>"$STATE_DIR/copy-error" <<'SQL'
 WITH files AS (SELECT pg_ls_dir(:'dir') AS name)
 SELECT json_build_object(
   'points', (SELECT COALESCE(json_agg(content::json), '[]') FROM
@@ -661,7 +674,8 @@ SELECT json_build_object(
               WHERE content IS NOT NULL),
   'deleted', (SELECT COALESCE(json_agg(left(name, 16)), '[]') FROM files WHERE name ~ '^\d{8}T\d{6}Z\.deleted$'));
 SQL
-  ) || { log "The primary's restore points can't be read yet. This is normal until both servers have been updated."; return 0; }
+  ) || { note_status "It couldn't read the primary's restore points. This is normal until both servers have been updated. $(grep . "$STATE_DIR/copy-error" | tail -1 | cut -c1-300)"; return 0; }
+  note_status
 
   for id in $(jq -r '.deleted[]' <<< "$listing"); do
     [[ -e "$POINT_DIR/$id.deleted" ]] || { log "Deleting $id, as on the primary"; remove_point "$id"; }
@@ -720,7 +734,7 @@ fetch_point() { # id json
   fi
 
   while (( have < size )); do
-    if (( SECONDS - reported >= 5 )); then report copying "$id" "$have"; reported=$SECONDS; fi
+    if (( SECONDS - reported >= 5 )); then report copying "$id" "$have"; note_status; reported=$SECONDS; fi
     if ! on_primary -v file="$SHARED_DIR/$id.dump" -v from="$have" -v length="$CHUNK" \
         <<< "SELECT encode(pg_read_binary_file(:'file', :from, :length), 'base64')" | base64 -d >> "$part"; then
       truncate -s "$have" "$part"
