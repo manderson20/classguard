@@ -207,7 +207,7 @@ async function policyNames() {
 
 const cleanDays = v => Math.min(Math.max(parseInt(v, 10) || 30, 1), KEEP_DAYS);
 
-// Results from before 0.58.0, when policies started being recorded.
+// Results from before 0.56.2, when policies started being recorded.
 const UNKNOWN = 'unknown';
 const NOT_RECORDED = 'Not recorded';
 
