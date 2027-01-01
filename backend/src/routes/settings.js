@@ -9,6 +9,7 @@ const schoolTime          = require('../services/schoolTime');
 const screenTimeIdle      = require('../services/screenTimeIdle');
 const teacherUtilization  = require('../services/teacherUtilization');
 const usageRetention      = require('../services/usageRetention');
+const { hasControl, isServerList } = require('../services/hostConfig');
 
 const auth = [authenticate, requirePermission('settings')];
 
@@ -124,6 +125,14 @@ router.put('/', ...auth, async (req, res) => {
   }
   if (req.user.role !== 'superadmin' && updates.some(([k]) => SUPERADMIN_KEYS.has(k))) {
     return res.status(403).json({ error: 'Only a super admin can change which roles Google OUs get' });
+  }
+  // Both are written to files on the server itself.
+  const typed = Object.fromEntries(updates);
+  if (typed.zabbix_server_address && !isServerList(typed.zabbix_server_address)) {
+    return res.status(400).json({ error: "Enter the Zabbix server's name or address, such as zabbix.school.org or 10.0.0.5" });
+  }
+  if (hasControl(typed.radius_default_nas_secret)) {
+    return res.status(400).json({ error: "The default NAS secret can't have line breaks" });
   }
 
   try {

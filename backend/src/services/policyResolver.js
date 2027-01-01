@@ -1,5 +1,6 @@
 const redis      = require('../redis');
 const { query }  = require('../db');
+const { ouWithin } = require('./ouMatch');
 const { manualBlockedSites } = require('./manualSites');
 const { accountDomainsFor } = require('./googleAccounts');
 const { blockedSites } = require('./blockedSites');
@@ -186,7 +187,7 @@ async function resolvePolicy(studentId, location = 'any') {
         `SELECT p.* FROM policies p
          JOIN policy_assignments pa ON pa.policy_id = p.id
          WHERE pa.target_type = 'ou'
-           AND $1 LIKE pa.target_ou || '%'
+           AND ${ouWithin('$1', 'pa.target_ou')}
            AND pa.location IN ($2, 'any')
          ORDER BY LENGTH(pa.target_ou) DESC, (pa.location = $2) DESC
          LIMIT 1`,
@@ -411,7 +412,7 @@ async function studentsPerPolicy() {
       ORDER BY (pa.location = place.name) DESC, pa.priority DESC LIMIT 1) g ON true
     LEFT JOIN LATERAL (
       SELECT policy_id FROM policy_assignments
-      WHERE target_type = 'ou' AND u.google_ou LIKE target_ou || '%' AND location IN (place.name, 'any')
+      WHERE target_type = 'ou' AND ${ouWithin('u.google_ou', 'target_ou')} AND location IN (place.name, 'any')
       ORDER BY LENGTH(target_ou) DESC, (location = place.name) DESC LIMIT 1) o ON true
     LEFT JOIN policies d ON d.id::text = (SELECT value FROM settings WHERE key = 'default_policy_id')
     WHERE u.role = 'student' AND u.is_active IS NOT FALSE
@@ -491,7 +492,7 @@ async function explainPolicyChain(studentId, location = 'any') {
     const { rows: ouRows } = await query(
       `SELECT p.id, p.name, pa.target_ou FROM policies p
        JOIN policy_assignments pa ON pa.policy_id = p.id
-       WHERE pa.target_type = 'ou' AND $1 LIKE pa.target_ou || '%' AND pa.location IN ($2, 'any')
+       WHERE pa.target_type = 'ou' AND ${ouWithin('$1', 'pa.target_ou')} AND pa.location IN ($2, 'any')
        ORDER BY LENGTH(pa.target_ou) DESC, (pa.location = $2) DESC LIMIT 1`,
       [ou, location]
     );

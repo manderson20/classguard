@@ -6,6 +6,7 @@ const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can }    = require('../services/permissions');
 const macControl = require('../services/macControl');
+const { mainId } = require('../services/appFamilies');
 
 const router = Router();
 const auth = [authenticate, requirePermission('class_control.edit')];
@@ -48,10 +49,13 @@ router.get('/:classId/apps', ...auth, ownClass, async (req, res) => {
      FROM mac_app_blocks WHERE class_id = $1 AND expires_at > NOW() GROUP BY app_id ORDER BY 2`, [req.classId]
   );
   const known = new Set(open.map(a => a.id));
+  // The same app on a Mac and a PC is listed once.
+  const more = recent.map(a => ({ ...a, id: mainId(a.id) }))
+    .filter(a => macControl.canBlock(a.id) && !known.has(a.id) && known.add(a.id));
   res.json({
     macs:   req.members.filter(macControl.isConnected).length,
     open,
-    recent: recent.filter(a => !known.has(a.id) && macControl.canBlock(a.id)),
+    recent: more,
     blocks,
   });
 });

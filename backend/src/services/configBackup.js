@@ -38,7 +38,7 @@ const IV_LEN   = 12;
 const TAG_LEN  = 16;
 // Settings that belong to this server and that a restore leaves as they are:
 // whether sites are really being blocked, and which versions it gets.
-const KEPT_SETTINGS = ['dry_run_state', 'update_channel'];
+const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only'];
 // Proof that has to be kept for years. A restore adds what's missing and deletes nothing.
 const ADDED_TO = ['filtering_reports'];
 
@@ -244,7 +244,7 @@ async function createBackup(passphrase, { includeEnvIdentity = false } = {}) {
       );
     }
     const { rows } = await query(`SELECT * FROM ${table}`);
-    data[table] = rows;
+    data[table] = table === 'settings' ? rows.filter(r => r.key !== 'cluster_secret') : rows;
   }
 
   const { rows: manualCategories } = await query(

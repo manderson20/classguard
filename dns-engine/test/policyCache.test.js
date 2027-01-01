@@ -5,6 +5,7 @@ const store = new Map();
 require.cache[require.resolve('../src/redis')] = { exports: {
   get: async (k) => store.get(k) ?? null,
   set: async (k, v) => { store.set(k, v); },
+  mget: async (keys) => keys.map(k => store.get(k) ?? null),
 } };
 let backend; // what the backend answers, or null while it's down
 require.cache[require.resolve('axios')] = { exports: {
@@ -51,4 +52,13 @@ test('forward zones list every server in order, and survive the backend being do
   backend = null;
   store.delete(ZONES);
   assert.deepEqual(await cache.getForwardZones(), zones);
+});
+
+test('a code opens the site and what is under it, only for that address', async () => {
+  const cache = fresh();
+  store.set('classguard:override:10.0.0.9:example.org', '1');
+  for (const [ip, domain, open] of [['10.0.0.9', 'example.org', true], ['10.0.0.9', 'www.example.org', true],
+    ['10.0.0.9', 'notexample.org', false], ['10.0.0.9', 'org', false], ['10.0.0.8', 'example.org', false]]) {
+    assert.equal(await cache.getOverrideForIp(ip, domain), open, domain);
+  }
 });

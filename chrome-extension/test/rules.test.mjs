@@ -98,3 +98,12 @@ test('the block page is told which address was blocked', () => {
     }
   }
 });
+
+test('a code opens what the policy blocks, but nothing in a lesson, the Penalty Box or a locked test', () => {
+  for (const [mode, policy] of Object.entries(policies)) {
+    const rule = buildRules(policy, ['example.org']).find(r => r.id === 20000);
+    assert.equal(!!rule, mode === 'standard', mode);
+  }
+  const rules = buildRules(policies.standard, ['example.org']);
+  assert.ok(rules.every(r => !r.condition.requestDomains?.some(d => d === 'example.org') || r.id === 20000 || r.priority < 20));
+});

@@ -28,6 +28,16 @@ const setupSockets = (io) => {
   io.on('connection', (socket) => {
     const { userId, role } = socket.user;
 
+    // Anyone signed in can send anything here, and an error nobody catches
+    // stops the server for the whole school. So every event goes through this.
+    const on = (event, handler) => socket.on(event, async (...args) => {
+      try {
+        await handler(...args);
+      } catch (err) {
+        console.warn(`[socket] ${event} from ${userId}: ${err.message}`);
+      }
+    });
+
     // A connection can stay open all day, so permissions are looked up again
     // for each room instead of trusting what was true when it connected.
     const currentUser = () => loadUser(socket.user).catch(() => null);
@@ -61,7 +71,7 @@ const setupSockets = (io) => {
 
     // Teachers and admins join class rooms on demand (called by the dashboard)
     // Same rule as opening the class page (routes/classes.js).
-    socket.on('join:class', async (classId) => {
+    on('join:class', async (classId) => {
       try {
         const user = await currentUser();
         if (!can(user, 'classes.view')) {
@@ -73,7 +83,7 @@ const setupSockets = (io) => {
       } catch {}
     });
 
-    socket.on('leave:class', (classId) => {
+    on('leave:class', (classId) => {
       socket.leave(`class:${classId}`);
     });
 
@@ -83,7 +93,7 @@ const setupSockets = (io) => {
     // room lets a socket silently receive another viewer's frames for the
     // same student without ever calling /start themselves, so a teacher
     // must be verified to own the roster before they can even join.
-    socket.on('join:liveview', async (studentId) => {
+    on('join:liveview', async (studentId) => {
       try {
         const user = await currentUser();
         if (can(user, 'live_view.view')
@@ -93,12 +103,12 @@ const setupSockets = (io) => {
       } catch {}
     });
 
-    socket.on('leave:liveview', (studentId) => {
+    on('leave:liveview', (studentId) => {
       socket.leave(`liveview:${studentId}`);
     });
 
     // ClassPulse: teacher joins their session's live dashboard room
-    socket.on('classpulse:join_dashboard', async (sessionId) => {
+    on('classpulse:join_dashboard', async (sessionId) => {
       try {
         const user = await currentUser();
         if (!can(user, 'lessons.view')) return;
@@ -110,12 +120,12 @@ const setupSockets = (io) => {
       } catch {}
     });
 
-    socket.on('classpulse:leave_dashboard', (sessionId) => {
+    on('classpulse:leave_dashboard', (sessionId) => {
       socket.leave(`classpulse:dashboard:${sessionId}`);
     });
 
     // ClassPulse: student joins an active session room after calling POST /join/:code
-    socket.on('classpulse:join_session', async (sessionId) => {
+    on('classpulse:join_session', async (sessionId) => {
       try {
         const { rows: [ss] } = await query(
           `SELECT 1 FROM classpulse_session_students WHERE session_id = $1 AND student_id = $2`,
@@ -132,7 +142,7 @@ const setupSockets = (io) => {
     });
 
     // ClassPulse: periodic heartbeat from student tab
-    socket.on('classpulse:heartbeat', async ({ sessionId }) => {
+    on('classpulse:heartbeat', async ({ sessionId } = {}) => {
       if (!sessionId) return;
       try {
         await query(
@@ -144,7 +154,7 @@ const setupSockets = (io) => {
     });
 
     // ClassPulse: student raises a help request — forwarded to teacher dashboard only
-    socket.on('classpulse:help_request', async ({ sessionId, message }) => {
+    on('classpulse:help_request', async ({ sessionId, message } = {}) => {
       if (!sessionId) return;
       try {
         const { rows: [ss] } = await query(
@@ -164,7 +174,7 @@ const setupSockets = (io) => {
       } catch {}
     });
 
-    socket.on('disconnect', () => {});
+    on('disconnect', () => {});
   });
 
   // ---------------------------------------------------------------------------
@@ -178,27 +188,24 @@ const setupSockets = (io) => {
     }
   });
 
+  // The ids of a student's classes. Kept for a minute, so that opening
+  // pages doesn't ask the database each time, and a new student shows up soon.
+  async function classesOf(studentId) {
+    const cacheKey = `student:classes:${studentId}`;
+    const cached = await redis.get(cacheKey);
+    if (cached) return JSON.parse(cached);
+    const { rows } = await query('SELECT class_id FROM class_members WHERE student_id = $1', [studentId]);
+    const classIds = rows.map(r => r.class_id);
+    await redis.set(cacheKey, JSON.stringify(classIds), 'EX', 60);
+    return classIds;
+  }
+
   // Student tab activity: forward to all class rooms the student belongs to
-  // Uses a Redis-cached class membership list (TTL 5 min) to avoid a DB query
-  // on every browser navigation.
   events.on('student:activity', async ({ studentId, url, title, ts, event, action, block_reason }) => {
     if (!studentId) return;
 
     try {
-      const cacheKey = `student:classes:${studentId}`;
-      let classIds;
-
-      const cached = await redis.get(cacheKey);
-      if (cached) {
-        classIds = JSON.parse(cached);
-      } else {
-        const { rows } = await query(
-          'SELECT class_id FROM class_members WHERE student_id = $1',
-          [studentId]
-        );
-        classIds = rows.map(r => r.class_id);
-        await redis.set(cacheKey, JSON.stringify(classIds), 'EX', 300);
-      }
+      const classIds = await classesOf(studentId);
 
       const payload = { studentId, url, title, ts, event, action, block_reason };
       for (const classId of classIds) {
@@ -249,14 +256,12 @@ const setupSockets = (io) => {
   events.on('student:screenshot', async ({ studentId, screenshotId, url, trigger, created_at }) => {
     if (!studentId) return;
     try {
-      const cacheKey = `student:classes:${studentId}`;
-      const cached   = await redis.get(cacheKey);
-      const classIds = cached ? JSON.parse(cached) : [];
+      const classIds = await classesOf(studentId);
       const payload  = { studentId, screenshotId, url, trigger, created_at };
       for (const classId of classIds) {
         io.to(`class:${classId}`).emit('student:screenshot', payload);
       }
-    } catch {}
+    } catch (err) { console.error('[socket] student:screenshot forwarding error:', err.message); }
   });
 
   // Raise hand: same class-room fanout as student:screenshot above. Ephemeral
@@ -265,14 +270,12 @@ const setupSockets = (io) => {
   events.on('student:raise_hand', async ({ studentId, ts }) => {
     if (!studentId) return;
     try {
-      const cacheKey = `student:classes:${studentId}`;
-      const cached   = await redis.get(cacheKey);
-      const classIds = cached ? JSON.parse(cached) : [];
+      const classIds = await classesOf(studentId);
       const payload  = { studentId, ts };
       for (const classId of classIds) {
         io.to(`class:${classId}`).emit('student:raise_hand', payload);
       }
-    } catch {}
+    } catch (err) { console.error('[socket] student:raise_hand forwarding error:', err.message); }
   });
 
   // High-severity safety event (risk_score >= 85). Goes right away to everyone

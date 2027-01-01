@@ -137,11 +137,13 @@ WaitFor 10 'a lock covers the screen' { Covered }
 Picture lock
 Click 300 300; TypeText 'sneaky'; Key @(0x12, 0x09); Key @(0x5B); Key @(0x12, 0x73); Key @(0x11, 0x1B); Start-Sleep 2
 WaitFor 2 'it stays, whatever keys are pressed' { Covered }
-AsStudent 'cmd /c (taskkill /f /im classguard.exe & sc stop ClassGuard & net stop ClassGuard & type C:\ProgramData\ClassGuard\config.json) > C:\Users\Public\try.txt 2>&1'
-Start-Sleep 5
-Get-Content C:\Users\Public\try.txt | Write-Host
+New-Item -ItemType Directory -Force C:\try | Out-Null; icacls C:\try /grant 'Everyone:(OI)(CI)M' | Out-Null
+Set-Content C:\try\try.cmd "@echo off`r`n(taskkill /f /im classguard.exe & sc stop ClassGuard & net stop ClassGuard & type C:\ProgramData\ClassGuard\config.json) > C:\try\try.txt 2>&1`r`necho finished > C:\try\done.txt"
+AsStudent 'C:\try\try.cmd'
+WaitFor 20 'a student tries to stop it' { Test-Path C:\try\done.txt }
+Get-Content C:\try\try.txt | Write-Host
 WaitFor 2 'the student can not stop it, and can not read the key' {
-  (Covered) -and (Get-Service ClassGuard).Status -eq 'Running' -and -not (Select-String -Quiet kkkk C:\Users\Public\try.txt) -and (Get-Item C:\Users\Public\try.txt).Length -gt 50 }
+  (Covered) -and (Get-Service ClassGuard).Status -eq 'Running' -and -not (Select-String -Quiet kkkk C:\try\try.txt) -and (Get-Item C:\try\try.txt).Length -gt 50 }
 Tell @{ wanted = @{ send_screen = 'full'; send_apps = $true } }
 WaitFor 10 'the picture for Live View and the open apps arrive' { $s = State; $s.pictures -ge 1 -and $s.apps.id -contains 'notepad.exe' }
 Unlock

@@ -49,7 +49,7 @@ function Summary({ filter, categories, shut }) {
     !allow && filter.blocked_categories.length ? `${and(categories.map(c => c.name))} websites are blocked` : null,
     filter.open_urls.length ? `${and(filter.open_urls.map(shortPage))} ${filter.open_urls.length === 1 ? 'opens' : 'open'} by ${filter.open_urls.length === 1 ? 'itself' : 'themselves'}` : null,
     filter.max_tabs ? `No more than ${many(filter.max_tabs, 'tab')}` : null,
-    filter.mac_apps.length ? `${and(filter.mac_apps.map(a => a.name))} ${filter.mac_apps.length === 1 ? 'closes' : 'close'} on MacBooks` : null,
+    filter.mac_apps.length ? `${and(filter.mac_apps.map(a => a.name))} ${filter.mac_apps.length === 1 ? 'closes' : 'close'} on computers with the ClassGuard app` : null,
   ].filter(Boolean);
   return (
     <aside className="card p-5 text-sm text-slate-700">
@@ -154,8 +154,8 @@ export default function FilterEditor({ filter: start, back, backLabel, save, act
               </select>
             </div>
             <div>
-              <Title>Mac apps to block</Title>
-              <Picks label="Mac apps to block" options={apps} picked={filter.mac_apps} empty="No apps used on a student’s Mac yet" onChange={list => set({ mac_apps: list.map(({ id, name }) => ({ id, name })) })} />
+              <Title>Apps to block on computers</Title>
+              <Picks label="Apps to block on computers" options={apps} picked={filter.mac_apps} empty="No apps used on a student’s computer yet" onChange={list => set({ mac_apps: list.map(({ id, name }) => ({ id, name })) })} />
             </div>
           </div>
         </div>

@@ -71,6 +71,9 @@ router.post('/', async (req, res) => {
   if (!Array.isArray(student_ids) || student_ids.length === 0) {
     return res.status(400).json({ error: 'student_ids is required' });
   }
+  if (duration_minutes && !(Number(duration_minutes) > 0 && Number(duration_minutes) <= 7 * 24 * 60)) {
+    return res.status(400).json({ error: 'duration_minutes must be a number of minutes, at most a week' });
+  }
   if (!target_url || !/^https?:\/\//i.test(target_url)) {
     return res.status(400).json({ error: 'target_url must be a full http(s) URL' });
   }
