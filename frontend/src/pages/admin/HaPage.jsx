@@ -35,7 +35,7 @@ function TwoPrimaries({ status }) {
   const addAgain = (
     <ol className="list-decimal ml-5 mt-2 space-y-1">
       <li>On the new primary, open this page and click <strong>+ Add Server</strong> to get an invite.</li>
-      <li>On the old server, open this page at its own address and use <strong>Join a Primary Cluster</strong> with that invite. Check both boxes there, then run the script it shows.</li>
+      <li>On the old server, open this page at its own address and use <strong>Join a Primary Cluster</strong> with that invite. Everything stored on it is replaced with a copy from this primary.</li>
     </ol>
   );
   if (by) {
@@ -228,107 +228,93 @@ function AutoPromoteSection() {
 }
 
 // ---------------------------------------------------------------------------
-// Join a Primary Cluster — run on the server that wants to JOIN an existing
-// cluster. Pairs with the "+ Add Server" invite generated on the primary's
-// own HA page; no shell/SSH access to either server is needed, both sides
-// are plain UI forms.
+// Join a Primary Cluster — run on the new server. Pairs with the "+ Add Server"
+// invite made on the primary's own page. The server does the rest itself, see
+// infrastructure/cluster-join.
 // ---------------------------------------------------------------------------
-function JoinClusterSection({ qc }) {
-  const [primaryUrl, setPrimaryUrl]             = useState('');
-  const [token, setToken]                       = useState('');
-  const [requestReplica, setRequestReplica]     = useState(false);
-  const [requestActiveStandby, setRequestActiveStandby] = useState(false);
-  const [result, setResult]                     = useState(null);
+const JOIN_STEPS = {
+  waiting:    'Starting. This takes up to a minute.',
+  connecting: 'Connecting to the primary\'s database.',
+  copying:    'Copying the primary\'s database. With a lot of history this can take a while.',
+  switching:  'Restarting as a standby.',
+};
 
-  const join = useMutation({
-    mutationFn: () => api.post('/ha/join-cluster', {
-      primary_url: primaryUrl.trim(),
-      token: token.trim(),
-      request_replica: requestReplica,
-      request_active_standby: requestReplica && requestActiveStandby,
-    }),
-    onSuccess: data => {
-      setResult({
-        ok: true,
-        message: `Joined as ${data.node.ha_role} — registered with ${data.primary_url}.`,
-        setupScript: data.setup_script || null,
-      });
-      setToken('');
-      qc.invalidateQueries({ queryKey: ['ha-nodes'] });
-    },
-    onError: err => setResult({ ok: false, message: err.message || 'Failed to join cluster' }),
+function JoinClusterSection() {
+  const qc = useQueryClient();
+  const [primaryUrl, setPrimaryUrl] = useState('');
+  const [token, setToken]           = useState('');
+  const [confirming, setConfirming] = useState(false);
+
+  // Fails while this server restarts. After that its sign-ins are the primary's.
+  const { data: status, isError } = useQuery({
+    queryKey: ['ha-join-status'],
+    queryFn:  () => api.get('/ha/join-status'),
+    refetchInterval: q => (q.state.data?.state === 'joining' ? 3000 : false),
+    retry: false,
   });
 
-  function copyScript() {
-    navigator.clipboard.writeText(result?.setupScript || '');
-  }
+  const join = useMutation({
+    mutationFn: () => api.post('/ha/join-cluster', { primary_url: primaryUrl.trim(), token: token.trim() }),
+    onSuccess:  () => { setToken(''); qc.invalidateQueries({ queryKey: ['ha-join-status'] }); },
+    onSettled:  () => setConfirming(false),
+  });
 
+  const joining = status?.state === 'joining';
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm mb-8">
       <h2 className="font-semibold text-slate-800 mb-1">Join a Primary Cluster</h2>
-      <p className="text-xs text-slate-500 mb-4">
-        Run this on a new server to join an existing cluster instead of running standalone — paste the Primary URL
-        and Invite Token shown when an admin on the primary clicks "+ Add Server" there. No CLI/SSH steps required.
-      </p>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-        <Field label="Primary URL">
-          <input className={INPUT} placeholder="https://classguard.yourdomain.org"
-            value={primaryUrl} onChange={e => setPrimaryUrl(e.target.value)} />
-        </Field>
-        <Field label="Invite Token">
-          <input className={INPUT} placeholder="paste the token from the primary's Add Server modal"
-            value={token} onChange={e => setToken(e.target.value)} />
-        </Field>
-      </div>
-
-      <label className="flex items-start gap-2 text-xs text-slate-600 mb-2">
-        <input type="checkbox" className="mt-0.5" checked={requestReplica}
-          onChange={e => setRequestReplica(e.target.checked)} />
-        <span>
-          Also set up as a live database replica of this primary.{' '}
-          <strong>This deletes this server's current local database</strong> — only check this for a fresh
-          standby node, not one with data you want to keep. You'll get a one-paste script to finish the setup.
-        </span>
-      </label>
-
-      {requestReplica && (
-        <label className="flex items-start gap-2 text-xs text-slate-600 mb-3 ml-5">
-          <input type="checkbox" className="mt-0.5" checked={requestActiveStandby}
-            onChange={e => setRequestActiveStandby(e.target.checked)} />
-          <span>
-            Also bring this node online as an active secondary DNS resolver (not just a cold failover spare) —
-            the script will also flip this node's own role/cron config and start its redis/api/dns/frontend
-            containers. Query history from queries it resolves still lands in the primary's logs, not lost.
-          </span>
-        </label>
-      )}
-
-      {result && (
-        <p className={`text-sm mb-3 ${result.ok ? 'text-green-600' : 'text-red-600'}`}>{result.message}</p>
-      )}
-
-      {result?.setupScript && (
-        <div className="mb-3">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-medium text-slate-600">
-              Run this once on this server's terminal to complete replica setup:
-            </span>
-            <button onClick={copyScript} className="text-xs text-blue-600 hover:underline">Copy</button>
-          </div>
-          <pre className="bg-slate-900 text-slate-100 text-xs rounded-lg p-3 overflow-x-auto whitespace-pre">
-            {result.setupScript}
-          </pre>
+      {joining ? (
+        <div role="status" className="text-sm text-slate-700 space-y-2 mt-2">
+          <p className="font-medium">{isError ? JOIN_STEPS.switching : JOIN_STEPS[status.step]}</p>
+          <p className="text-xs text-slate-500">
+            You don't have to do anything. When it's done, this page asks you to sign in again. Use your account from
+            the primary. If something goes wrong, this server goes back to how it was.
+          </p>
         </div>
-      )}
+      ) : (
+        <>
+          <p className="text-xs text-slate-500 mb-4">
+            Makes this new server a standby of an existing one. On the primary, click <strong>+ Add Server</strong> and
+            enter the two values it shows.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <Field label="Primary URL">
+              <input className={INPUT} placeholder="https://classguard.yourdomain.org"
+                value={primaryUrl} onChange={e => setPrimaryUrl(e.target.value)} />
+            </Field>
+            <Field label="Invite Token">
+              <input className={INPUT} placeholder="paste the token from the primary"
+                value={token} onChange={e => setToken(e.target.value)} />
+            </Field>
+          </div>
 
-      <button
-        onClick={() => { setResult(null); join.mutate(); }}
-        disabled={!primaryUrl.trim() || !token.trim() || join.isPending}
-        className="btn-primary text-sm"
-      >
-        {join.isPending ? 'Joining…' : 'Join Cluster'}
-      </button>
+          {status?.state === 'failed' && !join.isPending && (
+            <p role="alert" className="text-sm mb-3 text-red-600">Joining didn't work. {status.error} To try again, make a new invite.</p>
+          )}
+          {join.error && <p role="alert" className="text-sm mb-3 text-red-600">{join.error.message}</p>}
+
+          {confirming ? (
+            <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+              <p className="text-sm text-red-900 mb-3">
+                <strong>This deletes everything stored on this server</strong>, including its accounts, settings and
+                history, and replaces it with a copy from the primary. Only do this on a new server, or on an old
+                primary that another server replaced.
+              </p>
+              <div className="flex gap-2">
+                <button onClick={() => join.mutate()} disabled={join.isPending}
+                  className="bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg">
+                  {join.isPending ? 'Joining…' : 'Delete and Join'}
+                </button>
+                <button onClick={() => setConfirming(false)} disabled={join.isPending} className="btn-secondary text-sm">Cancel</button>
+              </div>
+            </div>
+          ) : (
+            <button onClick={() => { join.reset(); setConfirming(true); }} disabled={!primaryUrl.trim() || !token.trim()} className="btn-primary text-sm">
+              Join Cluster
+            </button>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -381,12 +367,7 @@ function DbReplicationSection() {
             (new policies, blocklist syncs, user/group edits) can be made until the database is back.
           </p>
           <div className="text-xs text-amber-800 bg-amber-100/60 rounded-lg p-3">
-            <div className="font-semibold mb-1">To eliminate this SPOF:</div>
-            <ol className="list-decimal list-inside space-y-1">
-              <li>Set up PostgreSQL streaming replication to a second server — <code className="bg-amber-200/50 px-1 rounded">pg_auto_failover</code> is the simplest option for automatic primary promotion (Patroni + etcd if you want more control).</li>
-              <li>Point the replica's <code className="bg-amber-200/50 px-1 rounded">DATABASE_URL</code> at the same Postgres cluster as a hot standby.</li>
-              <li>This panel will automatically pick up the replica once it connects — no ClassGuard configuration needed.</li>
-            </ol>
+            Add a second server with <strong>+ Add Server</strong> above. It copies this database by itself.
           </div>
         </div>
       )}
@@ -623,27 +604,8 @@ function VrrpSection() {
         <p className="text-xs text-slate-500 mb-4">
           A virtual IP floats between nodes using <strong>keepalived</strong> — clients, switches, and TLS
           certificates only ever talk to one address, regardless of which physical node is currently active.
-          Install keepalived directly on the host (not in Docker) on each node and deploy the matching config below.
+          Every server sets itself up within a few minutes after you save.
         </p>
-
-        {cfg.vip_address && (
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4 flex items-start justify-between gap-3">
-            <p className="text-xs text-amber-800">
-              On <strong>each</strong> node, also add this to <code>.env</code> and run{' '}
-              <code>docker compose up -d frontend</code> — without it, the admin UI shows the DNS block page
-              instead of loading when reached via the virtual IP (the floating address has a different Host
-              header than this node's own address, which nginx doesn't otherwise recognize).
-              <br />
-              <code className="block mt-1 bg-amber-100 px-2 py-1 rounded">VRRP_VIP={cfg.vip_address}</code>
-            </p>
-            <button
-              onClick={() => navigator.clipboard.writeText(`VRRP_VIP=${cfg.vip_address}`)}
-              className="text-xs text-amber-700 hover:underline whitespace-nowrap"
-            >
-              Copy
-            </button>
-          </div>
-        )}
 
         <div className="grid md:grid-cols-3 gap-4">
           <Field label="Virtual IP Address (VIP)" hint="shared between nodes">
@@ -688,10 +650,6 @@ function VrrpSection() {
           </button>
         </div>
       </div>
-
-      <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-        Keepalived config is auto-generated from the settings above and applied on each node by the update-watcher every minute — no manual steps needed.
-      </p>
     </div>
   );
 }
@@ -751,12 +709,11 @@ function ExtensionKeyStatus({ status }) {
 // ---------------------------------------------------------------------------
 function AddServerModal({ onClose, qc }) {
   const [label, setLabel]   = useState('');
-  const [role, setRole]     = useState('standby');
   const [invite, setInvite] = useState(null);
   const [copied, setCopied] = useState(false);
 
   const create = useMutation({
-    mutationFn: () => api.post('/ha/invites', { label: label.trim() || null, ha_role: role, expires_hours: 168 }),
+    mutationFn: () => api.post('/ha/invites', { label: label.trim() || null, ha_role: 'standby', expires_hours: 168 }),
     onSuccess: (data) => {
       setInvite(data);
       qc.invalidateQueries({ queryKey: ['ha-invites'] });
@@ -789,22 +746,6 @@ function AddServerModal({ onClose, qc }) {
                   onChange={e => setLabel(e.target.value)}
                 />
               </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Role for new server</label>
-                <div className="flex flex-col gap-2">
-                  {['standby', 'primary', 'replica'].map(r => (
-                    <label key={r} className="flex items-center gap-2 text-sm cursor-pointer">
-                      <input type="radio" name="new_role" value={r} checked={role === r} onChange={() => setRole(r)} />
-                      <RoleBadge role={r} />
-                      <span className="text-slate-500">
-                        {r === 'standby' && '— receives synced policy, can serve DNS'}
-                        {r === 'primary' && '— full read/write (use only if splitting primaries)'}
-                        {r === 'replica' && '— read-only database replica'}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </div>
             </div>
             {create.error && <p role="alert" className="text-sm text-red-600 mb-3">{create.error.message}</p>}
             <div className="flex justify-end gap-2">
@@ -825,8 +766,8 @@ function AddServerModal({ onClose, qc }) {
             </div>
 
             <p className="text-sm text-slate-600 mb-3">
-              No shell access to the new server needed — on <strong>that server's own</strong> admin panel,
-              go to <strong>High Availability → Join a Primary Cluster</strong> and enter these two values:
+              Install ClassGuard on the new server and open <strong>that server's own</strong> address. Go
+              to <strong>High Availability → Join a Primary Cluster</strong> and enter these two values:
             </p>
 
             <div className="space-y-3">
@@ -853,8 +794,7 @@ function AddServerModal({ onClose, qc }) {
             <p className="text-xs text-slate-500 mt-3">
               Use the button to copy all of it: it also holds this server's certificate, so the new server knows
               it's talking to the right one. Both servers need the same version of ClassGuard.
-              Once that server submits the form, it'll call back here using the token and appear in this cluster
-              list automatically. You can also revoke the token from the Pending Invites section below if unused.
+              The new server then appears in this list by itself. You can revoke the token from the Pending Invites section below if unused.
             </p>
 
             <div className="flex justify-end mt-4">
@@ -1191,7 +1131,7 @@ export default function HaPage() {
         </div>
       )}
 
-      <JoinClusterSection qc={qc} />
+      <JoinClusterSection />
 
       <DbReplicationSection />
 
@@ -1205,10 +1145,9 @@ export default function HaPage() {
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-5">
         <h3 className="font-semibold text-blue-900 mb-2">How to add a server</h3>
         <ol className="text-sm text-blue-800 space-y-1.5 list-decimal list-inside">
-          <li>On <strong>this</strong> (primary) server: click <strong>+ Add Server</strong> above, choose a role, and generate an invite token.</li>
-          <li>On the <strong>new</strong> server's own admin panel: go to High Availability → <strong>Join a Primary Cluster</strong>, and enter this server's URL plus the token.</li>
-          <li>The new server calls back here using the token — it appears in the Cluster Nodes list above within 30 seconds, and the token is consumed (single-use).</li>
-          <li>Each node runs its own PostgreSQL — joining alone only registers it for cluster visibility/VRRP, it does <strong>not</strong> set up database replication. Check "Also set up as a live database replica" above to have this primary issue a replication credential and hand back a ready-to-run script — paste that once on the new server to make it a real streaming standby. (For fully automated failover/promotion beyond that, look at Patroni or pg_auto_failover separately.)</li>
+          <li>On <strong>this</strong> (primary) server, click <strong>+ Add Server</strong> above and generate an invite token.</li>
+          <li>Open the <strong>new</strong> server at its own address, go to High Availability → <strong>Join a Primary Cluster</strong>, and enter this server's URL and the token. Both servers need the same version.</li>
+          <li>The new server replaces everything stored on it with a copy from this one and restarts as a standby. That takes a few minutes, and it appears in the Cluster Nodes list above.</li>
           <li>DNS and DHCP don't need the virtual IP: every server answers DNS on its own address, and your router sends DHCP requests to both servers. Configure a VRRP virtual IP below for this site and Wi-Fi sign-in.</li>
         </ol>
       </div>

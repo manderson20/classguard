@@ -464,9 +464,9 @@ out addresses over DHCP, within two minutes it gives up the shared address, and
 1. On the new primary, click **+ Add Server** under **High Availability** and copy
    the invite.
 2. Open the old server at its own address, go to **High Availability > Join a
-   Primary Cluster**, and enter the new primary's address and the invite. Check
-   both boxes, then run the script it shows. This deletes the old server's own
-   copy of the data, including anything that was changed only there.
+   Primary Cluster**, and enter the new primary's address and the invite. This
+   deletes the old server's own copy of the data, including anything that was
+   changed only there.
 
 If a standby was promoted by mistake, turn that one off first and then restart
 the old primary. What was changed on the promoted server is lost then.
