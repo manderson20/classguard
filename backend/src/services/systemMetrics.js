@@ -437,7 +437,7 @@ const LISTS = {
 // can tell a decision from something forgotten.
 const NOT_MONITORED = {
   class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
-  class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', live_view: 'live classroom use',
+  class_chat: 'live classroom use', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', staff_codes: 'about people', live_view: 'live classroom use',
   my_filters: "part of a teacher's own setup", lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', impersonate_users: 'access only',

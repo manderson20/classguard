@@ -33,6 +33,7 @@ const aiChats = require('./aiChats');
 const macLocation = require('./macLocation');
 const macAppUse = require('./macAppUse');
 const macControl = require('./macControl');
+const staffCodes = require('./staffCodes');
 const schoolTime = require('./schoolTime');
 
 // ---------------------------------------------------------------------------
@@ -799,10 +800,11 @@ function startScheduler() {
     macLocation.pruneTrails().catch(err => console.error('[scheduler] mac-location prune error:', err.message));
   });
 
-  // Mac app use — daily 3:45am. Deletes it after a year.
+  // Mac app use and uses of override codes — daily 3:45am. Deletes them after a year.
   nightly('03:45', () => {
     macAppUse.prune().catch(err => console.error('[scheduler] mac-app-use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
+    staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));
   });
 
   // Passive mode results older than 400 days — daily 5:35am.

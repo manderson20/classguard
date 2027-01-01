@@ -124,20 +124,3 @@ public struct ScreenLock: Equatable {
         message == other.message && abs(until.timeIntervalSince(other.until)) < 10
     }
 }
-
-/// Tells the server that someone used Teacher Override, so that it unlocks the
-/// student everywhere. It checks the code again.
-public struct OverrideReport: Codable {
-    public var serialNumber: String
-    public var code: String
-
-    enum CodingKeys: String, CodingKey {
-        case serialNumber = "serial_number"
-        case code
-    }
-
-    public init(serialNumber: String, code: String) {
-        self.serialNumber = serialNumber
-        self.code = code
-    }
-}

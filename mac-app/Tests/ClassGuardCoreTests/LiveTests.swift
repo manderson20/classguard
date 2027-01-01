@@ -5,7 +5,7 @@ final class LiveTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_000_000)
 
     private func settings(administrators: Bool = false) -> GateSettings {
-        GateSettings(gateEnabled: false, organizationName: "School", unlockCodeHash: nil, gateAdministrators: administrators)
+        GateSettings(gateEnabled: false, organizationName: "School", gateAdministrators: administrators)
     }
 
     func testReadsTheServersAnswer() throws {
@@ -63,18 +63,5 @@ final class LiveTests: XCTestCase {
         XCTAssertTrue(sentAgain.isSame(as: lock))
         XCTAssertFalse(lockedAnew.isSame(as: lock))
         XCTAssertFalse(ScreenLock(message: "Eyes up", until: lock.until).isSame(as: lock))
-    }
-
-    func testGuessingTheCodeTakesLonger() {
-        var tries = CodeTries()
-        for _ in 1..<CodeTries.allowed { tries.add(correct: false, now: now) }
-        XCTAssertFalse(tries.mustWait(now: now))
-        tries.add(correct: false, now: now)
-        XCTAssertTrue(tries.mustWait(now: now.addingTimeInterval(59)))
-        XCTAssertFalse(tries.mustWait(now: now.addingTimeInterval(60)))
-        for _ in 1..<CodeTries.allowed { tries.add(correct: false, now: now.addingTimeInterval(61)) }
-        tries.add(correct: true, now: now.addingTimeInterval(61))
-        tries.add(correct: false, now: now.addingTimeInterval(61))
-        XCTAssertFalse(tries.mustWait(now: now.addingTimeInterval(61)), "the right code starts over")
     }
 }

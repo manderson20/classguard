@@ -59,8 +59,8 @@ final class GateView: NSView {
         teacher.font = .systemFont(ofSize: 15, weight: .semibold)
         teacher.isHidden = !text.isLock
 
-        codeField.placeholderString = "Staff code"
-        codeField.setAccessibilityLabel("Staff code")
+        codeField.placeholderString = "Your override code"
+        codeField.setAccessibilityLabel("Your override code")
         codeField.target = self
         codeField.action = #selector(useCode)
         codeField.font = .systemFont(ofSize: 15)
@@ -173,10 +173,10 @@ final class GateView: NSView {
         if let step = sender.step { onTurnOn?(step) }
     }
 
-    /// Shows the field for the staff code.
+    /// Shows the field for a staff member's own code.
     func showCode() {
         codeField.isHidden = false
-        say("Type the staff code, then press Return.", color: NSColor(white: 0.85, alpha: 1))
+        say("Type your override code, then press Return.", color: NSColor(white: 0.85, alpha: 1))
         window?.makeFirstResponder(codeField)
     }
 

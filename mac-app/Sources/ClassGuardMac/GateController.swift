@@ -39,13 +39,15 @@ final class GateController {
     private let server: ServerClient
     private let location: LocationReporter
     private let siteFilter: SiteFilterInstaller
+    private let overrides: OverrideReporter
 
     var onChange: (() -> Void)?
 
-    init(server: ServerClient, location: LocationReporter, siteFilter: SiteFilterInstaller) {
+    init(server: ServerClient, location: LocationReporter, siteFilter: SiteFilterInstaller, overrides: OverrideReporter) {
         self.server = server
         self.location = location
         self.siteFilter = siteFilter
+        self.overrides = overrides
     }
 
     func start() {
@@ -265,18 +267,20 @@ final class GateController {
         }
     }
 
-    /// The staff code ends the lock that is showing, or pauses setup for an hour.
-    /// Returns what to say when it didn't work.
+    /// A staff member's own code ends the lock that is showing, or pauses setup for
+    /// an hour. Returns what to say when it didn't work.
     private func enter(_ code: String) -> String? {
         if tries.mustWait() { return "Too many tries. Wait a minute, then try again." }
-        let hash = server.effectiveSettings.unlockCodeHash ?? ""
-        if hash.isEmpty { return "Your school hasn't chosen a code yet. Unlock this Mac from the class page." }
-        let isCorrect = UnlockCode.matches(code, storedHash: hash)
-        tries.add(correct: isCorrect)
-        guard isCorrect else { return "That code is not right." }
+        guard let codes = server.settings?.staffCodes, let serial = Server.serialNumber else {
+            return "This Mac has to reach your school's server first. Check its internet connection."
+        }
+        let screen: OverrideReport.Screen = shownLock == nil ? .setup : .lock
+        let hash = codes.match(code, for: screen, serialNumber: serial)
+        tries.add(correct: hash != nil)
+        overrides.add(OverrideReport(serialNumber: serial, screen: screen, hash: hash))
+        guard hash != nil else { return "That code doesn't work here." }
         if let shownLock {
             overridden = shownLock
-            server.reportOverride(code: code)
         } else {
             pausedUntil = Date().addingTimeInterval(3600)
         }

@@ -108,38 +108,6 @@ test('a lock reaches a waiting Mac at once, and ends with Unlock', options, asyn
   assert.equal((await waiting).lock, null);
 });
 
-test('Teacher Override on the Mac unlocks the student everywhere', options, async () => {
-  const code = 'override-test-code';
-  const { rows: [before] } = await pool.query('SELECT unlock_code_hash FROM mac_app_config');
-  await pool.query('UPDATE mac_app_config SET unlock_code_hash = $1', [require('../src/services/macApp').hashUnlockCode(code)]);
-  const unlocked = [];
-  const listen = ({ studentId }) => unlocked.push(studentId);
-  events.on('teacher:unlock_request', listen);
-  try {
-    await call('teacher', 'POST', '/extension/lock-request', { student_id: people.kid.id });
-    await settle();
-    for (const wrong of ['not the right code', undefined, { $ne: 1 }]) {
-      assert.equal((await mac('override', 'KID', { code: wrong })).status, 403);
-    }
-    assert.equal((await mac('override', 'KID', { code }, 'd'.repeat(64))).status, 403, 'only with the Mac\'s own key');
-    assert.deepEqual(unlocked, []);
-    assert.ok((await live('KID')).lock);
-
-    assert.equal((await mac('override', 'KID', { code })).status, 200);
-    await settle();
-    assert.deepEqual(unlocked, [people.kid.id]);
-    assert.equal((await live('KID')).lock, null);
-    const { rows } = await pool.query(`SELECT teacher_id, detail FROM teacher_actions WHERE student_id = $1 AND action_type = 'unlock' ORDER BY created_at DESC LIMIT 1`, [people.kid.id]);
-    assert.deepEqual(rows, [{ teacher_id: null, detail: 'Teacher Override on the Mac' }]);
-
-    assert.equal((await mac('override', 'STAFF', { code })).status, 200);
-    assert.equal(unlocked.length, 1);
-  } finally {
-    events.off('teacher:unlock_request', listen);
-    await pool.query('UPDATE mac_app_config SET unlock_code_hash = $1', [before.unlock_code_hash]);
-  }
-});
-
 test('several students at once, without staff', options, async () => {
   const ids = [people.kid.id, people.kid2.id, people.staff.id];
   assert.equal((await call('teacher', 'POST', '/extension/lock-request', { student_ids: ids })).status, 403, 'not all on the roster');

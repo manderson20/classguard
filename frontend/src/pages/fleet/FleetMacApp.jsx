@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { downloadFile } from '../../lib/download';
@@ -27,16 +28,12 @@ function SettingsCard({ info }) {
     auto_update:       info.auto_update,
     chrome_only:       info.chrome_only,
     site_filter:       info.site_filter,
-    unlock_code:       '',
   });
   const set = (key, value) => { save.reset(); setForm(f => ({ ...f, [key]: value })); };
 
   const save = useMutation({
     mutationFn: () => api.put('/mac-app', form),
-    onSuccess: () => {
-      setForm(f => ({ ...f, unlock_code: '' }));
-      qc.invalidateQueries({ queryKey: ['mac-app'] });
-    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['mac-app'] }),
   });
 
   return (
@@ -134,19 +131,9 @@ function SettingsCard({ info }) {
         </span>
       </label>
 
-      <div>
-        <label className="label" htmlFor="mac-unlock-code">Staff code</label>
-        <input
-          id="mac-unlock-code" className="input w-full" autoComplete="off" value={form.unlock_code}
-          placeholder={info.has_unlock_code ? 'Set. Type a new code to change it.' : 'At least 10 characters'}
-          onChange={e => set('unlock_code', e.target.value)}
-        />
-        <p className="text-xs text-slate-500 mt-1">
-          For teachers: click <strong className="font-medium">Teacher Override</strong> on a locked Mac and type this code to unlock it.
-          For tech staff: on the setup screen, press Control-Option-Command-U and type it to pause setup for an hour.
-          Both work without Wi-Fi. The code isn't shown again, so write it down.
-        </p>
-      </div>
+      <p className="text-sm text-slate-600">
+        Staff get past a locked Mac with their own code. See <Link className="text-blue-600 hover:underline" to="/fleet/override-codes">Mac Override Codes</Link>.
+      </p>
 
       <div className="grid sm:grid-cols-2 gap-4">
         <div>

@@ -3,7 +3,6 @@
 const { Router } = require('express');
 const { rateLimit } = require('express-rate-limit');
 const { query }  = require('../db');
-const events     = require('../events');
 const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const macApp     = require('../services/macApp');
@@ -11,6 +10,7 @@ const macLocation = require('../services/macLocation');
 const macAppUse   = require('../services/macAppUse');
 const macControl  = require('../services/macControl');
 const macSiteFilter = require('../services/macSiteFilter');
+const staffCodes  = require('../services/staffCodes');
 const { ouRules, neverLockedMacSql } = require('../services/neverLocked');
 
 const router = Router();
@@ -119,7 +119,8 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
   res.json({
     gate_enabled:      config.gate_enabled && !mac.skip_setup,
     organization_name: config.organization_name,
-    unlock_code_hash:  config.unlock_code_hash,
+    // Only with the Mac's own key, so that one Mac can't collect those of others.
+    staff_codes:       reported && keyHash ? await staffCodes.forMac(serial) : null,
     gate_location:     config.gate_location && !mac.skip_setup,
     gate_administrators: config.gate_administrators,
     ...ask,
@@ -166,25 +167,14 @@ router.post('/reply', limiter(300_000), perMac, ownKey, (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// POST /override — someone ended a lock with Teacher Override on the Mac, so
-// Chrome and the class page have to unlock too. The Mac already checked the
-// code, but its user could send this, so the code is checked again here.
+// POST /override — someone typed an override code on this Mac (services/staffCodes.js).
 // ---------------------------------------------------------------------------
 const perOverride = rateLimit({
-  windowMs: 15 * 60 * 1000, max: 20, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.serial,
+  windowMs: 15 * 60 * 1000, max: 100, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.serial,
 });
 router.post('/override', limiter(300_000), ownKey, perOverride, async (req, res) => {
-  const { code } = req.body;
-  if (typeof code !== 'string' || !req.config.unlock_code_hash || macApp.hashUnlockCode(code) !== req.config.unlock_code_hash) {
-    return res.status(403).json({ error: 'That code is not right' });
-  }
-  const user = await macAppUse.assignedUser(req.serial);
-  if (user?.role === 'student') {
-    events.emit('teacher:unlock_request', { studentId: user.id });
-    await query(
-      `INSERT INTO teacher_actions (student_id, action_type, detail) VALUES ($1, 'unlock', 'Teacher Override on the Mac')`, [user.id]
-    );
-  }
+  const error = await staffCodes.report(req.serial, req.body);
+  if (error) return res.status(400).json({ error });
   res.json({ ok: true });
 });
 
@@ -234,7 +224,6 @@ router.get('/', ...admin, async (req, res) => {
     // School hours come from the bell schedule. Without one, nothing is recorded.
     has_school_hours:  (await macAppUse.schoolHours(null)).length > 0,
     auto_update:       config.auto_update,
-    has_unlock_code:   !!config.unlock_code_hash,
     version:           macApp.release?.version || null,
     profile:           profileStatus(config),
     package_url:       config.server_url && macApp.packageUrl(config.server_url),
@@ -243,26 +232,18 @@ router.get('/', ...admin, async (req, res) => {
 });
 
 router.put('/', ...admin, async (req, res) => {
-  const { server_url, organization_name, gate_enabled, gate_location, gate_administrators, unlock_code, auto_update, chrome_only, site_filter } = req.body || {};
+  const { server_url, organization_name, gate_enabled, gate_location, gate_administrators, auto_update, chrome_only, site_filter } = req.body || {};
   const serverUrl = server_url ? macApp.normalizeServerUrl(server_url) : null;
   if (server_url && !serverUrl) return res.status(400).json({ error: 'Enter the server address starting with https://' });
-  if (unlock_code && (typeof unlock_code !== 'string' || unlock_code.length < macApp.MIN_UNLOCK_CODE_LENGTH)) {
-    return res.status(400).json({ error: `The staff code needs at least ${macApp.MIN_UNLOCK_CODE_LENGTH} characters` });
-  }
   for (const [name, value] of Object.entries({ auto_update, gate_location, gate_administrators, chrome_only, site_filter })) {
     if (value !== undefined && typeof value !== 'boolean') return res.status(400).json({ error: `${name} must be true or false` });
   }
   const current = await getConfig();
-  const hash = unlock_code ? macApp.hashUnlockCode(unlock_code) : current.unlock_code_hash;
-  // Without a code, staff would have no way past the pop-up on an offline Mac.
-  const gateLocation = gate_location ?? current.gate_location;
-  if ((gate_enabled === true || gateLocation) && !hash) {
-    return res.status(400).json({ error: 'Choose a staff code before turning the setup screen on' });
-  }
   await query(
     `UPDATE mac_app_config SET server_url = $1, organization_name = $2, gate_enabled = $3,
-       unlock_code_hash = $4, auto_update = $5, gate_location = $6, gate_administrators = $7, chrome_only = $8, site_filter = $9, updated_at = NOW()`,
-    [serverUrl, text(organization_name), gate_enabled === true, hash, auto_update ?? current.auto_update, gateLocation,
+       auto_update = $4, gate_location = $5, gate_administrators = $6, chrome_only = $7, site_filter = $8, updated_at = NOW()`,
+    [serverUrl, text(organization_name), gate_enabled === true, auto_update ?? current.auto_update,
+      gate_location ?? current.gate_location,
       gate_administrators ?? current.gate_administrators, chrome_only ?? current.chrome_only, site_filter ?? current.site_filter]
   );
   res.json({ ok: true });

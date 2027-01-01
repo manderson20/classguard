@@ -115,7 +115,6 @@
       <key>SiteFilter</key><true/>
       <!-- END SITE FILTER -->
       <key>OrganizationName</key><string>CLASSGUARD_ORGANIZATION</string>
-      <key>UnlockCodeHash</key><string>CLASSGUARD_UNLOCK_HASH</string>
     </dict>
   </array>
 </dict>

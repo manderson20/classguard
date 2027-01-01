@@ -5,7 +5,8 @@ import ClassGuardCore
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let server = ServerClient()
     private let location = LocationReporter()
-    private lazy var gate = GateController(server: server, location: location, siteFilter: siteFilter)
+    private lazy var gate = GateController(server: server, location: location, siteFilter: siteFilter, overrides: overrides)
+    private let overrides = OverrideReporter()
     private let blocker = AppBlocker()
     private let appUse = AppUseRecorder()
     private let siteFilter = SiteFilterInstaller()
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             location.apply(every: server.settings?.locationEvery)
             gate.apply()
+            overrides.send()
         }
         location.onStatus = { [weak self] in
             self?.gate.apply()

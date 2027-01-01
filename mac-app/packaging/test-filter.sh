@@ -73,7 +73,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             error = body.get('site_filter_error')
             if error: print('  the app says:', error, flush=True)
             if error and ('error 10.' in error or 'MDM' in error and 'refuses' in error): open(work + '/refused', 'w').close()
-            return self.answer({'gate_enabled': False, 'organization_name': 'Test', 'unlock_code_hash': None})
+            return self.answer({'gate_enabled': False, 'organization_name': 'Test'})
         if what == 'live':
             time.sleep(0 if not body.get('rev') else 25)
             return self.answer({'rev': '1', 'lock': None, 'blocked_apps': [], 'chrome_only': False, 'send_screen': None, 'send_apps': False})

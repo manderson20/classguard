@@ -57,6 +57,7 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /mac-app/live',
   'POST /mac-app/reply',
   'POST /mac-app/site-filter',
+  'POST /mac-app/override',
   // Block page and login page, before anyone signs in
   'GET /branding',
   'POST /unblock-requests',

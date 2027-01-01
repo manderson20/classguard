@@ -63,14 +63,12 @@ received() { [ -s "$work/$1" ]; }
 settings() { echo "$1" > "$work/settings.json"; }
 live() { echo "$1" > "$work/live.new" && mv "$work/live.new" "$work/live.json"; }
 quiet='"lock":null,"blocked_apps":[],"chrome_only":false,"send_screen":null,"send_apps":false'
-# The staff code is setup-test-code.
-code_hash=16ae7862bd1ab8ab7147255e2bc99f38b0fe9fe0a72ae811cb92dddbbc449d08
 # Types like a person. Needs this script to have the Accessibility permission.
 press() { osascript -e "tell application \"System Events\" to $1" >/dev/null && sleep 0.5; }
 can_type() { osascript -e 'tell application "System Events" to key up shift' >/dev/null 2>&1; }
 type_code() { press "keystroke \"$1\"" && press "key code 36"; }
-permission_off='{"gate_enabled":true,"gate_administrators":true,"organization_name":"Example School","unlock_code_hash":"'$code_hash'"}'
-setup_off='{"gate_enabled":false,"gate_administrators":true,"organization_name":"Example School","unlock_code_hash":"'$code_hash'"}'
+permission_off='{"gate_enabled":true,"gate_administrators":true,"organization_name":"Example School"}'
+setup_off='{"gate_enabled":false,"gate_administrators":true,"organization_name":"Example School"}'
 
 cat > "$work/windows.swift" <<'SWIFT'
 import AppKit
@@ -100,6 +98,12 @@ settings "$setup_off"
 live "{\"rev\":\"0\",$quiet}"
 cat > "$work/server.py" <<'PY'
 import http.server, json, sys, time
+import hashlib
+# Like backend/src/services/staffCodes.js, for one code: setup-test-code.
+def staff_codes(serial):
+    slow = hashlib.pbkdf2_hmac('sha256', b'setuptestc0de', b'salt', 1000).hex()
+    print_ = hashlib.sha256(f'{slow}:{serial.upper()}'.encode()).hexdigest()
+    return {'salt': 'salt', 'rounds': 1000, 'lock': [print_], 'setup': [print_]}
 work = sys.argv[1]
 read = lambda name: json.load(open(f'{work}/{name}'))
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -112,9 +116,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         with open(f'{work}/log', 'a') as log: print(what, len(key), str(body)[:300], file=log)
         if what == 'check-in':
             json.dump(body, open(f'{work}/check-in.json', 'w'))
-            return self.answer(read('settings.json'))
+            return self.answer({**read('settings.json'), 'staff_codes': staff_codes(body['serial_number'])})
         if what == 'override':
-            json.dump(body, open(f'{work}/override.json', 'w'))
+            json.dump(body, open(f"{work}/override-{'ok' if body['ok'] else 'wrong'}.json", 'w'))
             return self.answer({'ok': True})
         if what == 'reply':
             for name in ('apps', 'screen'):
@@ -185,10 +189,12 @@ if can_type; then
   type_code wrong-test-code
   screencapture -x "$shots/override.png"
   covered || fail "a wrong code unlocked the Mac"
-  received override.json && fail "a wrong code was sent to the server"
+  until_ok 5 "the server hears about the wrong code" received override-wrong.json
   type_code setup-test-code
-  until_ok 5 "the staff code unlocks the Mac" not covered
-  until_ok 5 "the server hears about it" received override.json
+  until_ok 5 "the override code unlocks the Mac" not covered
+  until_ok 5 "the server hears about it" received override-ok.json
+  grep -Eq '"proof": "[0-9a-f]{64}"' "$work/override-ok.json" || fail "the report does not say whose code it was"
+  grep -q setup-test-code "$work/override-ok.json" && fail "the code itself was sent"
   live "{\"rev\":\"lock2b\",\"lock\":{\"message\":null,\"seconds\":596},\"blocked_apps\":[],\"chrome_only\":true,\"send_screen\":null,\"send_apps\":false}"
   sleep 3
   covered && fail "the lock came back after Teacher Override"
@@ -256,7 +262,7 @@ else
   if can_type; then
     press 'keystroke "u" using {control down, option down, command down}'
     type_code setup-test-code
-    until_ok 5 "the staff code pauses setup" not covered
+    until_ok 5 "the override code pauses setup" not covered
   fi
   settings "$setup_off"
   launchctl kickstart -k "gui/$(id -u)/$label"

@@ -65,7 +65,7 @@ app.use('/api/', rateLimit({
   legacyHeaders: false,
   // Every student Mac checks in all day, often from behind one shared address.
   // Those routes have their own limits (see routes/macApp.js).
-  skip: (req) => ['/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter'].includes(req.path) || hasValidToken(req),
+  skip: (req) => ['/v1/mac-app/check-in', '/v1/mac-app/live', '/v1/mac-app/reply', '/v1/mac-app/site-filter', '/v1/mac-app/override'].includes(req.path) || hasValidToken(req),
 }));
 
 // ---------------------------------------------------------------------------
@@ -126,6 +126,7 @@ app.use('/api/v1/branding',         require('./routes/branding'));
 app.use('/api/v1/unblock-requests', require('./routes/unblockRequests'));
 app.use('/api/v1/mac-control',      require('./routes/macControl'));
 app.use('/api/v1/mac-app-use',      require('./routes/macAppUse'));
+app.use('/api/v1/staff-codes',      require('./routes/staffCodes'));
 app.use('/api/v1/screen-time',      require('./routes/screenTime'));
 app.use('/api/v1/bell-schedule',    require('./routes/bellSchedule'));
 app.use('/api/v1/lockdown',         require('./routes/lockdown'));

@@ -35,3 +35,32 @@ ALTER TABLE mac_app_devices ADD COLUMN IF NOT EXISTS site_filter_error   TEXT;
 ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS profile_number        INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS profile_hash          TEXT;
 ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS profile_downloaded_at TIMESTAMPTZ;
+
+-- Every staff member's own override code. code_hash is a slow hash and unique,
+-- so no two people ever share a code. The code itself is encrypted, for showing it
+-- to its owner. These replace the one shared code in mac_app_config.unlock_code_hash,
+-- which nothing reads any more.
+ALTER TABLE mac_app_config ADD COLUMN IF NOT EXISTS override_salt TEXT NOT NULL DEFAULT replace(gen_random_uuid()::text, '-', '');
+CREATE TABLE IF NOT EXISTS staff_override_codes (
+  code_hash   TEXT PRIMARY KEY,
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_sealed TEXT,
+  is_on       BOOLEAN NOT NULL DEFAULT true,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  replaced_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_override_codes_current ON staff_override_codes (user_id) WHERE replaced_at IS NULL;
+
+-- Every code that was typed on a Mac. The Mac makes the id, so that a report it
+-- sends twice counts once. staff_id is empty for a code that didn't work.
+CREATE TABLE IF NOT EXISTS mac_override_log (
+  id            UUID PRIMARY KEY,
+  serial_number TEXT NOT NULL,
+  student_id    UUID REFERENCES users(id) ON DELETE SET NULL,
+  staff_id      UUID REFERENCES users(id) ON DELETE SET NULL,
+  screen        TEXT NOT NULL CHECK (screen IN ('lock', 'setup')),
+  ok            BOOLEAN NOT NULL,
+  used_at       TIMESTAMPTZ NOT NULL,
+  received_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_mac_override_log_used ON mac_override_log (used_at DESC);

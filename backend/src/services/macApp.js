@@ -11,7 +11,6 @@ const path   = require('path');
 const DATA_DIR     = path.join(__dirname, '../data/mac-app');
 const PACKAGE_PATH = path.join(DATA_DIR, 'ClassGuard.pkg');
 const PACKAGE_ID   = 'org.classguard.mac.pkg';
-const MIN_UNLOCK_CODE_LENGTH = 10;
 
 // What the downloads are called. The profile's name without underscores is also
 // what an MDM and a Mac's list of profiles show.
@@ -28,11 +27,6 @@ function readRelease() {
   }
 }
 const release = readRelease();
-
-// Must match UnlockCode.swift. The Mac checks the code itself so that it
-// works offline.
-const hashUnlockCode = (code) =>
-  crypto.createHash('sha256').update(`classguard-unlock:${code}`).digest('hex');
 
 // Macs refuse plain HTTP and untrusted certificates, so only https is useful.
 function normalizeServerUrl(value) {
@@ -72,7 +66,6 @@ function buildProfile({ config, teamId, name }) {
     CLASSGUARD_GATE_LOCATION:       config.gate_location ? 'true' : 'false',
     CLASSGUARD_GATE_ADMINISTRATORS: config.gate_administrators ? 'true' : 'false',
     CLASSGUARD_ORGANIZATION:   config.organization_name,
-    CLASSGUARD_UNLOCK_HASH:    config.unlock_code_hash || '',
   };
   let profile = fs.readFileSync(path.join(DATA_DIR, 'profile.mobileconfig'), 'utf8');
   // Macs only get the network filter when the school uses it.
@@ -150,6 +143,6 @@ echo "ClassGuard $latest is installed."
 }
 
 module.exports = {
-  release, PACKAGE_PATH, MIN_UNLOCK_CODE_LENGTH, hashUnlockCode, normalizeServerUrl, keyMatches,
+  release, PACKAGE_PATH, normalizeServerUrl, keyMatches,
   packageUrl, manifestUrl, buildProfile, profileHash, packageFile, profileName, buildManifest, buildInstallScript,
 };

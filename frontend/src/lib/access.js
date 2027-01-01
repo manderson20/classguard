@@ -21,6 +21,7 @@ export const PAGE_ACCESS = {
   '/filters':                 'my_filters.view',
   '/penalty-box':             'penalty_box.view',
   '/mac-app-use':             'class_activity.view',
+  '/override-code':           ['class_control.edit', 'mac_setup_pause.edit'],
   '/phone-directory':         ['phone_directory.view', 'phones.view'],
   '/lockdown':                'lockdown_tests.view',
   '/classpulse':                      'lessons.view',
@@ -94,6 +95,7 @@ export const PAGE_ACCESS = {
   '/fleet/lifecycle':   'device_fleet.view',
   '/fleet/mac-app':     'mac_app.view',
   '/fleet/mac-app-use': 'mac_app_use.view',
+  '/fleet/override-codes': 'staff_codes.view',
 
   // System
   '/admin/roster':         'roster.view',

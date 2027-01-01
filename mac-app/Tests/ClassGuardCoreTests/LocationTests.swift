@@ -7,7 +7,7 @@ final class LocationTests: XCTestCase {
 
     private func step(screen: Bool?, location: LocationStatus?, gateScreen: Bool = true, gateLocation: Bool = true,
                       administrator: Bool? = false, gateAdministrators: Bool = false) -> SetupStep? {
-        SetupStep.next(settings: GateSettings(gateEnabled: gateScreen, organizationName: "School", unlockCodeHash: nil,
+        SetupStep.next(settings: GateSettings(gateEnabled: gateScreen, organizationName: "School",
                                               gateLocation: gateLocation, gateAdministrators: gateAdministrators),
                        administrator: administrator, screenRecording: screen, location: location)
     }
@@ -22,7 +22,7 @@ final class LocationTests: XCTestCase {
     }
 
     func testChecklistKeepsWhatIsAlreadyOn() {
-        let settings = GateSettings(gateEnabled: true, organizationName: "School", unlockCodeHash: nil, gateLocation: true)
+        let settings = GateSettings(gateEnabled: true, organizationName: "School", gateLocation: true)
         func list(_ screen: Bool?, _ location: LocationStatus?, filter: Bool? = nil) -> [SetupItem] {
             SetupItem.list(settings: settings, screenRecording: screen, location: location, siteFilter: filter)
         }
@@ -111,7 +111,7 @@ final class LocationTests: XCTestCase {
         XCTAssertEqual(json["location_status"] as? String, "services_off")
         XCTAssertEqual(json["location"] as? [String: Double], ["latitude": 1.5, "longitude": 2.5, "accuracy": 10, "age": 3])
 
-        let answer = #"{"gate_enabled":true,"organization_name":"S","unlock_code_hash":null,"gate_location":true,"location_every":300,"is_lost":true}"#
+        let answer = #"{"gate_enabled":true,"organization_name":"S","gate_location":true,"location_every":300,"is_lost":true}"#
         let settings = try JSONDecoder().decode(ServerSettings.self, from: Data(answer.utf8))
         XCTAssertEqual(settings.locationEvery, 300)
         XCTAssertEqual(settings.isLost, true)
@@ -120,5 +120,5 @@ final class LocationTests: XCTestCase {
 }
 
 private extension ServerSettings {
-    var asProfile: GateSettings { GateSettings(gateEnabled: false, organizationName: "", unlockCodeHash: nil) }
+    var asProfile: GateSettings { GateSettings(gateEnabled: false, organizationName: "") }
 }

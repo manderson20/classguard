@@ -38,17 +38,6 @@ final class GatePolicyTests: XCTestCase {
     }
 }
 
-final class UnlockCodeTests: XCTestCase {
-    func testCode() {
-        let hash = UnlockCode.hash("correct-horse")
-        XCTAssertTrue(UnlockCode.matches("correct-horse", storedHash: hash.uppercased()))
-        XCTAssertFalse(UnlockCode.matches("wrong-horse-1", storedHash: hash))
-        XCTAssertFalse(UnlockCode.matches("correct-horse", storedHash: nil))
-        XCTAssertFalse(UnlockCode.matches("", storedHash: ""))
-        XCTAssertFalse(UnlockCode.matches("1234", storedHash: UnlockCode.hash("1234")))
-    }
-}
-
 final class BlockListTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_000_000)
 
@@ -85,12 +74,12 @@ final class BlockListTests: XCTestCase {
 }
 
 final class GateSettingsTests: XCTestCase {
-    private let profile = GateSettings(gateEnabled: true, organizationName: "Profile School", unlockCodeHash: "aa", gateLocation: true)
+    private let profile = GateSettings(gateEnabled: true, organizationName: "Profile School", gateLocation: true)
 
     func testServerSettingsWinOverTheProfile() {
-        let server = ServerSettings(gateEnabled: false, organizationName: "Server School", unlockCodeHash: "bb")
+        let server = ServerSettings(gateEnabled: false, organizationName: "Server School")
         XCTAssertEqual(GateSettings.resolve(server: server, profile: profile, waiting: false),
-                       GateSettings(gateEnabled: false, organizationName: "Server School", unlockCodeHash: "bb"))
+                       GateSettings(gateEnabled: false, organizationName: "Server School"))
     }
 
     func testProfileIsUsedWhenTheServerCannotBeReached() {
@@ -104,13 +93,8 @@ final class GateSettingsTests: XCTestCase {
     }
 
     func testReadsTheServersAnswer() throws {
-        let json = #"{"gate_enabled":true,"organization_name":"Example School","unlock_code_hash":null}"#
+        let json = #"{"gate_enabled":true,"organization_name":"Example School"}"#
         XCTAssertEqual(try JSONDecoder().decode(ServerSettings.self, from: Data(json.utf8)),
-                       ServerSettings(gateEnabled: true, organizationName: "Example School", unlockCodeHash: nil))
-    }
-
-    // backend/test/macApp.test.js checks the same value.
-    func testHashMatchesTheServer() {
-        XCTAssertEqual(UnlockCode.hash("example-code-123"), "a38a15f3f1dc95c671744b8643bbb0bdfea2f6455486b964b7890ac5abbd0c47")
+                       ServerSettings(gateEnabled: true, organizationName: "Example School"))
     }
 }

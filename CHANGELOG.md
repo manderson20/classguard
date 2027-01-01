@@ -24,6 +24,9 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **Filter websites in every app** on students' Macs, under **Device Fleet > Mac App**. Blocks whole sites by name in Safari, Firefox and everything else, on and off campus, with the student's own policy. Off by default.
 - **Mac App Use.** Shows which apps students use on their Macs and for how long, by school, class or student. Teachers see their own students under **Classroom**; everyone's is under **Device Fleet**. Only app names and times are saved, and they're deleted after a year. Macs assigned to staff aren't recorded.
 - **Choose when app use is recorded** under **Device Fleet > Mac App**: all the time (the default), school hours only, or off.
+- **Teacher Override.** A Mac that a teacher locked says so under the ClassGuard logo and has one button, **Teacher Override**. With a staff member's own code it unlocks the Mac, Chrome and the card on the class page. Works on any student's Mac, also offline.
+- **Mac Override Codes.** Every staff member makes their own code under **Classroom > My Mac Override Code**. **Device Fleet > Mac Override Codes** shows who used theirs, on which student's Mac and when, and every wrong code. Admins can replace a code or turn it off. Nobody can see another person's.
+- **Two more permissions:** "Mac Override Codes" (View, Edit), and "Pause Mac setup" for tech staff, whose code also pauses the setup screen. Only super admins have them until you tick them for a role.
 - **Uptime** in the list of Macs: the time since each one last restarted.
 - **Each Mac gets its own key.** Until now all Macs shared one, so one Mac could report as another. After erasing a Mac or reinstalling the app, click **Allow new key** in the list.
 - **New permission, "Mac App Use"** (View). Only super admins have it until you tick it for a role. Teachers use their existing **Student activity** permission.
@@ -33,8 +36,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **Downloads for Macs have a clear name and version**, such as `ClassGuard_Mac_App_v0.5.0.pkg` and `ClassGuard_MDM_Profile_v0.5.0-1.mobileconfig`. The last number of the profile goes up when its settings change, and the profile shows it in your MDM and in the Mac's list of profiles.
 - **Device Fleet > Mac App** says when the profile has changed and needs to be downloaded again.
 - **The setup screen on Macs is a checklist.** It shows everything the school asks for, such as Screen Recording and Location. Each one gets a green check mark when it's on, or has a button that opens the right setting. It gives numbered steps for the one to do now, and keeps them beside System Settings while that's open. ClassGuard's menu in the menu bar shows the same. Needs version 0.5.0 of the app.
-- **Teacher Override.** A Mac that a teacher locked has one button, **Teacher Override**. With the staff code it unlocks the Mac, Chrome and the card on the class page. Needs version 0.5.0 of the app.
-- **No more Staff unlock button on the setup screen**, only the buttons that turn things on. Tech staff press Control-Option-Command-U there and type the staff code to pause setup for an hour.
+- **The shared staff unlock code is gone**, and so is its button on the setup screen. Tech staff press Control-Option-Command-U there and type their own code to pause setup for an hour.
 - **The setup screen on Macs is harder to get around.** Force Quit is off while it covers the screen, and a Mac that starts without internet now also asks for Location. Needs version 0.5.0 of the app.
 
 ### Fixed
@@ -44,6 +46,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Upgrade notes
 
 - To filter websites in every app, turn it on first, then download the Mac profile again and push it with your MDM.
+- Ask teachers and tech staff to make their override code. The shared staff unlock code no longer works, and Macs with an older app have no code at all until they update.
 - If you use the Location setup screen, download the Mac profile again and push it with your MDM.
 - These need version 0.5.0 of the Mac app, which is included. Macs that keep the app up to date install it by themselves. App use is then recorded all the time, unless you choose something else first.
 - Dry Run Mode and Passive Mode turn off the site filter and the Chrome-only switch while they're on, except for students in Passive Mode's test classes. Locks and app blocks that a teacher started stay. What the site filter would have blocked is listed under **Passive Mode**, as **Mac apps**.

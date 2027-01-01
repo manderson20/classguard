@@ -160,13 +160,6 @@ test('a found Mac stops reporting, and its trail goes after 30 days', options, a
   assert.equal((await saved(LOST)).length, 0);
 });
 
-test('requiring Location needs an unlock code first', options, async () => {
-  await pool.query('UPDATE mac_app_config SET unlock_code_hash = NULL');
-  const { status } = await call('boss', 'PUT', '/mac-app', { gate_location: true });
-  await pool.query('UPDATE mac_app_config SET unlock_code_hash = $1', [before_config.unlock_code_hash]);
-  assert.equal(status, 400);
-});
-
 // Here because it shares the Mac settings row with the tests above.
 test('the page says when the Mac profile has to be downloaded again', options, async () => {
   const status = async () => (await call('boss', 'GET', '/mac-app')).body.profile;

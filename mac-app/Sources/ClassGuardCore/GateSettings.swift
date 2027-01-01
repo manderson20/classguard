@@ -4,7 +4,8 @@ import Foundation
 public struct ServerSettings: Codable, Equatable {
     public var gateEnabled: Bool
     public var organizationName: String
-    public var unlockCodeHash: String?
+    // Missing from servers older than 0.47.0, and for a Mac without its own key.
+    public var staffCodes: StaffCodes?
     // Missing from servers older than 0.33.0.
     public var gateLocation: Bool?
     // Missing from servers older than 0.34.0.
@@ -22,7 +23,7 @@ public struct ServerSettings: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case gateEnabled = "gate_enabled"
         case organizationName = "organization_name"
-        case unlockCodeHash = "unlock_code_hash"
+        case staffCodes = "staff_codes"
         case gateLocation = "gate_location"
         case gateAdministrators = "gate_administrators"
         case locationEvery = "location_every"
@@ -32,11 +33,10 @@ public struct ServerSettings: Codable, Equatable {
         case appUseReceived = "app_use_received"
     }
 
-    public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?,
+    public init(gateEnabled: Bool, organizationName: String,
                 gateLocation: Bool? = nil, gateAdministrators: Bool? = nil, locationEvery: Double? = nil, isLost: Bool? = nil) {
         self.gateEnabled = gateEnabled
         self.organizationName = organizationName
-        self.unlockCodeHash = unlockCodeHash
         self.gateLocation = gateLocation
         self.gateAdministrators = gateAdministrators
         self.locationEvery = locationEvery
@@ -113,7 +113,6 @@ public struct GateSettings: Equatable {
     /// Cover the screen for administrators of the Mac too.
     public var gateAdministrators: Bool
     public var organizationName: String
-    public var unlockCodeHash: String?
 
     /// - Parameter waiting: this Mac has just started and may still hear from
     ///   its server. Holding the pop-up back avoids a flash of it on a Mac
@@ -121,7 +120,7 @@ public struct GateSettings: Equatable {
     public static func resolve(server: ServerSettings?, profile: GateSettings, waiting: Bool) -> GateSettings {
         if let server {
             return GateSettings(gateEnabled: server.gateEnabled, organizationName: server.organizationName,
-                                unlockCodeHash: server.unlockCodeHash, gateLocation: server.gateLocation ?? false,
+                                gateLocation: server.gateLocation ?? false,
                                 gateAdministrators: server.gateAdministrators ?? false)
         }
         var settings = profile
@@ -132,12 +131,11 @@ public struct GateSettings: Equatable {
         return settings
     }
 
-    public init(gateEnabled: Bool, organizationName: String, unlockCodeHash: String?, gateLocation: Bool = false,
+    public init(gateEnabled: Bool, organizationName: String, gateLocation: Bool = false,
                 gateAdministrators: Bool = false) {
         self.gateAdministrators = gateAdministrators
         self.gateEnabled = gateEnabled
         self.gateLocation = gateLocation
         self.organizationName = organizationName
-        self.unlockCodeHash = unlockCodeHash
     }
 }

@@ -76,9 +76,15 @@ says() { as_user osascript -e "display dialog \"$1\" with title \"ClassGuard tes
 
 cat > "$work/server.py" <<'PY'
 import http.server, json, os, sys, time
+import hashlib
+# Like backend/src/services/staffCodes.js, for one code: setup-test-code.
+def staff_codes(serial):
+    slow = hashlib.pbkdf2_hmac('sha256', b'setuptestc0de', b'salt', 1000).hex()
+    print_ = hashlib.sha256(f'{slow}:{serial.upper()}'.encode()).hexdigest()
+    return {'salt': 'salt', 'rounds': 1000, 'lock': [print_], 'setup': [print_]}
 work = sys.argv[1]
 settings = {'gate_enabled': True, 'gate_location': True, 'gate_administrators': True,
-            'organization_name': 'Setup test', 'unlock_code_hash': '16ae7862bd1ab8ab7147255e2bc99f38b0fe9fe0a72ae811cb92dddbbc449d08'}
+            'organization_name': 'Setup test'}
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     def do_GET(self): self.answer({'version': None})
@@ -88,7 +94,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if what == 'check-in':
             with open(work + '/state.new', 'w') as f: print(body.get('screen_recording'), body.get('location_status'), file=f)
             os.replace(work + '/state.new', work + '/state')
-            return self.answer(settings)
+            return self.answer({**settings, 'staff_codes': staff_codes(body['serial_number'])})
         if what == 'live':
             time.sleep(0 if not body.get('rev') else 25)
             return self.answer({'rev': '1', 'lock': None, 'blocked_apps': [], 'chrome_only': False, 'send_screen': None, 'send_apps': False})

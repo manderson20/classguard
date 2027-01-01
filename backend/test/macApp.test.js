@@ -7,13 +7,8 @@ const macApp = require('../src/services/macApp');
 
 const config = {
   server_url: 'https://classguard.example.org', enrollment_key: 'abc123',
-  gate_enabled: true, organization_name: 'Smith & Sons <High>', unlock_code_hash: 'ff00',
+  gate_enabled: true, organization_name: 'Smith & Sons <High>',
 };
-
-test('the unlock code hash matches the Mac app', () => {
-  // mac-app/Tests checks the same value.
-  assert.equal(macApp.hashUnlockCode('example-code-123'), 'a38a15f3f1dc95c671744b8643bbb0bdfea2f6455486b964b7890ac5abbd0c47');
-});
 
 test('server address: https only, trimmed to the origin', () => {
   assert.equal(macApp.normalizeServerUrl(' https://cg.example.org/admin?x=1 '), 'https://cg.example.org');

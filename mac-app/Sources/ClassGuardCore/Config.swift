@@ -45,7 +45,6 @@ public enum Config {
     public static var profileSettings: GateSettings {
         GateSettings(gateEnabled: value("GateEnabled") as? Bool ?? false,
                      organizationName: value("OrganizationName") as? String ?? "Your school",
-                     unlockCodeHash: value("UnlockCodeHash") as? String,
                      gateLocation: value("GateLocation") as? Bool ?? false,
                      gateAdministrators: value("GateAdministrators") as? Bool ?? false)
     }
