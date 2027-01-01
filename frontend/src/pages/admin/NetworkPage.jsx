@@ -2,32 +2,24 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { ask, tell } from '../../lib/ask';
+import Modal from '../../components/Modal';
+import PageActions from '../../components/page/PageActions';
+import PageHeader from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
 import VlanInfoModal from '../../components/VlanInfoModal';
 
-const INPUT  = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
+const INPUT = 'input';
 const VENDORS = ['unifi','meraki','aruba','ruckus'];
 const VENDOR_LABELS = { unifi:'UniFi', meraki:'Meraki', aruba:'Aruba', ruckus:'Ruckus' };
-const VENDOR_ICONS  = { unifi:'📡', meraki:'🔷', aruba:'🟠', ruckus:'🔴' };
 
 function Field({ label, children }) {
   return (
     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
       {label}{children}
     </label>
-  );
-}
-
-function Modal({ title, onClose, children }) {
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl">×</button>
-        </div>
-        <div className="px-6 py-4">{children}</div>
-      </div>
-    </div>
   );
 }
 
@@ -102,12 +94,28 @@ function ControllerForm({ initial, onSave, onCancel, isPending }) {
         </Field>
       )}
       <div className="flex justify-end gap-2 mt-2">
-        <button onClick={onCancel} className="btn-secondary text-sm">Cancel</button>
-        <button onClick={()=>onSave(form)} disabled={isPending} className="btn-primary text-sm">
+        <button onClick={onCancel} className="btn-secondary">Cancel</button>
+        <button onClick={()=>onSave(form)} disabled={isPending} className="btn-primary">
           {isPending?'Saving…':'Save'}
         </button>
       </div>
     </div>
+  );
+}
+
+// The result of a test just run comes first, then the last sync.
+function ControllerStatus({ controller, testing, test }) {
+  const [kind, word, detail] =
+    testing                ? ['wait', 'Testing…'] :
+    test                   ? [test.ok ? 'good' : 'bad', test.ok ? 'Connected' : 'Failed', test.detail] :
+    !controller.is_active  ? ['off', 'Disabled'] :
+    controller.last_error  ? ['bad', 'Error', controller.last_error] :
+    controller.last_sync   ? ['good', 'Synced'] : ['wait', 'Not synced yet'];
+  return (
+    <>
+      <Status kind={kind}>{word}</Status>
+      {detail && detail !== word && <div className="text-xs text-slate-500 max-w-xs break-words">{detail}</div>}
+    </>
   );
 }
 
@@ -143,7 +151,7 @@ function ControllersTab() {
 
   const sync = async (id) => {
     try { await api.post(`/network/controllers/${id}/sync`); }
-    catch(e) { alert('Sync failed: ' + e.message); }
+    catch(e) { tell('Sync failed', e.message); }
   };
 
   const test = async (id) => {
@@ -161,50 +169,48 @@ function ControllersTab() {
 
   const syncAll = async () => {
     try { await api.post('/network/sync-all'); }
-    catch(e) { alert('Sync failed: ' + e.message); }
+    catch(e) { tell('Sync failed', e.message); }
   };
 
   return (
     <>
-      <div className="flex justify-end gap-2 mb-4">
-        <button onClick={syncAll} className="btn-secondary text-sm">Sync All</button>
-        <button onClick={()=>setModal('add')} className="btn-primary text-sm">+ Add Controller</button>
-      </div>
-      <div className="flex flex-col gap-3">
-        {controllers.map(c=>(
-          <div key={c.id} className={`bg-white border rounded-xl p-5 shadow-sm ${c.last_error?'border-red-200':'border-slate-200'}`}>
-            <div className="flex items-start gap-3">
-              <span className="text-2xl">{VENDOR_ICONS[c.vendor]||'🔌'}</span>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-semibold text-slate-900">{c.name}</span>
-                  <span className="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-700">{VENDOR_LABELS[c.vendor]||c.vendor}</span>
-                  {!c.is_active && <span className="px-2 py-0.5 rounded text-xs bg-slate-100 text-slate-500">Disabled</span>}
-                </div>
-                <div className="text-xs text-slate-500 mt-1">{c.base_url||'Cloud API'} {c.site_id?`· Site: ${c.site_id}`:''}</div>
-                <div className="flex gap-4 mt-2 text-xs text-slate-500">
-                  <span><strong className="text-slate-700">{c.client_count||0}</strong> clients</span>
-                  <span>Last sync: {c.last_sync ? new Date(c.last_sync).toLocaleString() : 'Never'}</span>
-                </div>
-                {c.last_error && <p className="text-xs text-red-500 mt-1">Error: {c.last_error}</p>}
-                {testResult[c.id] && (
-                  <p className={`text-xs mt-1 ${testResult[c.id].ok?'text-green-600':'text-red-500'}`}>
-                    {testResult[c.id].ok?'✓ Connected':'✗ Failed'}: {testResult[c.id].detail}
-                  </p>
-                )}
-              </div>
-              <div className="flex flex-col gap-1 items-end text-xs">
-                <button onClick={()=>test(c.id)} disabled={testing===c.id} className="text-slate-500 hover:text-slate-700">
-                  {testing===c.id?'Testing…':'Test'}
-                </button>
-                <button onClick={()=>sync(c.id)} className="text-primary-600 hover:underline">Sync Now</button>
-                <button onClick={()=>setModal(c)} className="text-slate-500 hover:underline">Edit</button>
-                <button onClick={()=>del.mutate(c.id)} className="text-red-500 hover:underline">Remove</button>
-              </div>
-            </div>
-          </div>
-        ))}
-        {!controllers.length && <p className="text-center text-slate-400 py-12 text-sm">No network controllers added yet</p>}
+      <PageActions>
+        <button onClick={syncAll} className="btn-secondary">Sync All</button>
+        <button onClick={()=>setModal('add')} className="btn-primary">Add Controller</button>
+      </PageActions>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Name','Vendor','Clients','Last Sync','Status',''].map(h=><th key={h}>{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {controllers.map(c=>(
+              <tr key={c.id}>
+                <td>
+                  <div className="font-semibold text-slate-900">{c.name}</div>
+                  <div className="text-xs text-slate-500">{c.base_url||'Cloud API'}{c.site_id?`, site ${c.site_id}`:''}</div>
+                </td>
+                <td>{VENDOR_LABELS[c.vendor]||c.vendor}</td>
+                <td>{c.client_count||0}</td>
+                <td className="whitespace-nowrap">{c.last_sync ? new Date(c.last_sync).toLocaleString() : 'Never'}</td>
+                <td>
+                  <ControllerStatus controller={c} testing={testing===c.id} test={testResult[c.id]}/>
+                </td>
+                <td className="text-right">
+                  <RowMenu label={c.name} items={[
+                    { label: 'Sync Now', onClick: () => sync(c.id) },
+                    { label: 'Test', onClick: () => test(c.id), disabled: testing===c.id },
+                    { label: 'Edit', onClick: () => setModal(c) },
+                    { label: 'Remove', danger: true, onClick: async () => {
+                      if (await ask({ title: `Remove ${c.name}?`, text: 'ClassGuard stops reading clients and access points from it.', action: 'Remove' })) del.mutate(c.id);
+                    } },
+                  ]}/>
+                </td>
+              </tr>
+            ))}
+            {!controllers.length && <tr><td colSpan={6} className="text-center text-slate-500">No network controllers added yet</td></tr>}
+          </tbody>
+        </table>
       </div>
       {modal && (
         <Modal title={modal==='add'?'Add Network Controller':'Edit Controller'} onClose={()=>setModal(null)}>
@@ -252,10 +258,10 @@ function ClientsTab() {
 
   const rssiBar = (rssi) => {
     if (rssi == null) return <span className="text-slate-300">—</span>;
-    const abs   = Math.abs(rssi);
-    const color = abs < 60 ? 'green' : abs < 75 ? 'yellow' : 'red';
+    const abs = Math.abs(rssi);
+    const color = abs < 60 ? 'text-green-700' : abs < 75 ? 'text-amber-700' : 'text-red-700';
     return (
-      <span className={`text-xs font-mono text-${color}-600`}>{rssi} dBm</span>
+      <span className={`text-xs font-mono whitespace-nowrap ${color}`}>{rssi} dBm</span>
     );
   };
 
@@ -264,55 +270,53 @@ function ClientsTab() {
       <div className="flex flex-wrap gap-2">
         <input value={search} onChange={e=>setSearch(e.target.value)}
           placeholder="Search MAC, hostname, IP…"
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 flex-1 min-w-48"/>
+          className="input bg-white flex-1 min-w-48"/>
         <select value={ctrlFilter} onChange={e=>setCtrl(e.target.value)}
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none">
+          className="input bg-white w-auto max-w-full">
           <option value="">All controllers</option>
           {controllers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <select value={typeFilter} onChange={e=>setType(e.target.value)}
-          className="border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none">
+          className="input bg-white w-auto max-w-full">
           <option value="">Wired + Wireless</option>
           <option value="wireless">Wireless only</option>
           <option value="wired">Wired only</option>
         </select>
         <span className="text-sm text-slate-500 self-center">{resp?.total||0} clients</span>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>{['MAC','IP','Hostname','AP / Switch','SSID / Port','VLAN','Signal','Type','Vendor','Last Seen',''].map(h=>(
-              <th key={h} className="px-3 py-2 text-left">{h}</th>
+              <th key={h}>{h}</th>
             ))}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {clients.map(c=>(
-              <tr key={c.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-mono text-xs text-slate-800">{c.mac}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{c.ip_address||'—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-700">{c.hostname||'—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-600">{c.ap_name||c.switch_name||'—'}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{c.ssid||c.switch_port||'—'}</td>
-                <td className="px-3 py-2 text-xs">
+              <tr key={c.id}>
+                <td className="font-mono text-xs text-slate-800">{c.mac}</td>
+                <td className="font-mono text-xs">{c.ip_address||'—'}</td>
+                <td className="text-slate-700">{c.hostname||'—'}</td>
+                <td>{c.ap_name||c.switch_name||'—'}</td>
+                <td className="text-slate-500">{c.ssid||c.switch_port||'—'}</td>
+                <td>
                   {c.vlan
                     ? <button onClick={()=>setVlanInfo({ vlan: c.vlan, controller_id: c.controller_id })}
                         className="text-primary-600 hover:underline">{c.vlan}</button>
                     : <span className="text-slate-500">—</span>}
                 </td>
-                <td className="px-3 py-2">{rssiBar(c.rssi)}</td>
-                <td className="px-3 py-2">
-                  <span className={`px-2 py-0.5 rounded text-xs ${c.connection_type==='wireless'?'bg-blue-100 text-blue-700':'bg-slate-100 text-slate-600'}`}>
-                    {c.connection_type||'—'}
-                  </span>
+                <td>{rssiBar(c.rssi)}</td>
+                <td>
+                  {c.connection_type==='wireless' ? 'Wireless' : c.connection_type==='wired' ? 'Wired' : c.connection_type||'—'}
                 </td>
-                <td className="px-3 py-2 text-xs text-slate-400">{c.vendor_oui||c.controller_name}</td>
-                <td className="px-3 py-2 text-xs text-slate-400">{c.last_seen ? new Date(c.last_seen).toLocaleTimeString() : '—'}</td>
-                <td className="px-3 py-2">
-                  <Link to={`/admin/network/device/${c.mac}`} className="text-xs text-primary-600 hover:underline">Details</Link>
+                <td className="text-slate-500">{c.vendor_oui||c.controller_name}</td>
+                <td className="text-slate-500">{c.last_seen ? new Date(c.last_seen).toLocaleTimeString() : '—'}</td>
+                <td>
+                  <Link to={`/admin/network/device/${c.mac}`} className="font-medium text-primary-700 hover:underline">Details</Link>
                 </td>
               </tr>
             ))}
-            {!clients.length && <tr><td colSpan={11} className="text-center text-slate-400 py-8">No clients</td></tr>}
+            {!clients.length && <tr><td colSpan={11} className="text-center text-slate-500">No clients</td></tr>}
           </tbody>
         </table>
       </div>
@@ -334,27 +338,27 @@ function ApsTab() {
   });
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200">
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+    <div className="table-card">
+      <table>
+        <thead>
           <tr>{['AP Name','Controller','Vendor','Online Clients','Total Clients','Average Signal','Last Activity'].map(h=>(
-            <th key={h} className="px-3 py-2 text-left">{h}</th>
+            <th key={h}>{h}</th>
           ))}</tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody>
           {aps.map((a,i)=>(
-            <tr key={i} className="hover:bg-slate-50">
-              <td className="px-3 py-2 font-semibold text-slate-800">{a.ap_name}</td>
-              <td className="px-3 py-2 text-xs text-slate-500">{a.controller_name}</td>
-              <td className="px-3 py-2"><span className="px-2 py-0.5 rounded text-xs bg-blue-100 text-blue-700">{VENDOR_LABELS[a.vendor]||a.vendor}</span></td>
-              <td className="px-3 py-2 font-bold text-slate-800">{a.online_clients}</td>
-              <td className="px-3 py-2 text-slate-500">{a.total_clients}</td>
-              <td className="px-3 py-2 text-xs font-mono text-slate-600">{a.avg_rssi ? `${parseFloat(a.avg_rssi).toFixed(0)} dBm` : '—'}</td>
-              <td className="px-3 py-2 text-xs text-slate-400">{a.last_activity ? new Date(a.last_activity).toLocaleString() : '—'}</td>
+            <tr key={i}>
+              <td className="font-semibold text-slate-800">{a.ap_name}</td>
+              <td className="text-slate-500">{a.controller_name}</td>
+              <td>{VENDOR_LABELS[a.vendor]||a.vendor}</td>
+              <td className="font-bold text-slate-800">{a.online_clients}</td>
+              <td className="text-slate-500">{a.total_clients}</td>
+              <td className="text-xs font-mono">{a.avg_rssi ? `${parseFloat(a.avg_rssi).toFixed(0)} dBm` : '—'}</td>
+              <td className="text-slate-500">{a.last_activity ? new Date(a.last_activity).toLocaleString() : '—'}</td>
             </tr>
           ))}
-          {isLoading && <tr><td colSpan={7} className="text-center text-slate-400 py-6">Loading…</td></tr>}
-          {!isLoading && !aps.length && <tr><td colSpan={7} className="text-center text-slate-400 py-8">No AP data — sync a controller first</td></tr>}
+          {isLoading && <tr><td colSpan={7} className="text-center text-slate-500">Loading…</td></tr>}
+          {!isLoading && !aps.length && <tr><td colSpan={7} className="text-center text-slate-500">No AP data — sync a controller first</td></tr>}
         </tbody>
       </table>
     </div>
@@ -397,12 +401,18 @@ function ForwardZonesTab() {
         Windows PCs can then use ClassGuard as their primary DNS server and still receive Group Policy, Kerberos tickets, and SYSVOL access normally.
         <div className="mt-2 font-semibold">PC DNS setting: ClassGuard IP → AD queries auto-forwarded to DC transparently.</div>
       </div>
-      <div className="flex justify-end">
-        <button onClick={()=>setShow(v=>!v)} className="btn-primary text-sm">+ Add Forward Zone</button>
-      </div>
+      <PageActions>
+        <button onClick={()=>setShow(true)} className="btn-primary">Add Forward Zone</button>
+      </PageActions>
       {show && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-          <div className="grid grid-cols-2 gap-3">
+        <Modal title="Add Forward Zone" onClose={()=>setShow(false)}
+          footer={
+            <>
+              <button onClick={()=>setShow(false)} className="btn-secondary">Cancel</button>
+              <button onClick={()=>add.mutate()} disabled={add.isPending} className="btn-primary">{add.isPending?'Saving…':'Add Zone'}</button>
+            </>
+          }>
+          <div className="flex flex-col gap-3">
             <Field label="Internal Domain (e.g. school.local)">
               <input className={INPUT} value={form.domain} onChange={e=>setForm(f=>({...f,domain:e.target.value}))} placeholder="school.local"/>
             </Field>
@@ -413,37 +423,35 @@ function ForwardZonesTab() {
               <input className={INPUT} value={form.description} onChange={e=>setForm(f=>({...f,description:e.target.value}))} placeholder="Main AD domain controller"/>
             </Field>
           </div>
-          {add.isError && <p className="text-red-500 text-xs mt-2">{add.error.message}</p>}
-          <div className="flex gap-2 mt-3">
-            <button onClick={()=>setShow(false)} className="btn-secondary text-sm">Cancel</button>
-            <button onClick={()=>add.mutate()} disabled={add.isPending} className="btn-primary text-sm">{add.isPending?'Saving…':'Add Zone'}</button>
-          </div>
-        </div>
+          {add.isError && <p className="text-red-700 text-sm mt-3">{add.error.message}</p>}
+        </Modal>
       )}
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>{['Domain','Forward To','Description','Active',''].map(h=><th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Domain','Forward To','Description','Status',''].map(h=><th key={h}>{h}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {zones.map(z=>(
-              <tr key={z.id} className="hover:bg-slate-50">
-                <td className="px-3 py-2 font-mono font-semibold text-slate-800">{z.domain}</td>
-                <td className="px-3 py-2 font-mono text-xs text-slate-600">{[z.forward_to, ...(z.forward_to_backup || [])].join(', ')}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{z.description||'—'}</td>
-                <td className="px-3 py-2">
-                  <button onClick={()=>toggle.mutate({id:z.id,is_active:!z.is_active})}
-                    className={`w-9 h-5 rounded-full transition-colors ${z.is_active?'bg-green-400':'bg-slate-300'}`}>
-                    <span className={`block w-4 h-4 bg-white rounded-full shadow transform transition-transform mx-0.5 ${z.is_active?'translate-x-4':'translate-x-0'}`}/>
-                  </button>
+              <tr key={z.id}>
+                <td className="font-mono font-semibold text-slate-800">{z.domain}</td>
+                <td className="font-mono text-xs">{[z.forward_to, ...(z.forward_to_backup || [])].join(', ')}</td>
+                <td className="text-slate-500">{z.description||'—'}</td>
+                <td>
+                  {z.is_active ? <Status kind="good">On</Status> : <Status kind="off">Off</Status>}
                 </td>
-                <td className="px-3 py-2">
-                  <button onClick={()=>del.mutate(z.id)} className="text-xs text-red-500 hover:underline">Remove</button>
+                <td className="text-right">
+                  <RowMenu label={z.domain} items={[
+                    { label: z.is_active ? 'Turn Off' : 'Turn On', onClick: () => toggle.mutate({id:z.id,is_active:!z.is_active}) },
+                    { label: 'Remove', danger: true, onClick: async () => {
+                      if (await ask({ title: `Remove ${z.domain}?`, text: 'Lookups for this domain are no longer sent to these DNS servers.', action: 'Remove' })) del.mutate(z.id);
+                    } },
+                  ]}/>
                 </td>
               </tr>
             ))}
             {!zones.length && (
-              <tr><td colSpan={5} className="text-center text-slate-400 py-8">
+              <tr><td colSpan={5} className="text-center text-slate-500">
                 No forward zones — add your AD domain above
               </td></tr>
             )}
@@ -464,23 +472,9 @@ export default function NetworkPage() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold text-slate-900">Network Infrastructure</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          UniFi, Meraki, Aruba, Ruckus — unified client view with AP/switch/port details.
-          Multiple controllers per vendor supported.
-        </p>
-      </div>
+      <PageHeader title="Network Infrastructure">Your network controllers, and the devices and access points they see.</PageHeader>
 
-      <div className="flex gap-1 border-b border-slate-200 mb-5 overflow-x-auto">
-        {TABS.map(t=>(
-          <button key={t} onClick={()=>setTab(t)}
-            className={`px-4 py-2 text-sm font-medium rounded-t-lg whitespace-nowrap transition-colors
-              ${tab===t ? 'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px' : 'text-slate-500 hover:text-slate-700'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
+      <Tabs tabs={TABS} value={tab} onChange={setTab}/>
 
       {tab==='Controllers'       && <ControllersTab/>}
       {tab==='Clients'           && <ClientsTab/>}
