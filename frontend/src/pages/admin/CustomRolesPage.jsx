@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Icon } from '@mdi/react';
+import { mdiMapMarkerOutline } from '@mdi/js';
 import api from '../../lib/api';
 import { ask } from '../../lib/ask';
 import Modal from '../../components/Modal';
@@ -78,6 +80,7 @@ function PermissionTable({ section, areas, checked, onChange }) {
             <td className="py-2 pr-3">
               <span className="text-slate-800">{area.label}</span>
               {area.sensitive && <span className="ml-2 badge-yellow">Sensitive</span>}
+              {area.places && <Icon path={mdiMapMarkerOutline} size={0.6} className="inline ml-1.5 -mt-0.5 text-slate-500" title="Also works when the role is limited to some schools or OUs" />}
               {area.hint && <span className="block text-xs text-slate-500">{area.hint}</span>}
             </td>
             {ACTIONS.map(a => (

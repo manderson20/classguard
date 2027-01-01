@@ -56,12 +56,13 @@ function HoursWindow({ saved, onClose }) {
 
 export default function FilterBypassPage() {
   const qc = useQueryClient();
-  const mayEdit = useAuth().can('safety_alerts.edit');
+  const { can, canHere } = useAuth();
+  const mayEdit = can('safety_alerts.edit'); // the hours, and checking everyone
   const [status, setStatus] = useState('');
   const [editing, setEditing] = useState(false);
   const refresh = { onSuccess: () => qc.invalidateQueries({ queryKey: ['filter-bypass'] }) };
 
-  const { data: hours } = useQuery({ queryKey: ['filter-bypass-hours'], queryFn: () => api.get('/settings/filter-bypass-hours') });
+  const { data: hours } = useQuery({ queryKey: ['filter-bypass-hours'], queryFn: () => api.get('/settings/filter-bypass-hours'), enabled: can('safety_alerts.view') });
   const { data: alerts = [], isLoading, error } = useQuery({
     queryKey: ['filter-bypass', status],
     queryFn: () => api.get(`/filter-bypass${status ? `?status=${status}` : ''}`),
@@ -109,7 +110,7 @@ export default function FilterBypassPage() {
                   <td className="whitespace-nowrap" data-label="First Detected">{new Date(a.first_detected_at).toLocaleString()}</td>
                   <td className="whitespace-nowrap" data-label="Last Checked">{new Date(a.last_checked_at).toLocaleString()}</td>
                   <td className="text-right max-md:absolute! max-md:right-2 max-md:top-2">
-                    {mayEdit && a.status !== 'resolved' && <RowMenu label={student} items={[{ label: 'Resolve', onClick: () => resolve.mutate(a.id) }]} />}
+                    {canHere('safety_alerts.edit') && a.status !== 'resolved' && <RowMenu label={student} items={[{ label: 'Resolve', onClick: () => resolve.mutate(a.id) }]} />}
                   </td>
                 </tr>
               );

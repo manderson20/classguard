@@ -178,6 +178,24 @@ export function can(user, permission) {
 export const canInAnyClass = (user, permission) =>
   can(user, 'any_class.edit') && can(user, permission) && !user?.own_classes?.includes(permission);
 
+// Pages that also work for a role limited to some schools or Google OUs. They only
+// show those people. Anything on them for the whole district uses can(), and the
+// rest canHere(). See backend/src/services/places.js.
+export const PAGES_IN_PLACES = new Set([
+  '/penalty-box', '/admin/users', '/admin/users/:userId', '/admin/unblock-requests', '/admin/screenshots',
+  '/admin/filter-bypass', '/admin/ai-chats', '/admin/ai-chats/:id', '/admin/browser-history', '/admin/screen-time',
+]);
+
+// The same as can(), or through a limited role.
+export const canHere = (user, permission) => can(user, permission) || !!user?.limited?.includes(permission);
+
+// The permissions of a page that only work in some places.
+export const limitedOn = (user, page) => (PAGES_IN_PLACES.has(page) ? [PAGE_ACCESS[page]].flat().filter(p => user?.limited?.includes(p)) : []);
+
+export function mayOpen(user, page) {
+  return hasAccess(user, PAGE_ACCESS[page]) || (!!user && user.role !== 'student' && limitedOn(user, page).length > 0);
+}
+
 export function hasAccess(user, access) {
   if (!user || user.role === 'student' || !access) return false;
   if (user.role === 'superadmin') return true;

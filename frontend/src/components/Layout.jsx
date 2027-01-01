@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Outlet, NavLink, useNavigate, useLocation, matchPath } from 'react-router';
+import { Link, Outlet, NavLink, useNavigate, useLocation, matchPath } from 'react-router';
 import { Icon as MdiIcon } from '@mdi/react';
 import {
   mdiViewDashboardOutline,
@@ -76,7 +76,7 @@ import PassiveModeBanner from './PassiveModeBanner';
 import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
-import { PAGE_ACCESS, hasAccess } from '../lib/access';
+import { PAGE_ACCESS, can as canDo, hasAccess, mayOpen } from '../lib/access';
 import useHelpArticle from '../lib/useHelpArticle';
 import useSmallScreen from '../lib/useSmallScreen';
 import { version } from '../../package.json';
@@ -402,6 +402,23 @@ function ContextualHelpButton({ navigate, inBar = false }) {
 // noise to a teacher or building admin. Red, not amber, since unlike the
 // internet-health banner above this is irreversible and may mean the
 // cluster has just split-brained.
+// A school or OU that someone's role was limited to is gone, so the role covers
+// fewer people. It stays until someone changes their roles.
+function LostPlacesBanner() {
+  const { data = [] } = useQuery({ queryKey: ['lost-places'], queryFn: () => api.get('/users/places/lost'), refetchInterval: 10 * 60_000 });
+  if (!data.length) return null;
+  const [first] = data;
+  return (
+    <div role="status" className="bg-amber-100 text-amber-950 border-b border-amber-300 px-4 py-2 flex items-center gap-x-3 gap-y-1 flex-wrap text-sm">
+      <span>
+        <b>{first.name}</b>: {first.places.join(', ')} no longer exists, so the {first.role} role covers fewer people.
+        {data.length > 1 && ` ${data.length - 1} more.`}
+      </span>
+      <Link to={`/admin/users/${first.id}?roles=1`} className="ml-auto font-semibold underline">Edit Roles</Link>
+    </div>
+  );
+}
+
 function HaAutoPromoteBanner({ socket, navigate }) {
   const [alert, setAlert] = useState(null);
 
@@ -593,7 +610,7 @@ const ADMIN_SECTIONS = [
 // them drop out, and so does a view that would only hold the Help Center.
 function visibleSections(user, sections) {
   const visible = sections
-    .map(section => ({ ...section, items: section.items.filter(item => hasAccess(user, item.access ?? PAGE_ACCESS[item.to])) }))
+    .map(section => ({ ...section, items: section.items.filter(item => (item.access ? hasAccess(user, item.access) : mayOpen(user, item.to))) }))
     .filter(section => section.items.length > 0);
   return visible.some(section => section.items.some(item => item.to !== '/help')) ? visible : [];
 }
@@ -618,6 +635,12 @@ const SECTIONS_BY_VIEW = { admin: ADMIN_SECTIONS, teacher: TEACHER_SECTIONS };
 
 // Where to go after signing in.
 export function firstPage(user) {
+  // An administrator of some schools sees only the classes they teach, if any, so
+  // for them it's what waits for an answer.
+  if (user.role === 'admin' && user.limited?.length > 0 && !canDo(user, 'classes.view')) {
+    const page = ['/penalty-box', '/admin/unblock-requests', '/admin/users'].find(to => mayOpen(user, to));
+    if (page) return page;
+  }
   if (hasAccess(user, PAGE_ACCESS['/classes'])) return '/classes';
   return visibleSections(user, ADMIN_SECTIONS)[0]?.items[0].to
     || visibleSections(user, TEACHER_SECTIONS)[0]?.items[0].to
@@ -631,7 +654,7 @@ function PageAccess({ user }) {
   // Exact paths win over patterns, so /classpulse/lessons/new isn't read as
   // a lesson called "new".
   const page = PAGE_ACCESS[pathname] ? pathname : Object.keys(PAGE_ACCESS).find(p => matchPath(p, pathname));
-  if (pathname !== '/' && !hasAccess(user, PAGE_ACCESS[page])) return <NoAccess />;
+  if (pathname !== '/' && !mayOpen(user, page)) return <NoAccess />;
 
   const area = [PAGE_ACCESS[page]].flat()[0]?.split('.')[0];
   return (
@@ -842,7 +865,7 @@ function FlyoutPanel({ section, onClose }) {
 // Layout
 // ---------------------------------------------------------------------------
 export default function Layout() {
-  const { user, logout, can } = useAuth();
+  const { user, logout, can, canHere } = useAuth();
   const { connected, socket } = useSocket();
   const navigate               = useNavigate();
   const isSuperAdmin = user?.role === 'superadmin';
@@ -875,16 +898,16 @@ export default function Layout() {
   const { data: pendingData } = useQuery({
     queryKey: ['unblock-pending-count'],
     queryFn:  () => api.get('/unblock-requests/pending-count'),
-    enabled:  can('unblock_requests.view'),
+    enabled:  canHere('unblock_requests.view'),
     refetchInterval: 60_000,
   });
   const { data: penaltyData } = useQuery({
     queryKey: ['penalty-requests', 'count'],
     queryFn:  () => api.get('/penalty-box/requests/pending-count'),
-    enabled:  can('penalty_box_requests.view'),
+    enabled:  canHere('penalty_box_requests.view'),
     refetchInterval: 60_000,
   });
-  const canReadAiChats = can('ai_chats.view') || can('ai_chats_staff.view');
+  const canReadAiChats = canHere('ai_chats.view') || canHere('ai_chats_staff.view');
   const { data: aiChatData } = useQuery({
     queryKey: ['ai-chats-waiting'],
     queryFn:  () => api.get('/ai-chats/waiting-count'),
@@ -1137,6 +1160,7 @@ export default function Layout() {
         <PenaltyRequestBanner socket={socket} navigate={navigate} />
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
+        {isSuperAdmin && <LostPlacesBanner />}
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
         {(can('my_classes.view') || can('classes.view')) && <ClassStrip />}
         <main className="peer relative flex-1 overflow-auto bg-slate-100 pb-20">

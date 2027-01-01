@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from '../lib/api';
-import { can as userCan } from '../lib/access';
+import { can as userCan, canHere as userCanHere } from '../lib/access';
 
 const AuthContext = createContext(null);
 
@@ -60,6 +60,10 @@ export function AuthProvider({ children }) {
   // can('dhcp.edit') — for showing or hiding one control. The API enforces it.
   const can = useCallback((permission) => userCan(user, permission), [user]);
 
+  // The same, also for a role limited to some schools or OUs. Only for what the API
+  // lets such a role do with the people in them.
+  const canHere = useCallback((permission) => userCanHere(user, permission), [user]);
+
   const login = useCallback(async (token) => {
     localStorage.setItem('cg_token', token);
     const profile = await api.get('/auth/me');
@@ -116,7 +120,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, can, login, logout, refreshUser, startImpersonation, endImpersonation }}>
+    <AuthContext.Provider value={{ user, loading, can, canHere, login, logout, refreshUser, startImpersonation, endImpersonation }}>
       {children}
     </AuthContext.Provider>
   );

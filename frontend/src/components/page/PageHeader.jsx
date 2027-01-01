@@ -1,6 +1,8 @@
-import { Link, useLocation } from 'react-router';
+import { Link, matchPath, useLocation } from 'react-router';
 import { Icon } from '@mdi/react';
-import { mdiHelpCircleOutline } from '@mdi/js';
+import { mdiHelpCircleOutline, mdiMapMarkerOutline } from '@mdi/js';
+import { useAuth } from '../../contexts/AuthContext';
+import { PAGES_IN_PLACES, limitedOn } from '../../lib/access';
 import useHelpArticle from '../../lib/useHelpArticle';
 
 // The help article for this page. data-help makes Layout hide its floating
@@ -16,6 +18,21 @@ export function HelpLink() {
   );
 }
 
+// Which schools or OUs this page is about, for someone whose role is limited to them.
+function Covers() {
+  const { pathname } = useLocation();
+  const { user } = useAuth();
+  const page = [...PAGES_IN_PLACES].find(p => matchPath(p, pathname));
+  if (!page || !limitedOn(user, page).length) return null;
+  const names = user.covers || [];
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-primary-100 text-primary-800 px-3 py-1 text-sm font-medium" title={names.join(', ')}>
+      <Icon path={mdiMapMarkerOutline} size={0.65} />
+      {names.length === 0 ? 'No Places' : names.length > 2 ? `${names.length} Places` : names.join(', ')}
+    </span>
+  );
+}
+
 // The top of every page: title, one line of text (children), and the page's
 // buttons, main one last.
 export default function PageHeader({ title, actions, children }) {
@@ -26,6 +43,7 @@ export default function PageHeader({ title, actions, children }) {
         {children && <p className="text-sm text-slate-500 mt-0.5">{children}</p>}
       </div>
       <div className="flex flex-wrap sm:justify-end items-center gap-2 empty:hidden">
+        <Covers />
         <HelpLink />
         {actions}
         <div id="page-actions" className="contents" />

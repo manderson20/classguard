@@ -101,8 +101,8 @@ const FILTERS = [
 ];
 
 export default function ScreenshotsPage() {
-  const { can } = useAuth();
-  const mayEdit = can('screenshots.edit') || can('class_screens.edit');
+  const { can, canHere } = useAuth();
+  const mayEdit = canHere('screenshots.edit') || can('class_screens.edit');
   const [filters, setFilters] = useState({ trigger: '', status: '', flagged: '' });
   const [opened, setOpened] = useState(null);
 

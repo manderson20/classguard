@@ -6,7 +6,7 @@ const KINDS = [['class', 'Class'], ['group', 'Group'], ['student', 'Student']];
 
 // Picks one class, group or student by name. value: { target, id, label } or null.
 // source: the endpoint with the names, which decides the permission needed.
-export default function PictureTarget({ value, onChange, source = '/picture-exceptions/targets' }) {
+export default function PictureTarget({ value, onChange, source = '/picture-exceptions/targets', groups = true }) {
   const [target, setTarget] = useState('class');
   const [search, setSearch] = useState('');
   const ready = target !== 'student' || search.trim().length > 1; // there can be thousands
@@ -27,8 +27,8 @@ export default function PictureTarget({ value, onChange, source = '/picture-exce
   return (
     <div>
       <div className="flex gap-2">
-        <select aria-label="Class, group or student" className="input w-auto!" value={target} onChange={e => { setTarget(e.target.value); setSearch(''); }}>
-          {KINDS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        <select aria-label={groups ? 'Class, group or student' : 'Class or student'} className="input w-auto!" value={target} onChange={e => { setTarget(e.target.value); setSearch(''); }}>
+          {KINDS.filter(([key]) => groups || key !== 'group').map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
         <input aria-label="Search by name" className="input flex-1 min-w-0" placeholder={target === 'class' ? 'Class or teacher name' : target === 'student' ? 'Name or email' : 'Group name'}
           value={search} onChange={e => setSearch(e.target.value)} />

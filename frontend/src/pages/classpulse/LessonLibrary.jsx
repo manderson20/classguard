@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Icon } from '@mdi/react';
 import { mdiFolderOutline } from '@mdi/js';
 import { useAuth } from '../../contexts/AuthContext';
+import { canInAnyClass } from '../../lib/access';
 import api from '../../lib/api';
 import { ask, tell } from '../../lib/ask';
 import LessonStatus from '../../components/classpulse/LessonStatus';
@@ -137,7 +138,7 @@ function MoveToFolderModal({ lesson, folders, onMove, moving, onClose }) {
 
 export default function LessonLibrary() {
   const qc = useQueryClient();
-  const { can, user } = useAuth();
+  const { user } = useAuth();
   const [search, setSearch]       = useState('');
   const [filterStatus, setStatus] = useState('');
   const [filterTag, setTag]       = useState('');
@@ -205,7 +206,7 @@ export default function LessonLibrary() {
   };
 
   const filtered = search || filterStatus || filterTag || filterFolder;
-  const mayChange = lesson => lesson.teacher_id === user.id || can('any_class.edit');
+  const mayChange = lesson => lesson.teacher_id === user.id || canInAnyClass(user, 'lessons.edit');
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
