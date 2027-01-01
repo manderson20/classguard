@@ -659,10 +659,15 @@ function startScheduler() {
     syncAppleOsVersions().catch(err => console.error('[scheduler] apple-os-sync error:', err.message));
   });
 
-  // Category list sync — weekly Sunday 3am (UT1 + Shallalist)
+  // Category list sync — weekly Sunday 3am
   nightly('03:00', { day: 0 }, () => {
     console.log('[scheduler] starting weekly category list sync');
     syncCategories().catch(err => console.error('[scheduler] category sync error:', err.message));
+  });
+
+  // A list that failed is tried again every night instead of a week later
+  nightly('03:10', () => {
+    syncCategories({ failedOnly: true }).catch(err => console.error('[scheduler] category retry error:', err.message));
   });
 
   // Keyword classifier — daily 4am, processes uncategorized domains from DNS logs
