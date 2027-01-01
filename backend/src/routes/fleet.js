@@ -43,7 +43,8 @@ function compareVersions(current, latest) {
 }
 
 function escapeCsv(v) {
-  const s = v == null ? '' : String(v);
+  // Names are typed by people, and a spreadsheet would run "=...".
+  const s = v == null ? '' : String(v).replace(/^[=+\-@\t\r]/, "'$&");
   return s.includes(',') || s.includes('"') || s.includes('\n')
     ? `"${s.replace(/"/g, '""')}"` : s;
 }

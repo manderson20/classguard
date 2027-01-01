@@ -11,9 +11,17 @@
 // remembering to click "Sync to Kea".
 const { pool } = require('../db');
 const kea = require('./kea');
+const replaced = require('./replaced');
 const serverAddresses = require('./serverAddresses');
 
+async function clearSubnets() {
+  const running = await kea.getRunningConfig();
+  if (running.Dhcp4.subnet4?.length) await kea.applySubnets([]);
+}
+
 async function run() {
+  if (!await replaced.mayServeDhcp(clearSubnets)) throw new Error(replaced.whyNot());
+
   const { rows: subnets } = await pool.query('SELECT * FROM dhcp_subnets WHERE is_active = true');
   const { rows: globalOpts } = await pool.query(
     `SELECT * FROM dhcp_options WHERE scope='global' AND is_active=true`
@@ -41,6 +49,7 @@ async function run() {
 // Kea forgets its subnets when it restarts, and gives out no addresses until
 // they are sent again. → true when they were missing and had to be sent.
 async function restoreIfEmpty() {
+  if (!await replaced.mayServeDhcp(clearSubnets)) return false;
   const { rows: [{ active }] } = await pool.query('SELECT COUNT(*)::int AS active FROM dhcp_subnets WHERE is_active = true');
   if (!active) return false;
   const running = await kea.getRunningConfig();

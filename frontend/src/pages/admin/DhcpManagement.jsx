@@ -433,9 +433,9 @@ function LeasesTab() {
   function exportCsv() {
     const header = 'IP,MAC,Hostname,Expiry,Student\n';
     const rows = leases.map(l =>
-      [l['ip-address'], l['hw-addr'], l.hostname ?? '',
-       l['expire'] ? new Date(l['expire'] * 1000).toISOString() : '',
-       l.student?.full_name ?? ''].join(',')
+      // A device picks its own hostname, and a spreadsheet would run "=...".
+      [l['ip-address'], l['hw-addr'], l.hostname ?? '', l['expire'] ? new Date(l['expire'] * 1000).toISOString() : '', l.student?.full_name ?? '']
+        .map(v => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`).join(',')
     ).join('\n');
     const blob = new Blob([header + rows], { type: 'text/csv' });
     const a    = document.createElement('a');

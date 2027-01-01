@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.58.4] - 2027-01-01
+## [0.59.1] - 2027-01-01
 
 ### Changed
 
@@ -28,6 +28,48 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 ### Upgrade notes
 
 - Chromebooks get the new extension by themselves within a few hours. A page that is open at that moment is covered or locked as well.
+
+---
+
+## [0.58.5] - 2027-01-01
+
+### Fixed
+
+- **An old primary server that comes back** after another server took over no longer gives out DHCP addresses next to the new one, and no longer takes the shared address. It stops DHCP within about half a minute and gives up the address within two minutes. **High Availability** says so on both servers, with the steps to add the old one again.
+- **A server that is promoted** becomes the first in line for the shared address, so the address stays with the primary after the old one is added again.
+- **Adding a second server** starts copying the database right away instead of after up to five minutes, and uses the database version that ClassGuard installs.
+
+### Changed
+
+- The High Availability warning in Zabbix also counts two primary servers. The template doesn't have to be imported again.
+- The steps to move to a new server say to turn the old ones off first, because the backup also holds the shared address.
+
+### Upgrade notes
+
+- Update all servers. A server with an older version still shows that there are two primaries, but doesn't stop DHCP.
+
+## [0.58.4] - 2027-01-01
+
+### Fixed
+
+- **The DNS filter no longer stops blocking on a busy day.** The server's general limit on requests also counted the DNS filter's own. With a few hundred students browsing, the server refused to tell it the policies for up to 15 minutes. Sites that only a policy blocks opened in DNS during that time; downloaded blocklists and ClassGuard in Chrome kept blocking. Wi-Fi sign-ins counted toward the same limit. Requests from ClassGuard's own parts don't count any more.
+- **More than a few hundred Chromebooks can stay connected.** The web server ran out of connections, so some students got errors or no live updates. Tried with 1,000 pretend students.
+- **A changed policy counts at once.** Chrome and DNS could follow the old one for up to two minutes, unless the policy was given to a student directly. Signed-in devices now hear about it right away, a few at a time, so a thousand devices take about 20 seconds.
+- **Policies are worked out once instead of dozens of times.** When a page opened, each of its DNS lookups could ask the database for the same student's policy. With 1,000 students that made answers take 10 seconds or more.
+- **A whole school can sign in from one public address.** Only failed sign-ins count toward the limit now: 20 for one account, 100 for one address in 15 minutes.
+- **Students marked as deleted in OneRoster are turned off.** As with the Google sync, nobody is turned off when it would be a big part of the school. Staff, students with a Google account and students someone added to a class by hand are left alone. An administrator listed on a class is no longer added as one of its students.
+- **The next free IP address is really free.** In IP Address Management, "next free" always offered the first address of a network, even when it was taken. It now skips addresses in use, the gateway and the range DHCP gives out. An address outside the network can't be added to it any more, and one left over from a deleted network can be added again.
+- A wrong address, date or number gets a clear message instead of "Internal server error".
+- Spreadsheets made from IP addresses, DHCP leases and the Device Fleet show a hostname that starts with "=" as text.
+
+### Added
+
+- The **Dashboard** and Zabbix warn when the DNS filter can't get its policies for more than a minute.
+
+### Upgrade notes
+
+- Re-import the Zabbix template to get the new warning.
+- No migration and no new permissions.
 
 ---
 

@@ -687,21 +687,34 @@ router.get('/ipam-subnets/:id/addresses', async (req, res) => {
 });
 
 // POST /ipam/ipam-subnets/:id/addresses
+// Deleting a network leaves its addresses without one, where no page shows them.
+// Adding the address to a new network takes that row over.
+const TAKE_OVER = `ON CONFLICT (ip) DO UPDATE SET
+  ipam_subnet_id = EXCLUDED.ipam_subnet_id, hostname = EXCLUDED.hostname, mac_address = EXCLUDED.mac_address,
+  owner = EXCLUDED.owner, device_type = EXCLUDED.device_type, status = EXCLUDED.status,
+  description = EXCLUDED.description, updated_at = NOW()`;
+
 router.post('/ipam-subnets/:id/addresses', async (req, res) => {
   const {
     ip, hostname, mac_address, owner, device_type, status = 'used',
     description, notes, is_gateway = false,
   } = req.body;
   if (!ip) return res.status(400).json({ error: 'ip required' });
+  const { rows: [subnet] } = await query('SELECT subnet, $2::inet <<= subnet AS inside FROM ipam_subnets WHERE id = $1', [req.params.id, ip]);
+  if (!subnet) return res.status(404).json({ error: 'Subnet not found' });
+  if (!subnet.inside) return res.status(400).json({ error: `${ip} isn't in ${subnet.subnet}` });
   try {
     const { rows } = await query(
       `INSERT INTO ip_addresses
          (ipam_subnet_id, ip, hostname, mac_address, owner, device_type, status, description, notes, is_gateway, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       ${TAKE_OVER}, notes = EXCLUDED.notes, is_gateway = EXCLUDED.is_gateway
+       WHERE ip_addresses.ipam_subnet_id IS NULL RETURNING *`,
       [req.params.id, ip, hostname||null, mac_address||null, owner||null,
        device_type||null, status, description||null, notes||null, is_gateway, req.user.userId]
     );
     const row = rows[0];
+    if (!row) return res.status(409).json({ error: 'IP address already exists' });
     audit('ip_addresses', row.id, 'INSERT', `Added ${ip} to subnet ${req.params.id}`, null, row, req.user.userId);
     res.status(201).json(row);
   } catch (err) {
@@ -848,14 +861,16 @@ router.get('/ipam-subnets/:id/next-free', async (req, res) => {
   if (subs[0].ip_version !== 4) return res.json({ ip: null });
 
   const { rows } = await query(
-    `WITH used_ips AS (SELECT ip FROM ip_addresses WHERE ipam_subnet_id = $1)
-     SELECT host((s.subnet + g.n)::inet) AS ip
+    // host(): "10.0.0.5/24" and "10.0.0.5" are different addresses to Postgres.
+    `SELECT host(a.ip) AS ip
      FROM ipam_subnets s
      CROSS JOIN generate_series(1, LEAST(65534, (2^(32 - masklen(s.subnet)) - 2)::int)) AS g(n)
+     CROSS JOIN LATERAL (SELECT host(network(s.subnet) + g.n)::inet AS ip) a
      WHERE s.id = $1
-       AND (s.subnet + g.n)::inet NOT IN (SELECT ip FROM used_ips)
-       AND g.n < (2^(32 - masklen(s.subnet)) - 1)::int
-     ORDER BY (s.subnet + g.n)::inet LIMIT 1`,
+       AND a.ip NOT IN (SELECT ip FROM ip_addresses WHERE ipam_subnet_id = $1)
+       AND host(a.ip) IS DISTINCT FROM host(s.gateway)
+       AND NOT (s.dhcp_enabled AND COALESCE(a.ip BETWEEN s.dhcp_pool_start AND s.dhcp_pool_end, false))
+     ORDER BY a.ip LIMIT 1`,
     [req.params.id]
   );
   res.json({ ip: rows[0]?.ip ?? null });
@@ -1037,7 +1052,7 @@ router.post('/import/addresses', async (req, res) => {
         `INSERT INTO ip_addresses
            (ip, ipam_subnet_id, hostname, mac_address, owner, description, status, device_type)
          VALUES ($1::inet, $2, $3, $4::macaddr, $5, $6, $7, $8)
-         ON CONFLICT (ip) DO NOTHING`,
+         ${TAKE_OVER} WHERE ip_addresses.ipam_subnet_id IS NULL`,
         [ip, ipam_subnet_id, row.hostname?.trim() || null, mac,
          row.owner?.trim() || null, row.description?.trim() || null,
          status, row.device_type?.trim() || null]
@@ -1057,8 +1072,9 @@ router.post('/import/addresses', async (req, res) => {
 function csvRow(vals) {
   return vals.map(v => {
     if (v == null) return '';
-    const s = Array.isArray(v) ? v.join(';') : String(v);
-    return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replace(/"/g, '""')}"` : s;
+    // A device picks its own hostname, and a spreadsheet would run "=...".
+    const s = (Array.isArray(v) ? v.join(';') : String(v)).replace(/^[=+\-@\t\r]/, "'$&");
+    return s.includes(',') || s.includes('"') || /[\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   }).join(',');
 }
 

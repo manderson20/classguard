@@ -1,3 +1,4 @@
+const { setTimeout: sleep } = require('node:timers/promises');
 const jwt    = require('jsonwebtoken');
 const config = require('../config');
 const events = require('../events');
@@ -5,6 +6,7 @@ const { query } = require('../db');
 const redis  = require('../redis');
 const { calcPulseScore } = require('../services/classpulse');
 const { loadUser } = require('../middleware/auth');
+const { setSignedIn, forget } = require('../services/policyResolver');
 const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { includesNeverLocked } = require('../services/neverLocked');
@@ -203,6 +205,30 @@ const setupSockets = (io) => {
     if (studentId) {
       io.to(`student:${studentId}`).emit('policy:updated', { studentId });
     }
+  });
+
+  // A change that can reach every student. Each signed-in student's policy is
+  // worked out again when their device hears about it, a few at a time: a
+  // thousand take about 20 seconds. Changes made meanwhile get one next round.
+  const BATCH = 10, EVERY_MS = 200;
+  const signedIn = () => [...io.sockets.sockets.values()].filter(s => s.user?.role === 'student');
+  setSignedIn(() => signedIn().map(s => s.user.userId));
+  let telling = false, changedAgain = false;
+  events.on('policies:changed', async () => {
+    if (telling) { changedAgain = true; return; }
+    telling = true;
+    do {
+      await sleep(EVERY_MS); // one round for changes made together
+      changedAgain = false;
+      const students = signedIn();
+      for (let i = 0; i < students.length; i += BATCH) {
+        const batch = students.slice(i, i + BATCH);
+        await forget(batch.map(s => s.user.userId)).catch(err => console.error('[policy] could not clear:', err.message));
+        for (const s of batch) s.emit('policy:updated', { studentId: s.user.userId });
+        await sleep(EVERY_MS);
+      }
+    } while (changedAgain);
+    telling = false;
   });
 
   // The ids of a student's classes. Kept for a minute, so that opening

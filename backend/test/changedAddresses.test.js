@@ -172,6 +172,41 @@ test('OneRoster: follows the person, leaves Google addresses alone, and keeps si
   } finally { Object.assign(axios, real); }
 });
 
+test('OneRoster: turns off deleted students, but never staff, Google accounts, hand-added students or a big part of the school', options, async () => {
+  const axios = require('axios');
+  const real = { get: axios.get, post: axios.post };
+  const person = (id, extra) => ({ sourcedId: `${tag}-${id}`, email: at(id), givenName: id, role: 'student', ...extra });
+  const gone = { status: 'tobedeleted' };
+  let users, enrollments = [];
+  axios.post = async () => ({ data: { access_token: 't' } });
+  axios.get  = async url => ({ data: { [url.split('/').pop()]: { users, enrollments, classes: [{ sourcedId: `${tag}-art`, title: 'Art' }] }[url.split('/').pop()] || [] } });
+  const active = async id => (await get(await idOf(at(id)))).is_active;
+  try {
+    source = (await run(`INSERT INTO oneroster_sources (name, base_url, client_id, client_secret) VALUES ($1, 'https://sis.example.test', 'a', 'b') RETURNING id`, [tag])).rows[0].id;
+    const ids = ['left', 'google', 'byhand', 'tina', 'stays'];
+    users = ids.map(id => person(id, id === 'tina' && { role: 'teacher' }));
+    enrollments = [['stays', 'student'], ['tina', 'administrator']].map(([id, role]) => ({ class: { sourcedId: `${tag}-art` }, user: { sourcedId: `${tag}-${id}` }, role }));
+    await oneRoster.syncOneRoster(source);
+    const members = async () => (await run('SELECT u.email FROM class_members m JOIN classes c ON c.id = m.class_id JOIN users u ON u.id = m.student_id WHERE c.oneroster_sourced_id = $1', [`${tag}-art`])).rows.map(r => r.email);
+    assert.deepEqual(await members(), [at('stays')], 'an administrator is not a student of the class');
+
+    await run('UPDATE users SET google_id = $2 WHERE email = $1', [at('google'), `${tag}-9`]);
+    await run(`INSERT INTO class_members (class_id, student_id, sync_source) SELECT id, $2, 'manual' FROM classes WHERE oneroster_sourced_id = $1`, [`${tag}-art`, await idOf(at('byhand'))]);
+    users = [...ids.slice(0, 4).map(id => person(id, { ...gone, ...(id === 'tina' && { role: 'teacher' }) })), person('stays'), person('never', gone)];
+    await oneRoster.syncOneRoster(source);
+    assert.deepEqual(await Promise.all(ids.map(active)), [false, true, true, true, true]);
+    assert.equal(await idOf(at('never')), undefined, 'no new account for someone deleted');
+
+    users = [...Array(30).keys()].map(i => person(`many${i}`));
+    await oneRoster.syncOneRoster(source);
+    users = users.map(u => ({ ...u, ...gone }));
+    await run(`UPDATE users SET is_active = false WHERE role = 'student' AND oneroster_sourced_id IS NOT NULL AND oneroster_sourced_id NOT LIKE $1`, [`${tag}-%`]);
+    await oneRoster.syncOneRoster(source);
+    assert.equal(await active('many3'), true);
+    assert.match((await run('SELECT last_error FROM oneroster_sources WHERE id = $1', [source])).rows[0].last_error, /30 of \d+ students are marked as deleted/);
+  } finally { Object.assign(axios, real); }
+});
+
 test('a Chromebook whose student has a new address still signs in', options, async () => {
   const [ann, kim] = [await add('ann', { google: `${tag}-1` }), await add('kim')];
   const realFetch = globalThis.fetch;

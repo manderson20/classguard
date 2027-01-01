@@ -15,6 +15,7 @@ const config = require('../config');
 const kea    = require('./kea');
 const vipStatus = require('./vipStatus');
 const { linksNotEncrypted } = require('./clusterLink');
+const replaced = require('./replaced');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
@@ -54,6 +55,10 @@ const SECTIONS = [
         name: 'DNS filter running', states: ['Stopped', 'Running'], description: 'On the server that answered.',
         trigger: { expression: 'max({item},3m)=0', name: 'DNS filter is not running', priority: PAGE.high },
       },
+      dns_policies_ok: {
+        name: 'DNS filter gets its policies', states: ['No', 'Yes'], description: "On the server that answered. Without them, sites that only a policy blocks may open in DNS. Downloaded lists still block.",
+        trigger: { expression: 'max({item},3m)=0', name: "DNS filter can't get its policies", priority: PAGE.high },
+      },
     },
     async collect() {
       const [d, engine] = await Promise.all([
@@ -63,12 +68,14 @@ const SECTIONS = [
                     COUNT(*) FILTER (WHERE cache_hit)::int AS hits,
                     COUNT(cache_hit)::int AS cacheable
              FROM dns_logs WHERE queried_at > NOW() - INTERVAL '5 minutes'`),
-        axios.get('http://dns:3053/health', { timeout: 3000 }).then(r => r.data?.status === 'ok', () => false),
+        axios.get('http://dns:3053/health', { timeout: 3000 }).then(r => r.data, () => null),
       ]);
       return {
         dns_queries_5m: d.total, dns_blocked_5m: d.blocked, dns_would_block_5m: d.would_block,
         dns_block_rate_pct: pct(d.blocked, d.total), dns_cache_hit_pct: pct(d.hits, d.cacheable),
-        dns_engine_up: flag(engine),
+        dns_engine_up: flag(engine?.status === 'ok'),
+        // null while the filter itself is down, which has its own alarm
+        dns_policies_ok: engine?.policies ? flag(engine.policies.ok) : null,
       };
     },
   },
@@ -336,7 +343,7 @@ const SECTIONS = [
         server_versions: new Set(nodes.map(n => n.version).filter(Boolean)).size,
         shared_address_holders: everyoneAnswered ? vip.holders.length : null,
         server_links_not_encrypted: linksNotEncrypted(),
-        server_warnings: vip.failed ? null : (vip.alerts || []).length,
+        server_warnings: vip.failed ? null : (vip.alerts || []).length + flag(replaced.hasConflict()),
         lists: { servers },
       };
     },
