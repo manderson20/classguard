@@ -324,13 +324,29 @@ async function completeManualChallenge() {
 }
 
 // ---------------------------------------------------------------------------
-// Startup sync — write the DB cert to disk if it differs from what's there.
-// Called once on API start so every HA node picks up the cert without
-// needing to be the one that originally issued it.
+// Write the DB cert to disk if it differs from what's there, and the domain name
+// for nginx. Runs on every server at the start and every minute, so each one
+// has a new or renewed cert without being the one that issued it.
 // ---------------------------------------------------------------------------
+const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i;
+
+// Without it, nginx takes a visit to this domain for a blocked site. nginx reads
+// this file as configuration, so only a real domain name gets in.
+function writeServerName(domain) {
+  const file = path.join(CERT_DIR, 'server-name.conf');
+  const wanted = DOMAIN.test(domain || '') ? `server_name ${domain.toLowerCase()};\n` : '';
+  let now = '';
+  try { now = fs.readFileSync(file, 'utf8'); } catch { /* not there yet */ }
+  if (now === wanted) return;
+  fs.mkdirSync(CERT_DIR, { recursive: true });
+  fs.writeFileSync(`${file}.new`, wanted);
+  fs.renameSync(`${file}.new`, file);
+}
+
 async function syncCertFromDb() {
   try {
     const cfg = await getConfig();
+    writeServerName(cfg.domain);
     if (!cfg.cert_pem || !cfg.privkey_pem) return;
 
     const onDiskPath = path.join(CERT_DIR, 'fullchain.pem');
@@ -343,7 +359,7 @@ async function syncCertFromDb() {
       console.log('[acmeTls] synced cert from DB to disk');
     }
   } catch (err) {
-    console.warn('[acmeTls] startup cert sync failed:', err.message);
+    console.warn('[acmeTls] cert sync failed:', err.message);
   }
 }
 
@@ -386,5 +402,5 @@ async function renewIfNeeded() {
 module.exports = {
   getConfig, saveConfig,
   issueAutomatic, startManualChallenge, completeManualChallenge,
-  renewIfNeeded, syncCertFromDb, CERT_DIR, getHttp01KeyAuth,
+  renewIfNeeded, syncCertFromDb, writeServerName, CERT_DIR, getHttp01KeyAuth,
 };

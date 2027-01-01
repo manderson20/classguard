@@ -11,7 +11,7 @@ import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
 import { classTitle, clockTime, inWords, minutesUntil } from '../lib/classes';
 import { lessonSummary, many } from '../lib/filters';
-import { SHOW, SIZES, SORTS, nameOf, readStudent, remember, remembered } from '../lib/live';
+import { SHOW, SIZES, SORTS, inPenaltyBox, nameOf, penaltyNote, readStudent, remember, remembered } from '../lib/live';
 import useLiveFrames from '../lib/useLiveFrames';
 import useShareScreen from '../lib/useShareScreen';
 import BlockAppsPanel from '../components/BlockAppsPanel';
@@ -20,7 +20,7 @@ import Modal from '../components/Modal';
 import StartLessonModal from '../components/StartLessonModal';
 import { useNow } from '../components/classes/ClassStrip';
 import ChatWindow from '../components/live/ChatWindow';
-import { ChangeTimeModal, ConfirmModal, LockdownModal, MessageModal, OpenTabModal, RequestUnblockModal } from '../components/live/LiveModals';
+import { ChangeTimeModal, ConfirmModal, LockdownModal, MessageModal, OpenTabModal, RequestPenaltyModal, RequestUnblockModal } from '../components/live/LiveModals';
 import { ChatTab, ScreenshotsTab, TimelinesTab } from '../components/live/LiveTabs';
 import Menu from '../components/live/Menu';
 import PulseTab from '../components/live/PulseTab';
@@ -74,7 +74,7 @@ export default function ActiveLesson() {
   const ownScreens = can('class_screens.view') && !!cls?.teachers.some(t => t.id === user?.id);
   const may = {
     teach: acts('my_classes.edit'), control: acts('class_control.edit'), screens: can('live_view.view') || ownScreens, shots: can('screenshots.view') || ownScreens, chat: acts('class_chat.edit'),
-    activity: can('class_activity.view'), request: acts('class_unblock.edit'), penalty: acts('penalty_box.edit'),
+    activity: can('class_activity.view'), request: acts('class_unblock.edit'), place: acts('penalty_box_place.edit'), askPenalty: acts('penalty_box_ask.edit'), release: acts('penalty_box_release.edit'),
     test: acts('lockdown_tests.edit'), endTest: acts('lockdown_tests.edit'), lessons: can('lessons.view'),
   };
   const { data: live } = useQuery({ queryKey: liveKey, queryFn: () => api.get(`/classes/${classId}/live`), refetchInterval: 15_000 });
@@ -100,6 +100,10 @@ export default function ActiveLesson() {
         if (r.classId !== classId) return;
         setMessage({ text: r.status === 'approved' ? `${r.domain} was approved and added to this class. Students can try it again.${r.message ? ` ${r.message}` : ''}` : `${r.domain} was not approved.${r.message ? ` ${r.message}` : ''}` });
         qc.invalidateQueries({ queryKey: ['class-live', classId] });
+      },
+      'penalty:answered': (r) => {
+        setMessage({ text: `${r.status === 'approved' ? `${r.name} was put in the Penalty Box.` : `Your Penalty Box request for ${r.name} was declined.`}${r.message ? ` ${r.message}` : ''}` });
+        qc.invalidateQueries({ queryKey: ['class', classId] });
       },
     };
     join();
@@ -180,6 +184,13 @@ export default function ActiveLesson() {
     setPickedBefore(old => new Set([...(fresh.length ? old : []), one.student.id]));
     setPicked({ name: one.name, again: !fresh.length });
   };
+  // Most teachers ask, and some roles may put a student in directly.
+  const penaltyItem = (list) => {
+    const free = list.filter(m => (may.place ? !inPenaltyBox(m) : !penaltyNote(m)));
+    const note = free.length ? null : list.length === 1 ? penaltyNote(list[0]) : 'All are in it or waiting for an answer';
+    if (may.place) return { label: 'Put in Penalty Box', disabled: !free.length, note, onClick: () => penalty.mutate({ ids: free.map(m => m.id), on: true }) };
+    return may.askPenalty && { label: 'Request Penalty Box', disabled: !free.length, note, onClick: () => setOpen({ kind: 'penalty', list }) };
+  };
   const menuFor = s => [
     may.screens && { label: 'View Screen', onClick: () => setOpen({ kind: 'screen', student: s.student }) },
     may.control && { label: s.student.screen_locked ? 'Unlock' : s.student.mac_connected ? 'Lock the Whole Computer' : 'Lock', onClick: () => lock.mutate({ ids: [s.student.id], on: !s.student.screen_locked }) },
@@ -191,7 +202,8 @@ export default function ActiveLesson() {
     may.shots && { label: 'Take a Screenshot', onClick: () => shoot.mutate([s.student.id]) },
     may.activity && { label: 'History in This Class', onClick: () => setOpen({ kind: 'history', student: s.student }) },
     { label: 'Check a Website', onClick: () => setOpen({ kind: 'check', student: s.student }) },
-    may.penalty && { label: s.restricted ? 'Release from Penalty Box' : 'Put in Penalty Box', onClick: () => penalty.mutate({ ids: [s.student.id], on: !s.restricted }) },
+    penaltyItem([s.student]),
+    may.release && s.restricted && { label: 'Release from Penalty Box', onClick: () => penalty.mutate({ ids: [s.student.id], on: false }) },
   ];
   const bar = 'bg-white text-slate-800 rounded-lg px-3 py-1.5 text-sm font-semibold flex items-center gap-1.5 hover:bg-slate-100 disabled:opacity-50';
 
@@ -256,8 +268,8 @@ export default function ActiveLesson() {
             <Menu label="More Actions" className={bar} items={[
               may.test && { label: 'Lockdown Test', onClick: () => setOpen({ kind: 'test', ids, who }) },
               { label: 'Pick a Student', onClick: pickOne },
-              may.penalty && chosen.length > 0 && { label: 'Put in Penalty Box', onClick: () => penalty.mutate({ ids: chosen.filter(m => m.policy_mode !== 'penalty_box').map(m => m.id), on: true }) },
-              may.penalty && chosen.some(m => m.policy_mode === 'penalty_box') && { label: 'Release from Penalty Box', onClick: () => penalty.mutate({ ids: chosen.filter(m => m.policy_mode === 'penalty_box').map(m => m.id), on: false }) },
+              chosen.length > 0 && penaltyItem(chosen),
+              may.release && chosen.some(inPenaltyBox) && { label: 'Release from Penalty Box', onClick: () => penalty.mutate({ ids: chosen.filter(inPenaltyBox).map(m => m.id), on: false }) },
               may.control && { label: share.sharing ? 'Stop Sharing My Screen' : 'Share My Screen', onClick: share.sharing ? share.stop : share.start },
               may.shots && { label: 'Take Screenshots', onClick: () => shoot.mutate(ids) },
             ]}><Icon path={mdiChevronDown} size={0.7} />More Actions</Menu>
@@ -299,6 +311,7 @@ export default function ActiveLesson() {
       {open?.kind === 'time' && <ChangeTimeModal cls={cls} classId={classId} lesson={lesson} onClose={close} onDone={() => { close(); refresh(); }} />}
       {open?.kind === 'end' && <ConfirmModal title="End This Class?" text="Students go back to the school’s filtering, and locked screens open again." label="End Class" run={end} onClose={close} />}
       {open?.kind === 'request' && <RequestUnblockModal cls={cls} classId={classId} {...open} onClose={close} onDone={() => { close(); refresh(); setMessage({ text: `Your request for ${open.site} was sent. The answer shows up here.` }); }} />}
+      {open?.kind === 'penalty' && <RequestPenaltyModal students={open.list} classId={classId} onClose={close} onDone={() => { close(); refresh(); setMessage({ text: 'Your Penalty Box request was sent. The answer shows up here.' }); }} />}
       {open?.kind === 'open' && <OpenTabModal who={open.who} run={openTab} onClose={close} />}
       {open?.kind === 'close' && <ConfirmModal title={`Close the Tab of ${open.who}?`} text="This closes the page they are looking at now. Work that isn’t saved on that page can be lost." label="Close Tab" run={{ ...closeTab, mutate: (_, o) => closeTab.mutate(open.ids, o) }} onClose={close} />}
       {open?.kind === 'message' && <MessageModal who={whoIs(open.list)} ids={open.list.map(m => m.id)} classId={classId} onClose={close} onGroup={thread => setOpen({ kind: 'chat', id: thread.id })} />}

@@ -486,6 +486,9 @@ function startScheduler() {
     runNightlyJobs().catch(err => console.error('[scheduler] nightly jobs error:', err.message));
   });
 
+  // Every server, because each one serves the website with its own copy.
+  cron.schedule('* * * * *', () => acmeTls.syncCertFromDb());
+
   // DNS log drain runs on every node regardless of RUN_CRON_JOBS — a standby
   // actively serving DNS still has its own Redis stream of queries it
   // personally resolved, and those need draining (and, on a standby, forwarding

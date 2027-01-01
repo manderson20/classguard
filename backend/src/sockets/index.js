@@ -81,6 +81,7 @@ const setupSockets = (io) => {
 
     // New unblock requests reach whoever may answer them.
     if (can(socket.user, 'unblock_requests.edit')) socket.join('unblock-requests');
+    if (can(socket.user, 'penalty_box_requests.edit')) socket.join('penalty-requests');
 
     // Urgent AI chats only reach people who may read them.
     if (can(socket.user, 'ai_chats.view'))       socket.join('ai-chats:student');
@@ -257,6 +258,13 @@ const setupSockets = (io) => {
   events.on('unblock:answered', ({ userId, ...request }) => {
     if (userId) io.to(`student:${userId}`).emit('unblock:answered', request);
     io.to('unblock-requests').emit('unblock:done', { id: request.id });
+  });
+
+  // The same for Penalty Box requests. userId is the teacher who asked.
+  events.on('penalty:requested', request => io.to('penalty-requests').emit('penalty:requested', request));
+  events.on('penalty:answered', ({ userId, ...request }) => {
+    if (userId) io.to(`student:${userId}`).emit('penalty:answered', request);
+    io.to('penalty-requests').emit('penalty:done', { id: request.id });
   });
 
   // Student tab activity: forward to all class rooms the student belongs to

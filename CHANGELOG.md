@@ -31,6 +31,104 @@ Old screenshots and chat files are deleted after a year, signing out covers ever
 
 ---
 
+## [0.73.0] - 2027-01-01
+
+Teachers request the Penalty Box for a student. An administrator decides, and releases the student.
+
+### Changed
+
+- **Live class and class page:** teachers see **Request Penalty Box**, with a reason, instead of putting a student in themselves. It is grayed out, and says why, when the student is already in the Penalty Box or a request is waiting. The server refuses it too.
+- **Releasing a student** is now only for administrators.
+- **Penalty Box page:** administrators approve or decline requests here, and teachers see their own requests and the answers. It is now also in the Admin menu, under **Alerts & Requests**, with the number of waiting requests.
+- **Staff Analytics** counts the students a teacher requested or put in.
+
+### Added
+
+- People who may answer see a line at the top of ClassGuard when a request comes in. The teacher sees the answer in the live class.
+- Permissions: **Request Penalty Box**, **Release from Penalty Box**, **Put in Penalty Box** and **Penalty Box Requests**. They replace **Penalty Box** (Edit).
+- Zabbix: **Penalty Box requests waiting**.
+
+### Upgrade notes
+
+- Migrations 305 (requests) and 306 (help articles).
+- The Teacher role can request. The Admin role can do everything. Your own roles that had **Penalty Box** (Edit) can still put students in and release them.
+- To let teachers do it themselves, add **Put in Penalty Box** or **Release from Penalty Box** to the Teacher role.
+- Students who are in the Penalty Box now stay in it until released.
+- Import the Zabbix template again to see the new number.
+
+---
+
+## [0.72.1] - 2027-01-01
+
+A new server joins a cluster with one click. Nothing has to be typed in Terminal.
+
+### Changed
+
+- **Join Cluster on the new server does everything by itself.** It copies the primary's database, keys and settings, and restarts as a standby, while the page shows how far it is. Before, it gave you a script to run in Terminal.
+- **Joining asks for confirmation first**, because everything stored on the new server is replaced. If something goes wrong or the server is switched off halfway, it goes back to how it was and the page says why. You can then try again with a new invite.
+- A server that joins is always a standby with a copy of the database, so the questions about its role are gone.
+- The primary refuses a server with another version before the invite is used up, and a new server with the same name as another one gets a number behind its name.
+
+### Fixed
+
+- After a certificate was set up, opening ClassGuard by its domain name showed "Site Blocked" until the next update. It now works within about two minutes.
+- A new or renewed certificate reaches the other servers within about two minutes. Before, they used it only after a restart.
+
+### Removed
+
+- Instructions on **High Availability** to set up the shared address by hand. ClassGuard does this by itself.
+
+### Upgrade notes
+
+- One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
+- Servers that are already in a cluster stay as they are.
+
+---
+
+## [0.72.0] - 2027-01-01
+
+All filtering is set in policies: build a policy, then apply it to networks, Google OUs, groups or students.
+
+### Added
+
+- **Networks inherit too.** With Policy Inheritance on, every device on the school network, staff and guests included, gets the District policy, then the policy for **All School Networks**, then the one for its own network. Students' own policies still apply in Chrome on top of that.
+- **Google Managed Bookmarks** in a policy's Websites tab: a switch that opens the websites you bookmark for students in Google Admin. Each student gets the bookmarks of their own OU. ClassGuard reads them again with every Google sync, or with **Sync Now**. District blocks, limited lessons and Penalty Box still win.
+- **Policy Map** has an **Everything** tab with networks and OUs side by side, and a **Networks** tab. **Check** can test a website for a device's address.
+- **Policy Map > Inheritance** previews what would change on each network, and for students on it. **Check** for a student at school also lists the networks where the answer is different.
+
+### Changed
+
+- **The Global Allowlist is now the District Allow List**, in the District policy's Websites tab. It left the AI Classifier page. Its websites moved along and keep working as before.
+- **Stays Open in Lessons** is set for each website on that list. It is on for the websites that were there, and off for new ones. With Policy Inheritance on, a website without it stays closed in Penalty Box too.
+- The policy editor's **Websites** tab shows everything that blocks or allows websites in one place: blocklists, bookmarks, the District Allow List and your own. Type or paste many websites at once. **Blocklists** is no longer a separate tab.
+- **Assignments** is now **Applied To**, and the **DNS Network Policy** setting is the choice **All School Networks** there.
+
+### Upgrade notes
+
+- Migrations 283 and 284. Nothing changes in what opens until you turn Policy Inheritance on.
+- Blocks in the District policy will reach staff and guest devices at school. Put blocks for students only in the policy of the Students OU. The preview shows the difference.
+- The District Allow List needs **Policies** (Edit) instead of **AI Classifier**. No change to the Zabbix template.
+- Bookmarks need the Google scope and the Chrome Policy API from 0.68.5. Bookmarks set for a Google group are not read.
+
+---
+
+## [0.71.1] - 2027-01-01
+
+Saving an integration no longer erases its saved address and token.
+
+### Fixed
+
+- **Integrations > Snipe-IT:** the settings show the saved address, and saving changes only what you typed. Before, choosing the MAC address fields and saving erased the address, the token and the OAuth client.
+- **Integrations > Zammad > Connection** and **AI Classifier > AI Settings** had the same fault. A blank key or token now keeps the saved one.
+- **AI Classifier:** choosing another provider clears the old one's key, model and address, so they never go to the new one.
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same.
+- If an address or token was erased before this update, enter it once more.
+
+---
+
 ## [0.71.0] - 2027-01-01
 
 A map shows every filtering policy on your Google OU tree.

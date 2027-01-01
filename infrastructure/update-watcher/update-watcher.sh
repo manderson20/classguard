@@ -36,6 +36,11 @@ if [ "$PROMOTE_PENDING" = "true" ]; then
   logger "ClassGuard update-watcher: promotion complete"
 fi
 
+# --- Joining a cluster ---------------------------------------------------
+# Makes this server a standby after "Join Cluster" was clicked on its High
+# Availability page. Does nothing otherwise. See infrastructure/cluster-join.
+bash "$REPO_DIR/infrastructure/cluster-join/join-cluster.sh" >/dev/null 2>&1 || true
+
 # --- Firewall sync ------------------------------------------------------
 # Keeps ufw in sync with this node's current role + cluster membership
 # every tick — a new node joining (or one leaving) changes the desired
