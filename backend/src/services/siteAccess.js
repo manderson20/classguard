@@ -72,18 +72,12 @@ async function endOf(duration) {
   return new Date(Date.now() + HOURS[duration] * 3_600_000);
 }
 
-// Lets their devices know, so nobody waits for the next refresh. For a policy or
-// the district that would be every device at once, so those pick it up with their
-// next check, as after a change to a policy.
+// Lets their devices know, so nobody waits for the next refresh.
 async function refresh(row) {
   // Required here because policyResolver.js needs openFor().
-  const { invalidatePolicy, invalidateNetworkPolicy, policyKeys } = require('./policyResolver');
+  const { invalidatePolicy, invalidateAllPolicies } = require('./policyResolver');
   if (row.policy_id || row.district) {
-    await invalidateNetworkPolicy();
-    const pipeline = redis.pipeline().del('classguard:dns:network-policy', 'classguard:dns:subnet-policies');
-    const { rows } = await query(`SELECT id FROM users WHERE role = 'student' AND is_active`);
-    for (const { id } of rows) pipeline.del(...policyKeys(id));
-    await pipeline.exec();
+    await invalidateAllPolicies();
     return;
   }
   const { rows } = await query(

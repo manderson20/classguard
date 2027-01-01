@@ -231,6 +231,31 @@ zabbix_export:
               recovery_expression: "not (max(/ClassGuard system by HTTP/classguard.system[dns_engine_up],3m)=0)"
               name: "ClassGuard: DNS filter is not running"
               priority: "HIGH"
+        - uuid: "41e7856f41a94e369d0f81a4375c4b5a"
+          name: "ClassGuard: DNS filter gets its policies"
+          type: "DEPENDENT"
+          key: "classguard.system[dns_policies_ok]"
+          delay: "0"
+          description: "On the server that answered. Without them, sites that only a policy blocks may open in DNS. Downloaded lists still block."
+          valuemap:
+            name: "No / Yes"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.dns_policies_ok"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "DNS filtering"
+          triggers:
+            - uuid: "d1c63ef578274be3b25881504b0d59bd"
+              expression: "(max(/ClassGuard system by HTTP/classguard.system[dns_policies_ok],3m)=0) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (max(/ClassGuard system by HTTP/classguard.system[dns_policies_ok],3m)=0)"
+              name: "ClassGuard: DNS filter can't get its policies"
+              priority: "HIGH"
         - uuid: "5849b14684e4496395cbed083093c97f"
           name: "ClassGuard: DNS queries, last 24 hours"
           type: "DEPENDENT"
@@ -3655,6 +3680,13 @@ zabbix_export:
               newvalue: "Stopped"
             - value: "1"
               newvalue: "Running"
+        - uuid: "a7098d2a8f544f9ba6a3ebe26cc262b6"
+          name: "No / Yes"
+          mappings:
+            - value: "0"
+              newvalue: "No"
+            - value: "1"
+              newvalue: "Yes"
         - uuid: "c61fadb24b2d4da6b94ccd05a4b5f205"
           name: "Off / On"
           mappings:
@@ -3678,10 +3710,3 @@ zabbix_export:
               newvalue: "Down"
             - value: "1"
               newvalue: "Working"
-        - uuid: "a7098d2a8f544f9ba6a3ebe26cc262b6"
-          name: "No / Yes"
-          mappings:
-            - value: "0"
-              newvalue: "No"
-            - value: "1"
-              newvalue: "Yes"

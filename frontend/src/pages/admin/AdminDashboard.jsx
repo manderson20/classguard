@@ -142,6 +142,14 @@ export default function AdminDashboard() {
         {health?.version && <span className="text-slate-400">v{health.version}</span>}
       </div>
 
+      {dns?.no_policies_since && (
+        <div role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <strong>The DNS filter hasn&apos;t been able to get its policies since {new Date(dns.no_policies_since).toLocaleTimeString([], { timeStyle: 'short' })}.</strong>{' '}
+          Sites that only a policy blocks may open on devices without ClassGuard&apos;s Chrome extension. Downloaded blocklists still block.
+          Restart the server if this stays.
+        </div>
+      )}
+
       {/* DNS stats cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
         <StatCard label="Total Queries"   value={dnsLoading ? '…' : dns?.total?.toLocaleString()}   color="blue" />
