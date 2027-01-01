@@ -40,10 +40,12 @@ trap 'rm -rf "$stage"' EXIT
 rm -rf dist
 mkdir dist
 app="$stage/root/Applications/ClassGuard.app"
-mkdir -p "$app/Contents/MacOS" "$stage/root/Library/LaunchAgents" "$stage/scripts" \
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$stage/root/Library/LaunchAgents" "$stage/scripts" \
   "$stage/root/Library/LaunchDaemons" "$stage/root/Library/ClassGuard"
 cp "$bin/ClassGuardMac" "$app/Contents/MacOS/"
 cp packaging/Info.plist "$app/Contents/"
+cp packaging/AppIcon.icns "$app/Contents/Resources/"
+cp ../frontend/public/classguard-logo.png "$app/Contents/Resources/logo.png"
 cp packaging/org.classguard.mac.agent.plist "$stage/root/Library/LaunchAgents/"
 cp packaging/org.classguard.mac.updater.plist "$stage/root/Library/LaunchDaemons/"
 chmod 644 "$stage"/root/Library/Launch*/*.plist

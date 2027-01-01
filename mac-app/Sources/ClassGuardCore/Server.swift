@@ -29,6 +29,15 @@ public enum Server {
         return data
     }
 
+    /// The school's logo. Anyone may ask for it, so no key is sent.
+    public static func branding() async throws -> Branding {
+        guard let server = Config.serverURL else { throw URLError(.badURL) }
+        let request = URLRequest(url: server.appendingPathComponent("api/v1/branding"), timeoutInterval: 15)
+        let (data, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return try JSONDecoder().decode(Branding.self, from: data)
+    }
+
     public static let serialNumber: String? = {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
         guard service != 0 else { return nil }

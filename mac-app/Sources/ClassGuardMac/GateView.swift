@@ -8,11 +8,15 @@ final class GateView: NSView {
     var onUnlock: ((String) -> Bool)?
 
     private var hasDefaultButton = false
+    private var pictures: [NSView] = []
     private let codeField = NSSecureTextField()
     private let codeRow = NSStackView()
     private let codeMessage = NSTextField(labelWithString: "")
 
-    init(frame: NSRect, text: CoverText) {
+    private let schoolLogo: NSImage?
+
+    init(frame: NSRect, text: CoverText, schoolLogo: NSImage? = nil) {
+        self.schoolLogo = schoolLogo
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = NSColor(srgbRed: 0.06, green: 0.10, blue: 0.18, alpha: 1).cgColor
@@ -37,12 +41,10 @@ final class GateView: NSView {
         let title = label(text.title, size: 34, weight: .bold)
         let why = label(text.why, size: 17, color: NSColor(white: 0.85, alpha: 1))
 
-        let example = label("Look for this in System Settings:", size: 14, color: NSColor(white: 0.7, alpha: 1))
-        let picture = NSStackView(views: [example, SwitchPicture()])
-        picture.orientation = .vertical
-        picture.alignment = .leading
-        picture.spacing = 8
-        picture.isHidden = !text.showsSwitch
+        // ClassGuard's logo is in the app, so it also shows without a connection.
+        let logos = NSStackView(views: [NSImage(named: "logo"), schoolLogo].compactMap { $0 }.map(plate))
+        logos.spacing = 14
+        logos.isHidden = logos.arrangedSubviews.isEmpty
 
         let checklist = NSStackView(views: text.rows.map(row))
         checklist.orientation = .vertical
@@ -71,7 +73,7 @@ final class GateView: NSView {
         codeMessage.textColor = .systemOrange
         codeMessage.isHidden = true
 
-        let stack = NSStackView(views: [title, why, checklist, picture, done, staff, codeRow, codeMessage])
+        let stack = NSStackView(views: [logos, title, why, checklist, done, staff, codeRow, codeMessage])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 22
@@ -82,6 +84,31 @@ final class GateView: NSView {
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             stack.widthAnchor.constraint(equalToConstant: 620),
         ])
+        // A small or zoomed display: first do without the picture, then without the logos.
+        for extra in pictures + [logos] where stack.fittingSize.height > bounds.height - 48 { extra.isHidden = true }
+    }
+
+    /// Logos are made for a light background.
+    private func plate(_ logo: NSImage) -> NSView {
+        let picture = NSImageView(image: logo)
+        picture.imageScaling = .scaleProportionallyUpOrDown
+        picture.setAccessibilityElement(false)
+        picture.translatesAutoresizingMaskIntoConstraints = false
+        let plate = NSView()
+        plate.wantsLayer = true
+        plate.layer?.backgroundColor = NSColor.white.cgColor
+        plate.layer?.cornerRadius = 12
+        plate.addSubview(picture)
+        let height: CGFloat = 52
+        NSLayoutConstraint.activate([
+            picture.heightAnchor.constraint(equalToConstant: height),
+            picture.widthAnchor.constraint(equalToConstant: min(260, height * logo.size.width / max(1, logo.size.height))),
+            picture.centerXAnchor.constraint(equalTo: plate.centerXAnchor),
+            picture.centerYAnchor.constraint(equalTo: plate.centerYAnchor),
+            plate.widthAnchor.constraint(equalTo: picture.widthAnchor, constant: 20),
+            plate.heightAnchor.constraint(equalTo: picture.heightAnchor, constant: 16),
+        ])
+        return plate
     }
 
     /// A green check mark when it's on, or a button that opens the setting.
@@ -93,7 +120,6 @@ final class GateView: NSView {
         mark.widthAnchor.constraint(equalToConstant: 34).isActive = true
 
         let texts = [label(row.name, size: 18, weight: .semibold), label(row.reason, size: 14, color: NSColor(white: 0.75, alpha: 1))]
-            + (row.missing == nil ? [] : [label(row.instruction, size: 15)])
         for text in texts { text.preferredMaxLayoutWidth = 370 }
         let words = NSStackView(views: texts)
         words.orientation = .vertical
@@ -118,14 +144,32 @@ final class GateView: NSView {
         line.distribution = .fill
         line.spacing = 12
         line.alignment = .centerY
-        line.edgeInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
-        // Centered rows ignore the top and bottom insets.
-        line.heightAnchor.constraint(equalTo: words.heightAnchor, constant: 28).isActive = true
-        line.wantsLayer = true
-        line.layer?.backgroundColor = NSColor(white: 1, alpha: 0.07).cgColor
-        line.layer?.cornerRadius = 12
-        line.widthAnchor.constraint(equalToConstant: 620).isActive = true
-        return line
+        line.widthAnchor.constraint(equalToConstant: 588).isActive = true
+
+        // The steps are only under the one to do now.
+        let box = NSStackView(views: [line])
+        if !row.steps.isEmpty {
+            let steps = NSStackView(views: [StepList(row.steps, width: 540)])
+            steps.orientation = .vertical
+            steps.alignment = .leading
+            steps.spacing = 12
+            steps.edgeInsets = NSEdgeInsets(top: 0, left: 46, bottom: 0, right: 0)
+            if row.showsSwitch {
+                let picture = SwitchPicture(width: 360)
+                steps.addArrangedSubview(picture)
+                pictures.append(picture)
+            }
+            box.addArrangedSubview(steps)
+        }
+        box.orientation = .vertical
+        box.alignment = .leading
+        box.spacing = 12
+        box.edgeInsets = NSEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        box.wantsLayer = true
+        box.layer?.backgroundColor = NSColor(white: 1, alpha: row.steps.isEmpty ? 0.07 : 0.13).cgColor
+        box.layer?.cornerRadius = 12
+        box.widthAnchor.constraint(equalToConstant: 620).isActive = true
+        return box
     }
 
     @objc private func pressTurnOn(_ sender: TurnOnButton) {
@@ -155,15 +199,16 @@ struct CoverText: Equatable {
     struct Row: Equatable {
         let name: String
         let reason: String
-        var instruction = ""
+        var steps: [String] = []
         var button = ""
+        /// Shows what the switch looks like in System Settings.
+        var showsSwitch = false
         let missing: SetupStep?
     }
 
     let title: String
     let why: String
     var rows: [Row] = []
-    var showsSwitch = false
     var isFinished = false
     let ending: String
 
@@ -189,19 +234,29 @@ struct CoverText: Equatable {
                 name = "Website filter"
                 reason = "Checks websites in every app."
             }
-            let useSwitch = "Turn on the switch next to ClassGuard."
-            switch item.missing {
-            case nil:
-                return Row(name: name, reason: reason, missing: nil)
-            case .screenRecording, .turnOnLocation:
-                return Row(name: name, reason: reason, instruction: useSwitch, button: "Open Settings", missing: item.missing)
+            guard let missing = item.missing else { return Row(name: name, reason: reason, missing: nil) }
+            var row = Row(name: name, reason: reason, button: missing == .askLocation ? "Turn On" : "Open Settings", missing: missing)
+            // Only under the first one. The next one opens up when it's on.
+            guard missing == items.compactMap(\.missing).first else { return row }
+            switch missing {
+            case .screenRecording:
+                row.showsSwitch = true
+                row.steps = ["Click Open Settings. A list called Screen & System Audio Recording opens.",
+                             "Find ClassGuard in the list. It has a blue shield.",
+                             "Click the switch next to it, so it looks like this picture.",
+                             "If the Mac asks, click Quit & Reopen. This screen comes back by itself."]
+            case .turnOnLocation:
+                row.showsSwitch = true
+                row.steps = ["Click Open Settings. A list called Location Services opens.",
+                             "Find ClassGuard in the list. It has a blue shield.",
+                             "Click the switch next to it, so it looks like this picture."]
             case .askLocation:
-                return Row(name: name, reason: reason, instruction: "When the Mac asks about your location, click Allow. "
-                           + "If it doesn't ask, click Turn On again.", button: "Turn On", missing: item.missing)
+                row.steps = ["Click Turn On.", "The Mac asks if ClassGuard may use your location. Click Allow.",
+                             "If the Mac doesn't ask, click Turn On again."]
             case .allowFilter:
-                return Row(name: name, reason: reason, instruction: "Your school's tech staff can allow this. "
-                           + "You can use this Mac without it.", button: "Open Settings", missing: item.missing)
+                row.steps = ["Your school's tech staff can allow this. You can use this Mac without it."]
             }
+            return row
         }
         let missing = items.compactMap(\.missing)
         if isFinished {
@@ -212,37 +267,46 @@ struct CoverText: Equatable {
             return
         }
         title = "Finish setting up this Mac"
-        why = "\(organization) needs these turned on for ClassGuard. Each one gets a green check mark when it's on, "
-            + "and then you can use this Mac."
-        showsSwitch = missing.contains(.screenRecording) || missing.contains(.turnOnLocation)
+        why = "\(organization) needs these turned on. Each one gets a green check mark when it's on. "
+            + "Then this screen goes away."
         // Without the profile, macOS wants an administrator to approve Screen Recording.
         ending = missing.contains(.turnOnLocation) || (needsAdministrator && missing.contains(.screenRecording))
             ? "If the Mac asks for an administrator, get help from your school's tech staff."
-            : missing.contains(.screenRecording) ? "If the Mac asks, choose Quit & Reopen." : ""
+            : ""
     }
 }
 
 /// A drawing of the row the student is looking for in System Settings.
 @MainActor
-private final class SwitchPicture: NSView {
-    override var intrinsicContentSize: NSSize { NSSize(width: 620, height: 64) }
+final class SwitchPicture: NSView {
+    private let width: CGFloat
+
+    init(width: CGFloat) {
+        self.width = width
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 56))
+        widthAnchor.constraint(equalToConstant: width).isActive = true
+        heightAnchor.constraint(equalToConstant: 56).isActive = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: width, height: 56) }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .image }
     override func accessibilityLabel() -> String? { "Picture of the ClassGuard switch turned on in System Settings" }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor(white: 0.2, alpha: 1).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 12, yRadius: 12).fill()
-
-        NSColor.systemTeal.setFill()
-        NSBezierPath(roundedRect: NSRect(x: 18, y: 16, width: 32, height: 32), xRadius: 8, yRadius: 8).fill()
-        ("ClassGuard" as NSString).draw(at: NSPoint(x: 64, y: 21), withAttributes: [
-            .font: NSFont.systemFont(ofSize: 17, weight: .medium), .foregroundColor: NSColor.white,
+        NSColor(white: 0.22, alpha: 1).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
+        NSImage(named: "AppIcon")?.draw(in: NSRect(x: 12, y: 10, width: 36, height: 36))
+        ("ClassGuard" as NSString).draw(at: NSPoint(x: 58, y: 18), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: NSColor.white,
         ])
-
-        NSColor.systemGreen.setFill()
-        NSBezierPath(roundedRect: NSRect(x: bounds.maxX - 68, y: 18, width: 48, height: 28), xRadius: 14, yRadius: 14).fill()
+        // The color this Mac's own switches have.
+        NSColor.controlAccentColor.setFill()
+        NSBezierPath(roundedRect: NSRect(x: bounds.maxX - 60, y: 15, width: 44, height: 26), xRadius: 13, yRadius: 13).fill()
         NSColor.white.setFill()
-        NSBezierPath(ovalIn: NSRect(x: bounds.maxX - 45, y: 20, width: 24, height: 24)).fill()
+        NSBezierPath(ovalIn: NSRect(x: bounds.maxX - 40, y: 17, width: 22, height: 22)).fill()
     }
 }

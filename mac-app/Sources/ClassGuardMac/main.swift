@@ -16,15 +16,20 @@ MainActor.assumeIsolated {
     app.setActivationPolicy(.accessory)
 
     // Draws the pop-up to a PNG without showing it, for review and CI. Add
-    // "location", "location-settings", "done" or "lock" after the file for those.
+    // "location", "location-settings", "done", "lock", "small" (a zoomed display) or
+    // "card" (beside System Settings) after the file for those.
     if let index = arguments.firstIndex(of: "--render-preview"), arguments.count > index + 1 {
         let isLast = { (name: String) in arguments.last == name }
         let screen = SetupItem(.screenRecording, missing: isLast("location") || isLast("done") ? nil : .screenRecording)
         let place = SetupItem(.location, missing: isLast("done") ? nil : isLast("location-settings") ? .turnOnLocation : .askLocation)
-        let view = GateView(frame: NSRect(x: 0, y: 0, width: 1440, height: 900),
-                            text: isLast("lock") ? CoverText(lockedWith: nil) : CoverText(
-                                items: [screen, place, SetupItem(.siteFilter, missing: nil)], organization: "Example School",
-                                needsAdministrator: false, alwaysReporting: false, isFinished: isLast("done")))
+        let text = isLast("lock") ? CoverText(lockedWith: nil) : CoverText(
+            items: [screen, place, SetupItem(.siteFilter, missing: nil)], organization: "Example School",
+            needsAdministrator: false, alwaysReporting: false, isFinished: isLast("done"))
+        let size = isLast("small") ? NSSize(width: 1024, height: 665) : NSSize(width: 1440, height: 900)
+        let school = isLast("location-settings") ? NSImage(systemSymbolName: "graduationcap.fill", accessibilityDescription: nil) : nil
+        let view = isLast("card") ? GuideCard.view(for: text.rows[0])
+            : GateView(frame: NSRect(origin: .zero, size: size), text: text, schoolLogo: school)
+        if isLast("card") { view.frame.size = view.fittingSize }
         let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = view
         view.layoutSubtreeIfNeeded()

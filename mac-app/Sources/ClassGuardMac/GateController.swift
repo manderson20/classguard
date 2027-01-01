@@ -24,6 +24,11 @@ final class GateController {
     private var shownLock: ScreenLock?
     /// What the windows show.
     private var shownText: CoverText?
+    /// The step whose button was pressed, for the card beside System Settings.
+    private var openedStep: SetupStep?
+    private let guide = GuideCard()
+    private var schoolLogo: NSImage?
+    private var logoLoadedAt = Date.distantPast
     /// Every check mark stays in view for a moment after the last one.
     private var finishedUntil: Date?
     private var pausedUntil: Date?
@@ -146,6 +151,11 @@ final class GateController {
             NSApp.presentationOptions = []
             setLevel(NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue - 1))
         }
+        if next == .behindSettings, let openedStep, let row = text?.rows.first(where: { $0.missing == openedStep }), row.showsSwitch {
+            guide.show(row, on: NSScreen.main)
+        } else {
+            guide.hide()
+        }
         if changed { onChange?() }
     }
 
@@ -181,13 +191,28 @@ final class GateController {
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             window.title = "ClassGuard"
-            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), text: text)
+            let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), text: text, schoolLogo: schoolLogo)
             view.onTurnOn = { [weak self] in self?.start($0) }
             view.onUnlock = { [weak self] in self?.unlock($0) ?? false }
             window.contentView = view
             window.setFrame(screen.frame, display: true)
             window.orderFrontRegardless()
             windows.append(window)
+        }
+    }
+
+    /// Once a day is enough: schools rarely change it.
+    func loadLogo() {
+        guard server.status == .connected, Date().timeIntervalSince(logoLoadedAt) > 86_400 else { return }
+        logoLoadedAt = Date()
+        Task { @MainActor in
+            guard let branding = try? await Server.branding() else { logoLoadedAt = .distantPast; return }
+            let logo = branding.logoData.flatMap(NSImage.init(data:)).flatMap { $0.isValid && $0.size.height > 0 ? $0 : nil }
+            guard logo != nil || schoolLogo != nil else { return }
+            schoolLogo = logo
+            guard !windows.isEmpty, state == .covering else { return }
+            closeWindows()
+            apply()
         }
     }
 
@@ -219,6 +244,7 @@ final class GateController {
 
     private func start(_ step: SetupStep) {
         settingsOpened = true
+        openedStep = step
         // Get other apps out of the way, so only Settings is above the pop-up.
         NSWorkspace.shared.hideOtherApplications()
         NSApp.presentationOptions = []

@@ -89,6 +89,8 @@ Changing to a different developer team needs a new install by MDM or by hand.
 
 - It appears when the server says so. The profile lets a standard user approve Screen Recording. On a Mac without the profile, macOS asks for an administrator, and the pop-up says to get help from tech staff.
 - It lists everything the school asks for. A line that's on has a green check mark. A line that isn't has a button that opens the right page of System Settings. After the last one it shows "You're all set" for 4 seconds. The menu bar menu has the same check marks and links.
+- The line to do now has numbered steps. While System Settings is open, a small card beside it repeats them.
+- It shows ClassGuard's logo, and next to it the school's from Settings > Branding once the Mac has reached the server.
 - The website filter has a line too when the school uses it, but the Mac is never held up for it, because a student can't always allow it.
 - For up to 20 seconds after it starts, it waits to hear from the server before covering the screen.
 - **Open Settings** lowers the pop-up behind System Settings. Switching to any other app covers the screen again.
