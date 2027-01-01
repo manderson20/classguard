@@ -10,7 +10,7 @@ const DEFAULT   = 365;
 const CHOICES   = [90, 180, 365, 730, 1095, 0];
 
 // { keep_days, cleanup_from }. Nothing is deleted before cleanup_from, which
-// migration 176 sets to 7 days after the update, so that a school can choose
+// migration 179 sets to 7 days after the update, so that a school can choose
 // before its older history goes.
 async function get() {
   const { rows } = await query('SELECT key, value FROM settings WHERE key = ANY($1)', [[KEEP_KEY, START_KEY]]);
