@@ -40,6 +40,20 @@ const checkIn = (name, body, key) => pc('check-in', name, { system: 'windows', a
 const signIn = (name, who, more) => checkIn(name, { console_user: `SCHOOL\\${who}`, email: people[who].email, ...more });
 const live = async (name) => (await pc('live', name, { rev: '', console_user: (await row(name)).console_user })).body;
 const row = async (name) => (await pool.query('SELECT * FROM mac_app_devices WHERE serial_number = $1', [`${tag}-${name}`])).rows[0];
+// The server answers a lock or an unlock before it is saved, and computers hear of
+// it by waiting. So the tests wait too.
+async function untilLocked(locked) {
+  for (let i = 0; i < 100; i++) {
+    const { rowCount } = await pool.query('SELECT 1 FROM mac_screen_locks WHERE student_id = $1', [people.kid.id]);
+    if (!!rowCount === locked) return;
+    await new Promise(done => setTimeout(done, 20));
+  }
+  assert.fail(locked ? 'never locked' : 'never unlocked');
+}
+async function lockKid() {
+  assert.equal((await call('teacher', 'POST', '/extension/lock-request', { student_id: people.kid.id })).status, 200);
+  await untilLocked(true);
+}
 function batch(id) {
   const end = Math.floor(Date.now() / 1000) - 60, start = end - 300;
   const day = new Date(start * 1000).toISOString().slice(0, 10);
@@ -141,7 +155,7 @@ test('a PC and a Mac with the same serial number stay apart', options, async () 
 test('a lock and an app block reach the student who is signed in, and nobody else', options, async () => {
   await signIn('SHARED', 'kid');
   assert.equal((await live('SHARED')).lock, null);
-  assert.equal((await call('teacher', 'POST', '/extension/lock-request', { student_id: people.kid.id })).status, 200);
+  await lockKid();
   await call('teacher', 'POST', `/mac-control/${classId}/blocks`, { app_id: 'com.hnc.Discord', app_name: 'Discord', minutes: 30 });
   const on = await live('SHARED');
   assert.equal(on.lock.by, `${tag} teacher`);
@@ -214,7 +228,7 @@ test('an override code typed on a PC is checked, logged and unlocks', options, a
   const serial = `${tag}-CODE`;
   const hash = await staffCodes.slowHash(code, body.staff_codes.salt);
   assert.ok(body.staff_codes.lock.includes(staffCodes.fingerprint(hash, serial)));
-  await call('teacher', 'POST', '/extension/lock-request', { student_id: people.kid.id });
+  await lockKid();
   const { lock } = await live('CODE');
   const report = { id: crypto.randomUUID(), serial, screen: 'lock', usedAt: Math.floor(Date.now() / 1000) };
   const sent = await pc('override', 'CODE', {
@@ -222,6 +236,7 @@ test('an override code typed on a PC is checked, logged and unlocks', options, a
   });
   assert.equal(sent.status, 200);
   await new Promise(resolve => { setTimeout(resolve, 300); });
+  await untilLocked(false);
   assert.equal((await live('CODE')).lock, null);
   const { rows: [logged] } = await pool.query('SELECT system, staff_id, ok FROM staff_override_log WHERE id = $1', [report.id]);
   assert.deepEqual(logged, { system: 'win', staff_id: people.teacher.id, ok: true });
