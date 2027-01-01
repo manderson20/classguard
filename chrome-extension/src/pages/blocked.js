@@ -1,15 +1,13 @@
 const params       = new URLSearchParams(window.location.search);
 const reason       = params.get('reason') || 'policy';
 
-const blockedDomain = (() => {
-  // Set when the page was already open and the extension left it
-  if (params.get('site')) return params.get('site');
-  try {
-    const ref = document.referrer;
-    return ref ? new URL(ref).hostname : null;
-  } catch { return null; }
-})();
-const domain = blockedDomain || window.location.hostname;
+// The address that was blocked, never the page before it (document.referrer).
+// Most rules put it after the # (see rules.js), and the service worker knows
+// the rest. site is set when the page was already open and the extension left it.
+const hostOf = (url) => { try { return new URL(url).hostname || null; } catch { return null; } };
+let domain = params.get('site') || hostOf(window.location.hash.slice(1));
+const domainReady = domain ? Promise.resolve() : chrome.runtime.sendMessage({ type: 'CG_BLOCKED_ADDRESS' })
+  .then((reply) => { domain = hostOf(reply?.url); }).catch(() => {});
 
 const CONFIGS = {
   lesson: {
@@ -65,22 +63,24 @@ if (reason === 'lesson' || reason === 'penalty' || reason === 'lockdown') {
   document.getElementById('classguard-logo').style.display = 'block';
 }
 
-if (blockedDomain) {
+domainReady.then(() => {
+  if (!domain) return;
   const el = document.getElementById('domain');
-  el.textContent = blockedDomain;
+  el.textContent = domain;
   el.style.display = 'inline-block';
-}
+});
 
 // Toggle the reason textarea visible when button is clicked
-window.toggleForm = function () {
+// Listeners, because Chrome ignores onclick in an extension's page.
+document.getElementById('unblock-btn').addEventListener('click', () => {
   const form = document.getElementById('unblock-form');
   form.style.display = form.style.display === 'block' ? 'none' : 'block';
   if (form.style.display === 'block') {
     document.getElementById('req-reason').focus();
   }
-};
+});
 
-window.submitRequest = function () {
+document.getElementById('submit-req').addEventListener('click', () => {
   const reasonText = document.getElementById('req-reason').value.trim();
   const btn = document.getElementById('submit-req');
   btn.disabled = true;
@@ -102,7 +102,7 @@ window.submitRequest = function () {
       document.getElementById('unblock-btn').disabled = true;
     }
   });
-};
+});
 
 // Apply branding and decide whether to show the unblock button
 chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding, cg_policy: policy }) => {
@@ -150,7 +150,9 @@ chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding,
       const isStudentOu = /\/student/i.test(studentOu);
       const allowed = who === 'all' || (who === 'staff' && !isStudentOu);
       if (allowed) {
-        document.getElementById('unblock-wrap').style.display = 'block';
+        domainReady.then(() => {
+          if (domain) document.getElementById('unblock-wrap').style.display = 'block';
+        });
       }
     }
   }

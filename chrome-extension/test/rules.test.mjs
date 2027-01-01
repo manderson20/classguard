@@ -39,3 +39,25 @@ test('the Google account limit applies in every mode, above every allow rule', (
     assert.ok(!buildRules(policy).some(r => r.id === 3010));
   }
 });
+
+test('"Block by default" opens only the allow list, the server and private addresses', () => {
+  const allowOnly = { mode: 'standard', defaultAction: 'block', resolvedAllowDomains: ['ok.example'] };
+  const rules = buildRules(allowOnly, [], 'classguard.example');
+  const all = rules.filter(r => r.id === 1 || r.id === 2);
+  assert.deepEqual(all.map(r => r.condition.resourceTypes), [['main_frame'], ['sub_frame']]);
+  const allow = rules.find(r => r.id === 2000);
+  assert.deepEqual(allow.condition.requestDomains, ['ok.example', 'classguard.example']);
+  assert.ok(all.every(r => r.priority < allow.priority && r.priority < rules.find(x => x.id === 10).priority));
+  for (const policy of [{ ...allowOnly, defaultAction: 'allow' }, { ...allowOnly, mode: 'open' }]) {
+    assert.ok(!buildRules(policy).some(r => r.id === 1), policy.mode);
+  }
+});
+
+test('the block page is told which address was blocked', () => {
+  for (const policy of Object.values(policies)) {
+    for (const r of buildRules(policy).filter(x => x.action.redirect?.regexSubstitution && x.id < 2000)) {
+      assert.match(r.action.redirect.regexSubstitution, /blocked\.html\?reason=[a-z-]+#\\0$/);
+      assert.ok(r.condition.regexFilter && !r.condition.urlFilter);
+    }
+  }
+});
