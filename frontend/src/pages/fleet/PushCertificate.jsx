@@ -6,7 +6,9 @@ import { csvCell } from '../../lib/spreadsheet';
 import InstructionsLink from '../../components/InstructionsLink';
 import Choice from '../../components/page/Choice';
 import Status from '../../components/page/Status';
-import { DeviceName, EmptyRow, Numbers, fmtDate } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
+import Numbers from '../../components/page/Numbers';
+import { DeviceName, fmtDate } from './parts';
 
 const KINDS = [['iOS', 'iPhone'], ['iPadOS', 'iPad'], ['macOS', 'Mac'], ['tvOS', 'Apple TV']];
 const breakdown = group => KINDS.filter(([key]) => group[key]).map(([key, name]) => `${group[key]} ${name}`).join(', ');

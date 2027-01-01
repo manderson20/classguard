@@ -17,6 +17,7 @@ const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { getAccess, can } = require('../services/permissions');
 const { isClassroom } = require('../services/permissionCatalog');
+const personFilter = require('../services/personFilter');
 
 const router = express.Router();
 
@@ -115,11 +116,13 @@ router.post('/end', authenticate, async (req, res) => {
 });
 
 router.get('/audit', authenticate, requirePermission('impersonate_users'), async (req, res) => {
-  const { admin_id, teacher_id, action, limit = 100, offset = 0 } = req.query;
+  const { admin_id, teacher_id, admin, teacher, action, limit = 100, offset = 0 } = req.query;
   const conditions = [];
   const params = [];
   if (admin_id)   { conditions.push(`admin_id = $${params.length + 1}`);   params.push(admin_id); }
   if (teacher_id) { conditions.push(`teacher_id = $${params.length + 1}`); params.push(teacher_id); }
+  if (admin)      conditions.push(personFilter(['admin_name', 'admin_email'], admin, params));
+  if (teacher)    conditions.push(personFilter(['teacher_name', 'teacher_email'], teacher, params));
   if (action)     { conditions.push(`action = $${params.length + 1}`);     params.push(action); }
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
 

@@ -6,7 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import RowMenu from '../../components/page/RowMenu';
 import Status from '../../components/page/Status';
 import { LocationBadge } from '../admin/LostMacs';
-import { EmptyRow } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
 import { isOlder, timeAgo } from './computerApp';
 
 // How "Update now" went on this Mac. null when nobody asked for the latest version.

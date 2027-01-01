@@ -5,6 +5,10 @@ import { mdiChevronDown, mdiChevronRight, mdiFolderOutline, mdiPencilOutline, md
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { Icon, PLACES, Result, count, setHere } from '../../components/policy/levels';
+import Modal from '../../components/Modal';
+import PageHeader from '../../components/page/PageHeader';
+import PageChoice from '../../components/page/Choice';
+import Tabs from '../../components/page/Tabs';
 import PolicyCheck from '../../components/policy/PolicyCheck';
 import PolicyInheritance from '../../components/policy/PolicyInheritance';
 
@@ -35,23 +39,24 @@ function MoveDialog({ item, policies, onClose }) {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['policy-map'] }); qc.invalidateQueries({ queryKey: ['policy'] }); qc.invalidateQueries({ queryKey: ['policy-inheritance'] }); onClose(); },
   });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onKeyDown={e => e.key === 'Escape' && onClose()}>
-      <form role="dialog" aria-modal="true" aria-labelledby="move-title" className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
-        <h2 id="move-title" className="text-lg font-bold text-slate-900">Move Down {item.name}</h2>
-        <p className="text-sm text-slate-600 mt-2 mb-4">It stays blocked for the policy you choose, and lower levels can then allow it. It opens at once where that policy doesn’t reach, or where a lower policy already allows it.</p>
-        {policies.length ? (<>
-          <label htmlFor="move-to" className="label">Block It In</label>
-          <select id="move-to" autoFocus className="input w-full" value={to} onChange={e => setTo(e.target.value)}>
-            {policies.map(p => <option key={p.id} value={p.id}>{p.name} ({p.where})</option>)}
-          </select>
-        </>) : <p className="text-sm text-slate-700">Apply a policy to an OU or a network first.</p>}
+    <Modal title={`Move Down ${item.name}`} onClose={onClose} footer={(
+      <>
+        <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+        <button form="move-down" className="btn-primary" disabled={!to || save.isPending}>{save.isPending ? 'Moving…' : 'Move Down'}</button>
+      </>
+    )}>
+      <form id="move-down" onSubmit={e => { e.preventDefault(); if (to) save.mutate(); }}>
+        <p className="text-sm text-slate-600 mb-4">It stays blocked for the policy you choose, and lower levels can then allow it. It opens at once where that policy doesn’t reach, or where a lower policy already allows it.</p>
+        {policies.length ? (
+          <label className="block"><span className="label">Block It In</span>
+            <select autoFocus className="input" value={to} onChange={e => setTo(e.target.value)}>
+              {policies.map(p => <option key={p.id} value={p.id}>{p.name} ({p.where})</option>)}
+            </select>
+          </label>
+        ) : <p className="text-sm text-slate-700">Apply a policy to an OU or a network first.</p>}
         <div className="mt-3"><ErrorNote error={save.error} /></div>
-        <div className="flex justify-end gap-2 mt-4">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary disabled:opacity-50" disabled={!to || save.isPending}>{save.isPending ? 'Moving…' : 'Move Down'}</button>
-        </div>
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -93,12 +98,9 @@ function Panel({ node, map }) {
         </span>
       </div>
       <div className="px-4 pb-3 flex flex-wrap gap-2 items-center">
-        {!isDistrict && [[false, 'Everything'], [true, `Set Here (${here})`]].map(([v, text]) => (
-          <button key={text} aria-pressed={onlyHere === v} onClick={() => setOnlyHere(v)}
-            className={`rounded-full px-3 py-1 text-xs font-medium ${onlyHere === v ? 'bg-primary-600 text-white' : 'border border-slate-300 text-slate-700 hover:bg-slate-50'}`}>{text}</button>
-        ))}
+        {!isDistrict && <PageChoice label="Show" value={onlyHere} onChange={setOnlyHere} options={[[false, 'Everything'], [true, `Set Here (${here})`]]} />}
         {!isDistrict && byPlace && (
-          <select aria-label="Location" className="input text-xs py-1 w-auto ml-auto" value={place} onChange={e => setPlace(e.target.value)}>
+          <select aria-label="Location" className="input w-auto! sm:ml-auto" value={place} onChange={e => setPlace(e.target.value)}>
             <option value="on_campus">At School</option><option value="off_campus">Away From School</option>
           </select>
         )}
@@ -139,7 +141,7 @@ function Units({ map, search }) {
             return (
               <li key={o.path} className={`flex items-center gap-2 pr-4 ${chosen === o ? 'bg-primary-50 ring-2 ring-inset ring-primary-600' : 'hover:bg-slate-50'}`} style={{ paddingLeft: 12 + (text ? 0 : o.depth * 26) }}>
                 {parent && !text
-                  ? <button className="p-1 text-slate-500" aria-expanded={!closed.has(o.path)} aria-label={`${closed.has(o.path) ? 'Show' : 'Hide'} OUs in ${o.name}`} onClick={() => toggle(o.path)}><Icon path={closed.has(o.path) ? mdiChevronRight : mdiChevronDown} /></button>
+                  ? <button className="p-1 pointer-coarse:p-2.5 text-slate-500" aria-expanded={!closed.has(o.path)} aria-label={`${closed.has(o.path) ? 'Show' : 'Hide'} OUs in ${o.name}`} onClick={() => toggle(o.path)}><Icon path={closed.has(o.path) ? mdiChevronRight : mdiChevronDown} /></button>
                   : <span className="w-[26px]" />}
                 <button className="flex-1 min-w-0 flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-1 py-2.5 text-left" aria-pressed={chosen === o} title={o.path} onClick={() => choose(o.path)}>
                   <Icon path={mdiFolderOutline} className="text-slate-500" />
@@ -155,12 +157,12 @@ function Units({ map, search }) {
           })}
           {!rows.length && <li className="p-8 text-center text-sm text-slate-600">{text ? 'Nothing Found' : 'No OUs yet. Sync Google first.'}</li>}
         </ul>
-        {(hidden > 0 || all) && <button className="mt-3 text-sm text-primary-600 hover:underline" onClick={() => setAll(!all)}>{all ? 'Hide OUs Without Students' : `Show ${count(hidden, 'OU')} Without Students`}</button>}
+        {(hidden > 0 || all) && <button className="mt-3 text-sm text-primary-700 hover:underline pointer-coarse:min-h-11" onClick={() => setAll(!all)}>{all ? 'Hide OUs Without Students' : `Show ${count(hidden, 'OU')} Without Students`}</button>}
         {map.uncovered.total > 0 && (
           <details className="mt-3 text-sm text-slate-600">
             <summary className={map.uncovered.students.length ? 'cursor-pointer' : 'list-none'}>{count(map.uncovered.total, 'student')} in no OU with a policy</summary>
             <ul className="mt-2 space-y-1">
-              {map.uncovered.students.map(s => <li key={s.id}><Link className="text-primary-600 hover:underline" to={`/admin/users/${s.id}`}>{s.name}</Link> {s.ou || 'No OU'}</li>)}
+              {map.uncovered.students.map(s => <li key={s.id}><Link className="text-primary-700 hover:underline" to={`/admin/users/${s.id}`}>{s.name}</Link> {s.ou || 'No OU'}</li>)}
               {map.uncovered.students.length > 0 && map.uncovered.total > map.uncovered.students.length && <li>And {(map.uncovered.total - map.uncovered.students.length).toLocaleString()} more</li>}
             </ul>
           </details>
@@ -184,7 +186,7 @@ function Groups({ map, search }) {
             <span className="text-sm font-medium text-slate-900 w-48 break-words">{r.name}</span>
             <span className="flex-1 min-w-[12rem]"><PolicyTag policy={r.policy} /></span>
             <span className="text-xs text-slate-600">{r.students === undefined ? '' : `Priority ${r.priority}, ${count(r.students, 'student')}`}</span>
-            <Link className="text-sm text-primary-600 hover:underline" to={`/admin/policies/${r.policy.id}`}>Open Policy</Link>
+            <Link className="text-sm text-primary-700 hover:underline" to={`/admin/policies/${r.policy.id}`}>Open Policy</Link>
           </li>
         ))}
         {!rows.filter(fits).length && <li className="p-6 text-center text-sm text-slate-600">{text ? 'Nothing Found' : empty}</li>}
@@ -247,7 +249,7 @@ function Networks({ map, search }) {
           {rows.map(n => <NetworkRow key={n.subnet} node={n} chosen={chosen === n} onClick={() => choose(n)} />)}
           {!rows.length && <li className="p-8 text-center text-sm text-slate-600">Nothing Found</li>}
         </ul>
-        <p className="mt-3 text-sm text-slate-600">Networks come from <Link to="/admin/ipam" className="text-primary-600 hover:underline">IP Address Management</Link>.</p>
+        <p className="mt-3 text-sm text-slate-600">Networks come from <Link to="/admin/ipam" className="text-primary-700 hover:underline">IP Address Management</Link>.</p>
       </div>
       <Panel key={chosen.subnet ?? 'district'} node={chosen} map={map} />
     </div>
@@ -268,7 +270,7 @@ function Everything({ map }) {
         <div><h2 className="font-semibold text-slate-900">{title}</h2><p className="text-xs text-slate-600">{text}</p></div>
       </div>
       <ul className="divide-y divide-slate-100">{rows}</ul>
-      {more > 0 && <button className="px-4 py-2.5 text-sm text-primary-600 hover:underline" onClick={() => setParams({ tab })}>{`Show ${more.toLocaleString()} More`}</button>}
+      {more > 0 && <button className="px-4 py-2.5 pointer-coarse:min-h-11 text-sm text-primary-700 hover:underline" onClick={() => setParams({ tab })}>{`Show ${more.toLocaleString()} More`}</button>}
     </section>
   );
   const split = <div className="hidden xl:grid grid-cols-2 gap-5" aria-hidden="true">{[0, 1].map(i => <span key={i} className="mx-auto border-l-2 border-slate-300 h-5" />)}</div>;
@@ -293,7 +295,7 @@ function Everything({ map }) {
         )) : <li className="p-8 text-center text-sm text-slate-600">No OUs yet. Sync Google first.</li>, map.ous.filter(o => o.students > 0 && !ous.includes(o)).length, 'units')}
       </div>
       {map.groups.length + map.singles.length > 0 && (
-        <button className="mt-4 text-sm text-primary-600 hover:underline" onClick={() => setParams({ tab: 'groups' })}>
+        <button className="mt-4 text-sm text-primary-700 hover:underline pointer-coarse:min-h-11" onClick={() => setParams({ tab: 'groups' })}>
           {[map.groups.length > 0 && count(map.groups.length, 'group'), map.singles.length > 0 && count(map.singles.length, 'student')].filter(Boolean).join(' and ')} with {map.groups.length + map.singles.length === 1 ? 'its' : 'their'} own policy
         </button>
       )}
@@ -312,20 +314,13 @@ export default function PolicyMapPage() {
   const tab = tabs.some(([id]) => id === params.get('tab')) ? params.get('tab') : canMap && params.get('ou') ? 'units' : tabs[0][0];
   const { data: map, error, isLoading } = useQuery({ queryKey: ['policy-map', 'map'], queryFn: () => api.get('/policies/map'), enabled: canMap });
   return (
-    <div className="p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Policy Map</h1>
-          <p className="text-sm text-slate-600 mt-1">Each level inherits from the one above it. District blocks are final.</p>
-        </div>
-        {['units', 'networks', 'groups'].includes(tab) && <input type="search" aria-label="Find" className="input w-72" placeholder="Find a place or policy" value={search} onChange={e => setSearch(e.target.value)} />}
-      </div>
-      <div role="tablist" className="flex flex-wrap gap-x-6 border-b border-slate-200 mb-5">
-        {tabs.map(([id, text]) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setParams(id === 'everything' ? {} : { tab: id })}
-            className={`pb-2.5 text-sm font-semibold -mb-px border-b-2 ${tab === id ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{text}</button>
-        ))}
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Policy Map" actions={['units', 'networks', 'groups'].includes(tab) && (
+        <input type="search" aria-label="Find" className="input sm:w-72!" placeholder="Find a place or policy" value={search} onChange={e => setSearch(e.target.value)} />
+      )}>
+        Each level inherits from the one above it. District blocks are final.
+      </PageHeader>
+      <Tabs tabs={tabs} value={tab} onChange={id => setParams(id === 'everything' ? {} : { tab: id })} />
       {map && !map.on && tab !== 'inheritance' && (
         <p className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-2.5 text-sm mb-5">
           Inheritance is off, so students and networks get only their closest policy. {tab === 'check' ? '' : 'This map shows how it will work. '}

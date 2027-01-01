@@ -12,6 +12,62 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.79.0] - 2027-01-01
+
+The Overview, ClassPulse and Help Center pages have the new design and work on a phone.
+
+### Changed
+
+- **Dashboard**, **Staff Analytics**, **Screen Time**, **ClassPulse Admin** and the **Help Center** have the same header, width and tables as the rest of ClassGuard. On the Dashboard, **Internet Health** is beside the chart, so there is no empty space left.
+- The ClassPulse pages are blue like the rest of ClassGuard, for teachers and students. They were purple.
+- In the **Lesson Library**, the small symbols are now named choices in a **⋯** menu, such as **Duplicate**, **Archive** and **Delete**. You only see what you may do with that lesson.
+- The lesson builder shows one slide at a time on a phone, and lesson details, new slides and importing have their own windows.
+- The page for teaching a live session works on a phone. The buttons to flag or hide an answer are always there, not only when you point at it.
+- The Help Center on a phone shows the guide you opened. Before, you had to scroll past the whole list first.
+- Ending a session and deleting a lesson, slide, question or help article ask first in ClassGuard's own window.
+
+### Fixed
+
+- A question you added to a slide was gone when you went to another slide and back, until you reloaded the page.
+- The Pulse Score dial was turned on its side and cut off.
+- Actions that fail in the lesson builder now say so. Before, nothing happened.
+- A help article you edited showed its old text for a minute.
+- While the Dashboard loads, **System** no longer says Degraded.
+
+### Upgrade notes
+
+- One migration (344), which updates a help article. No new permissions, and the Zabbix template stays the same.
+
+---
+
+## [0.78.0] - 2027-01-01
+
+The Policies & Safety pages have the new design and work on a phone.
+
+### Changed
+
+- All pages under **Policies & Safety** have the same header, width, tabs, tables and **⋯** menus as the rest of ClassGuard. On a phone, each row of a table is a block, and every button is large enough to tap.
+- **Groups** and **Filter Groups** show the list first on a phone, then the group you choose.
+- **Policies** and **Blocklists** are tables, so you can compare them at a glance.
+- The policy editor uses the whole page. **Applied To** has one list to choose the kind of place from. People who can only look at policies no longer see buttons that change them.
+- Deleting a policy, group, filter group, blocklist or school filter, clearing the Passive Mode results and undoing an import ask first in ClassGuard's own window.
+- On **Passive Mode**, the box that says it is on has the same orange as the bar at the top.
+- The **Monitor** choice for a category is gone from **Content Categories** too. It never did anything. A rule that has it still shows, and can be changed or removed.
+
+### Fixed
+
+- The filters in **Chat Audit**, **Device View Audit** and **Impersonation Audit** asked for an internal ID. They now take a name or an email address.
+- The **To** date in **Chat Audit** left out the messages of that day.
+- On **Infosec IQ**, the list of high-risk staff was always empty, the second page of **Learners** repeated the first, and sorting by department or last activity did nothing.
+- **Assign** on the **Blocklists** page did nothing. It now adds the blocklist to the policy.
+- Adding someone to a group who isn't in ClassGuard now says so. Before, nothing happened.
+
+### Upgrade notes
+
+- One migration (343), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
+---
+
 ## [0.77.0] - 2027-01-01
 
 The Device Fleet pages have the new design and work on a phone.

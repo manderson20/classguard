@@ -7,7 +7,8 @@ import Modal from '../../components/Modal';
 import Choice from '../../components/page/Choice';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
-import { AupStatus, DeviceName, EmptyRow } from './parts';
+import EmptyRow from '../../components/page/EmptyRow';
+import { AupStatus, DeviceName } from './parts';
 
 const GOOGLE_STATUS = { ACTIVE: ['good', 'Active'], DISABLED: ['warn', 'Disabled'], DEPROVISIONED: ['off', 'Deprovisioned'] };
 

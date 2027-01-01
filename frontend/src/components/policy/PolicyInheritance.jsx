@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import Modal from '../Modal';
 import StudentPicker from './StudentPicker';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -21,25 +22,25 @@ function Confirm({ turnOn, lists, onClose }) {
   });
   const verb = turnOn ? 'Turn On' : 'Turn Off';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onKeyDown={e => e.key === 'Escape' && onClose()}>
-      <form role="dialog" aria-modal="true" aria-labelledby="inherit-title" className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6"
-        onSubmit={e => { e.preventDefault(); save.mutate(); }}>
-        <h2 id="inherit-title" className="text-lg font-bold text-slate-900">{verb} Policy Inheritance</h2>
-        <p className="text-sm text-slate-600 mt-2 mb-4">
+    <Modal title={`${verb} Policy Inheritance`} onClose={onClose} footer={(
+      <>
+        <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+        <button form="inherit-form" className="btn-primary" disabled={text !== 'CONFIRM' || save.isPending}>{save.isPending ? 'Saving…' : verb}</button>
+      </>
+    )}>
+      <form id="inherit-form" className="space-y-4" onSubmit={e => { e.preventDefault(); if (text === 'CONFIRM') save.mutate(); }}>
+        <p className="text-sm text-slate-600">
           {turnOn
             ? 'The changes in the preview reach every student and network within about a minute.'
             : 'Each student and network goes back to only its closest policy, and every active blocklist applies to everyone again.'}
         </p>
-        {turnOn && lists.length > 0 && <p className="text-sm text-slate-600 mb-4">Also adds these blocklists to the District policy: {lists.join(', ')}.</p>}
-        <label htmlFor="inherit-confirm" className="label">Type CONFIRM to Continue</label>
-        <input id="inherit-confirm" className="input w-full" autoFocus autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
-        <div className="mt-3"><ErrorNote error={save.error} /></div>
-        <div className="flex justify-end gap-2 mt-4">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary disabled:opacity-50" disabled={text !== 'CONFIRM' || save.isPending}>{save.isPending ? 'Saving…' : verb}</button>
-        </div>
+        {turnOn && lists.length > 0 && <p className="text-sm text-slate-600">Also adds these blocklists to the District policy: {lists.join(', ')}.</p>}
+        <label className="block"><span className="label">Type CONFIRM to Continue</span>
+          <input className="input" autoFocus autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
+        </label>
+        <ErrorNote error={save.error} />
       </form>
-    </div>
+    </Modal>
   );
 }
 
@@ -126,7 +127,7 @@ function Group({ group, linked }) {
                 {i > 0 && <span aria-hidden="true" className="text-slate-400">›</span>}
                 <span>
                   <span className="text-slate-600">{levelLabel(l)}: </span>
-                  {linked ? <Link to={`/admin/policies/${l.id}`} className="text-primary-600 hover:underline">{l.name}</Link> : l.name}
+                  {linked ? <Link to={`/admin/policies/${l.id}`} className="text-primary-700 hover:underline">{l.name}</Link> : l.name}
                 </span>
               </li>
             ))}
@@ -165,7 +166,7 @@ export default function PolicyInheritance() {
   const networks = data?.networks || [];
   const changedNetworks = networks.filter(n => !n.same);
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900">Policy Inheritance</h2>
         {data && (
