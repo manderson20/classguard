@@ -55,4 +55,4 @@ const authenticate = async (req, res, next) => {
 };
 authenticate.access = { authenticated: true };
 
-module.exports = { authenticate, loadUser };
+module.exports = { authenticate, loadUser, isInternalRequest };

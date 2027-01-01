@@ -12,6 +12,28 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.58.6] - 2027-01-01
+
+### Fixed
+
+- **The DNS filter no longer stops blocking on a busy day.** The server's general limit on requests also counted the DNS filter's own. With a few hundred students browsing, the server refused to tell it the policies for up to 15 minutes. Sites that only a policy blocks opened in DNS during that time; downloaded blocklists and ClassGuard in Chrome kept blocking. Wi-Fi sign-ins counted toward the same limit. Requests from ClassGuard's own parts don't count any more.
+- **More than a few hundred Chromebooks can stay connected.** The web server ran out of connections, so some students got errors or no live updates. Tried with 1,000 pretend students.
+- **A changed policy counts at once.** Chrome and DNS could follow the old one for up to two minutes, unless the policy was given to a student directly. Signed-in devices now hear about it right away, a few at a time, so a thousand devices take about 20 seconds.
+- **Policies are worked out once instead of dozens of times.** When a page opened, each of its DNS lookups could ask the database for the same student's policy. With 1,000 students that made answers take 10 seconds or more.
+- **A whole school can sign in from one public address.** Only failed sign-ins count toward the limit now: 20 for one account, 100 for one address in 15 minutes.
+- **Students marked as deleted in OneRoster are turned off.** As with the Google sync, nobody is turned off when it would be a big part of the school. Staff, students with a Google account and students someone added to a class by hand are left alone. An administrator listed on a class is no longer added as one of its students.
+
+### Added
+
+- The **Dashboard** and Zabbix warn when the DNS filter can't get its policies for more than a minute.
+
+### Upgrade notes
+
+- Re-import the Zabbix template to get the new warning.
+- No migration and no new permissions.
+
+---
+
 ## [0.58.3] - 2027-01-01
 
 ### Fixed

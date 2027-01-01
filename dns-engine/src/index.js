@@ -7,6 +7,7 @@ const { dohHandler }         = require('./doh');
 const { getCount }           = require('./blocklistLoader');
 const config                 = require('./config');
 const redis                  = require('./redis');
+const backendHealth          = require('./backendHealth');
 
 // ---------------------------------------------------------------------------
 // DNS Server (UDP + TCP on port 53)
@@ -79,6 +80,7 @@ app.get('/health', healthLimiter, async (req, res) => {
       dns:            `listening on :${config.dns.port}`,
       blocklist:      blocklistCount,
       upstreamPrimary: config.dns.upstreamPrimary,
+      policies:       backendHealth.state(),
     });
   } catch (err) {
     res.status(503).json({ status: 'error', detail: err.message });

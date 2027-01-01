@@ -5,6 +5,13 @@
 # without a container restart.
 set -e
 
+# As many open connections as this server allows, up to 65,535 per worker. nginx
+# would stay at the default of 1,024 if it asked for more than that.
+most=$(ulimit -Hn)
+if [ "$most" != unlimited ] && [ "$most" -lt 65535 ]; then
+  sed -i "s/^worker_rlimit_nofile .*/worker_rlimit_nofile $most;/" /etc/nginx/nginx.conf
+fi
+
 CERT_DIR=/etc/nginx/certs
 CERT="$CERT_DIR/fullchain.pem"
 KEY="$CERT_DIR/privkey.pem"

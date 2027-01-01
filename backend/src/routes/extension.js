@@ -53,7 +53,9 @@ const router     = Router();
 // a ClassGuard JWT.  The extension cannot do a full code-flow OAuth because it
 // runs in a service worker; chrome.identity gives us an access token directly.
 // ---------------------------------------------------------------------------
-router.post('/auth', async (req, res) => {
+// A whole school can come from one public address.
+const signInLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 30_000, standardHeaders: true, legacyHeaders: false });
+router.post('/auth', signInLimit, async (req, res) => {
   const { access_token } = req.body;
   if (!access_token) return res.status(400).json({ error: 'access_token required' });
 
