@@ -15,6 +15,7 @@ const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
 const restorePoints = require('../services/restorePoints');
 const { findPrimary } = require('../services/primaryNode');
+const clusterLink = require('../services/clusterLink');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
@@ -137,19 +138,14 @@ async function pgHbaReload() {
 
 // Relays this node's own status to the primary when it can't write locally
 // (a read-only standby) — same pattern as DNS log forwarding and VRRP
-// state: read the primary's api_url + internal_secret from our own
-// (replicated) data, POST to a primary-side endpoint that does the actual
-// write. Used by both registerSelf() and the heartbeat interval below.
+// state: POST to a primary-side endpoint that does the actual write. Used by
+// both registerSelf() and the heartbeat interval below.
 async function relayToPrimary(payload) {
   try {
-    const { rows: [primary] } = await pool.query(
-      `SELECT api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
-    );
-    const { rows: [secretRow] } = await pool.query(`SELECT value FROM settings WHERE key = 'internal_secret'`);
-    if (!primary?.api_url || !secretRow?.value) return;
-    await axios.post(`${primary.api_url}/api/v1/ha/self-report`, payload, {
-      headers: { 'x-internal-secret': secretRow.value },
-      timeout: 5000,
+    const primary = await findPrimary();
+    if (!primary) return;
+    await primary.request({
+      method: 'post', path: '/api/v1/ha/self-report', data: { ...payload, tls_cert: clusterLink.ownCert() },
     });
   } catch (err) {
     console.warn('[ha] relay to primary failed:', err.message);
@@ -334,6 +330,8 @@ function startHeartbeat() {
 
     if (in_recovery) {
       await relayToPrimary({ node_id: config.node.id, version: config.version, copy_problem: restorePoints.copyProblem() });
+      await deliverUpdateResult().catch(() => {}); // tried again with the next heartbeat
+      clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
       return maybeAutoPromote();
     }
 
@@ -341,6 +339,11 @@ function startHeartbeat() {
       `UPDATE nodes SET last_seen = NOW() WHERE node_id = $1`,
       [config.node.id]
     ).catch(() => {});
+
+    if (config.node.role === 'primary') {
+      await clusterLink.keepUp().catch(err => console.warn('[cluster] upkeep failed:', err.message));
+      clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
+    }
 
     // Split-brain probe — only meaningful for a node that believes it's an
     // active primary. The scenario this exists for: this node was the
@@ -380,6 +383,12 @@ router.get('/nodes', ...auth, async (req, res) => {
       `SELECT *, EXTRACT(EPOCH FROM (NOW() - last_seen)) AS seconds_since_seen
        FROM nodes ORDER BY ha_role, created_at`
     );
+    // This server's connection to each of the others it calls.
+    const links = new Map(clusterLink.getLinks().map(l => [l.node_id, l]));
+    for (const n of rows) {
+      delete n.tls_cert;
+      n.link = links.get(n.node_id) || null;
+    }
 
     const probed = await Promise.allSettled(
       rows.map(async (n) => {
@@ -424,6 +433,10 @@ router.get('/role-check', async (req, res) => {
     .catch(() => ({ rows: [{ in_recovery: null }] }));
   res.json({ node_id: config.node.id, role: config.node.role, in_recovery: row.in_recovery });
 });
+
+// GET /api/v1/ha/link-check — whether another server in the cluster can reach
+// this one over their encrypted connection (services/clusterLink.js)
+router.get('/link-check', authenticate, requireSuperadmin, (req, res) => res.json({ node_id: config.node.id }));
 
 // GET /api/v1/ha/split-brain-status — for the UI's warning banner
 router.get('/split-brain-status', ...auth, async (req, res) => {
@@ -774,15 +787,16 @@ router.post('/invites', ...superauth, async (req, res) => {
   }
   const token = crypto.randomBytes(32).toString('hex');
   try {
+    const invite = clusterLink.makeInvite(token);
     const { rows } = await pool.query(
       `INSERT INTO ha_invite_tokens (token, label, ha_role, created_by, expires_at)
        VALUES ($1, $2, $3, $4, NOW() + ($5 || ' hours')::interval)
        RETURNING id, label, ha_role, created_at, expires_at`,
       [hashInvite(token), label || null, ha_role, req.user.userId || null, expires_hours]
     );
-    res.status(201).json({ ...rows[0], token });
+    res.status(201).json({ ...rows[0], token: invite });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err instanceof clusterLink.NotReady ? 503 : 500).json({ error: err.message });
   }
 });
 
@@ -805,9 +819,14 @@ router.delete('/invites/:id', ...superauth, async (req, res) => {
 // No JWT auth — uses the invite token instead.
 // ---------------------------------------------------------------------------
 router.post('/join', async (req, res) => {
-  const { token, node_id, hostname, api_url, request_replica, version } = req.body;
+  const { node_id, hostname, api_url, request_replica, version, pubkey } = req.body;
+  const { token } = clusterLink.readInvite(req.body.token || '');
+  const tlsCert = clusterLink.cleanCert(req.body.tls_cert);
   if (!token || !node_id || !api_url) {
     return res.status(400).json({ error: 'token, node_id, and api_url are required' });
+  }
+  if (!tlsCert || !pubkey) {
+    return res.status(400).json({ error: `Update the new server to ${config.version} first. Then make a new invite here.` });
   }
 
   const client = await pool.connect();
@@ -841,17 +860,18 @@ router.post('/join', async (req, res) => {
     const failoverPriority = req.body.failover_priority ?? defaultPriority;
 
     const { rows: nodeRows } = await client.query(
-      `INSERT INTO nodes (node_id, hostname, ip, role, ha_role, api_url, version, last_seen, is_active, failover_priority)
-       VALUES ($1, $2, '0.0.0.0', 'secondary', $3, $4, $5, NOW(), true, $6)
+      `INSERT INTO nodes (node_id, hostname, ip, role, ha_role, api_url, version, last_seen, is_active, failover_priority, tls_cert)
+       VALUES ($1, $2, '0.0.0.0', 'secondary', $3, $4, $5, NOW(), true, $6, $7)
        ON CONFLICT (node_id) WHERE node_id IS NOT NULL DO UPDATE SET
          hostname  = EXCLUDED.hostname,
          ha_role   = EXCLUDED.ha_role,
          api_url   = EXCLUDED.api_url,
          version   = EXCLUDED.version,
+         tls_cert  = EXCLUDED.tls_cert,
          last_seen = NOW(),
          is_active = true
        RETURNING *`,
-      [node_id, hostname || node_id, invite.ha_role, api_url, version || 'unknown', failoverPriority]
+      [node_id, hostname || node_id, invite.ha_role, api_url, version || 'unknown', failoverPriority, tlsCert]
     );
 
     await client.query(
@@ -946,15 +966,7 @@ router.post('/join', async (req, res) => {
       replication,
     };
 
-    // If the joining node sent an ephemeral ECDH public key, encrypt the
-    // secrets payload so credentials never travel plaintext.  Fall back to
-    // plaintext only for older nodes that don't send a pubkey.
-    if (req.body.pubkey) {
-      const encrypted = ecdhEncrypt(secrets, req.body.pubkey);
-      res.status(201).json({ joined: true, node: nodeRows[0], encrypted });
-    } else {
-      res.status(201).json({ joined: true, node: nodeRows[0], ...secrets });
-    }
+    res.status(201).json({ joined: true, node: nodeRows[0], encrypted: ecdhEncrypt(secrets, pubkey) });
   } catch (err) {
     await client.query('ROLLBACK');
     res.status(500).json({ error: err.message });
@@ -976,6 +988,12 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
     return res.status(400).json({ error: 'primary_url and token are required' });
   }
   const cleanUrl = primary_url.trim().replace(/\/+$/, '');
+  const invite = clusterLink.readInvite(token);
+  if (!invite.cert) {
+    return res.status(400).json({ error: 'This invite is incomplete, or from an older version. Update the primary server, then make a new invite and copy all of it.' });
+  }
+  const tlsCert = clusterLink.ownCert();
+  if (!tlsCert) return res.status(503).json({ error: 'This server isn\'t quite ready yet. Try again in a minute.' });
   try {
     // NODE_ID (not process.env.HOSTNAME) is what's actually unique here —
     // every ClassGuard install's api container has the same Docker-level
@@ -989,22 +1007,17 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
     joinEcdh.generateKeys();
     const joinPubkey = joinEcdh.getPublicKey('base64');
 
-    const { data } = await axios.post(`${cleanUrl}/api/v1/ha/join`, {
-      token,
+    const { data } = await clusterLink.callWithInvite(cleanUrl, invite.cert, { method: 'post', path: '/api/v1/ha/join', timeout: 8000, data: {
+      token:    invite.token,
+      tls_cert: tlsCert,
       node_id:  config.node.id,
       hostname: config.node.id,
       api_url:  config.appUrl,
       version:  config.version,
       request_replica: !!request_replica,
       pubkey:   joinPubkey,
-    }, { timeout: 8000 });
-
-    // Decrypt the secrets payload if the primary used ECDH encryption.
-    // Fall back to reading plaintext fields for older primaries.
-    const secrets = data?.encrypted
-      ? ecdhDecrypt(data.encrypted, joinEcdh)
-      : { jwtSecret: data?.jwtSecret, extensionSigningKey: data?.extensionSigningKey, replication: data?.replication };
-    const { jwtSecret, extensionSigningKey, replication: repConfig } = secrets;
+    } });
+    const { jwtSecret, extensionSigningKey, replication: repConfig } = ecdhDecrypt(data.encrypted, joinEcdh);
 
     // Reflect the role the invite assigned us locally too, so this node's
     // own self-registration heartbeat (registerSelf) stays consistent with
@@ -1047,7 +1060,11 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
     // sed won't confuse with the substitution syntax. '#' never appears in
     // base64 output.
     if (extensionSigningKey) {
-      lines.push(`sed -i "s#^EXTENSION_SIGNING_KEY=.*#EXTENSION_SIGNING_KEY=${extensionSigningKey}#" .env`);
+      // A new install has no line for it yet.
+      lines.push(
+        `grep -q '^EXTENSION_SIGNING_KEY=' .env || printf '\\nEXTENSION_SIGNING_KEY=\\n' >> .env`,
+        `sed -i "s#^EXTENSION_SIGNING_KEY=.*#EXTENSION_SIGNING_KEY=${extensionSigningKey}#" .env`,
+      );
       restartServices.add('extension-builder');
     }
 
@@ -1060,7 +1077,7 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
         'docker run --rm \\',
         '  -v classguard_postgres-data:/var/lib/postgresql/data \\',
         `  -e PGPASSWORD='${password}' \\`,
-        '  -e PGSSLMODE=require \\',
+        '  -e PGSSLMODE=require -e PGCHANNELBINDING=require \\',
         '  timescale/timescaledb:latest-pg15 \\',
         `  pg_basebackup -h ${host} -p ${port} -U ${user} -D /var/lib/postgresql/data -Fp -Xs -P -R${slot ? ` -S ${slot}` : ''}`,
       );
@@ -1148,18 +1165,11 @@ router.post('/vrrp-local', localOnly, async (req, res) => {
       return res.json({ updated: true });
     }
 
-    const { rows: [primary] } = await pool.query(
-      `SELECT api_url FROM nodes WHERE ha_role = 'primary' AND is_active ORDER BY last_seen DESC LIMIT 1`
-    );
-    const { rows: [secretRow] } = await pool.query(`SELECT value FROM settings WHERE key = 'internal_secret'`);
-    if (!primary?.api_url || !secretRow?.value) {
-      return res.status(503).json({ error: 'primary/secret not found in replicated data yet' });
+    const primary = await findPrimary();
+    if (!primary) {
+      return res.status(503).json({ error: 'primary not found in replicated data yet' });
     }
-
-    await axios.post(`${primary.api_url}/api/v1/ha/vrrp-notify`, { state, node_id: nodeId }, {
-      headers: { 'x-internal-secret': secretRow.value },
-      timeout: 5000,
-    });
+    await primary.request({ method: 'post', path: '/api/v1/ha/vrrp-notify', data: { state, node_id: nodeId } });
     res.json({ forwarded: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1190,6 +1200,7 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
       [node_id, hostname || null, ha_role || null, api_url || null, version || null]
     );
     if (!rows.length) return res.status(404).json({ error: 'Node not found' });
+    if (req.fromCluster) await clusterLink.rememberCert(node_id, req.body.tls_cert);
     if (copy_problem) await restorePoints.noteCopyProblem(node_id, copy_problem);
     res.json({ updated: true });
   } catch (err) {
@@ -1303,10 +1314,9 @@ router.put('/update-channel', ...superauth, async (req, res) => {
     if (!primary) {
       return res.status(503).json({ error: 'Primary node not found in replicated data yet — try again shortly.' });
     }
-    const { data } = await axios.put(`${primary.apiUrl}/api/v1/ha/update-channel-for`,
-      { channel, requested_by: req.user.userId },
-      { headers: { 'x-internal-secret': primary.secret }, timeout: 10000 }
-    );
+    const { data } = await primary.request({
+      method: 'put', path: '/api/v1/ha/update-channel-for', data: { channel, requested_by: req.user.userId }, timeout: 10000,
+    });
     res.json(data);
   } catch (err) {
     if (err.response) return res.status(err.response.status).json(err.response.data);
@@ -1388,10 +1398,9 @@ router.post('/schedule-update', ...superauth, async (req, res) => {
     if (!primary) {
       return res.status(503).json({ error: 'Primary node not found in replicated data yet — try again shortly.' });
     }
-    const { data } = await axios.post(`${primary.apiUrl}/api/v1/ha/schedule-update-for`,
-      { scheduled_at, target_version, requested_by: req.user.userId },
-      { headers: { 'x-internal-secret': primary.secret }, timeout: 10000 }
-    );
+    const { data } = await primary.request({
+      method: 'post', path: '/api/v1/ha/schedule-update-for', data: { scheduled_at, target_version, requested_by: req.user.userId }, timeout: 10000,
+    });
     res.status(201).json(data);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1427,9 +1436,9 @@ router.delete('/schedule-update/:nodeId', ...superauth, async (req, res) => {
     if (!primary) {
       return res.status(503).json({ error: 'Primary node not found in replicated data yet — try again shortly.' });
     }
-    const { data } = await axios.delete(`${primary.apiUrl}/api/v1/ha/schedule-update-for/${req.params.nodeId}`,
-      { headers: { 'x-internal-secret': primary.secret }, timeout: 10000 }
-    );
+    const { data } = await primary.request({
+      method: 'delete', path: `/api/v1/ha/schedule-update-for/${encodeURIComponent(req.params.nodeId)}`, timeout: 10000,
+    });
     res.json(data);
   } catch (err) {
     if (err.response) return res.status(err.response.status).json(err.response.data);
@@ -1505,10 +1514,9 @@ router.get('/update-status', localOnly, async (req, res) => {
 
     const primary = await findPrimary();
     if (!primary) return res.json({ pending: null });
-    const { data } = await axios.get(`${primary.apiUrl}/api/v1/ha/update-status-for/${nodeId}`, {
-      headers: { 'x-internal-secret': primary.secret },
-      timeout: 5000,
-    });
+    // First, or an update that is done would look like one that broke off.
+    await deliverUpdateResult();
+    const { data } = await primary.request({ path: `/api/v1/ha/update-status-for/${encodeURIComponent(nodeId)}` });
     res.json(data);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1536,6 +1544,19 @@ router.get('/update-status-for/:nodeId', authenticate, requireSuperadmin, async 
 // localhost trust boundary). Relayed through the primary if this node is a
 // standby. Body: { status: 'in_progress'|'completed'|'failed', log }
 // ---------------------------------------------------------------------------
+// The primary can still be busy with its own update when this server's is done,
+// for longer than the watcher keeps trying. So the result is kept here until it
+// has been delivered.
+let updateResult = null;
+async function deliverUpdateResult() {
+  if (!updateResult) return;
+  const primary = await findPrimary();
+  if (!primary) throw new Error('primary not found in replicated data yet');
+  const sending = updateResult;
+  await primary.request({ method: 'post', path: `/api/v1/ha/update-complete-for/${encodeURIComponent(config.node.id)}`, data: sending });
+  if (updateResult === sending) updateResult = null;
+}
+
 router.post('/update-complete', localOnly, async (req, res) => {
   const { status, log } = req.body;
   const nodeId = config.node.id;
@@ -1546,14 +1567,8 @@ router.post('/update-complete', localOnly, async (req, res) => {
       return res.json({ updated: true });
     }
 
-    const primary = await findPrimary();
-    if (!primary) {
-      return res.status(503).json({ error: 'primary/secret not found in replicated data yet' });
-    }
-    await axios.post(`${primary.apiUrl}/api/v1/ha/update-complete-for/${nodeId}`, { status, log }, {
-      headers: { 'x-internal-secret': primary.secret },
-      timeout: 5000,
-    });
+    updateResult = { status, log };
+    await deliverUpdateResult();
     res.json({ forwarded: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1586,11 +1601,10 @@ router.post('/update-progress', localOnly, async (req, res) => {
 
     const primary = await findPrimary();
     if (!primary) {
-      return res.status(503).json({ error: 'primary/secret not found in replicated data yet' });
+      return res.status(503).json({ error: 'primary not found in replicated data yet' });
     }
-    await axios.post(`${primary.apiUrl}/api/v1/ha/update-progress-for/${config.node.id}`, { step }, {
-      headers: { 'x-internal-secret': primary.secret },
-      timeout: 4000,
+    await primary.request({
+      method: 'post', path: `/api/v1/ha/update-progress-for/${encodeURIComponent(config.node.id)}`, data: { step }, timeout: 4000,
     });
     res.json({ forwarded: true });
   } catch (err) {
@@ -1723,7 +1737,7 @@ router.post('/vip-local', localOnly, (req, res) => {
 // GET /api/v1/ha/vip-report — that report, for the other servers in the cluster
 router.get('/vip-report', async (req, res) => {
   try {
-    if (!await vipStatus.isClusterSecret(req.headers['x-internal-secret'])) {
+    if (!await clusterLink.whoCalls(req)) {
       return res.status(403).json({ error: 'Only available to servers in this cluster' });
     }
     res.json(await vipStatus.getLocalReport());

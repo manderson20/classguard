@@ -14,7 +14,6 @@ const scheduledBackup = require('../services/scheduledBackup');
 const restorePoints   = require('../services/restorePoints');
 const { findPrimary } = require('../services/primaryNode');
 const config          = require('../config');
-const axios           = require('axios');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } });
@@ -81,11 +80,10 @@ const onPrimary = (handler) => async (req, res) => {
     if (config.node.role === 'primary') return await handler(req, res);
     const primary = await findPrimary();
     if (!primary) return res.status(503).json({ error: 'The primary server is not known here yet. Try again shortly.' });
-    const { status, data } = await axios({
+    const { status, data } = await primary.request({
       method: req.method,
-      url: `${primary.apiUrl}/api/v1/backup${req.path}`,
+      path: `/api/v1/backup${req.path}`,
       data: req.method === 'GET' ? undefined : { ...req.body, requested_by: req.user.userId },
-      headers: { 'x-internal-secret': primary.secret },
       timeout: 10000,
       validateStatus: () => true,
     });

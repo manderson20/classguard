@@ -105,7 +105,6 @@ echo "Done! Verify with: chronyc sources"
 // it to ClassGuard so admins can see device activity in the UI instead of
 // SSHing into each node to run `chronyc clients` by hand.
 function generateClientReportScript(nodeId) {
-  const apiUrl        = config.appUrl;
   const internalSecret = process.env.INTERNAL_SECRET || '';
 
   return `#!/usr/bin/env bash
@@ -114,7 +113,7 @@ function generateClientReportScript(nodeId) {
 # Cron:    */5 * * * * /usr/local/bin/ntp-client-report.sh
 set -euo pipefail
 
-API_URL="${apiUrl}"
+API_URL="http://localhost:3001"
 NODE_ID="${nodeId}"
 SECRET="${internalSecret}"
 
