@@ -1039,7 +1039,7 @@ router.post('/sessions/start', async (req, res) => {
   // Verify the teacher owns the class they are starting this session for
   if (class_id) {
     const { rows: [cls] } = await query(
-      `SELECT 1 FROM classes WHERE id = $1 AND (teacher_id = $2 OR $3)`,
+      `SELECT 1 FROM classes WHERE id = $1 AND ($3 OR id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
       [class_id, userId, anyClass]
     );
     if (!cls) return res.status(403).json({ error: 'You do not own this class' });

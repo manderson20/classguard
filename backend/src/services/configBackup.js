@@ -53,7 +53,7 @@ const TABLES = [
   'api_tokens',
   'schools', 'user_schools',
   'groups', 'group_members',
-  'classes', 'class_members', 'classroom_course_map',
+  'classes', 'class_members', 'class_teachers', 'class_groups', 'class_group_members', 'classroom_course_map',
   'policies', 'policy_assignments', 'policy_blocklists',
   'policy_category_rules', 'policy_domain_rules', 'policy_url_rules',
   // domain_categories deliberately excluded -- it's a multi-million-row

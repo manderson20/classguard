@@ -2,6 +2,7 @@
 // each sync went. The syncs themselves are in google.js, googleClassroom.js
 // and oneRoster.js.
 const { pool } = require('../db');
+const events = require('../events');
 
 async function setSetting(key, value) {
   await pool.query(
@@ -50,6 +51,29 @@ async function dropMissingStudents(classId, source, studentIds) {
   );
 }
 
+// A class that was combined into another keeps syncing, and its students go to
+// the class it went into ('merged'). They leave with it too.
+async function refreshCombined() {
+  const { rows } = await pool.query(
+    `WITH wanted AS (
+       SELECT DISTINCT c.merged_into AS class_id, cm.student_id
+       FROM classes c JOIN class_members cm ON cm.class_id = c.id WHERE c.merged_into IS NOT NULL
+     ), gone AS (
+       DELETE FROM class_members cm WHERE cm.sync_source = 'merged'
+         AND NOT EXISTS (SELECT 1 FROM wanted w WHERE w.class_id = cm.class_id AND w.student_id = cm.student_id)
+       RETURNING student_id
+     ), added AS (
+       INSERT INTO class_members (class_id, student_id, sync_source) SELECT class_id, student_id, 'merged' FROM wanted
+       ON CONFLICT DO NOTHING RETURNING student_id
+     )
+     SELECT student_id FROM gone UNION SELECT student_id FROM added`);
+  const { invalidatePolicy } = require('./policyResolver');
+  for (const { student_id } of rows) {
+    await invalidatePolicy(student_id);
+    events.emit('policy:updated', { studentId: student_id });
+  }
+}
+
 // One after the other, because classes need the people. Each source joins once
 // someone has synced it by hand and seen that it does what they want.
 async function runNightly() {
@@ -61,11 +85,13 @@ async function runNightly() {
     await recordOutcome('google', () => require('./google').syncAll(null));
   }
   if (synced.has('last_classroom_sync')) await syncClassroom(null);
+  else await recordOutcome('classroom', () => require('./googleClassroom').syncImported());
 
   const { rows: sources } = await pool.query(
     'SELECT id FROM oneroster_sources WHERE is_active = true AND last_sync IS NOT NULL ORDER BY created_at'
   );
   for (const { id } of sources) await syncOneRoster(id);
+  await refreshCombined();
 }
 
-module.exports = { recordOutcome, syncClassroom, syncOneRoster, dropMissingStudents, runNightly };
+module.exports = { recordOutcome, syncClassroom, syncOneRoster, dropMissingStudents, refreshCombined, runNightly };

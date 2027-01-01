@@ -33,6 +33,8 @@ const PERMISSION_CATALOG = [
   // Classroom: limited to the person's own classes and students, unless they
   // also hold "All classes" below.
   { key: 'my_classes',     label: 'My Classes',       section: 'Classroom', actions: VIEW_EDIT, teacher: true, hint: 'Own classes only, including the site each student has open. Edit starts and ends lessons.' },
+  { key: 'co_teachers',    label: 'Co-teachers',      section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Let other staff teach their own classes with them. They then see and help the same students.' },
+  { key: 'classroom_import', label: 'Import from Google Classroom', section: 'Classroom', actions: ['edit'], teacher: true, hint: 'Bring in the Google Classroom courses they teach themselves, with their students.' },
   { key: 'class_screens',  label: 'Student screens',  section: 'Classroom', actions: VIEW_EDIT, teacher: true, hint: 'Live view and screenshots of their own students. Edit updates a screenshot\'s review status.' },
   { key: 'class_activity', label: 'Student activity', section: 'Classroom', actions: VIEW,      teacher: true, hint: 'Browsing, DNS, screen time and Mac app history of their own students.' },
   { key: 'class_control',  label: 'Device controls',  section: 'Classroom', actions: ['edit'],  teacher: true, hint: 'Lock screens and Macs, block Mac apps, open and close tabs, and share their screen with the class. Their own override code unlocks any student\'s device.' },

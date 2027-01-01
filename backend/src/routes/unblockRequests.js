@@ -6,6 +6,7 @@ const { requirePermission, ownClassesOnly } = require('../middleware/permissions
 const zammad   = require('../services/zammad');
 const { grantApprovedPenaltyRequest } = require('../services/penaltyGrants');
 const { can } = require('../services/permissions');
+const { teachesClass } = require('../services/teacherRoster');
 const pictureExceptions = require('../services/pictureExceptions');
 const siteAccess = require('../services/siteAccess');
 
@@ -124,8 +125,8 @@ async function checkPictureRequester(req, claims, classId) {
     return;
   }
   if (!can(user, 'my_classes.edit')) refuse(403, 'Insufficient permissions');
-  const { rows: [cls] } = await pool.query('SELECT teacher_id FROM classes WHERE id::text = $1', [String(classId)]);
-  if (!cls || (ownClassesOnly({ user, method: req.method }) && cls.teacher_id !== user.userId)) refuse(404, 'Choose one of your classes');
+  const { rows: [cls] } = await pool.query('SELECT 1 FROM classes WHERE id::text = $1', [String(classId)]);
+  if (!cls || (ownClassesOnly({ user, method: req.method }) && !(await teachesClass(user.userId, classId)))) refuse(404, 'Choose one of your classes');
 }
 
 // ---------------------------------------------------------------------------

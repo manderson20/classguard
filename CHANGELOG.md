@@ -12,6 +12,35 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.62.0] - 2027-01-01
+
+### Added
+
+- **My Classes** has a new layout. Each card shows the period, how many students use a Chromebook or a MacBook, and, while the class is going on, the time left. Choose when a class ends and its filter on the card itself. The card keeps both for next time.
+- **A class can end by itself**: at the bell, after a number of minutes, or when the teacher ends it. The time can be changed during class.
+- **The strip along the top** of the classroom pages shows the class in session, the next class today, and a search through the teacher's own students.
+- **Co-teachers.** A teacher can let other staff teach a class with them. They see and help the same students. This is the new permission "Co-teachers", which the built-in Teacher and Admin roles get.
+- **Import from Google Classroom.** Teachers can bring in the courses they teach. This is the new permission "Import from Google Classroom", which the built-in Teacher and Admin roles get.
+- **Check a Website** shows whether a website opens for a class, and whether the school or the class's filter blocks it.
+- **Student Groups** on the class page, such as lab tables.
+- **Archive** a class, or **combine** two classes and separate them again.
+
+### Changed
+
+- The class page has the tabs Sessions, Students, Student Groups, Teachers and Settings. Past sessions have a table with the date, time, length, filter, students and blocked websites. Blurred pictures moved to Settings.
+- **Administrators get the same class pages as teachers**, also from the new **Classes** in the Admin menu. Who can see every class starts with the ones they teach, and finds the others under **All classes**, with a search by class or teacher.
+- Administrators also see classes that have no teacher yet.
+
+### Fixed
+
+- My Classes never showed that a class was in session.
+
+### Upgrade notes
+
+- Migrations 215 and 216 run by themselves. Custom roles don't get the two new permissions until you add them.
+
+---
+
 ## [0.61.0] - 2027-01-01
 
 Wi-Fi sign-in (RADIUS) keeps working on every server.

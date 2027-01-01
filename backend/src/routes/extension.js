@@ -645,7 +645,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
     conditions.push(`user_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${values.length + 1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${values.length + 1})
     )`);
     values.push(req.user.userId);
   }
@@ -996,7 +996,7 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
     conditions.push(`s.student_id IN (
       SELECT cm.student_id FROM class_members cm
       JOIN classes c ON c.id = cm.class_id
-      WHERE c.teacher_id = $${params.length+1}
+      WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = $${params.length+1})
     )`);
     params.push(req.user.userId);
   }
@@ -1182,7 +1182,7 @@ router.post('/liveview-frame', authenticate, async (req, res) => {
 async function classFor(req, student_id) {
   const { rows } = await query(
     `SELECT c.id FROM class_members cm JOIN classes c ON c.id = cm.class_id
-     WHERE cm.student_id = $1 AND (c.id::text = $3 OR c.teacher_id = $2) ORDER BY (c.id::text = $3) DESC NULLS LAST LIMIT 1`,
+     WHERE cm.student_id = $1 AND (c.id::text = $3 OR c.id IN (SELECT class_id FROM class_staff WHERE user_id = $2)) ORDER BY (c.id::text = $3) DESC NULLS LAST LIMIT 1`,
     [student_id, req.user.userId, typeof req.body.class_id === 'string' ? req.body.class_id : null]
   );
   return rows[0]?.id || null;

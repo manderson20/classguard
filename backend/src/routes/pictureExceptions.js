@@ -4,6 +4,7 @@ const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const exceptions = require('../services/pictureExceptions');
+const { teachesClass } = require('../services/teacherRoster');
 
 const router = express.Router();
 const auth   = [authenticate, requirePermission('picture_exceptions')];
@@ -25,8 +26,8 @@ router.get('/targets', authenticate, requirePermission('picture_exceptions.edit'
 
 // A teacher's own class: what is unblurred, and what they asked for.
 router.get('/class/:id', authenticate, requirePermission('my_classes.view', 'classes.view'), handle(async (req) => {
-  const { rows: [cls] } = await query('SELECT teacher_id FROM classes WHERE id::text = $1', [req.params.id]);
-  if (!cls || (ownClassesOnly(req) && cls.teacher_id !== req.user.userId)) {
+  const { rows: [cls] } = await query('SELECT 1 FROM classes WHERE id::text = $1', [req.params.id]);
+  if (!cls || (ownClassesOnly(req) && !(await teachesClass(req.user.userId, req.params.id)))) {
     throw Object.assign(new Error('Class not found'), { status: 404 });
   }
   return exceptions.forClass(req.params.id);

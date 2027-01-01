@@ -27,12 +27,12 @@ function Choice({ on, pick, title, text, children }) {
 // Start a class, or (with `initial`) change the filter of the one going on.
 // onStart gets what the server takes: { filter_id } for a saved filter, or a
 // restriction_mode (monitor, focus or block) with its list.
-export default function StartLessonModal({ onStart, onClose, loading, error, initial = null }) {
+export default function StartLessonModal({ onStart, onClose, loading, error, initial = null, startWith = 'none' }) {
   const { can } = useAuth();
   const editing = !!initial;
   const was = initial?.restriction_mode || 'monitor';
   const [name, setName] = useState('');
-  const [choice, setChoice] = useState(was === 'monitor' ? 'none' : initial.filter_id ? 'saved' : 'own');
+  const [choice, setChoice] = useState(!editing ? startWith : was === 'monitor' ? 'none' : initial.filter_id ? 'saved' : 'own');
   const [filterId, setFilterId] = useState(initial?.filter_id || '');
   const [mode, setMode] = useState(was === 'block' ? 'block' : 'focus');
   const [sites, setSites] = useState((was === 'block' ? initial.blocked_domains : initial?.allowed_domains) || []);
