@@ -17,6 +17,7 @@ const vipStatus = require('./vipStatus');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
+const restorePoints = require('./restorePoints');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
 const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
@@ -332,7 +333,7 @@ const SECTIONS = [
     },
   },
   {
-    id: 'upkeep', name: 'Backups, updates and security', areas: ['backup_export', 'security_scan', 'settings'],
+    id: 'upkeep', name: 'Backups, updates and security', areas: ['backup_export', 'restore_points', 'security_scan', 'settings'],
     metrics: {
       certificate_days_left: {
         name: 'Web certificate days left', float: true,
@@ -342,6 +343,12 @@ const SECTIONS = [
       backup_overdue: {
         name: 'Scheduled backup overdue', description: 'Only when scheduled backups are on.',
         trigger: { expression: 'last({item})=1', name: 'Scheduled backup is overdue', priority: PAGE.high },
+      },
+      restore_points:    { name: 'Restore points', description: 'Copies for going back after an update. Only on the primary server.' },
+      restore_point_age: { name: 'Time since the last restore point', units: 's', description: 'One is made before every update, so a high age is normal.' },
+      restore_points_failed_24h: {
+        name: 'Backups and restores that failed, last 24 hours', description: 'Restore points made by hand, and going back to one. A failed copy before an update counts as a failed update.',
+        trigger: { expression: 'last({item})>0', name: 'Making a restore point or going back to one failed', priority: PAGE.average },
       },
       updates_failed_24h: {
         name: 'ClassGuard updates that failed, last 24 hours',
@@ -356,6 +363,7 @@ const SECTIONS = [
       const [r, backup] = await Promise.all([
         one(`SELECT (SELECT cert_expires_at FROM tls_config LIMIT 1) AS cert,
                     (SELECT COUNT(*) FROM update_schedule WHERE status = 'failed' AND COALESCE(completed_at, scheduled_at) > NOW() - INTERVAL '24 hours')::int AS failed,
+                    (SELECT COUNT(*) FROM restore_point_tasks WHERE status = 'failed' AND completed_at > NOW() - INTERVAL '24 hours')::int AS restore_failed,
                     (SELECT COUNT(*) FROM security_scan_findings WHERE severity = 'critical' AND scan_id =
                       (SELECT id FROM security_scans WHERE status = 'completed' ORDER BY completed_at DESC LIMIT 1))::int AS critical`),
         scheduledBackup.getScheduleSettings(),
@@ -364,11 +372,15 @@ const SECTIONS = [
       const on  = backup.schedule !== 'off' && config.node.runCronJobs;
       const age = on ? ageSeconds(scheduledBackup.listBackupFiles()[0]?.mtime) : null;
       const limit = (backup.schedule === 'weekly' ? 8 * 24 : 26) * HOUR;
+      const points = config.node.role === 'primary' ? restorePoints.list() : null;
       return {
         certificate_days_left: r.cert ? Math.round((new Date(r.cert) - Date.now()) / 8_640_000) / 10 : null,
         backup_age: age,
         // No file yet may only mean backups were switched on today.
         backup_overdue: age == null ? null : flag(age > limit),
+        restore_points:    points && points.length,
+        restore_point_age: ageSeconds(points?.[0]?.created_at),
+        restore_points_failed_24h: r.restore_failed,
         updates_failed_24h: r.failed,
         security_findings_critical: r.critical,
       };

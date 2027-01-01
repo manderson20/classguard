@@ -1186,6 +1186,60 @@ zabbix_export:
               expression: "last(/ClassGuard system by HTTP/classguard.system[backup_overdue])=1"
               name: "ClassGuard: Scheduled backup is overdue"
               priority: "HIGH"
+        - uuid: "50004b4701d2413987c38e4cdd1a25ed"
+          name: "ClassGuard: Restore points"
+          type: "DEPENDENT"
+          key: "classguard.system[restore_points]"
+          delay: "0"
+          description: "Copies for going back after an update. Only on the primary server."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.restore_points"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+        - uuid: "39a54d99242a45369353e64f3fe22d3c"
+          name: "ClassGuard: Time since the last restore point"
+          type: "DEPENDENT"
+          key: "classguard.system[restore_point_age]"
+          delay: "0"
+          units: "s"
+          description: "One is made before every update, so a high age is normal."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.restore_point_age"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+        - uuid: "f321aca89af44906a1bce48075e81ab7"
+          name: "ClassGuard: Backups and restores that failed, last 24 hours"
+          type: "DEPENDENT"
+          key: "classguard.system[restore_points_failed_24h]"
+          delay: "0"
+          description: "Restore points made by hand, and going back to one. A failed copy before an update counts as a failed update."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.restore_points_failed_24h"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "190838de92744a5b838b47099090ab45"
+              expression: "last(/ClassGuard system by HTTP/classguard.system[restore_points_failed_24h])>0"
+              name: "ClassGuard: Making a restore point or going back to one failed"
+              priority: "AVERAGE"
         - uuid: "5fee935c5e844d47bd6e6703bf5d06c6"
           name: "ClassGuard: ClassGuard updates that failed, last 24 hours"
           type: "DEPENDENT"
