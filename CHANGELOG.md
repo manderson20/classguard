@@ -12,6 +12,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.73.3] - 2027-01-01
+
+Scheduled backups can be sent to an SFTP server, such as a NAS.
+
+### Added
+
+- **Copies on an SFTP Server**, under Backup & Restore > Scheduled Backups, for super admins. ClassGuard sends each scheduled backup and the screenshots made with it. They stay encrypted with the backup passphrase.
+- Sign in with a password, or with a key that ClassGuard makes.
+- You accept the server's key once. If another server answers later, nothing is sent to it.
+- You choose how many backups are kept there. A failed copy is tried again every hour, and the reason is on the page.
+- Zabbix: "Backups not reaching the SFTP server", with a warning.
+- After a backup is restored on another server, sending is off there until you turn it on, so that two servers don't use the same folder.
+
+### Fixed
+
+- Device lookups with an API token work on a standby server too.
+
+### Upgrade Notes
+
+- It's off until you set it up. Keep the backup passphrase somewhere outside ClassGuard too.
+- Migration 309 adds to the help article about backups.
+- Import the Zabbix template again for the new item.
+
+---
+
 ## [0.73.2] - 2027-01-01
 
 The passwords and tokens that ClassGuard keeps are scrambled in its database.
