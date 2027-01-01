@@ -12,6 +12,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.68.4] - 2027-01-01
+
+Removing a server from the cluster also ends its copy of the database, and the page shows how far copies are behind.
+
+### Fixed
+
+- **A server removed on the HA Cluster page stops copying the database right away.** Before, a connection it already had went on until it broke.
+- The place where the database keeps changes for that server is removed with it, so logs for a server that is gone can't fill the disk.
+- **Database lag** on a server's card shows how far its copy is behind. It was never filled in before.
+- **Replay lag** under Database Replication shows a time in place of "[object Object]".
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same, but its warning that a server's database copy is falling behind works from this version on. It also counts a server that is off.
+- The other servers of the cluster go on copying without a break.
+
+---
+
 ## [0.68.3] - 2027-01-01
 
 The choice between Stable and Development sits at the top of System Updates.

@@ -62,9 +62,70 @@ async function allow(url) {
   const ip = await addressOf(hostOf(url));
   write([...copiers().filter(other => other !== ip), ip]);
 }
-async function remove(url) {
-  const ip = await addressOf(hostOf(url));
-  write(copiers().filter(other => other !== ip));
+
+// The place where postgres keeps what a server hasn't copied yet.
+const slotOf = (nodeId) => `cg_${nodeId}`.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 63);
+
+// Ends the copying of a server that leaves the cluster, and gives up its slot:
+// postgres would keep everything for it until the disk is full. The servers that
+// stay (others) are never touched, also when they share an address or a slot name
+// with it. Returns false when it still copies.
+async function remove(node, others) {
+  const slot    = others.some(n => slotOf(n.node_id) === slotOf(node.node_id)) ? null : slotOf(node.node_id);
+  const find    = (n) => addressOf(hostOf(n.api_url)).catch(() => null);
+  const address = await find(node);
+  const staying = await Promise.all(others.map(find));
+
+  // Its connections: by its slot, or by its address for one without a slot.
+  const streams = async () => {
+    const { rows } = await pool.query(
+      `SELECT r.pid, host(r.client_addr) AS address, s.slot_name
+         FROM pg_stat_replication r LEFT JOIN pg_replication_slots s ON s.active_pid = r.pid`);
+    const its = rows.filter(r => (r.slot_name ? r.slot_name === slot
+      : address && r.address === address && !staying.includes(address)));
+    return { its, rest: rows.filter(r => !its.includes(r)) };
+  };
+
+  const { its, rest } = await streams();
+  const kept = [...staying, ...rest.map(r => r.address)];
+  const gone = [address, ...its.map(r => r.address)].filter(ip => !kept.includes(ip));
+  if (fs.existsSync(FILE)) write(copiers().filter(ip => !gone.includes(ip)));
+  await reload();
+
+  // It may connect once more before postgres has read the new list.
+  for (let i = 0; i < 20; i++) {
+    for (const { pid } of (await streams()).its) await pool.query('SELECT pg_terminate_backend($1)', [pid]);
+    await new Promise(done => setTimeout(done, 250));
+    await pool.query(
+      `SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots
+        WHERE slot_name = $1 AND slot_type = 'physical' AND NOT active`, [slot]);
+    const { rows } = await pool.query('SELECT 1 FROM pg_replication_slots WHERE slot_name = $1', [slot]);
+    if (!rows.length && !(await streams()).its.length) return true;
+  }
+  return false;
+}
+
+// How many bytes the copy of each other server is behind, kept with the server for
+// its card and for Zabbix. While a server is off, that is what waits in its slot.
+// Empty for a server that has no copy. Runs on the primary.
+async function measure() {
+  const [{ rows: nodes }, { rows: copies }] = await Promise.all([
+    pool.query('SELECT node_id, api_url FROM nodes WHERE node_id IS NOT NULL AND node_id <> $1', [config.node.id]),
+    pool.query(
+      `SELECT s.slot_name, host(r.client_addr) AS address,
+              GREATEST(0, pg_wal_lsn_diff(pg_current_wal_lsn(), COALESCE(r.replay_lsn, s.restart_lsn)))::bigint AS behind
+         FROM pg_stat_replication r
+         FULL JOIN (SELECT * FROM pg_replication_slots WHERE slot_type = 'physical') s ON s.active_pid = r.pid`),
+  ]);
+  for (const n of nodes) {
+    let copy = copies.find(c => c.slot_name === slotOf(n.node_id));
+    if (!copy) {
+      const address = await addressOf(hostOf(n.api_url)).catch(() => null);
+      copy = address && copies.find(c => !c.slot_name && c.address === address);
+    }
+    await pool.query('UPDATE nodes SET db_lag_bytes = $2 WHERE node_id = $1', [n.node_id, copy?.behind ?? null]);
+  }
+  await pool.query('UPDATE nodes SET db_lag_bytes = NULL WHERE node_id = $1 AND db_lag_bytes IS NOT NULL', [config.node.id]);
 }
 
 // Runs with every heartbeat. Adds servers of the cluster that are missing. An
@@ -101,4 +162,4 @@ async function keepUp() {
   console.log(`[ha] servers that may copy the database: ${next.join(', ') || 'none'}`);
 }
 
-module.exports = { BASE, allow, copiers, hostOf, keepUp, reload, remove };
+module.exports = { BASE, allow, copiers, hostOf, keepUp, measure, reload, remove, slotOf };
