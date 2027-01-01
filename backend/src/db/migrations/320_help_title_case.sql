@@ -113,22 +113,22 @@ BEGIN
   LOOP
     UPDATE kb_articles
        SET content = replace(content, '**' || r.was || '**', '**' || r.now || '**'),
-           content_version = '0.74.1', updated_at = NOW()
+           content_version = '0.74.3', updated_at = NOW()
      WHERE slug = r.slug AND position('**' || r.was || '**' IN content) > 0;
   END LOOP;
 END
 $do$;
 
-UPDATE kb_articles SET content_version = '0.74.1', updated_at = NOW(),
+UPDATE kb_articles SET content_version = '0.74.3', updated_at = NOW(),
     content = replace(content, $kb$opens a screen for the projector, with$kb$, $kb$opens a screen for the classroom display screen, with$kb$)
 WHERE slug = 'classpulse' AND position($kb$opens a screen for the projector, with$kb$ IN content) > 0;
 
-UPDATE kb_articles SET content_version = '0.74.1', updated_at = NOW(),
+UPDATE kb_articles SET content_version = '0.74.3', updated_at = NOW(),
     content = replace(content, $kb$teachers, admins, and superadmins.$kb$, $kb$teachers, admins and super admins.$kb$)
 WHERE slug = 'users' AND position($kb$teachers, admins, and superadmins.$kb$ IN content) > 0;
 
 -- Moved here from the Add User window.
-UPDATE kb_articles SET content_version = '0.74.1', updated_at = NOW(), content = content || $kb$
+UPDATE kb_articles SET content_version = '0.74.3', updated_at = NOW(), content = content || $kb$
 
 **Adding someone by hand.** Use this for a test account, an emergency account for when Google sign-in is down, or a person without a school Google account. Only super admins can do it.
 
@@ -140,7 +140,7 @@ The person signs in with that email address and password. The Google sync leaves
 WHERE slug = 'users' AND position('**Adding someone by hand.**' IN content) = 0;
 
 -- Moved here from Chromebooks and Apple Devices.
-UPDATE kb_articles SET content_version = '0.74.1', updated_at = NOW(), content = content || $kb$
+UPDATE kb_articles SET content_version = '0.74.3', updated_at = NOW(), content = content || $kb$
 
 **Chromebook update dates**
 - **Live from Google** is read from the device's own record, so it is exact.

@@ -8,7 +8,7 @@ import { Failed, Field, Form } from './parts';
 
 const TRACKED = [
   ['track_classguard_api', 'Fail over if the ClassGuard API stops responding', 'Needed for the primary to take the address back by itself', v => v !== false],
-  ['track_freeradius', 'Fail over if FreeRADIUS stops responding', 'Only if you use Wi-Fi sign-in (RADIUS)', v => v === true],
+  ['track_freeradius', 'Fail over if FreeRADIUS stops responding', 'Only if you use Network Access (RADIUS)', v => v === true],
 ];
 
 export default function SharedAddress({ may }) {

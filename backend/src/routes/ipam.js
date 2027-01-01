@@ -752,7 +752,7 @@ router.put('/ipam-subnets/:id/addresses/:ipId', async (req, res) => {
       if (!natRuleId) {
         const { rows: [newRule] } = await query(
           `INSERT INTO nat_rules (name, nat_type, src_prefix, translated_src, is_active, description, created_by)
-           VALUES ($1, 'static', $2, $3, true, 'Auto-created from IPAM pairing', $4) RETURNING id`,
+           VALUES ($1, 'static', $2, $3, true, 'Created by IP Address Management', $4) RETURNING id`,
           [ruleName, privateHost, publicHost, req.user.userId]
         );
         natRuleId = newRule.id;
@@ -1033,7 +1033,7 @@ router.post('/import/addresses', async (req, res) => {
       }
       const ipam_subnet_id = subnetCache.get(subnetCidr);
       if (!ipam_subnet_id) {
-        errors.push(`${ip}: subnet ${subnetCidr} not found in IPAM`);
+        errors.push(`${ip}: subnet ${subnetCidr} isn't in IP Address Management`);
         continue;
       }
 
