@@ -48,6 +48,9 @@ const setupSockets = (io) => {
     if (can(socket.user, 'screenshots.view'))   socket.join('safety:screenshots');
     if (can(socket.user, 'safety_alerts.view')) socket.join('safety:filter-bypass');
 
+    // New unblock requests reach whoever may answer them.
+    if (can(socket.user, 'unblock_requests.edit')) socket.join('unblock-requests');
+
     // Urgent AI chats only reach people who may read them.
     if (can(socket.user, 'ai_chats.view'))       socket.join('ai-chats:student');
     if (can(socket.user, 'ai_chats_staff.view')) socket.join('ai-chats:staff');
@@ -176,6 +179,15 @@ const setupSockets = (io) => {
     if (studentId) {
       io.to(`student:${studentId}`).emit('policy:updated', { studentId });
     }
+  });
+
+  events.on('unblock:requested', request => io.to('unblock-requests').emit('unblock:requested', request));
+
+  // Whoever asked, on any page they have open. The others who may answer only
+  // need to know that it's done.
+  events.on('unblock:answered', ({ userId, ...request }) => {
+    if (userId) io.to(`student:${userId}`).emit('unblock:answered', request);
+    io.to('unblock-requests').emit('unblock:done', { id: request.id });
   });
 
   // Student tab activity: forward to all class rooms the student belongs to

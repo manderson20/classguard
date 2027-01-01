@@ -6,6 +6,7 @@ const { invalidatePolicy } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const events = require('../events');
+const unblockNotices = require('../services/unblockNotices');
 
 const router = Router();
 
@@ -133,6 +134,7 @@ router.post('/:studentId/allow-request', async (req, res) => {
         active.id,
       ]
     );
+    unblockNotices.asked(request.id);
     res.status(201).json(request);
   } catch (err) {
     if (err.code === '23505') return res.status(409).json({ error: 'A pending request for this domain already exists' });

@@ -614,6 +614,11 @@ function startScheduler() {
     endScheduledLessons().catch(err => console.error('[scheduler] end-scheduled-lessons error:', err.message));
   });
 
+  // New unblock requests by email — every minute, collected while many come in
+  cron.schedule('*/1 * * * *', () => {
+    require('./unblockNotices').emailNew().catch(err => console.error('[scheduler] unblock-notices error:', err.message));
+  });
+
   // Blocklist sync — 2am daily, unless BLOCKLIST_SYNC_CRON says otherwise
   blocklistNightly(() => {
     console.log('[scheduler] starting scheduled blocklist sync');

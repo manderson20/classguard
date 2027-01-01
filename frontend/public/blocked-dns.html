@@ -276,7 +276,7 @@
         if (e.data.type === 'classguard:unblock-request-result') {
           var btn = document.getElementById('submit-req');
           if (e.data.ok) {
-            setResult('req-result', 'Request submitted — IT will review it shortly.', true);
+            setResult('req-result', 'Request sent. You\'ll see the answer here in Chrome.', true);
             btn.disabled = true;
             document.getElementById('unblock-btn').disabled = true;
           } else {

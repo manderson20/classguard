@@ -2,6 +2,7 @@
 // Scans page text for flagged keywords and reports violations to the service worker.
 
 import { lockText } from '../lib/lockText.js';
+import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
 
 (function () {
   if (window.__classguardInjected) return;
@@ -127,9 +128,12 @@ import { lockText } from '../lib/lockText.js';
   // ---------------------------------------------------------------------------
   // Messages from service worker
   // ---------------------------------------------------------------------------
-  chrome.runtime.onMessage.addListener((msg) => {
+  chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (msg.type === 'CG_SHOW_NOTICE') {
       showNotice(msg.text, msg.level);
+    } else if (msg.type === 'CG_UNBLOCK_ANSWERS') {
+      drawUnblockAnswers(msg.answers);
+      respond({ shown: true });
     } else if (msg.type === 'CG_KEYWORDS_UPDATED') {
       loadKeywords(msg.keywords);
       // Re-scan with new keyword list
