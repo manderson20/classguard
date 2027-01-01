@@ -8,31 +8,42 @@
 // Without an answer the page opens: a server that is down must not take the
 // internet away from every student at home. The server gets another chance when
 // the page has loaded (tab-event).
+//
+// Sites in a category a teacher blocks for one class are asked about too. They
+// are kept apart, because those close whatever the school allows, and also
+// while Passive Mode is on.
 import { apiFetch, getServerUrl } from './api.js';
 
 const OPEN_KEY = 'cg_open_sites';
 export const BLOCKED_KEY = 'cg_blocked_sites';
+export const CLASS_KEY = 'cg_blocked_in_class';
 const MAX_BLOCKED = 300;
 const MAX_OPEN = 1000;
 const TIMEOUT_MS = 4000;
 
 const under = (host, domain) => host === domain || host.endsWith(`.${domain}`);
 const hostOf = (url) => { try { return new URL(url).hostname; } catch { return null; } };
-const applies = policy => policy?.mode === 'standard' && !policy.dryRun;
+const schoolApplies  = policy => ['standard', 'lesson'].includes(policy?.mode) && !policy.dryRun;
+const teacherApplies = policy => policy?.mode !== 'lesson' && !!policy?.lessonBlockedCategories?.length;
 
-export async function blockedSites() {
-  return (await chrome.storage.local.get(BLOCKED_KEY))[BLOCKED_KEY] || [];
+const read = async key => (await chrome.storage.local.get(key))[key] || [];
+
+// The remembered sites that this policy blocks.
+export async function blockedSites(policy) {
+  const [school, teacher] = await Promise.all([schoolApplies(policy) ? read(BLOCKED_KEY) : [], teacherApplies(policy) ? read(CLASS_KEY) : []]);
+  return { school, teacher };
 }
 
-export async function rememberBlocked(host) {
-  const sites = await blockedSites();
+export async function rememberBlocked({ host, byTeacher }) {
+  const key = byTeacher ? CLASS_KEY : BLOCKED_KEY;
+  const sites = await read(key);
   if (sites[0] === host) return;
-  await chrome.storage.local.set({ [BLOCKED_KEY]: [host, ...sites.filter(s => s !== host)].slice(0, MAX_BLOCKED) });
+  await chrome.storage.local.set({ [key]: [host, ...sites.filter(s => s !== host)].slice(0, MAX_BLOCKED) });
 }
 
 // Returns whether the block came from here.
 export async function forgetBlocked(host) {
-  const sites = await blockedSites();
+  const sites = await read(BLOCKED_KEY);
   const rest = sites.filter(s => !under(host, s));
   if (rest.length === sites.length) return false;
   await chrome.storage.local.set({ [BLOCKED_KEY]: rest });
@@ -40,11 +51,12 @@ export async function forgetBlocked(host) {
 }
 
 // Other rules may give other answers.
-const rulesOf = p => JSON.stringify(p && [p.id, p.mode, p.dryRun, p.blockedCategories, p.resolvedAllowDomains, p.resolvedUrlRules]);
+const rulesOf = p => JSON.stringify(p && [p.id, p.mode, p.dryRun, p.blockedCategories, p.resolvedAllowDomains, p.resolvedUrlRules,
+  p.lessonSessionId, p.lessonBlockedCategories]);
 export async function forgetIfChanged(before, after) {
   if (rulesOf(before) === rulesOf(after)) return;
   await chrome.storage.session.remove(OPEN_KEY);
-  await chrome.storage.local.remove(BLOCKED_KEY);
+  await chrome.storage.local.remove([BLOCKED_KEY, CLASS_KEY]);
 }
 
 const asking = new Map();
@@ -56,14 +68,14 @@ function ask(host, url) {
   return asking.get(host);
 }
 
-// Returns true if the site has to be blocked from now on.
+// Returns the server's answer if the site has to be blocked from now on.
 async function isListed(host, url, policy) {
   const open = (await chrome.storage.session.get(OPEN_KEY))[OPEN_KEY] || {};
   // An allowed web address says nothing about the rest of its site.
   const remember = !(policy.resolvedUrlRules || []).some(r => r.rule_type !== 'deny');
   if (remember && open[host] > Date.now()) return false;
-  const { blocked, seconds } = await ask(host, url);
-  if (blocked) return true;
+  const { blocked, byTeacher, seconds } = await ask(host, url);
+  if (blocked) return { byTeacher };
   if (remember && seconds) {
     const now = Date.now();
     const latest = (await chrome.storage.session.get(OPEN_KEY))[OPEN_KEY] || {};
@@ -77,16 +89,24 @@ async function isListed(host, url, policy) {
 // onBlocked() applies the rules again, now with this site in them.
 export async function checkOpening({ tabId, url }, policy, onBlocked) {
   const host = hostOf(url);
-  if (!host || !applies(policy)) return;
-  if ((policy.resolvedAllowDomains || []).some(d => under(host, d)) || host === hostOf(await getServerUrl())) return;
-  if ((await blockedSites()).some(s => under(host, s))) return; // a rule already stops it
+  const on = list => (list || []).some(d => under(host, d));
+  const teacher = teacherApplies(policy);
+  if (!host || !(teacher || schoolApplies(policy))) return;
+  // In a class that only allows some sites, a rule stops the rest already. What
+  // the school always allows can only be closed by a teacher's categories.
+  if (policy.mode === 'lesson' && !on(policy.resolvedAllowDomains)) return;
+  if (!teacher && on(policy.mode === 'lesson' ? policy.schoolAllowDomains : policy.resolvedAllowDomains)) return;
+  if (host === hostOf(await getServerUrl())) return;
+  const known = await blockedSites(policy);
+  if (on(known.teacher) || (on(known.school) && !teacher)) return; // a rule already stops it
   const { cg_overrides = [] } = await chrome.storage.local.get('cg_overrides');
   if (cg_overrides.some(o => new Date(o.expires_at).getTime() > Date.now() && under(host, o.domain))) return;
 
-  if (!(await isListed(host, url, policy))) return;
-  await rememberBlocked(host);
+  const listed = await isListed(host, url, policy);
+  if (!listed) return;
+  await rememberBlocked({ host, ...listed });
   await onBlocked();
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || ![tab.pendingUrl, tab.url].some(u => hostOf(u) === host)) return; // already somewhere else
-  await chrome.tabs.update(tabId, { url: `${chrome.runtime.getURL('/blocked.html')}?reason=policy#${url}` }).catch(() => {});
+  await chrome.tabs.update(tabId, { url: `${chrome.runtime.getURL('/blocked.html')}?reason=${listed.byTeacher ? 'lesson' : 'policy'}#${url}` }).catch(() => {});
 }

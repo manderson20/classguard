@@ -78,7 +78,8 @@ async function getPolicy(studentId, sourceIp) {
 
   const note = (policy) => {
     if (policy?.lastKnown) return policy; // from below, so not news
-    if (['lesson', 'penalty_box'].includes(policy?.mode)) restrictedStudents.set(key, policy);
+    if (['lesson', 'penalty_box'].includes(policy?.mode)
+      || policy?.lessonDenyDomains?.length || policy?.lessonBlockedCategories?.length) restrictedStudents.set(key, policy);
     else restrictedStudents.delete(key);
     return policy;
   };
