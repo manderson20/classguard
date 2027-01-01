@@ -107,7 +107,7 @@ async function record({ serial, host, reason, ip, studentId, policy, dryRun }) {
   if (!(await redis.set(`classguard:mac-site-block:${serial}:${host}`, 1, 'EX', LOG_EVERY_S, 'NX'))) return;
   const entry = {
     domain: host, action: dryRun ? 'dry_run_blocked' : 'blocked', sourceIp: ip.replace('::ffff:', ''), studentId, deviceId: '', policyId: policy.id || '',
-    lessonSessionId: policy.lessonSessionId || '', blockReason: reason, cacheHit: 'false', dryRun: String(dryRun), via: 'mac', timestamp: Date.now(),
+    lessonSessionId: policy.lessonSessionId || '', blockReason: reason, cacheHit: 'false', dryRun: String(dryRun), wouldPolicyId: policy.id || 'none', via: 'mac', timestamp: Date.now(),
   };
   await redis.xadd('classguard:dns-log', 'MAXLEN', '~', 2_000_000, '*', ...Object.entries(entry).flat());
 }

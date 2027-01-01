@@ -45,6 +45,59 @@ Repairs for DHCP and DNS, found while trying them out for a school that wants Cl
 
 ---
 
+## [0.56.3] - 2027-01-01
+
+### Added
+
+- **Unblock Requests: open a site for policies or the whole district.** When you approve a request, you can now choose one or more policies, or the whole district, besides a class, a group or a student. The policies of whoever asked come first.
+- You see how many students your choice reaches before you approve it. ClassGuard keeps who approved it and why, and **Open now** shows the reason.
+
+### Changed
+
+- Opening a site for a policy or the whole district also needs the "Policies" permission (Edit), and a reason. Closing one early needs that permission too.
+
+### Upgrade notes
+
+- Migrations 210 and 211 run by themselves. Sites that are open now stay open.
+- Categories that schools must block by law (CIPA) still can't be opened this way.
+
+---
+
+## [0.56.2] - 2027-01-01
+
+### Added
+
+- **Passive Mode shows which policies would block each site.** A new **Blocked by** column lists every policy that would have blocked it for the students who tried it, and the DNS Network Policy if it would too. Blocklists apply to every device, so they're listed by themselves.
+- You can show the results of one policy only. The CSV and the comparison with another filter name the policies too.
+
+### Upgrade notes
+
+- Results from before this update don't say which policy, and show **Not recorded**.
+- Two migrations: one adds the policies to the results, without changing any counts, and one updates the help article.
+- No new permissions: "Passive Mode results" covers this. Results still hold no student names.
+
+---
+
+## [0.56.1] - 2027-01-01
+
+### Removed
+
+- The Classic DHCP view, an old page linked from IP Address Management. The DHCP and IP Address Management pages do its work, and its address now opens the DHCP page. Its colored map of addresses is gone; the address list of each subnet shows the same information.
+
+### Added
+
+- A subnet under IP Address Management now warns when an address you documented is inside the DHCP pool but isn't reserved, because DHCP could give it to another device.
+
+### Fixed
+
+- Addresses reserved on the DHCP page now show in their subnet under IP Address Management right away.
+
+### Upgrade notes
+
+- Addresses without a subnet are moved into the subnet that holds them (migration 193). Nothing is deleted.
+
+---
+
 ## [0.56.0] - 2027-01-01
 
 ### Added
