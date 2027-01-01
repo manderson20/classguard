@@ -4,7 +4,7 @@ const redis    = require('../redis');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { classify }       = require('../services/domainClassifier');
-const { syncAll, importSource, rebuildRedisCache, classifyRecentDomains, getStatus, refreshCachedDomains } = require('../services/categoryImport');
+const { syncAll, rebuildRedisCache, classifyRecentDomains, getStatus, refreshCachedDomains } = require('../services/categoryImport');
 
 const router    = express.Router();
 const adminOnly = [authenticate, requirePermission('categories')];
@@ -55,8 +55,9 @@ router.post('/sync', ...adminOnly, async (req, res) => {
     return res.status(409).json({ error: 'A sync is already running', status: existing });
   }
   const { source } = req.body;
+  if (source && typeof source !== 'string') return res.status(400).json({ error: 'source must be the name of a list' });
   res.json({ status: 'sync started', source: source || 'all' });
-  (source ? importSource(source) : syncAll())
+  syncAll({ slug: source || null })
     .then(r => console.log('[categories] sync complete:', r))
     .catch(e => console.error('[categories] sync error:', e.message));
 });

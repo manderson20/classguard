@@ -46,6 +46,8 @@ To set it up:
 
 If Zabbix shows no data, **Integrations ▸ Zabbix** says whether a request was turned away for a wrong token. In Zabbix, look at the host's item **ClassGuard: system totals (raw)**, which shows the error.
 
+In Passive Mode or Dry Run Mode nothing is blocked, so the dashboard also shows what would have been blocked.
+
 It alerts on what is broken, not on ordinary use. Limits such as disk or DHCP pool use are macros you can change. DHCP and backup numbers come from the server that answers, so they stop while a standby server holds the shared address.
 
 ### More detail for each server

@@ -96,7 +96,8 @@ test('every total can be read, and is in the template', options, async () => {
     for (const row of m[list]) assert.deepEqual(Object.keys(row).filter(k => !['id', 'name'].includes(k) && !(k in def.metrics)), []);
   }
   assert.ok(m.dns_queries_5m >= 3 && m.dns_blocked_5m >= 1 && m.dns_would_block_5m >= 1);
-  assert.ok(m.dns_blocked_24h >= 2 && m.dns_blocked_sites_24h >= 1);
+  assert.ok(m.dns_blocked_24h >= 2 && m.dns_blocked_sites_24h >= 1 && m.dns_would_block_sites_24h >= 1);
+  assert.ok(m.syncs.some(x => x.id === 'category-ut1' && x.overdue === 0));
   assert.equal(m.servers.length, m.servers_total);
 });
 
