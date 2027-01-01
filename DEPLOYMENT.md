@@ -396,7 +396,8 @@ only a server with the same `JWT_SECRET` in `.env` can read them. With another o
 Screenshots and chat files are in Docker volumes and aren't in the dump. Standby
 servers copy the screenshots by themselves, and each scheduled backup on the
 **Backup & Restore** page also makes an encrypted file with them
-(`classguard-screenshots-….cgshots`). Chat files have no copy.
+(`classguard-screenshots-….cgshots`). That page can send both to an SFTP server.
+Chat files have no copy.
 
 ### Restore the database
 

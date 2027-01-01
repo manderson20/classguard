@@ -875,6 +875,7 @@ function startScheduler() {
   // runs this, so backup files accumulate on the primary.
   cron.schedule('* * * * *', () => {
     scheduledBackup.maybeRun().catch(err => console.error('[scheduler] scheduled-backup error:', err.message));
+    scheduledBackup.sendCopies().catch(err => console.error('[scheduler] SFTP backup error:', err.message));
   });
 }
 
