@@ -27,8 +27,8 @@ export default function MacAppUseMode({ info }) {
       <div>
         <h2 className="font-semibold text-slate-900">App use</h2>
         <p className="text-sm text-slate-500">
-          When Macs record which app is in front, and for how long. Never what is in its windows. Needs version 0.5.0 of
-          the app. Macs assigned to staff aren't recorded.
+          When Macs record which apps are used or open in the background, at what times and for how long. Never what is in
+          their windows. This is also the Macs' screen time. Needs version 0.5.0 of the app. Macs assigned to staff aren't recorded.
         </p>
       </div>
       <fieldset className="space-y-3">

@@ -116,7 +116,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         with open(f'{work}/log', 'a') as log: print(what, len(key), str(body)[:300], file=log)
         if what == 'check-in':
             json.dump(body, open(f'{work}/check-in.json', 'w'))
-            return self.answer({**read('settings.json'), 'staff_codes': staff_codes(body['serial_number'])})
+            use = body.get('app_use') or {}
+            with open(f'{work}/app-use', 'a') as file:
+                for e in use.get('entries', []): print(e['id'], 'front' if e['seconds'] else 'background', file=file)
+            return self.answer({**read('settings.json'), 'staff_codes': staff_codes(body['serial_number']),
+                                'app_use_received': use.get('batch'), 'server_time': time.time()})
         if what == 'override':
             json.dump(body, open(f"{work}/override-{'ok' if body['ok'] else 'wrong'}.json", 'w'))
             return self.answer({'ok': True})
@@ -248,6 +252,21 @@ if [ -d "/Applications/Google Chrome.app" ]; then
 else
   echo "::warning::Chrome is not installed here, so closing other browsers was not tried."
 fi
+
+echo "== App use"
+settings "${setup_off%\}},\"record_app_use\":true}"
+# Nobody touches this Mac. Like a video, this keeps the display on.
+caffeinate -d -t 300 &
+awake=$!
+open -b "$game"
+sleep 2
+open -a TextEdit
+# Each can take a minute: hearing what to record, and sending it.
+until_ok 150 "the app in front is recorded" grep -qx 'com.apple.TextEdit front' "$work/app-use"
+until_ok 5 "so is the one behind it" grep -qx "$game background" "$work/app-use"
+not grep -q '^org.classguard.mac \|^com.apple.finder background' "$work/app-use" || fail "ClassGuard or Finder is listed"
+kill "$awake"
+settings "$setup_off"
 
 echo "== The setup screen, while Screen Recording is off"
 settings "$permission_off"

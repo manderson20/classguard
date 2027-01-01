@@ -35,6 +35,6 @@ CREATE INDEX IF NOT EXISTS app_use_user_idx ON app_use (user_id, day);
 -- Screen time so far came from Chrome. The Mac app counts the whole Mac.
 ALTER TABLE screen_time_intervals
   ADD COLUMN IF NOT EXISTS source        TEXT NOT NULL DEFAULT 'chrome' CHECK (source IN ('chrome', 'mac')),
-  ADD COLUMN IF NOT EXISTS device_type   TEXT,
+  ADD COLUMN IF NOT EXISTS device_type   TEXT NOT NULL DEFAULT 'other',
   -- For a device that isn't in the devices table.
   ADD COLUMN IF NOT EXISTS serial_number TEXT;

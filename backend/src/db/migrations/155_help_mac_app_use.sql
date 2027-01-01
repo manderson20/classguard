@@ -68,20 +68,30 @@ WHERE slug = 'my-classes' AND md5(content) = 'd8e5c21b0dfad3e4eae62368c0a4c642';
 
 INSERT INTO kb_articles (slug, title, category, content, page_paths, content_version) VALUES (
   'mac-app-use', 'Mac App Use', 'Device Fleet',
-  $kb$Shows which apps students use on their Macs, and for how long. It needs version 0.5.0 of the ClassGuard app.
+  $kb$Shows which apps students use on their Macs, when, and for how long. It needs version 0.5.0 of the ClassGuard app.
 
-**What is recorded.** The app in front, while someone is using the Mac: the keyboard, mouse or trackpad was used in the last 5 minutes and the screen isn't locked. Watching a long video without touching the Mac counts as idle after 5 minutes. Only the app's name and the time are saved, never what is in its windows. Time in a browser counts as that browser. For websites, see **Browser History**.
+**In use or Background.** Every app has one of two labels, and its own time for each:
+- **In use**: the app was in front while someone was using the Mac.
+- **Background**: the app was open behind another one in that time, and never in front. Only apps with an icon in the Dock are listed, and Finder isn't, because it's always open.
+
+Use the list above the table to show only one kind, and click a column title to sort by it.
+
+**Screen time** is the time in which an app was in front. Background apps never add to it, and two displays don't count twice. It counts while the screen is on and unlocked, and the keyboard, mouse or trackpad was used in the last 5 minutes. While an app keeps the screen on, such as a video, a call or a presentation, it counts for up to 2 hours without a touch. A Mac that was left on like that overnight doesn't count all night.
+
+**What is saved.** Only the app's name and the times, never what is in its windows. Time in a browser counts as that browser. For websites, see **Browser History**.
 
 **When.** Choose it under **Device Fleet > Mac App > App use**:
 - **All the time** is the default, on and off campus.
-- **School hours only** runs from the first to the last period of the student's bell schedule, by the Mac's own clock.
-- **Off** records nothing. What was already saved stays until it is a year old.
+- **School hours only** runs from the first to the last period of the student's bell schedule, by the Mac's own clock. There is no Mac screen time outside those hours.
+- **Off** records nothing, and no Mac screen time. What was already saved stays until it is a year old.
 
-The ClassGuard menu on the Mac says when the school can see which apps are used. A Mac that is offline sends its totals later, for up to 31 days.
+The ClassGuard menu on the Mac says so while the school can see this. If a Mac's clock is wrong, it uses your server's time. A Mac that is offline sends its totals later, for up to 31 days.
 
 **Whose Macs.** The time belongs to the student that Mosyle or Snipe-IT assigns the Mac to, whoever is signed in. A Mac that isn't assigned to anyone is listed by itself. Macs assigned to staff aren't recorded.
 
-**Reading the page.** Pick a period, and a school or class if you want. Click a name to see only that person's apps.
+**Reading the page.** Pick a period, and a school or class if you want. Click a name to see that person's screen time for each day, then click a day to see when each app was in front. Those times are to the minute: if a student switched apps within one minute, the app used longest is shown.
+
+This page is about Macs. **Screen Time** counts time in Chrome, on Chromebooks too, so the two can differ.
 
 **Who can see it.** Teachers find it under **Classroom** and see their own students only. The page under **Device Fleet** shows everyone and needs the **Mac App Use** permission. Only super admins have it until you tick it for a role (see **Roles & Permissions**).
 
