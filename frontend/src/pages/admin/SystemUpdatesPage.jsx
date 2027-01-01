@@ -142,9 +142,7 @@ export default function SystemUpdatesPage() {
 
         {check?.update_available && (
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
-            <p className="text-sm font-medium text-blue-900 mb-2">
-              Update available: {check.current_version} → {check.latest_version}
-            </p>
+            <p className="text-sm font-medium text-blue-900 mb-2">Update Available: {check.current_version} to {check.latest_version}</p>
             {check.changes?.length > 0 && <ReleaseNotes changes={check.changes} />}
             {hasActive ? (
               <p className="text-sm text-blue-900 bg-white border border-blue-100 rounded p-2">

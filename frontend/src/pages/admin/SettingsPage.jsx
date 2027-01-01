@@ -10,6 +10,7 @@ import KeepTime from '../../components/KeepTime';
 import EvidenceRetention from '../../components/EvidenceRetention';
 import PasswordSignIn from '../../components/PasswordSignIn';
 import ScreenTimeIdle from '../../components/ScreenTimeIdle';
+import InstructionsLink from '../../components/InstructionsLink';
 
 function Section({ title, children }) {
   return (
@@ -110,10 +111,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
 
   return (
     <Section title="Block Page Branding">
-      <p className="text-xs text-slate-500 mb-5">
-        Customize the page students see when a website is blocked — both in the Chrome extension and
-        on non-extension devices (via DNS sinkhole). Changes take effect within 5 minutes.
-      </p>
+      <p className="text-xs text-slate-500 mb-5">The page students see when a website is blocked. Changes show within 5 minutes.</p>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Settings column */}
@@ -146,7 +144,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
                 {logoError && <p className="text-red-600 text-xs mt-1">{logoError}</p>}
                 {logoPreview && (
                   <button className="text-xs text-red-500 hover:underline mt-1"
-                    onClick={() => setLogoPreview(null)}>Remove logo</button>
+                    onClick={() => setLogoPreview(null)}>Remove Logo</button>
                 )}
               </div>
 
@@ -169,7 +167,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
 
               {/* Contact email */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">IT Contact Email <span className="text-slate-500 font-normal">(optional)</span></label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">IT Contact Email <span className="text-slate-500 font-normal">(Optional)</span></label>
                 <input className="input" type="email" placeholder="helpdesk@school.org"
                   value={branding.blockpage_contact_email}
                   onChange={e => setBranding(b => ({ ...b, blockpage_contact_email: e.target.value }))} />
@@ -203,8 +201,8 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
                   <select className="input bg-white"
                     value={branding.blockpage_unblock_who || 'all'}
                     onChange={e => setBranding(b => ({ ...b, blockpage_unblock_who: e.target.value }))}>
-                    <option value="all">All users (staff + students)</option>
-                    <option value="staff">Staff only</option>
+                    <option value="all">All Users (Staff + Students)</option>
+                    <option value="staff">Staff Only</option>
                     <option value="off">Disabled</option>
                   </select>
                   <p className="text-xs text-slate-500 mt-1">Who can submit "Request Access" from the block page</p>
@@ -214,7 +212,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
                     checked={branding.blockpage_override_enabled !== false}
                     onChange={e => setBranding(b => ({ ...b, blockpage_override_enabled: e.target.checked }))} />
                   <label htmlFor="override-toggle-chk" className="text-sm font-medium text-slate-700 cursor-pointer">
-                    Show "Enter override code" on block page
+                    Show "Enter Override Code" on Block Page
                   </label>
                 </div>
               </div>
@@ -328,10 +326,7 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
 
   return (
     <Section title="Mail Server (SMTP)">
-      <p className="text-sm text-slate-600 mb-4">
-        The outgoing mail relay used by any ClassGuard feature that sends email — currently Safety Alerts'
-        urgent notifications. Configure who receives those under Safety Alerts &gt; Alerting.
-      </p>
+      <p className="text-sm text-slate-600 mb-4">The mail server for all ClassGuard emails. Choose who gets alerts under Safety Alerts › Alerting.</p>
       {appLoading ? <div className="text-slate-500 text-sm">Loading…</div> : (
         <>
           <Field label="SMTP Host">
@@ -340,10 +335,10 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
           <Field label="SMTP Port">
             <input className="input" value={smtp.smtp_port} onChange={e => setSmtp(s => ({ ...s, smtp_port: e.target.value }))} placeholder="587" />
           </Field>
-          <Field label="Use TLS (secure)">
+          <Field label="Use TLS (Secure)">
             <select className="input" value={smtp.smtp_secure} onChange={e => setSmtp(s => ({ ...s, smtp_secure: e.target.value }))}>
               <option value="false">No (STARTTLS on 587)</option>
-              <option value="true">Yes (implicit TLS on 465)</option>
+              <option value="true">Yes (Implicit TLS on 465)</option>
             </select>
           </Field>
           <Field label="SMTP Username">
@@ -362,7 +357,7 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100">
-            <Field label="Send test email" hint="Verify the mail server above actually works, before relying on it for Safety Alerts or anything else">
+            <Field label="Send Test Email" hint="Sends a test email, to check the mail server above.">
               <div className="flex flex-col items-start gap-2">
                 <input className="input" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="you@yourschool.org" />
                 <button
@@ -370,7 +365,7 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
                   disabled={!testTo.trim() || sendTest.isPending}
                   onClick={() => { setTestResult(null); sendTest.mutate(); }}
                 >
-                  {sendTest.isPending ? 'Sending…' : 'Send test email'}
+                  {sendTest.isPending ? 'Sending…' : 'Send Test Email'}
                 </button>
               </div>
             </Field>
@@ -452,11 +447,7 @@ export default function SettingsPage({ page }) {
       {page === 'time-zone' && (
         <Section title="Time Zone">
           <TimeZone />
-          <p className="text-sm text-slate-500">
-            Used for lessons that start with the bell schedule, Device activity under Staff Analytics, the active hours
-            of Filter Bypass Alerts, scheduled backups, nightly updates, and the dates in reports. Times elsewhere on
-            the site are shown in your own computer&apos;s time zone.
-          </p>
+          <p className="text-sm text-slate-500">Used for schedules, active hours, backups, updates and dates in reports. <InstructionsLink to="settings" /></p>
         </Section>
       )}
 
@@ -468,7 +459,7 @@ export default function SettingsPage({ page }) {
           <div className="text-slate-500 text-sm">Loading…</div>
         ) : (
           <>
-            <Field label="Upstream DNS Servers (IPv4)" hint="Comma-separated, tried in order. Default: 8.8.8.8, 8.8.4.4 (Google) — add as many as you want, e.g. for several internal or regional resolvers.">
+            <Field label="Upstream DNS Servers (IPv4)" hint="Separate with commas. Tried in order. Default: 8.8.8.8, 8.8.4.4.">
               <input
                 className="input font-mono text-sm"
                 placeholder="8.8.8.8, 8.8.4.4"
@@ -476,7 +467,7 @@ export default function SettingsPage({ page }) {
                 onChange={e => setDns(d => ({ ...d, upstream_ipv4: e.target.value }))}
               />
             </Field>
-            <Field label="Upstream DNS Servers (IPv6, optional)" hint="Comma-separated, tried in order before falling back to the IPv4 servers above. Leave blank unless you specifically want AAAA queries sent to different resolver(s) — most public resolvers (Google, Cloudflare, Quad9, etc.) already answer AAAA fine over plain IPv4 transport, a resolver's address is just how you reach it, not which record types it can answer.">
+            <Field label="Upstream DNS Servers (IPv6, Optional)" hint="Separate with commas. Most schools can leave this blank.">
               <input
                 className="input font-mono text-sm"
                 placeholder="2606:4700:4700::1111, 2001:4860:4860::8888"
@@ -492,7 +483,7 @@ export default function SettingsPage({ page }) {
                 onChange={e => setDns(d => ({ ...d, block_page_ip: e.target.value }))}
               />
             </Field>
-            <Field label="Block Page IPv6 (optional)" hint="IP to redirect blocked AAAA queries to — leave blank to return NXDOMAIN for blocked AAAA instead (clients fall back to the A block page either way)">
+            <Field label="Block Page IPv6 (Optional)" hint="Where blocked IPv6 lookups go. Most schools can leave this blank.">
               <input
                 className="input font-mono text-sm"
                 placeholder="e.g. fd00::1"
@@ -523,14 +514,9 @@ export default function SettingsPage({ page }) {
       </Section>
 
       {/* DHCP-lease DNS auto-registration */}
-      <Section title="DHCP → DNS Auto-Registration">
-        <p className="text-xs text-slate-500 mb-3">
-          When a device gets a DHCP lease with a hostname, automatically create/update an A record for it
-          in the zone below — the same thing Windows AD-integrated DNS does on lease, without needing
-          Active Directory. Checked every 5 minutes; records this creates are cleaned up automatically once
-          a lease expires or changes IP. Records you create by hand are never touched by this.
-        </p>
-        <Field label="Enable auto-registration">
+      <Section title="DHCP to DNS Auto-Registration">
+        <p className="text-xs text-slate-500 mb-3">Gives each device a DNS name when it gets an address, and removes it when the address expires. Records you make yourself stay. <InstructionsLink to="settings" /></p>
+        <Field label="Enable Auto-Registration">
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -540,13 +526,13 @@ export default function SettingsPage({ page }) {
             <span className="text-sm text-slate-600">Enabled</span>
           </label>
         </Field>
-        <Field label="Target zone" hint="which zone auto-registered hostnames go into">
+        <Field label="Target Zone" hint="which zone auto-registered hostnames go into">
           <select
             className="input"
             value={dns.dhcp_auto_register_zone_id || ''}
             onChange={e => setDns(d => ({ ...d, dhcp_auto_register_zone_id: e.target.value }))}
           >
-            <option value="">Select a zone…</option>
+            <option value="">Select a Zone…</option>
             {dnsZones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
           </select>
         </Field>
@@ -568,7 +554,7 @@ export default function SettingsPage({ page }) {
       {page === 'retention' && (
       <>
       <Section title="Screen Time and App Use">
-        <Field label="Stop counting after" hint="Time without touching the keyboard, mouse or trackpad">
+        <Field label="Stop Counting After" hint="Time without touching the keyboard, mouse or trackpad">
           <ScreenTimeIdle />
         </Field>
         <KeepTime path="usage-retention" label="Keep Screen Time and App Use For" what="history is"
@@ -596,12 +582,7 @@ export default function SettingsPage({ page }) {
             2 days
           </div>
         </Field>
-        <p className="text-xs text-slate-500 mt-3">
-          To change retention, update the TimescaleDB policy via psql:
-          <code className="ml-1 bg-slate-100 px-1.5 py-0.5 rounded font-mono text-xs">
-            SELECT alter_data_retention_policy('dns_logs', INTERVAL '90 days');
-          </code>
-        </p>
+        <p className="text-xs text-slate-500 mt-3">To keep it longer or shorter, change it on the server. <InstructionsLink to="settings" /></p>
       </Section>
       </>
       )}
@@ -639,7 +620,7 @@ export default function SettingsPage({ page }) {
             await api.put('/settings', { setup_wizard_complete: 'false' });
             navigate('/wizard');
           }}>
-            Re-run Setup Wizard
+            Re-Run Setup Wizard
           </button>
         </Field>
       </Section>

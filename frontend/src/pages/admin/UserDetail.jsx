@@ -433,7 +433,7 @@ function UserSchools({ user, canEdit }) {
             {automatic.has(s.id) && <span className="text-slate-400">(automatic)</span>}
           </label>
         ))}
-        {allSchools.length === 0 && <div className="text-slate-400">No schools set up yet (Roster Sync → Schools).</div>}
+        {allSchools.length === 0 && <div className="text-slate-400">No schools set up yet (Roster Sync › Schools).</div>}
         {error && <div className="text-red-600">{error}</div>}
         <div className="flex gap-2 pt-1">
           <button className="btn-primary btn-sm" onClick={() => save.mutate()} disabled={save.isPending}>Save</button>

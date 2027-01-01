@@ -33,7 +33,7 @@ export default function Replication() {
 
       {data?.role === 'primary' && !replicas.length && (
         <div className="bg-amber-50 border border-amber-300 rounded-xl p-5 text-sm text-amber-900">
-          <p className="font-semibold mb-1">No standby is copying the database</p>
+          <p className="font-semibold mb-1">No Standby Is Copying the Database</p>
           <p>
             If this server stops, filtering keeps working from what each server remembers, but nobody can change
             policies, block lists, users or groups until it is back. Add a second server on the <strong>Servers</strong> page.
