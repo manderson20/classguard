@@ -12,6 +12,23 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.58.5] - 2027-01-01
+
+### Fixed
+
+- **An old primary server that comes back** after another server took over no longer gives out DHCP addresses next to the new one, and no longer takes the shared address. It stops DHCP within about half a minute and gives up the address within two minutes. **High Availability** says so on both servers, with the steps to add the old one again.
+- **A server that is promoted** becomes the first in line for the shared address, so the address stays with the primary after the old one is added again.
+- **Adding a second server** starts copying the database right away instead of after up to five minutes, and uses the database version that ClassGuard installs.
+
+### Changed
+
+- The High Availability warning in Zabbix also counts two primary servers. The template doesn't have to be imported again.
+- The steps to move to a new server say to turn the old ones off first, because the backup also holds the shared address.
+
+### Upgrade notes
+
+- Update all servers. A server with an older version still shows that there are two primaries, but doesn't stop DHCP.
+
 ## [0.58.3] - 2027-01-01
 
 ### Fixed

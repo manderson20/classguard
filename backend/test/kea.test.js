@@ -9,8 +9,9 @@ const { pool } = require('../src/db');
 const kea = require('../src/services/kea');
 const dhcpKeaSync = require('../src/services/dhcpKeaSync');
 const serverAddresses = require('../src/services/serverAddresses');
+const replaced = require('../src/services/replaced');
 
-let sent, loaded, rows;
+let sent, loaded, rows, dbIdentity, peer;
 beforeEach(() => {
   sent = []; loaded = [];
   rows = { dhcp_subnets: [SUBNET], dhcp_options: [], dhcp_reservations: [], nodes: [] };
@@ -23,7 +24,14 @@ beforeEach(() => {
     }
     return { data: [{ result: 0 }] };
   };
+  dbIdentity = { id: '77', timeline: 1 }; peer = null;
+  axios.get = async () => {
+    if (!peer) throw new Error('not reachable');
+    return { data: peer };
+  };
   pool.query = async (sql) => {
+    if (sql.includes('pg_control_system')) return { rows: [dbIdentity] };
+    if (sql.includes('INSERT INTO settings')) return { rows: [] };
     if (sql.includes('COUNT(*)')) return { rows: [{ active: rows.dhcp_subnets.length }] };
     return { rows: rows[/FROM (\w+)/.exec(sql)[1]] };
   };
@@ -62,6 +70,16 @@ test('never tells a device to ask itself for DNS, and sends nothing it does not 
   assert.deepEqual(subnet['option-data'], []);
 });
 
+test('sends nothing before the other servers were asked which one is the primary', async () => {
+  assert.equal(await dhcpKeaSync.restoreIfEmpty(), false);
+  await assert.rejects(dhcpKeaSync.run(), /still asking/);
+  assert.equal(sent.length, 0);
+
+  rows.nodes = [{ node_id: 'b', api_url: 'http://10.0.0.6' }]; // off, so it says nothing
+  await replaced.check();
+  assert.equal(replaced.getState(), 'current');
+});
+
 test('sends the subnets again only when Kea has lost them', async () => {
   assert.equal(await dhcpKeaSync.restoreIfEmpty(), true);
   const set = sent.find(s => s.command === 'config-set');
@@ -70,6 +88,43 @@ test('sends the subnets again only when Kea has lost them', async () => {
   sent = []; loaded = [{ id: 1 }];
   assert.equal(await dhcpKeaSync.restoreIfEmpty(), false);
   rows.dhcp_subnets = []; loaded = [];
+  assert.equal(await dhcpKeaSync.restoreIfEmpty(), false);
+  assert.ok(!sent.some(s => s.command === 'config-set'));
+});
+
+test('the primary that took over last is the one that counts', () => {
+  const own = { cluster: 'c', timeline: 2 };
+  const other = { node_id: 'b', role: 'primary', in_recovery: false, cluster: 'c', timeline: 3 };
+  const replacedBy = (a) => replaced.compare(own, [a]).replacedBy?.node_id;
+  assert.equal(replacedBy(other), 'b');
+  assert.equal(replacedBy({ ...other, role: 'standby' }), 'b', 'promoted a moment ago');
+  assert.equal(replacedBy({ ...other, in_recovery: true }), undefined, 'a standby');
+  assert.equal(replacedBy({ ...other, cluster: 'x' }), undefined, 'a separate install');
+  assert.equal(replacedBy({ ...other, timeline: 2 }), undefined);
+  assert.equal(replacedBy(null), undefined, 'switched off');
+
+  const older = replaced.compare(own, [{ ...other, timeline: 1 }]);
+  assert.equal(older.replacedBy, null);
+  assert.equal(older.replaces[0].node_id, 'b');
+  assert.equal(older.conflict, true);
+
+  // A version from before this existed answers without a timeline.
+  const before = replaced.compare(own, [{ node_id: 'b', role: 'primary', in_recovery: false }]);
+  assert.deepEqual([before.conflict, before.replacedBy], [true, null]);
+});
+
+test('a primary that was replaced takes its subnets out of Kea and stays quiet', async () => {
+  rows.nodes = [{ node_id: 'b', api_url: 'http://10.0.0.6' }];
+  peer = { node_id: 'b', role: 'primary', in_recovery: false, cluster: (await replaced.identity()).cluster, timeline: 2 };
+  await replaced.check();
+  loaded = [{ id: 1 }];
+  assert.equal(await dhcpKeaSync.restoreIfEmpty(), false);
+  assert.deepEqual(sent.find(s => s.command === 'config-set').arguments.Dhcp4.subnet4, []);
+  await assert.rejects(dhcpKeaSync.run(), /b is the primary server now/);
+
+  // Also while the new primary can't be reached for a moment.
+  sent = []; loaded = []; peer = null;
+  await replaced.check();
   assert.equal(await dhcpKeaSync.restoreIfEmpty(), false);
   assert.ok(!sent.some(s => s.command === 'config-set'));
 });

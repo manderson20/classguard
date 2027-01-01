@@ -16,6 +16,7 @@ const updateChannel = require('../services/updateChannel');
 const restorePoints = require('../services/restorePoints');
 const { findPrimary } = require('../services/primaryNode');
 const clusterLink = require('../services/clusterLink');
+const replaced = require('../services/replaced');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
@@ -271,7 +272,7 @@ async function notifyAutoPromotion({ ok, error }) {
       : `[ClassGuard] Auto-promotion attempt on ${config.node.id} FAILED`;
     const text = ok
       ? `This node held VRRP MASTER and could not reach the old primary for the configured grace period, so it auto-promoted itself to a writable primary.\n\n` +
-        `If the old primary comes back online, check the High Availability page for a split-brain warning before assuming the two copies still agree -- they may have diverged during the outage.`
+        `If the old primary comes back online, it leaves DHCP and the shared address to this node, but it still has its own copy of the data. Add it to the cluster again under High Availability before anyone uses it.`
       : `This node attempted to auto-promote itself to primary but the attempt failed: ${error}\n\nIt remains a read-only standby. Manual intervention (High Availability page -> Promote) is likely needed.`;
     await mailer.sendMail({ to: recipients.join(','), subject, text });
   } catch (err) {
@@ -324,6 +325,7 @@ async function maybeAutoPromote() {
 
 function startHeartbeat() {
   registerSelf();
+  replaced.start();
   setInterval(async () => {
     const { rows: [{ in_recovery }] } = await pool.query('SELECT pg_is_in_recovery() AS in_recovery')
       .catch(() => ({ rows: [{ in_recovery: false }] }));
@@ -343,33 +345,6 @@ function startHeartbeat() {
     if (config.node.role === 'primary') {
       await clusterLink.keepUp().catch(err => console.warn('[cluster] upkeep failed:', err.message));
       clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
-    }
-
-    // Split-brain probe — only meaningful for a node that believes it's an
-    // active primary. The scenario this exists for: this node was the
-    // primary, lost contact with the rest of the cluster, another node got
-    // promoted in its place, and now this node is back — its own Postgres
-    // never received that news (it's a separate, diverged writable cluster
-    // now, not a standby of anything), so the only way it can find out is
-    // by asking another node directly over the network. api_url is a
-    // stable IP regardless of how stale this node's own ha_role data is.
-    if (config.node.role === 'primary') {
-      const { rows: peers } = await pool.query(
-        `SELECT api_url FROM nodes WHERE node_id != $1 AND api_url IS NOT NULL`,
-        [config.node.id]
-      ).catch(() => ({ rows: [] }));
-      let conflict = false;
-      for (const { api_url } of peers) {
-        try {
-          const { data } = await axios.get(`${api_url}/api/v1/ha/role-check`, { timeout: 3000 });
-          if (data.role === 'primary' && data.in_recovery === false) { conflict = true; break; }
-        } catch { /* peer unreachable — not evidence either way, keep checking others */ }
-      }
-      await pool.query(
-        `INSERT INTO settings (key, value) VALUES ('split_brain_detected', $1)
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-        [conflict ? 'true' : 'false']
-      ).catch(() => {});
     }
   }, 30_000);
 }
@@ -423,15 +398,18 @@ router.get('/nodes/:nodeId', ...auth, async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // GET /api/v1/ha/role-check — unauthenticated by design (no secrets in the
-// response), called by OTHER nodes' heartbeats to detect a split-brain: two
-// nodes both believing they're an active, writable primary at the same
-// time. Must work even if the caller's view of this node is completely
-// stale, so it can't depend on anything replicated.
+// response), called by the other servers to find out that two of them are
+// primaries, and which one took over last (services/replaced.js). Must work
+// even if the caller's view of this node is completely stale, so it can't
+// depend on anything replicated.
 // ---------------------------------------------------------------------------
 router.get('/role-check', async (req, res) => {
   const { rows: [row] } = await pool.query('SELECT pg_is_in_recovery() AS in_recovery')
     .catch(() => ({ rows: [{ in_recovery: null }] }));
-  res.json({ node_id: config.node.id, role: config.node.role, in_recovery: row.in_recovery });
+  res.json({
+    node_id: config.node.id, role: config.node.role, in_recovery: row.in_recovery,
+    ...(row.in_recovery === false && await replaced.identity()),
+  });
 });
 
 // GET /api/v1/ha/link-check — whether another server in the cluster can reach
@@ -441,7 +419,7 @@ router.get('/link-check', authenticate, requireSuperadmin, (req, res) => res.jso
 // GET /api/v1/ha/split-brain-status — for the UI's warning banner
 router.get('/split-brain-status', ...auth, async (req, res) => {
   const { rows: [row] } = await pool.query(`SELECT value FROM settings WHERE key = 'split_brain_detected'`);
-  res.json({ detected: row?.value === 'true' });
+  res.json({ detected: row?.value === 'true', replaced_by: replaced.getReplacedBy(), replaces: replaced.getReplaces() });
 });
 
 // ---------------------------------------------------------------------------
@@ -643,6 +621,16 @@ async function promoteThisNode() {
   // does NOT reach out and touch the old primary, which may not even be
   // reachable right now.
   await pool.query(`UPDATE nodes SET ha_role = 'demoted' WHERE node_id != $1 AND ha_role = 'primary'`, [nodeId]);
+  // The shared address belongs with the primary, so this server trades
+  // priorities with the one that was first in line.
+  await pool.query(
+    `WITH me AS (SELECT node_id, failover_priority AS p FROM nodes WHERE node_id = $1),
+          top AS (SELECT node_id, failover_priority AS p FROM nodes
+                  WHERE is_active AND node_id IS NOT NULL ORDER BY failover_priority DESC, node_id = $1 DESC LIMIT 1)
+     UPDATE nodes n SET failover_priority = CASE WHEN n.node_id = me.node_id THEN top.p ELSE me.p END
+     FROM me, top WHERE n.node_id IN (me.node_id, top.node_id)`,
+    [nodeId]
+  );
 
   await pool.query(
     `INSERT INTO settings (key, value) VALUES ('pending_promotion_env_update', 'true')
@@ -1074,12 +1062,14 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
         'docker compose down',
         'docker volume rm classguard_postgres-data',
         'docker volume create classguard_postgres-data',
+        // The database version this server runs, so the copy fits it.
+        'DB_IMAGE=$(docker compose config --images | grep timescaledb | head -n1)',
         'docker run --rm \\',
         '  -v classguard_postgres-data:/var/lib/postgresql/data \\',
         `  -e PGPASSWORD='${password}' \\`,
         '  -e PGSSLMODE=require -e PGCHANNELBINDING=require \\',
-        '  timescale/timescaledb:latest-pg15 \\',
-        `  pg_basebackup -h ${host} -p ${port} -U ${user} -D /var/lib/postgresql/data -Fp -Xs -P -R${slot ? ` -S ${slot}` : ''}`,
+        '  "$DB_IMAGE" \\',
+        `  pg_basebackup -h ${host} -p ${port} -U ${user} -D /var/lib/postgresql/data -Fp -Xs -c fast -P -R${slot ? ` -S ${slot}` : ''}`,
       );
       if (appDbPassword) {
         lines.push(
@@ -1704,6 +1694,9 @@ router.get('/vrrp', ...auth, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.get('/vrrp-sync', localOnly, async (req, res) => {
   try {
+    // The watcher leaves everything as it is on an error, and asks again.
+    if (replaced.getState() === 'unknown') return res.status(503).json({ error: replaced.whyNot() });
+    if (replaced.getState() === 'replaced') return res.json({ enabled: false });
     const cfg = await keepalived.getHaConfig();
     if (!cfg.vip_address) return res.json({ enabled: false });
 
