@@ -15,6 +15,7 @@ const config = require('../config');
 const kea    = require('./kea');
 const vipStatus = require('./vipStatus');
 const { linksNotEncrypted } = require('./clusterLink');
+const replaced = require('./replaced');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
@@ -342,7 +343,7 @@ const SECTIONS = [
         server_versions: new Set(nodes.map(n => n.version).filter(Boolean)).size,
         shared_address_holders: everyoneAnswered ? vip.holders.length : null,
         server_links_not_encrypted: linksNotEncrypted(),
-        server_warnings: vip.failed ? null : (vip.alerts || []).length,
+        server_warnings: vip.failed ? null : (vip.alerts || []).length + flag(replaced.hasConflict()),
         lists: { servers },
       };
     },
