@@ -29,14 +29,37 @@ function CatBadge({ cat }) {
 // ---------------------------------------------------------------------------
 function AiSettings() {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ ai_provider:'claude', ai_api_key:'', ai_model:'', ai_base_url:'' });
+  const [draft, setDraft] = useState({}); // only what was changed, so saving never blanks the rest
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
+  const { data: appSettings } = useQuery({
+    queryKey: ['app-settings'],
+    queryFn:  () => api.get('/settings').catch(() => ({})),
+  });
+  const savedProvider = appSettings?.ai_provider || 'claude';
+  const form = {
+    ai_provider: savedProvider, ai_model: appSettings?.ai_model || '', ai_base_url: appSettings?.ai_base_url || '',
+    ...draft, ai_api_key: draft.ai_api_key || '', // never filled in
+  };
+  const sameProvider = form.ai_provider === savedProvider;
+  const change = (key, value) => setDraft(d => ({ ...d, [key]: value }));
+  // A key, model or address of one provider must not go to another.
+  const changeProvider = (ai_provider) =>
+    setDraft(ai_provider === savedProvider ? {} : { ai_provider, ai_api_key: '', ai_model: '', ai_base_url: '' });
 
   const save = async () => {
-    await api.put('/settings', form);
-    setSaved(true);
-    setTimeout(()=>setSaved(false), 2000);
-    qc.invalidateQueries({queryKey:['settings']});
+    setError('');
+    try {
+      const body = { ...draft };
+      if (sameProvider && !body.ai_api_key) delete body.ai_api_key; // blank = keep current
+      if (Object.keys(body).length) await api.put('/settings', body);
+      await qc.invalidateQueries({ queryKey: ['app-settings'] });
+      setDraft({});
+      setSaved(true);
+      setTimeout(()=>setSaved(false), 2000);
+    } catch (e) {
+      setError(e.message || 'Save failed');
+    }
   };
 
   return (
@@ -53,30 +76,32 @@ function AiSettings() {
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Provider">
-          <select className={INPUT} value={form.ai_provider} onChange={e=>setForm(f=>({...f,ai_provider:e.target.value}))}>
+          <select className={INPUT} value={form.ai_provider} onChange={e=>changeProvider(e.target.value)}>
             <option value="claude">Claude (Anthropic)</option>
             <option value="openai">OpenAI / Compatible</option>
             <option value="ollama">Ollama (local)</option>
           </select>
         </Field>
         <Field label="Model (leave blank for default)">
-          <input className={INPUT} value={form.ai_model} onChange={e=>setForm(f=>({...f,ai_model:e.target.value}))}
+          <input className={INPUT} value={form.ai_model} onChange={e=>change('ai_model', e.target.value)}
             placeholder={form.ai_provider==='claude'?'claude-haiku-4-5-20251001':form.ai_provider==='openai'?'gpt-4o-mini':'llama3.2'}/>
         </Field>
         {form.ai_provider !== 'ollama' && (
           <Field label="API Key">
-            <input type="password" className={INPUT} value={form.ai_api_key} onChange={e=>setForm(f=>({...f,ai_api_key:e.target.value}))}/>
+            <input type="password" autoComplete="new-password" className={INPUT} value={form.ai_api_key} onChange={e=>change('ai_api_key', e.target.value)}
+              placeholder={sameProvider && appSettings?.ai_api_key ? 'Leave blank to keep the saved one' : undefined}/>
           </Field>
         )}
         {(form.ai_provider === 'ollama' || form.ai_provider === 'openai') && (
           <Field label={form.ai_provider==='ollama'?'Ollama URL':'API Base URL (for OpenAI-compatible)'}
->            <input className={INPUT} value={form.ai_base_url} onChange={e=>setForm(f=>({...f,ai_base_url:e.target.value}))}
+>            <input className={INPUT} value={form.ai_base_url} onChange={e=>change('ai_base_url', e.target.value)}
               placeholder={form.ai_provider==='ollama'?'http://localhost:11434':'https://api.openai.com'}/>
           </Field>
         )}
       </div>
       <div className="flex gap-2">
         <button onClick={save} className="btn-primary text-sm">{saved?'Saved!':'Save Settings'}</button>
+        {error && <span className="text-sm text-red-600 self-center">{error}</span>}
       </div>
     </div>
   );
