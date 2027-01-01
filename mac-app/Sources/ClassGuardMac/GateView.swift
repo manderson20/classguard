@@ -243,13 +243,13 @@ struct CoverText: Equatable {
                 row.showsSwitch = true
                 row.steps = ["Click Open Settings. A list called Screen & System Audio Recording opens.",
                              "Find ClassGuard in the list. It has a blue shield.",
-                             "Click the switch next to it, so it looks like this picture.",
+                             "Click the switch next to it to turn it on.",
                              "If the Mac asks, click Quit & Reopen. This screen comes back by itself."]
             case .turnOnLocation:
                 row.showsSwitch = true
                 row.steps = ["Click Open Settings. A list called Location Services opens.",
                              "Find ClassGuard in the list. It has a blue shield.",
-                             "Click the switch next to it, so it looks like this picture."]
+                             "Click the switch next to it to turn it on."]
             case .askLocation:
                 row.steps = ["Click Turn On.", "The Mac asks if ClassGuard may use your location. Click Allow.",
                              "If the Mac doesn't ask, click Turn On again."]
