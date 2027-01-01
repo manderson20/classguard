@@ -39,6 +39,40 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.68.3] - 2027-01-01
+
+The choice between Stable and Development sits at the top of System Updates.
+
+### Changed
+
+- **Versions this server gets** is now a small switch beside the page title. What each choice means shows when you point at it, and again before you confirm a change.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
+
+---
+
+## [0.68.2] - 2027-01-01
+
+Servers of a cluster are allowed to copy the database by name or address, kept up to date by ClassGuard.
+
+### Changed
+
+- **The list of servers that may copy the database** is made from the servers on the HA Cluster page. A server that is missing is added at once, and an address that no server uses any more is taken out after about 5 minutes. Before, part of the list was fixed.
+- The examples in forms, comments and setup files use general addresses and names.
+
+### Fixed
+
+- A missing server address in `.env` is filled in during an update, with the address the server uses now.
+
+### Upgrade notes
+
+- No migrations and no new permissions. No change to the Zabbix template or the wiki.
+- The database restarts once during this update, which takes about 2 seconds. Copying to the other servers goes on by itself.
+
+---
+
 ## [0.68.1] - 2027-01-01
 
 The primary server always holds the shared address.
