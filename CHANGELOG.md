@@ -12,6 +12,39 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.61.0] - 2027-01-01
+
+Wi-Fi sign-in (RADIUS) keeps working on every server.
+
+### Added
+
+- **A warning 30 days before Google's certificate for Secure LDAP expires**, on the RADIUS / NAC and Secure LDAP pages and in Zabbix. Without it, Wi-Fi sign-in with Google accounts would stop from one day to the next.
+- The Secure LDAP page refuses a certificate and key that don't belong together.
+
+### Changed
+
+- **Google's certificate for Secure LDAP reaches every server.** It was only on the server where it was uploaded. It is now kept encrypted in the database that the servers share, and ClassGuard moves an existing one there by itself.
+- **FreeRADIUS has its own secret for asking ClassGuard about sign-ins**, kept encrypted and shared by the servers. It can't be used for anything else. An existing setup keeps working with the old secret until you turn that off on the RADIUS / NAC page.
+- The sign-in addresses for FreeRADIUS always need a secret.
+- The downloadable FreeRADIUS package asks the ClassGuard server it runs on, instead of going over the network.
+- **PEAP is no longer offered for Wi-Fi sign-in.** It never worked with ClassGuard: it needs password hashes, which Google doesn't give out and ClassGuard doesn't keep. Devices use TTLS, as before.
+
+### Fixed
+
+- **A standby server refused every Wi-Fi sign-in**, because it tried to save a record in its read-only database first. It now answers by itself and sends its records to the primary server within seconds, or once the primary is back.
+- **Access points that were offline during a sync were dropped** and couldn't sign anyone in once they were back. The update also brings back the ones dropped earlier.
+- On the server, only FreeRADIUS can read its files with secrets now.
+- Turning off an access point or switch under NAS Clients was undone by the next sync.
+
+### Upgrade notes
+
+- Migration 261. No new permissions.
+- FreeRADIUS restarts once on each server to take its new secret. Then open RADIUS / NAC and follow the notice about the old secret. Only super admins see it.
+- If you turned off an access point or switch that was found through your network controller, check it under NAS Clients after the update.
+- Import the Zabbix template again to get the new certificate warning.
+
+---
+
 ## [0.60.0] - 2027-01-01
 
 Move DHCP and DNS from a Windows server, with a preview first.

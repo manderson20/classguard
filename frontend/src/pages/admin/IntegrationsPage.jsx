@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import LdapCertificateNotice from '../../components/LdapCertificateNotice';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { downloadFile } from '../../lib/download';
@@ -1296,6 +1297,7 @@ function GoogleLdapSection() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
       qc.invalidateQueries({ queryKey: ['app-settings'] });
+      qc.invalidateQueries({ queryKey: ['ldap-certificate'] });
       setShowReplaceForm(false);
       setCertFile(null);
       setKeyFile(null);
@@ -1368,6 +1370,7 @@ function GoogleLdapSection() {
         {testedAt && (
           <div className="text-xs text-slate-400">Last tested: {testedAt.toLocaleString()}</div>
         )}
+        {configured && <LdapCertificateNotice always/>}
 
         {configured && testResult?.ok && (
           <div className="border-t border-slate-100 pt-3 flex flex-col gap-2">
@@ -1408,6 +1411,7 @@ function GoogleLdapSection() {
               <li>Under Access permissions, enable both <strong>Verify user credentials</strong> and <strong>Read user information</strong></li>
               <li>On the client's Authentication tab, click <strong>Generate New Certificate</strong></li>
               <li>Download the generated certificate and private key (PEM files)</li>
+              <li>Leave the old certificate in Google until the new one works here</li>
             </ol>
           </div>
           <Field label="Your Google Workspace domain">

@@ -533,6 +533,20 @@ function startScheduler() {
     drainTabEvents().catch(err => console.error('[scheduler] tab-events drain error:', err.message));
   });
 
+  // Wi-Fi sign-ins — every node, for the same reason: access points may ask
+  // any server.
+  cron.schedule('*/5 * * * * *', () => {
+    require('./radiusRecords').sendQueued().catch(err => console.error('[scheduler] radius records error:', err.message));
+  });
+
+  // Gives the other servers the Google LDAP certificate if it is only in files
+  // here. Does nothing on a standby, whose database is read-only.
+  const shareLdapCert = () => require('./radiusLdap').shareClientCert().catch((err) => {
+    if (err.code !== '25006') console.error('[scheduler] Google LDAP certificate error:', err.message);
+  });
+  shareLdapCert();
+  cron.schedule('*/5 * * * *', shareLdapCert);
+
   // Passive mode — every node, for the same reason: see
   // services/dryRun.js. Also right away, so a restart with an empty Redis
   // doesn't start blocking while passive mode is on.

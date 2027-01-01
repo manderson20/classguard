@@ -21,6 +21,7 @@ const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
 const restorePoints = require('./restorePoints');
 const { KEYS: CONFIG_KEYS, configured } = require('./integrationConfig');
+const radiusLdap = require('./radiusLdap');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
 const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
@@ -31,6 +32,7 @@ const one = async (sql, params) => (await query(sql, params)).rows[0] || {};
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 10000) / 100 : 0);
 const ageSeconds = (at) => (at ? Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 1000)) : null);
 const flag = (value) => (value ? 1 : 0);
+const daysLeft = (date) => (date ? Math.round((new Date(date) - Date.now()) / 8_640_000) / 10 : null);
 
 // Kea's own client waits 10 seconds, too long for a standby where it never runs.
 function within(ms, promise) {
@@ -219,6 +221,11 @@ const SECTIONS = [
       radius_sessions:        { name: 'RADIUS sessions open' },
       radius_devices_pending: { name: 'RADIUS devices waiting for approval' },
       radius_nas:             { name: 'Access points and switches using RADIUS' },
+      ldap_certificate_days_left: {
+        name: 'Google Secure LDAP certificate days left', float: true,
+        description: 'Nobody can sign in to Wi-Fi with a Google account after it expires.',
+        trigger: { expression: 'last({item})<{$CLASSGUARD.LDAP.CERT.DAYS}', name: 'Google Secure LDAP certificate expires in under {$CLASSGUARD.LDAP.CERT.DAYS} days', priority: PAGE.high },
+      },
       network_clients_online: { name: 'Devices online on the network controllers' },
       ip_addresses_tracked:   { name: 'IP addresses tracked' },
       vpn_clients_connected:  { name: 'VPN clients connected' },
@@ -237,7 +244,7 @@ const SECTIONS = [
       internet_latency_ms: { name: 'Internet response time (ms)' },
     },
     async collect() {
-      const [r, ntp, net] = await Promise.all([
+      const [r, ntp, net, ldapCert] = await Promise.all([
         one(`SELECT (SELECT COUNT(*) FROM radius_auth_log WHERE logged_at > NOW() - INTERVAL '5 minutes' AND result = 'accepted')::int AS radius_accepts_5m,
                     (SELECT COUNT(*) FROM radius_auth_log WHERE logged_at > NOW() - INTERVAL '5 minutes' AND result = 'rejected')::int AS radius_rejects_5m,
                     (SELECT COUNT(*) FROM radius_sessions WHERE is_active)::int AS radius_sessions,
@@ -250,9 +257,11 @@ const SECTIONS = [
              FROM ntp_peer_status WHERE checked_at > NOW() - INTERVAL '10 minutes'`),
         one(`SELECT ip_ok, dns_ok, ip_latency_ms FROM internet_health_checks
              WHERE checked_at > NOW() - INTERVAL '10 minutes' ORDER BY checked_at DESC LIMIT 1`),
+        radiusLdap.certExpiry(),
       ]);
       return {
         ...r,
+        ldap_certificate_days_left: daysLeft(ldapCert),
         ntp_servers_reachable: ntp.checked ? ntp.reachable : null,
         internet_up:         net.ip_ok == null ? null : flag(net.ip_ok),
         internet_dns_up:     net.dns_ok == null ? null : flag(net.dns_ok),
@@ -415,7 +424,7 @@ const SECTIONS = [
       const limit = (backup.schedule === 'weekly' ? 8 * 24 : 26) * HOUR;
       const points = config.node.role === 'primary' ? restorePoints.list() : null;
       return {
-        certificate_days_left: r.cert ? Math.round((new Date(r.cert) - Date.now()) / 8_640_000) / 10 : null,
+        certificate_days_left: daysLeft(r.cert),
         backup_age: age,
         // No file yet may only mean backups were switched on today.
         backup_overdue: age == null ? null : flag(age > limit),

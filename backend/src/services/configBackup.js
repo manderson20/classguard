@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const { query, pool, withTransaction } = require('../db');
 const config = require('../config');
 const { syncRoles } = require('./roleSync');
+const radiusLdap = require('./radiusLdap');
 
 const MAGIC         = 'CGBK';
 // v2 adds two sections to the encrypted payload: `files` (cert-dir files
@@ -180,16 +181,18 @@ async function collectFiles() {
     `SELECT key, value FROM settings WHERE key = ANY($1) AND value IS NOT NULL AND value <> ''`,
     [FILE_PATH_SETTINGS]
   );
+  // The database copy, because the files are only on the server they were
+  // uploaded to.
+  const ldap = radiusLdap.clientCert(await radiusLdap.getLdapSettings());
+  const contents = { ldap_client_cert_path: ldap.cert, ldap_client_key_path: ldap.key };
   const files = [];
   for (const { key, value } of rows) {
     // A path outside the certs dir (hand-edited setting) or an unreadable
     // file is left out rather than failing the whole export — the header
     // lists exactly which files made it in, so the admin can see a gap
     // before they ever need the backup.
-    if (!insideCertDir(value)) continue;
-    try {
-      files.push({ settingKey: key, path: value, dataBase64: fs.readFileSync(value).toString('base64') });
-    } catch { /* unreadable — see above */ }
+    if (!insideCertDir(value) || !contents[key]) continue;
+    files.push({ settingKey: key, path: value, dataBase64: Buffer.from(contents[key]).toString('base64') });
   }
   return files;
 }
