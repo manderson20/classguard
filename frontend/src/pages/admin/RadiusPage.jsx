@@ -1205,7 +1205,7 @@ function HaConfigTab() {
         </p>
         <div className="grid md:grid-cols-3 gap-4">
           <Field label="Virtual IP Address (VIP)" hint="shared between nodes">
-            <input className={INPUT} value={cfg.vip_address||''} onChange={e=>set('vip_address',e.target.value)} placeholder="172.16.1.249"/>
+            <input className={INPUT} value={cfg.vip_address||''} onChange={e=>set('vip_address',e.target.value)} placeholder="10.0.0.10"/>
           </Field>
           <Field label="Subnet prefix length">
             <input type="number" className={INPUT} value={cfg.vip_prefix_len||24} onChange={e=>set('vip_prefix_len',parseInt(e.target.value))} min={1} max={32}/>
