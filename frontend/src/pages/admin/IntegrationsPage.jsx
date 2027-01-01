@@ -1334,17 +1334,9 @@ function ExtensionSection() {
           </div>
 
           <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 2 — Add it as a custom extension in Google Admin Console</div>
+            <div className="text-sm font-semibold text-slate-700 mb-1">Step 2 — Copy the managed configuration</div>
             <p className="text-xs text-slate-500 mb-2">
-              Google Admin → Devices → Chrome → Apps &amp; Extensions → select your student OU → Add (+) → Add Chrome app or
-              extension by ID. Paste the Extension ID, then choose <strong>"From a custom URL"</strong> and paste the Update URL.
-            </p>
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 3 — Force-install and set managed storage</div>
-            <p className="text-xs text-slate-500 mb-2">
-              Set the install policy to <strong>Force install</strong>. In the same screen's Policy for extensions (JSON), paste:
+              It tells the extension where this server is. It goes in Google Admin under <strong>Policy for extensions</strong>.
             </p>
             <div className="relative">
               <pre className="bg-slate-800 text-green-300 text-xs rounded p-3 overflow-auto leading-5">{policy}</pre>
@@ -1355,30 +1347,15 @@ function ExtensionSection() {
                 {copied === 'policy' ? 'Copied!' : 'Copy'}
               </button>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              The extension reads <code className="font-mono">chrome.storage.managed</code> at runtime to discover the
-              server URL, so you never need to rebuild it just because the address changes.
-            </p>
           </div>
 
           <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 4 — Pre-authorize sign-in so students can't decline it</div>
-            <p className="text-xs text-slate-500 mb-2">
-              Without this, the extension's first run shows a Google "Allow access" consent prompt — and a
-              student who clicks <strong>Deny</strong> blocks monitoring/policy enforcement on that device entirely
-              until they accept (the extension retries every minute, but it can't force a click). Pre-authorizing
-              skips the prompt completely: Chrome grants access silently because the domain already consented on
-              the student's behalf.
+            <div className="text-sm font-semibold text-slate-700 mb-1">Step 3 — Follow the setup guide</div>
+            <p className="text-sm text-slate-700">
+              <Link to="/help/chromebook-setup" className="text-primary-700 font-medium hover:underline">Chromebook Setup</Link>{' '}
+              has every step in Google Admin, with a test on one student first. Don&apos;t skip allowing the sign-in:
+              a student who clicks <strong>Deny</strong> isn&apos;t filtered or monitored in Chrome.
             </p>
-            <ol className="text-xs text-slate-500 space-y-1.5 list-decimal list-inside">
-              <li>
-                Google Admin → Security → Access and data control → API controls → <strong>Manage App Access</strong> →{' '}
-                <strong>Configure new app</strong>.
-              </li>
-              <li>Search for the OAuth Client ID from the section above and click the app.</li>
-              <li>For the scope, pick the same OU the extension is force-installed in.</li>
-              <li>For access to Google data, choose <strong>Trusted</strong>, then finish.</li>
-            </ol>
           </div>
 
           <div className="bg-green-50 border border-green-200 rounded p-3 text-xs text-green-800">
