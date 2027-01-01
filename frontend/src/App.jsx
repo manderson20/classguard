@@ -26,9 +26,9 @@ import PhoneDirectory  from './pages/PhoneDirectory';
 import AdminDashboard  from './pages/admin/AdminDashboard';
 import UsersPage       from './pages/admin/UsersPage';
 import UserDetail      from './pages/admin/UserDetail';
+import PolicyMapPage from './pages/admin/PolicyMapPage';
 import PoliciesPage      from './pages/admin/PoliciesPage';
 import PolicyEditor      from './pages/admin/PolicyEditor';
-import PolicySimulator     from './pages/admin/PolicySimulator';
 import SchoolFiltersPage   from './pages/admin/SchoolFiltersPage';
 import UnblockRequestsPage from './pages/admin/UnblockRequestsPage';
 import GroupsPage          from './pages/admin/GroupsPage';
@@ -189,8 +189,8 @@ export default function App() {
         <Route path="/admin/users"                  element={<UsersPage />} />
         <Route path="/admin/users/:userId"          element={<UserDetail />} />
         <Route path="/admin/policies"               element={<PoliciesPage />} />
+        <Route path="/admin/policy-map"             element={<PolicyMapPage />} />
         <Route path="/admin/policies/:policyId"     element={<PolicyEditor />} />
-        <Route path="/admin/policy-simulator"        element={<PolicySimulator />} />
         <Route path="/admin/school-filters"          element={<SchoolFiltersPage />} />
         <Route path="/admin/unblock-requests"        element={<UnblockRequestsPage />} />
         <Route path="/admin/groups"                 element={<GroupsPage />} />
@@ -274,6 +274,8 @@ export default function App() {
       <Route path="/pulse/:code" element={<StudentJoin />} />
 
       <Route path="/admin/ipam/subnets/*" element={<Navigate to="/admin/dhcp" replace />} />
+      <Route path="/admin/policy-simulator" element={<Navigate to="/admin/policy-map?tab=check" replace />} />
+      <Route path="/admin/policy-inheritance" element={<Navigate to="/admin/policy-map?tab=inheritance" replace />} />
       <Route path="/admin/dry-run" element={<Navigate to="/admin/passive-mode" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

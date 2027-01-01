@@ -60,7 +60,8 @@ const PERMISSION_CATALOG = [
   { key: 'classes',           label: 'All classes',          section: 'Overview', actions: ALL, hint: 'See every class. Edit creates classes and changes their members.' },
   { key: 'any_class',         label: 'Classroom tools for any class', section: 'Overview', actions: ['edit'], sensitive: true, hint: 'Lets their Classroom permissions act on every student, not only their own.' },
 
-  { key: 'policies',          label: 'Policies',             section: 'Policies & Safety', actions: ALL },
+  { key: 'policies',          label: 'Policies',             section: 'Policies & Safety', actions: ALL, hint: 'View also opens the Policy Map, which names students who have a policy of their own. Edit also changes categories and blocklists in a policy.' },
+  { key: 'policy_inheritance', label: 'Policy Inheritance',  section: 'Policies & Safety', actions: VIEW_EDIT, sensitive: true, hint: 'View shows what would change for students, with the sites they visited but no names. Edit turns it on or off for the whole district.' },
   { key: 'filter_groups',     label: 'Filter Groups',        section: 'Policies & Safety', actions: ALL },
   { key: 'groups',            label: 'Groups',               section: 'Policies & Safety', actions: ALL },
   { key: 'blocklists',        label: 'Blocklists',           section: 'Policies & Safety', actions: ALL },

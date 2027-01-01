@@ -5,7 +5,7 @@ UPDATE kb_articles SET content_version = '0.73.0', updated_at = NOW(), content =
 
 **What the student sees.**
 - Every website is blocked. The student sees a page titled **Your Internet Access Is Restricted** that tells them to see their teacher. Pages that were already open are covered by it until the student is released, and keep what was typed on them.
-- Google sign-in pages still work, so the student can still sign in to their account.
+- Google sign-in pages still work, so the student can still sign in to their account. On the school network, outside Chrome, websites on the District Allow List marked **Stays Open in Lessons** also stay open.
 - The ClassGuard browser extension shows the student's status as **Restricted**.
 - The student isn't told about a request that is waiting or was declined.
 

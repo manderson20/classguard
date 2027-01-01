@@ -43,7 +43,7 @@ export const PAGE_ACCESS = {
   // Policies & Safety
   '/admin/policies':            'policies.view',
   '/admin/policies/:policyId':  'policies.view',
-  '/admin/policy-simulator':    'policies.view',
+  '/admin/policy-map':          ['policies.view', 'policy_inheritance.view'],
   '/admin/filter-groups':       'filter_groups.view',
   '/admin/groups':              'groups.view',
   '/admin/blocklists':          'blocklists.view',

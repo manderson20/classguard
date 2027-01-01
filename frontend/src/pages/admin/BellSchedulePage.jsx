@@ -15,7 +15,7 @@ function DayPicker({ value, onChange }) {
             key={i}
             type="button"
             onClick={() => onChange(active ? value.filter(d => d !== i) : [...value, i].sort())}
-            className={`w-9 h-7 rounded text-xs font-medium ${active ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-400'}`}
+            className={`w-8 h-7 rounded text-xs font-medium ${active ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-400'}`}
           >
             {label}
           </button>
@@ -41,14 +41,14 @@ function MatchModeBar() {
   const mode = data?.mode || 'grade_level';
 
   return (
-    <div className="card p-4 mb-6 flex items-center justify-between gap-4">
+    <div className="card p-4 mb-6 flex flex-wrap sm:flex-nowrap items-center justify-between gap-4">
       <div>
         <div className="text-sm font-semibold text-slate-800">Match students to a schedule by</div>
         <div className="text-xs text-slate-500 mt-0.5">
           Pick one — assignment rules of the other kind still exist but won't be applied until you switch back.
         </div>
       </div>
-      <div className="flex rounded-lg border border-slate-200 overflow-hidden">
+      <div className="flex flex-shrink-0 rounded-lg border border-slate-200 overflow-hidden">
         {[['grade_level', 'Grade Level'], ['ou', 'Google OU']].map(([value, label]) => (
           <button
             key={value}
@@ -263,35 +263,35 @@ function PeriodsSection({ scheduleId }) {
           <div className="text-sm">No periods configured yet.</div>
         </div>
       ) : (
-        <div className="card overflow-hidden">
+        <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 border-b border-slate-100">
               <tr>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Period label</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Name</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Start</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">End</th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Days</th>
-                <th className="px-4 py-2.5" />
+                <th className="text-left px-2.5 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Period label</th>
+                <th className="w-full text-left px-2.5 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Name</th>
+                <th className="text-left px-2.5 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Start</th>
+                <th className="text-left px-2.5 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">End</th>
+                <th className="text-left px-2.5 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wide">Days</th>
+                <th className="px-2.5 py-2.5" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-50">
               {periods.map(p => (
                 <tr key={p.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-mono font-medium text-slate-800">{p.period_label}</td>
-                  <td className="px-4 py-3 text-slate-600">{p.name || <span className="text-slate-300">—</span>}</td>
-                  <td className="px-4 py-3">
-                    <input type="time" className="input text-xs w-28" defaultValue={p.start_time}
+                  <td className="px-2.5 py-3 font-mono font-medium text-slate-800">{p.period_label}</td>
+                  <td className="px-2.5 py-3 text-slate-600">{p.name || <span className="text-slate-300">—</span>}</td>
+                  <td className="px-2.5 py-3">
+                    <input type="time" className="input text-xs !px-2 w-26" defaultValue={p.start_time}
                       onBlur={e => update.mutate({ id: p.id, start_time: e.target.value })} />
                   </td>
-                  <td className="px-4 py-3">
-                    <input type="time" className="input text-xs w-28" defaultValue={p.end_time}
+                  <td className="px-2.5 py-3">
+                    <input type="time" className="input text-xs !px-2 w-26" defaultValue={p.end_time}
                       onBlur={e => update.mutate({ id: p.id, end_time: e.target.value })} />
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-2.5 py-3">
                     <DayPicker value={p.days_of_week} onChange={d => update.mutate({ id: p.id, days_of_week: d })} />
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-2.5 py-3 text-right">
                     <button className="text-xs text-red-500 hover:underline" onClick={() => remove.mutate(p.id)}>Delete</button>
                   </td>
                 </tr>
@@ -367,7 +367,7 @@ export default function BellSchedulePage() {
   const schedule = schedules.find(s => s.id === selected);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-2 flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Bell Schedule</h1>
@@ -383,8 +383,8 @@ export default function BellSchedulePage() {
       <TimeZone />
       <MatchModeBar />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1 space-y-2">
+      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
+        <div className="space-y-2">
           {isLoading && <div className="text-slate-400 text-sm">Loading…</div>}
           {schedules.map(s => (
             <button
@@ -415,7 +415,7 @@ export default function BellSchedulePage() {
           ))}
         </div>
 
-        <div className="lg:col-span-2 space-y-4">
+        <div className="min-w-0 xl:col-span-3 space-y-4">
           {!selected && (
             <div className="card p-10 text-center text-slate-400 text-sm">
               Select a schedule to view or edit its periods and assignments

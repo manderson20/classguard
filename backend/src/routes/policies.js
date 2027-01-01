@@ -4,10 +4,12 @@ const { query, withTransaction } = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
-const { invalidateAllPolicies, studentsPerPolicy } = require('../services/policyResolver');
-const { openForPolicy, stillOpen } = require('../services/siteAccess');
+const { invalidateAllPolicies, studentsPerPolicy, subnetPolicies } = require('../services/policyResolver');
+const { stillOpen } = require('../services/siteAccess');
 const { parseCsv, classifyRows, classifyUrl, isValidUrlPattern } = require('../services/goguardianImport');
-const { getCategoryForDomain } = require('../services/categoryLookup');
+const { getCategoryForDomain, isBlocklisted } = require('../services/categoryLookup');
+const policyLevels = require('../services/policyLevels');
+const { siteRule, districtBlock, closest } = require('../services/siteRules');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { whyChromeBlocked } = require('../services/passiveMode');
 const { schoolSubnets } = require('../services/studentLocation');
@@ -26,7 +28,12 @@ const router = Router();
 // that's an admin-only capability for testing a policy still being drafted.
 // ---------------------------------------------------------------------------
 router.post('/simulate', authenticate, requirePermission('policies.view', 'my_filters.view', 'my_classes.view'), async (req, res) => {
+  // location: 'on_campus' or 'off_campus', for a student. At home only Chrome filters.
+  // address: a device or network at school, instead of a student.
   const { student_id, policy_id, domain: rawDomain } = req.body;
+  let address;
+  try { address = policyMap.networkAddress(req.body.address); } catch (err) { return res.status(400).json({ error: err.message }); }
+  const location = ['on_campus', 'off_campus'].includes(req.body.location) ? req.body.location : null;
   if (!rawDomain) return res.status(400).json({ error: 'domain required' });
 
   if (!can(req.user, 'policies.view')) {
@@ -44,7 +51,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   // chain (student/group/OU/default) this student resolves to, independent
   // of which policy actually decided the block below (see explainPolicyChain's
   // own `note` field for why those usually differ).
-  const policyChain = student_id ? await explainPolicyChain(student_id) : null;
+  const policyChain = student_id ? await explainPolicyChain(student_id, location || 'any') : null;
 
   let policy;
   let siteAccess = [];
@@ -56,7 +63,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     // anyone (e.g. while still drafting it).
     const { rows: policyRows } = await query('SELECT * FROM policies WHERE id = $1', [policy_id]);
     if (!policyRows[0]) return res.status(404).json({ error: 'Policy not found' });
-    policy = await buildResolvedPolicy(policyRows[0]);
+    policy = await policyLevels.isOn() ? await policyLevels.policyAlone(policy_id) : await buildResolvedPolicy(policyRows[0]);
     trace.push({ step: 'policy_resolved', policy_name: policy.name, mode: policy.mode || 'standard', detail: 'Manually selected — student/network resolution skipped' });
   } else if (student_id) {
     // Resolve the effective policy — must mirror dns-engine/src/resolver.js's
@@ -66,7 +73,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     // is what actually gets enforced. resolvePolicy(null) on its own returns
     // a much narrower "default passthrough" with no domain rules at all, which
     // made every "no student selected" simulation diverge from real traffic.
-    const ouPolicy = await resolvePolicy(student_id);
+    const ouPolicy = await resolvePolicy(student_id, location || 'any');
     lesson = ouPolicy;
     policy = ouPolicy?.mode === 'penalty_box'
       ? ouPolicy
@@ -74,7 +81,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     siteAccess = [...(ouPolicy?.siteAccess || []), ...(policy.siteAccess || [])];
     trace.push({ step: 'policy_resolved', policy_name: policy?.name || '(network floor)', mode: policy?.mode || 'standard' });
   } else {
-    policy = await resolveNetworkPolicy();
+    policy = await resolveNetworkPolicy(address);
     siteAccess = policy.siteAccess || [];
     trace.push({ step: 'policy_resolved', policy_name: policy?.name || '(network floor)', mode: policy?.mode || 'standard' });
   }
@@ -83,18 +90,27 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   // Chrome. Passive Mode isn't looked at here, like in the rest of the trace.
   const send = async (answer) => {
     if (student_id && !policy_id && !answer.blocked && policy?.mode === 'standard') {
-      const reason = await whyChromeBlocked(student_id, `https://${domain}/`).catch(() => null);
+      const reason = await whyChromeBlocked(student_id, `https://${domain}/`, null, { place: location }).catch(() => null);
       trace.push({ step: 'chrome', result: reason ? 'blocked' : 'allowed', reason });
       if (reason) Object.assign(answer, { blocked: true, reason });
     }
     res.json(answer);
   };
 
+  if (student_id && !policy_id && location === 'off_campus') {
+    const reason = ['penalty_box', 'lockdown'].includes(lesson?.mode) && !(lesson.resolvedAllowDomains || []).some(d => domain === d || domain.endsWith(`.${d}`))
+      ? lesson.mode : await whyChromeBlocked(student_id, `https://${domain}/`, null, { place: location });
+    trace.length = 0;
+    trace.push({ step: 'chrome', result: reason ? 'blocked' : 'allowed', reason });
+    return res.json({ blocked: !!reason, reason: reason || 'allowed', domain, trace, policy_chain: policyChain });
+  }
+
   // Global allowlist (admin "AI/Allowlist" overrides) — checked first, before
   // even lesson_mode/penalty_box, same precedence as resolver.js step 4.
-  const { rows: globalAllowRows } = await query(`SELECT domain FROM allowlist_overrides`);
-  const globalOverrideMatch = globalAllowRows.find(r => domain === r.domain || domain.endsWith(`.${r.domain}`));
-  if (globalOverrideMatch) {
+  const { rows: globalAllowRows } = await query(`SELECT domain, in_lessons FROM allowlist_overrides`);
+  const inClass = policy?.mode === 'penalty_box' || lesson?.mode === 'lesson' || lesson?.lessonDenyDomains?.length || lesson?.lessonBlockedCategories?.length;
+  const globalOverrideMatch = globalAllowRows.find(r => (r.in_lessons || !inClass) && (domain === r.domain || domain.endsWith(`.${r.domain}`)));
+  if (globalOverrideMatch && !(policy.closest && siteRule(domain, policy) === 'deny')) {
     trace.push({ step: 'global_allowlist', result: 'allowed', matched: globalOverrideMatch.domain });
     return send({ blocked: false, reason: 'global_allowlist', domain, trace, policy_chain: policyChain });
   }
@@ -129,8 +145,13 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   }
 
   // Per-policy allow-list
-  const globalAllow = (policy?.resolvedAllowDomains || []).some(e => domain === e || domain.endsWith(`.${e}`));
-  if (globalAllow) {
+  const rule = siteRule(domain, policy);
+  const fromDistrict = rule === 'allow' && await districtBlock(domain, policy, { isBlocklisted, category: getCategoryForDomain });
+  if (fromDistrict) {
+    trace.push({ step: 'district_policy', result: 'blocked', reason: fromDistrict });
+    return send({ blocked: true, reason: fromDistrict, domain, trace, policy_chain: policyChain });
+  }
+  if (rule === 'allow') {
     trace.push({ step: 'allow_list', result: 'allowed', matched: domain });
     return send({ blocked: false, reason: 'allow_list', domain, trace, policy_chain: policyChain });
   }
@@ -144,7 +165,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   }
 
   // Explicit deny list
-  const denyMatch = (policy?.resolvedDenyDomains || []).find(e => domain === e || domain.endsWith(`.${e}`));
+  const denyMatch = closest(domain, policy.resolvedDenyDomains);
   if (denyMatch) {
     trace.push({ step: 'deny_list', result: 'blocked', matched: denyMatch });
     return send({ blocked: true, reason: 'deny_list', matched: denyMatch, domain, trace, policy_chain: policyChain });
@@ -158,8 +179,9 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   for (let i = 0; i < parts.length - 1; i++) checks.push(parts.slice(i).join('.'));
   let blocklisted = false;
   for (const check of checks) {
-    const inList = await redis.sismember('classguard:blocklist', check).catch(() => 0);
-    if (inList) { blocklisted = true; trace.push({ step: 'blocklist', result: 'blocked', matched: check }); break; }
+    const listed = (await Promise.all((policy.blocklistIds?.map(id => `classguard:blocklist:${id}`) || ['classguard:blocklist'])
+      .map(key => redis.sismember(key, check).catch(() => 0)))).some(Boolean);
+    if (listed) { blocklisted = true; trace.push({ step: 'blocklist', result: 'blocked', matched: check }); break; }
   }
   if (!blocklisted) trace.push({ step: 'blocklist', result: 'no_match' });
   if (blocklisted) return send({ blocked: true, reason: 'blocklist', domain, trace, policy_chain: policyChain });
@@ -191,6 +213,75 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   trace.push({ step: 'upstream', result: 'allowed' });
   await send({ blocked: false, reason: 'allowed', category, domain, trace, policy_chain: policyChain });
 });
+
+// ---------------------------------------------------------------------------
+// Policy Inheritance: preview, and switching it on or off
+// (before the Policies permission below: it has its own)
+// ---------------------------------------------------------------------------
+const inheritance = require('../services/policyInheritance');
+const policyMap = require('../services/policyMap');
+const bookmarks = require('../services/bookmarks');
+const answer = work => async (req, res) => {
+  try { res.json(await work(req)); } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
+};
+router.get('/inheritance', authenticate, requirePermission('policy_inheritance.view'), answer(req => inheritance.preview(req.query.student || null)));
+router.get('/inheritance/:group/visited', authenticate, requirePermission('policy_inheritance.view'), answer(req => inheritance.visited(req.params.group)));
+router.put('/inheritance', authenticate, requirePermission('policy_inheritance.edit'), answer((req) => {
+  if (typeof req.body.on !== 'boolean') throw Object.assign(new Error('Choose on or off'), { status: 400 });
+  return inheritance.turn(req.body.on, req.user.userId);
+}));
+
+// Policy Map: every level, and where each part of a policy comes from
+const mapView = [authenticate, requirePermission('policies.view')];
+router.get('/map', ...mapView, answer(req => policyMap.map({ names: can(req.user, 'users.view') })));
+router.get('/map/ou', ...mapView, answer(req => policyMap.forOu(req.query.path, req.query.place)));
+router.get('/map/policy/:id', ...mapView, answer(req => policyMap.forPolicy(req.params.id, req.query.assignment)));
+router.get('/map/student/:id', ...mapView, answer(req => policyMap.forStudent(req.params.id, req.query.place, req.query.site)));
+router.post('/map/move', authenticate, requirePermission('policies.edit'), answer(req => policyMap.move(req.body, req.user.userId)));
+
+router.get('/map/network', ...mapView, answer(req => policyMap.forNetwork(req.query.address, req.query.site)));
+
+// District Allow List: websites that open for everyone, whether or not policies
+// inherit. Part of the District policy.
+const editPolicies = [authenticate, requirePermission('policies.edit')];
+router.get('/allow-list', ...mapView, answer(async () => (await query(
+  `SELECT a.domain, a.notes, a.in_lessons, a.added_at, u.full_name AS added_by_name
+   FROM allowlist_overrides a LEFT JOIN users u ON u.id = a.added_by ORDER BY a.domain`)).rows));
+router.post('/allow-list', ...editPolicies, answer(async (req) => {
+  const { domain, notes, in_lessons: inLessons } = req.body;
+  const site = classifyUrl(String(domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]);
+  if (site.kind !== 'domain') throw Object.assign(new Error('Type a whole website, such as example.org'), { status: 400 });
+  const { rows } = await query(
+    // A website that is there already keeps its switch, unless the request sets it.
+    `INSERT INTO allowlist_overrides (domain, source, notes, added_by, in_lessons) VALUES ($1, 'manual', $2, $3, COALESCE($4, false))
+     ON CONFLICT (domain) DO UPDATE SET notes = COALESCE(EXCLUDED.notes, allowlist_overrides.notes), in_lessons = COALESCE($4, allowlist_overrides.in_lessons) RETURNING domain, notes, in_lessons`,
+    [site.value, String(notes || '').slice(0, 500) || null, req.user.userId, typeof inLessons === 'boolean' ? inLessons : null]);
+  await auditAllowList(req, 'allow_list_added', rows[0]);
+  return rows[0];
+}));
+router.patch('/allow-list/:domain', ...editPolicies, answer(async (req) => {
+  if (typeof req.body.in_lessons !== 'boolean') throw Object.assign(new Error('Choose on or off'), { status: 400 });
+  const { rows } = await query('UPDATE allowlist_overrides SET in_lessons = $2 WHERE domain = $1 RETURNING domain, notes, in_lessons', [req.params.domain, req.body.in_lessons]);
+  if (!rows[0]) throw Object.assign(new Error('Website not found'), { status: 404 });
+  await auditAllowList(req, 'allow_list_changed', rows[0]);
+  return rows[0];
+}));
+router.delete('/allow-list/:domain', ...editPolicies, answer(async (req) => {
+  const { rows } = await query('DELETE FROM allowlist_overrides WHERE domain = $1 RETURNING domain', [req.params.domain]);
+  if (rows[0]) await auditAllowList(req, 'allow_list_removed', rows[0]);
+  return { deleted: !!rows[0] };
+}));
+async function auditAllowList(req, action, details) {
+  await query(`INSERT INTO audit_log (actor_id, action, target_type, details) VALUES ($1, $2, 'policy', $3)`, [req.user.userId, action, JSON.stringify(details)]);
+  await invalidateAllPolicies();
+}
+
+// Google Managed Bookmarks: what the last sync found, and syncing now
+router.get('/bookmarks', ...mapView, answer(() => bookmarks.status()));
+router.post('/bookmarks/sync', ...editPolicies, answer(req => bookmarks.sync(req.user.userId)));
 
 // Filter Groups assigns policies, so it needs their names, but not the rest.
 router.get('/', authenticate, requirePermission('policies.view', 'filter_groups.view'), async (req, res, next) => {
@@ -235,25 +326,7 @@ async function setNetworkPolicy(policyId) {
 // (must come before /:id)
 // ---------------------------------------------------------------------------
 router.get('/ou-list', async (req, res) => {
-  const [fromSettings, fromUsers, fromAssignments] = await Promise.all([
-    query(`SELECT value FROM settings WHERE key = 'google_ous'`),
-    query(`SELECT DISTINCT google_ou AS path FROM users
-           WHERE google_ou IS NOT NULL AND google_ou <> ''
-           ORDER BY google_ou`),
-    query(`SELECT DISTINCT target_ou AS path FROM policy_assignments
-           WHERE target_type = 'ou' AND target_ou IS NOT NULL
-           ORDER BY target_ou`),
-  ]);
-  let fromTree = [];
-  try {
-    fromTree = (JSON.parse(fromSettings.rows[0]?.value || '[]')).map(ou => ou.path).filter(Boolean);
-  } catch { /* google_ous not set or not valid JSON yet — fall back to the other two sources */ }
-  const paths = [...new Set([
-    ...fromTree,
-    ...fromUsers.rows.map(r => r.path),
-    ...fromAssignments.rows.map(r => r.path),
-  ])].sort();
-  res.json(paths);
+  res.json(await policyMap.ouPaths());
 });
 
 // ---------------------------------------------------------------------------
@@ -297,47 +370,7 @@ router.get('/network-policy', async (req, res) => {
 // (must come before /:id)
 // ---------------------------------------------------------------------------
 router.get('/subnet-assignments', async (req, res) => {
-  const { rows } = await query(
-    `SELECT DISTINCT pa.target_subnet::text AS subnet, pa.policy_id
-     FROM policy_assignments pa
-     WHERE pa.target_type = 'subnet' AND pa.target_subnet IS NOT NULL
-     ORDER BY subnet`
-  );
-  const results = [];
-  for (const row of rows) {
-    // Resolve policy directly by ID for subnet (bypass student-chain)
-    const { rows: [pol] } = await query('SELECT * FROM policies WHERE id = $1', [row.policy_id]);
-    if (!pol) continue;
-    // Build a minimal resolved structure matching policyResolver output
-    const [domainRows, catRows, blRows, defaultBlockRows] = await Promise.all([
-      query('SELECT domain, rule_type FROM policy_domain_rules WHERE policy_id = $1', [row.policy_id]),
-      query(`SELECT wc.slug, pcr.action FROM policy_category_rules pcr
-             JOIN website_categories wc ON wc.id = pcr.category_id
-             WHERE pcr.policy_id = $1`, [row.policy_id]),
-      query('SELECT source_id FROM policy_blocklists WHERE policy_id = $1', [row.policy_id]),
-      query('SELECT slug FROM website_categories WHERE is_blocked_default = true'),
-    ]);
-    const allowRules  = domainRows.rows.filter(r => r.rule_type === 'allow').map(r => r.domain);
-    const denyRules   = domainRows.rows.filter(r => r.rule_type === 'deny').map(r => r.domain);
-    const polBlocked  = catRows.rows.filter(r => r.action === 'block').map(r => r.slug);
-    const polAllowed  = catRows.rows.filter(r => r.action === 'allow').map(r => r.slug);
-    const defBlocked  = defaultBlockRows.rows.map(r => r.slug);
-    const blockedCats = [...new Set([...defBlocked, ...polBlocked])].filter(s => !polAllowed.includes(s));
-    results.push({
-      subnet: row.subnet,
-      policy: {
-        ...pol,
-        mode:                pol.mode || 'standard',
-        resolvedAllowDomains: allowRules,
-        resolvedDenyDomains:  denyRules,
-        activeBloclistIds:    blRows.rows.map(r => r.source_id),
-        blockedCategories:    blockedCats,
-        allowedCategories:    polAllowed,
-        siteAccess:           await openForPolicy(row.policy_id),
-      },
-    });
-  }
-  res.json(results);
+  res.json(await subnetPolicies());
 });
 
 // ---------------------------------------------------------------------------
@@ -425,6 +458,10 @@ router.get('/:id', async (req, res) => {
 // ---------------------------------------------------------------------------
 // POST /api/v1/policies  — create
 // ---------------------------------------------------------------------------
+// What a policy doesn't set comes from the level above it, when policies inherit.
+const settingsIn = body => Object.entries(policyLevels.SETTINGS).filter(([, { columns }]) => columns.some(c => Object.hasOwn(body, c))).map(([name]) => name);
+const cleanInherits = list => Object.keys(policyLevels.SETTINGS).filter(name => list.includes(name));
+
 router.post('/', async (req, res) => {
   const {
     name,
@@ -443,10 +480,11 @@ router.post('/', async (req, res) => {
   const { rows: [policy] } = await query(
     `INSERT INTO policies
        (name, description, mode, safe_search, youtube_restricted, block_page_message,
-        block_ai_overviews, block_ai_mode, block_google_lens, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        block_ai_overviews, block_ai_mode, block_google_lens, created_by, inherits)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
     [name, description, mode, safe_search, youtube_restricted, block_page_message,
-     block_ai_overviews, block_ai_mode, block_google_lens, req.user?.id || null]
+     block_ai_overviews, block_ai_mode, block_google_lens, req.user?.id || null,
+     Object.keys(policyLevels.SETTINGS).filter(name => !settingsIn(req.body).includes(name))]
   );
 
   if (is_default) {
@@ -463,7 +501,7 @@ router.post('/', async (req, res) => {
 router.patch('/:id', async (req, res) => {
   const allowed = ['name','description','mode','safe_search','youtube_restricted','block_page_message','youtube_categories','block_direct_ip','default_action',
     'block_ai_overviews','block_ai_mode','block_google_lens',
-    'limit_google_accounts','google_account_domains'];
+    'limit_google_accounts','google_account_domains','allow_bookmarks'];
   const fields  = Object.keys(req.body).filter(k => allowed.includes(k));
 
   if (fields.includes('google_account_domains')) {
@@ -477,6 +515,18 @@ router.patch('/:id', async (req, res) => {
     if (rows[0] && after.limit_google_accounts && !after.google_account_domains.length) {
       return res.status(400).json({ error: 'Add at least one school domain to limit Google accounts' });
     }
+  }
+
+  if (req.body.is_default === false && await getDefaultPolicyId() === req.params.id && await policyLevels.isOn()) {
+    return res.status(400).json({ error: 'Policies inherit from this one. Choose another District policy instead.' });
+  }
+  if (Array.isArray(req.body.inherits)) {
+    req.body.inherits = cleanInherits(req.body.inherits);
+    fields.push('inherits');
+  } else if (settingsIn(req.body).length) { // setting a value here ends inheriting it
+    const { rows } = await query('SELECT inherits FROM policies WHERE id = $1', [req.params.id]);
+    req.body.inherits = (rows[0]?.inherits || []).filter(name => !settingsIn(req.body).includes(name));
+    fields.push('inherits');
   }
 
   let policy;
@@ -520,6 +570,8 @@ router.patch('/:id', async (req, res) => {
   }
 
   await invalidateAllPolicies();
+  // The first policy that uses bookmarks fetches them, and later ones once a night.
+  if (req.body.allow_bookmarks === true && !(await bookmarks.status()).synced_at) bookmarks.sync(req.user?.userId).catch(err => console.error('[sync] bookmarks:', err.message));
   res.json(policy);
 });
 
@@ -533,6 +585,7 @@ router.delete('/:id', async (req, res) => {
   }
   const { rows } = await query('DELETE FROM policies WHERE id = $1 RETURNING id', [req.params.id]);
   if (!rows[0]) return res.status(404).json({ error: 'Policy not found' });
+  await invalidateAllPolicies();
   res.json({ deleted: rows[0].id });
 });
 
@@ -544,20 +597,11 @@ router.post('/:id/clone', async (req, res) => {
     const { rows: [src] } = await client.query('SELECT * FROM policies WHERE id = $1', [req.params.id]);
     if (!src) return null;
 
+    // Everything except whose default it is. Who it is assigned to isn't copied either.
+    const columns = Object.keys(src).filter(c => !['id', 'name', 'is_default', 'is_network_policy', 'created_by', 'created_at', 'updated_at'].includes(c));
     const { rows: [copy] } = await client.query(
-      `INSERT INTO policies
-         (name, description, mode, safe_search, youtube_restricted, block_page_message,
-          block_ai_overviews, block_ai_mode, block_google_lens,
-          limit_google_accounts, google_account_domains, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-      [
-        `${src.name} (copy)`, src.description, src.mode,
-        src.safe_search, src.youtube_restricted, src.block_page_message,
-        src.block_ai_overviews, src.block_ai_mode, src.block_google_lens,
-        src.limit_google_accounts, src.google_account_domains,
-        req.user?.id || null,
-      ]
-    );
+      `INSERT INTO policies (name, created_by, ${columns.join(', ')})
+       SELECT name || ' (copy)', $2, ${columns.join(', ')} FROM policies WHERE id = $1 RETURNING *`, [src.id, req.user?.id || null]);
     await client.query(
       `INSERT INTO policy_domain_rules (policy_id, domain, rule_type)
        SELECT $1, domain, rule_type FROM policy_domain_rules WHERE policy_id = $2`,
@@ -571,6 +615,16 @@ router.post('/:id/clone', async (req, res) => {
     await client.query(
       `INSERT INTO policy_category_rules (policy_id, category_id, action)
        SELECT $1, category_id, action FROM policy_category_rules WHERE policy_id = $2`,
+      [copy.id, req.params.id]
+    );
+    await client.query(
+      `INSERT INTO policy_url_rules (policy_id, pattern, rule_type, source, added_by)
+       SELECT $1, pattern, rule_type, source, added_by FROM policy_url_rules WHERE policy_id = $2`,
+      [copy.id, req.params.id]
+    );
+    await client.query(
+      `INSERT INTO youtube_video_rules (policy_id, video_id, action, title, channel_title, thumbnail_url, category_id, category_name, added_by)
+       SELECT $1, video_id, action, title, channel_title, thumbnail_url, category_id, category_name, added_by FROM youtube_video_rules WHERE policy_id = $2`,
       [copy.id, req.params.id]
     );
     return copy;
@@ -798,6 +852,7 @@ router.post('/:id/blocklists', async (req, res) => {
     'INSERT INTO policy_blocklists (policy_id, source_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',
     [req.params.id, source_id]
   );
+  await invalidateAllPolicies();
   res.status(201).json({ policy_id: req.params.id, source_id });
 });
 
@@ -806,6 +861,7 @@ router.delete('/:id/blocklists/:sourceId', async (req, res) => {
     'DELETE FROM policy_blocklists WHERE policy_id = $1 AND source_id = $2',
     [req.params.id, req.params.sourceId]
   );
+  await invalidateAllPolicies();
   res.json({ ok: true });
 });
 

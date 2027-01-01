@@ -82,3 +82,23 @@ test('too many sites at once: a page waits, and nothing is remembered as blocked
   await assert.rejects(open('other.example', policy));
   assert.equal(went.length, 0, 'no server: it opens');
 });
+
+test('policies that inherit: what a lower level allows is asked about, what the district allows is not', async () => {
+  reset();
+  const policy = { mode: 'standard', closest: true, resolvedAllowDomains: ['district.example', 'school.example'], final: { allow: ['district.example'] } };
+  assert.deepEqual([await open('district.example', policy), await open('school.example', policy)], ['not asked', 'asked']);
+  answers['bad.school.example'] = { blocked: true, seconds: 0 };
+  const pages = { ...policy, resolvedUrlRules: [{ pattern: 'school.example/ok', rule_type: 'allow', priority: 14 }] };
+  assert.equal(await open('bad.school.example', pages), 'policy');
+  assert.equal(await open('bad.school.example', pages), 'policy', 'an allowed page can outrank the rule, so it is asked again');
+});
+
+test('policies that inherit: a part the district closes of a site it allows is asked about', async () => {
+  reset();
+  const policy = { mode: 'standard', closest: true, resolvedAllowDomains: ['hole.example'], final: { allow: ['hole.example', 'open.sub.hole.example'], deny: ['sub.hole.example'] },
+    resolvedUrlRules: [{ pattern: '||hole.example/', rule_type: 'allow', priority: 1307 }] };
+  answers['sub.hole.example'] = answers['deep.sub.hole.example'] = { blocked: true, seconds: 0 };
+  const result = [];
+  for (const host of ['sub.hole.example', 'deep.sub.hole.example', 'hole.example', 'open.sub.hole.example']) result.push(await open(host, policy));
+  assert.deepEqual(result, ['policy', 'policy', 'not asked', 'not asked']);
+});
