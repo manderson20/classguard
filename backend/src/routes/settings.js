@@ -12,6 +12,7 @@ const schoolTime          = require('../services/schoolTime');
 const screenTimeIdle      = require('../services/screenTimeIdle');
 const teacherUtilization  = require('../services/teacherUtilization');
 const evidenceRetention   = require('../services/evidenceRetention');
+const { SECRET_KEY }      = require('../services/storedSecrets');
 const signIns             = require('../services/signIns');
 const usageRetention      = require('../services/usageRetention');
 const { hasControl, isServerList } = require('../services/hostConfig');
@@ -103,7 +104,6 @@ const SENT_TO = {
   smtp_host: ['smtp_password'], ldap_url: ['ldap_bind_password'], zammad_url: ['zammad_token'],
   snipeit_url: ['snipeit_token', 'snipeit_client_secret'], ai_base_url: ['ai_api_key'],
 };
-const SECRET_KEY = /secret|password|passphrase|token$|api_key|service_account_json/;
 
 // Deciding which account type a Google OU gets is assigning roles, so it takes
 // a super admin like every other way of doing that.

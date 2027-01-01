@@ -14,6 +14,7 @@ const { keaCommand } = require('../services/kea');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { getResourceUsage } = require('../services/systemResources');
+const storedSecrets = require('../services/storedSecrets');
 const osUpdates = require('../services/osUpdates');
 const { callServer } = require('../services/clusterLink');
 
@@ -127,6 +128,16 @@ async function getClusterResources() {
 router.get('/resources', ...auth, async (req, res) => {
   try {
     res.json(await getClusterResources());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Whether the passwords ClassGuard keeps are scrambled in the database. Never the
+// passwords, only what they are for.
+router.get('/stored-secrets', ...auth, async (req, res) => {
+  try {
+    res.json(await storedSecrets.status());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
