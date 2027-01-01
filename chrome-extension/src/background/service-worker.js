@@ -11,6 +11,7 @@ import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { handleSiteReply }        from '../lib/siteCheck.js';
 import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/imageCheck.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
+import { IDLE_SECONDS, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
@@ -21,7 +22,6 @@ const BRANDING_TS_KEY    = 'cg_branding_ts';
 const ALARM_POLICY_SYNC  = 'cg-policy-sync';
 const ALARM_HEARTBEAT    = 'cg-heartbeat';
 const ALARM_KEYWORD_SYNC = 'cg-keyword-sync';
-const IDLE_THRESHOLD_SECONDS = 60;
 const SEARCH_HOSTS = { url: [{ hostContains: '.google.' }, { hostPrefix: 'google.' }, { hostSuffix: 'bing.com' }] };
 
 // ---------------------------------------------------------------------------
@@ -44,6 +44,8 @@ chrome.runtime.onStartup.addListener(init);
 // reboot. The alarms themselves persist across restarts; only the listeners
 // need re-registering.
 chrome.alarms.onAlarm.addListener(onAlarm);
+// The moment it's locked, left or used again, not up to 30 seconds later.
+chrome.idle.onStateChanged.addListener((state) => { recordScreenTime(state).catch(() => {}); });
 chrome.tabs.onUpdated.addListener(onTabUpdated);
 chrome.tabs.onRemoved.addListener(onTabRemoved);
 chrome.webNavigation.onBeforeNavigate.addListener(onBeforeNavigate);
@@ -65,11 +67,7 @@ async function init() {
   await chrome.alarms.create(ALARM_HEARTBEAT,    { periodInMinutes: 0.5 });
   await chrome.alarms.create(ALARM_KEYWORD_SYNC, { periodInMinutes: 360 }); // every 6 hours
 
-  // Screen-time tracking — IDLE_THRESHOLD_SECONDS is both the detection
-  // window passed to queryState() below and Chrome's own idle-state
-  // granularity; 60s keeps it well above the 30s heartbeat interval so a
-  // single missed beat can't flip the state spuriously.
-  chrome.idle.setDetectionInterval(IDLE_THRESHOLD_SECONDS);
+  chrome.idle.setDetectionInterval(IDLE_SECONDS); // for onStateChanged
 
   const jwt = await getStoredJWT();
   if (jwt) {
@@ -675,17 +673,15 @@ async function downloadChatAttachment(messageId, filename) {
 // ---------------------------------------------------------------------------
 // Heartbeat
 // ---------------------------------------------------------------------------
-function queryIdleState() {
-  return new Promise((resolve) => chrome.idle.queryState(IDLE_THRESHOLD_SECONDS, resolve));
-}
-
 async function sendHeartbeat() {
+  // Also without a connection or sign-in: it's sent once there is one.
+  await recordScreenTime().catch(() => {});
   const jwt = await getStoredJWT();
   if (!jwt) return;
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    const idleState = await queryIdleState(); // 'active' | 'idle' | 'locked'
+    const screenTime = await screenTimeToSend();
     const reply = await apiFetch('/extension/heartbeat', {
       method: 'POST',
       jwt,
@@ -693,9 +689,10 @@ async function sendHeartbeat() {
         url:    tab?.url   || null,
         title:  tab?.title || null,
         socket: isConnected(),
-        idle_state: idleState,
+        screen_time: screenTime,
       },
     });
+    await screenTimeSent(screenTime, reply);
     await setAiChatRecording(reply?.record_ai_chats === true);
   } catch {}
 }

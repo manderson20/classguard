@@ -26,6 +26,7 @@ const { forChrome, isOn } = require('../services/dryRun');
 const passiveMode         = require('../services/passiveMode');
 const siteReview          = require('../services/siteReview');
 const staffCodes          = require('../services/staffCodes');
+const screenTime          = require('../services/screenTime');
 const { lockerName }      = require('../services/screenLock');
 
 // Categories worth a proactive look even with no flagged text on the page
@@ -184,7 +185,7 @@ router.post('/register', authenticate, async (req, res) => {
 // POST /api/v1/extension/heartbeat
 // Periodic liveness signal from the extension (~every 30 s).
 // Also re-registers the IP → student mapping so it doesn't expire.
-// Body: { url?, title?, socket? }
+// Body: { url?, title?, socket?, screen_time? }
 // ---------------------------------------------------------------------------
 router.post('/heartbeat', authenticate, async (req, res) => {
   const studentId  = req.user.userId;
@@ -201,10 +202,16 @@ router.post('/heartbeat', authenticate, async (req, res) => {
     );
   }
 
+  // Left out of the answer when it couldn't be saved, so Chrome sends it again.
+  const recordScreenTime = req.body.screen_time
+    ? await screenTime.recordFromChrome(req.user, deviceId, req.body.screen_time).catch(
+      err => console.error('[screen-time]', err.message))
+    : undefined;
+
   // Tells the extension whether to read AI chats for this person. Anything
   // going wrong here means no.
   const recordAiChats = await aiChats.isRecording(req.user.role).catch(() => false);
-  res.json({ ok: true, record_ai_chats: recordAiChats });
+  res.json({ ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime });
 });
 
 // ---------------------------------------------------------------------------
@@ -225,7 +232,8 @@ router.post('/ai-chat', authenticate, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Screen Time — stitches consecutive 'active' heartbeats (every 30s, see
+// Screen time from an extension older than 0.0.35, until it has updated itself.
+// Stitches consecutive 'active' heartbeats (every 30s, see
 // chrome-extension's ALARM_HEARTBEAT) into continuous intervals rather than
 // storing one row per heartbeat. 'idle'/'locked' closes the open interval;
 // a gap bigger than SCREEN_TIME_GAP_THRESHOLD_MS (e.g. the laptop was
