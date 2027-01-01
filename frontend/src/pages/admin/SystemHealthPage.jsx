@@ -168,7 +168,7 @@ export default function SystemHealthPage() {
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-semibold text-slate-800 text-sm">{label}</span>
                   <span className="text-sm">
-                    {!d.configured ? <Status kind="off">Not configured</Status>
+                    {!d.configured ? <Status kind="off">Not Configured</Status>
                       : d.lastError ? <Status kind="bad">Error</Status> : <Status kind="good">OK</Status>}
                   </span>
                 </div>

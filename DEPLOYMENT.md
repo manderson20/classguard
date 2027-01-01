@@ -112,9 +112,21 @@ docker compose run --rm migrate    # re-run migrations (idempotent, safe)
 `install.sh` leaves Google OAuth commented out in `.env` — Google sign-in,
 Workspace sync, and the Chrome extension all need a real domain and Google
 Cloud OAuth credentials, set up in [§5](#5-google-admin--service-account-and-domain-wide-delegation)
-and [§6](#6-google-admin--force-installing-the-chrome-extension) below. Once
-`APP_URL` changes from an IP to a real domain, rebuild the frontend so it
-picks it up:
+The steps are in one guide, **Chromebook Setup**: in ClassGuard under **Help
+Center**, and on the
+[wiki](https://github.com/manderson20/classguard/wiki/Chromebook-Setup). It covers
+the sign-in client, a test on one student, the settings in Google Admin, rolling
+out to everyone and undoing it.
+
+On the server there is nothing to run. ClassGuard builds and signs the extension
+itself, and serves it at `https://classguard.yourdomain.org/downloads/`. Chrome
+needs a valid certificate at that address, see
+[§7](#7-tls-certificate--lets-encrypt-via-dns-01).
+
+The key that signs the extension is made by itself on a new install, and every
+server that joins the cluster gets the same one. The **High Availability** page shows
+whether each server has it. The Extension ID depends on this key, so include the
+identity keys when you make a configuration backup.
 
 ```bash
 docker compose build frontend
@@ -274,6 +286,19 @@ curl https://classguard.yourdomain.org/api/v1/sync/status \
 
 ## 6. Google Admin — force-installing the Chrome extension
 
+<<<<<<< HEAD
+The steps are in one guide, **Chromebook Setup**: in ClassGuard under **Help
+Center**, and on the
+[wiki](https://github.com/manderson20/classguard/wiki/Chromebook-Setup). It covers
+the sign-in client, a test on one student, the settings in Google Admin, rolling
+out to everyone and undoing it.
+
+On the server there is nothing to run. ClassGuard builds the extension by itself
+within about a minute after the client ID is saved under **System > Integrations
+> Google Workspace > Chrome Extension**, and serves it at
+`https://classguard.yourdomain.org/downloads/`. Chrome needs a valid certificate
+at that address, see [§7](#7-tls-certificate--lets-encrypt-via-dns-01).
+=======
 ClassGuard builds and signs the extension itself. Open **Integrations → Google
 Workspace → Chrome Extension**, save the **OAuth Client ID**, and follow the steps on that
 page. It shows the Extension ID, the Update URL and the settings to paste into
@@ -286,6 +311,7 @@ identity keys when you make a configuration backup.
 
 Students will receive the extension silently on their next Chrome sign-in.
 It cannot be removed or disabled by the user.
+>>>>>>> origin/main
 
 ---
 

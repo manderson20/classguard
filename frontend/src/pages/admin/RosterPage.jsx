@@ -55,7 +55,7 @@ function OverviewTab({ status }) {
             <div>
               <div className="font-semibold text-slate-900">Google Classroom</div>
               <div className="text-xs text-slate-500">
-                {classroom.configured ? 'Service account configured' : 'Not configured'}
+                {classroom.configured ? 'Service Account Configured' : 'Not Configured'}
               </div>
             </div>
           </div>
@@ -147,7 +147,7 @@ function ClassroomTab() {
         <button onClick={sync} disabled={!status.configured||syncing} className="btn-primary">{syncing?'Syncing…':'Sync Now'}</button>
       </PageActions>
       <div className="flex flex-wrap items-center gap-4 text-sm">
-        <Status kind={status.configured ? 'good' : 'warn'}>{status.configured ? 'Service account configured' : 'Not configured'}</Status>
+        <Status kind={status.configured ? 'good' : 'warn'}>{status.configured ? 'Service Account Configured' : 'Not Configured'}</Status>
         {status.last_sync && <span className="text-slate-500">Last sync: {new Date(status.last_sync).toLocaleString()}</span>}
       </div>
 

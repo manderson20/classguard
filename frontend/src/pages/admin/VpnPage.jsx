@@ -536,7 +536,7 @@ export default function VpnPage() {
             checked={cfg.scep_enabled === true}
             disabled={!cfg.ca_cert_pem}
             onChange={e => set('scep_enabled', e.target.checked)} />
-          Enable SCEP server {!cfg.ca_cert_pem && <span className="text-xs text-slate-500">(generate a CA first)</span>}
+          Enable SCEP Server {!cfg.ca_cert_pem && <span className="text-xs text-slate-500">(generate a CA first)</span>}
         </label>
 
         <div className="grid sm:grid-cols-2 gap-4 mb-4">

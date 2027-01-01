@@ -915,7 +915,7 @@ function GoogleLdapSection() {
   };
 
   const statusLabel = !configured
-    ? 'Not configured'
+    ? 'Not Configured'
     : !enabled
       ? 'Configured, but disabled'
       : testResult?.ok
@@ -1211,7 +1211,7 @@ function ExtensionOAuthSection({ extensionId }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <Status kind={configured ? 'good' : 'warn'}>{configured ? 'Set up' : 'Not set up'}</Status>
+        <Status kind={configured ? 'good' : 'warn'}>{configured ? 'Set Up' : 'Not Set Up'}</Status>
         <span className="text-sm text-slate-600">
           {configured ? 'Rebuilds automatically when changed.' : 'The extension cannot install on any device until this is set.'}
         </span>
@@ -1224,7 +1224,7 @@ function ExtensionOAuthSection({ extensionId }) {
           client ID, enter it under Settings here. If you don't recognize it, there is nothing to do.
         </div>
       )}
-      <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">Needs its own OAuth client, of the type <strong>Chrome Extension</strong>. If this is blank, Chrome doesn't install the extension and shows no error. <InstructionsLink to="integrations" /></div>
+      <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">Needs its own OAuth client, of the type <strong>Chrome Extension</strong>. If this is blank, Chrome doesn't install the extension and shows no error. <InstructionsLink to="chromebook-setup" /></div>
 
       {modal && (
         <Modal wide title="Chrome Extension OAuth Client ID" onClose={()=>setModal(null)}>
@@ -1291,14 +1291,9 @@ function ExtensionSection() {
           </div>
 
           <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 2: Add It in Google Admin</div>
-            <p className="text-xs text-slate-500 mb-2">In Google Admin, add the extension by ID from a custom URL, for your student OU. <InstructionsLink to="integrations" /></p>
-          </div>
-
-          <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 3: Force-Install and Set Managed Storage</div>
+            <div className="text-sm font-semibold text-slate-700 mb-1">Step 2: Copy the Managed Configuration</div>
             <p className="text-xs text-slate-500 mb-2">
-              Set the install policy to <strong>Force install</strong>. In the same screen's Policy for extensions (JSON), paste:
+              It tells the extension where this server is. It goes in Google Admin under <strong>Policy for extensions</strong>.
             </p>
             <div className="relative">
               <pre className="bg-slate-800 text-green-300 text-xs rounded p-3 overflow-auto leading-5">{policy}</pre>
@@ -1309,18 +1304,15 @@ function ExtensionSection() {
                 {copied === 'policy' ? 'Copied!' : 'Copy'}
               </button>
             </div>
-            <p className="text-xs text-slate-400 mt-1">The extension reads the server address from this policy, so a new address needs no rebuild.</p>
           </div>
 
           <div>
-            <div className="text-sm font-semibold text-slate-700 mb-1">Step 4: Approve Its Sign-In</div>
-            <p className="text-xs text-slate-500 mb-2">Without this, Google asks each student for access, and a student who clicks <strong>Deny</strong> isn't filtered or monitored in Chrome. <InstructionsLink to="integrations" /></p>
-            <ol className="text-xs text-slate-500 space-y-1.5 list-decimal list-inside">
-              <li>Google Admin › Security › Access and data control › API controls › <strong>Manage App Access</strong> › <strong>Configure new app</strong>.</li>
-              <li>Search for the OAuth Client ID from the section above and click the app.</li>
-              <li>For the scope, pick the same OU the extension is force-installed in.</li>
-              <li>For access to Google data, choose <strong>Trusted</strong>, then finish.</li>
-            </ol>
+            <div className="text-sm font-semibold text-slate-700 mb-1">Step 3: Follow the Setup Guide</div>
+            <p className="text-sm text-slate-700">
+              <Link to="/help/chromebook-setup" className="text-primary-700 font-medium hover:underline">Chromebook Setup</Link>{' '}
+              has every step in Google Admin, with a test on one student first. Don&apos;t skip allowing the sign-in:
+              a student who clicks <strong>Deny</strong> isn&apos;t filtered or monitored in Chrome.
+            </p>
           </div>
 
           <div className="bg-green-50 border border-green-200 rounded p-3 text-xs text-green-800">Chrome installs new versions by itself, usually within a few hours of a ClassGuard update.</div>
@@ -2193,7 +2185,7 @@ function ZabbixSection() {
             <button type="button" className="btn-primary text-sm mt-2" onClick={download}>Download Template</button>
           </li>
           <li>
-            <p className="font-medium text-slate-800">Create a host, or use the ones you have</p>
+            <p className="font-medium text-slate-800">Create a Host, or Use the Ones You Have</p>
             <p>In Zabbix, create a host named <strong>ClassGuard</strong> with the template <strong>ClassGuard system by HTTP</strong>. <InstructionsLink to="integrations" /></p>
           </li>
           <li>

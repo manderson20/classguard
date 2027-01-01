@@ -326,7 +326,7 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
 
   return (
     <Section title="Mail Server (SMTP)">
-      <p className="text-sm text-slate-600 mb-4">The mail server for all ClassGuard emails. Choose who gets alerts under Safety Alerts &gt; Alerting.</p>
+      <p className="text-sm text-slate-600 mb-4">The mail server for all ClassGuard emails. Choose who gets alerts under Safety Alerts › Alerting.</p>
       {appLoading ? <div className="text-slate-500 text-sm">Loading…</div> : (
         <>
           <Field label="SMTP Host">
