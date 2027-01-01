@@ -123,7 +123,7 @@ export default function DnsLogs() {
   const [searchParams] = useSearchParams();
 
   const [filters, setFilters] = useState({
-    student_id: '',
+    student_id: searchParams.get('student_id') || '',
     domain:     '',
     action:     searchParams.get('action') || '',
     from:       toLocalInput(Date.now() - 86400_000),
@@ -294,7 +294,7 @@ export default function DnsLogs() {
         </table>
       </div>
       ) : (
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -311,7 +311,7 @@ export default function DnsLogs() {
               const key = row.id ?? i;
               return (
               <Fragment key={key}>
-                <tr>
+                <tr className="relative">
                   <td className="font-mono text-xs text-slate-500 whitespace-nowrap">
                     {new Date(row.queried_at).toLocaleString()}
                   </td>
@@ -337,11 +337,11 @@ export default function DnsLogs() {
                       {row.domain}
                     </button>
                   </td>
-                  <td className="text-slate-500">{row.query_type || 'A'}</td>
+                  <td className="max-md:hidden! text-slate-500">{row.query_type || 'A'}</td>
                   <td>
                     <Status kind={(ACTIONS[row.action] || ACTIONS.unknown)[0]}>{ACTIONS[row.action]?.[1] || row.action}</Status>
                   </td>
-                  <td className="text-right">
+                  <td className="text-right max-md:absolute! max-md:right-2 max-md:top-2">
                     {row.action === 'blocked' && (
                       <RowMenu label={row.domain} items={[
                         { label: 'Show why it was blocked', onClick: () => setWhyKey(whyKey === key ? null : key) },

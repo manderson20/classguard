@@ -40,12 +40,12 @@ function OverrideCodeModal({ request, onClose }) {
   });
 
   return (
-    <Modal title="Create Override Code" onClose={onClose} footer={code ? <>
+    <Modal title="Generate Override Code" onClose={onClose} footer={code ? <>
       <button className="btn-secondary" onClick={() => navigator.clipboard.writeText(code)}>Copy Code</button>
       <button className="btn-primary" onClick={onClose}>Done</button>
     </> : <>
       <button className="btn-secondary" onClick={onClose}>Cancel</button>
-      <button className="btn-primary" onClick={() => generate.mutate()} disabled={generate.isPending}>{generate.isPending ? 'Creating…' : 'Create Code'}</button>
+      <button className="btn-primary" onClick={() => generate.mutate()} disabled={generate.isPending}>{generate.isPending ? 'Generating…' : 'Generate Code'}</button>
     </>}>
       {!code ? (
         <>
@@ -376,7 +376,7 @@ function OpenSites({ canClose, canCloseWide }) {
                   {canClose && (canCloseWide || !['policy', 'district'].includes(s.target)) && (
                     <button className="btn-secondary btn-sm" onClick={() => close.mutate(s.id)} disabled={close.isPending}
                       aria-label={`Close ${s.host} for ${OPEN_FOR[s.target] || s.name}`}>
-                      Close Site
+                      Close
                     </button>
                   )}
                 </td>
@@ -455,7 +455,7 @@ export default function UnblockRequestsPage() {
                       <div className="text-xs mt-0.5">
                         {r.student_id
                           ? <Status kind="good" title="Signed in with their Google account">Verified</Status>
-                          : <Status kind="warn" title="Typed on the block page without signing in, so the name isn't checked">Typed Name, Not Checked</Status>}
+                          : <Status kind="warn" title="Typed on the block page without signing in, so the name isn't checked">Self-reported</Status>}
                       </div>
                     </td>
                     <td className="md:max-w-xs"><span className="line-clamp-3 break-words" title={r.reason}>{r.reason || <span className="text-slate-400">No reason given</span>}</span></td>
@@ -471,7 +471,7 @@ export default function UnblockRequestsPage() {
                               Approve
                             </button>
                             <button className="btn-secondary btn-sm max-md:flex-1" onClick={() => setModal({ type: 'deny', request: r })}>Deny</button>
-                            {r.kind !== 'pictures' && <RowMenu label={r.domain} items={[{ label: 'Create Override Code', onClick: () => setModal({ type: 'override', request: r }) }]} />}
+                            {r.kind !== 'pictures' && <RowMenu label={r.domain} items={[{ label: 'Generate Override Code', onClick: () => setModal({ type: 'override', request: r }) }]} />}
                           </div>
                         )}
                       </td>

@@ -46,12 +46,12 @@ export default function StudentCard({ s, lesson, selected, onSelect, screens, fr
   const ownFilter = s.filter && lessonSummary(s.filter) !== lessonSummary(lesson);
   return (
     <article aria-label={s.name} className={`bg-white rounded-xl border ${selected ? 'border-primary-600 ring-2 ring-primary-600' : s.blocked && !s.byClass ? 'border-rose-400' : 'border-slate-200'}`}>
-      <div className="px-3 h-10 flex items-center gap-2">
+      <div className="px-3 h-10 pointer-coarse:h-12 flex items-center gap-2">
         <input type="checkbox" className="w-4 h-4 flex-shrink-0" checked={selected} onChange={() => onSelect(student.id)} aria-label={`Select ${s.name}`} />
         <b className="text-sm text-slate-900 truncate" title={s.name}>{s.name}</b>
         {device && <span className="ml-auto text-slate-500 flex-shrink-0" title={device}><Icon path={mac ? mdiApple : mdiLaptop} size={0.7} title={device} /></span>}
         <span className={device ? '' : 'ml-auto'}>
-          <Menu label={`More for ${s.name}`} className="text-slate-500 hover:text-slate-900 flex" items={menu}><Icon path={mdiDotsHorizontal} size={0.8} /></Menu>
+          <Menu label={`More for ${s.name}`} className="text-slate-500 hover:text-slate-900 flex items-center justify-center pointer-coarse:-mr-3" items={menu}><Icon path={mdiDotsHorizontal} size={0.8} /></Menu>
         </span>
       </div>
       {screens && <Screen s={s} frame={frame} now={now} locked={locked} onOpen={onOpen} />}

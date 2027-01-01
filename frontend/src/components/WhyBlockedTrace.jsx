@@ -67,7 +67,7 @@ export function Trace({ data, showChain = true }) {
       <div>
         <ol className="space-y-1">
           {data.trace.map((step, i) => (
-            <li key={i} className="flex items-center gap-2">
+            <li key={i} className="flex flex-wrap items-center gap-x-2">
               <span className="w-4 text-slate-400">{i + 1}.</span>
               <span className="text-slate-700">{STEP_LABELS[step.step] || step.step}</span>
               {step.policy_name && <span className="text-slate-400">({step.policy_name})</span>}
@@ -103,7 +103,7 @@ export function Trace({ data, showChain = true }) {
               );
             })}
             {data.policy_chain.inherited_levels?.map(l => (
-              <li key={`${l.kind}${l.target}${l.id}`} className="flex items-center gap-2">
+              <li key={`${l.kind}${l.target}${l.id}`} className="flex flex-wrap items-center gap-x-2">
                 <span className="w-4" />
                 <span className="text-slate-600">{{ district: 'District', ou: `OU ${l.target}`, group: `Group ${l.target}`, student: 'This student' }[l.kind]}: {l.name}</span>
               </li>

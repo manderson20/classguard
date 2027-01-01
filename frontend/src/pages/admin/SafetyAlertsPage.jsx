@@ -4,11 +4,16 @@ import { Link } from 'react-router';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import InstructionsLink from '../../components/InstructionsLink';
+import PageHeader from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
+import { ask } from '../../lib/ask';
 
 function Section({ title, children }) {
   return (
-    <div className="card p-6 mb-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-4">{title}</h2>
+    <div className="card p-4 sm:p-6 mb-5">
+      <h2 className="font-semibold text-slate-900 mb-2">{title}</h2>
       {children}
     </div>
   );
@@ -16,12 +21,12 @@ function Section({ title, children }) {
 
 function Field({ label, hint, children }) {
   return (
-    <div className="flex items-start gap-4 py-3 border-b border-slate-50 last:border-0">
+    <div className="flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-4 py-3">
       <div className="flex-1">
         <div className="text-sm font-medium text-slate-800">{label}</div>
-        {hint && <div className="text-xs text-slate-400 mt-0.5">{hint}</div>}
+        {hint && <div className="text-xs text-slate-500 mt-0.5">{hint}</div>}
       </div>
-      <div className="flex-shrink-0 w-64">{children}</div>
+      <div className="w-full sm:w-96">{children}</div>
     </div>
   );
 }
@@ -34,10 +39,11 @@ const KEYWORD_CATEGORIES = [
 
 function FlaggedKeywordsTab() {
   const qc = useQueryClient();
+  const mayEdit = useAuth().can('safety_alerts.edit');
   const [newKeyword, setNewKeyword]   = useState('');
   const [newCategory, setNewCategory] = useState('profanity');
 
-  const { data: keywords = [], isLoading } = useQuery({
+  const { data: keywords = [], isLoading, error } = useQuery({
     queryKey: ['content-keywords'],
     queryFn:  () => api.get('/extension/keywords/manage'),
   });
@@ -57,59 +63,53 @@ function FlaggedKeywordsTab() {
     onSuccess:  () => qc.invalidateQueries({ queryKey: ['content-keywords'] }),
   });
 
+  const problem = error || add.error || toggle.error || remove.error;
+
   return (
-    <Section title="Flagged Keywords">
+    <>
       <p className="text-sm text-slate-600 mb-4">
         The extension checks page text on the device. A match takes a screenshot for review. Your list stays on your own
         server.
       </p>
 
-      <div className="flex items-center gap-2 mb-4">
-        <input
-          className="input flex-1"
-          placeholder="Add a keyword or short phrase…"
-          value={newKeyword}
-          onChange={e => setNewKeyword(e.target.value)}
-        />
-        <select className="input w-44" value={newCategory} onChange={e => setNewCategory(e.target.value)}>
-          {KEYWORD_CATEGORIES.map(c => <option key={c} value={c}>{keywordLabel(c)}</option>)}
-        </select>
-        <button
-          className="btn-primary"
-          disabled={!newKeyword.trim() || add.isPending}
-          onClick={() => add.mutate()}
-        >
-          Add
-        </button>
-      </div>
-
-      {isLoading ? (
-        <div className="text-slate-400 text-sm">Loading…</div>
-      ) : keywords.length === 0 ? (
-        <div className="text-slate-400 text-sm">No keywords configured yet.</div>
-      ) : (
-        <div className="border border-slate-100 rounded-lg divide-y divide-slate-50 max-h-80 overflow-y-auto">
-          {keywords.map(k => (
-            <div key={k.id} className={`flex items-center gap-3 px-3 py-2 text-sm ${!k.is_active ? 'opacity-40' : ''}`}>
-              <span className="font-mono flex-1 truncate">{k.keyword}</span>
-              <span className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">{keywordLabel(k.category)}</span>
-              <button
-                className="text-xs text-primary-600 hover:underline w-20 text-right"
-                onClick={() => toggle.mutate({ id: k.id, is_active: !k.is_active })}
-              >
-                {k.is_active ? 'Disable' : 'Enable'}
-              </button>
-              <button
-                className="text-xs text-red-500 hover:underline"
-                onClick={() => remove.mutate(k.id)}
-              >
-                Delete
-              </button>
-            </div>
-          ))}
-        </div>
+      {mayEdit && (
+        <form className="grid grid-cols-[1fr_auto] sm:flex gap-2 mb-4" onSubmit={e => { e.preventDefault(); add.mutate(); }}>
+          <input className="input col-span-2 sm:w-80" placeholder="Keyword or Short Phrase" aria-label="Keyword or short phrase"
+            value={newKeyword} onChange={e => setNewKeyword(e.target.value)} />
+          <select className="input sm:w-44" aria-label="Category" value={newCategory} onChange={e => setNewCategory(e.target.value)}>
+            {KEYWORD_CATEGORIES.map(c => <option key={c} value={c}>{keywordLabel(c)}</option>)}
+          </select>
+          <button className="btn-primary" disabled={!newKeyword.trim() || add.isPending}>Add Keyword</button>
+        </form>
       )}
-    </Section>
+      {problem && <p role="alert" className="text-sm text-red-600 mb-3">{problem.message}</p>}
+
+      <div className="table-card">
+        <table>
+          <thead><tr><th>Keyword</th><th>Category</th><th>Status</th><th /></tr></thead>
+          <tbody>
+            {!keywords.length && !error && (
+              <tr><td colSpan={4} className="py-8! text-center text-slate-500">{isLoading ? 'Loading…' : 'No keywords yet.'}</td></tr>
+            )}
+            {keywords.map(k => (
+              <tr key={k.id}>
+                <td className="font-semibold text-slate-900 break-words">{k.keyword}</td>
+                <td>{keywordLabel(k.category)}</td>
+                <td>{k.is_active ? <Status kind="good">Enabled</Status> : <Status kind="off">Disabled</Status>}</td>
+                <td className="text-right">
+                  {mayEdit && <RowMenu label={k.keyword} items={[
+                    { label: k.is_active ? 'Disable' : 'Enable', onClick: () => toggle.mutate({ id: k.id, is_active: !k.is_active }) },
+                    { label: 'Delete', danger: true, onClick: async () => {
+                      if (await ask({ title: `Delete “${k.keyword}”?`, text: 'Pages with it are no longer flagged.' })) remove.mutate(k.id);
+                    } },
+                  ]} />}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -159,7 +159,7 @@ function AlertingTab() {
             <input className="input" value={recipients} onChange={e => setRecipients(e.target.value)} aria-label="Email addresses of the district list" placeholder="safety@example.org, admin@example.org" />
           </Field>
 
-          <div className="flex items-center gap-3 mt-4">
+          <div className="flex flex-wrap items-center gap-3 mt-4">
             <button className="btn-primary" onClick={() => save.mutate()}>Save</button>
             <button className="btn-secondary" disabled={sendTest.isPending} onClick={() => { setTestResult(null); sendTest.mutate(); }}>
               {sendTest.isPending ? 'Sending…' : 'Send Test Alert'}
@@ -202,21 +202,21 @@ function SchoolPeople({ school, mayEdit }) {
     <div className="py-4 border-t border-slate-100 first:border-0" role="group" aria-label={school.name}>
       <div className="flex items-center justify-between mb-2">
         <h3 className="text-sm font-semibold text-slate-800">{school.name}</h3>
-        {mayEdit && <button className="text-sm text-primary-600 hover:underline" onClick={() => setDraft([...people, { ...NEW_PERSON }])}>Add Person</button>}
+        {mayEdit && <button className="btn-secondary btn-sm" onClick={() => setDraft([...people, { ...NEW_PERSON }])}>Add Person</button>}
       </div>
       {!people.length && <p className="text-sm text-slate-500">Nobody yet. Alerts go to the district list right away.</p>}
       {people.map((p, i) => (
         <div key={i} className="py-1.5">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <input className="input flex-1 min-w-[14rem]" type="email" value={p.email} readOnly={!mayEdit} placeholder="counselor@example.org"
+            <input className="input flex-1 min-w-[14rem] max-sm:basis-full" type="email" value={p.email} readOnly={!mayEdit} placeholder="counselor@example.org"
               aria-label="Email address" onChange={e => edit(i, { email: e.target.value, name: null, cannot_open: [] })} />
             {KINDS.map(k => (
-              <label key={k.key} className="flex items-center gap-1.5 text-sm text-slate-700 whitespace-nowrap">
+              <label key={k.key} className="pointer-coarse:py-1.5 flex items-center gap-1.5 text-sm text-slate-700 whitespace-nowrap">
                 <input type="checkbox" checked={p[k.key]} disabled={!mayEdit} onChange={e => edit(i, { [k.key]: e.target.checked })} />
                 {k.label}
               </label>
             ))}
-            {mayEdit && <button className="text-sm text-red-600 hover:underline" aria-label={`Remove ${p.email || 'this person'}`}
+            {mayEdit && <button className="text-sm font-medium text-red-700 hover:underline pointer-coarse:py-2.5" aria-label={`Remove ${p.email || 'this person'}`}
               onClick={() => { save.reset(); setDraft(people.filter((_, n) => n !== i)); }}>Remove</button>}
           </div>
           {p.cannot_open.length > 0 && (
@@ -261,7 +261,7 @@ function SchoolAlerts() {
       {data && <>
         <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700 mb-2">
           The District List Hears
-          <select className="input w-auto" value={data.delay_minutes} disabled={!mayEdit || delay.isPending} onChange={e => delay.mutate(Number(e.target.value))}>
+          <select className="input w-auto max-w-full" value={data.delay_minutes} disabled={!mayEdit || delay.isPending} onChange={e => delay.mutate(Number(e.target.value))}>
             {data.delays.map(m => <option key={m} value={m}>{m ? `${m} minutes later, if nobody has started on it` : 'at the same time'}</option>)}
           </select>
         </label>
@@ -285,23 +285,9 @@ export default function SafetyAlertsPage() {
   const [tab, setTab] = useState('Flagged Keywords');
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Safety Alerts</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Which words are flagged, and who hears about urgent alerts</p>
-      </div>
-
-      <div className="flex gap-1 border-b border-slate-200 mb-5">
-        {TABS.map(t => (
-          <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors
-              ${tab === t
-                ? 'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px'
-                : 'text-slate-500 hover:text-slate-700'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Safety Alerts">Which words are flagged, and who hears about urgent alerts</PageHeader>
+      <Tabs tabs={TABS} value={tab} onChange={setTab} />
 
       {tab === 'Flagged Keywords' && <FlaggedKeywordsTab />}
       {tab === 'Alerting' && <><SchoolAlerts /><AlertingTab /></>}

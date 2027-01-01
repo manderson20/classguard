@@ -39,8 +39,8 @@ function Switch({ on, label, disabled, onChange }) {
 }
 
 const Pick = ({ label, value, onChange, children }) => (
-  <label className="flex items-center gap-2 text-sm text-slate-600">{label}
-    <select className="input !w-auto !py-1.5" value={value} onChange={e => onChange(e.target.value)}>{children}</select>
+  <label className="flex max-md:flex-col items-center max-md:items-stretch gap-2 max-md:gap-1 text-sm text-slate-600">{label}
+    <select className="input md:!w-auto !py-1.5" value={value} onChange={e => onChange(e.target.value)}>{children}</select>
   </label>
 );
 
@@ -193,10 +193,10 @@ export default function ActiveLesson() {
     { label: 'Check a Website', onClick: () => setOpen({ kind: 'check', student: s.student }) },
     may.penalty && { label: s.restricted ? 'Release from Penalty Box' : 'Put in Penalty Box', onClick: () => penalty.mutate({ ids: [s.student.id], on: !s.restricted }) },
   ];
-  const bar = 'bg-white text-slate-800 rounded-lg px-3 py-1.5 text-sm font-semibold flex items-center gap-1.5 hover:bg-slate-100 disabled:opacity-50';
+  const bar = 'bg-white text-slate-800 rounded-lg px-3 py-1.5 text-sm font-semibold flex items-center gap-1.5 max-md:w-full max-md:justify-center hover:bg-slate-100 disabled:opacity-50';
 
   return (
-    <div className="p-6 space-y-3">
+    <div className="tap-targets p-4 sm:p-6 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>{title}{lesson.name && <p className="text-sm text-slate-600">{lesson.name}</p>}</div>
         <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700">
@@ -208,10 +208,10 @@ export default function ActiveLesson() {
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div role="tablist" className="flex flex-wrap gap-6 border-b border-slate-200">
+        <div role="tablist" className="flex gap-6 max-w-full overflow-x-auto overflow-y-hidden border-b border-slate-200">
           {tabs.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setParams(id === 'screens' ? {} : { tab: id }, { replace: true })}
-              className={`pb-2 -mb-px text-sm font-semibold border-b-2 ${tab === id ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{label}</button>
+              className={`pb-2 -mb-px flex-shrink-0 whitespace-nowrap text-sm font-semibold border-b-2 ${tab === id ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{label}</button>
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-4">
@@ -244,9 +244,9 @@ export default function ActiveLesson() {
 
       {tab === 'screens' && (members.length === 0 ? <p className="card p-10 text-center text-slate-600">No students in this class.</p> : (
         <>
-          <div className="bg-slate-800 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2">
+          <div className="bg-slate-800 rounded-xl px-4 py-2.5 max-md:p-3 flex flex-wrap max-md:grid max-md:grid-cols-2 items-center gap-2">
             <b className="text-white text-sm">{chosen.length ? `${many(chosen.length, 'student')} selected` : 'Whole class'}</b>
-            <button className="text-slate-200 text-sm underline mr-auto" onClick={() => setSelected(new Set(chosen.length ? [] : shown.map(s => s.student.id)))}>{chosen.length ? 'Clear' : 'Select All'}</button>
+            <button className="text-slate-200 text-sm underline md:mr-auto max-md:text-right" onClick={() => setSelected(new Set(chosen.length ? [] : shown.map(s => s.student.id)))}>{chosen.length ? 'Clear' : 'Select All'}</button>
             {may.control && <button className={bar} onClick={() => { openTab.reset(); setOpen({ kind: 'open', ids, who }); }}><Icon path={mdiOpenInNew} size={0.7} />Open Tab</button>}
             {may.control && <button className={bar} onClick={() => setOpen({ kind: 'close', ids, who })}><Icon path={mdiCloseBoxOutline} size={0.7} />Close Tab</button>}
             {may.control && <button className={bar} disabled={lock.isPending} title="Locks Chrome, and the whole computer on computers with the ClassGuard app" onClick={() => lock.mutate({ ids, on: !allLocked })}><Icon path={allLocked ? mdiLockOpenVariantOutline : mdiLockOutline} size={0.7} />{allLocked ? 'Unlock' : 'Lock'}</button>}
@@ -264,11 +264,13 @@ export default function ActiveLesson() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {SHOW.map(([id, label, test]) => (
-              <button key={id} aria-pressed={show === id} onClick={() => setShow(id)}
-                className={`rounded-full px-3 py-1.5 border text-sm font-medium ${show === id ? 'bg-primary-600 border-primary-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}`}>{label} <b>{inGroup.filter(test).length}</b></button>
-            ))}
-            <div className="flex flex-wrap items-center gap-3 ml-auto">
+            <div className="md:contents flex gap-2 w-full overflow-x-auto">
+              {SHOW.map(([id, label, test]) => (
+                <button key={id} aria-pressed={show === id} onClick={() => setShow(id)}
+                  className={`rounded-full px-3 py-1.5 flex-shrink-0 whitespace-nowrap border text-sm font-medium ${show === id ? 'bg-primary-600 border-primary-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}`}>{label} <b>{inGroup.filter(test).length}</b></button>
+              ))}
+            </div>
+            <div className="flex flex-wrap max-md:grid max-md:grid-cols-2 max-md:w-full items-center gap-3 ml-auto">
               {cls.groups.length > 0 && <Pick label="Group" value={group} onChange={setGroup}><option value="">Everyone</option>{cls.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</Pick>}
               <Pick label="Sort By" value={sort} onChange={(v) => { setSort(v); remember('cg_live_sort', v); }}>{SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</Pick>
               {may.screens && <Pick label="Size" value={size} onChange={(v) => { setSize(v); remember('cg_live_size', v); }}>{SIZES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</Pick>}
