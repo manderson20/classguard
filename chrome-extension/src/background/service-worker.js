@@ -10,6 +10,7 @@ import { classifyPublicIpLiteral } from '../lib/directIp.js';
 import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { handleSiteReply }        from '../lib/siteCheck.js';
 import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/imageCheck.js';
+import { checkOpening, forgetBlocked, forgetIfChanged, rememberBlocked } from '../lib/siteLists.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
 import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
@@ -50,6 +51,7 @@ chrome.tabs.onUpdated.addListener(onTabUpdated);
 chrome.tabs.onRemoved.addListener(onTabRemoved);
 chrome.webNavigation.onBeforeNavigate.addListener(onBeforeNavigate);
 chrome.webNavigation.onCommitted.addListener(checkSearchUrl, SEARCH_HOSTS);
+chrome.webNavigation.onCommitted.addListener(checkSiteLists, { url: [{ schemes: ['http', 'https'] }] });
 chrome.webNavigation.onHistoryStateUpdated.addListener(checkSearchUrl, SEARCH_HOSTS);
 registerLockdownListeners();
 
@@ -169,6 +171,7 @@ async function syncPolicy(jwtOverride) {
 
   try {
     const policy = await apiFetch('/users/me/effective-policy', { jwt });
+    await forgetIfChanged(await getCachedPolicy(), policy);
     await chrome.storage.local.set({
       [POLICY_CACHE_KEY]:   policy,
       [POLICY_SYNC_TS_KEY]: Date.now(),
@@ -407,6 +410,20 @@ async function forgetTab(tabId) {
   await chrome.storage.session.remove(`cg_tab_${tabId}`);
 }
 
+// The downloaded blocklists and categories (lib/siteLists.js).
+function checkSiteLists({ tabId, frameId, url, documentLifecycle }) {
+  if (frameId !== 0 || documentLifecycle === 'prerender' || !url.startsWith('http')) return;
+  getCachedPolicy()
+    .then(policy => checkOpening({ tabId, url }, policy, () => enforcePolicy(policy)))
+    .catch(() => {}); // no answer from the server
+}
+
+// For the block page, when the rule that sent it there couldn't pass it on.
+async function rememberAddress({ tabId, url, documentLifecycle }) {
+  if (!url.startsWith('http') || documentLifecycle === 'prerender') return;
+  await chrome.storage.session.set({ [`cg_address_${tabId}`]: url.slice(0, 2000) });
+}
+
 // Passive mode and dry run: another filter may stop this page before it opens,
 // so the server hears about it now and works out what ClassGuard would do.
 async function reportAttempt({ url, documentLifecycle }) {
@@ -427,6 +444,8 @@ async function reportAttempt({ url, documentLifecycle }) {
 async function onBeforeNavigate(details) {
   if (details.frameId !== 0) return; // top-level navigations only
   reportAttempt(details).catch(() => {});
+  rememberAddress(details).catch(() => {});
+  checkSiteLists(details);
 
   const ipFamily = classifyPublicIpLiteral(details.url);
   if (!ipFamily) return; // not a public IP literal — nothing to report
@@ -477,6 +496,7 @@ async function onTabUpdated(tabId, changeInfo, tab) {
     if (typeof res?.inActiveLesson === 'boolean') {
       updateLessonState(res.inActiveLesson);
     }
+    if (res?.blockSite) rememberBlocked(res.blockSite.host).catch(() => {});
     return handleSiteReply(tabId, res, {
       capture:   (host, slug) => captureAndUpload({ trigger: 'risky_category', triggerDetail: slug, tabId, siteReview: host }),
       onBlocked: () => syncPolicy(),
@@ -495,6 +515,7 @@ async function onTabUpdated(tabId, changeInfo, tab) {
 }
 
 async function onTabRemoved(tabId) {
+  chrome.storage.session.remove(`cg_address_${tabId}`).catch(() => {});
   const jwt = await getStoredJWT();
   if (!jwt) return;
 
@@ -705,6 +726,20 @@ async function setAiChatRecording(on) {
   await (on ? flushAiTurns() : clearAiTurns());
 }
 
+// The block page reports a try. If the server no longer blocks a site that was
+// only remembered here, such as after someone allowed it, the page opens after all.
+async function blockedVisit({ url, reason }, tab) {
+  const reply = await apiFetch('/extension/tab-event', {
+    method: 'POST',
+    body: { url: String(url).slice(0, 2000), blocked: true, block_reason: reason },
+  });
+  if (reply?.stillBlocked === false && await forgetBlocked(new URL(url).hostname)) {
+    await syncPolicy();
+    await chrome.tabs.update(tab.id, { url });
+  }
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------------------
 // Message handler (popup / content scripts ↔ service worker)
 // ---------------------------------------------------------------------------
@@ -814,6 +849,15 @@ async function handleMessage(msg, sender) {
       } catch {
         return { categoryId: null };
       }
+    }
+
+    case 'CG_BLOCKED_VISIT':
+      if (!sender?.url?.startsWith(chrome.runtime.getURL('/blocked.html'))) return { ok: false };
+      return blockedVisit(msg, sender.tab);
+
+    case 'CG_BLOCKED_ADDRESS': {
+      const key = `cg_address_${sender?.tab?.id}`;
+      return { url: (await chrome.storage.session.get(key))[key] || null };
     }
 
     // Student requests a blocked domain be unblocked

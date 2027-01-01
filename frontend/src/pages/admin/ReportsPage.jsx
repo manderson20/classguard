@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import MonthlyFilteringReport from '../../components/MonthlyFilteringReport';
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -103,6 +104,8 @@ export default function ReportsPage() {
           </button>
         </div>
       )}
+
+      <MonthlyFilteringReport />
 
       <h2 className="text-sm font-semibold text-slate-700 mb-3">Recent Reports</h2>
       <div className="card overflow-hidden">

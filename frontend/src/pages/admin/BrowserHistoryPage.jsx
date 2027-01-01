@@ -2,6 +2,7 @@ import { useState, Fragment } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import api from '../../lib/api';
+import { blockReason } from '../../lib/blockReason';
 import WhyBlockedTrace from '../../components/WhyBlockedTrace';
 
 function hostnameOf(url) {
@@ -140,7 +141,7 @@ export default function BrowserHistoryPage() {
                   </a>
                   <div className="text-xs text-slate-400 font-mono truncate">{row.url}</div>
                   {row.block_reason && (
-                    <div className="text-xs text-red-500 mt-0.5">{row.block_reason}</div>
+                    <div className="text-xs text-red-500 mt-0.5">Blocked: {blockReason(row.block_reason)}</div>
                   )}
                 </td>
                 <td className="px-4 py-2.5">

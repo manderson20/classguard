@@ -27,7 +27,7 @@ const { forChrome, syncState, setPassive, isOn, currentState } = require('../src
 
 const KEY = 'classguard:dry-run';
 const policy = {
-  mode: 'standard', resolvedAllowDomains: ['ok.example'], resolvedDenyDomains: ['bad.example'], block_direct_ip: true,
+  mode: 'standard', resolvedAllowDomains: ['ok.example'], resolvedDenyDomains: ['bad.example'], block_direct_ip: true, defaultAction: 'block',
   resolvedUrlRules: [{ pattern: 'a.example/x', rule_type: 'deny' }, { pattern: 'a.example/y', rule_type: 'allow' }],
 };
 
@@ -37,6 +37,7 @@ test('Chrome gets no block rules while passive mode is on, and all of them after
   const open = await forChrome(policy);
   assert.deepEqual([open.resolvedDenyDomains, open.block_direct_ip, open.resolvedUrlRules.map(r => r.rule_type)], [[], false, ['allow']]);
   assert.deepEqual(open.resolvedAllowDomains, ['ok.example']);
+  assert.equal(open.defaultAction, 'allow');
   assert.equal((await forChrome({ ...policy, mode: 'lesson' })).mode, 'lesson');
   store.delete(KEY);
   assert.deepEqual((await forChrome(policy)).resolvedDenyDomains, ['bad.example']);

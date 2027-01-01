@@ -50,6 +50,7 @@ async function forChrome(policy, studentId) {
     dryRun: true,
     passive: true,
     resolvedDenyDomains: [],
+    defaultAction: 'allow',
     resolvedUrlRules: (policy.resolvedUrlRules || []).filter(r => r.rule_type !== 'deny'),
     block_direct_ip: false,
     safe_search: false,

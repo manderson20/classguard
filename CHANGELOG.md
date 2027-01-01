@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.58.0] - 2027-01-01
+## [0.59.0] - 2027-01-01
 
 Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an update.
 
@@ -32,6 +32,108 @@ Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an up
 
 - Migration 197. No new permissions.
 - The update to this version still runs on all servers at once. It works one at a time from the next version on.
+
+---
+
+## [0.57.5] - 2027-01-01
+
+### Changed
+
+- Zabbix shows a failed or overdue sync as an error (High) instead of a warning: Google users and groups, Google devices, Google Classroom, OneRoster, Mosyle, Snipe-IT, Zammad, Infosec IQ and network controllers. Website lists stay a warning, because they keep blocking with their last download.
+- Only integrations that are set up count. Turning one off ends its alarm within a few minutes.
+- A failed sync that is also overdue gives one alarm instead of two. Each alarm names the page in ClassGuard with the reason and links to it.
+- The Zabbix template can be on a host for the shared address and on one for each server at the same time. One host raises the alarms, preferably the one for the shared address, and another takes over when it stops asking for 15 minutes. Until then, new alarms can be up to 17 minutes late. Only "no answer" comes from every host. The wall dashboard's graphs show each server once.
+- The Open Problems lists on both Zabbix dashboards show the worst problem first. They showed the newest first, so an older problem could be pushed out of sight.
+- Mosyle, Snipe-IT and Google devices are also read every 30 minutes for RADIUS. That now counts as a sync, so an error clears as soon as one works again, and a new problem shows the same day.
+
+### Added
+
+- Zabbix has an alarm when a Google sync turned nobody off because many accounts are missing (High), and when a sync left some people or groups out (Warning).
+- A failed Infosec IQ sync shows its reason on the Integrations page, and Infosec IQ can be turned off there.
+
+### Upgrade notes
+
+- Under Integrations ▸ Zabbix, download the template and the wall dashboard again and import both. Migration 228 adds a column for OneRoster problems and 229 a table with the Zabbix hosts that read ClassGuard.
+
+---
+
+## [0.57.4] - 2027-01-01
+
+### Added
+
+- **Monthly filtering report by email.** Enter addresses under **Reports** and ClassGuard sends last month's filtering report early on the 1st, as proof for E-Rate audits that the filter was working. It holds no student names. **Send Last Month's Now** sends it right away.
+- **Every monthly report is kept.** ClassGuard never deletes one. They are in the scheduled backups and restore points, and on every standby server. Restoring a backup file adds the ones that are missing and leaves the rest.
+- **A failed email doesn't go unnoticed.** The reason shows next to the report, ClassGuard tries again every morning, and Zabbix warns about it.
+
+### Changed
+
+- The **DNS Filtering Report** also shows on how many days the filter was used, which blocklists and categories were on, and how much Passive Mode let through.
+
+### Fixed
+
+- Tables in PDF reports had their headings on different lines, and the part after a table moved to the right.
+
+### Upgrade notes
+
+- The monthly report is off until someone enters an address. Email has to be set up under **Settings**.
+- Going back to a restore point also goes back to the monthly reports it held. Keep the emailed copies too.
+- Re-import the Zabbix template to get the new warning.
+- Migration 203 adds a table and updates the help article. No new permissions: **Reports** covers this. View shows the reports, and Edit changes the addresses and sends them.
+
+---
+
+## [0.57.3] - 2027-01-01
+
+### Fixed
+
+- **Downloaded blocklists and categories now block in students' Chrome, also away from school.** Only the school's DNS filter used them before, so a listed site opened at home. Chrome now asks ClassGuard about each site as it starts to open. The page may show for a moment the first time. After that the device stops the site by itself.
+- **Policies for On-Campus or Off-Campus only now apply in Chrome and on Macs.** They were ignored, so a student with only those got neither. A device is at school when its address is in a subnet listed under **IP Address Management**. Chrome follows a change of place within about a minute.
+- **"Why?" and the Filter Simulator look at the student's own policy too**, so a site that only Chrome blocks is no longer shown as allowed.
+
+### Upgrade notes
+
+- **Check your policies before you turn Passive Mode off.** A category that a student's policy blocks now really blocks at home and at school, and On-Campus and Off-Campus assignments start to count. **Passive Mode** shows what would be blocked.
+- If devices at school reach ClassGuard from your public address, add that address as a subnet under **IP Address Management**. Otherwise they count as away from school.
+- If a device can't reach ClassGuard, sites it already blocked stay blocked, and other sites open.
+- Pages inside another page (frames) aren't checked against the downloaded lists away from school.
+- Migration 202 updates a help article. No new permissions. Students' Chrome needs version 0.0.38 of the extension, which updates by itself.
+
+---
+
+## [0.57.2] - 2027-01-01
+
+### Fixed
+
+- **Pages that Chrome blocks are now recorded.** Only blocks by the school's DNS filter showed up before. A page that Chrome stopped left no trace in Browser History, in a class's history or in the live class. Now each try shows there as blocked, with the reason, at school and at home. It's saved like any other visit: the address, the time and the student.
+- Reasons for a block are written in words, such as "not on the allow list", instead of `default_deny`.
+
+### Added
+
+- The **DNS Filtering Report** has a section with the pages blocked in students' Chrome, and the sites blocked most often there.
+
+### Upgrade notes
+
+- Migration 201 updates two help articles. No new permissions. Blocked pages from before this update can't be added afterwards.
+- Students' Chrome needs version 0.0.37 of the extension, which updates by itself.
+
+---
+
+## [0.57.1] - 2027-01-01
+
+### Changed
+
+- **Policies set to "Block by default" now really block in students' Chrome.** Until now this only worked on the school network, for the DNS Network Policy, and in other browsers on Macs. In Chrome, every site still opened. After this update, a student with such a policy can only open the sites it allows, at school and at home. Sites the school always allows, Google sign-in and ClassGuard itself stay open. Passive Mode turns it off, like other blocking. **Check your policies before you turn Passive Mode off**, including ones imported from GoGuardian: **Policies** now marks each one and shows how many students get it.
+- **Safety banners only reach people who can act on them.** The red banner for an urgent safety alert went to every signed-in staff member, and its button opened a page that teachers can't open. Now it goes to people whose role includes **Screenshots**, and the filter bypass banner to people whose role includes **Safety Alerts**. Emails go to the same people as before.
+
+### Fixed
+
+- **"Request to unblock this website" works on the block page in Chrome.** The button did nothing. The page also names the site that was blocked. It could show the site the student came from, or none.
+- **The parent report lists flagged safety events without an AI service.** It said there were none unless an AI service was connected. It now lists web pages with a risk score of 60 or more and leaves out what staff dismissed. It doesn't cover AI chats.
+
+### Upgrade notes
+
+- Migration 200 updates four help articles. No new permissions.
+- Students' Chrome needs version 0.0.36 of the extension, which updates by itself.
 
 ---
 

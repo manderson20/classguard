@@ -73,16 +73,15 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.58.0';
+const VERSION = '0.59.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
 }
 
-// Self-harm/violence-tier safety events (risk_score >= 85) page every
-// logged-in staff member in real time via the 'role:staff' socket room
-// (backend/src/sockets/index.js), not just whoever has the right class
-// room open — too urgent to rely on someone happening to check the queue.
+// Self-harm/violence-tier safety events (risk_score >= 85), shown in real time
+// on whichever page is open. The server only sends them to people who may open
+// Screenshots, where "Review now" goes.
 function UrgentAlertBanner({ socket, navigate }) {
   const [alerts, setAlerts] = useState([]);
 

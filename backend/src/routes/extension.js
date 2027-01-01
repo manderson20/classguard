@@ -23,6 +23,7 @@ const events              = require('../events');
 const zammad              = require('../services/zammad');
 const aiChats             = require('../services/aiChats');
 const { forChrome, isOn } = require('../services/dryRun');
+const { locationOf } = require('../services/studentLocation');
 const passiveMode         = require('../services/passiveMode');
 const siteReview          = require('../services/siteReview');
 const staffCodes          = require('../services/staffCodes');
@@ -334,7 +335,10 @@ router.post('/lockdown/:sessionId/event', authenticate, async (req, res) => {
 // POST /api/v1/extension/tab-event
 // Reports a student's browser navigation to the backend.
 // Teachers can see this in real-time via the dashboard (Phase 6).
-// Body: { url, title, is_direct_ip?, blocked? }
+// Body: { url, title, is_direct_ip?, blocked?, block_reason? }
+//
+// blocked with a block_reason comes from the block page (pages/blocked.js):
+// Chrome stopped the page itself, so it never opened and DNS never saw it.
 //
 // is_direct_ip/blocked come from the extension's own webNavigation listener
 // (chrome-extension/src/lib/directIp.js) for navigations straight to a
@@ -344,8 +348,9 @@ router.post('/lockdown/:sessionId/event', authenticate, async (req, res) => {
 // since it computed that from the exact same cached policy DNR enforcement
 // uses, so it's passed through directly instead of re-derived here.
 // ---------------------------------------------------------------------------
+const BLOCK_PAGE_REASONS = { lesson: 'lesson_mode', penalty: 'penalty_box', lockdown: 'lockdown', 'google-lens': 'google_lens' };
 router.post('/tab-event', authenticate, async (req, res) => {
-  const { url, title = '', event = 'navigation', is_direct_ip = false, blocked = false } = req.body;
+  const { url, title = '', event = 'navigation', is_direct_ip = false, blocked = false, block_reason: chromeReason } = req.body;
   if (!url) return res.status(400).json({ error: 'url required' });
 
   const studentId = req.user.userId;
@@ -367,10 +372,19 @@ router.post('/tab-event', authenticate, async (req, res) => {
   // policyResolver.js's resolvePolicy() uses to decide lesson mode.
   const lessonSessionId = await getActiveLessonSessionId(studentId).catch(() => null);
 
-  let action = null, block_reason = null, hostname = null;
+  let action = null, block_reason = null, hostname = null, stillBlocked = true;
   if (is_direct_ip) {
     action       = blocked ? 'blocked' : 'allowed';
     block_reason = blocked ? 'direct_ip' : null;
+  } else if (blocked === true && event === 'navigation') {
+    action       = 'blocked';
+    block_reason = BLOCK_PAGE_REASONS[chromeReason];
+    if (!block_reason) {
+      // Nothing blocks it any more: Chrome goes by an answer it remembered.
+      const why = await passiveMode.whyChromeBlocked(studentId, url, ip).catch(() => 'policy');
+      stillBlocked = !!why;
+      block_reason = why || 'policy';
+    }
   } else if (event === 'navigation') {
     // For an actual navigation (not a tab-closed report), look up the most
     // recent matching dns_logs row so both the teacher's live view AND the
@@ -404,7 +418,10 @@ router.post('/tab-event', authenticate, async (req, res) => {
     try {
       const category = await getCategoryForDomain(hostname);
       if (req.user.role === 'student') {
-        site = await siteReview.onVisit({ studentId, hostname, category });
+        // Chrome asked before the page opened (may-open), unless the server
+        // couldn't be reached then or the extension is an older one.
+        const may = await passiveMode.mayOpen(studentId, url, ip);
+        site = may.blocked ? { block: { host: hostname } } : await siteReview.onVisit({ studentId, hostname, category, ip });
       }
       // The site check decides which unknown sites need a picture. Without it,
       // every one gets one.
@@ -423,8 +440,8 @@ router.post('/tab-event', authenticate, async (req, res) => {
   }
 
   // Passive mode: this page opened, but would ClassGuard have blocked it?
-  const would = event === 'navigation' && !is_direct_ip && req.user.role === 'student' && await isOn(studentId)
-    ? await passiveMode.checkVisit(studentId, url).catch(() => null) : null;
+  const would = event === 'navigation' && !is_direct_ip && blocked !== true && req.user.role === 'student' && await isOn(studentId)
+    ? await passiveMode.checkVisit(studentId, url, ip).catch(() => null) : null;
 
   // Write to Redis stream — drained to browser_history by
   // scheduler.js's drainTabEvents() every 5s. MAXLEN is just a safety cap in
@@ -465,7 +482,20 @@ router.post('/tab-event', authenticate, async (req, res) => {
   // Raise Hand button without a separate polling endpoint, since tab-event
   // already fires on every navigation.
   res.json({ ok: true, requestScreenshot, riskCategory, inActiveLesson: !!lessonSessionId,
-    blockSite: site.block, checkSite: site.check, screenshotSite: site.screenshot });
+    stillBlocked, blockSite: site.block, checkSite: site.check, screenshotSite: site.screenshot });
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/v1/extension/may-open
+// Asked as a page starts to open, for what the student's downloaded rules can't
+// hold: the blocklists and categories. Nothing is recorded here.
+// Body: { url }   Reply: { blocked, seconds }
+// ---------------------------------------------------------------------------
+router.post('/may-open', authenticate, async (req, res) => {
+  const { url } = req.body;
+  if (typeof url !== 'string' || !/^https?:\/\//.test(url) || !URL.canParse(url)) return res.status(400).json({ error: 'url required' });
+  if (req.user.role !== 'student') return res.json({ blocked: false, seconds: 3600 });
+  res.json(await passiveMode.mayOpen(req.user.userId, url.slice(0, 2000), req.ip));
 });
 
 // ---------------------------------------------------------------------------
@@ -479,7 +509,7 @@ router.post('/attempt', authenticate, async (req, res) => {
   const { url } = req.body;
   if (typeof url !== 'string') return res.status(400).json({ error: 'url required' });
   if (req.user.role !== 'student' || !(await isOn(req.user.userId))) return res.json({ ok: true });
-  const would = await passiveMode.checkVisit(req.user.userId, url.slice(0, 2000));
+  const would = await passiveMode.checkVisit(req.user.userId, url.slice(0, 2000), req.ip);
   if (would) {
     await redis.xadd('classguard:tab-events', 'MAXLEN', '~', 50000, '*',
       'event', 'attempt', 'url', new URL(url.slice(0, 2000)).origin, 'ts', Date.now().toString(),
@@ -497,7 +527,7 @@ router.post('/attempt', authenticate, async (req, res) => {
 // ---------------------------------------------------------------------------
 router.post('/site-check', authenticate, async (req, res) => {
   try {
-    res.json(await siteReview.checkSite({ studentId: req.user.userId, id: req.body.id, page: req.body.page || {} }));
+    res.json(await siteReview.checkSite({ studentId: req.user.userId, id: req.body.id, page: req.body.page || {}, ip: req.ip }));
   } catch (err) {
     if (!err.status) throw err;
     res.status(err.status).json({ error: err.message });
@@ -513,7 +543,7 @@ router.post('/site-check', authenticate, async (req, res) => {
 router.post('/image-hit', authenticate, async (req, res) => {
   if (req.user.role !== 'student') return res.json({ recorded: false });
   try {
-    res.json(await siteReview.recordImageHit({ ...req.body, studentId: req.user.userId }));
+    res.json(await siteReview.recordImageHit({ ...req.body, studentId: req.user.userId, ip: req.ip }));
   } catch (err) {
     if (!err.status) throw err;
     res.status(err.status).json({ error: err.message });
@@ -644,7 +674,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
 // but also accepted by the extension without a double-auth round-trip).
 // ---------------------------------------------------------------------------
 router.get('/policy', authenticate, async (req, res) => {
-  res.json(await forChrome(await resolvePolicy(req.user.userId), req.user.userId));
+  res.json(await forChrome(await resolvePolicy(req.user.userId, await locationOf(req.ip)), req.user.userId));
 });
 
 // ---------------------------------------------------------------------------

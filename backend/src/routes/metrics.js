@@ -33,6 +33,7 @@ const { requirePermission, localOnly } = require('../middleware/permissions');
 const metricsHistory = require('../services/metricsHistory');
 const systemMetrics = require('../services/systemMetrics');
 const zabbixStatus = require('../services/zabbixStatus');
+const zabbixHosts = require('../services/zabbixHosts');
 const kea = require('../services/kea');
 const { getResourceUsage } = require('../services/systemResources');
 const config = require('../config');
@@ -358,7 +359,8 @@ router.get('/', metricsLimiter, metricsAuth, async (req, res) => {
 // "ClassGuard system by HTTP". Counts only, no names or browsing history.
 router.get('/system', metricsLimiter, zabbixStatus.watch, metricsAuth, async (req, res) => {
   try {
-    res.json(await systemMetrics.collect());
+    const [totals, copy] = await Promise.all([systemMetrics.collect(), zabbixHosts.isCopy(req.ip, req.get('x-zabbix-host'))]);
+    res.json(zabbixHosts.answer(totals, copy, Object.keys(systemMetrics.LISTS)));
   } catch (err) {
     console.error('[metrics] system:', err.message);
     res.status(500).json({ error: 'Could not collect the totals' });

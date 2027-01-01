@@ -2,6 +2,7 @@ import { useState, useEffect, Fragment } from 'react';
 import { useParams, Link, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import { blockReason } from '../lib/blockReason';
 import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
 import StartLessonModal from '../components/StartLessonModal';
@@ -61,7 +62,7 @@ function LessonActivity({ lesson }) {
           </div>
           {r.action === 'blocked' && (
             <button onClick={() => setWhyKey(whyKey === r.id ? null : r.id)} className="text-red-500 hover:underline">
-              Blocked: {r.block_reason || 'why?'}
+              Blocked: {blockReason(r.block_reason) || 'why?'}
             </button>
           )}
           {whyKey === r.id && (

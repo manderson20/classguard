@@ -350,9 +350,10 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
     .catch(err => console.error('[oneroster] schools recompute failed:', err.message));
 
   // 6. Update sync status
+  const problem = await report(problems);
   await pool.query(
-    'UPDATE oneroster_sources SET last_sync = NOW(), last_error = $2 WHERE id = $1',
-    [sourceId, await report(problems)]
+    'UPDATE oneroster_sources SET last_sync = NOW(), last_error = $2, last_error_kind = $3 WHERE id = $1',
+    [sourceId, problem, problem && 'skipped']
   );
 
   const summary = { usersUpserted, classesSynced, enrollCount };
