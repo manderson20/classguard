@@ -5,6 +5,7 @@ import { useSocket } from '../../contexts/SocketContext';
 import { Icon } from '@mdi/react';
 import { mdiCheckCircleOutline, mdiHandBackRightOutline } from '@mdi/js';
 import api from '../../lib/api';
+import useInk from '../../lib/useInk';
 import StudentSlide from '../../components/classpulse/StudentSlide';
 
 // ---------------------------------------------------------------------------
@@ -97,7 +98,10 @@ export default function StudentJoin({ code: given, practice }) {
   useEffect(() => {
     if (!socket || !joined || !session) return;
 
-    socket.emit('classpulse:join_session', session.id);
+    // Also after the connection was lost, as on an iPad that went to sleep
+    const join = () => socket.emit('classpulse:join_session', session.id);
+    join();
+    socket.on('connect', join);
 
     heartbeatRef.current = setInterval(() => {
       socket.emit('classpulse:heartbeat', { sessionId: session.id });
@@ -105,6 +109,7 @@ export default function StudentJoin({ code: given, practice }) {
 
     return () => {
       clearInterval(heartbeatRef.current);
+      socket.off('connect', join);
     };
   }, [socket, joined, session]);
 
@@ -119,7 +124,7 @@ export default function StudentJoin({ code: given, practice }) {
         if (data.ended) { setSessionEnded(true); return; }
         if (data.page) {
           setCurrentPage(prev => {
-            if (!resetFirst && prev?.id === data.page.id) return prev;
+            if (!resetFirst && prev?.id === data.page.id) return { ...prev, ink: data.page.ink };
             return data.page;
           });
           const pre = {};
@@ -136,6 +141,9 @@ export default function StudentJoin({ code: given, practice }) {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, currentPage?.id]);
+
+  const rereadPage = useCallback(() => refreshCurrent(false), [refreshCurrent]);
+  const [ink] = useInk(session?.id, currentPage?.id, currentPage?.ink, rereadPage);
 
   // Step 4: socket event listeners + poll fallback
   useEffect(() => {
@@ -155,14 +163,20 @@ export default function StudentJoin({ code: given, practice }) {
     socket.on('classpulse:page_changed', onPageChanged);
     socket.on('classpulse:session_ended', onSessionEnded);
 
-    const poll = setInterval(() => refreshCurrent(false), 10_000);
+    // Right away when the connection or the page is back, not at the next poll
+    const shown = () => { if (!document.hidden) rereadPage(); };
+    socket.on('connect', rereadPage);
+    document.addEventListener('visibilitychange', shown);
+    const poll = setInterval(rereadPage, 10_000);
 
     return () => {
       socket.off('classpulse:page_changed', onPageChanged);
       socket.off('classpulse:session_ended', onSessionEnded);
+      socket.off('connect', rereadPage);
+      document.removeEventListener('visibilitychange', shown);
       clearInterval(poll);
     };
-  }, [socket, joined, session, refreshCurrent]);
+  }, [socket, joined, session, refreshCurrent, rereadPage]);
 
   const submitResponse = useCallback(async (payload) => {
     if (!session) return false;
@@ -282,7 +296,7 @@ export default function StudentJoin({ code: given, practice }) {
           </div>
         )}
 
-        {currentPage && <StudentSlide key={currentPage.id} page={currentPage} submitted={submitted} onSubmit={submitResponse} />}
+        {currentPage && <StudentSlide key={currentPage.id} page={currentPage} ink={ink} submitted={submitted} onSubmit={submitResponse} />}
 
         {submitError && (
           <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">

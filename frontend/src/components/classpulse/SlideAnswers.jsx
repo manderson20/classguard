@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@mdi/react';
 import { mdiEraser, mdiFormatText, mdiPencil, mdiTrashCanOutline, mdiUndo } from '@mdi/js';
 import { INK } from '../../lib/pulseKinds';
@@ -24,9 +24,25 @@ const touches = ({ x, y }) => item => {
 
 const TOOL = 'w-11 h-11 rounded-lg inline-flex items-center justify-center disabled:opacity-30';
 
-// value: { items } as the server stores them
-export function DrawAnswer({ picture, alt, value, onChange, locked }) {
+// On an iPad, Safari would turn quick Pencil strokes into handwriting for a text
+// box, or scroll. Canceling the touch is the only thing that stops both.
+function useNoScroll(box, on) {
+  useEffect(() => {
+    const el = box.current;
+    if (!on || !el) return;
+    const stop = e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); };
+    el.addEventListener('touchmove', stop, { passive: false });
+    return () => el.removeEventListener('touchmove', stop);
+  }, [box, on]);
+}
+const STILL = 'select-none [-webkit-touch-callout:none]'; // no selecting or menu on a long press
+
+// value: { items } as the server stores them. ink: what the teacher wrote on the slide.
+export function DrawAnswer({ picture, alt, value, onChange, locked, ink = [] }) {
   const box = useRef(null);
+  const pointer = useRef(null); // the finger or Pencil that draws
+  const pencil = useRef(false); // once there is one, a hand that rests on the screen draws nothing
+  useNoScroll(box, !locked);
   const undo = useRef([]);
   const line = useRef(null);
   const [live, setLive] = useState(null);      // the line being drawn
@@ -41,28 +57,34 @@ export function DrawAnswer({ picture, alt, value, onChange, locked }) {
     if (kept.length !== items.length) set(kept);
   };
 
+  const drop = () => { pointer.current = null; line.current = null; setLive(null); };
   const down = e => {
-    if (locked || e.button || tool === 'text') return;
+    if (e.pointerType === 'pen' && !pencil.current) { pencil.current = true; drop(); }
+    if (locked || e.button || tool === 'text' || pointer.current !== null || (pencil.current && e.pointerType === 'touch')) return;
     const point = at(box.current, e);
     if (!point) return;
+    pointer.current = e.pointerId;
     box.current.setPointerCapture(e.pointerId);
     line.current = [point.x, point.y];
     if (tool === 'eraser') erase(point); else setLive(line.current);
   };
   const move = e => {
-    if (!line.current) return;
-    const point = at(box.current, e);
-    if (!point) return;
-    if (tool === 'eraser') return erase(point);
-    const [x, y] = line.current.slice(-2);
-    if (Math.hypot(point.x - x, point.y - y) < 4) return;
-    line.current = [...line.current, point.x, point.y];
-    setLive(line.current);
+    if (e.pointerId !== pointer.current) return;
+    // A Pencil reports more often than the page gets called
+    const all = e.nativeEvent.getCoalescedEvents?.() || [];
+    for (const part of all.length ? all : [e]) {
+      const point = at(box.current, part);
+      if (!point) continue;
+      if (tool === 'eraser') { erase(point); continue; }
+      const [x, y] = line.current.slice(-2);
+      if (Math.hypot(point.x - x, point.y - y) >= 4) line.current = [...line.current, point.x, point.y];
+    }
+    if (tool === 'pen') setLive(line.current);
   };
-  const up = () => {
-    if (line.current && tool === 'pen') set([...items, { c: color, p: line.current }]);
-    line.current = null;
-    setLive(null);
+  const up = e => {
+    if (e.pointerId !== pointer.current) return;
+    if (tool === 'pen') set([...items, { c: color, p: line.current }]);
+    drop();
   };
   const click = e => {
     if (!locked && tool === 'text' && !typing) setTyping(at(box.current, e));
@@ -74,10 +96,11 @@ export function DrawAnswer({ picture, alt, value, onChange, locked }) {
 
   return (
     <div>
-      <SlideBox picture={picture} alt={alt} boxRef={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={click}
-        className={`rounded-xl ring-1 ring-slate-300 ${locked ? '' : 'touch-none'} ${locked ? '' : tool === 'text' ? 'cursor-text' : 'cursor-crosshair'}`}>
+      <SlideBox fits="19rem" picture={picture} alt={alt} boxRef={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClick={click}
+        className={`rounded-xl ring-1 ring-slate-300 ${STILL} ${locked ? '' : 'touch-none'} ${locked ? '' : tool === 'text' ? 'cursor-text' : 'cursor-crosshair'}`}>
         {height => (
           <>
+            <Drawing items={ink} height={height} />
             <Drawing items={live ? [...items, { c: color, p: live }] : items} height={height} />
             {typing && (
               <input autoFocus maxLength={120} aria-label="Text on the slide" className="absolute -translate-y-1/2 bg-white border-2 border-primary-600 rounded px-2 py-1 text-base font-bold w-56 max-w-[60%]"
@@ -114,7 +137,7 @@ export function DrawAnswer({ picture, alt, value, onChange, locked }) {
 }
 
 // Drag a marker onto the slide, or tap it and then the spot. Arrow keys move one that has the focus.
-export function DragAnswer({ picture, alt, settings, value, onChange, locked }) {
+export function DragAnswer({ picture, alt, settings, value, onChange, locked, ink = [] }) {
   const box = useRef(null);
   const [held, setHeld] = useState(null);
   const [picked, setPicked] = useState(0);
@@ -158,22 +181,22 @@ export function DragAnswer({ picture, alt, settings, value, onChange, locked }) 
 
   return (
     <div>
-      <SlideBox picture={picture} alt={alt} boxRef={box} className={`rounded-xl ring-1 ring-slate-300 ${locked ? '' : 'cursor-pointer'}`}
+      <SlideBox fits="19rem" picture={picture} alt={alt} boxRef={box} className={`rounded-xl ring-1 ring-slate-300 ${STILL} ${locked ? '' : 'cursor-pointer'}`}
         onClick={e => { const point = at(box.current, e); if (!locked && point) put(picked, point); }}>
-        {height => places.map(p => (
+        {height => <><Drawing items={ink} height={height} />{places.map(p => (
           <button key={p.i} type="button" aria-label={`${markers[p.i] || 'Marker'}, on the slide`} disabled={locked}
             onPointerDown={e => grab(p.i, e)} onClick={e => e.stopPropagation()} onKeyDown={keys(p.i, p, height)}
             className={`absolute -translate-x-1/2 -translate-y-1/2 w-11 h-11 inline-flex items-center justify-center rounded-full touch-none ${held?.i === p.i ? 'opacity-30' : ''}`} style={spot(p, height)}>
             <Dot index={p.i} /><MarkerLabel left={p.x > 700}>{markers[p.i]}</MarkerLabel>
           </button>
-        ))}
+        ))}</>}
       </SlideBox>
       {!locked && waiting.length > 0 && (
         <div className="flex flex-wrap justify-center gap-2 mt-3">
           {waiting.map(i => (
             <button key={i} type="button" onPointerDown={e => grab(i, e)} aria-pressed={picked === i}
               onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); put(i, { x: 500, y: 280 }); } }}
-              className={`inline-flex items-center gap-2 min-h-11 px-4 rounded-lg border-2 bg-white text-base font-semibold text-slate-800 touch-none cursor-grab ${picked === i ? 'border-primary-600' : 'border-slate-200'}`}>
+              className={`inline-flex items-center gap-2 min-h-11 px-4 rounded-lg border-2 bg-white text-base font-semibold text-slate-800 touch-none cursor-grab select-none [-webkit-touch-callout:none] ${picked === i ? 'border-primary-600' : 'border-slate-200'}`}>
               <Dot index={i} />{markers[i] || 'Drag Me onto the Slide'}
             </button>
           ))}

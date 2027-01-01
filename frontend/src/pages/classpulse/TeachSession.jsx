@@ -2,13 +2,15 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useSocket } from '../../contexts/SocketContext';
 import { Icon } from '@mdi/react';
-import { mdiCheck, mdiCheckCircleOutline, mdiClose, mdiLockOpenVariantOutline, mdiLockOutline } from '@mdi/js';
+import { mdiCheck, mdiCheckCircleOutline, mdiClose, mdiLockOpenVariantOutline, mdiLockOutline, mdiPencil } from '@mdi/js';
 import api from '../../lib/api';
+import useInk from '../../lib/useInk';
 import { ask, tell } from '../../lib/ask';
 import { kindLabel, ON_SLIDE } from '../../lib/pulseKinds';
 import { HelpLink } from '../../components/page/PageHeader';
 import { AnswerButtons, DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
-import SlideBox, { useSlidePicture } from '../../components/classpulse/SlideBox';
+import { DrawAnswer } from '../../components/classpulse/SlideAnswers';
+import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
 const ICON_BUTTON = 'inline-flex items-center justify-center rounded-lg p-1.5 -m-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900 flex-shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 
@@ -330,7 +332,11 @@ export default function TeachSession({ sessionId: given, practice }) {
   useEffect(() => {
     if (!socket || !sessionId) return;
 
-    socket.emit('classpulse:join_dashboard', sessionId);
+    // Also after the connection was lost, as on an iPad that went to sleep
+    const join = () => socket.emit('classpulse:join_dashboard', sessionId);
+    const back = () => { join(); fetchDashboard(); };
+    join();
+    socket.on('connect', back);
 
     const onResponse = (payload) => {
       setLiveResponses(prev => {
@@ -392,6 +398,7 @@ export default function TeachSession({ sessionId: given, practice }) {
 
     return () => {
       clearTimeout(soon);
+      socket.off('connect', back);
       socket.off('classpulse:response',       onAnswer);
       socket.off('classpulse:answers_changed', fetchDashboard);
       socket.off('classpulse:pulse_score',    onPulseScore);
@@ -448,6 +455,8 @@ export default function TeachSession({ sessionId: given, practice }) {
 
   const openPage = dashboard?.pages?.find(p => p.id === dashboard.session?.current_page_id);
   const slidePicture = useSlidePicture(openPage);
+  const [ink, write] = useInk(sessionId, openPage?.id, dashboard?.ink, fetchDashboard);
+  const [writing, setWriting] = useState(false);
 
   const dismissHelp = (idx) =>
     setHelpRequests(prev => prev.filter((_, i) => i !== idx));
@@ -538,6 +547,7 @@ export default function TeachSession({ sessionId: given, practice }) {
   const studentCount       = activeStudents.length;
 
   const joinCode = session?.join_code?.toUpperCase() ?? '';
+  const sheet = { picture: currentPage?.image_url ? slidePicture : null, alt: currentPage?.title || 'Slide' };
 
   return (
     <div className={`flex flex-col ${practice ? 'h-full overflow-y-auto' : 'md:h-[calc(100%+5rem)] md:-mb-20 md:overflow-hidden'}`}>
@@ -711,18 +721,25 @@ export default function TeachSession({ sessionId: given, practice }) {
           {/* Current slide */}
           {currentPage && (
             <div className="card overflow-hidden">
-              <div className="bg-primary-600 px-5 py-4">
-                <p className="text-sm text-primary-100">
-                  Slide {currentPageIdx + 1} of {pages?.length ?? 0}
-                </p>
-                {currentPage.title && (
-                  <h2 className="text-white font-bold text-lg leading-snug mt-0.5">{currentPage.title}</h2>
-                )}
+              <div className="bg-primary-600 px-5 py-3 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-sm text-primary-100">Slide {currentPageIdx + 1} of {pages?.length ?? 0}</p>
+                  {currentPage.title && <h2 className="text-white font-bold text-lg leading-snug mt-0.5">{currentPage.title}</h2>}
+                </div>
+                <button type="button" aria-pressed={writing} title="The class sees what you write right away" onClick={() => setWriting(w => !w)} className="btn-secondary flex-shrink-0">
+                  <Icon path={writing ? mdiCheck : mdiPencil} size={0.7} />{writing ? 'Done Writing' : currentPage.image_url ? 'Write on the Slide' : 'Write on a Sheet'}
+                </button>
               </div>
 
               {/* Imported slide image — what the students are seeing right now */}
-              {currentPage.image_url && !(slidePicture.url && questionAggregates?.some(a => ON_SLIDE.includes(a?.question.type) && a.responses.length)) && (
-                <div className="bg-slate-50"><SlideBox picture={slidePicture} alt={currentPage.title || 'Slide'} className="max-w-3xl mx-auto" /></div>
+              {writing ? (
+                <div className="p-3 max-w-5xl mx-auto"><DrawAnswer key={currentPage.id} {...sheet} value={{ items: ink }} onChange={drawing => write(drawing?.items || [])} /></div>
+              ) : (ink.length > 0 || (currentPage.image_url && !(slidePicture.url && questionAggregates?.some(a => ON_SLIDE.includes(a?.question.type) && a.responses.length)))) && (
+                <div className="bg-slate-50">
+                  <SlideBox {...sheet} className="max-w-3xl mx-auto" onPointerDown={e => e.pointerType === 'pen' && setWriting(true)}>
+                    {height => <Drawing items={ink} height={height} />}
+                  </SlideBox>
+                </div>
               )}
 
               {/* Slide body — what the students are reading right now */}

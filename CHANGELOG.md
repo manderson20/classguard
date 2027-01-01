@@ -25,6 +25,8 @@ ClassPulse lessons are interactive slideshows now: students draw, drag and answe
 - **Practice** in the lesson builder and library: your page and a student's page side by side, with a few made-up students who answer. Nothing is saved, and no student's device opens anything. It warns you about websites on your slides that are blocked for your students.
 - Each class has a **ClassPulse** tab with its lessons and results. Co-teachers see and teach them too.
 - **Show on the Class Screen** puts the drawings on the class screen, without names. Until then only the teacher sees them.
+- **Write on the Slide** while you teach, with a mouse, a finger or an Apple Pencil. Students and the class screen see every line right away.
+- ClassPulse works on an iPad for teachers and students, at every size, both ways up and with two apps side by side. A hand that rests on the screen doesn't draw once the Pencil is used.
 - A page to type a code: **/pulse** on your ClassGuard address.
 
 ### Changed
@@ -38,6 +40,7 @@ ClassPulse lessons are interactive slideshows now: students draw, drag and answe
 
 ### Fixed
 
+- A student's or teacher's page that lost its connection, such as an iPad that went to sleep, gets new slides right away again.
 - Leaving the title or text of a slide empty didn't save.
 - A short answer with more than the allowed length, or an answer of the wrong kind, is refused by the server too.
 

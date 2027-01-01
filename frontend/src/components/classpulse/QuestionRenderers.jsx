@@ -94,7 +94,7 @@ function start({ question_type: kind, my_answer: mine }) {
 }
 
 // onSubmit gives back true once the answer is in.
-export function QuestionCard({ question, picture, alt, submitted, onSubmit }) {
+export function QuestionCard({ question, picture, alt, ink, submitted, onSubmit }) {
   const [value, setValue] = useState(() => start(question));
   const [changing, setChanging] = useState(false);
   const [sending, setSending] = useState(false);
@@ -107,7 +107,7 @@ export function QuestionCard({ question, picture, alt, submitted, onSubmit }) {
     setSending(false);
     if (ok) setChanging(false);
   };
-  const drawing = { picture, alt, locked, value: value?.drawing, onChange: d => setValue(d && { drawing: d }) };
+  const drawing = { picture, alt, locked, ink, value: value?.drawing, onChange: d => setValue(d && { drawing: d }) };
   const input = { question, value, onChange: setValue };
 
   return (

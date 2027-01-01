@@ -3,7 +3,7 @@ const { query, withTransaction } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { generateUniqueJoinCode, calcPulseScore, aggregateResponses, buildSessionReport } = require('../services/classpulse');
-const { KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, readAnswer, parseDrawing } = require('../services/classpulseAnswers');
+const { KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, readAnswer, parseDrawing, addInk } = require('../services/classpulseAnswers');
 const pulseClass = require('../services/classpulseClass');
 const { snapshot } = require('../services/liveClass');
 const { resolvePolicy } = require('../services/policyResolver');
@@ -26,14 +26,16 @@ const MAX_OPTIONS = 26;
 const router = Router();
 
 // A page with its questions as students may see them: never what the right answer is.
-async function studentPage(pageId) {
+// sessionId: for what the teacher wrote on it
+async function studentPage(pageId, sessionId) {
   const { rows: [page] } = await query(
     `SELECT id, position, content_type, title, body, student_instructions, image_url
      FROM classpulse_pages WHERE id = $1`,
     [pageId]
   );
   if (!page) return null;
-  const [{ rows: questions }, { rows: options }] = await Promise.all([
+  const [ink, { rows: questions }, { rows: options }] = await Promise.all([
+    inkOn(sessionId, pageId),
     query(
       `SELECT id, question_type, prompt, settings, position
        FROM classpulse_questions WHERE page_id = $1 ORDER BY position`,
@@ -50,6 +52,7 @@ async function studentPage(pageId) {
   const drawing = questions.some(q => q.question_type === 'draw') ? await drawingAllowed() : true;
   return {
     ...page,
+    ink,
     questions: questions.map(q => ({
       ...q,
       settings: forStudents(q.settings),
@@ -57,6 +60,11 @@ async function studentPage(pageId) {
       options: options.filter(o => o.question_id === q.id).map(({ id, text, position }) => ({ id, text, position })),
     })),
   };
+}
+
+async function inkOn(sessionId, pageId) {
+  const { rows: [ink] } = await query(`SELECT version, items FROM classpulse_ink WHERE session_id = $1 AND page_id = $2`, [sessionId, pageId]);
+  return ink || { version: 0, items: [] };
 }
 
 async function drawingAllowed() {
@@ -86,7 +94,7 @@ router.get('/join/:code', async (req, res) => {
   );
   if (!session) return res.status(404).json({ error: 'Session not found or has ended' });
 
-  const currentPage = session.current_page_id ? await studentPage(session.current_page_id) : null;
+  const currentPage = session.current_page_id ? await studentPage(session.current_page_id, session.id) : null;
   res.json({ session, currentPage });
 });
 
@@ -154,7 +162,7 @@ router.get('/sessions/:id/current', authenticate, async (req, res) => {
 
   if (!session.current_page_id) return res.json({ page: null });
 
-  const page = await studentPage(session.current_page_id);
+  const page = await studentPage(session.current_page_id, sessionId);
   if (!page) return res.json({ page: null });
 
   // What this student answered before, so that they can come back and change it
@@ -1265,6 +1273,7 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
     students,
     absent: session.class_id && session.status === 'active' ? await pulseClass.notThere(session) : [],
     pages,
+    ink: session.current_page_id ? await inkOn(sessionId, session.current_page_id) : null,
     questionAggregates,
     pulseScore,
   });
@@ -1299,7 +1308,7 @@ router.post('/sessions/:id/next', async (req, res) => {
     [nextPage.id, sessionId]
   );
 
-  const pageDetail = await studentPage(nextPage.id);
+  const pageDetail = await studentPage(nextPage.id, sessionId);
   events.emit('classpulse:page_changed', { sessionId, page: pageDetail, classId: session.class_id });
 
   res.json({ current_page_id: nextPage.id, page: pageDetail });
@@ -1334,7 +1343,7 @@ router.post('/sessions/:id/previous', async (req, res) => {
     [prevPage.id, sessionId]
   );
 
-  const pageDetail = await studentPage(prevPage.id);
+  const pageDetail = await studentPage(prevPage.id, sessionId);
   events.emit('classpulse:page_changed', { sessionId, page: pageDetail, classId: session.class_id });
 
   res.json({ current_page_id: prevPage.id, page: pageDetail });
@@ -1368,7 +1377,7 @@ router.post('/sessions/:id/goto', async (req, res) => {
     [page_id, sessionId]
   );
 
-  const pageDetail = await studentPage(page_id);
+  const pageDetail = await studentPage(page_id, sessionId);
   events.emit('classpulse:page_changed', { sessionId, page: pageDetail, classId: session.class_id });
 
   res.json({ current_page_id: page_id, page: pageDetail });
@@ -1476,6 +1485,31 @@ router.post('/sessions/:id/unlock', async (req, res) => {
 
   events.emit('classpulse:lock_changed', { sessionId, locked: false });
   res.json({ ok: true });
+});
+
+// The teacher writes on the slide. Students and the class screen see it right away.
+router.put('/sessions/:id/ink', async (req, res) => {
+  const { page_id: pageId, version, keep, items } = req.body;
+  const { rows: [session] } = await query(
+    `SELECT 1 FROM classpulse_sessions s JOIN classpulse_pages p ON p.lesson_id = s.lesson_id AND p.id::text = $4
+     WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req), String(pageId)]
+  );
+  if (!session) return res.status(404).json({ error: 'Session or slide not found' });
+
+  const result = await withTransaction(async client => {
+    await client.query(`INSERT INTO classpulse_ink (session_id, page_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [req.params.id, pageId]);
+    const { rows: [now] } = await client.query(`SELECT version, items FROM classpulse_ink WHERE session_id = $1 AND page_id = $2 FOR UPDATE`, [req.params.id, pageId]);
+    // Someone else wrote too, such as a co-teacher, or the same teacher on another device
+    if (now.version !== version) return { status: 409, body: { error: 'The slide changed', ink: now } };
+    const next = addInk(now.items, keep, items);
+    if (!next) return { status: 400, body: { error: 'The slide is full. Clear it to write more.' } };
+    await client.query(`UPDATE classpulse_ink SET items = $3, version = version + 1 WHERE session_id = $1 AND page_id = $2`,
+      [req.params.id, pageId, JSON.stringify(next.items)]);
+    return { status: 200, body: { version: version + 1 }, added: next.added };
+  });
+  if (result.added) events.emit('classpulse:ink', { sessionId: req.params.id, pageId, version: version + 1, keep, items: result.added });
+  res.status(result.status).json(result.body);
 });
 
 // Show the drawings of one question on the class screen, or take them off again.

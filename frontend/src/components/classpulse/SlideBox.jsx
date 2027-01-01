@@ -9,12 +9,14 @@ const BLANK = 9 / 16;
 export const useSlidePicture = page => useAuthedImage(page?.image_url ? `/api/v1/classpulse/slide-image/${page.id}` : null);
 
 // The slide with something on it. Without a picture it is a white sheet.
+// fits: what else has to be on the screen with it, such as "18rem", so that nobody
+// has to scroll past a slide that they draw on.
 // children: height => what goes on top, with the height in thousandths of the width.
-export default function SlideBox({ picture, alt = '', className = '', boxRef, children, ...rest }) {
+export default function SlideBox({ picture, alt = '', className = '', boxRef, fits, children, ...rest }) {
   const [ratio, setRatio] = useState(null);
   const wait = picture && !picture.failed && !ratio;
   return (
-    <div ref={boxRef} {...rest} className={`relative bg-white overflow-hidden ${className}`}>
+    <div ref={boxRef} {...rest} style={fits && { maxWidth: `max(17rem, calc((100dvh - ${fits}) / ${ratio || BLANK}))`, marginInline: 'auto' }} className={`relative bg-white overflow-hidden ${className}`}>
       {picture?.url
         ? <img src={picture.url} alt={alt} draggable={false} className="block w-full select-none" onLoad={e => setRatio(e.target.naturalHeight / e.target.naturalWidth)} />
         : <div className={`aspect-video ${wait ? 'animate-pulse bg-slate-100' : ''}`} />}

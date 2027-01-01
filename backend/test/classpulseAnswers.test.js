@@ -134,6 +134,23 @@ test('a lesson with every kind of answer', { skip: !HAS_DB }, async () => {
     assert.deepEqual(n.responses.map(r => [r.numeric_value, r.is_right]), [[0, false], [101, true]]);
     assert.deepEqual(p.aggregate.options.map(o => o.count), [1, 0, 1]);
 
+    // The teacher writes on the slide: only what is new goes out, and nobody else can write
+    const sent = [];
+    const onInk = e => sent.push([e.version, e.keep, e.items.length]);
+    events.on('classpulse:ink', onInk);
+    const write = (who, body) => call(who, 'PUT', `/sessions/${session.id}/ink`, { page_id: page.id, ...body });
+    const [one, two] = [{ c: 0, p: [1, 1, 5, 5] }, { c: 2, p: [9, 9, 20, 20] }];
+    assert.equal((await write(teacher, { version: 0, keep: 0, items: [one] })).status, 200);
+    assert.equal((await write(teacher, { version: 1, keep: 1, items: [two, { bad: 1 }] })).body.version, 2);
+    const late = await write(teacher, { version: 1, keep: 0, items: [] });
+    assert.deepEqual([late.status, late.body.ink], [409, { version: 2, items: [one, two] }]);
+    assert.equal((await write(ann, { version: 2, keep: 0, items: [] })).status, 403);
+    assert.equal((await write(teacher, { version: 2, keep: 2, items: Array(399).fill(one) })).status, 400);
+    assert.equal((await write(teacher, { page_id: 'x', version: 2, keep: 0, items: [] })).status, 404);
+    events.off('classpulse:ink', onInk);
+    assert.deepEqual(sent, [[1, 0, 1], [2, 1, 1]]);
+    assert.deepEqual((await call(ann, 'GET', `/sessions/${session.id}/current`)).body.page.ink.items, [one, two]);
+
     // A hidden drawing leaves the class screen and stays hidden when it is sent again
     const seen = [];
     const listen = e => seen.push(e.isHidden);

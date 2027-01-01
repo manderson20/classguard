@@ -3,8 +3,9 @@ import { useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useSocket } from '../../contexts/SocketContext';
 import api from '../../lib/api';
+import useInk from '../../lib/useInk';
 import { DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
-import SlideBox, { useSlidePicture } from '../../components/classpulse/SlideBox';
+import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
 // Classroom display screen view ("Show to Class") — a clean, anonymous, full-screen results
 // display the teacher puts on the board while students answer on their own
@@ -112,7 +113,10 @@ export default function PresentSession() {
 
   useEffect(() => {
     if (!socket || !sessionId) return;
-    socket.emit('classpulse:join_dashboard', sessionId);
+    const join = () => socket.emit('classpulse:join_dashboard', sessionId);
+    const back = () => { join(); refetch(); };
+    join();
+    socket.on('connect', back);
 
     const onResponse = (payload) => {
       setLiveResponses(prev => {
@@ -132,6 +136,7 @@ export default function PresentSession() {
     socket.on('classpulse:page_changed', onPageChanged);
     return () => {
       clearTimeout(soon);
+      socket.off('connect', back);
       socket.off('classpulse:response', onAnswer);
       socket.off('classpulse:answers_changed', onChanged);
       socket.off('classpulse:page_changed', onPageChanged);
@@ -143,6 +148,7 @@ export default function PresentSession() {
   const currentPage = pages?.find(p => p.id === session?.current_page_id) || null;
   const picture = useSlidePicture(currentPage);
   const slide = currentPage?.image_url ? picture : null;
+  const [ink] = useInk(sessionId, currentPage?.id, dashboard?.ink, refetch);
   const onBoard = id => session?.board_question_ids?.includes(id);
   const answersOnSlide = questionAggregates?.some(a => (a?.question.type === 'drag' && a.responses.length) || (a?.question.type === 'draw' && onBoard(a.question.id)));
   const joinCode = session?.join_code?.toUpperCase() ?? '';
@@ -182,18 +188,20 @@ export default function PresentSession() {
           <div className="text-center py-24 text-slate-400 text-2xl">Waiting for the first slide…</div>
         )}
 
-        {currentPage && (currentPage.title || currentPage.body || !answersOnSlide) && (
+        {currentPage && (currentPage.title || currentPage.body || !answersOnSlide || ink.length > 0) && (
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
             {currentPage.title && (
               <div className="px-8 pt-6">
                 <h2 className="text-3xl font-bold text-slate-800">{currentPage.title}</h2>
               </div>
             )}
-            {currentPage.image_url && !answersOnSlide && <SlideBox picture={picture} alt={currentPage.title || 'Slide'} className="mx-auto mt-4 max-w-[92vh]" />}
+            {(ink.length > 0 || (currentPage.image_url && !answersOnSlide)) && (
+              <SlideBox picture={slide} alt={currentPage.title || 'Slide'} className="mx-auto mt-4 max-w-[92vh]">{height => <Drawing items={ink} height={height} />}</SlideBox>
+            )}
             {currentPage.body && (
               <p className="px-8 py-5 text-xl text-slate-700 leading-relaxed whitespace-pre-wrap">{currentPage.body}</p>
             )}
-            {!currentPage.body && !currentPage.image_url && !questionAggregates?.length && (
+            {!currentPage.body && !currentPage.image_url && !ink.length && !questionAggregates?.length && (
               <p className="px-8 py-6 text-slate-400 italic">No text on this slide</p>
             )}
             <div className="pb-4" />

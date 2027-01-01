@@ -16,3 +16,12 @@ ALTER TABLE classpulse_responses ALTER COLUMN student_id DROP NOT NULL;
 ALTER TABLE classpulse_responses ADD COLUMN IF NOT EXISTS practice_id uuid;
 ALTER TABLE classpulse_responses ADD CONSTRAINT classpulse_responses_real_or_practice CHECK ((student_id IS NULL) = (practice_id IS NOT NULL));
 CREATE UNIQUE INDEX IF NOT EXISTS classpulse_responses_practice ON classpulse_responses (session_id, question_id, practice_id) WHERE practice_id IS NOT NULL;
+
+-- What the teacher writes on a slide while teaching. version goes up with every change.
+CREATE TABLE IF NOT EXISTS classpulse_ink (
+  session_id uuid NOT NULL REFERENCES classpulse_sessions(id) ON DELETE CASCADE,
+  page_id    uuid NOT NULL REFERENCES classpulse_pages(id) ON DELETE CASCADE,
+  items      jsonb NOT NULL DEFAULT '[]',
+  version    integer NOT NULL DEFAULT 0,
+  PRIMARY KEY (session_id, page_id)
+);

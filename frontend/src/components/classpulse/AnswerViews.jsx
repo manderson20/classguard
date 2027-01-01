@@ -24,8 +24,8 @@ export function DrawingGrid({ answers, picture, nameOf, actions, large }) {
         <figure key={a.id || a.student_id} className={`rounded-xl overflow-hidden ring-1 bg-white ${a.is_flagged ? 'ring-2 ring-amber-400' : 'ring-slate-300'}`}>
           <SlideBox picture={picture} alt="">{height => <Drawing items={a.drawing?.items} height={height} />}</SlideBox>
           {nameOf && (
-            <figcaption className="flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-slate-800 border-t border-slate-200">
-              <span className="truncate">{nameOf(a)}</span>{actions?.(a)}
+            <figcaption className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 px-3 py-2 text-sm font-medium text-slate-800 border-t border-slate-200">
+              <span className="truncate flex-1 min-w-24">{nameOf(a)}</span>{actions?.(a)}
             </figcaption>
           )}
         </figure>

@@ -479,6 +479,11 @@ const setupSockets = (io) => {
     io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:page_changed', { page });
   });
 
+  // The teacher wrote on the slide
+  events.on('classpulse:ink', ({ sessionId, ...ink }) => {
+    io.to([`classpulse:session:${sessionId}`, `classpulse:dashboard:${sessionId}`]).emit('classpulse:ink', ink);
+  });
+
   // New student response: push to teacher dashboard with student name,
   // then recalculate and broadcast the Pulse Score.
   events.on('classpulse:new_response', async ({ sessionId, questionId, studentId, studentName, responseType, textValue, optionIds, isHidden, responseCount }) => {

@@ -26,11 +26,15 @@ Set the right answer and the points if you want the answers checked. For a numbe
 3. Move through the slides. Students see the same one you're on, and can raise a hand for help.
 4. **Show to Class** opens a page for the classroom display screen. Names are never on it. Drawings are on it only after you click **Show on the Class Screen**, and you can hide an answer first.
 
+**Write on the slide.** Click **Write on the Slide** while you teach, and draw with a mouse, a finger or an Apple Pencil. Touching the slide with the Pencil starts it too. Students and the classroom display screen see every line right away, and it stays on that slide until you clear it. To write from an iPad while a computer shows the slides, open the lesson on the iPad, and **Show to Class** on the computer.
+
 **Not in the Lesson** lists the students who didn't open it. **Open It for Them Again** opens it for the ones who are online. Students in the Penalty Box or in a lockdown test don't get the lesson. **Unlocked** beside it locks everything else in Chrome when you click it.
 
 The lesson ends when you end it, when the class ends, or when you start another one in the same class. The results are in the class, under **ClassPulse**.
 
 **Without a class.** Students go to **/pulse** on your ClassGuard address and type the code, or open the link. They sign in with their school account, so answers are saved under their names. On a Mac or PC, students answer in Chrome.
+
+**On an iPad.** Teachers and students can use every ClassPulse page in Safari, by touch or with an Apple Pencil, and with two apps side by side. Once the Pencil is used, a hand that rests on the screen doesn't draw. A lesson doesn't open by itself on an iPad: students go to **/pulse** and type the code.
 
 **Pulse Score** combines how many students answered (40%), how many were right (40%) and how many stayed on the lesson (20%).
 

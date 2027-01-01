@@ -133,4 +133,14 @@ function readAnswer(question, body) {
 
 const parseDrawing = text => { try { return text ? JSON.parse(text) : null; } catch { return null; } };
 
-module.exports = { KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, isRight, readAnswer, parseDrawing };
+// The teacher's writing on a slide: the first `keep` items stay, and the rest is
+// replaced. So one more line doesn't send the whole slide to every student again.
+// Gives { added, items }, or null when the slide is full.
+function addInk(items, keep, added) {
+  const clean = readDrawing({ items: added })?.items || [];
+  const next = [...items.slice(0, int(keep, 0, items.length)), ...clean];
+  const numbers = next.reduce((n, item) => n + (item.p?.length || 0), 0);
+  return next.length > MAX_ITEMS || numbers > MAX_NUMBERS ? null : { added: clean, items: next };
+}
+
+module.exports = { addInk, KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, isRight, readAnswer, parseDrawing };
