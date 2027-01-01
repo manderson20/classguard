@@ -16,7 +16,7 @@ At one level, a policy for **On-Campus only** or **Off-Campus only** is added on
 1. What the District policy blocks stays blocked for everyone below it. This covers its websites, page addresses, categories and blocklists, and the always-blocked categories.
 2. A rule for a website beats a rule for its category.
 3. The level closest to the student wins.
-4. At the same level, the more exact address wins. If `google.com` is allowed and `sites.google.com` is blocked, `sites.google.com` stays blocked.
+4. At the same level, the more exact address wins. If `google.com` is allowed and `sites.google.com` is blocked, `sites.google.com` stays blocked. For page addresses, an allowed one wins at the same level.
 
 A website allowed in the District policy opens even if its category or a blocklist would block it, unless a lower level blocks that website. The **Global Allowlist** (AI Classifier page) counts as allowed in the District policy. So put a block in the District policy only if no student may ever open it. A block that some schools may loosen belongs in the policy for the Students OU.
 

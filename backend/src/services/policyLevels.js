@@ -118,6 +118,30 @@ function joined(step, kind) {
 }
 const sets = (policy, name) => !(policy.inherits || []).includes(name);
 
+// The site a page address is on, or null if it doesn't name one.
+const siteIn = pattern => pattern.toLowerCase().match(/^(?:\|\||\||)(?:[a-z*]+:\/\/)?(?:\*\.)?((?:[a-z0-9_-]+\.)+[a-z]{2,})(?=[/^:?*|]|$)/)?.[1] || null;
+
+// Which page address wins where two match. Chrome goes by this number: rules.js
+// multiplies its own by 100, so these stay above every website rule (12) and at
+// or below an override code (16). The closest level wins, and an allowed address
+// within a level. Where the district blocks pages of a site, that stays on top:
+// its own exceptions above its blocks, and above those a lower level's block. If
+// a closer level allows pages there too, no order fits all of them, and the
+// district's exception then wins over that lower block.
+function pagePriorities(pages) {
+  const all = pages.map(([pattern, r]) => ({ ...r, host: siteIn(pattern) }));
+  const sameSite = (a, b) => !a.host || !b.host || under(a.host, [b.host]) || under(b.host, [a.host]);
+  const blocks = all.filter(r => r.final), allows = all.filter(r => r.allow && !r.district);
+  return all.map((r) => {
+    if (r.final) return 1500;
+    if (blocks.some(b => sameSite(r, b))) {
+      if (r.district) return 1501;
+      if (!r.allow && !allows.some(a => a.step >= r.step && sameSite(r, a))) return 1502;
+    }
+    return Math.min(1300 + r.step * 2 + (r.allow ? 1 : 0), 1499);
+  });
+}
+
 // The policy these levels give together, in the form buildResolvedPolicy()
 // returns. from: which level (its place in the list) each part comes from.
 function merge(levels, { policies, always, global }) {
@@ -138,6 +162,11 @@ function merge(levels, { policies, always, global }) {
   const districtOpen = own?.mode === 'open';
   const districtSites = { closest: true, resolvedAllowDomains: [], resolvedDenyDomains: [] };
   if (own && !districtOpen) for (const [host, allow] of own.sites) districtSites[allow ? 'resolvedAllowDomains' : 'resolvedDenyDomains'].push(host);
+  // The Global Allowlist counts as allowed by the District policy. No block of
+  // the district's closes these sites, only a lower level's.
+  districtSites.resolvedAllowDomains.push(...global.filter(host => !own?.sites.has(host)));
+  const exceptions = new Set(districtSites.resolvedAllowDomains);
+  const exceptionPage = pattern => !districtOpen && own?.pages.get(pattern) === true;
   const blockedByDistrict = host => siteRule(host, districtSites) === 'deny';
   const finalCategories = new Set(always.filter(slug => own?.categories.get(slug) !== true));
   if (own && !districtOpen) for (const [slug, allow] of own.categories) if (!allow) finalCategories.add(slug);
@@ -145,7 +174,7 @@ function merge(levels, { policies, always, global }) {
   for (const slug of finalCategories) categories.set(slug, { allow: false, by: district?.at ?? null, final: true });
   for (const host of global) if (!own?.sites.has(host)) sites.set(host, { allow: true, by: district?.at ?? null });
 
-  for (const step of steps) {
+  for (const [at, step] of steps.entries()) {
     const isDistrict = step[0].kind === 'district';
     for (const [name, { columns, strict }] of Object.entries(SETTINGS)) {
       const level = step.filter(l => isDistrict || sets(l.policy, name))
@@ -155,7 +184,14 @@ function merge(levels, { policies, always, global }) {
       from.settings[name] = level.at;
       if (name === 'mode' && out.mode === 'open') { // no filtering from here down, apart from the district's blocks
         out.default_action = 'allow';
-        for (const map of [sites, pages, categories, blocklists]) for (const [key, r] of map) if (!r.allow && !r.final) map.delete(key);
+        for (const map of [sites, pages, categories, blocklists]) {
+          for (const [key, r] of map) {
+            if (r.allow || r.final) continue;
+            const excepted = (map === sites && exceptions.has(key)) || (map === pages && exceptionPage(key));
+            if (excepted) map.set(key, { allow: true, by: district?.at ?? null, step: 0, district: true });
+            else map.delete(key);
+          }
+        }
       }
     }
     // A level without filtering has no rules of its own.
@@ -163,13 +199,22 @@ function merge(levels, { policies, always, global }) {
     if (!ruling.length) { out.default_action = 'allow'; continue; }
 
     const rules = joined(ruling, 'sites');
-    for (const [host, r] of sites) if (!r.final && !rules.has(host) && under(host, [...rules.keys()])) sites.delete(host);
+    const named = [...rules.keys()];
+    for (const [host, r] of sites) {
+      const covering = !r.final && !rules.has(host) && closest(host, named);
+      if (!covering) continue;
+      // The district's own exceptions stay, or its block above them would close them.
+      if (!exceptions.has(host)) sites.delete(host);
+      else if (!isDistrict) sites.set(host, { ...rules.get(covering), final: false });
+    }
     for (const [host, r] of rules) {
       const closed = blockedByDistrict(host);
       if (!isDistrict && closed && (r.allow || sites.get(host)?.final)) continue;
       sites.set(host, { ...r, final: isDistrict && !r.allow });
     }
-    for (const [pattern, r] of joined(ruling, 'pages')) if (!pages.get(pattern)?.final) pages.set(pattern, { ...r, district: isDistrict, final: isDistrict && !r.allow });
+    for (const [pattern, r] of joined(ruling, 'pages')) if (!pages.get(pattern)?.final) {
+      pages.set(pattern, { ...r, step: at, district: isDistrict || (r.allow && exceptionPage(pattern)), final: isDistrict && !r.allow });
+    }
     for (const [slug, r] of joined(ruling, 'categories')) if (!categories.get(slug)?.final) categories.set(slug, { ...r, final: isDistrict && !r.allow });
     for (const level of ruling) for (const id of level.policy.lists) if (!blocklists.has(id)) blocklists.set(id, { allow: false, by: level.at, final: isDistrict });
     for (const [id, r] of joined(step, 'videos')) if (!videos.get(id)?.final) videos.set(id, { ...r, final: isDistrict && !r.allow });
@@ -179,9 +224,8 @@ function merge(levels, { policies, always, global }) {
   const pick = (map, test) => [...map].filter(([, r]) => test(r)).map(([key]) => key);
   const nearest = list.at(-1)?.policy;
   const open = out.mode === 'open' && (districtOpen || !own);
-  // Which page address wins where two match, as Chrome does it (rules.js): an
-  // allowed one, except that a lower level can't open what the district blocks.
-  const rank = r => (r.district ? (r.allow ? 16 : 15) : r.allow ? 14 : 13);
+  const pageRules = [...pages].filter(([, r]) => r.allow || !open);
+  const priorities = pagePriorities(pageRules);
   return {
     ...out,
     id: nearest?.id ?? null, name: nearest?.name ?? null,
@@ -191,7 +235,9 @@ function merge(levels, { policies, always, global }) {
     levels: list.map(l => ({ kind: l.kind, id: l.policy_id, name: l.policy.name, target: l.target ?? null, tie: l.tie ?? null })),
     resolvedAllowDomains: pick(sites, r => r.allow),
     resolvedDenyDomains: open ? [] : pick(sites, r => !r.allow),
-    resolvedUrlRules: [...pages].map(([pattern, r]) => ({ pattern, rule_type: r.allow ? 'allow' : 'deny', priority: rank(r) })),
+    resolvedUrlRules: pageRules.map(([pattern, r], i) => ({
+      pattern, rule_type: r.allow ? 'allow' : 'deny', priority: priorities[i], ...(r.district && { district: true }),
+    })),
     blockedCategories: open ? [] : pick(categories, r => !r.allow),
     allowedCategories: pick(categories, r => r.allow),
     blocklistIds: pick(blocklists, () => true),
@@ -201,7 +247,7 @@ function merge(levels, { policies, always, global }) {
     final: {
       categories: open ? [] : [...finalCategories], blocklists: pick(blocklists, r => r.final),
       deny: open ? [] : districtSites.resolvedDenyDomains,
-      allow: [...new Set([...global.filter(h => !own?.sites.has(h)), ...districtSites.resolvedAllowDomains])].filter(h => sites.get(h)?.allow),
+      allow: [...exceptions],
     },
     from,
   };
@@ -210,9 +256,6 @@ function merge(levels, { policies, always, global }) {
 const mergedFor = async levels => merge(levels, await load(levels.map(l => l.policy_id)));
 
 const LOOKUP = { isBlocklisted, category: getCategoryForDomain };
-
-// The site a page address is on, or null if it doesn't name one.
-const siteIn = pattern => pattern.toLowerCase().match(/^(?:\|\||\||)(?:[a-z*]+:\/\/)?(?:\*\.)?((?:[a-z0-9_-]+\.)+[a-z]{2,})(?=[/^:?*|]|$)/)?.[1] || null;
 
 // Adds the sites that Chrome blocks by category, and takes out what lower
 // levels allow but the District policy's categories and blocklists close.
@@ -232,7 +275,7 @@ async function settle(merged, lookup = LOOKUP) {
   ];
   const [allow, pages] = await Promise.all([
     keep(merged.resolvedAllowDomains, h => (final.allow.includes(h) ? null : h)),
-    keep(merged.resolvedUrlRules, r => (r.rule_type === 'allow' && r.priority === 14 ? siteIn(r.pattern) : null)),
+    keep(merged.resolvedUrlRules, r => (r.rule_type === 'allow' && !r.district ? siteIn(r.pattern) : null)),
   ]);
   return { ...merged, resolvedAllowDomains: allow, resolvedUrlRules: pages, resolvedDenyDomains: [...new Set([...merged.resolvedDenyDomains, ...derived])] };
 }

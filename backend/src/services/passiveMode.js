@@ -75,8 +75,9 @@ async function chromeReason(url, host, policy, allowed, lookup) {
   if (policy.mode !== 'standard') return null;
   const rules = policy.resolvedUrlRules || [];
   if (policy.closest) {
-    const [page] = rules.filter(r => matchesFilter(url, r.pattern)).sort((a, b) => b.priority - a.priority);
-    if (page) return page.rule_type === 'deny' ? 'url_rule' : page.priority > 14 ? null : districtBlock(host, policy, lookup);
+    const pages = rules.filter(r => matchesFilter(url, r.pattern)).sort((a, b) => b.priority - a.priority);
+    if (pages[0]?.rule_type === 'deny') return 'url_rule';
+    if (pages.length) return pages.some(r => r.district && r.rule_type !== 'deny') ? null : districtBlock(host, policy, lookup);
   }
   if (rules.some(r => r.rule_type !== 'deny' && matchesFilter(url, r.pattern))) return null;
   if (rules.some(r => r.rule_type === 'deny' && matchesFilter(url, r.pattern))) return 'url_rule';

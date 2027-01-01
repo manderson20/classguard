@@ -75,10 +75,36 @@ test('a level without filtering opens what other levels block, but not the distr
   assert.equal(merged({ D: { mode: 'open', deny: ['bad.com'] } }).mode, 'open');
 });
 
-test('page addresses: what the district blocks beats an allow below it', () => {
-  const p = merged({ D: { pages: { '||a.com/x': false, '||a.com/y': true } }, S: { pages: { '||a.com/x': true, '||b.com/x': true, '||b.com/': false } } });
-  const at = Object.fromEntries(p.resolvedUrlRules.map(r => [r.pattern, [r.rule_type, r.priority]]));
-  assert.deepEqual(at, { '||a.com/x': ['deny', 15], '||a.com/y': ['allow', 16], '||b.com/x': ['allow', 14], '||b.com/': ['deny', 13] });
+// What a page address rule decides: the highest number, as in Chrome.
+const pageRule = (path, p) => p.resolvedUrlRules.filter(r => path.startsWith(r.pattern.slice(2))).sort((x, y) => y.priority - x.priority)[0]?.rule_type || null;
+
+test('page addresses: the closest level wins, except over what the district blocks', () => {
+  let p = merged({ D: { pages: { '||a.com/x': false, '||a.com/x/ok': true } }, S: { pages: { '||a.com/x': true, '||b.com/': false, '||b.com/x': true } } });
+  for (const [path, rule] of [['a.com/x/1', 'deny'], ['a.com/x/ok', 'allow'], ['b.com/1', 'deny'], ['b.com/x', 'allow']]) assert.equal(pageRule(path, p), rule, path);
+  p = merged({ D: { pages: { '||a.com/': true } }, S: { pages: { '||b.com/': true } }, H: { pages: { '||a.com/x': false, '||b.com/x': false } }, P: { pages: { '||b.com/x/y': true } } });
+  for (const [path, rule] of [['a.com/', 'allow'], ['a.com/x', 'deny'], ['b.com/', 'allow'], ['b.com/x', 'deny'], ['b.com/x/y', 'allow']]) assert.equal(pageRule(path, p), rule, path);
+  // A lower level can close an exception to a district block, and a closer one can open it again.
+  p = merged({ D: { pages: { '||a.com/': false, '||a.com/x': true } }, S: { pages: { '||a.com/x/1': false } } });
+  assert.deepEqual(['a.com/', 'a.com/x', 'a.com/x/1'].map(path => pageRule(path, p)), ['deny', 'allow', 'deny']);
+});
+
+test('a lower level keeps the exceptions of the District policy, unless it blocks them', () => {
+  const D = { allow: ['help.site.com'], deny: ['site.com'] };
+  const rules = (...given) => ['site.com', 'help.site.com', 'a.help.site.com'].map(h => siteRule(h, merged(Object.fromEntries([D, ...given].map((g, i) => ['DSHP'[i], g])))));
+  assert.deepEqual(rules({ allow: ['site.com'] }), ['deny', 'allow', 'allow']);
+  assert.deepEqual(rules({ deny: ['site.com'] }), ['deny', 'deny', 'deny']);
+  assert.deepEqual(rules({ deny: ['site.com'] }, { allow: ['site.com'] }), ['deny', 'allow', 'allow']);
+  assert.deepEqual(rules({ deny: ['site.com'] }, { mode: 'open', inherits: ALL.filter(n => n !== 'mode') }, {}), ['deny', 'allow', 'allow']);
+  // A category or blocklist of the district: final.allow says what it doesn't close.
+  let p = merged({ D: { allow: ['kids.site.com'] }, S: { allow: ['site.com'] } }, { always: ['adult'], global: ['ok.site.com'] });
+  assert.deepEqual([p.final.allow, siteRule('kids.site.com', p), siteRule('ok.site.com', p)], [['kids.site.com', 'ok.site.com'], 'allow', 'allow']);
+  p = merged({ D: { deny: ['site.com'] }, S: {} }, { global: ['ok.site.com'] });
+  assert.deepEqual([siteRule('ok.site.com', p), siteRule('site.com', p)], ['allow', 'deny']);
+});
+
+test('without filtering at the top, a lower level that inherits that blocks nothing', () => {
+  const p = merged({ D: { mode: 'open' }, S: { deny: ['x.com'], pages: { '||x.com/a': false, '||x.com/b': true } } });
+  assert.deepEqual([p.mode, p.resolvedDenyDomains, p.resolvedUrlRules.map(r => r.pattern)], ['open', [], ['||x.com/b']]);
 });
 
 // --- With a database ---------------------------------------------------------

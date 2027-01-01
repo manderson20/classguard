@@ -162,7 +162,7 @@ function siteRules(allow, deny, lowest, highest) {
 function urlRules(list = []) {
   const rules = [];
   let urlRuleId = 4000;
-  for (const { pattern, rule_type, priority } of list) { // priority: policies that inherit by level
+  for (const { pattern, rule_type, priority } of list) { // priority: see buildRules()
     if (rule_type === 'deny') {
       rules.push({
         id:        urlRuleId++,
@@ -255,7 +255,16 @@ async function applyPolicy(policy) {
   }
 }
 
+// With policies that inherit by level, the server numbers the page addresses so
+// that the closest level wins (pagePriority() in backend/src/services/policyLevels.js).
+// That takes more room than there is between 12 and 16, so every other priority
+// counts a hundredfold.
 export function buildRules(policy, overrideDomains = [], serverHost = null) {
+  const rules = listRules(policy, overrideDomains, serverHost);
+  return policy.closest ? rules.map(r => (r.priority >= 1000 ? r : { ...r, priority: r.priority * 100 })) : rules;
+}
+
+function listRules(policy, overrideDomains, serverHost) {
   const rules = [];
 
   // Chrome applies these rules to the extension's own requests too, so the
