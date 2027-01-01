@@ -73,7 +73,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.52.1';
+const VERSION = '0.52.2';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -513,6 +513,14 @@ function visibleSections(user, sections) {
   return visible.some(section => section.items.some(item => item.to !== '/help')) ? visible : [];
 }
 
+// Menu items show in alphabetical order, so the order they're written in above
+// only decides which page firstPage opens.
+function sortByLabel(items) {
+  return items
+    .map(item => (item.children ? { ...item, children: sortByLabel(item.children) } : item))
+    .sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }));
+}
+
 const SECTIONS_BY_VIEW = { admin: ADMIN_SECTIONS, teacher: TEACHER_SECTIONS };
 
 // Where to go after signing in.
@@ -802,7 +810,7 @@ export default function Layout() {
 
   const navSections = sectionsByView[currentNavView].map(section => ({
     ...section,
-    items: section.items.map(item => ({ ...item, badgeCount: badgeCounts[item.badge] || 0 })),
+    items: sortByLabel(section.items).map(item => ({ ...item, badgeCount: badgeCounts[item.badge] || 0 })),
   }));
 
   // Menu style: 'flyout' (categories, pages in a panel) or 'list' (everything

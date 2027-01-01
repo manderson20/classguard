@@ -12,6 +12,14 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.52.2] - 2027-01-01
+
+### Changed
+
+- **The pages inside each menu category are now in alphabetical order**, in the flyout menu and the full list, for admins and teachers. The categories themselves stay where they were.
+
+---
+
 ## [0.52.1] - 2027-01-01
 
 ### Changed
