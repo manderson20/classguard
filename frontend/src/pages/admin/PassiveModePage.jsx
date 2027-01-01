@@ -12,6 +12,10 @@ const sites = v => `${n(v)} site${v === 1 ? '' : 's'}`;
 const date = v => new Date(v).toLocaleDateString([], { dateStyle: 'medium' });
 const PERIODS = [[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days'], [400, 'Everything kept']];
 
+// Value '' is no end time.
+const LENGTHS = [['', 'Until I turn it off'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours']];
+const time = v => new Date(v).toLocaleTimeString([], { timeStyle: 'short' });
+
 const SOURCES = [
   { key: 'chrome', label: 'Pages students opened', help: 'Web pages in students’ Chrome. This is the closest match to GoGuardian’s reports.' },
   { key: 'network', label: 'Network lookups', help: 'Every device that uses ClassGuard’s DNS, staff included. One page can cause many lookups, and ads and trackers count too, so these numbers are much higher.' },
@@ -27,34 +31,45 @@ const Where = ({ anywhere }) => (
 // ---------------------------------------------------------------------------
 // The switch
 // ---------------------------------------------------------------------------
-function Confirm({ turnOn, onClose }) {
+// state.on with turnOn changes when it ends.
+function Confirm({ turnOn, state, onClose }) {
   const qc = useQueryClient();
+  const [minutes, setMinutes] = useState('');
   const [text, setText] = useState('');
   const save = useMutation({
-    mutationFn: () => api.put('/passive-mode', { on: turnOn, confirmation: text }),
+    mutationFn: () => api.put('/passive-mode', { on: turnOn, minutes: turnOn && minutes ? Number(minutes) : null, confirmation: text }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['passive-mode'] });
-      qc.invalidateQueries({ queryKey: ['dry-run-state'] });
       onClose();
     },
   });
+  const [title, button] = !turnOn ? ['Turn off Passive Mode', 'Turn off']
+    : state.on ? ['Change when Passive Mode ends', 'Save'] : ['Turn on Passive Mode', 'Turn on'];
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onKeyDown={e => e.key === 'Escape' && onClose()}>
       <form role="dialog" aria-modal="true" aria-labelledby="passive-title" className="bg-white rounded-xl shadow-2xl w-full max-w-md p-6"
         onSubmit={e => { e.preventDefault(); save.mutate(); }}>
-        <h2 id="passive-title" className="text-lg font-bold text-slate-900">{turnOn ? 'Turn on Passive Mode' : 'Turn off Passive Mode'}</h2>
+        <h2 id="passive-title" className="text-lg font-bold text-slate-900">{title}</h2>
         <p className="text-sm text-slate-600 mt-2 mb-4">
           {turnOn
-            ? 'ClassGuard stops blocking websites for everyone except your test classes, with no end date. Only do this while another filter, such as GoGuardian, protects your students.'
+            ? 'ClassGuard doesn’t block websites for anyone except your test classes. Safe search and its other limits are off too. Without another filter, such as GoGuardian, students can open anything, so choose a short time if you’re only troubleshooting.'
             : 'ClassGuard starts blocking websites within about two minutes, for every student and for every device that uses its DNS. If another filter is still running, both will block.'}
         </p>
+        {turnOn && (
+          <label className="block mb-4"><span className="label">How long</span>
+            <select className="input w-full" value={minutes} onChange={e => setMinutes(e.target.value)}>
+              {LENGTHS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+            </select>
+            {minutes && <span className="block text-sm text-slate-600 mt-1">Counted from now. Blocking starts by itself when the time is up.</span>}
+          </label>
+        )}
         <label htmlFor="passive-confirm" className="label">Type CONFIRM to continue</label>
         <input id="passive-confirm" className="input w-full" autoFocus autoComplete="off" value={text} onChange={e => setText(e.target.value)} />
         <div className="mt-3"><ErrorNote error={save.error} /></div>
         <div className="flex justify-end gap-2 mt-4">
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
           <button className="btn-primary disabled:opacity-50" disabled={text !== 'CONFIRM' || save.isPending}>
-            {save.isPending ? 'Saving…' : turnOn ? 'Turn on' : 'Turn off'}
+            {save.isPending ? 'Saving…' : button}
           </button>
         </div>
       </form>
@@ -63,7 +78,7 @@ function Confirm({ turnOn, onClose }) {
 }
 
 function Status({ state, canSwitch }) {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(null); // 'on', 'off' or null
   return (
     <section className={`rounded-xl border p-5 mb-6 ${state.on ? 'bg-sky-50 border-sky-200' : 'bg-white border-slate-200'}`}>
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -73,13 +88,17 @@ function Status({ state, canSwitch }) {
           </h2>
           <p className="text-sm text-slate-600 mt-1">
             {state.on
-              ? `On since ${date(state.since)}${state.enabled_by ? `, turned on by ${state.enabled_by}` : ''}. It stays on, through restarts and updates, until a super admin turns it off.`
-              : state.dry_run ? 'Dry Run Mode is on right now, so nothing is blocked until it ends. Turning on Passive Mode replaces it.'
+              ? `On since ${date(state.since)}${state.enabled_by ? `, turned on by ${state.enabled_by}` : ''}. ${state.ends_at ? `It ends by itself at ${time(state.ends_at)}, and then blocking starts.` : 'It stays on, through restarts and updates, until a super admin turns it off.'}`
               : 'ClassGuard is blocking websites as your policies say.'}
           </p>
         </div>
         {canSwitch
-          ? <button className={state.on ? 'btn-secondary' : 'btn-primary'} onClick={() => setAsking(true)}>{state.on ? 'Turn off' : 'Turn on Passive Mode'}</button>
+          ? (state.on
+            ? <div className="flex flex-wrap gap-2">
+                <button className="btn-secondary" onClick={() => setAsking('on')}>Change end time</button>
+                <button className="btn-secondary" onClick={() => setAsking('off')}>Turn off</button>
+              </div>
+            : <button className="btn-primary" onClick={() => setAsking('on')}>Turn on Passive Mode</button>)
           : <p className="text-sm text-slate-500">Only super admins can change this.</p>}
       </div>
       <details className="mt-3 text-sm text-slate-700">
@@ -105,7 +124,7 @@ function Status({ state, canSwitch }) {
           </div>
         </div>
       </details>
-      {asking && <Confirm turnOn={!state.on} onClose={() => setAsking(false)} />}
+      {asking && <Confirm turnOn={asking === 'on'} state={state} onClose={() => setAsking(null)} />}
     </section>
   );
 }
@@ -434,7 +453,7 @@ export default function PassiveModePage() {
     <div className="p-6 max-w-6xl">
       <h1 className="text-2xl font-bold text-slate-900">Passive Mode</h1>
       <p className="text-sm text-slate-600 mt-1 mb-6 max-w-3xl">
-        Run ClassGuard beside another filter for as long as you like. It records what it would have blocked, without blocking it.
+        ClassGuard records what it would have blocked, without blocking it. Use it beside another filter for as long as you like, or for a short time to find out whether ClassGuard is what’s stopping something from working.
       </p>
       <ErrorNote error={error} />
       {state && (

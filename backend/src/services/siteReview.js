@@ -64,7 +64,7 @@ async function saveSettings(changes) {
 
 // What a student's extension needs to blur pornographic pictures, sent with
 // their policy. null turns it off: the policy doesn't block Adult Content, or
-// dry run mode is on. skip: sites where pictures are left alone for everyone.
+// passive mode is on. skip: sites where pictures are left alone for everyone.
 // unblurred: true, or the sites where this student sees every picture (they are
 // still covered in screenshots). canAsk: whether students can ask for a site.
 async function imageCheckFor(policy, studentId) {
@@ -204,7 +204,7 @@ async function checkSite({ studentId, id, page = {}, lookup = lookupSite }) {
   // Reading the home page can take seconds, so skip it when the address settles it.
   if (result.status !== 'blocked') result = decide({ ...evidence, home: await lookup(host) });
   if (result.status === 'blocked' && await isOn(studentId)) {
-    result = { ...result, status: 'review', reasons: [...result.reasons, 'Passive or dry run mode is on, so it wasn’t blocked'] };
+    result = { ...result, status: 'review', reasons: [...result.reasons, 'Passive Mode is on, so it wasn’t blocked'] };
   }
 
   const clear = result.status === 'clear';

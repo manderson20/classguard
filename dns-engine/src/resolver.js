@@ -117,13 +117,13 @@ async function resolveQuery(name, typeNum, sourceIp) {
     ...(policy?.resolvedAllowDomains || []),
   ];
 
-  // --- 3.5. Dry-run mode check --------------------------------------------
+  // --- 3.5. Passive mode check (once called dry run) ----------------------
   // When active, every filtering decision that would normally block is
   // logged as 'dry_run_blocked' and the query is forwarded anyway.
   // Local records and conditional forwarding zones (above) are unaffected —
   // they are infrastructure, not content filtering.
   const isDryRun = dryRunState.active
-    && !(dryRunState.passive && await policyCache.isTestDevice(device).catch(() => false));
+    && !await policyCache.isTestDevice(device).catch(() => false);
 
   // --- 4. Global whitelist override (managed bookmarks / admin allowlist) --
   // This runs before ANY policy block including lesson/penalty_box mode.
@@ -197,7 +197,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // --- 7. Blocklist check (standard mode) ---------------------------------
   // Fails CLOSED: if Redis can't be reached to check the blocklist, we cannot
   // verify safety, so the query is blocked rather than let through unchecked.
-  // Dry-run bypasses even this — the point is to see what resolves unfiltered.
+  // Passive mode bypasses even this — the point is to see what resolves unfiltered.
   if (!blockedResult.ok) {
     if (isDryRun) {
       logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'safety_check_unavailable', dryRun: true });
@@ -250,7 +250,7 @@ async function resolveQuery(name, typeNum, sourceIp) {
  * distinct from a domain that exists but simply has no record of the
  * queried type (e.g. AAAA-only domain queried for A) — forwardToUpstream()
  * only returns null for the former; the latter still returns a normal,
- * empty answers array and is left alone. During dry run and passive mode the
+ * empty answers array and is left alone. During passive mode the
  * device gets the real failure instead, since nothing may be blocked.
  */
 /**
@@ -372,7 +372,7 @@ async function buildResponse(request, result) {
     }
   } else {
     response.answers = result.answers || [];
-    // Only set during dry run and passive mode: the real "no such name" answer,
+    // Only set during passive mode: the real "no such name" answer,
     // where the block page would otherwise go.
     if (result.rcode) response.header.rcode = result.rcode;
   }

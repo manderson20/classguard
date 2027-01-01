@@ -358,11 +358,10 @@ async function getOverrideForIp(ip, domain) {
 }
 
 // ---------------------------------------------------------------------------
-// Dry-run mode — all filtering bypassed, queries still resolved and logged
-// with action='dry_run_blocked' to show what would have been blocked.
-// State is a Redis key with TTL matching the chosen duration so it
-// auto-expires without any background job needed. Passive mode uses the same
-// key with no end time (backend/src/services/dryRun.js).
+// Passive mode, once called dry run — all filtering bypassed, queries still
+// resolved and logged with action='dry_run_blocked' to show what would have
+// been blocked. The Redis key only has an end time if one was chosen
+// (backend/src/services/dryRun.js).
 // If Redis can't be read, the last answer still counts: the checks below fail
 // closed, and a short outage must not block a school that is only watching.
 // ---------------------------------------------------------------------------
@@ -376,7 +375,7 @@ async function getDryRunState() {
   } catch { /* keep the last answer */ }
   if (!lastDryRun) return { active: false };
   if (lastDryRun.expiresAt && Date.now() > lastDryRun.expiresAt) return { active: false };
-  return { active: true, passive: !!lastDryRun.passive, expiresAt: lastDryRun.expiresAt };
+  return { active: true, expiresAt: lastDryRun.expiresAt };
 }
 
 // Passive mode's test classes get real blocking. An address only counts while

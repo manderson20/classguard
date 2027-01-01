@@ -451,7 +451,7 @@ router.post('/tab-event', authenticate, async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // POST /api/v1/extension/attempt
-// Sent as a page starts to load while passive mode or dry run is on. Another
+// Sent as a page starts to load while passive mode is on. Another
 // filter may stop the page, and then tab-event never hears of it. Only counted,
 // without the student, when ClassGuard would have blocked it.
 // Body: { url }
