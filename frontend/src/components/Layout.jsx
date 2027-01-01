@@ -102,7 +102,7 @@ function UrgentAlertBanner({ socket, navigate }) {
   if (!alerts.length) return null;
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">⚠ Urgent Safety Alert{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">
         {alerts[alerts.length - 1].category} content flagged (risk {alerts[alerts.length - 1].riskScore}). Review it now.
@@ -151,7 +151,7 @@ function AiChatBanner({ socket, navigate }) {
   const latest = alerts.at(-1);
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">⚠ Urgent AI Chat{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">{latest.category}, on {latest.service}. Review it now.</span>
       <button
@@ -190,7 +190,7 @@ function UnblockRequestBanner({ socket, navigate }) {
   const latest = requests.at(-1);
 
   return (
-    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">{requests.length > 1 ? `${requests.length} new unblock requests` : 'New unblock request'}:</span>
       <span className="text-sm min-w-0 break-words">
         {latest.name}{latest.className && `, for ${latest.className},`} asks {latest.kind === 'pictures' ? 'to see the pictures on' : 'for'} {latest.domain}
@@ -229,7 +229,7 @@ function PenaltyRequestBanner({ socket, navigate }) {
   const latest = requests.at(-1);
 
   return (
-    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">{requests.length > 1 ? `${requests.length} new Penalty Box requests` : 'New Penalty Box request'}:</span>
       <span className="text-sm min-w-0 break-words">{latest.teacher} asks for {latest.name}{requests.length > 1 && `, and ${requests.length - 1} more`}</span>
       <button
@@ -257,7 +257,7 @@ function ImpersonationBanner({ user, navigate }) {
   };
 
   return (
-    <div className="bg-purple-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-purple-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <MdiIcon path={mdiIncognito} size="1.1em" className="flex-shrink-0" />
       <span className="font-semibold text-sm">
         Viewing as {user.full_name || user.email} (Teacher)
@@ -293,7 +293,7 @@ function FilterBypassBanner({ socket, navigate }) {
   const latest = alerts[alerts.length - 1];
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">⚠ Possible Filter Bypass{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">
         {latest.studentName}'s device ({latest.ipAddress}) has generated no web traffic through the filter for several minutes.
@@ -331,7 +331,7 @@ function InternetHealthBanner({ socket, navigate }) {
   if (!alert) return null;
 
   return (
-    <div className="bg-yellow-200 text-slate-900 px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-yellow-200 text-slate-900 px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">
         {alert.kind === 'down' ? '⚠ Internet Issue:' : '✓ Internet Back:'}
       </span>
@@ -415,7 +415,7 @@ function HaAutoPromoteBanner({ socket, navigate }) {
   if (!alert) return null;
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">
         {alert.ok ? '⚠ High Availability promoted a server:' : '⚠ High Availability could not promote a server:'}
       </span>
