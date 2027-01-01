@@ -1,3 +1,4 @@
+const net         = require('net');
 const DNS         = require('dns2');
 const policyCache = require('./policyCache');
 
@@ -15,63 +16,78 @@ const TYPE_NAMES = {
   255: 'ANY',
 };
 
-// Clients are rebuilt only when the resolved settings actually change (the
-// settings themselves are already Redis-cached for 60s by
-// policyCache.getDnsEngineSettings() — this just avoids reconstructing dns2
-// clients on every single query when nothing changed).
-let cachedKey   = null;
-let ipv4Clients = [];
-let ipv6Clients = [];
+const ANSWER_WAIT_MS = 4000; // when there is no other server left to ask
+const SWITCH_WAIT_MS = 2000; // before asking the next one
+const FAILS_TO_SKIP  = 3; // in a row, so one slow website doesn't count
+const SKIP_MS        = 30_000;
 
-async function getClients() {
-  const s = await policyCache.getDnsEngineSettings();
-  const key = `${s.upstreamIpv4.join(',')}|${s.upstreamIpv6.join(',')}`;
-  if (key !== cachedKey) {
-    ipv4Clients = s.upstreamIpv4.map(addr => new DNS({ dns: addr, retries: 1, timeout: 4000 }));
-    ipv6Clients = s.upstreamIpv6.map(addr => new DNS({ dns: addr, retries: 1, timeout: 4000 }));
-    cachedKey = key;
+// server address -> { fails, skipUntil }. Every server here was chosen by the
+// school, and they are only ever asked one after the other: sending a question
+// to two at once could let an answer through that the first one filters.
+const health = new Map();
+
+// A server that stopped answering goes to the back of the line, so lookups don't
+// each wait for it. Every SKIP_MS one lookup tries it again in its usual place.
+function inOrder(servers, now = Date.now()) {
+  const ready = [], skipped = [];
+  for (const server of new Set(servers)) {
+    const state = health.get(server);
+    if (!state || state.fails < FAILS_TO_SKIP) ready.push(server);
+    else if (now >= state.skipUntil) { state.skipUntil = now + SKIP_MS; ready.push(server); }
+    else skipped.push(server);
   }
-  return { ipv4Clients, ipv6Clients };
+  return [...ready, ...skipped];
 }
 
+function noteFailure(server, now = Date.now()) {
+  const fails = (health.get(server)?.fails || 0) + 1;
+  health.set(server, { fails, skipUntil: now + SKIP_MS });
+  if (fails === FAILS_TO_SKIP) console.warn(`[dns] ${server} is not answering, asking the other servers first`);
+}
+
+function noteAnswer(server) {
+  if (health.get(server)?.fails >= FAILS_TO_SKIP) console.log(`[dns] ${server} is answering again`);
+  health.delete(server);
+}
+
+const send = (server, name, typeName, timeout) =>
+  DNS.UDPClient({ dns: server, timeout, socketType: net.isIPv6(server) ? 'udp6' : 'udp4' })(name, typeName);
+
+const { SERVFAIL, REFUSED } = DNS.Packet.RCODE;
+
 /**
- * Forward a query to the upstream resolver(s).
- *
- * upstreamIpv6 is an optional list, not a requirement — AAAA queries
- * already resolve correctly via the regular IPv4 resolvers for most
- * providers (a resolver's own address is just the transport you reach it
- * over, independent of which record type you ask it for; 8.8.8.8 answers
- * AAAA questions over plain IPv4 just fine). This only matters if an admin
- * specifically wants AAAA queries routed to different resolver(s).
- *
- * AAAA queries try the IPv6 list first (in order), then always fall
- * through to the IPv4 list (in order) — covers both "no IPv6 list
- * configured" and "every IPv6 resolver failed."
- * Returns a dns2 Packet (.answers/.authorities/.additionals).
+ * Ask these servers in order until one answers. nextOnRefusal also tries the
+ * next one after "I can't" (SERVFAIL, REFUSED). Leave it off for the upstream
+ * servers, because a filter may block a site by refusing.
+ * Returns a dns2 Packet, or throws when no server answered at all.
  */
-async function resolve(name, typeNum) {
+async function ask(servers, name, typeNum, { nextOnRefusal = false, transport = send } = {}) {
   const typeName = TYPE_NAMES[typeNum] || 'A';
-  const { ipv4Clients, ipv6Clients } = await getClients();
-
-  if (typeName === 'AAAA') {
-    for (const client of ipv6Clients) {
-      try {
-        return await client.resolve(name, typeName);
-      } catch {
-        // try the next configured resolver
-      }
-    }
-  }
-
-  let lastErr;
-  for (const client of ipv4Clients) {
+  const list = inOrder(servers);
+  let refusal, lastErr;
+  for (const [i, server] of list.entries()) {
     try {
-      return await client.resolve(name, typeName);
+      const packet = await transport(server, name, typeName, i < list.length - 1 ? SWITCH_WAIT_MS : ANSWER_WAIT_MS);
+      noteAnswer(server);
+      if (!nextOnRefusal || ![SERVFAIL, REFUSED].includes(packet.header?.rcode)) return packet;
+      refusal ??= packet;
     } catch (err) {
+      noteFailure(server);
       lastErr = err;
     }
   }
-  throw lastErr || new Error('No upstream resolvers configured');
+  if (refusal) return refusal;
+  throw lastErr || new Error('No DNS servers configured');
 }
 
-module.exports = { resolve };
+/**
+ * Ask the upstream servers from Settings. AAAA lookups try the optional IPv6
+ * list first and then the IPv4 one. That list isn't required: servers reached
+ * over IPv4 answer AAAA lookups too.
+ */
+async function resolve(name, typeNum) {
+  const s = await policyCache.getDnsEngineSettings();
+  return ask(TYPE_NAMES[typeNum] === 'AAAA' ? [...s.upstreamIpv6, ...s.upstreamIpv4] : s.upstreamIpv4, name, typeNum);
+}
+
+module.exports = { resolve, ask, health };

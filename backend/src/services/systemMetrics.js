@@ -184,6 +184,8 @@ const SECTIONS = [
       const stats = await within(2500, kea.getStats()).catch(() => null);
       if (!stats) return { ...base, dhcp_up: 0 };
       const byId  = new Map(stats.map(s => [Number(s['subnet-id']), s]));
+      // Running but with none of the subnets, it gives out no addresses.
+      if (!rows.some(r => byId.has(r.id))) return { ...base, dhcp_up: 0 };
       const lists = rows.filter(r => byId.has(r.id)).map(r => {
         const s = byId.get(r.id);
         const total = s['total-addresses'] || 0, leases = s['assigned-addresses'] || 0, declined = s['declined-addresses'] || 0;

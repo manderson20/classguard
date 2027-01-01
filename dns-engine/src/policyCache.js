@@ -127,8 +127,34 @@ async function invalidateGlobalAllowlist() {
 
 // ---------------------------------------------------------------------------
 // Conditional forwarding zones — loaded from backend, cached 5 minutes.
-// Returns array of { domain, forward_to } for matching against query names.
+// Returns array of { domain, forwardTo: [servers, in order] } for matching against query names.
 // ---------------------------------------------------------------------------
+// The newest answer the backend gave, kept without an expiry and used while the
+// backend can't be reached, so internal names and the school's own upstream
+// servers keep working. Retried every FALLBACK_TTL seconds.
+const FALLBACK_TTL = 15;
+const lastKnown = new Map();
+
+async function remember(key, ttl, value) {
+  const json = JSON.stringify(value);
+  lastKnown.set(key, value);
+  await Promise.all([
+    redis.set(key, json, 'EX', ttl), redis.set(`${key}:last`, json),
+  ]).catch(() => {});
+  return value;
+}
+
+// → the last known value, or null when there has never been one.
+async function recall(key) {
+  let value = lastKnown.get(key) ?? null;
+  if (!value) {
+    const raw = await redis.get(`${key}:last`).catch(() => null);
+    try { value = raw && JSON.parse(raw); } catch {}
+  }
+  if (value) await redis.set(key, JSON.stringify(value), 'EX', FALLBACK_TTL).catch(() => {});
+  return value || null;
+}
+
 const FORWARD_ZONES_KEY = 'classguard:forward-zones';
 const FORWARD_ZONES_TTL = 300;
 
@@ -147,11 +173,10 @@ async function getForwardZones() {
     );
     const zones = (Array.isArray(data) ? data : [])
       .filter(z => z.is_active)
-      .map(z => ({ domain: z.domain.toLowerCase(), forwardTo: z.forward_to }));
-    await redis.set(FORWARD_ZONES_KEY, JSON.stringify(zones), 'EX', FORWARD_ZONES_TTL);
-    return zones;
+      .map(z => ({ domain: z.domain.toLowerCase(), forwardTo: [z.forward_to, ...(z.forward_to_backup || [])] }));
+    return await remember(FORWARD_ZONES_KEY, FORWARD_ZONES_TTL, zones);
   } catch {
-    return [];
+    return await recall(FORWARD_ZONES_KEY) || [];
   }
 }
 
@@ -161,8 +186,8 @@ async function getForwardZones() {
 // `dns.*` settings table via PUT /api/v1/dns/settings but were never
 // actually read by dns-engine anywhere — it only ever read the static
 // .env values baked in at container start. Fixed by reading live here,
-// same cached-fetch shape as getForwardZones above. Falls back to the
-// .env-sourced config.js defaults if the fetch fails or a value isn't set,
+// same cached-fetch shape as getForwardZones above. Uses the .env-sourced
+// config.js defaults if a value isn't set or was never read,
 // so an admin who's never touched this page gets identical behavior to
 // before this existed.
 // ---------------------------------------------------------------------------
@@ -174,7 +199,7 @@ async function getDnsEngineSettings() {
   if (raw) {
     try { return JSON.parse(raw); } catch {}
   }
-  let fetched = {};
+  let fetched = null;
   try {
     const { data } = await axios.get(
       `${config.backend.url}/api/v1/dns/settings`,
@@ -185,8 +210,11 @@ async function getDnsEngineSettings() {
     );
     fetched = data || {};
   } catch {
-    // fall through to config.js defaults below
+    const last = await recall(DNS_SETTINGS_KEY);
+    if (last) return last;
   }
+  const isKnown = !!fetched;
+  fetched ??= {};
 
   // upstream_ipv4/upstream_ipv6 are comma-separated lists — as many resolvers
   // as an admin wants to configure for each, tried in order. Nobody's
@@ -205,7 +233,8 @@ async function getDnsEngineSettings() {
     blockPageIpv6: fetched.block_page_ipv6 || config.dns.blockPageIpv6,
     cacheTtl:      parseInt(fetched.cache_ttl, 10) || config.cache.ttl,
   };
-  await redis.set(DNS_SETTINGS_KEY, JSON.stringify(settings), 'EX', DNS_SETTINGS_TTL).catch(() => {});
+  if (isKnown) return remember(DNS_SETTINGS_KEY, DNS_SETTINGS_TTL, settings);
+  await redis.set(DNS_SETTINGS_KEY, JSON.stringify(settings), 'EX', FALLBACK_TTL).catch(() => {});
   return settings;
 }
 

@@ -41,6 +41,24 @@ for (const [name, want] of [
 const blockPage = docker('exec', 'classguard-frontend', 'wget', '-qO-', '--header', 'Host: blocked-site.example', 'http://127.0.0.1/');
 check('a blocked site shows the block page', /blocked/i.test(blockPage));
 
+// --- DHCP. It forgets its networks when it restarts, and ClassGuard sends them again. ---
+if (old) {
+  docker('restart', 'classguard-kea');
+  const loaded = () => {
+    try {
+      const reply = docker('exec', 'classguard-kea', 'curl', '-s', '-H', 'Content-Type: application/json',
+        '-d', '{"command":"config-get","service":["dhcp4"]}', 'http://localhost:8000');
+      return JSON.parse(reply)[0].arguments.Dhcp4.subnet4;
+    } catch { return []; }
+  };
+  for (let i = 0; i < 60 && !loaded().length; i++) await sleep(1000);
+  const [subnet] = loaded();
+  check('DHCP has its networks again after a restart', !!subnet);
+  const option = name => subnet?.['option-data'].find(o => o.name === name)?.data;
+  check('DHCP hands out this server for DNS and for renewals', option('domain-name-servers') === DNS_IP && option('dhcp-server-identifier') === DNS_IP,
+    `${option('domain-name-servers')}, ${option('dhcp-server-identifier')}`);
+}
+
 // --- Chrome extension. The builder looks for changes once a minute. ---
 const download = async file => { const res = await fetch(`${BASE}/downloads/${file}`); return res.ok ? Buffer.from(await res.arrayBuffer()) : null; };
 const offered = async () => (await download('update.xml'))?.toString().match(/<updatecheck[^>]* version='([^']+)'/)?.[1];

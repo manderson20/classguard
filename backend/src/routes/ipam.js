@@ -343,11 +343,12 @@ async function syncDhcpScope(ipamSubnet, userId) {
     // Disable DHCP scope if it was previously enabled
     if (ipamSubnet.dhcp_subnet_id) {
       await query('UPDATE dhcp_subnets SET is_active=false WHERE id=$1', [ipamSubnet.dhcp_subnet_id]);
+      dhcpKeaSync.run().catch(e => console.warn('[ipam] Kea sync:', e.message));
     }
     return;
   }
 
-  const dnsArr = ipamSubnet.dns_servers?.length ? ipamSubnet.dns_servers : ['127.0.0.1'];
+  const dnsArr = ipamSubnet.dns_servers?.length ? ipamSubnet.dns_servers : null;
 
   if (ipamSubnet.dhcp_subnet_id) {
     // Update existing DHCP scope

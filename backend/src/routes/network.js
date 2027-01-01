@@ -1,3 +1,4 @@
+const net = require('net');
 const express = require('express');
 const router  = express.Router();
 const { pool }           = require('../db');
@@ -225,19 +226,32 @@ router.get('/aps', ...auth, async (req, res) => {
 // DNS conditional forwarding zones
 // ---------------------------------------------------------------------------
 
+// "10.0.0.10, 10.0.0.11" → the server to ask first and the ones to try after
+// it. Null when empty, throws on anything that isn't an address.
+function readForwardServers(value) {
+  const servers = String(value ?? '').split(',').map(s => s.trim()).filter(Boolean);
+  const wrong = servers.find(s => !net.isIP(s));
+  if (wrong) throw new Error(`"${wrong}" is not an IP address`);
+  return servers.length ? { first: servers[0], rest: [...new Set(servers.slice(1))].filter(s => s !== servers[0]) } : null;
+}
+
 router.get('/dns-forward-zones', ...auth, async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM dns_forward_zones ORDER BY domain');
   res.json(rows);
 });
 
 router.post('/dns-forward-zones', ...auth, async (req, res) => {
-  const { domain, forward_to, description } = req.body;
-  if (!domain || !forward_to) return res.status(400).json({ error: 'domain and forward_to required' });
+  const { description } = req.body;
+  const domain = String(req.body.domain ?? '').trim().toLowerCase().replace(/\.$/, '');
+  let servers;
+  try { servers = readForwardServers(req.body.forward_to); }
+  catch (err) { return res.status(400).json({ error: err.message }); }
+  if (!domain || !servers) return res.status(400).json({ error: 'domain and forward_to required' });
   try {
     const { rows } = await pool.query(
-      `INSERT INTO dns_forward_zones (domain, forward_to, description)
-       VALUES ($1,$2,$3) RETURNING *`,
-      [domain.toLowerCase(), forward_to, description || null]
+      `INSERT INTO dns_forward_zones (domain, forward_to, forward_to_backup, description)
+       VALUES ($1,$2,$3,$4) RETURNING *`,
+      [domain, servers.first, servers.rest, description || null]
     );
     // Invalidate DNS engine cache so it picks up the new zone
     const redis = require('../redis');
@@ -247,15 +261,19 @@ router.post('/dns-forward-zones', ...auth, async (req, res) => {
 });
 
 router.put('/dns-forward-zones/:id', ...auth, async (req, res) => {
-  const { forward_to, description, is_active } = req.body;
+  const { description, is_active } = req.body;
+  let servers;
+  try { servers = readForwardServers(req.body.forward_to); }
+  catch (err) { return res.status(400).json({ error: err.message }); }
   try {
     const { rows } = await pool.query(
       `UPDATE dns_forward_zones SET
-         forward_to  = COALESCE($1::inet, forward_to),
-         description = COALESCE($2, description),
-         is_active   = COALESCE($3, is_active)
-       WHERE id = $4 RETURNING *`,
-      [forward_to || null, description || null, is_active ?? null, req.params.id]
+         forward_to        = COALESCE($1::inet, forward_to),
+         forward_to_backup = COALESCE($2::inet[], forward_to_backup),
+         description       = COALESCE($3, description),
+         is_active         = COALESCE($4, is_active)
+       WHERE id = $5 RETURNING *`,
+      [servers?.first ?? null, servers?.rest ?? null, description || null, is_active ?? null, req.params.id]
     );
     const redis = require('../redis');
     await redis.del('classguard:forward-zones').catch(() => {});

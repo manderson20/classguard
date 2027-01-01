@@ -28,4 +28,14 @@ async function run() {
   return { subnets: subnets.length, reservations: allReservations.length };
 }
 
-module.exports = { run };
+// See dhcpKeaSync.js.
+async function restoreIfEmpty() {
+  const { rows: [{ active }] } = await pool.query('SELECT COUNT(*)::int AS active FROM dhcp_subnets_v6 WHERE is_active = true');
+  if (!active) return false;
+  const running = await kea.getRunningConfig6();
+  if (running.Dhcp6.subnet6?.length) return false;
+  await run();
+  return true;
+}
+
+module.exports = { run, restoreIfEmpty };

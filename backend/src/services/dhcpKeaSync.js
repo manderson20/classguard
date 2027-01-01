@@ -11,6 +11,7 @@
 // remembering to click "Sync to Kea".
 const { pool } = require('../db');
 const kea = require('./kea');
+const serverAddresses = require('./serverAddresses');
 
 async function run() {
   const { rows: subnets } = await pool.query('SELECT * FROM dhcp_subnets WHERE is_active = true');
@@ -18,6 +19,8 @@ async function run() {
     `SELECT * FROM dhcp_options WHERE scope='global' AND is_active=true`
   );
   const { rows: allReservations } = await pool.query('SELECT * FROM dhcp_reservations');
+
+  const server = { address: serverAddresses.ownAddress(), dnsServers: await serverAddresses.dnsServers() };
 
   const subnet4 = [];
   for (const subnet of subnets) {
@@ -28,11 +31,22 @@ async function run() {
     const subnetNames = new Set(subnetOpts.map(o => o.option_name));
     const merged = [...subnetOpts, ...globalOpts.filter(o => !subnetNames.has(o.option_name))];
     const reservations = allReservations.filter(r => r.subnet_id === subnet.id);
-    subnet4.push(kea.dbRowToKeaSubnet(subnet, merged, reservations));
+    subnet4.push(kea.dbRowToKeaSubnet(subnet, merged, reservations, server));
   }
 
   await kea.applySubnets(subnet4);
   return { subnets: subnets.length, reservations: allReservations.length };
 }
 
-module.exports = { run };
+// Kea forgets its subnets when it restarts, and gives out no addresses until
+// they are sent again. → true when they were missing and had to be sent.
+async function restoreIfEmpty() {
+  const { rows: [{ active }] } = await pool.query('SELECT COUNT(*)::int AS active FROM dhcp_subnets WHERE is_active = true');
+  if (!active) return false;
+  const running = await kea.getRunningConfig();
+  if (running.Dhcp4.subnet4?.length) return false;
+  await run();
+  return true;
+}
+
+module.exports = { run, restoreIfEmpty };

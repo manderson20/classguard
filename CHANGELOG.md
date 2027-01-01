@@ -12,6 +12,39 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.57.0] - 2027-01-01
+
+Repairs for DHCP and DNS, found while trying them out for a school that wants ClassGuard to take over from Windows Server.
+
+### Added
+
+- **DNS Forward Zones** take several servers for one domain. ClassGuard asks the first, and the next one if it doesn't answer.
+- The DHCP server is reported as stopped in Zabbix when it runs but has lost its networks, because it gives out no addresses then.
+
+### Changed
+
+- **DNS servers on a DHCP subnet can be left empty.** Devices then get the addresses of all your ClassGuard servers. Before, the field was filled in with 127.0.0.1, which tells a device to ask itself, and nothing loads. Subnets that still had it are changed to empty.
+- **An upstream DNS server that stops answering is skipped** after three tries, and tried again every 30 seconds. Before, every new lookup waited 4 seconds for it. The servers are still asked one at a time, in your order.
+
+### Fixed
+
+- **DHCP gave out no addresses for up to 10 minutes after a restart**, such as an update. ClassGuard now notices within about 15 seconds.
+- **Devices couldn't renew their address directly**, because DHCP told them to ask an address inside Docker. It now gives the server's own address.
+- **Active Leases was always empty**, and **Force Expire** failed. Address Management and the automatic DNS names, which use the same list, work again too. For IPv6, the time left on a lease was always shown in full.
+- Changing a subnet's lease time had no effect.
+- Turning DHCP off for a subnet in IP Address Management took up to 10 minutes.
+- The **Boot File** button under DHCP options used a name that the DHCP server refuses, which also blocked every later DHCP change. Options added with it are corrected.
+- **When ClassGuard's own service was down, DNS switched to 1.1.1.1 and 8.8.8.8** for up to a minute and forgot the forward zones. It now keeps using the last ones you saved.
+- Forward zones answered "no record" for names that don't exist and for servers that are down. Devices now get the real answer, so they can try their other DNS server.
+
+### Upgrade notes
+
+- Migration 194. No new permissions.
+- If DHCP is in use, check the DNS servers and lease time of each subnet after the update. A lease time that was changed earlier takes effect now.
+- Make sure your router relays DHCP to the primary server's own address, not the shared one.
+
+---
+
 ## [0.56.8] - 2027-01-01
 
 ### Added
