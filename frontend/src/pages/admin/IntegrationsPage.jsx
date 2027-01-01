@@ -1,11 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import LdapCertificateNotice from '../../components/LdapCertificateNotice';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { downloadFile } from '../../lib/download';
-import AccountTypeOptions from '../../components/admin/AccountTypeOptions';
-import { ACCOUNT_TYPES, fromValue, toValue, useAccountTypes } from '../../lib/accountTypes';
+import { PAGE_ACCESS, hasAccess } from '../../lib/access';
+import SyncButton from '../../components/admin/SyncButton';
+import AccountTypeRules from './google/AccountTypeRules';
+import GoogleSync from './google/GoogleSync';
+import ServiceAccount from './google/ServiceAccount';
 
 // ---------------------------------------------------------------------------
 // Shared
@@ -60,40 +64,6 @@ function Modal({ title, onClose, children }) {
         <div className="px-6 py-4">{children}</div>
       </div>
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Sync button
-// ---------------------------------------------------------------------------
-function SyncButton({ label, endpoint, body, confirmText }) {
-  const qc = useQueryClient();
-  const [state, setState] = useState('idle');
-  const run = async () => {
-    if (confirmText && !window.confirm(confirmText)) return;
-    setState('running');
-    try {
-      await api.post(endpoint, body); // server responds immediately, then syncs in the background
-      setState('ok');
-      // Re-check status a couple of times to pick up the real outcome
-      // (success/failure + device count) once the background sync finishes.
-      setTimeout(() => qc.invalidateQueries({ queryKey: ['integrations-status'] }), 2500);
-      // A sync of a whole district takes minutes.
-      for (const wait of [6, 20, 60, 120, 240]) setTimeout(() => qc.invalidateQueries({ queryKey: ['integrations-status'] }), wait * 1000);
-      setTimeout(() => qc.invalidateQueries({ queryKey: ['int-devices'] }), 6000);
-      setTimeout(()=>setState('idle'), 3000);
-    }
-    catch { setState('err'); setTimeout(()=>setState('idle'), 4000); }
-  };
-  return (
-    <button onClick={run} disabled={state==='running'}
-      className={`text-xs px-3 py-1 rounded-lg font-medium transition-colors
-        ${state==='ok'  ? 'bg-green-100 text-green-700' :
-          state==='err' ? 'bg-red-100 text-red-600' :
-          state==='running' ? 'bg-slate-100 text-slate-400 cursor-wait' :
-          'bg-primary-50 text-primary-700 hover:bg-primary-100'}`}>
-      {state==='running'?'Syncing…':state==='ok'?'Started':state==='err'?'Failed':label}
-    </button>
   );
 }
 
@@ -827,325 +797,6 @@ function GoogleSsoSection() {
   );
 }
 
-const OU_ROLES = ACCOUNT_TYPES.filter(t => t.value !== 'superadmin');
-
-// Lets an admin decide which role new users get based on their Google OU,
-// instead of every synced/SSO-created account defaulting to 'student' (which
-// silently locked every staff member out of the admin app — RequireAuth
-// needs at least 'teacher'). Longest-matching-OU-prefix wins; an explicit
-// manual role change via the Users page is never overwritten by this.
-function OuRoleRulesSection() {
-  const accountTypes = useAccountTypes();
-  const typeIdOf = (rule) => accountTypes.find(t => t.id === rule.typeId)?.id || null; // null once deleted
-  const qc = useQueryClient();
-  const [rules, setRules]   = useState([]);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(null);
-  const [saved, setSaved]   = useState(false);
-  const [backfillResult, setBackfillResult] = useState(null);
-  const [backfilling, setBackfilling] = useState(false);
-
-  const { data: appSettings } = useQuery({
-    queryKey: ['app-settings'],
-    queryFn:  () => api.get('/settings').catch(() => ({})),
-  });
-  const { data: ouList = [] } = useQuery({
-    queryKey: ['ou-list'],
-    queryFn:  () => api.get('/policies/ou-list'),
-  });
-  const { data: ouPreview = [] } = useQuery({
-    queryKey: ['ou-role-preview'],
-    queryFn:  () => api.get('/integrations/google/ou-role-preview'),
-  });
-
-  useEffect(() => {
-    if (!appSettings) return;
-    if (appSettings.google_ou_role_rules) {
-      try { setRules(JSON.parse(appSettings.google_ou_role_rules)); }
-      catch { setRules([]); }
-    } else {
-      setRules([{ ouPrefix: '/Students', role: 'student' }, { ouPrefix: '/Employees', role: 'teacher' }]);
-    }
-  }, [appSettings]);
-
-  const updateRule = (i, field, value) =>
-    setRules(rs => rs.map((r, idx) => idx === i ? { ...r, [field]: value } : r));
-  const updateType = (i, value) =>
-    setRules(rs => rs.map((r, idx) => {
-      if (idx !== i) return r;
-      const next = { ...r, ...fromValue(value, accountTypes) };
-      // A staff rule is saved as never locked. That mustn't carry over when the
-      // OU becomes a student one.
-      if (r.role !== 'student' && next.role === 'student') next.canLock = true;
-      return next;
-    }));
-  const removeRule = (i) => setRules(rs => rs.filter((_, idx) => idx !== i));
-  const addRule = (prefill = {}) => setRules(rs => [...rs, { ouPrefix: '', role: 'teacher', ...prefill }]);
-
-  const coveredPrefixes = rules.map(r => r.ouPrefix);
-  const uncovered = ouPreview.filter(p => !coveredPrefixes.some(prefix => p.ou === prefix || p.ou.startsWith(prefix.replace(/\/$/, '') + '/')));
-
-  const save = async () => {
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const clean = rules.filter(r => r.ouPrefix?.trim()).map(r => ({
-        ouPrefix: r.ouPrefix.trim(), role: r.role, typeId: r.typeId || null,
-        canLock: r.role === 'student' && r.canLock !== false,
-      }));
-      await api.put('/settings', { google_ou_role_rules: JSON.stringify(clean) });
-      qc.invalidateQueries({ queryKey: ['app-settings'] });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
-    } catch (e) {
-      setSaveError(e.message || 'Save failed');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const backfill = async () => {
-    setBackfilling(true);
-    setBackfillResult(null);
-    try {
-      const result = await api.post('/integrations/google/backfill-roles');
-      setBackfillResult(result);
-      qc.invalidateQueries({ queryKey: ['users-list'] });
-    } catch (e) {
-      setBackfillResult({ error: e.message || 'Backfill failed' });
-    } finally {
-      setBackfilling(false);
-    }
-  };
-
-  return (
-    <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-3">
-      <div>
-        <span className="text-sm font-medium text-slate-700">Rules by OU</span>
-        <p className="text-xs text-slate-500 mt-0.5">
-          New users from directory sync or first Google sign-in are given a role based on the longest
-          matching OU prefix below (falls back to "student" if nothing matches). Roles changed manually
-          on the Users page are never overwritten by this. Add your own account types on the Users page.
-        </p>
-        <p className="text-xs text-slate-500 mt-1">
-          <strong>Lock screens</strong> decides whether ClassGuard may lock or restrict people in that OU: screen locks,
-          Penalty Box, lockdown tests and the Mac setup screen. It takes effect as soon as you save, also for existing
-          users. Accounts that aren't students are never locked.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        {rules.map((r, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <input className={INPUT} style={{ flex: '1 1 0', minWidth: 0 }} list="ou-role-datalist" placeholder="/Employees"
-              value={r.ouPrefix} onChange={e => updateRule(i, 'ouPrefix', e.target.value)}/>
-            <select className={INPUT} style={{ flex: '0 0 12rem' }} aria-label="Account type" value={toValue(r.role, typeIdOf(r))} onChange={e => updateType(i, e.target.value)}>
-              <AccountTypeOptions builtin={OU_ROLES} types={accountTypes} />
-            </select>
-            <select className={INPUT + ' disabled:bg-slate-100 disabled:text-slate-500'} style={{ flex: '0 0 13rem' }} aria-label="Lock screens" disabled={r.role !== 'student'}
-              value={r.role === 'student' && r.canLock !== false ? 'yes' : 'no'}
-              onChange={e => updateRule(i, 'canLock', e.target.value === 'yes')}>
-              <option value="yes">Lock screens: Yes</option>
-              <option value="no">Lock screens: Never</option>
-            </select>
-            <button onClick={() => removeRule(i)} className="text-slate-400 hover:text-red-500 text-xs px-1">✕</button>
-          </div>
-        ))}
-        <datalist id="ou-role-datalist">
-          {ouList.map(p => <option key={p} value={p}/>)}
-        </datalist>
-        <button onClick={() => addRule()} className="text-xs text-primary-600 hover:text-primary-700 underline w-fit">+ Add rule</button>
-      </div>
-
-      {saveError && <p className="text-red-500 text-xs">{saveError}</p>}
-      <div className="flex items-center gap-3">
-        <button onClick={save} disabled={saving} className="btn-secondary text-sm w-fit">{saving ? 'Saving…' : 'Save Rules'}</button>
-        {saved && <span className="text-green-600 text-sm font-medium">Saved!</span>}
-        <button onClick={backfill} disabled={backfilling} className="text-xs text-slate-500 hover:text-slate-700 underline ml-auto">
-          {backfilling ? 'Applying…' : 'Re-apply to existing users now'}
-        </button>
-      </div>
-      {backfillResult && (
-        backfillResult.error
-          ? <p className="text-red-500 text-xs">{backfillResult.error}</p>
-          : <p className="text-xs text-slate-500">Checked {backfillResult.checked} users, updated {backfillResult.changed}.</p>
-      )}
-
-      {uncovered.length > 0 && (
-        <div className="border-t border-slate-200 pt-3 mt-1">
-          <p className="text-xs font-semibold text-amber-600 uppercase tracking-wide mb-1">
-            {uncovered.length} OU{uncovered.length === 1 ? '' : 's'} not covered by a rule above (falling back to "student")
-          </p>
-          <div className="max-h-40 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
-            {uncovered.map(p => (
-              <div key={p.ou} className="flex items-center gap-2 px-3 py-1.5 text-xs">
-                <span className="font-mono text-slate-700">{p.ou}</span>
-                <span className="text-slate-400">{p.count} user{p.count === 1 ? '' : 's'}, currently {p.currentRole}</span>
-                <button onClick={() => addRule({ ouPrefix: p.ou })}
-                  className="ml-auto text-primary-600 hover:text-primary-700 underline whitespace-nowrap">
-                  + Add rule for this OU
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function GoogleSyncSection({ status }) {
-  const { user } = useAuth();
-  const qc = useQueryClient();
-  const configured = status?.google?.configured;
-  const [form, setForm]     = useState({ google_service_account_json: '', google_superadmin_email: '', google_customer_id: '' });
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(null);
-  const [saved, setSaved]   = useState(false);
-
-  const { data: appSettings } = useQuery({
-    queryKey: ['app-settings'],
-    queryFn:  () => api.get('/settings').catch(() => ({})),
-  });
-
-  useEffect(() => {
-    if (appSettings) {
-      setForm({
-        google_service_account_json: '', // write-only — never prefilled with the stored key
-        google_superadmin_email:     appSettings.google_superadmin_email || '',
-        google_customer_id:          appSettings.google_customer_id      || '',
-      });
-    }
-  }, [appSettings]);
-
-  const hasStoredKey = !!appSettings?.google_service_account_json;
-
-  const save = async () => {
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const body = { ...form };
-      if (!body.google_service_account_json) delete body.google_service_account_json; // blank = keep current key
-      await api.put('/settings', body);
-      qc.invalidateQueries({ queryKey: ['app-settings'] });
-      qc.invalidateQueries({ queryKey: ['integrations-status'] });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
-    } catch (e) {
-      setSaveError(e.message || 'Save failed');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-5">
-      <div className="flex items-center gap-3">
-        <StatusDot ok={configured}/>
-        <span className="text-sm text-slate-600">{configured ? 'Service account configured' : 'Not configured — Chromebooks/users/groups will not sync'}</span>
-      </div>
-
-      {/* Directory and device sync are independent operations — one can fail
-          while the other succeeds, so they're tracked and shown separately. */}
-      <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-medium text-slate-700">Users / Groups / Organizational Units</span>
-          {status?.google?.lastSync && <span className="text-xs text-slate-400">Last sync: {new Date(status.google.lastSync).toLocaleString()}</span>}
-          {configured && <div className="ml-auto"><SyncButton label="Sync users/groups" endpoint="/integrations/sync/google"/></div>}
-        </div>
-        {configured && <p className="text-xs text-slate-500">{status?.google?.lastSync ? 'Updates every night at 1:00 in the school\'s time zone.' : 'Sync once with the button. After that it updates every night.'}</p>}
-        <ErrorBanner message={status?.google?.lastError}/>
-        {status?.google?.missing > 0 && (
-          <div className="flex items-center gap-3">
-            <p className="text-xs text-slate-600">Many missing accounts are normal when it has been months since the last sync, or after a school year ends. If these are people who left, turn their accounts off. They can&apos;t sign in after that. You can turn an account on again on the Users page. If you see groups that are still at your school, don&apos;t. Check the customer ID and the superadmin email below first.</p>
-            <div className="ml-auto shrink-0">
-              <SyncButton label={`Turn off ${status.google.missing} accounts`} endpoint="/integrations/sync/google" body={{ turn_off: status.google.missing }}
-                confirmText={`Turn off ${status.google.missing} accounts that are missing from Google's list? Those people can't sign in to ClassGuard any more.`}/>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="border border-slate-200 rounded-lg p-3 flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-sm font-medium text-slate-700">Chromebook Devices</span>
-          {status?.googleDevices?.deviceCount !== undefined && (
-            <span className="text-xs text-slate-400">{status.googleDevices.deviceCount} devices</span>
-          )}
-          {status?.googleDevices?.lastSync && <span className="text-xs text-slate-400">Last sync: {new Date(status.googleDevices.lastSync).toLocaleString()}</span>}
-          {configured && <div className="ml-auto"><SyncButton label="Sync devices" endpoint="/integrations/sync/google-devices"/></div>}
-        </div>
-        <ErrorBanner message={status?.googleDevices?.lastError}/>
-      </div>
-
-      {configured && user?.role === 'superadmin' && <OuRoleRulesSection/>}
-
-      <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-700">
-        This is a separate credential from both Google Workspace Login (SSO) and the Chrome Extension's OAuth
-        client — pulling in Chromebooks, users, and groups needs a <strong>service account</strong> with
-        domain-wide delegation, since it reads the Admin Directory on the district's behalf rather than acting
-        as a single signed-in user.
-      </div>
-
-      <ol className="text-xs text-slate-600 space-y-1.5 list-decimal list-inside max-w-2xl">
-        <li>
-          <a href="https://console.cloud.google.com/iam-admin/serviceaccounts" target="_blank" rel="noreferrer" className="text-primary-600 underline">
-            Google Cloud Console
-          </a> → IAM &amp; Admin → Service Accounts → Create Service Account.
-        </li>
-        <li>Open it → Keys → Add Key → Create new key → <strong>JSON</strong> → download it, then paste its full contents below.</li>
-        <li>
-          Copy the service account's <strong>numeric Client ID</strong> (on the same Details page, not its email address).
-        </li>
-        <li>
-          In Google Workspace Admin Console → Security → Access and data control → API controls → Domain-wide
-          delegation → Add new → paste that numeric Client ID with these scopes:
-          <pre className="bg-slate-800 text-green-300 text-xs rounded p-2 mt-1 leading-5 overflow-auto">{`https://www.googleapis.com/auth/admin.directory.user.readonly
-https://www.googleapis.com/auth/admin.directory.group.readonly
-https://www.googleapis.com/auth/admin.directory.orgunit.readonly
-https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly
-https://www.googleapis.com/auth/presentations.readonly
-https://www.googleapis.com/auth/drive.readonly
-https://www.googleapis.com/auth/chrome.management.policy.readonly`}</pre>
-          <p className="mt-1 text-slate-500">
-            The presentations and drive scopes power ClassPulse's "Import from Google Slides" (each teacher's own
-            decks, read-only). They also require the <strong>Google Slides API</strong> and{' '}
-            <strong>Google Drive API</strong> to be enabled on the service account's Cloud project.
-            The last one reads the bookmarks you manage in Google Admin, and requires the{' '}
-            <strong>Chrome Policy API</strong>.
-          </p>
-        </li>
-        <li>Set the Superadmin Email below to a Workspace super-admin address — the service account impersonates them to call the Admin SDK.</li>
-      </ol>
-
-      <div className="flex flex-col gap-3 max-w-xl">
-        <Field label={`Service Account JSON Key${hasStoredKey ? ' (one is already saved)' : ''}`}>
-          <textarea
-            rows={6}
-            className={`${INPUT} font-mono text-xs`}
-            value={form.google_service_account_json}
-            onChange={e=>setForm(f=>({...f, google_service_account_json:e.target.value}))}
-            placeholder={hasStoredKey ? 'Leave blank to keep the currently saved key' : 'Paste the full downloaded JSON key file contents'}
-          />
-        </Field>
-        <Field label="Superadmin Email">
-          <input className={INPUT} value={form.google_superadmin_email} onChange={e=>setForm(f=>({...f, google_superadmin_email:e.target.value}))} placeholder="admin@school.org"/>
-        </Field>
-        <Field label="Customer ID (optional)">
-          <input className={INPUT} value={form.google_customer_id} onChange={e=>setForm(f=>({...f, google_customer_id:e.target.value}))} placeholder="Leave blank for my_customer"/>
-        </Field>
-      </div>
-      {saveError && <p className="text-red-500 text-xs">{saveError}</p>}
-      <div className="flex items-center gap-3">
-        <button onClick={save} disabled={saving} className="btn-primary text-sm w-fit">{saving ? 'Saving…' : 'Save'}</button>
-        {saved && <span className="text-green-600 text-sm font-medium">Saved!</span>}
-      </div>
-
-      {configured && <DevicesTable source="google_admin"/>}
-    </div>
-  );
-}
-
 function YoutubeApiSection() {
   const qc = useQueryClient();
   const [apiKey, setApiKey] = useState('');
@@ -1452,26 +1103,38 @@ function GoogleLdapSection() {
   );
 }
 
-const GOOGLE_SUBTABS = ['Device & Directory Sync', 'SSO Login', 'Secure LDAP', 'Chrome Extension', 'YouTube Data API'];
+const GOOGLE = '/admin/integrations/google';
+const GOOGLE_PAGES = [
+  ['Connection', [['service-account', 'Service Account', ServiceAccount]]],
+  ['People and Devices', [['sync', 'Sync', GoogleSync], ['account-type-rules', 'Account Type Rules', AccountTypeRules]]],
+  ['Sign-In', [['sign-in', 'Google Sign-In', GoogleSsoSection], ['secure-ldap', 'Secure LDAP', GoogleLdapSection]]],
+  ['Students', [['chrome-extension', 'Chrome Extension', ExtensionSection], ['youtube-key', 'YouTube Key', YoutubeApiSection]]],
+];
 
-function GoogleWorkspaceTab({ status }) {
-  const [subtab, setSubtab] = useState('Device & Directory Sync');
+function GoogleWorkspaceTab({ page, status }) {
+  const { user } = useAuth();
+  const [, title, Page] = GOOGLE_PAGES.flatMap(([, pages]) => pages).find(([key]) => key === page);
+  const ownTitle = [ServiceAccount, GoogleSync, AccountTypeRules].includes(Page);
   return (
-    <div>
-      <div className="flex gap-1 border-b border-slate-100 mb-5">
-        {GOOGLE_SUBTABS.map(t => (
-          <button key={t} onClick={() => setSubtab(t)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-t-lg whitespace-nowrap transition-colors
-              ${subtab === t ? 'bg-slate-50 border border-b-slate-50 border-slate-200 text-primary-700 -mb-px' : 'text-slate-500 hover:text-slate-700'}`}>
-            {t}
-          </button>
+    <div className="flex flex-col md:flex-row gap-6 md:gap-8">
+      <nav aria-label="Google Workspace" className="md:w-52 flex-shrink-0 flex flex-col gap-4">
+        {GOOGLE_PAGES.map(([heading, pages]) => (
+          <div key={heading}>
+            <div className="text-xs font-semibold text-slate-500 px-3 mb-1">{heading}</div>
+            {pages.filter(([key]) => hasAccess(user, PAGE_ACCESS[`${GOOGLE}/${key}`])).map(([key, label]) => (
+              <NavLink key={key} to={`${GOOGLE}/${key}`}
+                className={({ isActive }) => `block px-3 py-2 rounded-lg text-sm font-medium transition-colors
+                  ${isActive ? 'bg-primary-50 text-primary-700' : 'text-slate-700 hover:bg-slate-100'}`}>
+                {label}
+              </NavLink>
+            ))}
+          </div>
         ))}
+      </nav>
+      <div className="flex-1 min-w-0">
+        {!ownTitle && <h2 className="text-lg font-bold text-slate-900 mb-4">{title}</h2>}
+        <Page status={status}/>
       </div>
-      {subtab === 'Device & Directory Sync' && <GoogleSyncSection status={status}/>}
-      {subtab === 'SSO Login'               && <GoogleSsoSection/>}
-      {subtab === 'Secure LDAP'             && <GoogleLdapSection/>}
-      {subtab === 'Chrome Extension'        && <ExtensionSection/>}
-      {subtab === 'YouTube Data API'        && <YoutubeApiSection/>}
     </div>
   );
 }
@@ -2181,8 +1844,8 @@ function IpamImportSection() {
 // ---------------------------------------------------------------------------
 // All-devices view
 // ---------------------------------------------------------------------------
-function AllDevicesTab({ snipeitMacFields = [] }) {
-  const [sourceFilter, setSourceFilter] = useState('');
+function AllDevicesTab({ source = '', snipeitMacFields = [] }) {
+  const [sourceFilter, setSourceFilter] = useState(source);
   const [search, setSearch] = useState('');
 
   return (
@@ -2787,10 +2450,13 @@ const TABS = ['Overview','All Devices','Google Workspace','Mosyle','Snipe-IT','Z
 // Tabs with their own permission; the rest belong to Integrations.
 const TAB_PERMISSION = { 'Infosec IQ': 'infoseciq.view', 'API Tokens': 'api_tokens.view' };
 
-export default function IntegrationsPage() {
+// google: which Google Workspace page to show, from the address (see App.jsx).
+export default function IntegrationsPage({ google }) {
   const { can } = useAuth();
   const tabs = TABS.filter(t => can(TAB_PERMISSION[t] || 'integrations.view'));
-  const [tab, setTab] = useState(tabs[0]);
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const tab = google ? 'Google Workspace' : tabs.includes(state?.tab) ? state.tab : tabs[0];
 
   const { data: status = {} } = useQuery({
     queryKey: ['integrations-status'],
@@ -2798,6 +2464,9 @@ export default function IntegrationsPage() {
     enabled:  can('integrations.view'),
     refetchInterval: 30_000,
   });
+  const openTab = (t) => (t === 'Google Workspace'
+    ? navigate(`${GOOGLE}/${status.google && !status.google.configured ? 'service-account' : 'sync'}`)
+    : navigate('/admin/integrations', { state: { tab: t } }));
 
   const integrations = [
     { id:'google',   label:'Google Workspace', icon:'🔵', status },
@@ -2815,7 +2484,7 @@ export default function IntegrationsPage() {
 
       <div className="flex gap-1 border-b border-slate-200 mb-5 overflow-x-auto">
         {tabs.map(t=>(
-          <button key={t} onClick={()=>setTab(t)}
+          <button key={t} onClick={()=>openTab(t)}
             className={`px-4 py-2 text-sm font-medium rounded-t-lg whitespace-nowrap transition-colors
               ${tab===t ? 'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px' : 'text-slate-500 hover:text-slate-700'}`}>
             {t}
@@ -2882,8 +2551,8 @@ export default function IntegrationsPage() {
         </div>
       )}
 
-      {tab==='All Devices'        && <AllDevicesTab snipeitMacFields={status?.snipeit?.macFields || []}/>}
-      {tab==='Google Workspace'   && <GoogleWorkspaceTab status={status}/>}
+      {tab==='All Devices'        && <AllDevicesTab key={state?.source} source={state?.source} snipeitMacFields={status?.snipeit?.macFields || []}/>}
+      {tab==='Google Workspace'   && <GoogleWorkspaceTab page={google} status={status}/>}
       {tab==='Mosyle'             && <MosyleSection status={status}/>}
       {tab==='Snipe-IT'           && <SnipeitSection status={status}/>}
       {tab==='Zammad'             && <ZammadSection status={status}/>}

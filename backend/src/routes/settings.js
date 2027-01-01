@@ -18,7 +18,7 @@ const ALLOWED_KEYS = new Set([
   'google_client_id', 'google_client_secret', 'google_redirect_uri',
   'google_workspace_domain', 'google_customer_id',
   // Service account for Admin SDK directory/device sync (Integrations >
-  // Google Workspace > Device & Directory Sync) — a third, distinct Google
+  // Google Workspace > Service Account) — a third, distinct Google
   // credential from google_client_id/secret above (Web app OAuth, SSO login)
   // and extension_oauth_client_id below (Chrome Extension OAuth, chrome.identity).
   'google_service_account_json', 'google_superadmin_email',

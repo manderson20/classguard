@@ -12,6 +12,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.68.8] - 2027-01-01
+
+Google Workspace settings have a page for each job.
+
+### Changed
+
+- **Integrations > Google Workspace:** a side menu replaces the second row of tabs, and every page has its own address. **Device & Directory Sync** is now **Sync**, **Account Type Rules** (before: Rules by OU) and **Service Account**. **SSO Login** is now **Google Sign-In**, and **YouTube Data API** is **YouTube Key**.
+- **Sync** shows how many users and groups came from Google.
+- **Service Account** copies all Google permissions with one click. The setup steps are in a new help article, **Google Workspace Setup**.
+- The Chromebook list is only under **All Devices**. **View Chromebooks** opens it there.
+- **Apply to Existing Users** waits until changed rules are saved.
+
+### Upgrade notes
+
+- Migration 269 (help articles). No new permissions: the pages need **Integrations**, view, and **Account Type Rules** is still for super admins. Buttons for syncing and saving are hidden without the edit permission. No change to the Zabbix template.
+
+---
+
 ## [0.68.5] - 2027-01-01
 
 Reading the bookmarks you manage in Google Admin works.
