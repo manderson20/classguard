@@ -1,4 +1,5 @@
 const express = require('express');
+const { noFormula } = require('../services/spreadsheet');
 const multer  = require('multer');
 const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
@@ -41,7 +42,7 @@ router.get('/directory-export.csv', authenticate, requirePermission('phone_direc
      ORDER BY building, display_name`
   );
   const escape = (v) => {
-    const s = v == null ? '' : String(v);
+    const s = noFormula(v);
     return s.includes(',') || s.includes('"') || s.includes('\n')
       ? `"${s.replace(/"/g, '""')}"` : s;
   };

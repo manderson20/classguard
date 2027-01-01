@@ -11,6 +11,7 @@
 // A site another filter blocks is tried but never opened, which is how the two
 // can be compared while both are running.
 const net = require('net');
+const { noFormula } = require('./spreadsheet');
 const { query } = require('../db');
 const { resolvePolicy, resolveNetworkPolicy, buildResolvedPolicy } = require('./policyResolver');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
@@ -303,7 +304,7 @@ async function list({ source = 'chrome', days, search = '', policy = '', stopped
 async function csv({ source, days, policy }) {
   const { results } = await list({ source, days, policy, limit: 50_000 });
   // A site name is typed by a student, and a spreadsheet would run "=...".
-  const cell = v => `"${String(v).replace(/^[=+\-@\t]/, "'$&").replace(/"/g, '""')}"`;
+  const cell = v => `"${noFormula(v).replace(/"/g, '""')}"`;
   const pages = source === 'chrome';
   return [
     ['#', 'URL', 'Block count', ...(pages ? ['Opened', 'Where'] : []), 'Reason', 'Blocked by'],

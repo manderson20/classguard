@@ -29,6 +29,7 @@ sync '{"cluster_hosts":["10.99.2.2","10.99.1.2"]}'; equal "a server that joins" 
 sync '{"cluster_hosts":["10.99.2.2"]}';            equal "a server that left" "$(both)" "no yes"
 wait $!; equal "an open connection stays" "$(wc -c < /tmp/fw-open | tr -d ' ')" 1
 sync '{"cluster_hosts":["10.99.2.2","nowhere.invalid"]}'; equal "a name without an address changes nothing" "$(both)" "no yes"
+sync '{"cluster_hosts":null}';                       equal "servers that share an address change nothing" "$(both)" "no yes"
 sync 'not json';                                   equal "no answer changes nothing" "$(both)" "no yes"
 sync '{"cluster_hosts":[]}';                       equal "a single server" "$(both)" "no no"
 equal "programs on this server" "$(timeout 2 bash -c 'exec 3<>/dev/tcp/10.99.1.1/5432' && echo yes)" yes
