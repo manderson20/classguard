@@ -86,7 +86,7 @@ export default function UserDetail() {
   const [resetResult, setResetResult] = useState(null);
   const resetPassword = useMutation({
     mutationFn: () => api.put(`/users/${userId}/password`, { password: newPassword }),
-    onSuccess:  () => { setResetResult({ ok: true, msg: 'Password updated.' }); setNewPassword(''); },
+    onSuccess:  (saved) => { if (saved.token) localStorage.setItem('cg_token', saved.token); setResetResult({ ok: true, msg: 'Password updated. Other devices are signed out.' }); setNewPassword(''); },
     onError:    (err) => setResetResult({ ok: false, msg: err.message }),
   });
 

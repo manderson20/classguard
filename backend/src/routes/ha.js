@@ -5,6 +5,7 @@ const crypto   = require('crypto');
 const { pool }           = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
+const osUpdates = require('../services/osUpdates');
 const { requirePermission, localOnly } = require('../middleware/permissions');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
@@ -1555,6 +1556,17 @@ router.post('/update-complete-for/:nodeId', authenticate, requireSuperadmin, asy
   try {
     await updateRun.recordStatus(req.params.nodeId, status, log);
     res.json({ updated: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/v1/ha/os-updates — whether Ubuntu's security updates are on here,
+// from infrastructure/os-updates/report.sh.
+router.post('/os-updates', localOnly, async (req, res) => {
+  try {
+    await osUpdates.save(req.body || {});
+    res.json({ saved: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

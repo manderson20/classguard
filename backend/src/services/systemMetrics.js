@@ -363,6 +363,9 @@ const SECTIONS = [
           memory_now:   now(m.os_mem_used_pct),
           disk_now:     now(m.os_disk_used_pct),
           log_backlog:  m.dns_log_stream_backlog,
+          security_updates_on: m.os_updates?.on == null ? null : flag(m.os_updates.on),
+          security_updates_waiting: m.os_updates?.waiting,
+          restart_waiting_days: !m.os_updates ? null : Math.floor((ageSeconds(m.os_updates.restart_since) || 0) / 86400),
           db_lag_bytes: n.db_lag_bytes == null ? null : Number(n.db_lag_bytes),
         };
       });
@@ -495,6 +498,11 @@ const LISTS = {
       disk_now:   { name: 'disk on screen', units: '%', float: true },
       log_backlog: { name: 'DNS log entries waiting to be saved', trigger: {
         expression: 'min({item},10m)>{$CLASSGUARD.BACKLOG.WARN}', name: 'DNS log entries are piling up on {name}', priority: PAGE.warning } },
+      security_updates_on: { name: "Ubuntu's automatic security updates on", states: ['No', 'Yes'], trigger: {
+        expression: 'max({item},3h)=0', name: "Ubuntu's automatic security updates are off on {name}", priority: PAGE.warning } },
+      security_updates_waiting: { name: 'Ubuntu security updates waiting' },
+      restart_waiting_days: { name: 'days an Ubuntu update has waited for a restart', description: '0 when no restart is needed.', trigger: {
+        expression: 'last({item})>14', name: 'Ubuntu updates on {name} have waited over 14 days for a restart', priority: PAGE.warning } },
       db_lag_bytes: { name: 'database copy behind by', units: 'B', trigger: {
         expression: 'min({item},10m)>{$CLASSGUARD.DBLAG.WARN}', name: 'Database copy on {name} is falling behind', priority: PAGE.average } },
     },

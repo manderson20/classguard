@@ -68,6 +68,11 @@ bash "$REPO_DIR/infrastructure/freeradius/sync-freeradius.sh" || true
 # infrastructure/zabbix/sync-zabbix-agent.sh.
 bash "$REPO_DIR/infrastructure/zabbix/sync-zabbix-agent.sh" || true
 
+# --- Ubuntu's security updates ------------------------------------------------
+# Reports once an hour whether they are on, for System Health. Changes nothing.
+# See infrastructure/os-updates/report.sh.
+bash "$REPO_DIR/infrastructure/os-updates/report.sh" >/dev/null 2>&1 || true
+
 # --- Chrome extension key ---------------------------------------------------
 # Gives a server without the key that signs the Chrome extension the cluster's
 # key. Does nothing once it's there. See infrastructure/extension-key.

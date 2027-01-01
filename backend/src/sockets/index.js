@@ -68,6 +68,7 @@ const setupSockets = (io) => {
     // Every staff member joins this room, for notices such as an internet outage.
     if (role && role !== 'student') {
       socket.join('role:staff');
+      socket.join(`account:${socket.user.impersonatedBy?.id || userId}`);
     } else {
       // In case the screen was unlocked while this device was offline.
       wasUnlocked(userId).then(yes => { if (yes) socket.emit('lock:release'); }).catch(() => {});
@@ -205,6 +206,8 @@ const setupSockets = (io) => {
   // ---------------------------------------------------------------------------
 
   // Policy updates: push to student's extension so it reloads its DNR rules
+  events.on('account:signed_out', ({ userId }) => io.in(`account:${userId}`).disconnectSockets(true));
+
   events.on('policy:updated', ({ studentId }) => {
     if (studentId) {
       io.to(`student:${studentId}`).emit('policy:updated', { studentId });

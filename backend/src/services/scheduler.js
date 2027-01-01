@@ -544,6 +544,11 @@ function startScheduler() {
     require('./screenshotCopies').copyMissing().catch(err => console.error('[scheduler] screenshot copies error:', err.message));
   });
 
+  // Chat files the school no longer keeps — every node, each its own files.
+  cron.schedule('50 4 * * *', () => {
+    require('./evidenceRetention').removeChatFiles().catch(err => console.error('[scheduler] chat file clean-up error:', err.message));
+  });
+
   // DNS filtering caches — every node, regardless of RUN_CRON_JOBS. Each
   // node's DNS engine reads its OWN local Redis, but the jobs that fill it
   // (category import, blocklist sync, local-record edits) only run on the
@@ -809,6 +814,7 @@ function startScheduler() {
 
   // Screen time, app use and uses of override codes — daily 3:45am.
   nightly('03:45', () => {
+    require('./evidenceRetention').prune().catch(err => console.error('[scheduler] screenshot and chat file prune error:', err.message));
     require('./usageRetention').prune().catch(err => console.error('[scheduler] screen time and app use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
     staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));

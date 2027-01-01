@@ -210,7 +210,7 @@ function ClassroomTab() {
 // ---------------------------------------------------------------------------
 // OneRoster tab
 // ---------------------------------------------------------------------------
-const EMPTY_SOURCE = { name:'', base_url:'', client_id:'', client_secret:'', school_year:'', org_filter:'' };
+const EMPTY_SOURCE = { name:'', base_url:'', client_id:'', client_secret:'', school_year:'', org_filter:'', verify_ssl:true };
 
 function OneRosterTab() {
   const qc = useQueryClient();
@@ -286,6 +286,13 @@ function OneRosterTab() {
       <Field label="School Year" hint="optional filter, e.g. 2025-2026">
         <input className={INPUT} value={form.school_year} onChange={e=>f('school_year',e.target.value)} placeholder="2025-2026"/>
       </Field>
+      <label className="flex items-start gap-2 text-sm text-slate-700">
+        <input type="checkbox" className="mt-1" checked={form.verify_ssl !== false} onChange={e=>f('verify_ssl',e.target.checked)}/>
+        <span>
+          Check the certificate
+          <span className="block text-xs text-slate-500">Keep this on. Turn it off only for a server of your own with a certificate it made itself.</span>
+        </span>
+      </label>
       <div className="flex justify-end gap-2 mt-2">
         <button onClick={()=>setModal(null)} className="btn-secondary text-sm">Cancel</button>
         <button onClick={()=>modal==='add'?add.mutate():upd.mutate()} disabled={add.isPending||upd.isPending} className="btn-primary text-sm">
