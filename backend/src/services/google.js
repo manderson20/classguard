@@ -3,8 +3,8 @@
  *
  * Prerequisites — Domain-Wide Delegation setup:
  *   1. In Google Cloud Console, create a Service Account and download the JSON key.
- *      Paste its full contents into Integrations > Google Workspace > Device & Directory
- *      Sync in the admin UI (stored in Postgres — replicated across HA nodes, unlike a
+ *      Paste its full contents into Integrations > Google Workspace > Service
+ *      Account in the admin UI (stored in Postgres — replicated across HA nodes, unlike a
  *      key file on one node's disk).
  *   2. In Google Workspace Admin Console → Security → API Controls →
  *      Domain-wide Delegation, add the service account's numeric Client ID (not its
@@ -21,9 +21,12 @@
  *          the requesting teacher rather than the superadmin)
  *        https://www.googleapis.com/auth/drive.readonly   (lists the teacher's own
  *          Slides decks for the import picker; same per-teacher impersonation)
+ *        https://www.googleapis.com/auth/chrome.management.policy.readonly   (reads the
+ *          bookmarks set in Google Admin; also needs the Chrome Policy API
+ *          enabled on the service account's GCP project)
  *      The Slides + Drive scopes also need the Google Slides API and Google
  *      Drive API enabled on the service account's GCP project.
- *   3. Set the Superadmin Email (same admin UI section) to a Google Workspace
+ *   3. Set the Super Admin Email (same admin UI section) to a Google Workspace
  *      super-admin address; the service account impersonates them to call the Admin SDK.
  *
  * This is a distinct credential from both the "Google Workspace Login" OAuth client
@@ -57,7 +60,7 @@ async function getImpersonatedAuth(scopes, subjectEmail) {
   const subject            = subjectEmail || superadmin;
 
   if (!subject) {
-    throw new Error('Superadmin email not configured — set it under Integrations > Google Workspace > Device & Directory Sync');
+    throw new Error('Superadmin email not configured — set it under Integrations > Google Workspace > Service Account');
   }
 
   if (serviceAccountJson) {
@@ -65,7 +68,7 @@ async function getImpersonatedAuth(scopes, subjectEmail) {
     try {
       credentials = JSON.parse(serviceAccountJson);
     } catch {
-      throw new Error('Stored Google service account JSON is not valid JSON — re-paste it under Integrations > Google Workspace');
+      throw new Error('Stored Google service account JSON is not valid JSON — re-paste it under Integrations > Google Workspace > Service Account');
     }
     return new google.auth.GoogleAuth({ credentials, scopes, clientOptions: { subject } });
   }
@@ -73,7 +76,7 @@ async function getImpersonatedAuth(scopes, subjectEmail) {
   // Fall back to a key file on disk, for installs set up before this moved to the DB.
   const keyPath = process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH;
   if (!keyPath) {
-    throw new Error('Service account not configured — paste the service account JSON under Integrations > Google Workspace > Device & Directory Sync');
+    throw new Error('Service account not configured — paste the service account JSON under Integrations > Google Workspace > Service Account');
   }
   return new google.auth.GoogleAuth({ keyFile: keyPath, scopes, clientOptions: { subject } });
 }
@@ -83,8 +86,8 @@ async function getImpersonatedAuth(scopes, subjectEmail) {
 // ---------------------------------------------------------------------------
 // Configurable rather than hardcoded to this district's "/Students" vs
 // "/Employees" convention — other schools' Workspace OU trees use different
-// top-level names. Stored as Integrations > Google Workspace > Device &
-// Directory Sync > "Rules by OU". Longest matching prefix wins so a
+// top-level names. Stored as Integrations > Google Workspace >
+// Account Type Rules. Longest matching prefix wins so a
 // more specific rule (e.g. "/Employees/Substitute Teachers" -> student-ish
 // restricted access) can override a broader one ("/Employees" -> teacher).
 // A rule can also carry canLock: false, read by services/neverLocked.js.
@@ -309,7 +312,7 @@ async function syncUsers(admin, actorId, { turnOff = 0 } = {}) {
     missing = googleIds.size ? gone : 0;
     problem = googleIds.size
       ? `${gone} of ${total} accounts are missing from Google's list of ${googleIds.size} people, so nobody was turned off. ${await whoIsMissing(idList)} Everyone in Google's list was updated.`
-      : 'Google answered with an empty list, so nobody was turned off. Check the customer ID and the superadmin email.';
+      : 'Google answered with an empty list, so nobody was turned off. Check the customer ID and the super admin email.';
   } else if (googleIds.size > 0) {
     await pool.query(
       `UPDATE users SET is_active = false, updated_at = NOW()

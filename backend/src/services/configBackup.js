@@ -38,8 +38,9 @@ const SALT_LEN = 16;
 const IV_LEN   = 12;
 const TAG_LEN  = 16;
 // Settings that belong to this server and that a restore leaves as they are:
-// whether sites are really being blocked, and which versions it gets.
-const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only'];
+// whether sites are really being blocked, which versions it gets, and the ID of
+// the extension key in its .env.
+const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only', 'extension_key_id'];
 // The secret the servers use with each other, and the database's copying account.
 const CLUSTER_KEYS = ['internal_secret', 'cluster_secret', 'replicator_password'];
 // Proof that has to be kept for years. A restore adds what's missing and deletes nothing.
@@ -80,7 +81,7 @@ const TABLES = [
   'vlans', 'nat_rules', 'bgp_prefixes', 'vrfs', 'multicast_groups', 'network_controllers',
   'ntp_server_config', 'ntp_servers',
   'tls_config',
-  'mac_app_config', 'mac_lost_reports', 'staff_override_codes',
+  'mac_app_config', 'pc_app_config', 'mac_lost_reports', 'staff_override_codes',
   'vpn_config', 'vpn_clients', 'vpn_profiles', 'vpn_profile_assignments',
   'radius_nas', 'radius_devices', 'radius_device_sources', 'radius_user_policies', 'radius_ha_config', 'radius_cert_config',
   'phones', 'phone_caller_id_profiles', 'phone_change_periods',

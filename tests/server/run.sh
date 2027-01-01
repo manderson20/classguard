@@ -73,7 +73,9 @@ docker run -d --name server-test-dns --network "$NETWORK" -v "$HERE/internet-dns
 UPSTREAM=$(docker inspect server-test-dns --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}')
 
 step "Add sample data"
-( cd "$SERVER" && docker compose run --rm extension-builder node scripts/generate-key.js 2>/dev/null ) | grep '^EXTENSION_SIGNING_KEY=' >> "$SERVER/.env"
+# Versions before 0.68.6 don't make the extension's key themselves.
+grep -q '^EXTENSION_SIGNING_KEY=.' "$SERVER/.env" ||
+  ( cd "$SERVER" && docker compose run --rm extension-builder node scripts/generate-key.js 2>/dev/null ) | grep '^EXTENSION_SIGNING_KEY=' >> "$SERVER/.env"
 EXAMPLES=$(node "$HERE/seed.js" "$UPSTREAM")
 export EXAMPLES
 ( cd "$SERVER" && docker compose up -d extension-builder ) >/dev/null 2>&1

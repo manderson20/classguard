@@ -397,7 +397,7 @@ function DbReplicationSection() {
             const lagBytes = r.replay_lag_bytes || 0;
             const healthy  = lagBytes < 8 * 1024 * 1024; // < 8MB behind
             return (
-              <div key={r.application_name} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between gap-4">
+              <div key={`${r.application_name} ${r.client_addr}`} className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
                     <span className={`w-2 h-2 rounded-full ${healthy ? 'bg-green-400' : 'bg-amber-400'}`} />
@@ -406,7 +406,7 @@ function DbReplicationSection() {
                   </div>
                   <div className="text-xs text-slate-500 mt-1">
                     State: {r.state} · Sync: {r.sync_state} · Replay lag: {formatBytes(lagBytes)}
-                    {r.replay_lag && ` (${r.replay_lag})`}
+                    {r.replay_lag_seconds != null && ` (${r.replay_lag_seconds < 1 ? 'under 1' : Math.round(r.replay_lag_seconds)} s)`}
                   </div>
                 </div>
               </div>
@@ -725,6 +725,23 @@ function LinkStatus({ link }) {
   return (
     <div className={`mt-2 mr-2 inline-flex items-center text-xs rounded px-2 py-0.5 ${style}`}>
       {text}{link.problem ? ` (${link.problem})` : ''}
+    </div>
+  );
+}
+
+// Whether that server has the key that signs the Chrome extension.
+const EXTENSION_KEYS = {
+  ok:         ['text-green-700 bg-green-50', 'Has the extension key'],
+  missing:    ['text-amber-700 bg-amber-50', 'No extension key yet. ClassGuard adds it by itself within a few minutes.'],
+  different:  ['text-red-700 bg-red-50',     'Has another extension key than the primary. Chromebooks would not update from this server.'],
+  unreadable: ['text-red-700 bg-red-50',     'The extension key in this server\'s settings file can\'t be read'],
+};
+function ExtensionKeyStatus({ status }) {
+  const [style, text] = EXTENSION_KEYS[status?.state] || [];
+  if (!text) return null;
+  return (
+    <div className={`mt-2 mr-2 inline-flex items-center text-xs rounded px-2 py-0.5 ${style}`}>
+      {status.reason ? `No extension key yet. ${status.reason}` : text}
     </div>
   );
 }
@@ -1074,6 +1091,13 @@ export default function HaPage() {
 
       <SharedAddressStatus />
 
+      {removeNode.error && <p className="text-red-600 text-sm mb-3">{removeNode.error.message}</p>}
+      {removeNode.data?.data?.still_copying && (
+        <div className="bg-red-50 border border-red-300 rounded-xl p-4 mb-6 text-sm text-red-900">
+          <b>{removeNode.variables} is removed, but may still copy the database.</b> Turn that server off, or take it off the network.
+        </div>
+      )}
+
       {/* Cluster nodes */}
       <div className="flex items-center justify-between mb-3">
         <h2 className="font-semibold text-slate-800">Cluster Nodes</h2>
@@ -1103,9 +1127,10 @@ export default function HaPage() {
                   <div><span className="font-medium">Node ID:</span> {n.node_id || n.id.slice(0, 8)}</div>
                   <div><span className="font-medium">Failover priority:</span> {n.ha_role === 'primary' ? 'Primary, always first' : n.failover_priority ?? 100}</div>
                   <div><span className="font-medium">Last seen:</span> {n.seconds_since_seen == null ? 'Never' : n.seconds_since_seen < 60 ? 'Just now' : `${Math.round(n.seconds_since_seen / 60)}m ago`}</div>
-                  <div><span className="font-medium">Database lag:</span> {n.db_lag_bytes != null ? `${n.db_lag_bytes}B` : '—'}</div>
+                  <div><span className="font-medium">Database lag:</span> {formatBytes(n.db_lag_bytes)}</div>
                 </div>
                 <LinkStatus link={n.link} />
+                <ExtensionKeyStatus status={n.extension_key} />
                 {n.healthy && n.probe && (
                   <div className="mt-2 inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 rounded px-2 py-0.5">
                     /health: {n.probe.status}

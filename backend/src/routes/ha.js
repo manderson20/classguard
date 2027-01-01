@@ -12,6 +12,7 @@ const { isServerList } = require('../services/hostConfig');
 const vipStatus  = require('../services/vipStatus');
 const updateRun = require('../services/updateRun');
 const updateChannel = require('../services/updateChannel');
+const changelog = require('../services/changelog');
 const restorePoints = require('../services/restorePoints');
 const screenshotCopies = require('../services/screenshotCopies');
 const { findPrimary } = require('../services/primaryNode');
@@ -19,6 +20,7 @@ const clusterLink = require('../services/clusterLink');
 const copyAccess = require('../services/copyAccess');
 const { hostOf } = copyAccess;
 const replaced = require('../services/replaced');
+const extensionKey = require('../services/extensionKey');
 const events     = require('../events');
 const mailer     = require('../services/mailer');
 
@@ -279,8 +281,11 @@ function startHeartbeat() {
       [config.node.id]
     ).catch(() => {});
 
+    copyAccess.measure().catch(err => console.warn('[ha] measuring the database copies failed:', err.message));
+
     if (config.node.role === 'primary') {
       await clusterLink.keepUp().catch(err => console.warn('[cluster] upkeep failed:', err.message));
+      await extensionKey.keepUp().catch(err => console.warn('[extension-key] upkeep failed:', err.message));
       clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
     }
   }, 30_000);
@@ -297,9 +302,11 @@ router.get('/nodes', ...auth, async (req, res) => {
     );
     // This server's connection to each of the others it calls.
     const links = new Map(clusterLink.getLinks().map(l => [l.node_id, l]));
+    const keys = await extensionKey.status(clusterLink.getLinks().map(l => [l.node_id, l.extensionId]));
     for (const n of rows) {
       delete n.tls_cert;
       n.link = links.get(n.node_id) || null;
+      n.extension_key = keys.get(n.node_id) || null;
     }
 
     const probed = await Promise.allSettled(
@@ -350,8 +357,33 @@ router.get('/role-check', async (req, res) => {
 });
 
 // GET /api/v1/ha/link-check — whether another server in the cluster can reach
-// this one over their encrypted connection (services/clusterLink.js)
-router.get('/link-check', authenticate, requireSuperadmin, (req, res) => res.json({ node_id: config.node.id }));
+// this one over their encrypted connection (services/clusterLink.js), and the ID
+// of the extension key this one has
+router.get('/link-check', authenticate, requireSuperadmin, (req, res) =>
+  res.json({ node_id: config.node.id, extension_id: extensionKey.ownId() }));
+
+// The key that signs the Chrome extension, see services/extensionKey.js. Neither
+// of these answers a person, also not a super admin.
+
+// GET /api/v1/ha/extension-key — for infrastructure/extension-key/sync-extension-key.sh
+// on this server, which proves with INTERNAL_SECRET that it can read .env.
+router.get('/extension-key', localOnly, async (req, res) => {
+  try {
+    if (await clusterLink.whoCalls(req) !== 'local') return res.status(403).json({ error: 'Only for this server itself' });
+    res.set('Cache-Control', 'no-store');
+    if (req.query.only_check) return res.json({ ready: !!extensionKey.ownKey() });
+    const built = /^[a-p]{32}$/.test(req.query.built) ? req.query.built : null;
+    res.json(await extensionKey.getMissing(built));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/v1/ha/extension-key-for — for another server of the cluster that lacks it
+router.get('/extension-key-for', authenticate, requireSuperadmin, (req, res) => {
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for servers in this cluster' });
+  res.set('Cache-Control', 'no-store').json({ key: extensionKey.ownKey() });
+});
 
 // GET /api/v1/ha/split-brain-status — for the UI's warning banner
 router.get('/split-brain-status', ...auth, async (req, res) => {
@@ -683,17 +715,14 @@ router.delete('/nodes/:nodeId', ...superauth, async (req, res) => {
     );
     if (!rows.length) return res.status(404).json({ error: 'Node not found' });
 
-    // Remove the standby's pg_hba replication entry so it can no longer
-    // connect for replication after being removed from the cluster.
-    const deletedApiUrl = rows[0].api_url;
-    if (deletedApiUrl) {
-      try {
-        await copyAccess.remove(deletedApiUrl);
-        await copyAccess.reload();
-      } catch (_) {}
-    }
+    // It must not go on copying the database.
+    const { rows: others } = await pool.query('SELECT node_id, api_url FROM nodes WHERE node_id IS NOT NULL');
+    const stopped = await copyAccess.remove(rows[0], others).catch(err => {
+      console.warn('[ha] ending the copying of a removed server failed:', err.message);
+      return false;
+    });
 
-    res.json({ deleted: true });
+    res.json({ deleted: true, still_copying: !stopped });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -856,7 +885,7 @@ router.post('/join', async (req, res) => {
       // A dedicated replication slot per node retains WAL for that specific
       // standby through a transient disconnect, instead of it being
       // recycled and forcing a full re-basebackup on reconnect.
-      const slotName = `cg_${node_id}`.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 63);
+      const slotName = copyAccess.slotOf(node_id);
       const { rows: slotRows } = await client.query(`SELECT 1 FROM pg_replication_slots WHERE slot_name = $1`, [slotName]);
       if (!slotRows.length) {
         await client.query(`SELECT pg_create_physical_replication_slot($1)`, [slotName]);
@@ -895,12 +924,11 @@ router.post('/join', async (req, res) => {
     // join — DB-replicating or not — ends up able to validate this primary's
     // tokens.
     //
-    // EXTENSION_SIGNING_KEY (chrome-extension/scripts/generate-key.js) is
-    // optional — undefined on any install that's never run the one-time
-    // keygen — but when it IS set, every node needs the identical value or
-    // extension-builder would mint a different extension ID on that node,
-    // silently forking the auto-update story between nodes the moment
-    // anyone built the extension there.
+    // EXTENSION_SIGNING_KEY has to be identical on every node, or a node would
+    // sign an extension with another ID. The joining server made its own when it
+    // was installed, so it's replaced here, before it was ever used. Missing only
+    // while this primary has none yet; then both get one afterwards, see
+    // services/extensionKey.js.
     const secrets = {
       jwtSecret:           process.env.JWT_SECRET,
       extensionSigningKey: process.env.EXTENSION_SIGNING_KEY || null,
@@ -1001,7 +1029,7 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
     // sed won't confuse with the substitution syntax. '#' never appears in
     // base64 output.
     if (extensionSigningKey) {
-      // A new install has no line for it yet.
+      // An older install has no line for it yet.
       lines.push(
         `grep -q '^EXTENSION_SIGNING_KEY=' .env || printf '\\nEXTENSION_SIGNING_KEY=\\n' >> .env`,
         `sed -i "s#^EXTENSION_SIGNING_KEY=.*#EXTENSION_SIGNING_KEY=${extensionSigningKey}#" .env`,
@@ -1157,7 +1185,7 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
 // ---------------------------------------------------------------------------
 // GET /api/v1/ha/check-update — compares this node's version against the
 // VERSION file on the GitHub branch of the chosen update channel, and surfaces
-// the relevant CHANGELOG.md section if an update is available. Pure read, no relay
+// the CHANGELOG.md sections of every version the update brings. Pure read, no relay
 // needed — every node can check this independently.
 // ---------------------------------------------------------------------------
 const GITHUB_REPO = 'manderson20/classguard';
@@ -1211,13 +1239,11 @@ router.get('/check-update', ...auth, async (req, res) => {
     const latestVersion = await githubFile('VERSION', branch);
     const available = updateChannel.isNewer(latestVersion, config.version);
 
-    let changelog = null;
+    let changes = [];
     if (available) {
       try {
-        const escaped = latestVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const match = (await githubFile('CHANGELOG.md', branch)).match(new RegExp(`## \\[${escaped}\\][^]*?(?=\\n## \\[|$)`));
-        changelog = match ? match[0].trim() : null;
-      } catch { /* changelog is a nice-to-have, not fatal if GitHub rate-limits this second call */ }
+        changes = changelog.between(await githubFile('CHANGELOG.md', branch), config.version, latestVersion);
+      } catch { /* the notes are a nice-to-have, not fatal if GitHub rate-limits this second call */ }
     }
 
     const { rows: servers } = await pool.query(
@@ -1232,7 +1258,7 @@ router.get('/check-update', ...auth, async (req, res) => {
       latest_version: latestVersion,
       update_available: available,
       installed_is_newer: updateChannel.isNewer(config.version, latestVersion),
-      changelog,
+      changes,
     });
   } catch (err) {
     res.status(502).json(githubError(err));
@@ -1612,7 +1638,7 @@ router.get('/db-replication', ...auth, async (req, res) => {
       `SELECT application_name, client_addr, state, sync_state,
               pg_wal_lsn_diff(pg_current_wal_lsn(), sent_lsn)   AS sent_lag_bytes,
               pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn) AS replay_lag_bytes,
-              write_lag, flush_lag, replay_lag
+              EXTRACT(EPOCH FROM replay_lag)::float8            AS replay_lag_seconds
        FROM pg_stat_replication
        ORDER BY application_name`
     );

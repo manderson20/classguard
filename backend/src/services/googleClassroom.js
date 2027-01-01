@@ -10,7 +10,7 @@
  *   - Google service account with domain-wide delegation
  *   - Scopes: classroom.courses.readonly, classroom.rosters.readonly,
  *             classroom.profile.emails, admin.directory.user.readonly
- *     (the one under Integrations > Google Workspace > Device & Directory Sync)
+ *     (the one under Integrations > Google Workspace > Service Account)
  *
  * Matching strategy:
  *   - Users matched by google_id first, then email (services/peopleSync.js).

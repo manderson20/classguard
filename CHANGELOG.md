@@ -14,6 +14,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ## [0.70.0] - 2027-01-01
 
+Filtering policies can inherit from each other, like settings in Google Admin. This arrives switched off.
+
 ### Added
 
 - **Policy Inheritance** (Policies & Safety), switched off. Once it's on, policies work like settings in Google Admin: each Google OU, group and student inherits from the levels above and changes only what is set there. The closest level wins, except that what the District policy blocks stays blocked.
@@ -36,6 +38,136 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - If you assigned an allowlist-only policy to a DNS subnet, that network now opens only the listed websites. Check the list before you update.
 - Migration 280 adds a column to policies, and 281 adds a help article and updates the one about policies.
 - Import the Zabbix template again for the new item.
+
+---
+
+## [0.69.0] - 2027-01-01
+
+Student computers with Windows or Linux get their own ClassGuard app.
+
+### Added
+
+- **ClassGuard for Windows and Linux.** Teachers can lock the whole computer, block apps and see the whole screen on student computers with Windows 10 or 11, or with Linux, the same as on Macs. It also records app use and screen time for the student who is signed in, and can close browsers other than Chrome. Download the installers under **Device Fleet > Windows & Linux App**. They already know your server.
+- Blocking a common app, such as Discord or Microsoft Word, in a class with different computers blocks it on all of them.
+- Permissions "Windows & Linux App" and "Update Windows & Linux PCs now". Only super admins have them until you tick them for a role.
+- Zabbix: how many Windows and Linux computers have the app, were seen in the last 24 hours, and have a problem. Import the template again to get them.
+- Help article "Windows & Linux App".
+
+### Fixed
+
+- On the live class page, a student at a Mac with the ClassGuard app was "Not online" while Chrome was closed, and their screen didn't show.
+
+### Changed
+
+- "Mac App Use" is now called "App Use", because it covers Windows and Linux too. The permission is called "App Use on Computers". Roles that have it keep it.
+
+### Upgrade notes
+
+- Migrations 270 and 271 run by themselves. Nothing changes for computers until you install the app on one.
+- Students must not be administrators of the computer. An administrator is never locked.
+- Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
+- The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
+
+---
+
+## [0.68.8] - 2027-01-01
+
+Google Workspace settings have a page for each job.
+
+### Changed
+
+- **Integrations > Google Workspace:** a side menu replaces the second row of tabs, and every page has its own address. **Device & Directory Sync** is now **Sync**, **Account Type Rules** (before: Rules by OU) and **Service Account**. **SSO Login** is now **Google Sign-In**, and **YouTube Data API** is **YouTube Key**.
+- **Sync** shows how many users and groups came from Google.
+- **Service Account** copies all Google permissions with one click. The setup steps are in a new help article, **Google Workspace Setup**.
+- The Chromebook list is only under **All Devices**. **View Chromebooks** opens it there.
+- **Apply to Existing Users** waits until changed rules are saved.
+
+### Upgrade notes
+
+- Migration 269 (help articles). No new permissions: the pages need **Integrations**, view, and **Account Type Rules** is still for super admins. Buttons for syncing and saving are hidden without the edit permission. No change to the Zabbix template.
+
+---
+
+## [0.68.7] - 2027-01-01
+
+System Updates shows the release notes of every version an update brings.
+
+### Changed
+
+- **Release notes before an update** cover every version between the installed one and the offered one, newest first. Each version is one line that opens. Before, only the newest version's notes showed.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
+
+---
+
+## [0.68.6] - 2027-01-01
+
+Nobody has to copy the Chrome extension's key between servers any more.
+
+### Added
+
+- **A new install makes the key that signs the Chrome extension.** Before, someone had to make it in Terminal and add it to every server.
+- **A server in a cluster without the key gets it from the primary**, encrypted, within a few minutes. This also works for a server that joined before the primary had one. A key that is already there is never changed, and only the primary can make one. It makes none while another server could have the key, or when an extension was made with a key that is now missing.
+- **High Availability** shows whether each server has the key, and what it is waiting for if not.
+- **Chrome Extension** shows the extension's ID before the OAuth Client ID is saved, because Google asks for it to make one.
+
+### Fixed
+
+- An update now rebuilds the Chrome extension on every server. Before, a standby went on offering the old version of the extension.
+- **Chrome Extension** shows the settings for Google Admin in the form Google documents, with the server's address inside `Value`, and the current names of Google's menus.
+
+### Removed
+
+- `infrastructure/google-admin/forced-extension-policy.json`, which was out of date. The steps and settings are on the **Chrome Extension** page.
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same.
+- Servers that already have the key keep it, and the extension's ID stays the same.
+- A server that gets the key restarts its API once, which takes a few seconds.
+- In Google Admin, look at **Policy for extensions** of the ClassGuard extension. If it says `{"serverUrl": "https://..."}`, replace it with the text from the **Chrome Extension** page.
+
+---
+
+## [0.68.5] - 2027-01-01
+
+Reading the bookmarks you manage in Google Admin works.
+
+### Changed
+
+- **AI Classifier > Global Allowlist:** **Sync Google Managed Bookmarks** is now **Show Google Managed Bookmarks**. It lists the websites for each organizational unit and no longer puts them on the allowlist, which opens a website for everyone.
+
+### Fixed
+
+- Reading bookmarks uses the Google connection saved under **Integrations**, and asks Google for the right setting.
+- Bookmarks set on lower organizational units and inside folders are found.
+- If Google refuses, the page lists what to turn on.
+
+### Upgrade notes
+
+- Migration 268 (help article). No new permissions: it needs **AI Classifier**, view. No change to the Zabbix template.
+- In Google, add the scope `https://www.googleapis.com/auth/chrome.management.policy.readonly` to ClassGuard's entry under domain-wide delegation, and turn on the Chrome Policy API.
+- Bookmarks set for a Google group are not read.
+
+---
+
+## [0.68.4] - 2027-01-01
+
+Removing a server from the cluster also ends its copy of the database, and the page shows how far copies are behind.
+
+### Fixed
+
+- **A server removed on the HA Cluster page stops copying the database right away.** Before, a connection it already had went on until it broke.
+- The place where the database keeps changes for that server is removed with it, so logs for a server that is gone can't fill the disk.
+- **Database lag** on a server's card shows how far its copy is behind. It was never filled in before.
+- **Replay lag** under Database Replication shows a time in place of "[object Object]".
+
+### Upgrade notes
+
+- No migrations and no new permissions. The Zabbix template stays the same, but its warning that a server's database copy is falling behind works from this version on. It also counts a server that is off.
+- The other servers of the cluster go on copying without a break.
 
 ---
 

@@ -102,6 +102,7 @@ import FleetDevices     from './pages/fleet/FleetDevices';
 import FleetChromebooks from './pages/fleet/FleetChromebooks';
 import FleetApple       from './pages/fleet/FleetApple';
 import FleetMacApp      from './pages/fleet/FleetMacApp';
+import FleetPcApp       from './pages/fleet/FleetPcApp';
 import MacAppUse        from './pages/fleet/MacAppUse';
 import OverrideCodes    from './pages/fleet/OverrideCodes';
 import FleetCrossSync   from './pages/fleet/FleetCrossSync';
@@ -212,6 +213,13 @@ export default function App() {
         <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
         <Route path="/admin/windows-import"        element={<WindowsImportPage />} />
         <Route path="/admin/integrations"           element={<IntegrationsPage />} />
+        <Route path="/admin/integrations/google/service-account" element={<IntegrationsPage google="service-account" />} />
+        <Route path="/admin/integrations/google/sync" element={<IntegrationsPage google="sync" />} />
+        <Route path="/admin/integrations/google/account-type-rules" element={<IntegrationsPage google="account-type-rules" />} />
+        <Route path="/admin/integrations/google/sign-in" element={<IntegrationsPage google="sign-in" />} />
+        <Route path="/admin/integrations/google/secure-ldap" element={<IntegrationsPage google="secure-ldap" />} />
+        <Route path="/admin/integrations/google/chrome-extension" element={<IntegrationsPage google="chrome-extension" />} />
+        <Route path="/admin/integrations/google/youtube-key" element={<IntegrationsPage google="youtube-key" />} />
         <Route path="/admin/ha"                     element={<HaPage />} />
         <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />
         <Route path="/admin/ntp"                    element={<NtpPage />} />
@@ -246,6 +254,7 @@ export default function App() {
         <Route path="/fleet/chromebooks"  element={<FleetChromebooks />} />
         <Route path="/fleet/apple"        element={<FleetApple />} />
         <Route path="/fleet/mac-app"      element={<FleetMacApp />} />
+        <Route path="/fleet/pc-app"       element={<FleetPcApp />} />
         <Route path="/fleet/mac-app-use"  element={<MacAppUse />} />
         <Route path="/mac-app-use"        element={<MacAppUse />} />
         <Route path="/fleet/override-codes" element={<OverrideCodes />} />

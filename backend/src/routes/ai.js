@@ -158,14 +158,12 @@ router.delete('/allowlist/:domain', ...auth, async (req, res) => {
   res.json({ deleted: true });
 });
 
-// POST /api/v1/ai/sync-bookmarks  — pull managed bookmarks from Google Admin
-router.post('/sync-bookmarks', ...auth, async (req, res) => {
+// GET /api/v1/ai/bookmarks  — the websites bookmarked in Google Admin, per organizational unit
+router.get('/bookmarks', ...auth, async (req, res) => {
   try {
-    const result = await bookmarks.syncManagedBookmarks(req.user.id);
-    await invalidateAllPolicies();
-    res.json(result);
+    res.json(await bookmarks.findManagedBookmarks());
   } catch (err) {
-    res.status(502).json({ error: err.message });
+    res.status(502).json({ error: err.message, setup: err.setup });
   }
 });
 

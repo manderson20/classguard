@@ -57,7 +57,7 @@ export default function StartLessonModal({ who = null, onStart, onClose, loading
       <div role="dialog" aria-modal="true" aria-label={editing ? 'Change filter' : 'Start Class'} className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
         <div className="px-6 py-5 border-b border-slate-100">
           <h2 className="text-lg font-bold text-slate-900">{editing ? 'Change Filter' : 'Start Class'}</h2>
-          <p className="text-sm text-slate-500 mt-0.5">{who ? `Only for ${who}, until the class ends. Blocked Mac apps stay as they are.` : editing ? 'This changes the class right away.' : 'You can change the filter at any time during class.'}</p>
+          <p className="text-sm text-slate-500 mt-0.5">{who ? `Only for ${who}, until the class ends. Blocked apps stay as they are.` : editing ? 'This changes the class right away.' : 'You can change the filter at any time during class.'}</p>
         </div>
         <form onSubmit={submit} className="px-6 py-5 space-y-3">
           <Choice on={choice === 'none'} pick={() => setChoice('none')} title="School filtering only" text="You see what students do. Nothing extra is blocked." />

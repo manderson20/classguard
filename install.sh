@@ -438,9 +438,12 @@ info "Starting remaining services..."
 # recreate that was killed between rename and start. Only ever removes
 # containers with no matching service in the compose file, so every real
 # service (kea included) is untouched.
+STANDBY_SERVICES=(redis api dns frontend kea)
+# It can only sign the extension once this server has the key, see Step 7c.
+if grep -q '^EXTENSION_SIGNING_KEY=.' .env; then STANDBY_SERVICES+=(extension-builder); fi
 if [[ "$NODE_ROLE_CURRENT" == "standby" ]]; then
-  info "NODE_ROLE=standby — starting redis/api/dns/frontend/kea only"
-  timeout 180 docker compose up -d --remove-orphans redis api dns frontend kea || error "docker compose up -d timed out after 180s — check: docker compose ps / docker compose logs"
+  info "NODE_ROLE=standby — starting only: ${STANDBY_SERVICES[*]}"
+  timeout 180 docker compose up -d --remove-orphans "${STANDBY_SERVICES[@]}" || error "docker compose up -d timed out after 180s — check: docker compose ps / docker compose logs"
 else
   timeout 180 docker compose up -d --remove-orphans || error "docker compose up -d timed out after 180s — check: docker compose ps / docker compose logs"
 fi
@@ -478,7 +481,7 @@ if ! timeout 15 docker exec classguard-postgres pg_isready -U classguard >/dev/n
   warn "Postgres not accepting connections after the update — reconciling containers once..."
   # Reconcile the same service set this role brought up above.
   if [[ "$NODE_ROLE_CURRENT" == "standby" ]]; then
-    timeout 180 docker compose up -d --remove-orphans redis api dns frontend kea || true
+    timeout 180 docker compose up -d --remove-orphans "${STANDBY_SERVICES[@]}" || true
   else
     timeout 180 docker compose up -d --remove-orphans || true
   fi
@@ -530,6 +533,15 @@ SQL
     fi
   fi
 fi
+
+# ---------------------------------------------------------------------------
+# Step 7c — The key that signs the Chrome extension. A new server makes its own,
+# and a standby without it gets the primary's. The update watcher tries again
+# every minute, so nothing here stops an install.
+# ---------------------------------------------------------------------------
+section "Step 7c — Chrome extension key"
+CLASSGUARD_LOCKED=1 CLASSGUARD_DIR="$REPO_DIR" bash "$REPO_DIR/infrastructure/extension-key/sync-extension-key.sh" \
+  || warn "The extension key isn't set up yet. ClassGuard tries again every minute."
 
 # What the running containers were built from, for the next restore point.
 [[ ! -d .git ]] || git rev-parse HEAD > "$STATE_DIR/installed-commit"

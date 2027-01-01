@@ -219,11 +219,60 @@ function ClassificationsTab() {
 // ---------------------------------------------------------------------------
 // Allowlist tab
 // ---------------------------------------------------------------------------
+// What to do when Google refuses. `setup` lists the steps still missing there.
+function BookmarksProblem({ error }) {
+  const { scope, clientId, api: googleApi } = error.setup || {};
+  return (
+    <div role="alert" className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-800">
+      <strong>{error.message}</strong>
+      {error.setup && (
+        <ol className="list-decimal list-inside mt-2 space-y-2 text-slate-700">
+          {scope && (
+            <li>
+              In <a href="https://admin.google.com/ac/owl/domainwidedelegation" target="_blank" rel="noreferrer" className="text-primary-600 underline">Google Admin</a>,
+              open Security → Access and data control → API controls → Manage Domain Wide Delegation.
+              Edit the entry with {clientId ? <>client ID <code className="select-all">{clientId}</code></> : "your service account's client ID"},
+              and add this scope. Keep the ones that are there.
+              <code className="block select-all bg-slate-800 text-green-300 text-xs rounded p-2 mt-1 break-all">{scope}</code>
+            </li>
+          )}
+          <li>
+            Open the <a href={googleApi.url} target="_blank" rel="noreferrer" className="text-primary-600 underline">{googleApi.name}</a> in
+            Google Cloud and select Enable. If it says Manage, it is already on.
+          </li>
+          <li>Wait a few minutes, then try again.</li>
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function BookmarkList({ units, onClose }) {
+  return (
+    <div className="border border-slate-200 rounded-xl p-4 text-sm">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold text-slate-900">Bookmarks in Google Admin</h2>
+        <button onClick={onClose} className="text-xs text-primary-600 hover:underline">Hide</button>
+      </div>
+      <p className="text-slate-500 mt-1">
+        {units.length ? 'These are not on the allowlist. Organizational units that use the bookmarks of the one above them are not listed.' : 'Google Admin has no managed bookmarks for any organizational unit.'}
+      </p>
+      {units.map(({ ou, sites }) => (
+        <details key={ou} className="mt-2">
+          <summary className="cursor-pointer font-medium text-slate-700">{ou} ({sites.length} {sites.length === 1 ? 'website' : 'websites'})</summary>
+          <ul className="mt-1 ml-4 font-mono text-xs text-slate-600">
+            {sites.map(s => <li key={s.domain} title={s.urls.join('\n')}>{s.domain}</li>)}
+          </ul>
+        </details>
+      ))}
+    </div>
+  );
+}
+
 function AllowlistTab() {
   const qc = useQueryClient();
   const [form, setForm]   = useState({ domain:'', notes:'' });
   const [addModal, setAddModal] = useState(false);
-  const [syncing, setSyncing]   = useState(false);
 
   const { data: entries = [] } = useQuery({
     queryKey: ['ai-allowlist'],
@@ -240,15 +289,7 @@ function AllowlistTab() {
     onSuccess: () => qc.invalidateQueries({queryKey:['ai-allowlist']}),
   });
 
-  const syncBookmarks = async () => {
-    setSyncing(true);
-    try {
-      const r = await api.post('/ai/sync-bookmarks');
-      alert(`Synced ${r.added} domains from managed bookmarks`);
-      qc.invalidateQueries({queryKey:['ai-allowlist']});
-    } catch(e) { alert('Sync failed: ' + e.message); }
-    finally { setSyncing(false); }
-  };
+  const find = useMutation({ mutationFn: () => api.get('/ai/bookmarks') });
 
   const SOURCE_COLOR = { managed_bookmarks:'blue', manual:'green', ai_suggested:'purple' };
 
@@ -256,16 +297,17 @@ function AllowlistTab() {
     <div className="flex flex-col gap-4">
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
         <strong>Global allowlist overrides ALL blocks</strong> — including lesson mode and penalty box.
-        Use this for managed bookmarks and admin-approved domains that must always be accessible.
-        Managed bookmarks are synced from Google Admin automatically.
+        Use this for admin-approved domains that must always be accessible.
       </div>
       <div className="flex gap-2">
-        <button onClick={syncBookmarks} disabled={syncing}
+        <button onClick={()=>find.mutate()} disabled={find.isPending}
           className="btn-secondary text-sm disabled:opacity-50">
-          {syncing?'Syncing…':'Sync Google Managed Bookmarks'}
+          {find.isPending?'Reading From Google…':'Show Google Managed Bookmarks'}
         </button>
         <button onClick={()=>setAddModal(true)} className="btn-primary text-sm">+ Add Domain</button>
       </div>
+      {find.error && <BookmarksProblem error={find.error}/>}
+      {find.data && <BookmarkList units={find.data} onClose={()=>find.reset()}/>}
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">

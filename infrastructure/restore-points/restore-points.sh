@@ -600,6 +600,7 @@ cmd_follow() {
   # was without DHCP, and a leftover Kea would go on giving out addresses.
   local services=(redis api dns frontend)
   if grep -q 'redis api dns frontend kea' install.sh; then services+=(kea); else docker compose rm -sf kea || true; fi
+  if [[ -n "$(env_value EXTENSION_SIGNING_KEY)" ]]; then services+=(extension-builder); fi
   timeout 300 docker compose up -d --remove-orphans "${services[@]}"
   wait_for_api
   echo "$2" > "$COMMIT_FILE"
