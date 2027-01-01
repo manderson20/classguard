@@ -76,8 +76,6 @@ export const PAGE_ACCESS = {
   '/admin/dns/records':            'dns_records.view',
   '/admin/radius':                 'radius.view',
   '/admin/ipam':                   'ipam.view',
-  '/admin/ipam/subnets':           'ipam.view',
-  '/admin/ipam/subnets/:subnetId': 'ipam.view',
   '/admin/dhcp':                   'dhcp.view',
   '/admin/dhcpv6':                 'dhcp.view',
   '/admin/network':                'network.view',

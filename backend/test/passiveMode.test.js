@@ -51,6 +51,16 @@ test('works out what Chrome and the network filter would block', async () => {
   assert.equal(await check('chrome://settings'), null);
 });
 
+test('names every policy that would block a site', async () => {
+  const by = async (url, change, net) => (await passive.wouldBlock(url,
+    { policy: { ...policy, id: 'student-policy', ...change }, network: { ...network, id: 'network-policy', ...net }, allowed: [] }, lookup)).policies;
+  assert.deepEqual(await by('https://bad.test/'), ['student-policy']);
+  assert.deepEqual(await by('https://schoolonly.test/'), ['network-policy']);
+  assert.deepEqual(await by('https://play.mygames.test/', {}, { resolvedDenyDomains: ['mygames.test'] }), ['network-policy', 'student-policy']);
+  assert.deepEqual(await by('https://malware.test/'), ['blocklists'], 'blocklists don’t depend on the policy');
+  assert.deepEqual(await by('https://games.test/', {}, { id: undefined }), ['none', 'student-policy'], 'no DNS Network Policy chosen');
+});
+
 test('counts sites without students, and compares them with another list', { skip: !HAS_DB && 'needs DATABASE_URL' }, async () => {
   const { query } = require('../src/db');
   const { insertBrowserHistoryBatch, insertDnsLogBatch } = require('../src/services/scheduler');
@@ -58,7 +68,7 @@ test('counts sites without students, and compares them with another list', { ski
   const site = name => `${name}-${tag}.example`;
   const { rows: [{ id: policyId }] } = await query('INSERT INTO policies (name) VALUES ($1) RETURNING id', [`Passive ${tag}`]);
   await query(`INSERT INTO policy_domain_rules (policy_id, domain, rule_type) VALUES ($1, $2, 'deny'), ($1, $3, 'deny')`, [policyId, site('both'), site('ours')]);
-  const visit = (event, name, extra) => ({ event, url: `https://www.${site(name)}/page`, ts: String(Date.now()), would_block: 'deny_list', would_scope: 'anywhere', ...extra });
+  const visit = (event, name, extra) => ({ event, url: `https://www.${site(name)}/page`, ts: String(Date.now()), would_block: 'deny_list', would_scope: 'anywhere', would_policies: policyId, ...extra });
   try {
     await insertBrowserHistoryBatch([
       visit('attempt', 'ours'), visit('navigation', 'ours'), visit('attempt', 'both'), visit('attempt', 'both'),
@@ -75,16 +85,33 @@ test('counts sites without students, and compares them with another list', { ski
     const dns = { timestamp: String(Date.now()), sourceIp: '10.0.0.9', dryRun: 'true', action: 'dry_run_blocked' };
     await insertDnsLogBatch([
       { ...dns, domain: site('net'), blockReason: 'blocklist' }, { ...dns, domain: site('net'), blockReason: 'blocklist' },
-      { ...dns, domain: site('lesson'), blockReason: 'lesson_mode' }, { ...dns, domain: site('mac'), blockReason: 'deny_list', via: 'mac' },
+      { ...dns, domain: site('lesson'), blockReason: 'lesson_mode' }, { ...dns, domain: site('mac'), blockReason: 'deny_list', via: 'mac', wouldPolicyId: policyId },
       { ...dns, domain: site('real'), blockReason: 'blocklist', dryRun: 'false', action: 'blocked' },
     ]);
     assert.deepEqual((await passive.list({ source: 'network', search: tag })).results.map(r => [r.host, r.tried]), [[site('net'), 2]]);
     assert.deepEqual((await passive.list({ source: 'mac', search: tag })).results.map(r => [r.host, r.anywhere]), [[site('mac'), true]]);
+    // By policy. A visit that two policies would block counts once.
+    const other = '00000000-0000-4000-8000-000000000000';
+    await insertBrowserHistoryBatch([
+      visit('attempt', 'two', { would_policies: `${other},${policyId}` }), visit('attempt', 'two'), visit('attempt', 'old', { would_policies: undefined }),
+    ]);
+    const only = async p => (await passive.list({ search: tag, policy: p })).results.map(r => [r.host, r.tried, r.policies.length]).sort();
+    assert.deepEqual((await passive.list({ search: site('two') })).results.map(r => [r.tried, r.policies]), [[2, ['Deleted policy', `Passive ${tag}`]]]);
+    assert.deepEqual(await only(policyId), [[site('both'), 2, 1], [site('ours'), 1, 1], [site('two'), 2, 2]]);
+    assert.deepEqual(await only(other), [[site('two'), 1, 2]]);
+    assert.deepEqual(await only('unknown'), [[site('old'), 1, 0]]);
+    const choices = new Map((await passive.list({})).policies.map(p => [p.id, p.name]));
+    assert.deepEqual([choices.get(policyId), choices.get('unknown')], [`Passive ${tag}`, 'Not recorded']);
+    assert.deepEqual((await passive.list({ source: 'network', search: tag })).results[0].policies, ['Blocklists (every device)']);
+    assert.deepEqual((await passive.list({ source: 'mac', search: tag })).results[0].policies, [`Passive ${tag}`]);
+    assert.match((await passive.csv({ source: 'chrome', policy: policyId })), new RegExp(`Blocked site","Passive ${tag}"`));
+    await query('DELETE FROM passive_results WHERE host = ANY($1)', [[site('two'), site('old')]]);
+
     await assert.rejects(passive.list({ source: 'x' }), { status: 400 });
 
     const result = await passive.compare({ policyId, sites: [
       { site: `https://www.${site('both')}/`, count: 7 }, { site: site('both'), count: 1 }, { site: site('theirs'), count: 3 }, { site: 'not a site' }] });
-    assert.deepEqual(result.both.map(r => [r.site, r.count, r.reason]), [[site('both'), 8, 'Blocked site']]);
+    assert.deepEqual(result.both.map(r => [r.site, r.count, r.reason, r.policies]), [[site('both'), 8, 'Blocked site', [`Passive ${tag}`]]]);
     assert.deepEqual(result.only_theirs.map(r => r.site), [site('theirs')]);
     assert.deepEqual(result.only_ours.filter(r => r.site.includes(tag)).map(r => [r.site, r.count]), [[site('ours'), 1]]);
     assert.equal(result.invalid, 1);

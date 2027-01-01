@@ -10,6 +10,7 @@ const ids = JSON.parse(process.env.EXAMPLES);
 
 // Pages that go somewhere else on purpose.
 const REDIRECTS = {
+  '/admin/ipam/subnets/*': /^\/admin\/dhcp$/,
   '/admin/dry-run': /^\/admin\/passive-mode$/,
   '/classpulse/lessons/new': /^\/classpulse\/lessons\/[^/]+\/edit$/,
 };
@@ -17,8 +18,6 @@ const REDIRECTS = {
 const EXPECTED = [
   // This person has no security training record.
   /^404 .*\/infoseciq\/learners\/by-email\//,
-  // The old "Classic DHCP view" asks for leases without naming a subnet.
-  /^400 .*\/ipam\/leases$/,
   // Asks the real GitHub for the newest version.
   /^502 .*\/ha\/check-update$/,
 ];

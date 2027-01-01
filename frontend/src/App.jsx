@@ -43,9 +43,7 @@ import ImportWebsitesPage from './pages/admin/ImportWebsitesPage';
 import SiteReviewPage from './pages/admin/SiteReviewPage';
 import UnblurredPicturesPage from './pages/admin/UnblurredPicturesPage';
 import PassiveModePage from './pages/admin/PassiveModePage';
-import IpamPage        from './pages/admin/IpamPage';
 import IpamFullPage    from './pages/admin/IpamFullPage';
-import SubnetDetail    from './pages/admin/SubnetDetail';
 import DhcpManagement    from './pages/admin/DhcpManagement';
 import DhcpV6Management from './pages/admin/DhcpV6Management';
 import SettingsPage    from './pages/admin/SettingsPage';
@@ -203,8 +201,6 @@ export default function App() {
         <Route path="/admin/passive-mode"          element={<PassiveModePage />} />
         <Route path="/admin/import-websites"       element={<ImportWebsitesPage />} />
         <Route path="/admin/ipam"                   element={<IpamFullPage />} />
-        <Route path="/admin/ipam/subnets"           element={<IpamPage />} />
-        <Route path="/admin/ipam/subnets/:subnetId" element={<SubnetDetail />} />
         <Route path="/admin/phones"                 element={<PhoneSystemPage />} />
         <Route path="/admin/dhcp"                   element={<DhcpManagement />} />
         <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
@@ -262,6 +258,7 @@ export default function App() {
       {/* Public student join page — outside RequireAuth, works on any Chromebook */}
       <Route path="/pulse/:code" element={<StudentJoin />} />
 
+      <Route path="/admin/ipam/subnets/*" element={<Navigate to="/admin/dhcp" replace />} />
       <Route path="/admin/dry-run" element={<Navigate to="/admin/passive-mode" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
