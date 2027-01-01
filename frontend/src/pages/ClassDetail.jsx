@@ -5,6 +5,7 @@ import api from '../lib/api';
 import { blockReason } from '../lib/blockReason';
 import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
+import { lessonSummary } from '../lib/filters';
 import StartLessonModal from '../components/StartLessonModal';
 import AddStudentsModal from '../components/AddStudentsModal';
 import ClassPicturesModal from '../components/ClassPicturesModal';
@@ -106,7 +107,7 @@ function PastLessonsTab({ classId }) {
               <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Lesson</th>
               <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Started</th>
               <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Duration</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Allowed domains</th>
+              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Filter</th>
               <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Participants</th>
               <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Blocked</th>
             </tr>
@@ -126,15 +127,7 @@ function PastLessonsTab({ classId }) {
                     {formatDuration(lesson.started_at, lesson.ended_at)}
                   </td>
                   <td className="px-4 py-2.5 max-w-xs">
-                    {lesson.restriction_mode === 'monitor' ? (
-                      <span className="text-xs text-slate-400">Monitor only</span>
-                    ) : (lesson.allowed_domains || []).length > 0 ? (
-                      <span className="text-xs text-slate-600 truncate">
-                        {lesson.allowed_domains.slice(0, 3).join(', ')}{lesson.allowed_domains.length > 3 ? ` +${lesson.allowed_domains.length - 3}` : ''}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-400">All blocked</span>
-                    )}
+                    <span className="text-xs text-slate-600">{lessonSummary(lesson)}</span>
                   </td>
                   <td className="px-4 py-2.5 text-xs text-slate-600">{lesson.participant_count}</td>
                   <td className="px-4 py-2.5 text-xs">
@@ -364,11 +357,7 @@ export default function ClassDetail() {
               🎓 Class in session{cls.active_lesson?.name ? `: ${cls.active_lesson.name}` : ''}
             </span>
             <p className="text-xs text-blue-600 mt-0.5">
-              {cls.active_lesson?.restriction_mode === 'monitor'
-                ? 'Monitoring only — students keep normal filtering'
-                : (cls.active_lesson?.allowed_domains || []).length > 0
-                  ? `Focus — allowed: ${(cls.active_lesson.allowed_domains).slice(0,3).join(', ')}${cls.active_lesson.allowed_domains.length > 3 ? ' +more' : ''}`
-                  : 'Focus — all web access blocked'}
+              Filter: {lessonSummary(cls.active_lesson)}
             </p>
           </div>
           <div className="flex gap-2">
@@ -471,6 +460,7 @@ export default function ClassDetail() {
           onStart={(body) => startLesson.mutate(body)}
           onClose={() => setShowModal(false)}
           loading={startLesson.isPending}
+          error={startLesson.error}
         />
       )}
     </div>

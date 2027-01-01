@@ -4,6 +4,7 @@ const { manualBlockedSites } = require('./manualSites');
 const { accountDomainsFor } = require('./googleAccounts');
 const { blockedSites } = require('./blockedSites');
 const { openFor, openForPolicy } = require('./siteAccess');
+const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 
 const POLICY_TTL = 60; // seconds
 const GOOGLE_SIGN_IN = ['accounts.google.com', 'oauth2.googleapis.com'];
@@ -125,7 +126,7 @@ async function resolvePolicy(studentId, location = 'any') {
   // result (below) so DNS and browser history get tagged with the class
   // session either way.
   const { rows: lessonRows } = await query(
-    `SELECT ls.id, ls.allowed_domains, ls.teacher_id, ls.restriction_mode
+    `SELECT ls.id, ls.allowed_domains, ls.restriction_mode, ls.blocked_domains, ls.blocked_categories, ls.open_urls, ls.max_tabs
      FROM lesson_sessions ls
      JOIN class_members cm ON cm.class_id = ls.class_id
      WHERE cm.student_id = $1
@@ -138,10 +139,8 @@ async function resolvePolicy(studentId, location = 'any') {
   // History tagging is independent of restriction mode — any active class
   // session covering this student tags their activity.
   const lessonSessionId = lessonRows[0]?.id || null;
-  if (!mode && lessonRows[0] && lessonRows[0].restriction_mode !== 'monitor') {
-    mode = 'lesson';
-    resolvedAllowDomains = lessonRows[0].allowed_domains || [];
-  }
+  // Applied at the end, on top of what the school allows and blocks.
+  const lesson = !mode && lessonRows[0] && lessonRows[0].restriction_mode !== 'monitor' ? lessonRows[0] : null;
 
   // 3. Student-level policy assignment — a location-specific assignment
   // beats an 'any' assignment for the same student.
@@ -236,6 +235,7 @@ async function resolvePolicy(studentId, location = 'any') {
       ttl = Math.max(1, Math.min(ttl, Math.ceil((firstEnd - Date.now()) / 1000)));
     }
   }
+  if (lesson) await applyLesson(result, lesson);
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;
   }
@@ -256,6 +256,55 @@ async function resolvePolicy(studentId, location = 'any') {
   await redis.set(policyKey(studentId, location), JSON.stringify(result), 'EX', ttl);
 
   return result;
+}
+
+const under = (host, list) => (list || []).some(d => host === d || host.endsWith(`.${d}`));
+
+// Would this policy block a site if there were no class going on? For sites a
+// teacher lists: the school's blocks always win. Anything that can't be
+// checked counts as blocked, as it does in the DNS filter.
+async function schoolBlocks(host, policy) {
+  if (policy.mode === 'open') return false;
+  if (under(host, policy.resolvedAllowDomains)) return false;
+  if (policy.defaultAction === 'block' || under(host, policy.resolvedDenyDomains)) return true;
+  const { rows } = await query(
+    "SELECT 1 FROM allowlist_overrides WHERE $1 = domain OR $1 LIKE '%.' || domain LIMIT 1", [host]);
+  if (rows[0]) return false;
+  const category = await getCategoryForDomain(host);
+  return (!!category && policy.blockedCategories.includes(category)) || await isBlocklisted(host);
+}
+
+// Which of these sites the policy blocks.
+async function blockedBySchool(hosts, policy) {
+  const answers = await Promise.all(hosts.map(h => schoolBlocks(h, policy).catch(() => true)));
+  return hosts.filter((_, i) => answers[i]);
+}
+
+// What a teacher set for the class that is going on, on top of the student's
+// own policy.
+//   block: the policy stays as it is, and more is blocked.
+//   focus: only the teacher's sites open, apart from the school's always-allowed
+//          ones, and of the teacher's only what the school doesn't block.
+async function applyLesson(policy, lesson) {
+  if (lesson.max_tabs) policy.lessonMaxTabs = lesson.max_tabs;
+  if (lesson.open_urls.length) policy.lessonOpenUrls = lesson.open_urls;
+  if (lesson.restriction_mode === 'block') {
+    policy.lessonDenyDomains = lesson.blocked_domains;
+    policy.lessonBlockedCategories = lesson.blocked_categories;
+    return;
+  }
+  const listed  = lesson.allowed_domains;
+  const opened  = (policy.siteAccess || []).map(s => s.host);
+  const blocked = await blockedBySchool(listed, policy);
+  // Sites opened by an unblock request only open here if the teacher lists them.
+  const openedHere = [...opened.filter(h => under(h, listed)), ...listed.filter(h => under(h, opened))];
+  const always = policy.resolvedAllowDomains.filter(h => !opened.includes(h));
+  if (policy.mode === 'open') Object.assign(policy, { schoolOpen: true, resolvedDenyDomains: [], resolvedUrlRules: [], blockedCategories: [] });
+  policy.mode = 'lesson';
+  policy.lessonAllowDomains   = listed.filter(h => !blocked.includes(h));
+  policy.lessonSchoolBlocked  = blocked;
+  policy.schoolAllowDomains   = [...new Set([...always, ...openedHere])];
+  policy.resolvedAllowDomains = [...new Set([...policy.lessonAllowDomains, ...policy.schoolAllowDomains])];
 }
 
 // ---------------------------------------------------------------------------
@@ -402,7 +451,7 @@ async function explainPolicyChain(studentId, location = 'any') {
     [studentId]
   );
   // Unlike history tagging (getActiveLessonSessionId, any active session),
-  // only a 'focus' session actually decides the policy chain — a 'monitor'
+  // only a session with a filter takes part in the policy chain — a 'monitor'
   // session leaves the student's normal policy in effect.
   const { rows: focusLessonRows } = await query(
     `SELECT ls.id FROM lesson_sessions ls
@@ -477,7 +526,7 @@ async function explainPolicyChain(studentId, location = 'any') {
     tiers: [
       { tier: 'lockdown',    label: 'Active lockdown test',   active: lockdownActive, target_url: lockdownRows[0]?.target_url || null },
       { tier: 'penalty_box', label: 'Active penalty box',     active: penaltyActive },
-      { tier: 'lesson',      label: 'Active lesson session',  active: lessonActive },
+      { tier: 'lesson',      label: 'Filter for the class going on',  active: lessonActive },
       { tier: 'student',     label: 'Student-assigned policy', policy: studentTier },
       { tier: 'group',       label: groupRows[0]?.group_name ? `Group policy (${groupRows[0].group_name})` : 'Group policy', policy: groupRows[0] || null },
       { tier: 'ou',          label: ou ? `OU policy (${ou})` : 'OU policy', policy: ouRow },
@@ -525,6 +574,7 @@ async function invalidateNetworkPolicy() {
 }
 
 module.exports = {
+  blockedBySchool,
   resolvePolicy, invalidatePolicy, policyKeys, invalidatePoliciesForClass,
   resolveNetworkPolicy, invalidateNetworkPolicy,
   buildResolvedPolicy, explainPolicyChain, studentsPerPolicy, getActiveLessonSessionId,

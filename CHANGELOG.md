@@ -37,6 +37,36 @@ Install this update soon.
 
 ---
 
+## [0.58.0] - 2027-01-01
+
+### Added
+
+- **My Filters does more.** A filter can now allow only some websites or block some, by address or by kind, such as games. It can also open websites for everyone when class starts, limit how many tabs a student can have open, and block apps on MacBooks.
+- **Share filters.** Teachers share a filter with other teachers or a group, who can use and copy it, or also change it. They can also suggest it as a school filter.
+- **Import and export filters** as a file.
+- **School Filters**, a new page under Policies & Safety: filters every teacher can use, and the ones teachers suggested. It has its own permission, "School Filters".
+- The filter editor marks websites the school blocks.
+
+### Changed
+
+- The Start Class window now offers school filtering only, a saved filter, or a list just for this class. "Scenes", "Focus" and "Monitor only" are gone from the pages. Everything is called a filter.
+- On the network, a website a teacher allows also follows the DNS Network Policy, as it does outside class.
+- Each past session shows the filter it used.
+
+### Fixed
+
+- **A website the school blocks opened during class if the teacher's list had it.** The school's blocks now always win, in Chrome, on the network and on Macs.
+- A site opened by an approved unblock request now also opens during class, if the teacher's filter lists it.
+- Network lookups during a class without a filter are now kept with that class too.
+- A part of a listed site that the school blocks by its lists, such as a games address under a site the teacher allows, stays closed during class, also away from school.
+
+### Upgrade notes
+
+- Migrations 212 and 213 run by themselves. Saved filters stay and work as before.
+- Opening websites, the tab limit and blocking websites for a class in Chrome start once Chrome has updated the ClassGuard extension to version 0.0.39, which happens by itself.
+
+---
+
 ## [0.57.5] - 2027-01-01
 
 ### Changed

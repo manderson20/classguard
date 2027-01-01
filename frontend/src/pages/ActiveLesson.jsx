@@ -10,6 +10,7 @@ import { TraceContent } from '../components/WhyBlockedTrace';
 import LiveViewModal from '../components/LiveViewModal';
 import BlockAppsPanel from '../components/BlockAppsPanel';
 import useLiveFrames, { frameAgeMs } from '../lib/useLiveFrames';
+import { lessonSummary } from '../lib/filters';
 import StartLessonModal from '../components/StartLessonModal';
 import { Icon as MdiIcon } from '@mdi/react';
 import {
@@ -853,7 +854,6 @@ export default function ActiveLesson() {
 
   const members    = cls.members || [];
   const lesson     = cls.active_lesson;
-  const allowed    = lesson?.allowed_domains || [];
   const activeCount = members.filter(m => activity[m.id]).length;
   const onlineMembers = members.filter(m => activity[m.id]);
   const targets    = members.filter(m => selected.size === 0 || selected.has(m.id));
@@ -949,9 +949,7 @@ export default function ActiveLesson() {
         <div className="flex flex-wrap items-center justify-end gap-2">
           <ToolbarButton
             icon={lesson?.restriction_mode === 'monitor' ? mdiEyeOutline : mdiTarget}
-            label={lesson?.restriction_mode === 'monitor'
-              ? 'Monitoring'
-              : `Focus${allowed.length ? `: ${allowed.slice(0, 2).join(', ')}${allowed.length > 2 ? ` +${allowed.length - 2}` : ''}` : ''}`}
+            label={`Filter: ${lessonSummary(lesson)}`}
             title="Change what students can browse during this class"
             onClick={() => setFocusEditorOpen(true)}
             disabled={!can('my_classes.edit')}
@@ -1145,8 +1143,8 @@ export default function ActiveLesson() {
           initial={lesson}
           loading={updateRestrictions.isPending}
           onClose={() => setFocusEditorOpen(false)}
-          onStart={({ restriction_mode, allowed_domains }) =>
-            updateRestrictions.mutate({ lessonId: lesson.id, restriction_mode, allowed_domains })}
+          error={updateRestrictions.error}
+          onStart={body => updateRestrictions.mutate({ lessonId: lesson.id, ...body })}
         />
       )}
 
