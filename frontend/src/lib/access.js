@@ -62,6 +62,7 @@ export const PAGE_ACCESS = {
   '/admin/ai':                  'ai_classifier.view',
   '/admin/safety-alerts':       'safety_alerts.view',
   '/admin/filter-bypass':       'safety_alerts.view',
+  '/admin/school-filters':      'school_filters.view',
   '/admin/unblock-requests':    'unblock_requests.view',
   '/admin/infoseciq':               'infoseciq.view',
   '/admin/infoseciq/learners':      'infoseciq.view',
