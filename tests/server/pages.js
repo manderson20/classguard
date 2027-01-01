@@ -104,6 +104,14 @@ async function visit(email, paths) {
     if (wrong.length) check(`${who} clicks ${href} in the menu`, false, wrong.join('; ')); else clicked++;
   }
   check(`${who} clicked ${clicked} of ${links.length} menu links`, links.length > 3 && clicked === links.length);
+
+  // On a phone the menu is folded away and closes after a click
+  await first.setViewportSize({ width: 390, height: 800 });
+  await first.getByRole('button', { name: 'Open menu' }).click();
+  await menu.getByRole('link').first().click();
+  await menu.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  check(`${who} uses the menu on a phone`, await menu.count() === 0);
+  await first.setViewportSize({ width: 1280, height: 720 });
   return { page: first, problems };
 }
 

@@ -41,6 +41,27 @@ Filtering policies can inherit from each other, like settings in Google Admin. T
 
 ---
 
+---
+
+## [0.69.1] - 2027-01-01
+
+ClassGuard is now usable on a phone, and Bell Schedule shows every day again.
+
+### Fixed
+
+- On **Bell Schedule**, the table of periods was cut off: Friday, Saturday and **Delete** could not be reached on any screen size.
+- The menu took up more than half of a phone's screen. On phones, tablets and narrow windows it now folds away behind a button at the top left, and the pages of a category open below it.
+- The bar with your current class and the student search fits on a phone.
+- The version at the bottom of the menu still said 0.68.7. It now always shows the installed version.
+
+### Changed
+
+- On small screens, the Help button is at the top instead of on top of the page.
+
+### Upgrade notes
+
+- Migration 275 runs by itself. It only changes a help article.
+
 ## [0.69.0] - 2027-01-01
 
 Student computers with Windows or Linux get their own ClassGuard app.

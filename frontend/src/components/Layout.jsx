@@ -64,6 +64,8 @@ import {
   mdiChevronRight,
   mdiDockLeft,
   mdiFormatListBulleted,
+  mdiMenu,
+  mdiClose,
 } from '@mdi/js';
 import logo from '../assets/logo.png';
 import { useAuth } from '../contexts/AuthContext';
@@ -74,8 +76,9 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
+import useSmallScreen from '../lib/useSmallScreen';
+import { version } from '../../package.json';
 
-const VERSION = '0.70.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -321,7 +324,8 @@ function InternetHealthBanner({ socket, navigate }) {
 // wired into each individual page component. Falls back to the general
 // Help Center list if nothing's linked yet for this page, or if there's
 // more than one match.
-function ContextualHelpButton({ navigate }) {
+// On small screens it sits in the top bar, where it covers nothing.
+function ContextualHelpButton({ navigate, inBar = false }) {
   const location = useLocation();
   const { data: matches = [] } = useQuery({
     queryKey: ['kb-for-page', location.pathname],
@@ -332,8 +336,8 @@ function ContextualHelpButton({ navigate }) {
   // Full-screen live surfaces (ClassPulse teach view, active lesson) put
   // their primary action buttons in the bottom-right corner, exactly where
   // this floats — hide it there rather than covering "Next" mid-lesson.
-  if (/^\/classpulse\/sessions\/[^/]+\/teach/.test(location.pathname) ||
-      /^\/classes\/[^/]+\/lesson/.test(location.pathname)) {
+  if (!inBar && (/^\/classpulse\/sessions\/[^/]+\/teach/.test(location.pathname) ||
+      /^\/classes\/[^/]+\/lesson/.test(location.pathname))) {
     return null;
   }
 
@@ -351,6 +355,14 @@ function ContextualHelpButton({ navigate }) {
   // whenever this page has a linked guide, so the link to it is
   // unmistakable, not just discoverable if you already know to look.
   const label = matches.length ? matches[0].title : 'Help Center';
+
+  if (inBar) {
+    return (
+      <button type="button" onClick={go} title={`Help: ${label}`} aria-label={`Help: ${label}`} className="ml-auto p-2 text-2xl text-slate-300 hover:text-white">
+        <Icon path={mdiHelpCircleOutline} />
+      </button>
+    );
+  }
 
   return (
     <button
@@ -898,6 +910,26 @@ export default function Layout() {
   const openSection = isFlyout ? navSections.find(section => section.label === openCategory) : null;
   const menuRef = useRef(null);
 
+  // On a small screen the menu is a drawer over the page, and a category's
+  // pages open below it, because there is no room for a panel beside it.
+  const isSmall = useSmallScreen();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const menuButtonRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const isDrawer = isSmall && drawerOpen;
+  const closeDrawer = () => { setDrawerOpen(false); setOpenCategory(null); };
+  useEffect(() => {
+    if (!isDrawer) return;
+    const menuButton = menuButtonRef.current;
+    closeButtonRef.current?.focus();
+    const onKeyDown = (e) => { if (e.key === 'Escape') setDrawerOpen(false); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      menuButton?.focus();
+    };
+  }, [isDrawer]);
+
   const navStyleLabel = isFlyout ? 'Switch to full list' : 'Switch to flyout menu';
   const toggleNavStyle = () => {
     const next = isFlyout ? 'list' : 'flyout';
@@ -930,14 +962,40 @@ export default function Layout() {
   };
 
   return (
-    <div className="flex h-screen bg-slate-100">
+    <div className="flex flex-col lg:flex-row h-dvh bg-slate-100">
+
+      {isSmall && (
+        <header className="h-14 px-2 flex items-center gap-2 flex-shrink-0" style={{ backgroundColor: '#0f172a' }} inert={isDrawer}>
+          <button
+            ref={menuButtonRef}
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            aria-expanded={isDrawer}
+            aria-label="Open menu"
+            className="relative p-2 text-2xl text-slate-300 hover:text-white"
+          >
+            <Icon path={mdiMenu} />
+            {navSections.some(section => section.items.some(item => item.badgeCount > 0)) && (
+              <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-500" />
+            )}
+          </button>
+          <img src={logo} alt="ClassGuard" className="h-7 w-auto select-none" style={{ filter: 'brightness(0) invert(1)' }} draggable={false} />
+          <ContextualHelpButton navigate={navigate} inBar />
+        </header>
+      )}
+      {isDrawer && <div className="fixed inset-0 z-50 bg-black/50" onClick={closeDrawer} />}
 
       {/* ---------------------------------------------------------------- */}
       {/* Sidebar                                                           */}
       {/* ---------------------------------------------------------------- */}
-      <div ref={menuRef} className="relative flex flex-shrink-0">
+      {(!isSmall || isDrawer) && (
+      <div
+        ref={menuRef}
+        className={isDrawer ? 'fixed inset-y-0 left-0 z-50 flex' : 'relative flex flex-shrink-0'}
+        {...(isDrawer && { role: 'dialog', 'aria-modal': true, 'aria-label': 'Menu' })}
+      >
       <aside
-        className="w-56 flex-shrink-0 flex flex-col overflow-hidden"
+        className="w-72 max-w-[85vw] lg:w-56 flex-shrink-0 flex flex-col overflow-hidden"
         style={{ backgroundColor: '#0f172a' }}
       >
         {/* Logo area */}
@@ -947,13 +1005,20 @@ export default function Layout() {
             then invert(1) flips it to white — giving a clean white logo on
             any dark background with zero PNG editing required.
           */}
-          <img
-            src={logo}
-            alt="ClassGuard"
-            className="h-8 w-auto object-contain select-none"
-            style={{ filter: 'brightness(0) invert(1)' }}
-            draggable={false}
-          />
+          <div className="flex items-center justify-between">
+            <img
+              src={logo}
+              alt="ClassGuard"
+              className="h-8 w-auto object-contain select-none"
+              style={{ filter: 'brightness(0) invert(1)' }}
+              draggable={false}
+            />
+            {isDrawer && (
+              <button ref={closeButtonRef} type="button" onClick={closeDrawer} aria-label="Close menu" className="-mr-2 p-2 text-2xl text-slate-300 hover:text-white">
+                <Icon path={mdiClose} />
+              </button>
+            )}
+          </div>
           <div className="mt-2.5 flex items-center gap-1.5">
             <span
               className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
@@ -995,12 +1060,22 @@ export default function Layout() {
         {/* Nav */}
         <nav aria-label="Main" className={`flex-1 overflow-y-auto px-2 py-3 ${isFlyout ? 'space-y-1' : 'space-y-5'}`}>
           {isFlyout ? navSections.map(section => (
-            <CategoryButton
-              key={section.label}
-              section={section}
-              isOpen={section.label === openSection?.label}
-              onToggle={() => setOpenCategory(open => (open === section.label ? null : section.label))}
-            />
+            <div key={section.label}>
+              <CategoryButton
+                section={section}
+                isOpen={section.label === openSection?.label}
+                onToggle={() => setOpenCategory(open => (open === section.label ? null : section.label))}
+              />
+              {isDrawer && section.label === openSection?.label && (
+                <div className="pt-2 pb-1 pl-3">
+                  {groupItems(section.items).map(group => (
+                    <NavGroup key={group.label || ''} label={group.label}>
+                      {group.items.map(item => <NavItem key={item.to} {...item} onNavigate={closeDrawer} />)}
+                    </NavGroup>
+                  ))}
+                </div>
+              )}
+            </div>
           )) : navSections.map(section => (
             <section key={section.label}>
               <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-widest text-white">
@@ -1009,7 +1084,7 @@ export default function Layout() {
               <div className="space-y-0.5">
                 {groupItems(section.items).map(group => (
                   <NavGroup key={group.label || ''} label={group.label}>
-                    {group.items.map(item => <NavItem key={item.to} {...item} />)}
+                    {group.items.map(item => <NavItem key={item.to} {...item} onNavigate={closeDrawer} />)}
                   </NavGroup>
                 ))}
               </div>
@@ -1037,17 +1112,18 @@ export default function Layout() {
             </button>
           </div>
           <p className="mt-2 text-[10px] tabular-nums" style={{ color: '#334155' }}>
-            v{VERSION}
+            v{version}
           </p>
         </div>
       </aside>
-      {openSection && (
+      {openSection && !isSmall && (
         <FlyoutPanel key={openSection.label} section={openSection} onClose={() => setOpenCategory(null)} />
       )}
       </div>
+      )}
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden" inert={isDrawer}>
         <ImpersonationBanner user={user} navigate={navigate} />
         {can('ha_monitoring.view') && <UpdateStatusBar />}
         <UrgentAlertBanner socket={socket} navigate={navigate} />
@@ -1062,7 +1138,7 @@ export default function Layout() {
           <PageAccess user={user} />
         </main>
         <DeniedNotice />
-        <ContextualHelpButton navigate={navigate} />
+        {!isSmall && <ContextualHelpButton navigate={navigate} />}
       </div>
     </div>
   );
