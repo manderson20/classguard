@@ -254,6 +254,7 @@ import { lockText } from '../lib/lockText.js';
         if (e.source !== frame.contentWindow || e.data !== 'cg-lock-ready') return;
         window.removeEventListener('message', ready);
         frame.style.visibility = 'visible';
+        text.style.visibility = 'hidden';
         // So that typing no longer reaches the website.
         if (document.hasFocus()) frame.focus();
       });

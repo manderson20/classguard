@@ -88,7 +88,7 @@ const PERMISSION_CATALOG = [
 
   { key: 'device_fleet',      label: 'Device Fleet',         section: 'Device Fleet', actions: ALL, hint: 'Edit disables and re-enables devices. Delete deprovisions Chromebooks, which can\'t be undone here.' },
   { key: 'mac_app',           label: 'Mac App',              section: 'Device Fleet', actions: ALL, sensitive: true },
-  { key: 'mac_app_use',       label: 'Mac App Use',          section: 'Device Fleet', actions: VIEW, sensitive: true, hint: 'Which apps every student uses on their Mac, and for how long.' },
+  { key: 'mac_app_use',       label: 'Mac App Use',          section: 'Device Fleet', actions: VIEW, sensitive: true, hint: 'Which apps every student uses on their Mac, when and for how long.' },
   { key: 'mac_setup_pause',     label: 'Pause Mac setup',      section: 'Device Fleet', actions: ['edit'], sensitive: true, hint: 'For tech staff. Their own override code also pauses the setup screen on a Mac, not only a teacher\'s lock.' },
   { key: 'staff_codes',       label: 'Staff Override Codes',   section: 'Device Fleet', actions: VIEW_EDIT, sensitive: true, hint: 'View shows who has an override code. Edit replaces a code or turns it off. Nobody sees another person\'s code.' },
   { key: 'lost_mode',         label: 'Lost Mode',            section: 'Device Fleet', actions: VIEW_EDIT, sensitive: true, hint: 'Chromebooks.' },
