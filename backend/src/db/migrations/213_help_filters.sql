@@ -1,7 +1,7 @@
 -- Filters can block, open websites, limit tabs, block Mac apps and be shared.
 -- Each article is only updated while it still has the shipped text.
 
-UPDATE kb_articles SET content_version = '0.59.0', updated_at = NOW(), page_paths = '{/filters,/admin/school-filters}',
+UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(), page_paths = '{/filters,/admin/school-filters}',
   content = $kb$**My Filters** is where you set up what students can use during class. You make a filter once and can use it in any class you teach, for Chromebooks and MacBooks together.
 
 **Making a filter.** Click **New Filter**, give it a name and choose what it does:
@@ -38,7 +38,7 @@ Until you share a filter, only you see it.
 - You can have up to 100 filters, with up to 200 websites in each.$kb$
 WHERE slug = 'my-filters' AND md5(content) = '8a7741ae06e734ac7c6d26d67d0effc4';
 
-UPDATE kb_articles SET content_version = '0.59.0', updated_at = NOW(),
+UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(),
   content = replace(replace(replace(replace(replace(content,
   $kb$A **Monitor only** session then starts by itself when that period begins (unless one is already running) and ends by itself when the period ends. You can switch it to **Focus** during class.$kb$,
   $kb$A session with school filtering only then starts by itself when that period begins (unless one is already running) and ends by itself when the period ends. You can pick a filter during class.$kb$),
@@ -58,21 +58,21 @@ A website your filter closes shows **Website Not Allowed During Lesson**. Websit
   $kb$stays restricted during class; they don't get the websites your filter allows.$kb$)
 WHERE slug = 'my-classes' AND md5(content) = '58455e57dfe33c49a2cc6700eb70b658';
 
-UPDATE kb_articles SET content_version = '0.59.0', updated_at = NOW(),
+UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(),
   content = replace(content, $kb$It stays closed during a Focus lesson, the Penalty Box or a lockdown test.$kb$,
   $kb$During a class whose filter allows only some websites, it opens if the teacher's filter lists it. It stays closed during the Penalty Box or a lockdown test.$kb$)
 WHERE slug = 'unblock-requests' AND content LIKE '%It stays closed during a Focus lesson, the Penalty Box or a lockdown test.%';
 
-UPDATE kb_articles SET content_version = '0.59.0', updated_at = NOW(),
+UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(),
   content = replace(content, $kb$A running **Focus** lesson, the **Penalty Box** and a lockdown test come before all of these.$kb$,
   $kb$A filter a teacher uses in class adds its own limits on top, and never opens what the policy blocks. The **Penalty Box** and a lockdown test come before all of these.$kb$)
 WHERE slug = 'policies' AND strpos(content, 'A running **Focus** lesson, the **Penalty Box** and a lockdown test come before all of these.') > 0;
 
-UPDATE kb_articles SET content_version = '0.59.0', updated_at = NOW(),
+UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(),
   content = replace(content, $kb$The Penalty Box takes priority over a class in **Focus** mode: a restricted student stays restricted during Focus classes too, and can't reach the class's allowed sites$kb$,
   $kb$The Penalty Box takes priority over the filter of a class: a restricted student stays restricted during class too, and can't reach the websites the filter allows$kb$)
 WHERE slug = 'penalty-box' AND md5(content) = '00050215acb68e6d7407337bfc185457';
 
-UPDATE kb_articles SET content_version = '0.59.0', updated_at = NOW(),
+UPDATE kb_articles SET content_version = '0.58.0', updated_at = NOW(),
   content = replace(content, $kb$**Focus, the penalty box,$kb$, $kb$**Class filters that allow only some websites, the penalty box,$kb$)
 WHERE slug = 'mac-app' AND md5(content) = '188cdc56ef48bd6438b33e1631a8e91d';

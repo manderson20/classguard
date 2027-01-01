@@ -35,13 +35,24 @@ function uuid(name) {
 
 const itemKey = (key) => `classguard.system[${key}]`;
 
+// Opens only on the host that raises the alarms (zabbixHosts.js). An alarm that
+// is open stays until the problem itself is over, also when another host is
+// chosen. It takes two answers that say so, because Zabbix can check a new value
+// before it has the "copy" from the same answer, and because the first host to
+// ask is only chosen until a better one does.
+// always: for when ClassGuard doesn't answer, and so can't say which host it is.
 function buildTrigger(t, key, id, label = (s) => s) {
+  const expression = t.expression.replaceAll('{item}', `/${TEMPLATE}/${key}`);
   return {
     uuid: uuid(`trigger:${id}`),
-    expression: t.expression.replaceAll('{item}', `/${TEMPLATE}/${key}`),
+    ...(t.always ? { expression } : {
+      expression: `(${expression}) and count(/${TEMPLATE}/${itemKey('copy')},#2,"eq","0")=2`,
+      recovery_mode: 'RECOVERY_EXPRESSION', recovery_expression: `not (${expression})`,
+    }),
     name: `ClassGuard: ${label(t.name)}`,
     priority: t.priority,
     ...(t.manualClose && { manual_close: 'YES' }),
+    ...(t.path && { url_name: 'Open in ClassGuard', url: '{$CLASSGUARD.URL}{#PATH}' }),
   };
 }
 
@@ -72,15 +83,29 @@ function systemItem(key, m, component) {
     delay: '0',
     ...valueFields(m),
     ...stateMap(m),
-    preprocessing: [jsonPath(`$.${key}`), ...(m.text ? [{ type: 'DISCARD_UNCHANGED_HEARTBEAT', parameters: ['1d'] }] : [])],
+    preprocessing: [{ ...jsonPath(`$.${key}`), ...(m.missing && { error_handler: 'CUSTOM_VALUE', error_handler_params: m.missing }) }, ...(m.text ? [{ type: 'DISCARD_UNCHANGED_HEARTBEAT', parameters: ['1d'] }] : [])],
     master_item: { key: MASTER },
     tags: [{ tag: 'component', value: component }],
     ...(m.trigger && { triggers: [buildTrigger(m.trigger, itemKey(key), key)] }),
   };
 }
 
-function discoveryRule(list, { name, macro, prefix = '', metrics }) {
-  const label = (s) => s.replaceAll('{name}', `{#${macro}}`);
+// fields: more about each entry, as {#WHERE} for where.
+// only: a metric for one kind of entry. lower: a kind with less serious alarms.
+function discoveryRule(list, { name, macro, prefix = '', metrics, fields = [], lower }) {
+  const label = (s) => s.replaceAll('{name}', `{#${macro}}`).replaceAll('{where}', '{#WHERE}');
+  const expression = (t) => Object.keys(metrics).reduce((e, key) => e.replaceAll(`{${key}}`, `/${TEMPLATE}/classguard.system.${list}[{#ID},${key}]`), t.expression);
+  const forKind = (kind, operations) => ({
+    name: `kind: ${kind}`,
+    filter: { conditions: [{ macro: '{#KIND}', value: `^${kind}$`, formulaid: 'A' }] },
+    operations,
+  });
+  const only = Object.values(metrics).filter(m => m.only);
+  const overrides = [
+    ...[...new Set(only.map(m => m.only))].map(kind => forKind(kind, only.filter(m => m.only === kind)
+      .map(m => ({ operationobject: 'ITEM_PROTOTYPE', operator: 'LIKE', value: m.name, discover: 'DISCOVER' })))),
+    ...(lower ? [forKind(lower.kind, [{ operationobject: 'TRIGGER_PROTOTYPE', operator: 'LIKE', value: 'sync', severity: lower.priority }])] : []),
+  ].map((o, i) => ({ name: o.name, step: String(i + 1), filter: o.filter, operations: o.operations }));
   return {
     uuid: uuid(`rule:${list}`),
     name: `ClassGuard: ${name}`,
@@ -94,7 +119,7 @@ function discoveryRule(list, { name, macro, prefix = '', metrics }) {
       const protoKey = `classguard.system.${list}[{#ID},${key}]`;
       return {
         uuid: uuid(`prototype:${list}.${key}`),
-        name: `ClassGuard: ${prefix}{#${macro}} ${m.name}`,
+        name: `ClassGuard: ${prefix}{#${macro}} ${m.name}{#COPY}`,
         type: 'DEPENDENT',
         key: protoKey,
         delay: '0',
@@ -103,18 +128,22 @@ function discoveryRule(list, { name, macro, prefix = '', metrics }) {
         preprocessing: [jsonPath(`$.${list}[?(@.id == '{#ID}')].${key}.first()`)],
         master_item: { key: MASTER },
         tags: [{ tag: 'component', value: list }, { tag: list, value: `{#${macro}}` }],
-        ...(m.trigger && { trigger_prototypes: [buildTrigger(m.trigger, protoKey, `${list}.${key}`, label)] }),
+        ...(m.only && { discover: 'NO_DISCOVER' }),
+        ...(m.trigger && { trigger_prototypes: [buildTrigger({ ...m.trigger, expression: expression(m.trigger) }, protoKey, `${list}.${key}`, label)] }),
       };
     }),
     master_item: { key: MASTER },
     lld_macro_paths: [
       { lld_macro: '{#ID}', path: '$.id' },
       { lld_macro: `{#${macro}}`, path: '$.name' },
+      { lld_macro: '{#COPY}', path: '$.copy' },
+      ...fields.map(f => ({ lld_macro: `{#${f.toUpperCase()}}`, path: `$.${f}` })),
     ],
     preprocessing: [
       jsonPath(`$.${list}`),
       { type: 'DISCARD_UNCHANGED_HEARTBEAT', parameters: ['1h'] },
     ],
+    ...(overrides.length && { overrides }),
   };
 }
 
@@ -177,12 +206,14 @@ function graph(x, y, width, name, lines, ref) {
 function discoveredGraph(x, y, width, name, pattern, ref) {
   return {
     type: 'svggraph', name, ...place(x, y, width, 6),
-    fields: [str('reference', ref), str('ds.0.items.0', pattern), int('ds.0.color_palette', 0), int('ds.0.fill', 0), int('ds.0.width', 2)],
+    fields: [str('reference', ref), str('ds.0.items.0', pattern), str('ds.0.items.1', `${pattern} (copy)`), int('ds.0.color_palette', 0), int('ds.0.fill', 0), int('ds.0.width', 2)],
   };
 }
 
+// Only what is open now, the worst first, because only the top of the list fits.
+const OPEN_PROBLEMS = [int('show', 3), int('sort_triggers', 1), int('show_timeline', 0)];
 const problems = (x, y, width, height) => ({
-  type: 'problems', name: 'Open Problems', ...place(x, y, width, height), fields: [str('reference', 'PRBLM'), int('show', 3), int('show_timeline', 0)], // 3: only what is open now
+  type: 'problems', name: 'Open Problems', ...place(x, y, width, height), fields: [str('reference', 'PRBLM'), ...OPEN_PROBLEMS],
 });
 
 const ALERT = { thresholds: [['1', AMBER]] };
@@ -326,7 +357,8 @@ function wallDashboard(host, { dhcp = true, radius = true, servers = 2 } = {}) {
     ],
   });
   // Zabbix looks these hosts up by visible name, which can differ from the host
-  // name this file is made for. Only this template has items with these names.
+  // name this file is made for. Only this template has items with these names,
+  // and on other hosts with the template they end in (copy).
   const serverLines = (x, width, [, use, ref], legend) => ({
     type: 'svggraph', ...place(x, 7, width, 5), hide_header: 'YES',
     fields: [
@@ -364,7 +396,7 @@ function wallDashboard(host, { dhcp = true, radius = true, servers = 2 } = {}) {
     wallValue(24, 3, 24, 3, 'dns_queries_24h', 'DNS Queries, 24 Hours', count),
     wallValue(48, 3, 24, 3, 'dns_blocked_24h', 'Blocked, 24 Hours', count),
     { type: 'problems', name: 'Open Problems', ...place(44, 6, 28, 6),
-      fields: [str('reference', 'WPRBL'), hostField, int('show', 3), int('show_timeline', 0)] },
+      fields: [str('reference', 'WPRBL'), hostField, ...OPEN_PROBLEMS] },
     wallValue(0, 12, 12, 3, 'lessons_active', 'Lessons Running', count),
     wallValue(12, 12, 12, 3, 'network_clients_online', 'Devices Online', count),
     dhcp ? wallValue(24, 12, 12, 3, 'dhcp_leases_active', 'DHCP Leases', count)
@@ -409,13 +441,15 @@ function buildTemplate({ url = '' } = {}) {
         type: 'MATCHES_REGEX', parameters: ['^\\{"version"'], error_handler: 'CUSTOM_ERROR',
         error_handler_params: 'This address did not answer with ClassGuard totals. Check {$CLASSGUARD.URL}, and use the address shown under Integrations > Zabbix in ClassGuard.',
       }],
-      headers: [{ name: 'X-Metrics-Token', value: '{$CLASSGUARD.TOKEN}' }],
+      headers: [{ name: 'X-Metrics-Token', value: '{$CLASSGUARD.TOKEN}' }, { name: 'X-Zabbix-Host', value: '{HOST.HOST}' }],
       tags: [{ tag: 'component', value: 'raw' }],
     },
     systemItem('version', { name: 'version', text: true, trigger: {
       expression: 'last({item},#1)<>last({item},#2) and nodata({item},1h)=0', name: 'ClassGuard was updated', priority: 'INFO', manualClose: true } }, 'system'),
     systemItem('uptime', { name: 'running for', units: 'uptime', trigger: {
-      expression: 'nodata({item},5m)=1', name: 'no answer for 5 minutes. Check {$CLASSGUARD.URL} and the metrics token', priority: 'HIGH' } }, 'system'),
+      expression: 'nodata({item},5m)=1', name: 'no answer for 5 minutes. Check {$CLASSGUARD.URL} and the metrics token', priority: 'HIGH', always: true } }, 'system'),
+    systemItem('copy', { name: 'alarms come from another host', states: ['No', 'Yes'], missing: '0', // an older ClassGuard
+      description: 'With this template on several hosts, ClassGuard has one of them raise the alarms.' }, 'system'),
     systemItem('sections_failed', { name: 'groups of totals that could not be read', trigger: {
       expression: 'min({item},10m)>0', name: 'some totals are missing. The ClassGuard API log says which', priority: 'WARNING' } }, 'system'),
     ...SECTIONS.flatMap(s => Object.entries(s.metrics).map(([key, m]) => systemItem(key, m, s.name))),
@@ -429,7 +463,7 @@ function buildTemplate({ url = '' } = {}) {
         template: TEMPLATE,
         name: TEMPLATE,
         description: 'Totals for the whole ClassGuard system: filtering, DHCP, RADIUS, servers, syncs and backups. '
-          + 'Add it to one host for the shared address and set {$CLASSGUARD.URL} and {$CLASSGUARD.TOKEN}. '
+          + 'Add it to a host for the shared address and set {$CLASSGUARD.URL} and {$CLASSGUARD.TOKEN}. With it on several hosts, one raises the alarms. '
           + 'Holds no student names or browsing history. No Zabbix agent needed.',
         groups: [{ name: GROUP }],
         items,

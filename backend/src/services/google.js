@@ -319,7 +319,7 @@ async function syncUsers(admin, actorId, { turnOff = 0 } = {}) {
   }
 
   await _auditLog(actorId, 'google_sync_users', { count: googleUsers.length });
-  return { count: googleUsers.length, problem: [problem, await report(people)].filter(Boolean).join(' ') || null, missing };
+  return { count: googleUsers.length, problem: [problem, await report(people)].filter(Boolean).join(' ') || null, missing, held: !!problem };
 }
 
 // ---------------------------------------------------------------------------
@@ -422,7 +422,7 @@ async function syncAll(actorId = null, options = {}) {
   const admin = await initGoogleAdmin();
 
   // Users first: a group only gets the members who already have an account.
-  const { count: userCount, problem: userProblem, missing } = await syncUsers(admin, actorId, options);
+  const { count: userCount, problem: userProblem, missing, held } = await syncUsers(admin, actorId, options);
   const [{ count: groupCount, problem: groupProblem }, ouCount] = await Promise.all([
     syncGroups(admin, actorId),
     syncOrgUnits(admin, actorId),
@@ -444,7 +444,7 @@ async function syncAll(actorId = null, options = {}) {
     .catch(err => console.error('[google] schools recompute after sync failed:', err.message));
 
   const problem = [userProblem, groupProblem].filter(Boolean).join(' ');
-  if (problem) throw new Error(problem); // shown on the Integrations page
+  if (problem) throw Object.assign(new Error(problem), { kind: held ? 'held' : 'skipped' }); // shown on the Integrations page
   return { userCount, groupCount, ouCount };
 }
 
