@@ -22,6 +22,7 @@ const ACTIVITY = [
   ['mac_app_blocks',        'Mac app blocks',       'student_id'],
   ['staff_override_log',    'Override codes typed', 'student_id'],
   ['screen_lock_history',   'Screen lock history',  'student_id'],
+  ['ai_conversations',      'AI chats',             'user_id'],
   ['filter_bypass_alerts',  'Filter bypass alerts', 'student_id'],
   ['unblock_requests',      'Unblock requests',     'student_id'],
 ];
@@ -56,6 +57,10 @@ async function clearTestAccount(pool, email, { confirm = false, log = console.lo
     counts.devices = (await client.query(`DELETE FROM devices d WHERE ${UNSHARED}`, [user.id])).rowCount;
     counts.unlinked = (await client.query('UPDATE devices SET current_user_id = NULL WHERE current_user_id = $1', [user.id])).rowCount;
     log(`  Device registrations: ${counts.devices}${counts.unlinked ? `, and ${counts.unlinked} shared with others that would only be unlinked` : ''}`);
+
+    // The list of sites is everyone's, so only the student's name goes.
+    counts.site_reviews = (await client.query('UPDATE site_reviews SET student_id = NULL WHERE student_id = $1', [user.id])).rowCount;
+    log(`  Sites in Site Review that name the student: ${counts.site_reviews}. The sites stay, without the name`);
 
     // The count is a real delete that gets rolled back, so both runs agree.
     if (!confirm) {
