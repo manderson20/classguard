@@ -16,6 +16,7 @@ const screenshotBackup = require('../services/screenshotBackup');
 const screenshotFiles  = require('../services/screenshotFiles');
 const { query }        = require('../db');
 const fs               = require('fs');
+const path             = require('path');
 const { findPrimary } = require('../services/primaryNode');
 const config          = require('../config');
 
@@ -79,7 +80,13 @@ router.post('/restore', authenticate, requireSuperadmin, upload.single('file'), 
 const bigUpload = multer({
   storage: multer.diskStorage({
     destination: (req, file, done) => fs.mkdir(scheduledBackup.BACKUP_DIR, { recursive: true }, err => done(err, scheduledBackup.BACKUP_DIR)),
-    filename: (req, file, done) => done(null, `upload-${process.pid}-${Date.now()}.tmp`),
+    // Named here, and the address is kept for what follows. Nothing of it
+    // comes from the upload.
+    filename: (req, file, done) => {
+      const name = `upload-${process.pid}-${Date.now()}.tmp`;
+      req.uploadedTo = path.join(scheduledBackup.BACKUP_DIR, name);
+      done(null, name);
+    },
   }),
   limits: { fileSize: 50 * 1024 ** 3, files: 1 },
 });
@@ -93,12 +100,12 @@ router.post('/screenshots/restore', authenticate, requireSuperadmin, (req, res, 
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   try {
     if (!req.body.passphrase) return res.status(400).json({ error: 'Passphrase is required' });
-    res.json(await screenshotBackup.restore(req.file.path, req.body.passphrase));
+    res.json(await screenshotBackup.restore(req.uploadedTo, req.body.passphrase));
   } catch (err) {
     console.error('[backup] screenshots restore error:', err.message);
     res.status(400).json({ error: err.message });
   } finally {
-    fs.rm(req.file.path, { force: true }, () => {});
+    fs.rm(req.uploadedTo, { force: true }, () => {});
   }
 });
 

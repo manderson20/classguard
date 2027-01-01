@@ -115,11 +115,11 @@ function list(backupDir) {
 }
 
 // The decrypted content in pieces. The end throws when anything was changed.
-async function* decrypted(file, key, iv, tag, size) {
+async function* decrypted(handle, key, iv, tag, size) {
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG });
   decipher.setAuthTag(tag);
   if (size > HEAD + TAG) {
-    for await (const piece of fs.createReadStream(file, { start: HEAD, end: size - TAG - 1 })) yield decipher.update(piece);
+    for await (const piece of handle.createReadStream({ start: HEAD, end: size - TAG - 1, autoClose: false })) yield decipher.update(piece);
   }
   try { decipher.final(); } catch { throw new Error(WRONG); }
 }
@@ -153,27 +153,31 @@ async function* entries(pieces) {
 
 // Only adds what isn't there, so it's safe on a server in use. Students are
 // found by id, or by email when they were added again since.
-async function restore(file, passphrase, { dir = files.SCREENSHOT_DIR } = {}) {
-  const { size } = await fs.promises.stat(file);
-  const head = Buffer.alloc(HEAD);
-  const tag  = Buffer.alloc(TAG);
-  const handle = await fs.promises.open(file);
+async function restore(file, passphrase, options) {
+  const handle = await fs.promises.open(file); // one and the same file, from the first check to the last picture
   try {
-    await handle.read(head, 0, HEAD, 0);
-    if (size < HEAD + TAG || !head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This isn\'t a ClassGuard screenshots file');
-    await handle.read(tag, 0, TAG, size - TAG);
+    return await restoreFrom(handle, passphrase, options);
   } finally {
     await handle.close();
   }
+}
+
+async function restoreFrom(handle, passphrase, { dir = files.SCREENSHOT_DIR } = {}) {
+  const { size } = await handle.stat();
+  const head = Buffer.alloc(HEAD);
+  const tag  = Buffer.alloc(TAG);
+  await handle.read(head, 0, HEAD, 0);
+  if (size < HEAD + TAG || !head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This isn\'t a ClassGuard screenshots file');
+  await handle.read(tag, 0, TAG, size - TAG);
   const key = await deriveKey(passphrase, head.subarray(MAGIC.length, MAGIC.length + 16));
   const iv  = head.subarray(MAGIC.length + 16);
 
   // Checked as a whole before anything is written.
-  for await (const _ of decrypted(file, key, iv, tag, size)); // eslint-disable-line no-unused-vars
+  for await (const _ of decrypted(handle, key, iv, tag, size)); // eslint-disable-line no-unused-vars
   if (await files.room(dir) < size) throw new Error('The disk doesn\'t have enough room for these pictures');
 
   const result = { restored: 0, already_there: 0, no_student: 0 };
-  for await (const { row, picture } of entries(decrypted(file, key, iv, tag, size))) {
+  for await (const { row, picture } of entries(decrypted(handle, key, iv, tag, size))) {
     const { rows: [student] } = await query(
       `SELECT id FROM users WHERE id = $1 OR LOWER(email) = LOWER($2) ORDER BY (id = $1) DESC LIMIT 1`, [row.student_id, row.student_email]);
     if (!student) { result.no_student += 1; continue; }

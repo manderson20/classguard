@@ -120,7 +120,7 @@ test('screenshots are copied between servers, backed up and restored', { skip: !
     const made = await backup.create('a long passphrase', process.env.BACKUP_DIR, { screenshots: mine });
     assert.deepEqual([made.pictures, made.missing], [1, 1]);
     const saved = path.join(process.env.BACKUP_DIR, made.name);
-    assert.ok(!fs.readFileSync(saved).includes('example.org'));
+    assert.ok(!fs.readFileSync(saved).includes(flagged.id));
     assert.equal(await backup.create('a long passphrase', path.join(root, 'empty'), { screenshots: async function* none() {} }), null);
     assert.deepEqual(fs.readdirSync(path.join(root, 'empty')), []);
 
