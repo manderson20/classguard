@@ -21,6 +21,7 @@ const express = require('express');
 const router  = express.Router();
 const { pool } = require('../db');
 const kea     = require('../services/kea');
+const { same } = require('../services/clusterLink');
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
@@ -34,13 +35,11 @@ async function lookupAuth(req, res, next) {
   if (!token) return res.status(401).json({ detail: 'X-ClassGuard-Token header required' });
 
   try {
-    const { rows } = await pool.query(
-      `UPDATE api_tokens SET last_used_at = NOW()
-       WHERE name = 'printops_lookup' AND is_active = true AND token = $1
-       RETURNING id`,
-      [token]
+    const { rows: [saved] } = await pool.query(
+      `SELECT id, token FROM api_tokens WHERE name = 'printops_lookup' AND is_active = true`
     );
-    if (!rows.length) return res.status(401).json({ detail: 'Unauthorized' });
+    if (!same(token, saved?.token)) return res.status(401).json({ detail: 'Unauthorized' });
+    await pool.query('UPDATE api_tokens SET last_used_at = NOW() WHERE id = $1', [saved.id]);
     next();
   } catch {
     res.status(500).json({ detail: 'Auth check failed' });

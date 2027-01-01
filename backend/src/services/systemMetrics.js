@@ -20,6 +20,7 @@ const replaced = require('./replaced');
 const { getNodes } = require('./keepalived');
 const { currentState } = require('./dryRun');
 const scheduledBackup = require('./scheduledBackup');
+const storedSecrets = require('./storedSecrets');
 const restorePoints = require('./restorePoints');
 const { KEYS: CONFIG_KEYS, configured } = require('./integrationConfig');
 const radiusLdap = require('./radiusLdap');
@@ -438,6 +439,10 @@ const SECTIONS = [
         name: 'ClassGuard updates that failed, last 24 hours',
         trigger: { expression: 'last({item})>0', name: 'A ClassGuard update failed', priority: PAGE.average },
       },
+      stored_passwords_unreadable: {
+        name: 'Stored passwords that can\'t be read', description: 'Scrambled with another JWT_SECRET. System Health lists them, to enter them again.',
+        trigger: { expression: 'min({item},10m)>0', name: 'ClassGuard can\'t read some of its stored passwords', priority: PAGE.high },
+      },
       security_findings_critical: {
         name: 'Critical security findings', description: 'From the latest Security Scan.',
         trigger: { expression: 'last({item})>0', name: 'Security Scan found a critical problem', priority: PAGE.warning },
@@ -471,6 +476,7 @@ const SECTIONS = [
         screenshots_backup_failed: on ? flag(!!scheduledBackup.screenshotsProblem()) : null,
         filtering_reports_unsent: r.unsent,
         updates_failed_24h: r.failed,
+        stored_passwords_unreadable: (await storedSecrets.status()).unreadable.length,
         security_findings_critical: r.critical,
       };
     },

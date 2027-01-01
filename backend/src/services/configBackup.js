@@ -19,6 +19,7 @@ const path   = require('path');
 const zlib   = require('zlib');
 const crypto = require('crypto');
 const { query, pool, withTransaction } = require('../db');
+const storedSecrets = require('./storedSecrets');
 const config = require('../config');
 const { syncRoles } = require('./roleSync');
 const radiusLdap = require('./radiusLdap');
@@ -40,7 +41,7 @@ const TAG_LEN  = 16;
 // Settings that belong to this server and that a restore leaves as they are:
 // whether sites are really being blocked, which versions it gets, and the ID of
 // the extension key in its .env.
-const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only', 'extension_key_id'];
+const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'cluster_secret_only', 'extension_key_id', 'scrambled_with', 'scramble_next'];
 // The secret the servers use with each other, and the database's copying account.
 const CLUSTER_KEYS = ['internal_secret', 'cluster_secret', 'replicator_password'];
 // Proof that has to be kept for years. A restore adds what's missing and deletes nothing.
@@ -428,6 +429,7 @@ async function restoreBackup(buffer, passphrase) {
     if (!data.permission_keys_seen) await client.query('DELETE FROM permission_keys_seen');
     await syncRoles(client);
   });
+  if (envIdentity.JWT_SECRET) await storedSecrets.pauseFor(envIdentity.JWT_SECRET);
 
   // Files only land once the table restore committed — a failed restore
   // must not leave half of a different install's certs behind. Same
