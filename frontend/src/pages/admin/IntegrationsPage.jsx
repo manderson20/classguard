@@ -1056,7 +1056,7 @@ function GoogleSyncSection({ status }) {
         <ErrorBanner message={status?.google?.lastError}/>
         {status?.google?.missing > 0 && (
           <div className="flex items-center gap-3">
-            <p className="text-xs text-slate-600">Many missing accounts are normal when it has been months since the last sync, or after a school year ends. If these are people who left, turn their accounts off. They can&apos;t sign in after that, and there is no button to turn an account on again. If you see groups that are still at your school, don&apos;t. Check the customer ID and the superadmin email below first.</p>
+            <p className="text-xs text-slate-600">Many missing accounts are normal when it has been months since the last sync, or after a school year ends. If these are people who left, turn their accounts off. They can&apos;t sign in after that. You can turn an account on again on the Users page. If you see groups that are still at your school, don&apos;t. Check the customer ID and the superadmin email below first.</p>
             <div className="ml-auto shrink-0">
               <SyncButton label={`Turn off ${status.google.missing} accounts`} endpoint="/integrations/sync/google" body={{ turn_off: status.google.missing }}
                 confirmText={`Turn off ${status.google.missing} accounts that are missing from Google's list? Those people can't sign in to ClassGuard any more.`}/>

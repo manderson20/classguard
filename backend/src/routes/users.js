@@ -7,7 +7,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { resolvePolicy } = require('../services/policyResolver');
 const { imageCheckFor } = require('../services/siteReview');
 const { forChrome } = require('../services/dryRun');
-const { ACCOUNT_TYPES, can, invalidateAccess } = require('../services/permissions');
+const { ACCOUNT_TYPES, can, getAccess, invalidateAccess } = require('../services/permissions');
 const { hashPassword } = require('../services/passwordHash');
 const { schoolsForUsers, setManualSchools, recompute } = require('../services/schools');
 
@@ -82,6 +82,12 @@ const ACCOUNT_TYPE_JSON = `(
   SELECT json_build_object('id', t.id, 'name', t.name)
   FROM account_types t WHERE t.id = u.account_type_id AND t.base_role = u.role)`;
 
+// Why an account is off, or NULL when it's on. Only the Google sync turns
+// accounts off, and since 0.56.6 no longer the ones made in ClassGuard.
+const OFF_REASON = `(CASE WHEN u.is_active IS DISTINCT FROM false THEN NULL
+  WHEN u.google_id LIKE 'local:%' THEN 'old_sync'
+  WHEN u.google_id IS NOT NULL THEN 'google' ELSE 'unknown' END)`;
+
 router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS, 'my_classes.view'), async (req, res) => {
   const { userId } = req.user;
   const fullList   = can(req.user, 'users.view');
@@ -126,6 +132,7 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
     conditions.push(`u.account_type_id::text = $${values.length + 1}`);
     values.push(String(req.query.account_type_id));
   }
+  if (fullList && ['0', '1'].includes(req.query.off)) conditions.push(`u.is_active IS ${req.query.off === '1' ? '' : 'DISTINCT FROM '}false`);
   if (req.query.staff === '1') conditions.push(`u.role <> 'student'`);
   if (school_id) {
     conditions.push(`u.id IN (SELECT user_id FROM user_schools WHERE school_id = $${values.length + 1})`);
@@ -135,7 +142,7 @@ router.get('/', authenticate, requirePermission('users.view', ...PEOPLE_PICKERS,
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const { rows } = await query(
     `SELECT u.id, u.full_name, u.given_name, u.email, u.role, u.google_ou, u.google_id,
-            u.photo_url, u.created_at, u.last_synced_at,
+            u.photo_url, u.created_at, u.last_synced_at, ${OFF_REASON} AS off_reason,
             ${EXTRA_ROLES_SQL} AS extra_roles, ${ACCOUNT_TYPE_JSON} AS account_type
      FROM users u
      ${where}
@@ -223,7 +230,7 @@ router.put('/:id/password', authenticate, requireSuperadmin, async (req, res) =>
 router.get('/:id', authenticate, requirePermission('users'), async (req, res) => {
   const { rows } = await query(
     `SELECT u.id, u.full_name, u.given_name, u.email, u.role, u.google_ou, u.google_id,
-            u.photo_url, u.created_at, u.last_synced_at, ${EXTRA_ROLES_SQL} AS extra_roles, ${ACCOUNT_TYPE_JSON} AS account_type
+            u.photo_url, u.created_at, u.last_synced_at, ${OFF_REASON} AS off_reason, ${EXTRA_ROLES_SQL} AS extra_roles, ${ACCOUNT_TYPE_JSON} AS account_type
      FROM users u WHERE u.id = $1`,
     [req.params.id]
   );
@@ -291,6 +298,33 @@ router.put('/:id/roles', authenticate, requireSuperadmin, async (req, res) => {
       })]
     );
     return { id: req.params.id, role, account_type_id: typeId, role_ids: extraRoles };
+  });
+  if (result.error) return res.status(result.status).json({ error: result.error });
+  await invalidateAccess(req.params.id);
+  res.json(result);
+});
+
+// POST /api/v1/users/:id/turn-on
+// Lets someone whose account is off sign in again. Never an account that can
+// do more than the person turning it on, which would be a way to get a
+// stronger account.
+router.post('/:id/turn-on', authenticate, requirePermission('turn_on_accounts.edit'), async (req, res) => {
+  const result = await withTransaction(async (client) => {
+    const { rows: [user] } = await client.query(
+      `SELECT u.email, u.role, ${OFF_REASON} AS off_reason FROM users u WHERE u.id::text = $1 FOR UPDATE`, [req.params.id]);
+    if (!user) return { status: 404, error: 'User not found' };
+    if (!user.off_reason) return { ok: true };
+    await invalidateAccess(req.params.id); // so that the check below reads today's roles
+    const access = await getAccess(req.params.id);
+    if (req.user.role !== 'superadmin' && (user.role === 'superadmin' || access.permissions.some(p => !can(req.user, p)))) {
+      return { status: 403, error: 'This account can do more than yours, so you can\'t turn it on. Ask a super admin.' };
+    }
+    await client.query('UPDATE users SET is_active = true, updated_at = NOW() WHERE id = $1', [req.params.id]);
+    await client.query(
+      `INSERT INTO audit_log (actor_id, action, target_type, target_id, details) VALUES ($1, 'account_turned_on', 'user', $2, $3)`,
+      [req.user.userId, req.params.id, JSON.stringify({ email: user.email, was_off_because: user.off_reason })]
+    );
+    return { ok: true };
   });
   if (result.error) return res.status(result.status).json({ error: result.error });
   await invalidateAccess(req.params.id);
