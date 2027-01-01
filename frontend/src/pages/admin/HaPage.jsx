@@ -694,6 +694,17 @@ const EXTENSION_KEYS = {
   different:  ['text-red-700 bg-red-50',     'Has another extension key than the primary. Chromebooks would not update from this server.'],
   unreadable: ['text-red-700 bg-red-50',     'The extension key in this server\'s settings file can\'t be read'],
 };
+const COPY_PROBLEMS = {
+  waiting:       () => 'Gets no changes right now, because its source for the database is gone. It looks for the new primary by itself.',
+  two_primaries: c => `Two servers say they are the primary: ${c.names.join(' and ')}. Until only one does, this server doesn't switch to either. Turn off the one that shouldn't be, or add it to the cluster again.`,
+  needs_copy:    c => `Can't go on copying from ${c.primary}. To get a fresh copy, open this server at its own address and use Join a Primary Cluster here on High Availability. That replaces the data stored on it.`,
+};
+function CopyProblem({ copy }) {
+  const text = COPY_PROBLEMS[copy?.state]?.(copy);
+  if (!text) return null;
+  return <p role="alert" className="mt-2 text-xs rounded px-2 py-1 bg-red-50 text-red-700">{text}</p>;
+}
+
 function ExtensionKeyStatus({ status }) {
   const [style, text] = EXTENSION_KEYS[status?.state] || [];
   if (!text) return null;
@@ -1071,6 +1082,7 @@ export default function HaPage() {
                 </div>
                 <LinkStatus link={n.link} />
                 <ExtensionKeyStatus status={n.extension_key} />
+                <CopyProblem copy={n.copy} />
                 {n.healthy && n.probe && (
                   <div className="mt-2 inline-flex items-center gap-1 text-xs text-green-600 bg-green-50 rounded px-2 py-0.5">
                     /health: {n.probe.status}
