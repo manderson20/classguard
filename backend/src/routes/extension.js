@@ -1,7 +1,6 @@
 // Backend routes called exclusively by the ClassGuard Chrome extension.
 
 const { Router }          = require('express');
-const jwt                 = require('jsonwebtoken');
 const rateLimit           = require('express-rate-limit');
 const crypto              = require('crypto');
 const fs                  = require('fs');
@@ -36,6 +35,7 @@ const screenTime          = require('../services/screenTime');
 const screenTimeIdle      = require('../services/screenTimeIdle');
 const { lockerName }      = require('../services/screenLock');
 const { googleAddress }   = require('../services/peopleSync');
+const { tokenFor } = require('../services/signIns');
 const { getGoogleConfig, refusal, isOurClient, readAccessToken } = require('../services/googleSignIn');
 const extensionKey = require('../services/extensionKey');
 
@@ -105,11 +105,7 @@ router.post('/auth', signInLimit, async (req, res) => {
   const user = rows[0];
   if (!user.is_active) return res.status(403).json({ error: 'Account is deactivated' });
 
-  const session = jwt.sign(
-    { userId: user.id, email: user.email, role: user.role },
-    config.jwt.secret,
-    { expiresIn: config.jwt.expiresIn }
-  );
+  const session = tokenFor(user);
 
   return res.json({
     token: session,

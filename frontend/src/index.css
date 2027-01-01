@@ -69,7 +69,7 @@
   /* A table in a <div className="table-card">, which scrolls by itself when the
      screen is too narrow. */
   .table-card {
-    @apply bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto;
+    @apply relative bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto;
   }
   .table-card > table {
     @apply w-full text-sm text-left text-slate-600;

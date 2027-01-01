@@ -38,6 +38,9 @@ The Policies & Safety pages have the new design and work on a phone.
 
 - One migration (343), which updates help articles. No new permissions, and the Zabbix template stays the same.
 
+
+---
+
 ## [0.77.0] - 2027-01-01
 
 The Device Fleet pages have the new design and work on a phone.
@@ -65,6 +68,7 @@ The pages you need for a quick change work well on a phone.
 - **Unblock Requests**, **Users**, a student's page, **Browser History**, **DNS Query Logs** and the update history show each row as a block on a phone, so nothing is cut off at the side. **Approve** and **Deny** are always in view.
 - The live class page has large buttons on a phone, in two even columns.
 - **Unblock Requests**, **Users**, **Safety Alerts**, **Browser History** and **System Updates** have the new design on a computer too: the same header, tables and **⋯** menus as **DNS & Network** and **System**.
+- **Penalty Box** has the new design, on a computer and on a phone. Its **Email Alerts** window is the same as the one of **Unblock Requests**. Who gets the emails is in that window.
 - On a user's page, **View Browser** is at the top, with the other actions under **More Actions**.
 - Deleting a flagged keyword and turning on an account ask first in ClassGuard's own window.
 
@@ -76,6 +80,9 @@ The pages you need for a quick change work well on a phone.
 ### Upgrade notes
 
 - One migration (341), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
+
+---
 
 ## [0.75.0] - 2027-01-01
 
@@ -94,9 +101,10 @@ The System pages have the new design too, and work on a phone.
 
 ### Fixed
 
-- Saving the **Snipe-IT** or **Zammad** settings with an empty address or token no longer removes the saved one. Picking Snipe-IT's MAC address fields used to disconnect it.
 - In **VPN** and **NTP**, lists could look empty while they were loading, and clicking in and out of one then deleted it.
 - In **Roster Sync**, the form for a student information system lost the cursor after every letter.
+
+---
 
 ## [0.74.1] - 2027-01-01
 
@@ -111,6 +119,10 @@ Names on most pages are now written in Title Case, and long explanations are sho
 - The help articles use the new names, and **Users** has steps for adding someone by hand, and **Device Fleet** has steps for Apple's push certificate.
 - The policy editor, **DNS & Network** and **System** follow in later versions.
 
+---
+
+- **DNS & Network** and **System** follow in later versions.
+
 ### Developer notes
 
 - A new check (`frontend/eslint-rules/title-case.js`) stops new headings, buttons and labels that aren't in Title Case. Pages that haven't been changed yet are listed in `frontend/eslint.config.js`.
@@ -118,6 +130,52 @@ Names on most pages are now written in Title Case, and long explanations are sho
 ### Upgrade notes
 
 - Nothing to do.
+
+
+---
+
+
+---
+
+---
+
+## [0.74.2] - 2027-01-01
+
+With three or more servers, the others follow the new primary by themselves after a takeover.
+
+### Added
+
+- **When a standby is promoted, the other standbys copy the database from it** within about a minute. Before, they kept waiting for the old primary, and got no changes.
+- **High Availability shows when a server gets no changes**, and why. If two servers both say that they are the primary, a standby follows neither.
+- **Join Cluster says so when `INTERNAL_SECRET` is missing from `.env`.** Before, it kept waiting.
+- **Join Cluster also works on a standby that can't go on copying**, because it has changes that the new primary never got. It makes a fresh copy, after you confirm that this replaces the data on that server.
+
+### Fixed
+
+- **Backup & Restore** no longer says that a restore replaces the extension key when you can still choose to keep it.
+
+### Upgrade notes
+
+- One migration (313), which updates the High Availability help article. No new permissions, and no change to the Zabbix template: its numbers for the database copy come from the new primary after the switch.
+
+---
+
+## [0.74.1] - 2027-01-01
+
+Restoring a backup on a new server needs no Terminal any more.
+
+### Changed
+
+- **After a restore, the server takes over the keys from the backup by itself** and restarts once. These keep people signed in and Chromebooks connected. Before, the page showed commands with the keys in them to run in Terminal. If the server doesn't start with the keys, it goes back to its own, and the page says so.
+- **Before a restore, the page says plainly when a backup doesn't have those keys**, and what that means.
+- If Chromebooks already use the extension of the server you restore on, you choose which extension key stays. Normally that's the one the server has.
+- A server in a cluster keeps its own keys, because the other servers use them too.
+
+### Upgrade notes
+
+- One migration (312), which updates the Backup & Restore help article. No new permissions: restoring is for super admins only, as before. The Zabbix template stays the same.
+
+---
 
 ## [0.74.0] - 2027-01-01
 
@@ -132,6 +190,12 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - **DNS Records** has **Add Zone** at the top, shows the first zone right away, and its buttons to edit, export or delete a zone are together under **Zone**.
 - **Network Infrastructure** lists your controllers in a table, with the result of the last test or sync.
 - Questions such as "Delete this subnet?" appear in ClassGuard's own window instead of the browser's. Removing a network controller or a DNS forward zone now asks first too.
+
+---
+
+
+---
+
 - The **Passive Mode** bar is orange now, and is the first thing on every staff page while Passive Mode is on. It stays in view while you scroll and can't be closed. The bar about an internet problem is yellow, so the two don't look alike.
 - These pages work on a phone: bigger buttons to tap, and wide tables scroll inside their own box while the **⋯** menu stays in view. On a computer nothing gets bigger.
 
@@ -140,6 +204,131 @@ The DNS & Network pages have a new, calmer design with the same layout on every 
 - In **RADIUS / NAC**, the form to add a device lost the cursor after every letter.
 - In **IPAM**, **Add IP** opened with a wrong address filled in.
 - **Phone System** remembers how you sorted the phones.
+
+
+---
+
+## [0.72.2] - 2027-01-01
+
+---
+
+---
+
+## [0.73.6] - 2027-01-01
+
+The administrators of a student's school can get an email when a teacher requests the Penalty Box.
+
+### Added
+
+- **Safety Alerts > Alerting > By School:** check **Penalty Box Requests** for the people who should be emailed about requests for that school's students. The school comes from the student's place in Google, as set up under **Roster Sync > Schools**.
+- **Penalty Box > Email Alerts:** choose who is emailed about the other students: those without a school, and those whose school has nobody chosen.
+- The email names the teacher and the class and links to the page, but leaves out the student and the reason. Nobody is emailed until you choose someone.
+
+### Upgrade notes
+
+- Migration 310. No new permissions: choosing people by school needs **Safety Alerts** (Edit), and the other addresses need **Penalty Box Requests** (Edit). No change to the Zabbix template.
+- Emails need a mail server under **Settings**.
+
+---
+
+## [0.73.5] - 2027-01-01
+
+Automatic Database Promotion is safer with three or more servers, and works when the primary is off.
+
+### Fixed
+
+- **A standby that is cut off from the other servers never promotes itself** when there are three or more. More than half of the servers that aren't the primary have to say that they can't reach it. Before, a standby that got no answers decided alone.
+- **A standby now promotes itself when the primary is really off**, if Automatic Database Promotion is on. It checked a status that only the primary could update, so it kept waiting.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template. Automatic Database Promotion stays off unless you turned it on.
+
+---
+
+## [0.73.3] - 2027-01-01
+
+Scheduled backups can be sent to an SFTP server, such as a NAS.
+
+### Added
+
+- **Copies on an SFTP Server**, under Backup & Restore > Scheduled Backups, for super admins. ClassGuard sends each scheduled backup and the screenshots made with it. They stay encrypted with the backup passphrase.
+- Sign in with a password, or with a key that ClassGuard makes.
+- You accept the server's key once. If another server answers later, nothing is sent to it.
+- You choose how many backups are kept there. A failed copy is tried again every hour, and the reason is on the page.
+- Zabbix: "Backups not reaching the SFTP server", with a warning.
+- After a backup is restored on another server, sending is off there until you turn it on, so that two servers don't use the same folder.
+
+### Fixed
+
+- Device lookups with an API token work on a standby server too.
+
+### Upgrade Notes
+
+- It's off until you set it up. Keep the backup passphrase somewhere outside ClassGuard too.
+- Migration 309 adds to the help article about backups.
+- Import the Zabbix template again for the new item.
+
+---
+
+## [0.73.2] - 2027-01-01
+
+The passwords and tokens that ClassGuard keeps are scrambled in its database.
+
+### Changed
+
+- **Passwords, tokens and keys are scrambled in the database**: those of Google, Mosyle, Snipe-IT, OneRoster, email and the other integrations, network controllers, RADIUS clients, API tokens, and the keys of certificates. A copy of the database, such as a restore point, doesn't show them any more. ClassGuard does this by itself after the update, and with several servers once all of them are updated. Restore points made before this update still hold them readable.
+- The key is `JWT_SECRET` in the `.env` file. If you load a copy of the database on a server with another one, System Health lists what to enter again. The encrypted backup from Backup & Restore works on new hardware as before.
+
+### Added
+
+- **Stored Passwords** on System Health: whether they are scrambled, and which ones can't be read. Zabbix warns about those after you import its template again.
+
+---
+
+## [0.73.1] - 2027-01-01
+
+Old screenshots and chat files are deleted after a year, signing out covers every device, and System Health shows whether Ubuntu's security updates are on.
+
+### Added
+
+- **Settings > Sign-In**, for super admins: let only one emergency account sign in with a password, so that everyone else uses Google and its 2-Step Verification. Off until you turn it on. It asks for that account's password first, and if the account is ever turned off, passwords work for everyone who has one again.
+- **Ubuntu Security Updates** on System Health: for each server, whether Ubuntu installs security updates by itself, when that last ran, how many are waiting and whether a restart is needed. Zabbix warns when they are off, or when a restart has waited for over 14 days. Import the Zabbix template again to get this.
+- **Check the certificate** for each network controller. On Automatic, ClassGuard insists on a valid certificate from the first time the controller has one.
+
+### Changed
+
+- **Screenshots and chat files are kept for one year.** Before, they were kept forever. Nothing is deleted in the first 7 days after this update, and you can choose another time, or forever, under Settings > DNS & Retention. Alerts that are still open stay, however old.
+- **Signing out ends your sign-in on all your devices**, and so does a new password.
+- **The Zabbix agent no longer has access to Docker.** ClassGuard writes the container numbers to a file that the agent reads, with the same checks and alarms. Nothing to import. Zabbix's own "Docker by Zabbix agent 2" template stops working on ClassGuard's servers.
+- **OneRoster syncs check the certificate** of your student information system. If a sync stops because of it, the page says what to do.
+
+---
+
+## [0.73.0] - 2027-01-01
+
+Teachers request the Penalty Box for a student. An administrator decides, and releases the student.
+
+### Changed
+
+- **Live class and class page:** teachers see **Request Penalty Box**, with a reason, instead of putting a student in themselves. It is grayed out, and says why, when the student is already in the Penalty Box or a request is waiting. The server refuses it too.
+- **Releasing a student** is now only for administrators.
+- **Penalty Box page:** administrators approve or decline requests here, and teachers see their own requests and the answers. It is now also in the Admin menu, under **Alerts & Requests**, with the number of waiting requests.
+- **Staff Analytics** counts the students a teacher requested or put in.
+
+### Added
+
+- People who may answer see a line at the top of ClassGuard when a request comes in. The teacher sees the answer in the live class.
+- Permissions: **Request Penalty Box**, **Release from Penalty Box**, **Put in Penalty Box** and **Penalty Box Requests**. They replace **Penalty Box** (Edit).
+- Zabbix: **Penalty Box requests waiting**.
+
+### Upgrade notes
+
+- Migrations 305 (requests) and 306 (help articles).
+- The Teacher role can request. The Admin role can do everything. Your own roles that had **Penalty Box** (Edit) can still put students in and release them.
+- To let teachers do it themselves, add **Put in Penalty Box** or **Release from Penalty Box** to the Teacher role.
+- Students who are in the Penalty Box now stay in it until released.
+- Import the Zabbix template again to see the new number.
 
 ---
 
@@ -168,7 +357,16 @@ A new server joins a cluster with one click. Nothing has to be typed in Terminal
 - One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
 - Servers that are already in a cluster stay as they are.
 
+
 ---
+
+
+---
+
+---
+
+---
+
 
 ## [0.72.0] - 2027-01-01
 
@@ -263,8 +461,6 @@ Filtering policies can inherit from each other, like settings in Google Admin. T
 
 ---
 
----
-
 ## [0.69.1] - 2027-01-01
 
 ClassGuard is now usable on a phone, and Bell Schedule shows every day again.
@@ -310,6 +506,12 @@ Student computers with Windows or Linux get their own ClassGuard app.
 - Students must not be administrators of the computer. An administrator is never locked.
 - Linux needs a desktop that uses X11, such as Linux Mint. With Wayland, as on current Ubuntu, no app can lock the screen.
 - The Windows installer isn't signed with a paid certificate, so Windows warns about an unknown publisher: choose **More info**, then **Run anyway**.
+
+---
+
+
+---
+
 
 ---
 

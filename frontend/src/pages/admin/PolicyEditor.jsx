@@ -450,7 +450,7 @@ function YouTubeTab({ policy, policyId, map, mayEdit }) {
           {/* Educational note */}
           {isAllowlist && (
             <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-700">
-              <strong>Tip:</strong> Education and Science &amp; Technology are marked as educational — consider keeping them allowed.
+              <strong>Tip:</strong> Education and Science &amp; Technology are educational. Consider keeping them allowed.
             </div>
           )}
 
@@ -571,7 +571,7 @@ function VideoRulesPanel({ policy, policyId, mayEdit }) {
       if (!video || video.error) { setLookupErr(video?.error || 'Video not found'); return; }
       setLookupData(video);
     } catch (e) {
-      setLookupErr(e.message || 'Lookup failed — check YouTube API key in Settings');
+      setLookupErr(e.message || 'Lookup failed. Check the YouTube key under Integrations.');
     } finally {
       setLooking(false);
     }
@@ -604,8 +604,7 @@ function VideoRulesPanel({ policy, policyId, mayEdit }) {
       <div className="border-t border-slate-200 pt-6">
         <h3 className="font-semibold text-slate-900 mb-1">Individual Video Rules</h3>
         <p className="text-xs text-slate-500 mb-4">
-          Explicitly allow or block specific videos by URL or ID. These rules take priority over category settings.
-          Video title and category are fetched from YouTube's API and cached for 24 hours.
+          Blocks or allows single videos by address or ID, ahead of the categories.
         </p>
 
         {/* Search / lookup */}
@@ -619,7 +618,7 @@ function VideoRulesPanel({ policy, policyId, mayEdit }) {
             onKeyDown={e => e.key === 'Enter' && handleLookup()} />
           <button className="btn-secondary flex-shrink-0" onClick={handleLookup}
             disabled={looking || !input.trim()}>
-            {looking ? 'Looking up…' : 'Look Up'}
+            {looking ? 'Looking Up…' : 'Look Up'}
           </button>
         </div>}
 
@@ -870,7 +869,7 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
               </div>
             ) : (
               <p className="text-xs text-slate-500">
-                No OUs synced yet. Enter a path manually, e.g. <code className="bg-slate-100 px-1 rounded">/Students</code> or <code className="bg-slate-100 px-1 rounded">/Students/Grade 9</code>
+                No OUs synced yet. Enter a path, such as <code className="bg-slate-100 px-1 rounded">/Students</code> or <code className="bg-slate-100 px-1 rounded">/Students/Grade 9</code>
               </p>
             )}
           </div>
@@ -928,7 +927,7 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
             </label>
             <div className="flex gap-2">
               <select className="input" value={studentId} onChange={e => setStudentId(e.target.value)}>
-                <option value="">Select student</option>
+                <option value="">Select Student</option>
                 {users.map(u => (
                   <option key={u.id} value={u.id}>
                     {u.full_name || u.email}
@@ -953,7 +952,7 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
             </label>
             <div className="flex gap-2">
               <select className="input" value={groupId} onChange={e => setGroupId(e.target.value)}>
-                <option value="">Select group</option>
+                <option value="">Select Group</option>
                 {groups.map(g => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}

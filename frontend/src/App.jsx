@@ -285,6 +285,7 @@ export default function App() {
         <Route path="/admin/filter-bypass"           element={<FilterBypassPage />} />
         <Route path="/admin/settings"               element={<SettingsPage page="branding" />} />
         <Route path="/admin/settings/time-zone" element={<SettingsPage page="time-zone" />} />
+        <Route path="/admin/settings/sign-in" element={<SettingsPage page="sign-in" />} />
         <Route path="/admin/settings/dns" element={<SettingsPage page="dns" />} />
         <Route path="/admin/settings/retention" element={<SettingsPage page="retention" />} />
         <Route path="/admin/settings/communications" element={<SettingsPage page="communications" />} />
