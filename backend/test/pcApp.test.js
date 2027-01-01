@@ -64,6 +64,7 @@ before(async () => {
   ({ rows: [before0] } = await pool.query('SELECT p.*, m.app_use_mode FROM pc_app_config p, mac_app_config m'));
   enrollment = before0.enrollment_key;
   await pool.query("UPDATE mac_app_config SET app_use_mode = 'always'");
+  await pool.query('UPDATE pc_app_config SET chrome_only = false, match_names = false');
   for (const [name, role] of [['boss', 'superadmin'], ['teacher', 'teacher'], ['kid', 'student'], ['kid2', 'student']]) {
     ({ rows: [people[name]] } = await pool.query(
       'INSERT INTO users (email, full_name, role) VALUES ($1, $2, $3) RETURNING id, email, role', [`${tag}${name}@example.test`.toLowerCase(), `${tag} ${name}`, role]));
