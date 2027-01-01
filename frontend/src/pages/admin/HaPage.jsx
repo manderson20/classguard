@@ -949,6 +949,7 @@ function FirewallSection() {
           <tbody>
             <PortRow port="protocol 112 (VRRP)" label="Failover heartbeat (keepalived)" note="Multicast 224.0.0.18 — must not be filtered by any switch ACL between nodes" />
             <PortRow port="TCP 5432" label="PostgreSQL streaming replication" note={`Currently restricted to ${peer?.api_url?.replace(/^https?:\/\//, '') || 'the peer node'} only via ufw`} />
+            <PortRow port="TCP 8001" label="DHCP servers copying each other's leases" note="Encrypted, and only the two servers can use it" />
             <PortRow port="TCP 80" label="Inter-node API calls (update scheduling, log/event forwarding, health checks)" note="Plain HTTP — internal traffic only, never exposed to the internet" />
           </tbody>
         </table>
@@ -1182,7 +1183,7 @@ export default function HaPage() {
           <li>On the <strong>new</strong> server's own admin panel: go to High Availability → <strong>Join a Primary Cluster</strong>, and enter this server's URL plus the token.</li>
           <li>The new server calls back here using the token — it appears in the Cluster Nodes list above within 30 seconds, and the token is consumed (single-use).</li>
           <li>Each node runs its own PostgreSQL — joining alone only registers it for cluster visibility/VRRP, it does <strong>not</strong> set up database replication. Check "Also set up as a live database replica" above to have this primary issue a replication credential and hand back a ready-to-run script — paste that once on the new server to make it a real streaming standby. (For fully automated failover/promotion beyond that, look at Patroni or pg_auto_failover separately.)</li>
-          <li>For DNS/DHCP failover: configure a VRRP virtual IP below so clients always reach whichever node is currently active.</li>
+          <li>DNS and DHCP don't need the virtual IP: every server answers DNS on its own address, and your router sends DHCP requests to both servers. Configure a VRRP virtual IP below for this site and Wi-Fi sign-in.</li>
         </ol>
       </div>
 

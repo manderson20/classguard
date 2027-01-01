@@ -508,6 +508,21 @@ function startScheduler() {
     require('./radiusRecords').sendQueued().catch(err => console.error('[scheduler] radius records error:', err.message));
   });
 
+  // DHCP — every node, because a standby takes over from the primary. Sends Kea
+  // its subnets when they changed or when it restarted and forgot them.
+  let dhcpError = null;
+  cron.schedule('*/5 * * * * *', async () => {
+    try {
+      const { restarted } = await dhcpKeaSync.run();
+      if (restarted) console.log('[scheduler] DHCP server had restarted, sent its subnets again');
+      dhcpError = null;
+    } catch (err) {
+      // Once per problem, and not for a Kea that is still starting.
+      if (dhcpError !== null && dhcpError !== err.message) console.error('[scheduler] DHCP server:', err.message);
+      dhcpError = err.message;
+    }
+  });
+
   // Gives the other servers the Google LDAP certificate if it is only in files
   // here. Does nothing on a standby, whose database is read-only.
   const shareLdapCert = () => require('./radiusLdap').shareClientCert().catch((err) => {
@@ -688,27 +703,15 @@ function startScheduler() {
     dhcpDnsAutoRegister.run().catch(err => console.error('[scheduler] dhcp-dns-autoregister error:', err.message));
   });
 
-  // Re-push subnets/reservations from Postgres into Kea — every 10 minutes.
-  // Kea's command-API pushes are runtime-only and don't survive a container
-  // restart, so this keeps Kea self-healing instead of relying on an admin
-  // remembering to click "Sync to Kea".
+  // DHCPv6 runs on the primary only. Kea forgets its subnets when it restarts.
   cron.schedule('*/10 * * * *', () => {
-    dhcpKeaSync.run().catch(err => console.error('[scheduler] dhcp-kea-sync error:', err.message));
     dhcpKeaSyncV6.run().catch(err => console.error('[scheduler] dhcp-kea-sync-v6 error:', err.message));
   });
-
-  // Kea loses its subnets when it restarts, such as during an update, and no
-  // device gets an address until they are back. Only the primary runs Kea.
-  let keaCheckRunning = false;
   cron.schedule('*/5 * * * * *', async () => {
-    if (keaCheckRunning || config.node.role !== 'primary') return;
-    keaCheckRunning = true;
-    for (const [name, sync] of [['DHCP', dhcpKeaSync], ['DHCPv6', dhcpKeaSyncV6]]) {
-      try {
-        if (await sync.restoreIfEmpty()) console.log(`[scheduler] ${name} server had restarted, sent its subnets again`);
-      } catch { /* Kea is still starting; the 10-minute sync reports real errors */ }
-    }
-    keaCheckRunning = false;
+    if (config.node.role !== 'primary') return;
+    try {
+      if (await dhcpKeaSyncV6.restoreIfEmpty()) console.log('[scheduler] DHCPv6 server had restarted, sent its subnets again');
+    } catch { /* Kea is still starting; the 10-minute sync reports real errors */ }
   });
 
   // DHCP active lease -> IPAM address status sync — every 2 minutes, so

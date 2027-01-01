@@ -13,6 +13,7 @@ const axios  = require('axios');
 const { query } = require('../db');
 const config = require('../config');
 const kea    = require('./kea');
+const dhcpPair = require('./dhcpPair');
 const vipStatus = require('./vipStatus');
 const { linksNotEncrypted } = require('./clusterLink');
 const replaced = require('./replaced');
@@ -36,7 +37,7 @@ const ageSeconds = (at) => (at ? Math.max(0, Math.round((Date.now() - new Date(a
 const flag = (value) => (value ? 1 : 0);
 const daysLeft = (date) => (date ? Math.round((new Date(date) - Date.now()) / 8_640_000) / 10 : null);
 
-// Kea's own client waits 10 seconds, too long for a standby where it never runs.
+// Kea's own client waits 10 seconds, too long here.
 function within(ms, promise) {
   let timer;
   const late = new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error('timed out')), ms); });
@@ -178,6 +179,10 @@ const SECTIONS = [
         name: 'DHCP server running', states: ['Stopped', 'Running', 'Not Used'], description: 'On the server that answered. "Not Used" when no DHCP subnets are set up.',
         trigger: { expression: 'max({item},5m)=0', name: 'DHCP server is not answering', priority: PAGE.high },
       },
+      dhcp_pair: {
+        name: 'Second DHCP server ready', states: ['Not Ready', 'Ready', 'Not Used'], description: 'Whether another server can take over DHCP. "Not Used" with one server, or when no DHCP subnets are set up.',
+        trigger: { expression: 'max({item},30m)=0', name: 'No second DHCP server is ready to take over', priority: PAGE.average },
+      },
       dhcp_leases_active:  { name: 'DHCP leases in use' },
       dhcp_addresses:      { name: 'DHCP addresses in all pools' },
       dhcp_addresses_free: { name: 'DHCP addresses free' },
@@ -191,8 +196,12 @@ const SECTIONS = [
          FROM dhcp_subnets s WHERE s.is_active ORDER BY s.kea_subnet_id`);
       const base = { dhcp_subnets: rows.length, dhcp_reservations: rows.reduce((n, r) => n + r.reservations, 0) };
       if (!rows.length) {
-        return { ...base, lists: { dhcp: [] }, dhcp_up: 2, dhcp_leases_active: 0, dhcp_addresses: 0, dhcp_addresses_free: 0, dhcp_declined: 0, dhcp_used_pct: 0 };
+        return { ...base, lists: { dhcp: [] }, dhcp_up: 2, dhcp_pair: 2, dhcp_leases_active: 0, dhcp_addresses: 0, dhcp_addresses_free: 0, dhcp_declined: 0, dhcp_used_pct: 0 };
       }
+
+      const pair = await dhcpPair.members();
+      const pairStatus = pair && dhcpPair.readStatus(await within(2500, kea.getStatus()).catch(() => null), pair, config.node.id);
+      base.dhcp_pair = !pair ? 2 : pairStatus?.state === 'ready' ? 1 : 0;
 
       const stats = await within(2500, kea.getStats()).catch(() => null);
       if (!stats) return { ...base, dhcp_up: 0 };

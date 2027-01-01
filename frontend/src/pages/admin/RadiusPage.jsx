@@ -121,17 +121,17 @@ function OverviewTab() {
         <div className="grid md:grid-cols-3 gap-4 text-xs text-slate-600">
           <div className="bg-white rounded-lg p-3 border border-blue-200">
             <div className="font-semibold text-blue-800 mb-1">Primary Node (real IP)</div>
-            <div>DNS resolver — listed in DHCP Option 6</div>
+            <div>DNS · DHCP</div>
             <div className="text-slate-400 mt-1">Always answers DNS independently</div>
           </div>
           <div className="bg-white rounded-lg p-3 border border-blue-200">
             <div className="font-semibold text-blue-800 mb-1">Secondary Node (real IP)</div>
-            <div>DNS resolver — also in DHCP Option 6</div>
+            <div>DNS · DHCP, takes over when the primary stops</div>
             <div className="text-slate-400 mt-1">Also set as fallback RADIUS on switches/APs</div>
           </div>
           <div className="bg-white rounded-lg p-3 border border-primary-200">
             <div className="font-semibold text-primary-800 mb-1">VIP (Keepalived VRRP)</div>
-            <div>RADIUS · DHCP · Web UI</div>
+            <div>RADIUS · Web UI</div>
             <div className="text-slate-400 mt-1">Floats to standby if primary fails (~2s)</div>
           </div>
         </div>

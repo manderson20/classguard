@@ -12,6 +12,37 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.68.0] - 2027-01-01
+
+DHCP keeps working when one of two servers is off.
+
+### Added
+
+- **Two servers give out addresses together.** One standby server keeps a copy of every address that was given out, and takes over 15 to 30 seconds after the primary stops answering. Devices keep their address. When the primary is back, it copies the list and continues. This starts by itself on servers that are already in a cluster.
+- The DHCP page shows which server gives out addresses, whether the other is ready, and the addresses your router has to send requests to.
+- Zabbix: "Second DHCP server ready", with an alarm when no server could take over for 30 minutes.
+
+### Changed
+
+- DHCP keeps its list of addresses in a file instead of the database, so it also works while the database is down. The existing list is taken over once.
+- Saving a subnet that the DHCP server refuses no longer disturbs the subnets that run.
+
+### Security
+
+- The two servers only accept each other, over an encrypted connection with a certificate ClassGuard makes itself. Its private key is stored encrypted in the database, and as a file that only the ClassGuard API and the DHCP server can read.
+
+### Upgrade notes
+
+- Migration 262. No new permissions.
+- If your router relays DHCP to ClassGuard, add the second server's own address.
+- The servers need TCP port 8001 between them.
+- With two servers, a change to a subnet or reservation pauses DHCP for about 5 seconds, or about 15 when the other server is off.
+- DHCPv6 still runs on the primary only.
+- Going back to a version before 0.68 with a restore point hands that version the current list of addresses, and the next update takes it back.
+- Import the Zabbix template again for the new alarm.
+
+---
+
 ## [0.67.4] - 2027-01-01
 
 ### Changed

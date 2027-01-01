@@ -15,7 +15,7 @@ stub('../src/services/kea', {
   testSubnets: async () => { if (refuse) throw new Error('no thanks'); },
   saveLease: async (l) => { log.push(`lease ${l.ip}`); },
 });
-stub('../src/services/dhcpKeaSync', { buildSubnets: async () => [], run: async () => { log.push('sync'); } });
+stub('../src/services/dhcpKeaSync', { buildSubnets: async () => [], copyLeasesAgain: async () => { log.push('copy'); }, run: async () => { log.push('sync'); } });
 stub('../src/services/dhcpIpamSync', { syncSubnetToIpam: async () => {}, syncReservationToIpam: async () => {} });
 stub('../src/services/localDnsCache', { rebuildCache: async () => { log.push('cache'); } });
 const { preview, run } = require('../src/services/windowsImport');
@@ -45,7 +45,7 @@ test('imported switched off, nothing is sent to the DHCP server or DNS', async (
 
 test('turned on, the addresses in use come along', async () => {
   assert.equal((await run(file, {}, picked, { turnOn: true })).leases, 1);
-  assert.deepEqual(log.filter(l => /^(COMMIT|sync|cache|lease)/.test(l)), ['COMMIT', 'cache', 'sync', 'lease 10.20.8.21']);
+  assert.deepEqual(log.filter(l => /^(COMMIT|sync|cache|lease|copy)/.test(l)), ['COMMIT', 'cache', 'sync', 'lease 10.20.8.21', 'copy']);
 });
 
 test('a refusal by the DHCP server changes nothing', async () => {

@@ -185,6 +185,7 @@ async function run(file, choices, picked, { turnOn = false, userId }) {
         result.warnings.push(`IP Address Management was not updated for ${row.subnet}: ${err.message}`);
       }
     }
+    if (result.leases) await dhcpKeaSync.copyLeasesAgain();
     const expected = subnets.reduce((n, s) => n + s.leases.filter(current).length, 0);
     if (result.leases < expected) result.warnings.push(`${expected - result.leases} addresses that devices use now could not be copied. ClassGuard may give them to another device.`);
   }

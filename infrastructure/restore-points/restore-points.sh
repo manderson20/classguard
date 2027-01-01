@@ -54,6 +54,7 @@ KEEP_AUTOMATIC=3        # manual ones stay until someone deletes them
 RESERVE_KB=$((2 * 1024 * 1024))
 PG="${CLASSGUARD_PG:-classguard-postgres}"      # the overrides are for test.sh
 API="${CLASSGUARD_API:-classguard-api}"
+KEA="${CLASSGUARD_KEA:-classguard-kea}"
 API_TRIES="${CLASSGUARD_API_TRIES:-60}"
 OLD_DB=classguard_before_restore
 NEW_DB=classguard_restoring
@@ -403,6 +404,10 @@ cmd_switch() {
   rename_db "$NEW_DB" classguard
   DB=postgres sql "ALTER DATABASE classguard ALLOW_CONNECTIONS true"
 
+  # Versions before 0.68 read the DHCP leases from the database.
+  if ! grep -q leases-to-database infrastructure/kea/entrypoint.sh && docker exec "$KEA" grep -q leases-to-database /entrypoint.sh 2>/dev/null; then
+    docker exec "$KEA" /entrypoint.sh leases-to-database || fail "The list of addresses that devices use couldn't be handed to the earlier version."
+  fi
   timeout 300 docker compose up -d --remove-orphans || fail "The earlier version didn't start."
   wait_for_api || fail "The earlier version started but didn't answer."
 }
@@ -500,6 +505,7 @@ undo() {
   DB=postgres sql "ALTER DATABASE classguard ALLOW_CONNECTIONS true"
   DB=postgres sql "DROP DATABASE IF EXISTS $NEW_DB WITH (FORCE)"
   timeout 300 docker compose up -d --remove-orphans
+  docker restart "$KEA" >/dev/null 2>&1 || true   # gives out addresses again, see cmd_switch
   wait_for_postgres
   wait_for_api || log "ClassGuard was put back but isn't answering yet. Check: docker compose logs api"
   task_end failed "$reason ClassGuard was put back as it was."
@@ -590,8 +596,11 @@ cmd_follow() {
   tree_is_clean || fail "Files in $REPO_DIR were changed by hand, so this standby can't switch to the primary's version."
   checkout_code "$2"
   docker compose build --parallel
-  # The same services install.sh starts on a standby.
-  timeout 300 docker compose up -d --remove-orphans redis api dns frontend
+  # The same services install.sh starts on a standby. Before version 0.68 that
+  # was without DHCP, and a leftover Kea would go on giving out addresses.
+  local services=(redis api dns frontend)
+  if grep -q 'redis api dns frontend kea' install.sh; then services+=(kea); else docker compose rm -sf kea || true; fi
+  timeout 300 docker compose up -d --remove-orphans "${services[@]}"
   wait_for_api
   echo "$2" > "$COMMIT_FILE"
   echo "$1" > "$FOLLOWED_FILE"

@@ -15,8 +15,8 @@ cd "$REPO_DIR"
 # --- Promotion check (standby -> primary) -----------------------------
 # config.node.role is read from NODE_ROLE at process startup, so a Postgres
 # promotion (POST /ha/promote) alone isn't enough — this node's .env and
-# container set need updating too (Kea included; it was deliberately never
-# started on a standby). Checked every tick alongside the update check
+# container set need updating too (Kea included; its DHCPv6 part only
+# starts on a primary). Checked every tick alongside the update check
 # below, same trust boundary (localhost only).
 PROMOTE_PENDING=$(curl -sf http://localhost:3001/api/v1/ha/promote-status | jq -r '.pending') || PROMOTE_PENDING=false
 if [ "$PROMOTE_PENDING" = "true" ]; then
