@@ -7,8 +7,8 @@ const MAX_LEASE = 30 * 86400;
 const text = (v) => String(v ?? '').trim();
 const noDot = (v) => text(v).replace(/\.$/, '');
 const addresses = (values) => values.flatMap(v => text(v).split(/[,\s]+/)).filter(ipv4.isIp);
-// Kea splits values at commas
-const words = (values) => values.map(v => text(v).replace(/,/g, '\\,')).join('');
+// Kea splits values at commas, and reads "\\" as one backslash
+const words = (values) => values.map(v => text(v).replace(/[\\,]/g, '\\$&')).join('');
 const number = (values) => (Number.isFinite(Number(values[0])) && text(values[0]) ? String(Number(values[0])) : '');
 const addressList = (values) => addresses(values).join(', ');
 const bytes = (values) => {

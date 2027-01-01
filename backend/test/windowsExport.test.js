@@ -8,7 +8,7 @@ const option = (id, name, value, more = {}) => ({ id, name, value, policy: '', v
 const scope = (more = {}) => ({
   scopeId: '10.20.8.0', mask: '255.255.252.0', name: 'Library', state: 'Active', start: '10.20.8.20', end: '10.20.11.250',
   leaseSeconds: 28800, superscope: '', exclusions: [{ start: '10.20.9.0', end: '10.20.9.15' }],
-  options: [option(3, 'Router', ['10.20.8.1']), option(51, 'Lease', ['28800']), option(67, 'Bootfile Name', ['boot\\x64\\a.com']),
+  options: [option(3, 'Router', ['10.20.8.1']), option(51, 'Lease', ['28800']), option(67, 'Bootfile Name', ['\\\\srv\\x64\\a,b.com']),
     option(43, 'Vendor Specific Info', ['0x1', '0x4', '0xa', '0x14', '0x0', '0x5']), option(67, 'Bootfile Name', ['x.efi'], { policy: 'UEFI' }),
     option(252, 'WPAD', ['http://x'])],
   policies: ['UEFI'],
@@ -35,7 +35,7 @@ test('a DHCP network comes over with what Windows knows about it', () => {
   const [s] = read(file()).subnets;
   assert.equal(s.error, null);
   assert.deepEqual([s.subnet, s.gateway, s.domainName, s.leaseSeconds, s.excluded], ['10.20.8.0/22', '10.20.8.1', 'school.local', 28800, ['10.20.9.0-10.20.9.15']]);
-  assert.deepEqual(s.options.map(o => [o.name, o.data]).sort(), [['boot-file-name', 'boot\\x64\\a.com'],
+  assert.deepEqual(s.options.map(o => [o.name, o.data]).sort(), [['boot-file-name', String.raw`\\\\srv\\x64\\a\,b.com`],
     ['ntp-servers', '10.20.0.10'], ['vendor-encapsulated-options', '01040a140005']]);
   assert.deepEqual(s.reservations, [{ ip: '10.20.9.5', mac: 'aa:bb:cc:00:00:10', hostname: 'Library-Copier', notes: 'Library Copier - 2nd floor' }]);
   assert.deepEqual(s.leases, [{ ip: '10.20.8.77', mac: 'aa:bb:cc:00:00:77', hostname: 'cb-77', expires: 1893456000 }]);
