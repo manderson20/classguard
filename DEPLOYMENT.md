@@ -388,8 +388,11 @@ sudo mkdir -p /var/backups/classguard
 0 3 * * * root find /var/backups/classguard -name "*.sql.gz" -mtime +30 -delete
 ```
 
-These dumps hold the database only. Keep a copy of `.env` with them: it has
-the keys that sessions, the Chrome extension and other parts depend on.
+These dumps hold the database only. Keep a copy of `.env` too, but in another
+place: it has the keys that sessions, the Chrome extension and other parts depend
+on. The passwords and tokens of your integrations are scrambled in the dump, and
+only a server with the same `JWT_SECRET` in `.env` can read them. With another one,
+**System Health** lists what has to be entered again.
 Screenshots and chat files are in Docker volumes and aren't in the dump. Standby
 servers copy the screenshots by themselves, and each scheduled backup on the
 **Backup & Restore** page also makes an encrypted file with them
