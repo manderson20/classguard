@@ -420,13 +420,14 @@ rename_db() {
 }
 
 # What must not go back in time: which servers exist and who is primary,
-# whether Passive or Dry Run Mode is on (blocking must not start by surprise), and
-# work that was queued when the copy was made. An update that was running then
-# would start again and undo the restore.
+# whether Passive or Dry Run Mode is on (blocking must not start by surprise),
+# which update channel the servers follow, and work that was queued when the copy
+# was made. An update that was running then would start again and undo the restore.
 adapt_database() {
-  local nodes dry_run
+  local nodes dry_run channel
   nodes=$(sql "SELECT COALESCE(json_agg(n), '[]') FROM nodes n")
   dry_run=$(sql "SELECT value FROM settings WHERE key = 'dry_run_state'")
+  channel=$(sql "SELECT value FROM settings WHERE key = 'update_channel'")
   # shellcheck disable=SC2016
   { printf 'CREATE TEMP TABLE live_nodes AS SELECT * FROM json_populate_recordset(NULL::nodes, $nodes$%s$nodes$);\n' "$nodes"
     cat <<'SQL'
@@ -437,8 +438,9 @@ UPDATE nodes n SET node_id = l.node_id, hostname = l.hostname, ip = l.ip, role =
 INSERT INTO nodes SELECT * FROM live_nodes l WHERE NOT EXISTS (SELECT 1 FROM nodes n WHERE n.id = l.id);
 
 DELETE FROM update_schedule WHERE status IN ('pending', 'in_progress');
-DELETE FROM settings WHERE key IN ('pending_promotion_env_update', 'restored_code', 'dry_run_state');
+DELETE FROM settings WHERE key IN ('pending_promotion_env_update', 'restored_code', 'dry_run_state', 'update_channel');
 INSERT INTO settings (key, value) SELECT 'dry_run_state', :'dry_run' WHERE :'dry_run' <> '';
+INSERT INTO settings (key, value) SELECT 'update_channel', :'channel' WHERE :'channel' <> '';
 DO $$ BEGIN
   IF to_regclass('public.restore_point_tasks') IS NOT NULL THEN
     -- Usually the very backup this copy came from.
@@ -449,7 +451,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
-  } | DB=$NEW_DB sql_script -1 -v dry_run="$dry_run" || fail "The saved database couldn't be prepared."
+  } | DB=$NEW_DB sql_script -1 -v dry_run="$dry_run" -v channel="$channel" || fail "The saved database couldn't be prepared."
 }
 
 # --- After a successful switch. Safe to repeat. ----------------------------------

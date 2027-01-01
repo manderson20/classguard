@@ -36,6 +36,9 @@ const FORMAT_VERSION = 3;
 const SALT_LEN = 16;
 const IV_LEN   = 12;
 const TAG_LEN  = 16;
+// Settings that belong to this server and that a restore leaves as they are:
+// whether sites are really being blocked, and which versions it gets.
+const KEPT_SETTINGS = ['dry_run_state', 'update_channel'];
 
 // A new table that holds something people set up or wrote belongs here. Activity
 // history, data that syncs from elsewhere and Kea/cluster-internal state go in
@@ -351,9 +354,8 @@ async function restoreBackup(buffer, passphrase) {
     // insert -- both directions of the same dependency order.
     for (const table of [...toRestore].reverse()) {
       try {
-        // Whether sites are being blocked right now stays as it is here: an old
-        // backup must not switch blocking on or off.
-        await client.query(`DELETE FROM ${table}${table === 'settings' ? " WHERE key <> 'dry_run_state'" : ''}`);
+        if (table === 'settings') await client.query(`DELETE FROM settings WHERE key <> ALL($1)`, [KEPT_SETTINGS]);
+        else await client.query(`DELETE FROM ${table}`);
       } catch (err) {
         if (err.code === '23503') {
           throw new Error(
@@ -368,7 +370,7 @@ async function restoreBackup(buffer, passphrase) {
     }
 
     for (const table of toRestore) {
-      const rows = (data[table] || []).filter(r => table !== 'settings' || r.key !== 'dry_run_state');
+      const rows = (data[table] || []).filter(r => table !== 'settings' || !KEPT_SETTINGS.includes(r.key));
       if (rows.length === 0) continue;
       // A column that a later release dropped is left out, like a dropped table.
       const columns = Object.keys(rows[0]).filter(c => typeOf.has(`${table}.${c}`));

@@ -22,7 +22,7 @@ Do this in the same pull request as the change it describes:
   to the new release.
 - **An operations page:** edit its file in `scripts/wiki/pages/`.
 
-Merging a new `VERSION` to `main` then publishes the wiki
+Merging a new `VERSION` to `main` (the stable version) then publishes the wiki
 (`.github/workflows/release.yml`). On a pull request, the same job builds the wiki
 without publishing it and lists the pages that would change.
 
