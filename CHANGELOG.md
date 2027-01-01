@@ -34,7 +34,6 @@ The pages you need for a quick change work well on a phone.
 
 - One migration (341), which updates help articles. No new permissions, and the Zabbix template stays the same.
 
-
 ---
 
 ## [0.75.0] - 2027-01-01
@@ -304,9 +303,6 @@ A new server joins a cluster with one click. Nothing has to be typed in Terminal
 
 - One migration (303), which updates the High Availability help article. No new permissions: joining and its progress are for super admins only. The Zabbix template stays the same.
 - Servers that are already in a cluster stay as they are.
-
-
----
 
 ---
 
