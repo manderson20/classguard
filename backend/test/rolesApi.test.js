@@ -134,6 +134,47 @@ test('only super admins hand out roles, and the last one stays', options, async 
   assert.equal((await setRoles('worker', 'staff', '00000000-0000-0000-0000-000000000000')).status, 400);
 });
 
+test('turning an account on needs its own permission, and never gives a stronger account', options, async () => {
+  const turnOn = (who, target) => call(who, 'POST', `/users/${people[target].id}/turn-on`);
+  const off = (...names) => pool.query('UPDATE users SET is_active = false WHERE id = ANY($1)', [names.map(n => people[n].id)]);
+  const isOn = async name => (await pool.query('SELECT is_active FROM users WHERE id = $1', [people[name].id])).rows[0].is_active;
+  await person('chief', 'superadmin');
+  await person('leaver', 'student');
+  await person('helper', 'staff');
+  await pool.query('UPDATE users SET google_id = $2 WHERE id = $1', [people.leaver.id, `g-${tag}`]);
+  await pool.query('UPDATE users SET google_id = $2 WHERE id = $1', [people.chief.id, `local:${tag}`]);
+  await off('chief', 'leaver', 'helper', 'teacher');
+
+  await setRoles('worker', 'staff', await newRole('Looks only', ['users.edit']));
+  assert.equal((await turnOn('worker', 'leaver')).status, 403, 'editing users is not enough');
+  const desk = await newRole('Front desk', ['users.view', 'turn_on_accounts.edit']);
+  await setRoles('worker', 'staff', desk);
+  const list = await call('worker', 'GET', `/users?off=1&search=${tag}`);
+  assert.deepEqual(Object.fromEntries(list.body.users.map(u => [u.full_name, u.off_reason])),
+    { 'chief Test': 'old_sync', 'leaver Test': 'google', 'helper Test': 'unknown', 'teacher Test': 'unknown' });
+  assert.ok((await call('worker', 'GET', `/users?off=0&search=${tag}`)).body.users.every(u => u.off_reason === null));
+
+  assert.equal((await turnOn('worker', 'leaver')).status, 200);
+  assert.equal((await call('worker', 'GET', `/users/${people.leaver.id}`)).body.off_reason, null);
+  const { rows } = await pool.query(`SELECT actor_id, details FROM audit_log WHERE action = 'account_turned_on' AND target_id = $1`, [people.leaver.id]);
+  assert.deepEqual(rows, [{ actor_id: people.worker.id, details: { email: people.leaver.email, was_off_because: 'google' } }]);
+
+  assert.equal((await turnOn('worker', 'chief')).status, 403, 'a super admin');
+  assert.equal((await turnOn('worker', 'teacher')).status, 403, 'teachers have classroom tools, a front desk does not');
+  await setRoles('helper', 'staff', await newRole('Extra', ['dhcp.view']));
+  await off('helper');
+  assert.equal((await turnOn('worker', 'helper')).status, 403, 'an extra role counts too');
+  assert.deepEqual([await isOn('chief'), await isOn('teacher'), await isOn('helper')], [false, false, false]);
+  await setRoles('helper', 'staff', desk);
+  assert.equal((await turnOn('worker', 'helper')).status, 200, 'the same access as their own');
+
+  assert.equal((await call('chief', 'GET', '/users')).status, 401);
+  assert.equal((await turnOn('boss', 'chief')).status, 200);
+  assert.equal((await call('chief', 'GET', '/users')).status, 200, 'works at once');
+  assert.equal((await turnOn('boss', 'teacher')).status, 200);
+  assert.equal((await call('boss', 'POST', '/users/nobody/turn-on')).status, 404);
+});
+
 test('teachers only reach their own classes', options, async () => {
   const { rows: [cls] } = await pool.query(`INSERT INTO classes (name, teacher_id) VALUES ($1, $2) RETURNING id`, [`Class ${tag}`, people.other.id]);
   assert.equal((await call('other', 'GET', `/classes/${cls.id}`)).status, 200);
