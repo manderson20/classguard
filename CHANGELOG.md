@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.57.9] - 2027-01-01
+## [0.58.0] - 2027-01-01
 
 Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an update.
 
@@ -22,6 +22,11 @@ Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an up
 - **If the update fails on one server, the rest don't start** and keep their version. System Updates then shows which servers are behind, with a button to update just those.
 - An update only counts as successful when DNS works on that server again.
 - Automatic Database Promotion waits for a primary that is being updated, for up to 20 minutes.
+
+### Fixed
+
+- For a few seconds after the DHCP server restarted, such as during an update, it refused devices that renewed their address, and those had to connect again. Now it only answers once it has its networks back, so a device keeps its address and renews a little later.
+- After a restart, the DHCP server has its networks back within about 5 seconds instead of 15.
 
 ### Upgrade notes
 

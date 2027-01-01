@@ -118,9 +118,16 @@ async function getRunningConfig() {
 // config-write is best-effort — it only survives until the next container
 // recreate anyway, which is why scheduler.js also re-runs this periodically.
 // ---------------------------------------------------------------------------
+// Kea starts without subnets and refuses to renew an address that is in none of
+// them, and then the device drops its connection. So the configuration files have
+// it listen to nobody, until it has its subnets. Silence is harmless: the device
+// keeps its address and asks again later.
+const listen = (running, subnets) => ({ ...running['interfaces-config'], interfaces: subnets.length ? ['*'] : [] });
+const isListening = (running) => running['interfaces-config']?.interfaces?.length > 0;
+
 async function applySubnets(subnet4) {
-  const current = await getRunningConfig();
-  await keaCommand('config-set', 'dhcp4', { Dhcp4: { ...current.Dhcp4, subnet4 } });
+  const { Dhcp4 } = await getRunningConfig();
+  await keaCommand('config-set', 'dhcp4', { Dhcp4: { ...Dhcp4, subnet4, 'interfaces-config': listen(Dhcp4, subnet4) } });
   try { await keaCommand('config-write', 'dhcp4', {}); } catch { /* best-effort */ }
 }
 
@@ -261,8 +268,8 @@ async function getRunningConfig6() {
 }
 
 async function applySubnets6(subnet6) {
-  const current = await getRunningConfig6();
-  await keaCommand('config-set', 'dhcp6', { Dhcp6: { ...current.Dhcp6, subnet6 } });
+  const { Dhcp6 } = await getRunningConfig6();
+  await keaCommand('config-set', 'dhcp6', { Dhcp6: { ...Dhcp6, subnet6, 'interfaces-config': listen(Dhcp6, subnet6) } });
   try { await keaCommand('config-write', 'dhcp6', {}); } catch { /* best-effort */ }
 }
 
@@ -292,6 +299,7 @@ module.exports = {
   dbRowToKeaSubnet,
   getRunningConfig,
   applySubnets,
+  isListening,
   getLeases,
   getLease,
   deleteLease,

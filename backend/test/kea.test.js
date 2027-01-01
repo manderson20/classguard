@@ -2,6 +2,8 @@ process.env.JWT_SECRET ||= 'test-secret';
 process.env.DATABASE_URL ||= 'postgresql://nobody@127.0.0.1:1/none';
 process.env.DB_WATCHDOG = 'off';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const axios = require('axios');
@@ -10,14 +12,14 @@ const kea = require('../src/services/kea');
 const dhcpKeaSync = require('../src/services/dhcpKeaSync');
 const serverAddresses = require('../src/services/serverAddresses');
 
-let sent, loaded, rows;
+let sent, loaded, listening, rows;
 beforeEach(() => {
-  sent = []; loaded = [];
+  sent = []; loaded = []; listening = [];
   rows = { dhcp_subnets: [SUBNET], dhcp_options: [], dhcp_reservations: [], nodes: [] };
   process.env.DNS_BIND_IP = '10.0.0.5';
   axios.post = async (url, body) => {
     sent.push(body);
-    if (body.command === 'config-get') return { data: [{ result: 0, arguments: { Dhcp4: { subnet4: loaded } } }] };
+    if (body.command === 'config-get') return { data: [{ result: 0, arguments: { Dhcp4: { subnet4: loaded, 'interfaces-config': { interfaces: listening } } } }] };
     if (body.command === 'lease4-get-all') {
       return { data: [{ result: 0, arguments: { leases: [{ 'ip-address': '10.1.0.9', 'hw-address': 'aa:bb:cc:dd:ee:ff', cltt: 1000, 'valid-lft': 600 }] } }] };
     }
@@ -67,9 +69,25 @@ test('sends the subnets again only when Kea has lost them', async () => {
   const set = sent.find(s => s.command === 'config-set');
   assert.equal(set.arguments.Dhcp4.subnet4[0].subnet, '10.1.0.0/24');
 
-  sent = []; loaded = [{ id: 1 }];
+  assert.deepEqual(set.arguments.Dhcp4['interfaces-config'].interfaces, ['*']);
+
+  sent = []; loaded = [{ id: 1 }]; listening = ['*'];
   assert.equal(await dhcpKeaSync.restoreIfEmpty(), false);
   rows.dhcp_subnets = []; loaded = [];
   assert.equal(await dhcpKeaSync.restoreIfEmpty(), false);
   assert.ok(!sent.some(s => s.command === 'config-set'));
+});
+
+test('Kea listens to nobody while it has no subnets, or it refuses renewals', async () => {
+  for (const [file, key] of [['kea-dhcp4.conf', 'Dhcp4'], ['kea-dhcp6.conf', 'Dhcp6']]) {
+    const text = fs.readFileSync(path.join(__dirname, '../../infrastructure/kea', file), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    assert.deepEqual(JSON.parse(text)[key]['interfaces-config'].interfaces, [], file);
+  }
+  listening = ['*']; rows.dhcp_subnets = [];
+  await dhcpKeaSync.run();
+  assert.deepEqual(sent.find(s => s.command === 'config-set').arguments.Dhcp4['interfaces-config'].interfaces, []);
+
+  // Subnets without listening, such as from the version before an update.
+  rows.dhcp_subnets = [SUBNET]; loaded = [{ id: 1 }]; listening = [];
+  assert.equal(await dhcpKeaSync.restoreIfEmpty(), true);
 });
