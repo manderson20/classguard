@@ -1,14 +1,21 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { LevelBadge, StatusBadge } from '../../components/AiChatBadges';
+import InstructionsLink from '../../components/InstructionsLink';
+import EmptyRow from '../../components/page/EmptyRow';
+import PageHeader from '../../components/page/PageHeader';
+import Pager from '../../components/page/Pager';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
 
 const PAGE = 50;
 
 function ChatsTab({ services }) {
   const { can } = useAuth();
+  const navigate = useNavigate();
   const [filters, setFilters] = useState({ status: 'new', audience: '', service: '', person: '' });
   const [page, setPage] = useState(0);
   const set = (name) => (e) => { setFilters(f => ({ ...f, [name]: e.target.value })); setPage(0); };
@@ -29,70 +36,56 @@ function ChatsTab({ services }) {
 
   return (
     <>
-      <div className="flex flex-wrap gap-3 mb-4">
-        <select className="input !w-auto" aria-label="Status" value={filters.status} onChange={set('status')}>
-          <option value="new">Waiting for review</option>
-          <option value="flagged">All flagged</option>
-          <option value="follow_up">Following up</option>
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-3 mb-4">
+        <select className="input sm:w-auto!" aria-label="Status" value={filters.status} onChange={set('status')}>
+          <option value="new">Waiting for Review</option>
+          <option value="flagged">All Flagged</option>
+          <option value="follow_up">Following Up</option>
           <option value="resolved">Resolved</option>
-          <option value="no_concern">No concern</option>
-          <option value="">All chats</option>
+          <option value="no_concern">No Concern</option>
+          <option value="">All Chats</option>
         </select>
         {both && (
-          <select className="input !w-auto" aria-label="Students or staff" value={filters.audience} onChange={set('audience')}>
-            <option value="">Students and staff</option>
+          <select className="input sm:w-auto!" aria-label="Students or staff" value={filters.audience} onChange={set('audience')}>
+            <option value="">Students and Staff</option>
             <option value="student">Students</option>
             <option value="staff">Staff</option>
           </select>
         )}
-        <select className="input !w-auto" aria-label="Service" value={filters.service} onChange={set('service')}>
-          <option value="">All services</option>
+        <select className="input sm:w-auto!" aria-label="Service" value={filters.service} onChange={set('service')}>
+          <option value="">All Services</option>
           {services.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
         </select>
-        <input className="input !w-56" placeholder="Name or email" value={filters.person} onChange={set('person')} />
+        <input type="search" className="input sm:w-56!" placeholder="Name or Email" aria-label="Name or email" value={filters.person} onChange={set('person')} />
       </div>
 
-      <div className="card overflow-x-auto">
-        {isLoading ? <div className="p-6 text-slate-400 text-sm">Loading…</div>
-          : error ? <div className="p-6 text-red-600 text-sm">{error.message}</div>
-          : !chats.length ? (
-            <div className="p-12 text-center text-slate-400 text-sm">
-              {filters.status === 'new' ? 'Nothing is waiting for review.' : 'No chats match these filters.'}
-            </div>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-100">
-                <tr>{['Person', 'Service', 'Flagged for', 'Status', 'Messages', 'Last message', ''].map(h => (
-                  <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
-                ))}</tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {chats.map(c => (
-                  <tr key={c.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-700">{c.person}{c.audience === 'staff' && <span className="ml-2 text-xs text-slate-400">Staff</span>}</div>
-                      <div className="text-xs text-slate-400">{c.email}</div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">{c.service}</td>
-                    <td className="px-4 py-3"><LevelBadge level={c.level} /> <span className="text-slate-600">{c.category}</span></td>
-                    <td className="px-4 py-3"><StatusBadge status={c.status} /></td>
-                    <td className="px-4 py-3 text-slate-500">{c.turns}</td>
-                    <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">{new Date(c.last_at).toLocaleString()}</td>
-                    <td className="px-4 py-3 text-right"><Link className="text-primary-600 hover:underline" to={`/admin/ai-chats/${c.id}`}>Open</Link></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+      {error && <p role="alert" className="text-sm text-red-600 mb-3">{error.message}</p>}
+      <div className="table-card table-stack">
+        <table>
+          <thead><tr><th>Person</th><th>Service</th><th>Flagged For</th><th>Status</th><th>Messages</th><th>Last Message</th></tr></thead>
+          <tbody>
+            {!chats.length && !error && (
+              <EmptyRow loading={isLoading} columns={6}>{filters.status === 'new' ? 'Nothing is waiting for review.' : 'No chats match these filters.'}</EmptyRow>
+            )}
+            {chats.map(c => (
+              <tr key={c.id} className="cursor-pointer" onClick={() => navigate(`/admin/ai-chats/${c.id}`)}>
+                <td>
+                  <Link className="font-semibold text-primary-700 hover:underline" to={`/admin/ai-chats/${c.id}`} onClick={e => e.stopPropagation()}>{c.person}</Link>
+                  {c.audience === 'staff' && <span className="ml-2 text-xs text-slate-500">Staff</span>}
+                  <span className="block text-xs text-slate-500 break-all">{c.email}</span>
+                </td>
+                <td>{c.service}</td>
+                <td>{c.level && <><LevelBadge level={c.level} /> <span className="block text-slate-600">{c.category}</span></>}</td>
+                <td><StatusBadge status={c.status} /></td>
+                <td data-label="Messages">{c.turns}</td>
+                <td className="whitespace-nowrap" data-label="Last Message">{new Date(c.last_at).toLocaleString()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-      {total > PAGE && (
-        <div className="flex items-center gap-3 mt-3 text-sm text-slate-500">
-          <button className="btn-secondary btn-sm" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Newer</button>
-          <span>{page * PAGE + 1} to {Math.min((page + 1) * PAGE, total)} of {total}</span>
-          <button className="btn-secondary btn-sm" disabled={(page + 1) * PAGE >= total} onClick={() => setPage(p => p + 1)}>Older</button>
-        </div>
-      )}
-      <p className="text-xs text-slate-400 mt-3">
+      <Pager page={page + 1} pages={Math.ceil(total / PAGE)} onChange={p => setPage(p - 1)} />
+      <p className="text-xs text-slate-500 mt-3">
         Opening a chat is recorded in the Device View Audit. Your own chats aren&apos;t listed.
       </p>
     </>
@@ -101,32 +94,29 @@ function ChatsTab({ services }) {
 
 function ServicesTab({ services }) {
   return (
-    <div className="card overflow-x-auto max-w-3xl">
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 border-b border-slate-100">
-          <tr>{['Service', 'What is recorded', 'Last 7 days', 'Last message'].map(h => (
-            <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>
-          ))}</tr>
-        </thead>
-        <tbody className="divide-y divide-slate-50">
-          {services.map(s => (
-            <tr key={s.key}>
-              <td className="px-4 py-3 font-medium text-slate-700">{s.label}</td>
-              <td className="px-4 py-3 text-slate-600">{s.replies ? 'Messages and replies' : 'Messages only'}</td>
-              <td className="px-4 py-3 text-slate-600">
-                {s.prompts} message{s.prompts === 1 ? '' : 's'}
-                {s.problem && <div className="text-xs text-amber-700">{s.missing} without a reply. The site may have changed.</div>}
-              </td>
-              <td className="px-4 py-3 text-xs text-slate-400">{s.last_at ? new Date(s.last_at).toLocaleString() : 'Never'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="text-xs text-slate-400 p-4 border-t border-slate-100">
-        Only typed messages in school-managed Chrome are read. Pictures, voice chats, uploaded files, AI apps, other
-        browsers and other AI sites are not.
+    <>
+      <div className="table-card table-stack">
+        <table>
+          <thead><tr><th>Service</th><th>What Is Recorded</th><th>Last 7 Days</th><th>Last Message</th></tr></thead>
+          <tbody>
+            {services.map(s => (
+              <tr key={s.key}>
+                <td className="font-semibold text-slate-900">{s.label}</td>
+                <td>{s.replies ? 'Messages and replies' : 'Messages only'}</td>
+                <td data-label="Last 7 Days">
+                  {s.prompts} message{s.prompts === 1 ? '' : 's'}
+                  {s.problem && <span className="block"><Status kind="warn">{s.missing} without a reply</Status></span>}
+                </td>
+                <td className="whitespace-nowrap" data-label="Last Message">{s.last_at ? new Date(s.last_at).toLocaleString() : 'Never'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500 mt-3">
+        Only typed messages in school-managed Chrome are read. <InstructionsLink to="ai-chats" />
       </p>
-    </div>
+    </>
   );
 }
 
@@ -145,11 +135,11 @@ function RecordSwitch({ name, label, on, disabled, onChange }) {
       <div className="flex items-center justify-between gap-4">
         <div>
           <div className="text-sm font-medium text-slate-800">{label}</div>
-          <div className="text-xs text-slate-500">{on ? 'On. A short notice is shown on AI sites.' : 'Off. Nothing is recorded.'}</div>
+          <div className="text-sm text-slate-500 mt-0.5">{on ? <><Status kind="good">On</Status>. A short notice is shown on AI sites.</> : <><Status kind="off">Off</Status>. Nothing is recorded.</>}</div>
         </div>
         <button type="button" disabled={disabled} className={on ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'}
           onClick={() => (on ? onChange({ [name]: false }) : setAsking(true))}>
-          {on ? 'Turn off' : 'Turn on'}
+          {on ? 'Turn Off' : 'Turn On'}
         </button>
       </div>
       {asking && !on && (
@@ -161,7 +151,7 @@ function RecordSwitch({ name, label, on, disabled, onChange }) {
           <p className="text-xs mt-2">ClassGuard keeps your name and the time with this change.</p>
           <div className="flex gap-2 mt-3">
             <button type="button" className="btn-primary btn-sm" disabled={!told || disabled}
-              onClick={() => { onChange({ [name]: true, notice_confirmed: true }); close(); }}>Start recording</button>
+              onClick={() => { onChange({ [name]: true, notice_confirmed: true }); close(); }}>Start Recording</button>
             <button type="button" className="btn-secondary btn-sm" onClick={close}>Cancel</button>
           </div>
         </div>
@@ -198,41 +188,39 @@ function SettingsForm({ saved }) {
 
   return (
     <div className="max-w-2xl space-y-5">
-      <div className="card px-6 py-2">
-        <RecordSwitch name="record_students" label="Record student AI chats" on={saved.record_students} disabled={!canEdit || save.isPending} onChange={save.mutate} />
-        <RecordSwitch name="record_staff" label="Record staff AI chats" on={saved.record_staff} disabled={!canEdit || save.isPending} onChange={save.mutate} />
-        <p className="text-xs text-slate-500 py-3">
-          Devices pick up a change within about a minute. Turning recording off keeps the chats already recorded until
-          their time is up. Whether students can open an AI site at all is still set in their policy.
+      <div className="card px-4 sm:px-6 py-2">
+        <RecordSwitch name="record_students" label="Record Student AI Chats" on={saved.record_students} disabled={!canEdit || save.isPending} onChange={save.mutate} />
+        <RecordSwitch name="record_staff" label="Record Staff AI Chats" on={saved.record_staff} disabled={!canEdit || save.isPending} onChange={save.mutate} />
+        <p className="text-sm text-slate-500 py-3">
+          Turning recording off keeps chats already recorded. A student's policy still decides which AI sites open.
         </p>
       </div>
 
-      <form className="card p-6 space-y-4" onSubmit={e => {
+      <form className="card p-4 sm:p-6 space-y-4" onSubmit={e => {
         e.preventDefault();
         save.mutate({ ...form, keep_days: Number(form.keep_days), keep_flagged_days: Number(form.keep_flagged_days) });
       }}>
-        <h2 className="text-sm font-semibold text-slate-700">Who gets emails</h2>
-        <p className="text-xs text-slate-500">
-          Urgent chats send an email right away, and each morning there&apos;s a reminder if anything is still waiting. Emails
-          never include a name or what was typed. Separate addresses with commas. Email is set up under Settings.
+        <h2 className="font-semibold text-slate-900">Who Gets Emails</h2>
+        <p className="text-sm text-slate-500">
+          Urgent chats send an email right away. Separate addresses with commas. <InstructionsLink to="ai-chats" />
         </p>
-        <label className="block text-xs font-medium text-slate-600">Student chats
+        <label className="block text-sm font-medium text-slate-700">Student Chats
           <input className="input mt-1" placeholder="counselor@example.org" {...field('alert_emails_students')} />
         </label>
-        <label className="block text-xs font-medium text-slate-600">Staff chats
+        <label className="block text-sm font-medium text-slate-700">Staff Chats
           <input className="input mt-1" placeholder="hr@example.org" {...field('alert_emails_staff')} />
         </label>
 
-        <h2 className="text-sm font-semibold text-slate-700 pt-2">How long chats are kept</h2>
+        <h2 className="font-semibold text-slate-900 pt-2">How Long Chats Are Kept</h2>
         <div className="grid sm:grid-cols-2 gap-4">
-          <label className="block text-xs font-medium text-slate-600">Ordinary chats (days)
+          <label className="block text-sm font-medium text-slate-700">Ordinary Chats (Days)
             <input type="number" min="1" max="3650" required className="input mt-1" {...field('keep_days')} />
           </label>
-          <label className="block text-xs font-medium text-slate-600">Flagged chats, after they&apos;re resolved (days)
+          <label className="block text-sm font-medium text-slate-700">Flagged chats, after they&apos;re resolved (days)
             <input type="number" min="1" max="3650" required className="input mt-1" {...field('keep_flagged_days')} />
           </label>
         </div>
-        <p className="text-xs text-slate-500">
+        <p className="text-sm text-slate-500">
           Flagged chats that are waiting for review or being followed up are kept until someone finishes with them.
         </p>
         {save.error && <p className="text-sm text-red-600">{save.error.message}</p>}
@@ -240,8 +228,8 @@ function SettingsForm({ saved }) {
       </form>
 
       {saved.history.length > 0 && (
-        <div className="card p-6">
-          <h2 className="text-sm font-semibold text-slate-700 mb-2">Recent changes</h2>
+        <div className="card p-4 sm:p-6">
+          <h2 className="font-semibold text-slate-900 mb-2">Recent Changes</h2>
           <ul className="text-sm text-slate-600 space-y-1">
             {saved.history.map(h => (
               <li key={h.at}>
@@ -278,34 +266,25 @@ export default function AiChatsPage() {
   const recording = data && [data.record_students && 'students', data.record_staff && 'staff'].filter(Boolean);
 
   return (
-    <div className="p-6">
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold text-slate-900">AI Chats</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          What people type into AI websites in school-managed Chrome, checked for concerning words and phrases.
-        </p>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="AI Chats">
+        AI chats in school-managed Chrome, checked for concerning words.
+      </PageHeader>
 
       {recording && (
-        <div className={`mb-4 px-4 py-2 rounded-lg text-sm ${recording.length ? 'bg-slate-100 text-slate-700' : 'bg-amber-50 text-amber-900 border border-amber-200'}`}>
-          {recording.length ? `Recording is on for ${recording.join(' and ')}.` : 'Recording is off. Nothing new is being recorded.'}
-        </div>
+        <p className="text-sm mb-4">
+          {recording.length ? <Status kind="good">Recording is on for {recording.join(' and ')}.</Status>
+            : <Status kind="warn">Recording is off. Nothing new is being recorded.</Status>}
+        </p>
       )}
       {problems.length > 0 && (
-        <div className="mb-4 px-4 py-2 rounded-lg text-sm bg-amber-50 text-amber-900 border border-amber-200">
+        <div className="mb-4 px-4 py-3 rounded-lg text-sm bg-amber-50 text-amber-900 border border-amber-200">
           Replies from {problems.map(s => s.label).join(' and ')} aren&apos;t being read. The site may have changed its design.
           Messages people type are still recorded and checked.
         </div>
       )}
 
-      <div className="flex gap-1 border-b border-slate-200 mb-5">
-        {tabs.map(([key, label]) => (
-          <button key={key} type="button" onClick={() => setTab(key)}
-            className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${tab === key ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>
-            {label}
-          </button>
-        ))}
-      </div>
+      {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
 
       {tab === 'chats' && <ChatsTab services={services} />}
       {tab === 'services' && <ServicesTab services={services} />}

@@ -31,13 +31,13 @@ export default function MacLocationMode({ info }) {
   return (
     <form className="card p-5 space-y-4" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
       <div>
-        <h2 className="font-semibold text-slate-900">Finding lost Macs</h2>
+        <h2 className="font-semibold text-slate-900">Finding Lost Macs</h2>
         <p className="text-sm text-slate-500">When Macs report where they are. Mark a Mac lost and see its location under System &gt; Lost Mode.</p>
       </div>
       <fieldset className="space-y-3">
-        <legend className="sr-only">When Macs report their location</legend>
-        {option('lost', 'Only when marked lost (recommended)', 'A Mac reports about every 5 minutes from when you mark it lost until you mark it found.')}
-        {option('always', 'All the time', 'Every Mac also reports about every 15 minutes, on and off campus, including at students\' homes. Only the latest place is kept unless the Mac is lost.')}
+        <legend className="sr-only">When Macs Report Their Location</legend>
+        {option('lost', 'Only When Marked Lost (Recommended)', 'A Mac reports about every 5 minutes from when you mark it lost until you mark it found.')}
+        {option('always', 'All the Time', 'Every Mac also reports about every 15 minutes, on and off campus, including at students\' homes. Only the latest place is kept unless the Mac is lost.')}
       </fieldset>
 
       {info.location_mode === 'always' && !changed && (

@@ -1,14 +1,20 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router';
 import { useSocket } from '../../contexts/SocketContext';
+import { Icon } from '@mdi/react';
+import { mdiCheck, mdiCheckCircleOutline, mdiClose, mdiEyeOffOutline, mdiFlag, mdiFlagOutline, mdiLockOpenVariantOutline, mdiLockOutline } from '@mdi/js';
 import api from '../../lib/api';
+import { ask } from '../../lib/ask';
+import { HelpLink } from '../../components/page/PageHeader';
 import AuthedImage from '../../components/AuthedImage';
+
+const ICON_BUTTON = 'inline-flex items-center justify-center rounded-lg p-1.5 -m-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900 flex-shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
 
 // ---------------------------------------------------------------------------
 // Pulse Score Gauge (SVG arc, no library needed)
 // ---------------------------------------------------------------------------
 const GAUGE_CX = 100, GAUGE_CY = 105, GAUGE_R = 72;
-const GAUGE_START = 135, GAUGE_SWEEP = 270;
+const GAUGE_START = 225, GAUGE_SWEEP = 270;
 
 function polarXY(cx, cy, r, deg) {
   const rad = (deg - 90) * (Math.PI / 180);
@@ -43,7 +49,7 @@ function PulseGauge({ score, participation, comprehension, focus }) {
 
   return (
     <div className="flex flex-col items-center">
-      <svg viewBox="0 0 200 140" className="w-44">
+      <svg viewBox="10 20 180 148" className="w-40">
         {/* Background arc */}
         <path
           d={arcPath(GAUGE_CX, GAUGE_CY, GAUGE_R, GAUGE_START, bgEnd)}
@@ -61,20 +67,20 @@ function PulseGauge({ score, participation, comprehension, focus }) {
           {score}
         </text>
         <text x={GAUGE_CX} y={GAUGE_CY + 26} textAnchor="middle"
-          fontSize="9" fill="#94a3b8">
+          fontSize="10.5" fill="#64748b">
           {scoreLabel(score)}
         </text>
       </svg>
       {/* Sub-scores */}
-      <div className="flex gap-4 text-center mt-1">
+      <div className="flex gap-3 text-center mt-1">
         {[
           { label: 'Participation', value: participation },
           { label: 'Comprehension', value: comprehension },
           { label: 'Focus', value: focus },
         ].map(s => (
           <div key={s.label}>
-            <p className="text-[11px] font-bold text-slate-700">{s.value}%</p>
-            <p className="text-[9px] text-slate-400">{s.label}</p>
+            <p className="text-sm font-bold text-slate-800">{s.value}%</p>
+            <p className="text-xs text-slate-500">{s.label}</p>
           </div>
         ))}
       </div>
@@ -93,15 +99,14 @@ function McBarChart({ options, totalResponses }) {
         return (
           <div key={opt.id}>
             <div className="flex items-center justify-between mb-0.5">
-              <span className={`text-xs font-medium truncate flex-1 mr-2 ${opt.is_correct ? 'text-emerald-700' : 'text-slate-600'}`}>
-                {opt.is_correct && <span className="mr-1">✓</span>}
-                {opt.text}
+              <span className={`text-sm font-medium flex-1 mr-2 ${opt.is_correct ? 'text-emerald-700' : 'text-slate-600'}`}>
+                {opt.text}{opt.is_correct && <Icon path={mdiCheck} size={0.7} className="inline ml-1" title="Correct" />}
               </span>
-              <span className="text-xs text-slate-400 flex-shrink-0">{opt.count}</span>
+              <span className="text-sm font-semibold text-slate-700 flex-shrink-0">{opt.count}</span>
             </div>
             <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${opt.is_correct ? 'bg-emerald-400' : 'bg-indigo-400'}`}
+                className={`h-full rounded-full transition-all duration-500 ${opt.is_correct ? 'bg-emerald-400' : 'bg-primary-400'}`}
                 style={{ width: `${(opt.count / max) * 100}%` }}
               />
             </div>
@@ -119,31 +124,18 @@ function ResponseFeed({ responses, onFlag, onHide }) {
   return (
     <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
       {responses.length === 0 && (
-        <p className="text-xs text-slate-400 text-center py-4">No responses yet</p>
+        <p className="text-sm text-slate-500 text-center py-4">No responses yet</p>
       )}
       {responses.map((r, i) => (
-        <div key={r.id || i} className={`text-xs p-2.5 rounded-lg border group relative
-          ${r.is_flagged ? 'border-amber-300 bg-amber-50' : 'border-slate-100 bg-slate-50'}`}>
-          <div className="flex items-start justify-between gap-2">
-            <span className="text-slate-400 flex-shrink-0 font-mono">#{r.anonymousOrder}</span>
-            <p className="text-slate-700 flex-1 leading-relaxed">{r.text_value}</p>
-            <div className="hidden group-hover:flex items-center gap-1 flex-shrink-0">
-              <button
-                onClick={() => onFlag(r)}
-                className={`text-[10px] px-1.5 py-0.5 rounded ${r.is_flagged ? 'text-amber-600 hover:text-amber-800' : 'text-slate-400 hover:text-amber-600'}`}
-                title={r.is_flagged ? 'Unflag' : 'Flag'}
-              >
-                {r.is_flagged ? '⚑' : '⚐'}
-              </button>
-              <button
-                onClick={() => onHide(r)}
-                className="text-[10px] text-slate-400 hover:text-rose-500 px-1.5 py-0.5 rounded"
-                title="Hide from class display"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
+        <div key={r.id || i} className={`flex items-start gap-3 text-sm px-3 py-2 rounded-lg border ${r.is_flagged ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
+          <span className="text-slate-500">#{r.anonymousOrder}</span>
+          <p className="text-slate-800 flex-1 min-w-0 break-words">{r.text_value}</p>
+          <button type="button" onClick={() => onFlag(r)} className={ICON_BUTTON} title={r.is_flagged ? 'Unflag' : 'Flag'} aria-label={r.is_flagged ? 'Unflag' : 'Flag'}>
+            <Icon path={r.is_flagged ? mdiFlag : mdiFlagOutline} size={0.75} className={r.is_flagged ? 'text-amber-600' : ''} />
+          </button>
+          <button type="button" onClick={() => onHide(r)} className={ICON_BUTTON} title="Hide from class display" aria-label="Hide from class display">
+            <Icon path={mdiEyeOffOutline} size={0.75} />
+          </button>
         </div>
       ))}
     </div>
@@ -212,19 +204,19 @@ function QuestionPanel({ agg, liveResponses, joinedCount }) {
   }, [hiding]);
 
   return (
-    <div className="border border-slate-200 rounded-xl p-4 space-y-3">
+    <section className="card p-5 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <span className="text-[10px] font-semibold text-indigo-500 uppercase tracking-wide">
+          <span className="text-sm text-slate-500">
             {question.type === 'multiple_choice' ? 'Multiple Choice' :
              question.type === 'true_false'      ? 'True / False'    :
              question.type === 'exit_ticket'     ? 'Exit Ticket'     : 'Short Answer'}
           </span>
-          <p className="text-sm font-semibold text-slate-800 mt-0.5 leading-snug">{question.prompt}</p>
+          <p className="font-semibold text-slate-900 mt-0.5 leading-snug">{question.prompt}</p>
         </div>
-        <span className="text-xs font-bold text-slate-500 bg-slate-100 rounded-full px-2 py-0.5 flex-shrink-0">
+        <span className="text-sm font-bold text-slate-700 bg-slate-100 rounded-full px-3 py-0.5 flex-shrink-0">
           {total}{joinedCount > 0 ? `/${joinedCount}` : ''}{' '}
-          <span className="font-normal text-slate-400">responded</span>
+          <span className="font-normal text-slate-600">responded</span>
         </span>
       </div>
 
@@ -235,7 +227,7 @@ function QuestionPanel({ agg, liveResponses, joinedCount }) {
       {(aggregate?.type === 'list') && (
         <ResponseFeed responses={merged} onFlag={handleFlag} onHide={handleHide} />
       )}
-    </div>
+    </section>
   );
 }
 
@@ -397,7 +389,7 @@ export default function TeachSession() {
   }, [locked, sessionId]);
 
   const endSession = useCallback(async () => {
-    if (!window.confirm('End this session? Students will be notified.')) return;
+    if (!await ask({ title: 'End this session?', text: 'Students will be notified.', action: 'End Session' })) return;
     setEnding(true);
     try {
       await api.post(`/classpulse/sessions/${sessionId}/end`, {});
@@ -419,7 +411,7 @@ export default function TeachSession() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-slate-50">
+      <div className="flex items-center justify-center min-h-[70vh] p-4">
         <div className="text-slate-400 text-sm">Loading session…</div>
       </div>
     );
@@ -427,10 +419,10 @@ export default function TeachSession() {
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-screen bg-slate-50">
+      <div className="flex items-center justify-center min-h-[70vh] p-4">
         <div className="text-center">
-          <p className="text-rose-600 font-medium mb-3">{error}</p>
-          <button onClick={() => navigate('/classpulse')} className="btn btn-secondary text-sm">
+          <p className="text-red-700 font-medium mb-3">{error}</p>
+          <button onClick={() => navigate('/classpulse')} className="btn-secondary">
             Back to ClassPulse
           </button>
         </div>
@@ -440,36 +432,36 @@ export default function TeachSession() {
 
   if (sessionEnded) {
     return (
-      <div className="flex items-center justify-center h-screen bg-slate-50">
-        <div className="bg-white rounded-2xl shadow-lg p-10 max-w-sm w-full text-center">
-          <div className="text-4xl mb-3">✅</div>
-          <h1 className="text-xl font-bold text-slate-800 mb-2">Session ended</h1>
+      <div className="flex items-center justify-center min-h-[70vh] p-4">
+        <div className="card p-8 max-w-sm w-full text-center">
+          <Icon path={mdiCheckCircleOutline} size={2} className="text-green-600 mx-auto mb-3" />
+          <h1 className="text-xl font-bold text-slate-800 mb-2">Session Ended</h1>
           {pulseScore && (
             <p className="text-sm text-slate-500 mb-1">
               Final Pulse Score: <span className="font-bold" style={{ color: scoreColor(pulseScore.score) }}>{pulseScore.score}</span>
             </p>
           )}
-          <p className="text-sm text-slate-400 mb-6">Students have been notified.</p>
+          <p className="text-sm text-slate-500 mb-6">Students have been notified.</p>
           <div className="flex flex-col gap-3">
             <button
               onClick={() => navigate(`/classpulse/sessions/${sessionId}/results`)}
-              className="btn btn-primary w-full text-sm"
+              className="btn-primary w-full justify-center"
             >
-              View results
+              View Results
             </button>
             {dashboard?.session?.class_id && (
               <button
                 onClick={() => navigate(`/classes/${dashboard.session.class_id}/lesson`)}
-                className="btn btn-secondary w-full text-sm"
+                className="btn-secondary w-full justify-center"
               >
-                Back to class
+                Back to Class
               </button>
             )}
             <div className="flex gap-3">
-              <button onClick={() => navigate('/classpulse/lessons')} className="btn btn-secondary flex-1 text-sm">
+              <button onClick={() => navigate('/classpulse/lessons')} className="btn-secondary flex-1 justify-center">
                 Lesson Library
               </button>
-              <button onClick={() => navigate('/classpulse')} className="btn btn-secondary flex-1 text-sm">
+              <button onClick={() => navigate('/classpulse')} className="btn-secondary flex-1 justify-center">
                 ClassPulse Hub
               </button>
             </div>
@@ -498,87 +490,63 @@ export default function TeachSession() {
   const joinCode = session?.join_code?.toUpperCase() ?? '';
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-slate-100">
+    <div className="flex flex-col md:h-[calc(100%+5rem)] md:-mb-20 md:overflow-hidden">
 
       {/* ── Header ───────────────────────────────────────────────────────── */}
-      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center gap-4 flex-shrink-0">
-        {/* Way back to the live class view this lesson was launched from */}
-        {session?.class_id && (
-          <Link
-            to={`/classes/${session.class_id}/lesson`}
-            className="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex-shrink-0"
-            title="Back to the live class view — this lesson keeps running"
-          >
-            ← Class
-          </Link>
-        )}
-        <div className="min-w-0 flex-1">
-          <h1 className="text-base font-bold text-slate-800 truncate leading-tight">
-            {session?.lesson_title || 'Live Session'}
-          </h1>
-          <p className="text-xs text-slate-400 leading-none mt-0.5">
-            {session?.class_name || 'Open session'}
+      <header className="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-3 flex-shrink-0">
+        <div className="min-w-0 flex-1 max-lg:basis-full">
+          {/* Way back to the live class view this lesson was launched from */}
+          {session?.class_id && (
+            <Link
+              to={`/classes/${session.class_id}/lesson`}
+              className="text-sm text-primary-700 hover:underline inline-flex items-center pointer-coarse:min-h-11"
+              title="Back to the live class. This lesson keeps running."
+            >
+              ← Class
+            </Link>
+          )}
+          <h1 className="text-lg font-bold text-slate-900 truncate leading-tight">{session?.lesson_title || 'Live Session'}</h1>
+          <p className="text-sm text-slate-500">
+            {session?.class_name || 'Open session'} ·{' '}
+            <span className="inline-flex items-center gap-1.5 font-medium text-green-700">
+              <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />{studentCount} joined
+            </span>
           </p>
         </div>
 
-        {/* Projector view — anonymous live results for the board */}
-        <button
+        <div className="flex items-center gap-2 bg-primary-50 border border-primary-200 rounded-lg px-3 py-1.5 text-primary-700">
+          <span className="text-sm">Join</span>
+          <span className="font-mono font-bold tracking-widest text-lg leading-tight">{joinCode}</span>
+        </div>
+
+        <HelpLink />
+        {/* Classroom display screen view: anonymous live results for the board */}
+        <button type="button" className="btn-secondary"
           onClick={() => window.open(`/classpulse/sessions/${sessionId}/present`, '_blank', 'noopener')}
-          title="Open the class-facing results screen (word clouds, live bars, big join code) — put it on the projector"
-          className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100 transition-colors flex-shrink-0"
-        >
+          title="Open the results screen for the classroom display screen">
           Show to Class
         </button>
-
-        {/* Join code */}
-        <div className="flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-1.5 flex-shrink-0">
-          <span className="text-[10px] text-indigo-400 font-semibold uppercase">Join</span>
-          <span className="font-mono font-bold text-indigo-700 tracking-widest text-sm">{joinCode}</span>
-        </div>
-
-        {/* Live indicator */}
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="text-xs font-medium text-emerald-600">{studentCount} joined</span>
-        </div>
-
-        {/* Lock toggle */}
-        <button
-          onClick={toggleLock}
-          disabled={locking}
-          className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors flex-shrink-0
-            ${locked
-              ? 'bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100'
-              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'}`}
-        >
-          {locked ? '🔒 Locked' : '🔓 Unlocked'}
+        <button type="button" onClick={toggleLock} disabled={locking} aria-pressed={locked}
+          className={locked ? 'btn bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100' : 'btn-secondary'}>
+          <Icon path={locked ? mdiLockOutline : mdiLockOpenVariantOutline} size={0.7} />{locked ? 'Locked' : 'Unlocked'}
         </button>
-
-        {/* End session */}
-        <button
-          onClick={endSession}
-          disabled={ending}
-          className="btn btn-danger text-xs py-1.5 px-4 flex-shrink-0"
-        >
-          {ending ? 'Ending…' : 'End Session'}
-        </button>
+        <button type="button" onClick={endSession} disabled={ending} className="btn-danger">{ending ? 'Ending…' : 'End Session'}</button>
       </header>
 
       {/* ── Body ─────────────────────────────────────────────────────────── */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 max-md:flex-col-reverse md:overflow-hidden">
 
         {/* Left panel */}
-        <aside className="w-56 flex-shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+        <aside className="md:w-64 flex-shrink-0 bg-white md:border-r border-slate-200 md:overflow-y-auto divide-y divide-slate-100">
 
             {/* Pulse gauge — neutral placeholder until someone joins, so the
                 teacher isn't greeted by an alarming red 0 on an empty room */}
-            <div className="px-3 py-4 flex flex-col items-center">
-              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-2">Pulse Score</p>
+            <div className="p-4 flex flex-col items-center">
+              <p className="text-sm font-semibold text-slate-900 mb-2">Pulse Score</p>
               {studentCount === 0 || (currentPage && questionAggregates?.length === 0) ? (
-                <div className="w-44 h-32 flex flex-col items-center justify-center text-center">
+                <div className="h-32 flex flex-col items-center justify-center text-center">
                   <span className="text-3xl font-bold text-slate-300">—</span>
-                  <span className="text-[10px] text-slate-400 mt-1">
+                  <span className="text-xs text-slate-500 mt-1">
                     {studentCount === 0
                       ? 'Waiting for students to join'
                       : 'No question on this slide'}
@@ -595,24 +563,24 @@ export default function TeachSession() {
             </div>
 
             {/* Students */}
-            <div className="px-3 py-3">
-              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-2">
+            <div className="p-4">
+              <p className="text-sm font-semibold text-slate-900 mb-2">
                 Students ({studentCount} active{disconnectedStudents.length > 0 ? `, ${disconnectedStudents.length} away` : ''})
               </p>
-              <div className="space-y-0.5 max-h-40 overflow-y-auto">
+              <div className="space-y-1 max-h-60 overflow-y-auto">
                 {activeStudents.length === 0 && liveJoined.length === 0 && (
-                  <p className="text-[11px] text-slate-400 italic">Waiting for students…</p>
+                  <p className="text-sm text-slate-500">Waiting for students…</p>
                 )}
                 {activeStudents.map(s => (
-                  <div key={s.student_id} className="flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0" />
-                    <span className="text-[11px] text-slate-700 truncate">{s.full_name || s.email}</span>
+                  <div key={s.student_id} className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-green-500 flex-shrink-0" />
+                    <span className="text-sm text-slate-800 truncate">{s.full_name || s.email}</span>
                   </div>
                 ))}
                 {disconnectedStudents.map(s => (
-                  <div key={s.student_id} className="flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-300 flex-shrink-0" />
-                    <span className="text-[11px] text-slate-400 truncate">{s.full_name || s.email}</span>
+                  <div key={s.student_id} className="flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-slate-300 flex-shrink-0" />
+                    <span className="text-sm text-slate-500 truncate">{s.full_name || s.email} (away)</span>
                   </div>
                 ))}
               </div>
@@ -620,21 +588,21 @@ export default function TeachSession() {
 
             {/* Help requests */}
             {helpRequests.length > 0 && (
-              <div className="px-3 py-3">
-                <p className="text-[10px] font-semibold text-amber-500 uppercase tracking-widest mb-2">
-                  🤚 Help Requests ({helpRequests.length})
+              <div className="p-4">
+                <p className="text-sm font-semibold text-slate-900 mb-2">
+                  Help Requests ({helpRequests.length})
                 </p>
                 <div className="space-y-1.5">
                   {helpRequests.map((h, i) => (
-                    <div key={i} className="bg-amber-50 rounded-lg px-2 py-1.5 flex items-start justify-between gap-1">
-                      <div>
-                        <p className="text-[11px] font-semibold text-amber-800">{h.studentName}</p>
+                    <div key={i} className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-amber-900">{h.studentName}</p>
                         {h.message && (
-                          <p className="text-[10px] text-amber-600 mt-0.5 line-clamp-2">{h.message}</p>
+                          <p className="text-sm text-amber-800 break-words">{h.message}</p>
                         )}
-                        <p className="text-[9px] text-amber-400 mt-0.5">{timeSince(h.ts, now)}</p>
+                        <p className="text-xs text-amber-800">{timeSince(h.ts, now)}</p>
                       </div>
-                      <button onClick={() => dismissHelp(i)} className="text-amber-400 hover:text-amber-600 text-xs flex-shrink-0">✕</button>
+                      <button type="button" onClick={() => dismissHelp(i)} className={ICON_BUTTON} title="Dismiss" aria-label="Dismiss"><Icon path={mdiClose} size={0.7} /></button>
                     </div>
                   ))}
                 </div>
@@ -643,48 +611,47 @@ export default function TeachSession() {
 
             {/* Off-task alerts */}
             {offTaskAlerts.length > 0 && (
-              <div className="px-3 py-3">
-                <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-2">
-                  Off-task ({offTaskAlerts.length})
+              <div className="p-4">
+                <p className="text-sm font-semibold text-slate-900 mb-2">
+                  Off-Task ({offTaskAlerts.length})
                 </p>
                 <div className="space-y-1.5">
                   {offTaskAlerts.map((a, i) => {
                     const alertStudent = students?.find(s => s.student_id === a.studentId);
                     return (
-                    <div key={i} className="bg-rose-50 rounded-lg px-2 py-1.5 flex items-start justify-between gap-1">
-                      <div>
-                        <p className="text-[11px] font-semibold text-rose-700">{alertStudent?.full_name || alertStudent?.email || 'Unknown'}</p>
-                        {a.title && <p className="text-[10px] text-rose-500 mt-0.5 truncate">{a.title}</p>}
-                        <p className="text-[9px] text-rose-300 mt-0.5">{timeSince(a.ts, now)}</p>
+                    <div key={i} className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-red-800">{alertStudent?.full_name || alertStudent?.email || 'Unknown'}</p>
+                        {a.title && <p className="text-sm text-red-700 break-words line-clamp-2">{a.title}</p>}
+                        <p className="text-xs text-red-700">{timeSince(a.ts, now)}</p>
                       </div>
-                      <button onClick={() => dismissOffTask(i)} className="text-rose-300 hover:text-rose-500 text-xs flex-shrink-0">✕</button>
+                      <button type="button" onClick={() => dismissOffTask(i)} className={ICON_BUTTON} title="Dismiss" aria-label="Dismiss"><Icon path={mdiClose} size={0.7} /></button>
                     </div>
                     );
                   })}
                 </div>
               </div>
             )}
-          </div>
         </aside>
 
         {/* Main content */}
-        <main className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+        <main className="flex-1 min-w-0 md:overflow-y-auto p-4 sm:p-6 space-y-5">
 
           {/* No page yet */}
           {!currentPage && (
-            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-              <p className="text-slate-400 text-sm">No slide selected. Use the navigation below to start.</p>
+            <div className="card p-10 text-center">
+              <p className="text-slate-500 text-sm">No slide selected. Use the navigation below to start.</p>
             </div>
           )}
 
           {/* Current slide */}
           {currentPage && (
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="bg-indigo-600 px-5 py-4">
-                <p className="text-xs text-indigo-200 font-medium">
+            <div className="card overflow-hidden">
+              <div className="bg-primary-600 px-5 py-4">
+                <p className="text-sm text-primary-100">
                   Slide {currentPageIdx + 1} of {pages?.length ?? 0}
                   {currentPage.content_type && currentPage.content_type !== 'content' && (
-                    <span className="ml-2 capitalize bg-indigo-500 rounded px-1.5 py-0.5">
+                    <span className="ml-2 capitalize bg-primary-500 rounded px-1.5 py-0.5">
                       {currentPage.content_type === 'exit_ticket' ? 'Exit Ticket' : 'Question'}
                     </span>
                   )}
@@ -711,13 +678,13 @@ export default function TeachSession() {
               )}
               {!currentPage.body && questionAggregates?.length === 0 && (
                 <div className="px-5 py-4">
-                  <p className="text-sm text-slate-400 italic">Content slide — no questions on this page.</p>
+                  <p className="text-sm text-slate-500">This slide has no questions.</p>
                 </div>
               )}
               {/* Teacher notes — never shown to students */}
               {currentPage.teacher_notes && (
                 <div className="mx-5 mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
-                  <p className="text-xs font-semibold text-amber-700 mb-1">Teacher notes (private)</p>
+                  <p className="text-xs font-semibold text-amber-700 mb-1">Teacher Notes (Private)</p>
                   <p className="text-sm text-amber-800 leading-relaxed whitespace-pre-wrap">{currentPage.teacher_notes}</p>
                 </div>
               )}
@@ -740,7 +707,7 @@ export default function TeachSession() {
               keeps saying "waiting" while answers stream in between polls */}
           {currentPage && questionAggregates?.length > 0 &&
             questionAggregates.every(a => a && a.total_responses === 0 && !(liveResponses[a.question.id]?.length)) && (
-            <div className="text-center text-xs text-slate-400 py-2">
+            <div className="text-center text-sm text-slate-500 py-2">
               Waiting for student responses…
             </div>
           )}
@@ -748,18 +715,18 @@ export default function TeachSession() {
       </div>
 
       {/* ── Navigation footer ────────────────────────────────────────────── */}
-      <footer className="bg-white border-t border-slate-200 px-4 py-3 flex items-center gap-3 flex-shrink-0">
+      <footer className="bg-white border-t border-slate-200 px-4 py-3 flex items-center gap-3 flex-shrink-0 max-md:sticky max-md:-bottom-20 max-md:-mb-20">
         <button
           onClick={() => navigate_('previous')}
           disabled={navigating || atStart}
-          className="btn btn-secondary text-sm px-4 disabled:opacity-40"
+          className="btn-secondary"
         >
           ← Prev
         </button>
 
         <div className="flex-1 text-center">
           {currentPage ? (
-            <div className="flex items-center justify-center gap-2">
+            <div className="flex flex-wrap items-center justify-center">
               {pages?.map((p, idx) => (
                 <button
                   key={p.id}
@@ -774,12 +741,12 @@ export default function TeachSession() {
                     setNavigating(false);
                   }}
                   title={p.title || `Slide ${idx + 1}`}
-                  className={`w-2.5 h-2.5 rounded-full transition-all ${
-                    p.id === session?.current_page_id
-                      ? 'bg-indigo-600 scale-125'
-                      : 'bg-slate-300 hover:bg-slate-400'
-                  }`}
-                />
+                  aria-label={`Slide ${idx + 1}`}
+                  aria-current={p.id === session?.current_page_id || undefined}
+                  className="p-1.5 pointer-coarse:py-4"
+                >
+                  <span className={`block w-2.5 h-2.5 rounded-full ${p.id === session?.current_page_id ? 'bg-primary-600 scale-125' : 'bg-slate-300 hover:bg-slate-400'}`} />
+                </button>
               ))}
             </div>
           ) : (
@@ -792,7 +759,7 @@ export default function TeachSession() {
         <button
           onClick={() => navigate_('next')}
           disabled={navigating || atEnd}
-          className="btn btn-primary text-sm px-4 disabled:opacity-40"
+          className="btn-primary"
         >
           Next →
         </button>

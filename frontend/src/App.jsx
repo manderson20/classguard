@@ -231,6 +231,14 @@ export default function App() {
         <Route path="/admin/dhcpv6"                element={<DhcpV6Management />} />
         <Route path="/admin/windows-import"        element={<WindowsImportPage />} />
         <Route path="/admin/integrations"           element={<IntegrationsPage />} />
+        <Route path="/admin/integrations/devices" element={<IntegrationsPage page="devices" />} />
+        <Route path="/admin/integrations/mosyle" element={<IntegrationsPage page="mosyle" />} />
+        <Route path="/admin/integrations/snipe-it" element={<IntegrationsPage page="snipe-it" />} />
+        <Route path="/admin/integrations/zammad" element={<IntegrationsPage page="zammad" />} />
+        <Route path="/admin/integrations/zabbix" element={<IntegrationsPage page="zabbix" />} />
+        <Route path="/admin/integrations/infosec-iq" element={<IntegrationsPage page="infosec-iq" />} />
+        <Route path="/admin/integrations/api-tokens" element={<IntegrationsPage page="api-tokens" />} />
+        <Route path="/admin/integrations/ipam-import" element={<IntegrationsPage page="ipam-import" />} />
         <Route path="/admin/integrations/google/service-account" element={<IntegrationsPage google="service-account" />} />
         <Route path="/admin/integrations/google/sync" element={<IntegrationsPage google="sync" />} />
         <Route path="/admin/integrations/google/account-type-rules" element={<IntegrationsPage google="account-type-rules" />} />
@@ -239,6 +247,12 @@ export default function App() {
         <Route path="/admin/integrations/google/chrome-extension" element={<IntegrationsPage google="chrome-extension" />} />
         <Route path="/admin/integrations/google/youtube-key" element={<IntegrationsPage google="youtube-key" />} />
         <Route path="/admin/ha"                     element={<HaPage />} />
+        <Route path="/admin/ha/join" element={<HaPage page="join" />} />
+        <Route path="/admin/ha/shared-address" element={<HaPage page="shared-address" />} />
+        <Route path="/admin/ha/automatic-promotion" element={<HaPage page="automatic-promotion" />} />
+        <Route path="/admin/ha/replication" element={<HaPage page="replication" />} />
+        <Route path="/admin/ha/certificate" element={<HaPage page="certificate" />} />
+        <Route path="/admin/ha/firewall" element={<HaPage page="firewall" />} />
         <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />
         <Route path="/admin/ntp"                    element={<NtpPage />} />
         <Route path="/admin/ai"                     element={<AiPage />} />
@@ -269,7 +283,13 @@ export default function App() {
         <Route path="/admin/reports"                element={<ReportsPage />} />
         <Route path="/admin/lost-mode"               element={<LostModePage />} />
         <Route path="/admin/filter-bypass"           element={<FilterBypassPage />} />
-        <Route path="/admin/settings"               element={<SettingsPage />} />
+        <Route path="/admin/settings"               element={<SettingsPage page="branding" />} />
+        <Route path="/admin/settings/time-zone" element={<SettingsPage page="time-zone" />} />
+        <Route path="/admin/settings/sign-in" element={<SettingsPage page="sign-in" />} />
+        <Route path="/admin/settings/dns" element={<SettingsPage page="dns" />} />
+        <Route path="/admin/settings/retention" element={<SettingsPage page="retention" />} />
+        <Route path="/admin/settings/communications" element={<SettingsPage page="communications" />} />
+        <Route path="/admin/settings/about" element={<SettingsPage page="about" />} />
         <Route path="/admin/system-health"           element={<SystemHealthPage />} />
         <Route path="/admin/vpn"                    element={<VpnPage />} />
 

@@ -9,15 +9,10 @@ import EditRolesModal from '../../components/admin/EditRolesModal';
 import AccountOff from '../../components/admin/AccountOff';
 import AccountTypesModal from '../../components/admin/AccountTypesModal';
 import AccountTypeOptions from '../../components/admin/AccountTypeOptions';
+import Pager from '../../components/page/Pager';
+import PageHeader from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
 import { ACCOUNT_TYPES, accountTypeLabel, useAccountTypes } from '../../lib/accountTypes';
-
-const ROLE_BADGE = {
-  student:    'badge-slate',
-  staff:      'badge-green',
-  teacher:    'badge-blue',
-  admin:      'badge-purple',
-  superadmin: 'bg-yellow-100 text-yellow-800 text-xs font-semibold px-2 py-0.5 rounded-full',
-};
 
 const PAGE_SIZE = 50;
 
@@ -48,7 +43,7 @@ export default function UsersPage() {
     staleTime: 60_000,
   });
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['users', search, roleFilter, schoolFilter, offFilter, page],
     queryFn:  () => {
       const p = new URLSearchParams();
@@ -70,106 +65,71 @@ export default function UsersPage() {
   const isSuperAdmin = me?.role === 'superadmin';
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Users</h1>
-        <div className="flex items-center gap-4">
-          <span className="text-slate-400 text-sm">{total.toLocaleString()} users</span>
-          {can('account_types.view') && (
-            <button className="btn-secondary text-sm" onClick={() => setTypesOpen(true)}>Account types</button>
-          )}
-          {isSuperAdmin && (
-            <button className="btn-primary text-sm" onClick={() => setAddOpen(true)}>
-              + Add Local User
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Users" actions={<>
+        {can('account_types.view') && <button className="btn-secondary" onClick={() => setTypesOpen(true)}>Account Types</button>}
+        {isSuperAdmin && <button className="btn-primary" onClick={() => setAddOpen(true)}>Add Local User</button>}
+      </>}>
+        {total.toLocaleString()} {total === 1 ? 'user' : 'users'}
+      </PageHeader>
 
       {typesOpen && <AccountTypesModal onClose={() => setTypesOpen(false)} />}
       {addOpen && <AddUserModal onClose={() => setAddOpen(false)} />}
       {editing && <EditRolesModal user={editing} onClose={() => setEditing(null)} />}
 
-      {/* Filters */}
-      <div className="flex gap-3 mb-5">
-        <input
-          className="input flex-1 max-w-xs"
-          placeholder="Search name or email…"
-          value={search}
-          onChange={e => handleSearch(e.target.value)}
-        />
-        <select className="input w-44" value={roleFilter} onChange={e => handleRoleFilter(e.target.value)}>
-          <option value="">All account types</option>
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-3 mb-4">
+        <input type="search" className="input col-span-2 sm:w-72" placeholder="Search Name or Email" aria-label="Search name or email"
+          value={search} onChange={e => handleSearch(e.target.value)} />
+        <select className="input sm:w-44" aria-label="Account type" value={roleFilter} onChange={e => handleRoleFilter(e.target.value)}>
+          <option value="">All Account Types</option>
           <AccountTypeOptions builtin={ACCOUNT_TYPES} types={accountTypes} />
         </select>
         {schools.length > 0 && (
-          <select className="input w-44" value={schoolFilter} onChange={e => handleSchoolFilter(e.target.value)}>
-            <option value="">All schools</option>
+          <select className="input sm:w-44" aria-label="School" value={schoolFilter} onChange={e => handleSchoolFilter(e.target.value)}>
+            <option value="">All Schools</option>
             {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         )}
-        <select className="input w-44" aria-label="On and off" value={offFilter} onChange={e => handleOffFilter(e.target.value)}>
-          <option value="">On and off</option>
+        <select className="input sm:w-44" aria-label="On and off" value={offFilter} onChange={e => handleOffFilter(e.target.value)}>
+          <option value="">On and Off</option>
           <option value="0">On</option>
           <option value="1">Off</option>
         </select>
       </div>
 
-      {/* Table */}
-      <div className="card overflow-hidden">
-        <table className="w-full text-left text-sm">
+      {error && <p role="alert" className="text-sm text-red-600 mb-3">{error.message}</p>}
+      <div className="table-card table-stack">
+        <table>
           <thead>
-            <tr className="bg-slate-50 border-b border-slate-200">
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">User</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">OU</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">School</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Roles</th>
-              <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Policy</th>
-              <th className="px-4 py-3" />
-            </tr>
+            <tr><th>User</th><th>Account Type</th><th>School</th><th>Google OU</th><th>Policy</th><th /></tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {isLoading && (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400 text-sm">Loading…</td></tr>
-            )}
-            {!isLoading && users.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-400 text-sm">No users found</td></tr>
+          <tbody>
+            {(isLoading || users.length === 0) && !error && (
+              <tr><td colSpan={6} className="py-8! text-center! text-slate-500">{isLoading ? 'Loading…' : 'No users found.'}</td></tr>
             )}
             {users.map(u => (
-              <tr key={u.id} className="hover:bg-slate-50">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-2">
+              <tr key={u.id} className="relative">
+                <td>
+                  <Link to={`/admin/users/${u.id}`} className="group inline-flex items-center gap-3 max-md:pr-10">
                     <Avatar photoUrl={u.photo_url} name={u.full_name} email={u.email} />
-                    <div>
-                      <div className="font-medium text-slate-800">{u.full_name || '—'}</div>
-                      <div className="text-xs text-slate-400">{u.email}</div>
-                      <AccountOff user={u} compact />
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-3 text-xs text-slate-500 font-mono max-w-[180px] truncate">{u.google_ou || '—'}</td>
-                <td className="px-4 py-3 text-xs text-slate-600 max-w-[160px] truncate" title={(u.schools || []).map(s => s.name).join(', ')}>
-                  {(u.schools || []).map(s => s.name).join(', ') || '—'}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className={ROLE_BADGE[u.role] || 'badge-slate'}>{accountTypeLabel(u)}</span>
-                    {u.role !== 'student' && u.role !== 'superadmin' && (u.extra_roles || []).map(r => (
-                      <span key={r.id} className="badge-slate">{r.name}</span>
-                    ))}
-                    {isSuperAdmin && u.id !== me?.id && (
-                      <button className="text-xs text-primary-600 hover:underline" onClick={() => setEditing(u)}
-                        aria-label={`Edit roles for ${u.full_name || u.email}`}>
-                        Edit
-                      </button>
-                    )}
-                  </div>
-                </td>
-                <td className="px-4 py-3 text-xs text-slate-500">{u.policy ? can('policies.view') ? <Link to={`/admin/policies/${u.policy.id}`} className="text-primary-600 hover:underline">{u.policy.name}</Link> : u.policy.name : '—'}</td>
-                <td className="px-4 py-3 text-right">
-                  <Link to={`/admin/users/${u.id}`} className="text-xs text-primary-600 hover:underline">
-                    View →
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-slate-900 group-hover:text-primary-700 group-hover:underline">{u.full_name || u.email}</span>
+                      <span className="block text-xs text-slate-500 break-all">{u.email}</span>
+                    </span>
                   </Link>
+                  <AccountOff user={u} compact />
+                </td>
+                <td className="max-md:pt-2!">
+                  {accountTypeLabel(u)}
+                  {u.role !== 'student' && u.role !== 'superadmin' && u.extra_roles?.length > 0 && (
+                    <span className="block text-xs text-slate-500">{u.extra_roles.map(r => r.name).join(', ')}</span>
+                  )}
+                </td>
+                <td>{(u.schools || []).map(s => s.name).join(', ') || <span className="max-md:hidden">—</span>}</td>
+                <td className="max-md:hidden! break-words">{u.google_ou || '—'}</td>
+                <td className="max-md:hidden!">{u.effective_policy_name || '—'}</td>
+                <td className="text-right max-md:absolute! max-md:right-2 max-md:top-2">
+                  {isSuperAdmin && u.id !== me?.id && <RowMenu label={u.full_name || u.email} items={[{ label: 'Edit Roles', onClick: () => setEditing(u) }]} />}
                 </td>
               </tr>
             ))}
@@ -177,29 +137,7 @@ export default function UsersPage() {
         </table>
       </div>
 
-      {pageCount > 1 && (
-        <div className="flex items-center justify-between mt-4 text-sm">
-          <span className="text-slate-400">
-            Page {page + 1} of {pageCount.toLocaleString()}
-          </span>
-          <div className="flex gap-2">
-            <button
-              className="btn-secondary text-xs px-3 py-1.5 disabled:opacity-40"
-              onClick={() => setPage(p => Math.max(0, p - 1))}
-              disabled={page === 0}
-            >
-              ← Previous
-            </button>
-            <button
-              className="btn-secondary text-xs px-3 py-1.5 disabled:opacity-40"
-              onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))}
-              disabled={page >= pageCount - 1}
-            >
-              Next →
-            </button>
-          </div>
-        </div>
-      )}
+      <Pager page={page + 1} pages={pageCount} onChange={n => setPage(n - 1)} />
     </div>
   );
 }

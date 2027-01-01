@@ -12,6 +12,190 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.79.0] - 2027-01-01
+
+The Overview, ClassPulse and Help Center pages have the new design and work on a phone.
+
+### Changed
+
+- **Dashboard**, **Staff Analytics**, **Screen Time**, **ClassPulse Admin** and the **Help Center** have the same header, width and tables as the rest of ClassGuard. On the Dashboard, **Internet Health** is beside the chart, so there is no empty space left.
+- The ClassPulse pages are blue like the rest of ClassGuard, for teachers and students. They were purple.
+- In the **Lesson Library**, the small symbols are now named choices in a **⋯** menu, such as **Duplicate**, **Archive** and **Delete**. You only see what you may do with that lesson.
+- The lesson builder shows one slide at a time on a phone, and lesson details, new slides and importing have their own windows.
+- The page for teaching a live session works on a phone. The buttons to flag or hide an answer are always there, not only when you point at it.
+- The Help Center on a phone shows the guide you opened. Before, you had to scroll past the whole list first.
+- Ending a session and deleting a lesson, slide, question or help article ask first in ClassGuard's own window.
+
+### Fixed
+
+- A question you added to a slide was gone when you went to another slide and back, until you reloaded the page.
+- The Pulse Score dial was turned on its side and cut off.
+- Actions that fail in the lesson builder now say so. Before, nothing happened.
+- A help article you edited showed its old text for a minute.
+- While the Dashboard loads, **System** no longer says Degraded.
+
+### Upgrade notes
+
+- One migration (344), which updates a help article. No new permissions, and the Zabbix template stays the same.
+
+---
+
+## [0.78.0] - 2027-01-01
+
+The Policies & Safety pages have the new design and work on a phone.
+
+### Changed
+
+- All pages under **Policies & Safety** have the same header, width, tabs, tables and **⋯** menus as the rest of ClassGuard. On a phone, each row of a table is a block, and every button is large enough to tap.
+- **Groups** and **Filter Groups** show the list first on a phone, then the group you choose.
+- **Policies** and **Blocklists** are tables, so you can compare them at a glance.
+- The policy editor uses the whole page. **Applied To** has one list to choose the kind of place from. People who can only look at policies no longer see buttons that change them.
+- Deleting a policy, group, filter group, blocklist or school filter, clearing the Passive Mode results and undoing an import ask first in ClassGuard's own window.
+- On **Passive Mode**, the box that says it is on has the same orange as the bar at the top.
+- The **Monitor** choice for a category is gone from **Content Categories** too. It never did anything. A rule that has it still shows, and can be changed or removed.
+
+### Fixed
+
+- The filters in **Chat Audit**, **Device View Audit** and **Impersonation Audit** asked for an internal ID. They now take a name or an email address.
+- The **To** date in **Chat Audit** left out the messages of that day.
+- On **Infosec IQ**, the list of high-risk staff was always empty, the second page of **Learners** repeated the first, and sorting by department or last activity did nothing.
+- **Assign** on the **Blocklists** page did nothing. It now adds the blocklist to the policy.
+- Adding someone to a group who isn't in ClassGuard now says so. Before, nothing happened.
+
+### Upgrade notes
+
+- One migration (343), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
+---
+
+## [0.77.0] - 2027-01-01
+
+The Device Fleet pages have the new design and work on a phone.
+
+### Changed
+
+- All pages under **Device Fleet** have the same header, width, tables and **⋯** menus as the rest of ClassGuard. On a phone, each row of a table is a block.
+- **Mac App** and **Windows & Linux App** have three tabs each: the list of computers, **Settings** and **Install**.
+- **Cross-System Sync** shows all warnings in one box, and has the tabs **Current Gaps**, **Run Report** and **History**.
+- **Chromebooks** and **Apple Devices** have one row of filters. On Chromebooks, the filters show how many devices each one has.
+- **Push Certificate Status** starts with the devices that still need to be enrolled again. Blocking them from Wi-Fi now asks first.
+- Buttons that change something are hidden for people who can only look at Device Fleet, the Mac App or the Windows & Linux App.
+
+### Fixed
+
+- **Old Certificate Expires On** wasn't saved, so **Detect Stale Devices** never appeared.
+- **Certificate Created On** was shown one day too early below the form.
+
+---
+
+## [0.76.0] - 2027-01-01
+
+The pages you need for a quick change work well on a phone.
+
+### Changed
+
+- **Unblock Requests**, **Users**, a student's page, **Browser History**, **DNS Query Logs** and the update history show each row as a block on a phone, so nothing is cut off at the side. **Approve** and **Deny** are always in view.
+- The live class page has large buttons on a phone, in two even columns.
+- **Unblock Requests**, **Users**, **Safety Alerts**, **Browser History** and **System Updates** have the new design on a computer too: the same header, tables and **⋯** menus as **DNS & Network** and **System**.
+- **Penalty Box** has the new design, on a computer and on a phone. Its **Email Alerts** window is the same as the one of **Unblock Requests**. Who gets the emails is in that window.
+- On a user's page, **View Browser** is at the top, with the other actions under **More Actions**.
+- Deleting a flagged keyword and turning on an account ask first in ClassGuard's own window.
+
+### Fixed
+
+- **Full Logs** on a student's page opened the DNS logs of everyone instead of that student.
+- **Approve** and **Deny** no longer show for people who can only look at unblock requests.
+
+### Upgrade notes
+
+- One migration (341), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
+---
+
+## [0.75.0] - 2027-01-01
+
+The System pages have the new design too, and work on a phone.
+
+### Changed
+
+- **High Availability** is seven pages instead of one long one, with a side menu. The first page shows every server and, in one line each, whether the shared address, automatic promotion, database copies and TLS certificate are fine or still need something.
+- **Integrations** has a side menu instead of ten tabs, and each page has its own address. The overview is one table with the status of every system. **Mosyle** and **Snipe-IT** show the setup form right away when they aren't connected yet.
+- **Google Workspace** has the same side menu style, with a link back to all integrations.
+- **Settings** has a side menu. **DNS & Retention** is now two pages: **DNS**, and **Screen Time & Retention**.
+- **VPN**, **Backup & Restore** and **NTP** have tabs. **API Tokens** and the sources under **Roster Sync** are tables.
+- All System pages have their title, **Help** and main button in the same place, and ask before deleting in ClassGuard's own window.
+- People who can only look at High Availability no longer see buttons that wouldn't work for them.
+- On a phone, buttons are big enough to tap, and the **⋯** menu of a wide table stays in view. Nothing changes on a computer.
+
+### Fixed
+
+- In **VPN** and **NTP**, lists could look empty while they were loading, and clicking in and out of one then deleted it.
+- In **Roster Sync**, the form for a student information system lost the cursor after every letter.
+
+---
+
+## [0.74.4] - 2027-01-01
+
+The DNS & Network pages use Title Case names, full names instead of abbreviations, and shorter text.
+
+### Changed
+
+- **IPAM** is now called **IP Address Management**, and **RADIUS / NAC** is called **Network Access (RADIUS)**, in the menu, on the pages, in the permissions and in the help articles. The addresses of the pages stay the same.
+- Titles, buttons, labels and choices on the **DNS & Network** pages are written in the same style as the other pages.
+- Long notes on these pages are now one line. The steps are in the help articles: setting up your router for DHCPv6, using ClassGuard with Active Directory, writing a Wi-Fi policy, and setting up switches, access points and UniFi.
+- The pages say "server" and "shared address" instead of "node" and "virtual IP".
+- The **IPAM Subnet Utilization** report is now called **Subnet Utilization**.
+
+### Upgrade notes
+
+- Nothing to do.
+
+---
+
+## [0.74.3] - 2027-01-01
+
+Names on most pages are now written in Title Case, and long explanations are shorter.
+
+### Changed
+
+- Titles, buttons, labels and choices on the classroom, ClassPulse, overview, **Policies & Safety** and **Device Fleet** pages, sign-in, first setup and the shared notices are written in the same style, such as **Needs Attention** and **Change When It Ends**.
+- Long texts on these pages are now one line. Where there is more to know, an **Instructions** link opens the help article.
+- **Show to Class** in ClassPulse now says it is for the classroom display screen.
+- The notices about a server taking over as the primary are in plain words.
+- The help articles use the new names, and **Users** has steps for adding someone by hand, and **Device Fleet** has steps for Apple's push certificate.
+- **DNS & Network** and **System** follow in later versions.
+
+### Developer notes
+
+- A new check (`frontend/eslint-rules/title-case.js`) stops new headings, buttons and labels that aren't in Title Case. Pages that haven't been changed yet are listed in `frontend/eslint.config.js`.
+
+### Upgrade notes
+
+- Nothing to do.
+
+---
+
+## [0.74.2] - 2027-01-01
+
+With three or more servers, the others follow the new primary by themselves after a takeover.
+
+### Added
+
+- **When a standby is promoted, the other standbys copy the database from it** within about a minute. Before, they kept waiting for the old primary, and got no changes.
+- **High Availability shows when a server gets no changes**, and why. If two servers both say that they are the primary, a standby follows neither.
+- **Join Cluster says so when `INTERNAL_SECRET` is missing from `.env`.** Before, it kept waiting.
+- **Join Cluster also works on a standby that can't go on copying**, because it has changes that the new primary never got. It makes a fresh copy, after you confirm that this replaces the data on that server.
+
+### Fixed
+
+- **Backup & Restore** no longer says that a restore replaces the extension key when you can still choose to keep it.
+
+### Upgrade notes
+
+- One migration (313), which updates the High Availability help article. No new permissions, and no change to the Zabbix template: its numbers for the database copy come from the new primary after the switch.
+
+---
+
 ## [0.74.1] - 2027-01-01
 
 Restoring a backup on a new server needs no Terminal any more.

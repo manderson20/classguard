@@ -7,7 +7,7 @@ export default function StoredPasswords() {
   if (!data && !error) return null;
   return (
     <section className="mt-8">
-      <h2 className="text-sm font-semibold text-slate-700 mb-3">Stored Passwords</h2>
+      <h2 className="font-semibold text-slate-900 mb-3">Stored Passwords</h2>
       <div className="card p-4 text-sm text-slate-600 flex flex-col gap-2">
         {error && <p className="text-red-600" role="alert">{error.message}</p>}
         {data?.unreadable.length > 0 && (

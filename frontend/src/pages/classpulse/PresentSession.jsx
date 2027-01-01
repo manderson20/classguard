@@ -5,7 +5,7 @@ import { useSocket } from '../../contexts/SocketContext';
 import api from '../../lib/api';
 import AuthedImage from '../../components/AuthedImage';
 
-// Projector view ("Show to Class") — a clean, anonymous, full-screen results
+// Classroom display screen view ("Show to Class") — a clean, anonymous, full-screen results
 // display the teacher puts on the board while students answer on their own
 // devices. Mentimeter-style: big join code, the current slide/question, and
 // live aggregates (bars for choices, a word cloud for free text). Never shows
@@ -50,7 +50,7 @@ function WordCloud({ texts }) {
           <span
             key={word}
             style={{ fontSize: `${scale}rem`, opacity: 0.45 + emphasis * 0.55 }}
-            className={`font-bold leading-none ${emphasis > 0.66 ? 'text-indigo-600' : emphasis > 0.33 ? 'text-indigo-500' : 'text-slate-500'}`}
+            className={`font-bold leading-none ${emphasis > 0.66 ? 'text-primary-600' : emphasis > 0.33 ? 'text-primary-500' : 'text-slate-500'}`}
           >
             {word}
           </span>
@@ -74,7 +74,7 @@ function BigBars({ options, total }) {
           </div>
           <div className="h-6 bg-slate-100 rounded-full overflow-hidden">
             <div
-              className="h-full rounded-full bg-indigo-500 transition-all duration-700"
+              className="h-full rounded-full bg-primary-500 transition-all duration-700"
               style={{ width: `${(o.count / max) * 100}%` }}
             />
           </div>
@@ -137,7 +137,7 @@ export default function PresentSession() {
   if (dashboard && session?.status === 'ended') {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-        <p className="text-3xl font-bold text-slate-300">Session ended</p>
+        <p className="text-3xl font-bold text-slate-300">Session Ended</p>
       </div>
     );
   }
@@ -146,24 +146,24 @@ export default function PresentSession() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {/* Header — the join code is the star; students need to read it from
           the back row */}
-      <header className="bg-indigo-600 text-white px-8 py-4 flex items-center justify-between flex-shrink-0">
+      <header className="bg-primary-600 text-white px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 flex-shrink-0">
         <div className="min-w-0">
-          <p className="text-indigo-200 text-sm">{session?.class_name || 'ClassPulse'}</p>
+          <p className="text-primary-200 text-sm">{session?.class_name || 'ClassPulse'}</p>
           <h1 className="text-xl font-bold truncate">{session?.lesson_title || 'Live Session'}</h1>
         </div>
         <div className="flex items-center gap-6 flex-shrink-0">
-          <div className="text-right">
-            <p className="text-indigo-200 text-xs uppercase tracking-widest">Join at {window.location.host}/pulse</p>
+          <div className="sm:text-right">
+            <p className="text-primary-200 text-xs uppercase tracking-widest">Join at {window.location.host}/Pulse</p>
             <p className="font-mono font-black text-4xl tracking-[0.3em]">{joinCode}</p>
           </div>
-          <div className="text-center bg-indigo-500/60 rounded-xl px-4 py-2">
+          <div className="text-center bg-primary-500/60 rounded-xl px-4 py-2">
             <p className="text-3xl font-bold leading-none">{joinedCount}</p>
-            <p className="text-[10px] text-indigo-200 uppercase tracking-wide mt-1">joined</p>
+            <p className="text-[10px] text-primary-200 uppercase tracking-wide mt-1">joined</p>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-8 py-6 max-w-5xl mx-auto w-full space-y-6">
+      <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 max-w-5xl mx-auto w-full space-y-6">
         {!currentPage && (
           <div className="text-center py-24 text-slate-400 text-2xl">Waiting for the first slide…</div>
         )}
@@ -217,10 +217,10 @@ export default function PresentSession() {
           ].filter(Boolean);
 
           return (
-            <div key={question.id} className="bg-white rounded-3xl shadow-sm border border-slate-200 px-8 py-6">
+            <div key={question.id} className="bg-white rounded-3xl shadow-sm border border-slate-200 px-5 sm:px-8 py-6">
               <div className="flex items-start justify-between gap-4 mb-5">
                 <h3 className="text-2xl font-bold text-slate-800 leading-snug">{question.prompt}</h3>
-                <span className="text-lg font-bold text-indigo-600 bg-indigo-50 rounded-full px-4 py-1 flex-shrink-0">
+                <span className="text-lg font-bold text-primary-600 bg-primary-50 rounded-full px-4 py-1 flex-shrink-0">
                   {total} {total === 1 ? 'answer' : 'answers'}
                 </span>
               </div>

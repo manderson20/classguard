@@ -36,7 +36,7 @@ export function UpdateStatusBar() {
   const { held, reloaded } = useAutoReload(!running && updated ? updated.target_version : null);
 
   const details = (
-    <button className="text-white/80 hover:text-white text-xs underline" onClick={() => navigate('/admin/system-updates')}>
+    <button className="text-white/80 hover:text-white text-xs underline pointer-coarse:py-2.5" onClick={() => navigate('/admin/system-updates')}>
       Details
     </button>
   );
@@ -60,7 +60,7 @@ export function UpdateStatusBar() {
           </span>
           {details}
         </div>
-        <Bar percent={percent} color="bg-white" track="bg-white/25" label="Update progress" />
+        <Bar percent={percent} color="bg-white" track="bg-white/25" label="Update Progress" />
       </div>
     );
   }
@@ -82,7 +82,7 @@ export function UpdateStatusBar() {
             className="bg-white text-slate-800 text-xs font-semibold px-3 py-1 rounded hover:bg-slate-100"
             onClick={() => window.location.reload()}
           >
-            Reload now
+            Reload Now
           </button>
         )}
         <button className="text-white/80 hover:text-white text-xs" onClick={() => setDismissed(true)}>Dismiss</button>
@@ -102,7 +102,7 @@ export function UpdateServers({ run, onCancel, cancelling }) {
   return (
     <div className="mb-5">
       <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
-        {run.running ? 'Update in progress' : 'Latest update'}
+        {run.running ? 'Update in Progress' : 'Latest Update'}
       </h3>
       {note && (
         <p role="status" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded p-2 mb-2">{note}</p>
@@ -110,7 +110,7 @@ export function UpdateServers({ run, onCancel, cancelling }) {
       <ul className="border border-slate-200 rounded-lg divide-y divide-slate-100">
         {nodes.map(n => (
           <li key={n.node_id} className="px-4 py-3">
-            <div className="flex items-center gap-3 text-sm mb-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm mb-1.5">
               <span className="font-medium text-slate-900">{n.hostname}</span>
               <span className={n.cancelled ? 'text-slate-500' : TEXT_COLOR[n.status] || 'text-slate-600'}>{n.text}</span>
               <span className="ml-auto text-xs text-slate-400 tabular-nums whitespace-nowrap">
@@ -118,14 +118,14 @@ export function UpdateServers({ run, onCancel, cancelling }) {
                 {n.status === 'completed' && `took ${duration(n.elapsed_seconds)}`}
               </span>
               {(n.status === 'pending' || n.quiet) && (
-                <button onClick={() => onCancel(n.node_id)} disabled={cancelling} className="text-xs text-red-600 hover:underline">
+                <button onClick={() => onCancel(n.node_id)} disabled={cancelling} className="text-sm font-medium text-red-700 hover:underline pointer-coarse:py-2.5">
                   Cancel
                 </button>
               )}
             </div>
             {(n.running || n.status === 'completed') && (
               <Bar
-                percent={n.percent} label={`${n.hostname} progress`} track="bg-slate-100"
+                percent={n.percent} label={`${n.hostname} Progress`} track="bg-slate-100"
                 color={n.status === 'completed' ? 'bg-green-500' : 'bg-blue-600'}
               />
             )}

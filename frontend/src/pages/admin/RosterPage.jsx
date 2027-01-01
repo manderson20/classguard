@@ -1,36 +1,29 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { ask, tell } from '../../lib/ask';
+import Modal from '../../components/Modal';
+import PageActions from '../../components/page/PageActions';
+import PageHeader from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
 
-const INPUT = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
+const INPUT = 'input';
 
 function Field({ label, hint, children }) {
   return (
     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-      <span>{label}{hint && <span className="font-normal text-slate-400 ml-1">— {hint}</span>}</span>
+      <span>{label}{hint && <span className="font-normal text-slate-500 ml-1">— {hint}</span>}</span>
       {children}
     </label>
   );
 }
 
-function Modal({ title, onClose, children }) {
+function StatCard({ label, value }) {
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl">×</button>
-        </div>
-        <div className="px-6 py-4">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({ label, value, color='slate' }) {
-  return (
-    <div className="bg-white border border-slate-200 rounded-xl p-4 text-center shadow-sm">
-      <div className={`text-3xl font-bold text-${color}-600`}>{value}</div>
+    <div className="card p-4">
+      <div className="text-2xl font-bold text-slate-900">{value}</div>
       <div className="text-xs text-slate-500 mt-1">{label}</div>
     </div>
   );
@@ -48,10 +41,10 @@ function OverviewTab({ status }) {
     <div className="flex flex-col gap-5">
       {/* Counts */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Google Classroom classes" value={c.classroom_classes||0} color="blue"/>
-        <StatCard label="OneRoster classes"         value={c.oneroster_classes||0} color="green"/>
-        <StatCard label="Total enrollments"         value={(parseInt(c.classroom_enrollments||0)+parseInt(c.oneroster_enrollments||0)).toLocaleString()} color="slate"/>
-        <StatCard label="Synced users"              value={(parseInt(c.google_users||0)+parseInt(c.oneroster_users||0)).toLocaleString()} color="purple"/>
+        <StatCard label="Google Classroom classes" value={c.classroom_classes||0}/>
+        <StatCard label="OneRoster classes"         value={c.oneroster_classes||0}/>
+        <StatCard label="Total enrollments"         value={(parseInt(c.classroom_enrollments||0)+parseInt(c.oneroster_enrollments||0)).toLocaleString()}/>
+        <StatCard label="Synced users"              value={(parseInt(c.google_users||0)+parseInt(c.oneroster_users||0)).toLocaleString()}/>
       </div>
 
       {/* Source summary cards */}
@@ -59,7 +52,6 @@ function OverviewTab({ status }) {
         {/* Google Classroom */}
         <div className={`bg-white border rounded-xl p-5 shadow-sm ${classroom.configured?'border-slate-200':'border-amber-200 bg-amber-50/30'}`}>
           <div className="flex items-center gap-3 mb-3">
-            <span className="text-2xl">🏫</span>
             <div>
               <div className="font-semibold text-slate-900">Google Classroom</div>
               <div className="text-xs text-slate-500">
@@ -77,9 +69,8 @@ function OverviewTab({ status }) {
         </div>
 
         {/* OneRoster */}
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <div className="card p-5">
           <div className="flex items-center gap-3 mb-3">
-            <span className="text-2xl">🏛️</span>
             <div>
               <div className="font-semibold text-slate-900">OneRoster / SIS</div>
               <div className="text-xs text-slate-500">{sources.length} source{sources.length!==1?'s':''} configured</div>
@@ -88,13 +79,13 @@ function OverviewTab({ status }) {
           <div className="space-y-1">
             {sources.map(s=>(
               <div key={s.id} className="flex items-center gap-2 text-xs">
-                <span className={`w-2 h-2 rounded-full ${s.is_active?'bg-green-400':'bg-slate-300'}`}/>
+                <Status kind={s.is_active ? 'good' : 'off'}>{s.is_active ? 'On' : 'Off'}</Status>
                 <span className="font-medium text-slate-700">{s.name}</span>
                 {s.last_error && <span className="text-red-600 min-w-0 break-words">{s.last_error}</span>}
-                {s.last_sync && !s.last_error && <span className="text-slate-400">{new Date(s.last_sync).toLocaleDateString()}</span>}
+                {s.last_sync && !s.last_error && <span className="text-slate-500">{new Date(s.last_sync).toLocaleDateString()}</span>}
               </div>
             ))}
-            {!sources.length && <p className="text-xs text-slate-400">No SIS sources added yet — add one in the OneRoster tab</p>}
+            {!sources.length && <p className="text-xs text-slate-500">No SIS sources added yet — add one in the OneRoster tab</p>}
           </div>
         </div>
       </div>
@@ -108,7 +99,7 @@ function OverviewTab({ status }) {
             <div className="font-medium text-slate-800 mb-1">Google Classroom</div>
             <ol className="space-y-1 list-decimal list-inside text-xs">
               <li>Set up a Google service account with domain-wide delegation</li>
-              <li>Grant <code className="bg-slate-200 px-1 rounded">classroom.courses.readonly</code> + <code className="bg-slate-200 px-1 rounded">classroom.rosters.readonly</code></li>
+              <li>Grant <code className="bg-slate-200 px-1 rounded break-all">classroom.courses.readonly</code> + <code className="bg-slate-200 px-1 rounded">classroom.rosters.readonly</code></li>
               <li>Enter it under <strong>Integrations &gt; Google Workspace &gt; Service Account</strong></li>
               <li>Click <strong>Sync Now</strong> — classes and rosters auto-create</li>
             </ol>
@@ -119,7 +110,7 @@ function OverviewTab({ status }) {
               <li>In Infinite Campus: System Admin → Data Integrations → Campus API → OneRoster</li>
               <li>Create an API Key Pair (client ID + secret)</li>
               <li>Add the source in the OneRoster tab with your base URL</li>
-              <li>Typical IC URL: <code className="bg-slate-200 px-1 rounded">https://campus.district.k12.xx/api/oneroster/v1p1</code></li>
+              <li>Typical IC URL: <code className="bg-slate-200 px-1 rounded break-all">https://campus.district.k12.xx/api/oneroster/v1p1</code></li>
               <li>Click <strong>Test Connection</strong>, then <strong>Sync Now</strong></li>
             </ol>
           </div>
@@ -152,20 +143,12 @@ function ClassroomTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-2">
-          <div className={`w-2.5 h-2.5 rounded-full ${status.configured?'bg-green-400':'bg-amber-400'}`}/>
-          <span className="text-sm text-slate-600">{status.configured ? 'Service account configured' : 'Not configured'}</span>
-        </div>
-        {status.last_sync && (
-          <span className="text-xs text-slate-400">Last sync: {new Date(status.last_sync).toLocaleString()}</span>
-        )}
-        <div className="ml-auto flex gap-2">
-          <button onClick={sync} disabled={!status.configured||syncing}
-            className="btn-primary text-sm disabled:opacity-50">
-            {syncing?'Syncing…':'Sync Now'}
-          </button>
-        </div>
+      <PageActions>
+        <button onClick={sync} disabled={!status.configured||syncing} className="btn-primary">{syncing?'Syncing…':'Sync Now'}</button>
+      </PageActions>
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <Status kind={status.configured ? 'good' : 'warn'}>{status.configured ? 'Service account configured' : 'Not configured'}</Status>
+        {status.last_sync && <span className="text-slate-500">Last sync: {new Date(status.last_sync).toLocaleString()}</span>}
       </div>
 
       {!status.configured && (
@@ -178,25 +161,25 @@ function ClassroomTab() {
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3">
-        <StatCard label="Classes synced"   value={status.counts?.classes||0}     color="blue"/>
-        <StatCard label="Enrollments"      value={status.counts?.enrollments||0}  color="green"/>
-        <StatCard label="Teachers/Students" value={status.counts?.users||0}       color="slate"/>
+        <StatCard label="Classes synced"   value={status.counts?.classes||0}/>
+        <StatCard label="Enrollments"      value={status.counts?.enrollments||0}/>
+        <StatCard label="Teachers/Students" value={status.counts?.users||0}/>
       </div>
 
       {/* Course map */}
       {mapped.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-              <tr>{['Classroom Course','ClassGuard Class','Teacher','Last Sync'].map(h=><th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr>
+        <div className="table-card">
+          <table>
+            <thead>
+              <tr>{['Classroom Course','ClassGuard Class','Teacher','Last Sync'].map(h=><th key={h}>{h}</th>)}</tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {mapped.map(m=>(
-                <tr key={m.classroom_course_id} className="hover:bg-slate-50">
-                  <td className="px-3 py-2 text-xs font-mono text-slate-500">{m.classroom_course_id}</td>
-                  <td className="px-3 py-2 text-sm font-medium text-slate-800">{m.class_name||'—'}</td>
-                  <td className="px-3 py-2 text-xs text-slate-500">{m.teacher_email||'—'}</td>
-                  <td className="px-3 py-2 text-xs text-slate-400">{m.last_sync?new Date(m.last_sync).toLocaleString():'—'}</td>
+                <tr key={m.classroom_course_id}>
+                  <td className="text-xs font-mono text-slate-500">{m.classroom_course_id}</td>
+                  <td className="font-medium text-slate-800">{m.class_name||'—'}</td>
+                  <td className="text-slate-500">{m.teacher_email||'—'}</td>
+                  <td className="text-slate-500">{m.last_sync?new Date(m.last_sync).toLocaleString():'—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -257,18 +240,18 @@ function OneRosterTab() {
     try {
       await api.post(`/roster/sync/oneroster/${id}`);
       qc.invalidateQueries({queryKey:['oneroster-sources']});
-    } catch(e) { alert('Sync failed: ' + e.message); }
+    } catch(e) { tell('Sync failed', e.message); }
     setTimeout(()=>setSyncing(null), 2000);
   };
 
   const syncAll = async () => {
     try { await api.post('/roster/sync/oneroster-all'); }
-    catch(e) { alert('Sync failed: ' + e.message); }
+    catch(e) { tell('Sync failed', e.message); }
   };
 
   const f = (k, v) => setForm(p => ({...p, [k]: v}));
 
-  const SourceForm = () => (
+  const sourceForm = (
     <div className="flex flex-col gap-3">
       <Field label="Source name" hint="e.g. Infinite Campus">
         <input className={INPUT} value={form.name} onChange={e=>f('name',e.target.value)} placeholder="Infinite Campus"/>
@@ -294,8 +277,8 @@ function OneRosterTab() {
         </span>
       </label>
       <div className="flex justify-end gap-2 mt-2">
-        <button onClick={()=>setModal(null)} className="btn-secondary text-sm">Cancel</button>
-        <button onClick={()=>modal==='add'?add.mutate():upd.mutate()} disabled={add.isPending||upd.isPending} className="btn-primary text-sm">
+        <button onClick={()=>setModal(null)} className="btn-secondary">Cancel</button>
+        <button onClick={()=>modal==='add'?add.mutate():upd.mutate()} disabled={add.isPending||upd.isPending} className="btn-primary">
           {(add.isPending||upd.isPending)?'Saving…':'Save'}
         </button>
       </div>
@@ -304,58 +287,59 @@ function OneRosterTab() {
 
   return (
     <>
-      <div className="flex justify-end gap-2 mb-4">
-        {sources.length > 1 && <button onClick={syncAll} className="btn-secondary text-sm">Sync All Sources</button>}
-        <button onClick={()=>{setForm(EMPTY_SOURCE);setModal('add')}} className="btn-primary text-sm">+ Add SIS Source</button>
-      </div>
+      <PageActions>
+        {sources.length > 1 && <button onClick={syncAll} className="btn-secondary">Sync All Sources</button>}
+        <button onClick={()=>{setForm(EMPTY_SOURCE);setModal('add')}} className="btn-primary">Add SIS Source</button>
+      </PageActions>
 
-      <div className="flex flex-col gap-3">
-        {sources.map(s=>(
-          <div key={s.id} className={`bg-white border rounded-xl p-5 shadow-sm ${s.last_error?'border-red-200':'border-slate-200'}`}>
-            <div className="flex items-start gap-3">
-              <span className="text-2xl">🏛️</span>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-semibold text-slate-900">{s.name}</span>
-                  <span className={`w-2 h-2 rounded-full ${s.is_active?'bg-green-400':'bg-slate-300'}`}/>
-                  {s.school_year && <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded">{s.school_year}</span>}
-                </div>
-                <div className="text-xs text-slate-400 mt-1 font-mono">{s.base_url}</div>
-                <div className="text-xs text-slate-500 mt-1">
-                  Last sync: {s.last_sync ? new Date(s.last_sync).toLocaleString() : 'Never'}
-                </div>
-                {s.last_error && <p className="text-xs text-red-500 mt-1">Error: {s.last_error}</p>}
-                {testRes[s.id] && (
-                  <div className="mt-2 text-xs">
-                    {testRes[s.id].ok
-                      ? <span className="text-green-600">✓ Connected — organizations: {testRes[s.id].orgs?.map(o=>o.name).join(', ')}</span>
-                      : <span className="text-red-500">✗ {testRes[s.id].error}</span>}
-                  </div>
-                )}
-              </div>
-              <div className="flex flex-col gap-1 items-end text-xs">
-                <button onClick={()=>test(s.id)} disabled={testing===s.id} className="text-slate-500 hover:underline">
-                  {testing===s.id?'Testing…':'Test'}
-                </button>
-                <button onClick={()=>sync(s.id)} disabled={syncing===s.id} className="text-primary-600 hover:underline">
-                  {syncing===s.id?'Syncing…':'Sync Now'}
-                </button>
-                <button onClick={()=>{setForm({...s,client_secret:''});setModal(s)}} className="text-slate-500 hover:underline">Edit</button>
-                <button onClick={()=>del.mutate(s.id)} className="text-red-500 hover:underline">Remove</button>
-              </div>
-            </div>
-          </div>
-        ))}
-        {!sources.length && (
-          <div className="text-center py-12 text-slate-400 text-sm">
-            No OneRoster sources yet — add your SIS connection above.
-          </div>
-        )}
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Source','School Year','Last Sync','Status',''].map(h=><th key={h}>{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {sources.map(s=>{
+              const tested = testRes[s.id];
+              const [kind, word, detail] =
+                testing===s.id ? ['wait', 'Testing…'] :
+                syncing===s.id ? ['wait', 'Syncing…'] :
+                tested         ? [tested.ok ? 'good' : 'bad', tested.ok ? 'Connected' : 'Failed', tested.ok ? `Organizations: ${tested.orgs?.map(o=>o.name).join(', ')}` : tested.error] :
+                !s.is_active   ? ['off', 'Off'] :
+                s.last_error   ? ['bad', 'Error', s.last_error] :
+                s.last_sync    ? ['good', 'Synced'] : ['wait', 'Not synced yet'];
+              return (
+                <tr key={s.id}>
+                  <td>
+                    <div className="font-semibold text-slate-900">{s.name}</div>
+                    <div className="text-xs text-slate-500 font-mono break-all">{s.base_url}</div>
+                  </td>
+                  <td>{s.school_year || '—'}</td>
+                  <td className="whitespace-nowrap">{s.last_sync ? new Date(s.last_sync).toLocaleString() : 'Never'}</td>
+                  <td>
+                    <Status kind={kind}>{word}</Status>
+                    {detail && <div className="text-xs text-slate-500 max-w-xs break-words">{detail}</div>}
+                  </td>
+                  <td className="text-right">
+                    <RowMenu label={s.name} items={[
+                      { label: 'Sync Now', disabled: syncing===s.id, onClick: () => sync(s.id) },
+                      { label: 'Test', disabled: testing===s.id, onClick: () => test(s.id) },
+                      { label: 'Edit', onClick: () => { setForm({...s,client_secret:''}); setModal(s); } },
+                      { label: 'Remove', danger: true, onClick: async () => {
+                        if (await ask({ title: `Remove ${s.name}?`, text: 'ClassGuard stops syncing from it.', action: 'Remove' })) del.mutate(s.id);
+                      } },
+                    ]}/>
+                  </td>
+                </tr>
+              );
+            })}
+            {!sources.length && <tr><td colSpan={5} className="text-center text-slate-500">No OneRoster sources yet. Add your SIS connection.</td></tr>}
+          </tbody>
+        </table>
       </div>
 
       {modal && (
         <Modal title={modal==='add'?'Add OneRoster / SIS Source':'Edit Source'} onClose={()=>setModal(null)}>
-          <SourceForm/>
+          {sourceForm}
         </Modal>
       )}
     </>
@@ -389,8 +373,8 @@ function SchoolForm({ initial, onSave, onCancel, saving, error }) {
       )}
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2 justify-end">
-        <button className="btn-secondary text-sm" onClick={onCancel}>Cancel</button>
-        <button className="btn-primary text-sm" disabled={saving || !name.trim()}
+        <button className="btn-secondary" onClick={onCancel}>Cancel</button>
+        <button className="btn-primary" disabled={saving || !name.trim()}
           onClick={() => onSave({ name: name.trim(), ou_prefixes: prefixes.split('\n').map(p => p.trim()).filter(Boolean) })}>
           {saving ? 'Saving…' : 'Save'}
         </button>
@@ -434,16 +418,14 @@ function SchoolsTab() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <p className="text-sm text-slate-500 flex-1">
-          Schools scope later features (like In-School Suspension roles) to the right buildings. Users belong to a school
-          through its Google OU prefixes, through OneRoster, or by being added on their user page.
-        </p>
-        <button className="btn-secondary text-sm" onClick={() => recompute.mutate()} disabled={recompute.isPending}>
-          {recompute.isPending ? 'Recomputing…' : 'Recompute now'}
-        </button>
-        <button className="btn-primary text-sm" onClick={() => { setError(null); setModal({ mode: 'new' }); }}>+ Add school</button>
-      </div>
+      <PageActions>
+        <button className="btn-secondary" onClick={() => recompute.mutate()} disabled={recompute.isPending}>{recompute.isPending ? 'Recomputing…' : 'Recompute now'}</button>
+        <button className="btn-primary" onClick={() => { setError(null); setModal({ mode: 'new' }); }}>Add school</button>
+      </PageActions>
+      <p className="text-sm text-slate-500">
+        Schools scope later features (like In-School Suspension roles) to the right buildings. Users belong to a school
+        through its Google OU prefixes, through OneRoster, or by being added on their user page.
+      </p>
 
       {lastRecompute && (
         <div className="text-xs text-slate-500">
@@ -451,41 +433,42 @@ function SchoolsTab() {
         </div>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500 uppercase tracking-wide">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>
-              <th className="text-left px-4 py-2">School</th>
-              <th className="text-left px-4 py-2">Google OU prefixes</th>
-              <th className="text-right px-4 py-2">Students</th>
-              <th className="text-right px-4 py-2">Staff</th>
-              <th className="text-right px-4 py-2">Classes</th>
-              <th className="px-4 py-2" />
+              <th>School</th>
+              <th>Google OU prefixes</th>
+              <th className="text-right">Students</th>
+              <th className="text-right">Staff</th>
+              <th className="text-right">Classes</th>
+              <th />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {isLoading && <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">Loading…</td></tr>}
+          <tbody>
+            {isLoading && <tr><td colSpan={6} className="text-center text-slate-500">Loading…</td></tr>}
             {!isLoading && active.length === 0 && (
-              <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">No schools yet. Add one, or use a suggestion below.</td></tr>
+              <tr><td colSpan={6} className="text-center text-slate-500">No schools yet. Add one, or use a suggestion below.</td></tr>
             )}
             {active.map(s => (
               <tr key={s.id}>
-                <td className="px-4 py-2 font-medium text-slate-800">
+                <td className="font-medium text-slate-800">
                   {s.name}
-                  {s.oneroster_sourced_id && <span className="ml-2 text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">OneRoster</span>}
+                  {s.oneroster_sourced_id && <span className="ml-2 text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">OneRoster</span>}
                 </td>
-                <td className="px-4 py-2 font-mono text-xs text-slate-600">
-                  {(s.ou_prefixes || []).length ? s.ou_prefixes.map(p => <div key={p}>{p}</div>) : <span className="text-slate-400">—</span>}
+                <td className="font-mono text-xs">
+                  {(s.ou_prefixes || []).length ? s.ou_prefixes.map(p => <div key={p}>{p}</div>) : <span className="text-slate-500">—</span>}
                 </td>
-                <td className="px-4 py-2 text-right">{s.student_count}</td>
-                <td className="px-4 py-2 text-right">{s.staff_count}</td>
-                <td className="px-4 py-2 text-right">{s.class_count}</td>
-                <td className="px-4 py-2 text-right whitespace-nowrap">
-                  <button className="text-xs text-primary-600 hover:underline mr-3" onClick={() => { setError(null); setModal({ mode: 'edit', school: s }); }}>Edit</button>
-                  <button className="text-xs text-slate-500 hover:underline"
-                    onClick={() => { if (window.confirm(`Archive ${s.name}? Its members are removed from it; you can restore it later.`)) save.mutate({ id: s.id, body: { is_active: false } }); }}>
-                    Archive
-                  </button>
+                <td className="text-right">{s.student_count}</td>
+                <td className="text-right">{s.staff_count}</td>
+                <td className="text-right">{s.class_count}</td>
+                <td className="text-right whitespace-nowrap">
+                  <RowMenu label={s.name} items={[
+                    { label: 'Edit', onClick: () => { setError(null); setModal({ mode: 'edit', school: s }); } },
+                    { label: 'Archive', onClick: async () => {
+                      if (await ask({ title: `Archive ${s.name}?`, text: 'Its members are removed from it; you can restore it later.', action: 'Archive' })) save.mutate({ id: s.id, body: { is_active: false } });
+                    } },
+                  ]}/>
                 </td>
               </tr>
             ))}
@@ -494,7 +477,7 @@ function SchoolsTab() {
       </div>
 
       {suggestions.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4">
+        <div className="card p-4">
           <h3 className="text-sm font-semibold text-slate-700 mb-1">Suggested from your Google OUs</h3>
           <p className="text-xs text-slate-500 mb-3">
             Second-level OUs under your OU role rules. Names found under both students and staff are most likely schools;
@@ -506,13 +489,13 @@ function SchoolsTab() {
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium text-slate-800">
                     {sg.name}
-                    {sg.likely_school && <span className="ml-2 text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded">likely a school</span>}
-                    {sg.probably_not && <span className="ml-2 text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">probably not a school</span>}
+                    {sg.likely_school && <span className="ml-2 text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded">likely a school</span>}
+                    {sg.probably_not && <span className="ml-2 text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">probably not a school</span>}
                   </div>
                   <div className="text-xs text-slate-500 font-mono truncate">{sg.ou_prefixes.join(', ')}</div>
-                  <div className="text-xs text-slate-400">{sg.students} students · {sg.staff} staff</div>
+                  <div className="text-xs text-slate-500">{sg.students} students · {sg.staff} staff</div>
                 </div>
-                <button className="btn-secondary text-xs"
+                <button className="btn-secondary"
                   onClick={() => { setError(null); setModal({ mode: 'new', school: { name: sg.name, ou_prefixes: sg.ou_prefixes } }); }}>
                   Add as school…
                 </button>
@@ -560,23 +543,10 @@ export default function RosterPage() {
   });
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="mb-5">
-        <h1 className="text-2xl font-bold text-slate-900">Roster Sync</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          Auto-populate classes and rosters from Google Classroom or your SIS via OneRoster
-        </p>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="Roster Sync">Brings classes and rosters in from Google Classroom or your SIS.</PageHeader>
 
-      <div className="flex gap-1 border-b border-slate-200 mb-5">
-        {TABS.map(t=>(
-          <button key={t} onClick={()=>setTab(t)}
-            className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors
-              ${tab===t ? 'bg-white border border-b-white border-slate-200 text-primary-700 -mb-px' : 'text-slate-500 hover:text-slate-700'}`}>
-            {t}
-          </button>
-        ))}
-      </div>
+      <Tabs tabs={TABS} value={tab} onChange={setTab}/>
 
       {tab==='Overview'           && <OverviewTab status={status}/>}
       {tab==='Google Classroom'   && <ClassroomTab/>}

@@ -3,20 +3,16 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { mdiBookmarkOutline, mdiCheckCircleOutline, mdiCloseCircleOutline, mdiFormatListBulleted, mdiPlus } from '@mdi/js';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { Choice, From, Icon, count } from './levels';
+import Modal from '../Modal';
+import EmptyRow from '../page/EmptyRow';
+import Status from '../page/Status';
+import { Choice, From, Icon, Verdict, count } from './levels';
+import InstructionsLink from '../InstructionsLink';
 
 // The Websites tab of a policy: everything that blocks or allows websites in it,
 // from its own lists and from the levels above.
 
-const INPUT  = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
-const SELECT = INPUT.replace('w-full', 'w-24') + ' bg-white';
-const BTN_P  = 'px-3 py-1.5 rounded-lg text-sm font-medium bg-primary-600 text-white hover:bg-primary-700 transition-colors disabled:opacity-40';
-const BTN_S  = 'px-3 py-1.5 rounded-lg text-sm font-medium border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-40';
-const LINK = 'text-sm font-medium text-primary-600 hover:underline disabled:opacity-40';
-const RULE_TYPE_COLOR = {
-  allow: 'bg-green-100 text-green-700 border border-green-200',
-  deny:  'bg-red-100 text-red-700 border border-red-200',
-};
+const LINK = 'text-sm font-medium text-primary-700 hover:underline pointer-coarse:min-h-11 disabled:opacity-40';
 const SHOWN = 300;
 
 function refresh(qc, policyId) {
@@ -39,9 +35,9 @@ function Source({ icon = mdiFormatListBulleted, name, text, total, from, mine, a
           <span className="block text-sm font-medium text-slate-900 break-words">{name}</span>
           {text && <span className="block text-xs text-slate-600 break-words">{text}</span>}
         </span>
-        <span className="text-sm text-slate-700 w-32">{total}</span>
-        <span className="w-32">{from}</span>
-        <span className="w-16 text-right">
+        <span className="text-sm text-slate-700 sm:w-32">{total}</span>
+        <span className="sm:w-32">{from}</span>
+        <span className="sm:w-16 max-sm:ml-auto text-right">
           {children ? <button className={LINK} aria-expanded={open} aria-label={`${open ? 'Close' : action} ${name}`} onClick={() => setOpen(!open)}>{open ? 'Close' : action}</button>
             : remove && <button className={LINK} aria-label={`Remove ${name}`} disabled={remove.pending} onClick={remove.run}>Remove</button>}
         </span>
@@ -58,7 +54,7 @@ function Sites({ rows, total = rows.length }) {
   const found = rows.filter(r => r.name.toLowerCase().includes(text));
   return (
     <div className="bg-white rounded-lg border border-slate-200">
-      {rows.length > 10 && <div className="p-2 border-b border-slate-100"><input type="search" aria-label="Find a Website" placeholder="Find a Website" className={INPUT} value={search} onChange={e => setSearch(e.target.value)} /></div>}
+      {rows.length > 10 && <div className="p-2 border-b border-slate-100"><input type="search" aria-label="Find a Website" placeholder="Find a Website" className="input" value={search} onChange={e => setSearch(e.target.value)} /></div>}
       <ul className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
         {found.slice(0, SHOWN).map(r => (
           <li key={r.key} className="flex flex-wrap items-center gap-3 px-3 py-2">
@@ -110,18 +106,18 @@ function AddPanel({ type, policyId, district, lists, onClose }) {
       )}
       <div>
         <label htmlFor={`add-${type}`} className="label">Websites</label>
-        <textarea id={`add-${type}`} rows={3} autoFocus className={INPUT} placeholder="example.com, one or many" value={text} onChange={e => setText(e.target.value)} />
+        <textarea id={`add-${type}`} rows={3} autoFocus className="input" placeholder="example.com, one or many" value={text} onChange={e => setText(e.target.value)} />
         <p className="text-xs text-slate-600 mt-1">A website covers everything under it: example.com also covers www.example.com.</p>
       </div>
       {type === 'allow' && district && (
-        <label className="flex items-center gap-2 text-sm text-slate-800">
+        <label className="flex items-center gap-2 text-sm text-slate-800 pointer-coarse:min-h-11">
           <input type="checkbox" className="w-4 h-4 accent-primary-600" checked={inLessons} onChange={e => setInLessons(e.target.checked)} />Stays Open in Lessons
         </label>
       )}
       <ErrorNote error={add.error} />
       <div className="flex gap-2">
-        <button className={BTN_P} disabled={(!domains.length && !picked.length) || add.isPending}>{add.isPending ? 'Adding…' : 'Add'}</button>
-        <button type="button" className={BTN_S} onClick={onClose}>Cancel</button>
+        <button className="btn-primary" disabled={(!domains.length && !picked.length) || add.isPending}>{add.isPending ? 'Adding…' : 'Add'}</button>
+        <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
       </div>
     </form>
   );
@@ -166,7 +162,7 @@ function TypedIn({ type, policy, policyId, map }) {
         <ErrorNote error={remove.error} />
         <Sites rows={own.map(r => ({
           key: r.id, name: r.domain, note: <SiteNote map={map} host={r.domain} />,
-          end: can('policies.edit') && <button className="text-xs text-red-600 hover:underline disabled:opacity-40" aria-label={`Remove ${r.domain}`} disabled={remove.isPending} onClick={() => remove.mutate(r.id)}>Remove</button>,
+          end: can('policies.edit') && <button className="text-sm font-medium text-slate-600 hover:text-red-700 hover:underline disabled:opacity-40 pointer-coarse:min-h-11 px-1" aria-label={`Remove ${r.domain}`} disabled={remove.isPending} onClick={() => remove.mutate(r.id)}>Remove</button>,
         }))} />
       </Source>
     )}
@@ -210,12 +206,12 @@ function DistrictAllowList({ map }) {
         key: r.domain, name: r.domain, note: r.notes && <span className="block text-xs text-slate-600">{r.notes}</span>,
         end: (<>
           {edit ? (
-            <label className="flex items-center gap-2 text-xs text-slate-700">
+            <label className="flex items-center gap-2 text-xs text-slate-700 pointer-coarse:min-h-11">
               <input type="checkbox" className="w-4 h-4 accent-primary-600" checked={r.in_lessons} disabled={mark.isPending} onChange={e => mark.mutate({ domain: r.domain, on: e.target.checked })} />
               Stays Open in Lessons<span className="sr-only">: {r.domain}</span>
             </label>
           ) : r.in_lessons && <span className="text-xs text-slate-600">Stays Open in Lessons</span>}
-          {edit && <button className="text-xs text-red-600 hover:underline disabled:opacity-40" aria-label={`Remove ${r.domain}`} disabled={remove.isPending} onClick={() => remove.mutate(r.domain)}>Remove</button>}
+          {edit && <button className="text-sm font-medium text-slate-600 hover:text-red-700 hover:underline disabled:opacity-40 pointer-coarse:min-h-11 px-1" aria-label={`Remove ${r.domain}`} disabled={remove.isPending} onClick={() => remove.mutate(r.domain)}>Remove</button>}
         </>),
       }))} />
     </Source>
@@ -232,7 +228,7 @@ function BookmarksProblem({ message, setup }) {
         <ol className="list-decimal list-inside mt-2 space-y-2 text-slate-700">
           {scope && (
             <li>
-              In <a href="https://admin.google.com/ac/owl/domainwidedelegation" target="_blank" rel="noreferrer" className="text-primary-600 underline">Google Admin</a>,
+              In <a href="https://admin.google.com/ac/owl/domainwidedelegation" target="_blank" rel="noreferrer" className="text-primary-700 hover:underline">Google Admin</a>,
               open Security → Access and data control → API controls → Manage Domain Wide Delegation.
               Edit the entry with {clientId ? <>client ID <code className="select-all">{clientId}</code></> : "your service account's client ID"},
               and add this scope. Keep the ones that are there.
@@ -241,7 +237,7 @@ function BookmarksProblem({ message, setup }) {
           )}
           {googleApi && (
             <li>
-              Open the <a href={googleApi.url} target="_blank" rel="noreferrer" className="text-primary-600 underline">{googleApi.name}</a> in
+              Open the <a href={googleApi.url} target="_blank" rel="noreferrer" className="text-primary-700 hover:underline">{googleApi.name}</a> in
               Google Cloud and select Enable. If it says Manage, it is already on.
             </li>
           )}
@@ -285,7 +281,7 @@ function Bookmarks({ policy, policyId, map }) {
         <div className="flex flex-wrap items-center gap-3">
           <Choice label="Google Managed Bookmarks" value={value} disabled={!edit || save.isPending} onChange={to => save.mutate(to)}
             options={[...(map.district ? [] : [['inherit', 'Inherit']]), ['on', 'On'], ['off', 'Off']]} />
-          {edit && <button className={BTN_S} disabled={sync.isPending} onClick={() => sync.mutate()}>{sync.isPending ? 'Reading From Google…' : 'Sync Now'}</button>}
+          {edit && <button className="btn-secondary" disabled={sync.isPending} onClick={() => sync.mutate()}>{sync.isPending ? 'Reading From Google…' : 'Sync Now'}</button>}
         </div>
         {on && !map.on && <p className="text-sm text-amber-900">Starts when Policy Inheritance is on.</p>}
         <p className="text-sm text-slate-600">Each student gets the bookmarks of their own OU. A home page opens the whole website, a longer address only that page.</p>
@@ -332,10 +328,10 @@ function ImportExport({ policy, policyId }) {
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {can('policies.edit') && <button className={BTN_S} title="Columns: domain, rule_type (allow or deny)" onClick={() => fileRef.current?.click()}>Import CSV</button>}
+        {can('policies.edit') && <button className="btn-secondary" title="Columns: domain, rule_type (allow or deny)" onClick={() => fileRef.current?.click()}>Import CSV</button>}
         <input ref={fileRef} type="file" accept=".csv,.txt" className="hidden" onChange={readFile} />
-        <button className={BTN_S} onClick={save} disabled={!policy.domainRules?.length}>Export CSV</button>
-        {can('policies.edit') && <button className={BTN_S} onClick={() => setGgOpen(true)}>Import from GoGuardian</button>}
+        <button className="btn-secondary" onClick={save} disabled={!policy.domainRules?.length}>Export CSV</button>
+        {can('policies.edit') && <button className="btn-secondary" onClick={() => setGgOpen(true)}>Import from GoGuardian</button>}
       </div>
       {importRules.error ? <ErrorNote error={importRules.error} /> : message && <p role="status" className="text-sm text-green-700 mt-2">{message}</p>}
       {ggOpen && <GoGuardianImportModal policyId={policyId} onClose={() => setGgOpen(false)} />}
@@ -386,6 +382,7 @@ function SiteNote({ map, host }) {
 // ---------------------------------------------------------------------------
 function UrlRulesSection({ policy, policyId }) {
   const qc = useQueryClient();
+  const mayEdit = useAuth().can('policies.edit');
   const [pattern,  setPattern]  = useState('');
   const [type,      setType]    = useState('deny');
   const rules = policy.urlRules || [];
@@ -403,67 +400,47 @@ function UrlRulesSection({ policy, policyId }) {
   return (
     <div className="mt-8 pt-6 border-t border-slate-200 space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-slate-700">Page Addresses</h3>
-        <p className="text-xs text-slate-400 mt-1">
+        <h3 className="font-semibold text-slate-900">Page Addresses</h3>
+        <p className="text-xs text-slate-500 mt-1">
           Only Chrome checks these. Use <code className="bg-slate-100 px-1 rounded">*</code> as a wildcard, as in <code className="bg-slate-100 px-1 rounded">*.example.com/games/*</code>.
         </p>
       </div>
 
-      <div className="flex gap-2 items-center">
-        <select className={SELECT} value={type} onChange={e => setType(e.target.value)}>
+      {mayEdit && <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center">
+        <select className="input w-28! flex-shrink-0" aria-label="Action" value={type} onChange={e => setType(e.target.value)}>
           <option value="allow">Allow</option>
           <option value="deny">Block</option>
         </select>
-        <input className={INPUT} placeholder="youtube.com/watch*v=BUjeVodnbzA"
+        <input className="input" aria-label="Page address" placeholder="youtube.com/watch*v=BUjeVodnbzA"
           value={pattern} onChange={e => setPattern(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && pattern && addRule.mutate()} />
-        <button className={BTN_P + ' whitespace-nowrap'} disabled={!pattern.trim() || addRule.isPending}
+        <button className="btn-primary flex-shrink-0" disabled={!pattern.trim() || addRule.isPending}
           onClick={() => addRule.mutate()}>
           Add Rule
         </button>
-      </div>
+      </div>}
       {addRule.error && <p className="text-red-600 text-sm">{addRule.error.message}</p>}
 
-      {rules.length === 0 ? (
-        <div className="text-center py-6 text-slate-400 text-sm">
-          No Page Addresses Yet
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-              <tr>
-                <th className="px-4 py-2 text-left">Action</th>
-                <th className="px-4 py-2 text-left">Pattern</th>
-                <th className="px-4 py-2 text-left">Source</th>
-                <th className="px-4 py-2"></th>
+      {deleteRule.error && <p role="alert" className="text-red-600 text-sm">{deleteRule.error.message}</p>}
+      <div className="table-card table-stack">
+        <table>
+          <thead><tr><th>Pattern</th><th>Action</th><th>Source</th><th /></tr></thead>
+          <tbody>
+            {!rules.length && <EmptyRow columns={4}>No Page Addresses Yet</EmptyRow>}
+            {rules.map(r => (
+              <tr key={r.id}>
+                <td className="font-medium text-slate-900 break-all">{r.pattern}</td>
+                <td><Verdict blocked={r.rule_type === 'deny'} /></td>
+                <td data-label="Source">{r.source === 'goguardian_import' ? 'GoGuardian import' : 'Manual'}</td>
+                <td className="text-right">
+                  {mayEdit && <button type="button" aria-label={`Remove ${r.pattern}`} disabled={deleteRule.isPending} onClick={() => deleteRule.mutate(r.id)}
+                    className="font-medium text-slate-600 hover:text-red-700 hover:underline">Remove</button>}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rules.map(r => (
-                <tr key={r.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-2">
-                    <span className={`text-xs px-2 py-0.5 rounded font-semibold ${RULE_TYPE_COLOR[r.rule_type]}`}>
-                      {r.rule_type === 'deny' ? 'Block' : 'Allow'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 font-mono text-slate-800 break-all">{r.pattern}</td>
-                  <td className="px-4 py-2 text-xs text-slate-400">
-                    {r.source === 'goguardian_import' ? 'GoGuardian import' : 'Manual'}
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <button onClick={() => deleteRule.mutate(r.id)}
-                      className="text-xs text-red-500 hover:underline">Remove</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="px-4 py-2 text-xs text-slate-400 border-t border-slate-100">
-            {rules.length} rule{rules.length === 1 ? '' : 's'}
-          </div>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -519,60 +496,39 @@ function GoGuardianImportModal({ policyId, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-        <h3 className="text-lg font-semibold text-slate-800">Import from GoGuardian</h3>
-
-        {!done ? (
-          <>
-            <p className="text-sm text-slate-500">
-              Upload a GoGuardian filter-policy CSV export (<code className="bg-slate-100 px-1 rounded">action,url,...</code>).
-              Domain-only rows become DNS + extension rules; anything with a URL path or an un-collapsible
-              wildcard becomes an extension-only URL-path rule, since DNS can't see a path.
-            </p>
-            <input type="file" accept=".csv,.txt"
-              onChange={e => { setFile(e.target.files[0] || null); setPreview(null); setError(''); }}
-              className="block w-full text-sm" />
-
-            {error && <p className="text-red-600 text-sm">{error}</p>}
-
-            {preview && (
-              <div className="border border-slate-200 rounded-lg p-3 text-sm space-y-1 bg-slate-50">
-                <p><strong>{preview.totalRows}</strong> rows read</p>
-                <p><strong>{preview.domainRules.length}</strong> domain rules (DNS + extension)</p>
-                <p><strong>{preview.urlRules.length}</strong> URL-path rules (extension only)</p>
-                {preview.skipped.length > 0 && (
-                  <p className="text-amber-600"><strong>{preview.skipped.length}</strong> rows skipped (e.g. bare IP addresses)</p>
-                )}
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button className={BTN_S} onClick={onClose}>Cancel</button>
-              {!preview ? (
-                <button className={BTN_P} disabled={!file || busy} onClick={handlePreview}>
-                  {busy ? 'Reading…' : 'Preview'}
-                </button>
-              ) : (
-                <button className={BTN_P} disabled={busy} onClick={handleConfirm}>
-                  {busy ? 'Importing…' : `Import ${preview.domainRules.length + preview.urlRules.length} rules`}
-                </button>
+    <Modal title="Import from GoGuardian" onClose={onClose} footer={done ? <button type="button" className="btn-primary" onClick={onClose}>Done</button> : (
+      <>
+        <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+        {!preview
+          ? <button type="button" className="btn-primary" disabled={!file || busy} onClick={handlePreview}>{busy ? 'Reading…' : 'Preview'}</button>
+          : <button type="button" className="btn-primary" disabled={busy} onClick={handleConfirm}>{busy ? 'Importing…' : `Import ${count(preview.domainRules.length + preview.urlRules.length, 'rule')}`}</button>}
+      </>
+    )}>
+      {done ? (
+        <p role="status" className="text-sm"><Status kind="good"><span className="whitespace-normal">
+          Imported {done.domainImported} domain rules and {done.urlImported} URL-path rules{done.skipped ? ` (${done.skipped} skipped)` : ''}.
+        </span></Status></p>
+      ) : (
+        <div className="space-y-4 text-sm text-slate-600">
+          <p>
+            Upload a GoGuardian policy export (.csv). Rules for single pages work only with the Chrome extension.{' '}
+            <InstructionsLink to="policies" />
+          </p>
+          <input type="file" accept=".csv,.txt" aria-label="CSV file" className="block w-full"
+            onChange={e => { setFile(e.target.files[0] || null); setPreview(null); setError(''); }} />
+          {error && <p role="alert" className="text-red-600">{error}</p>}
+          {preview && (
+            <div className="border border-slate-200 rounded-lg p-3 space-y-1 bg-slate-50">
+              <p><strong>{preview.totalRows}</strong> rows read</p>
+              <p><strong>{preview.domainRules.length}</strong> domain rules (DNS + extension)</p>
+              <p><strong>{preview.urlRules.length}</strong> URL-path rules (extension only)</p>
+              {preview.skipped.length > 0 && (
+                <p className="text-amber-800"><strong>{preview.skipped.length}</strong> rows skipped (e.g. bare IP addresses)</p>
               )}
             </div>
-          </>
-        ) : (
-          <>
-            <p className="text-sm text-green-600">
-              Imported {done.domainImported} domain rules and {done.urlImported} URL-path rules
-              {done.skipped ? ` (${done.skipped} skipped)` : ''}.
-            </p>
-            <div className="flex justify-end">
-              <button className={BTN_P} onClick={onClose}>Done</button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 }
-

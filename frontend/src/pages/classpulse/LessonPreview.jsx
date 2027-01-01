@@ -27,7 +27,7 @@ export default function LessonPreview() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="text-center">
           <p className="text-rose-600 text-sm mb-3">{error?.message || 'Lesson not found'}</p>
-          <Link to="/classpulse/lessons" className="btn btn-secondary text-sm">Back to library</Link>
+          <Link to="/classpulse/lessons" className="btn btn-secondary text-sm">Back to Library</Link>
         </div>
       </div>
     );
@@ -38,10 +38,10 @@ export default function LessonPreview() {
   const questions = page?.questions || [];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-indigo-50 to-slate-50 flex flex-col">
+    <div className="min-h-screen bg-gradient-to-b from-primary-50 to-slate-50 flex flex-col">
       {/* Preview banner */}
       <div className="bg-amber-400 text-amber-950 text-center text-xs font-semibold py-1.5 flex-shrink-0">
-        Preview — this is what students see. Responses are not recorded.
+        Preview: this is what students see. Responses are not recorded.
         <Link to={`/classpulse/lessons/${lessonId}/edit`} className="underline ml-2">Back to builder</Link>
       </div>
 
@@ -68,8 +68,8 @@ export default function LessonPreview() {
         {page && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
             {page.title && (
-              <div className="bg-indigo-600 px-5 py-4">
-                <p className="text-xs text-indigo-200 font-medium mb-0.5">Slide {pageIdx + 1} of {pages.length}</p>
+              <div className="bg-primary-600 px-5 py-4">
+                <p className="text-xs text-primary-200 font-medium mb-0.5">Slide {pageIdx + 1} of {pages.length}</p>
                 <h2 className="text-white font-bold text-lg leading-snug">{page.title}</h2>
               </div>
             )}
@@ -97,7 +97,7 @@ export default function LessonPreview() {
 
         {questions.map(question => (
           <div key={question.id} className="bg-white rounded-2xl shadow-sm border border-slate-100 px-5 py-5">
-            <p className="text-xs font-semibold text-indigo-500 uppercase tracking-wide mb-2">
+            <p className="text-xs font-semibold text-primary-500 uppercase tracking-wide mb-2">
               {question.question_type === 'exit_ticket' ? 'Exit Ticket' :
                question.question_type === 'true_false'  ? 'True or False' :
                question.question_type === 'short_answer' ? 'Short Answer' :
@@ -129,7 +129,7 @@ export default function LessonPreview() {
               key={p.id}
               onClick={() => setPageIdx(idx)}
               title={p.title || `Slide ${idx + 1}`}
-              className={`w-2.5 h-2.5 rounded-full transition-all ${idx === pageIdx ? 'bg-indigo-600 scale-125' : 'bg-slate-300 hover:bg-slate-400'}`}
+              className={`w-2.5 h-2.5 rounded-full transition-all ${idx === pageIdx ? 'bg-primary-600 scale-125' : 'bg-slate-300 hover:bg-slate-400'}`}
             />
           ))}
         </div>

@@ -1,8 +1,8 @@
 import { Fragment, useState } from 'react';
 import SiteLink from './SiteLink';
 import { EMPTY, categoryBlocked, siteBlocked, reach } from '../lib/importBlocking';
+import InstructionsLink from './InstructionsLink';
 
-const SELECT = 'border border-slate-300 rounded-lg px-2 py-1 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary-500';
 const SHOWN = 50;
 const n = v => v.toLocaleString();
 const sites = v => `${n(v)} site${v === 1 ? '' : 's'}`;
@@ -11,10 +11,10 @@ function Choice({ value, blocked, none, label, onChange }) {
   return (
     <div className="flex items-center gap-2">
       <span className={`w-2 h-2 rounded-full shrink-0 ${blocked ? 'bg-red-600' : 'bg-green-600'}`} />
-      <select className={SELECT} aria-label={label} value={value || ''} onChange={e => onChange(e.target.value)}>
+      <select className="input py-1! w-auto!" aria-label={label} value={value || ''} onChange={e => onChange(e.target.value)}>
         <option value="">{none}</option>
         <option value="block">Block</option>
-        <option value="allow">Don’t block</option>
+        <option value="allow">Don’t Block</option>
       </select>
       <span className="sr-only">{blocked ? 'Will be blocked' : 'Will not be blocked'}</span>
     </div>
@@ -29,14 +29,14 @@ function SiteRows({ rows, policies, choices, choose }) {
     <>
       {rows.length > 10 && (
         <tr className="bg-slate-50"><td colSpan={policies.length + 1} className="pl-10 pr-4 py-2">
-          <input className="input !w-56" placeholder="Search these sites" aria-label="Search these sites" value={search} onChange={e => setSearch(e.target.value)} />
+          <input className="input sm:w-56!" placeholder="Search these sites" aria-label="Search these sites" value={search} onChange={e => setSearch(e.target.value)} />
         </td></tr>
       )}
       {found.slice(0, limit).map(r => (
         <tr key={r.host} className="bg-slate-50">
-          <td className="pl-10 pr-4 py-1.5"><SiteLink host={r.host} /></td>
+          <td className="pl-10 pr-4"><SiteLink host={r.host} /></td>
           {policies.map(p => (
-            <td key={p.id} className="px-4 py-1.5">
+            <td key={p.id}>
               <Choice label={`${r.host} in ${p.name}`} value={choices[p.id]?.sites[r.host]} blocked={siteBlocked(p, r, choices)}
                 none="Same as category" onChange={v => choose(p.id, 'sites', r.host, v)} />
             </td>
@@ -80,13 +80,11 @@ export default function ImportBlocking({ rows, categories, policies, policyIds, 
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="text-sm text-slate-600 max-w-3xl">
-          Your {sites(rows.length)} have categories. Now decide which ones to really block, separately for each policy.
-          Nothing is saved or blocked until you confirm in the last step.
-          Only student accounts are filtered in Chrome. Staff are filtered only by the network they use, so to block something for students and not staff, set it in a student policy.
+          Choose what to block for each policy. Nothing is saved or blocked until the last step. Only student accounts are filtered in Chrome, so set a block for students in a student policy. <InstructionsLink to="import-websites" />
         </p>
         <div className="flex gap-2 ml-auto">
-          <button className="btn-secondary text-sm" onClick={onBack}>Back</button>
-          <button className="btn-primary text-sm" onClick={onNext}>Continue</button>
+          <button className="btn-secondary" onClick={onBack}>Back</button>
+          <button className="btn-primary" onClick={onNext}>Continue</button>
         </div>
       </div>
 
@@ -117,23 +115,23 @@ export default function ImportBlocking({ rows, categories, policies, policyIds, 
       ))}
 
       {picked.length > 0 ? (
-        <div className="card overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs text-left text-slate-600">
-              <tr><th className="px-4 py-2">Category</th>{picked.map(p => <th key={p.id} className="px-4 py-2">{p.name}</th>)}</tr>
+        <div className="table-card table-stack">
+          <table>
+            <thead>
+              <tr><th>Category</th>{picked.map(p => <th key={p.id}>{p.name}</th>)}</tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {groups.map(g => (
                 <Fragment key={g.slug}>
                   <tr>
-                    <td className="px-4 py-2">
+                    <td>
                       <button className="text-left font-medium text-slate-800 hover:underline" aria-expanded={open === g.slug} onClick={() => setOpen(o => (o === g.slug ? null : g.slug))}>
                         <span className="inline-block w-4 text-slate-500">{open === g.slug ? '▾' : '▸'}</span>{g.name}
                       </button>
                       <span className="text-slate-500 ml-2">{sites(g.rows.length)}</span>
                     </td>
                     {picked.map(p => (
-                      <td key={p.id} className="px-4 py-2">
+                      <td key={p.id}>
                         <Choice label={`${g.name} in ${p.name}`} value={choices[p.id]?.categories[g.slug]}
                           blocked={choices[p.id]?.categories[g.slug] !== 'allow' && categoryBlocked(p, g.slug, choices)}
                           none={p.blocked.includes(g.slug) ? 'No change (blocked now)' : 'No change (not blocked now)'}
@@ -150,8 +148,8 @@ export default function ImportBlocking({ rows, categories, policies, policyIds, 
       ) : policies.length > 0 && <p className="text-sm text-slate-500">Pick a policy above to set what it blocks, or continue to leave every policy as it is.</p>}
 
       <div className="text-sm text-slate-600 space-y-1">
-        <p><strong>Block</strong> on a category blocks every site in it, including ones added later. Open a category to choose for a single site.</p>
-        <p><strong>Don’t block</strong> opens only the sites in this list. The category’s other sites stay as they are, so opening one site never opens a whole category.</p>
+        <p><strong>Block</strong> applies to the whole category, including sites added to it later. Open a category to choose for one site.</p>
+        <p><strong>Don’t Block</strong> opens only the sites in this list, not the rest of the category.</p>
         <p>A site a policy already allows stays open unless you choose <strong>Block</strong> for that site.</p>
       </div>
     </div>

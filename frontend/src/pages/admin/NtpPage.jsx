@@ -1,56 +1,39 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import ListEditor from '../../components/ListEditor';
+import Modal from '../../components/Modal';
+import { ask } from '../../lib/ask';
+import PageActions from '../../components/page/PageActions';
+import PageHeader from '../../components/page/PageHeader';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
 
-const INPUT = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
+const INPUT = 'input';
 
-function StratumBadge({ stratum }) {
-  if (stratum == null) return <span className="text-slate-400 text-xs">—</span>;
-  const color = stratum <= 1 ? 'purple' : stratum <= 3 ? 'green' : stratum <= 5 ? 'yellow' : 'red';
-  return <span className={`px-2 py-0.5 rounded text-xs font-semibold bg-${color}-100 text-${color}-700`}>Stratum {stratum}</span>;
-}
+const GOOD = 'bg-green-500', FAIR = 'bg-amber-500', POOR = 'bg-red-500';
 
 function OffsetBar({ ms }) {
-  if (ms == null) return <span className="text-slate-400 text-xs">—</span>;
+  if (ms == null) return <span className="text-slate-500 text-xs">—</span>;
   const abs   = Math.abs(ms);
-  const color = abs < 10 ? 'green' : abs < 100 ? 'yellow' : 'red';
+  const color = abs < 10 ? GOOD : abs < 100 ? FAIR : POOR;
   return (
     <div className="flex items-center gap-2">
       <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-        <div className={`h-full bg-${color}-400 rounded-full`} style={{width:`${Math.min(abs/10,100)}%`}}/>
+        <div className={`h-full rounded-full ${color}`} style={{width:`${Math.min(abs/10,100)}%`}}/>
       </div>
       <span className="text-xs font-mono text-slate-600">{ms > 0 ? '+' : ''}{ms.toFixed(2)}ms</span>
     </div>
   );
 }
 
-// Editable comma-separated list — used for upstream pool servers and
-// allowed client subnets, both of which are TEXT[] columns on the backend.
-function ListEditor({ label, hint, values, onChange, placeholder }) {
-  const [text, setText] = useState((values || []).join(', '));
-  return (
-    <div>
-      <label className="text-xs font-medium text-slate-600 block mb-1">{label}</label>
-      {hint && <p className="text-xs text-slate-400 mb-1">{hint}</p>}
-      <input
-        className={INPUT}
-        value={text}
-        placeholder={placeholder}
-        onChange={e => setText(e.target.value)}
-        onBlur={() => onChange(text.split(',').map(s => s.trim()).filter(Boolean))}
-      />
-    </div>
-  );
-}
-
 function LastSeenBadge({ lastSeenAt }) {
-  if (!lastSeenAt) return <span className="text-slate-400 text-xs">Listed, never synced</span>;
+  if (!lastSeenAt) return <span className="text-slate-500 text-xs">Listed, never synced</span>;
   const ageMs = Date.now() - new Date(lastSeenAt).getTime();
-  const color = ageMs < 10 * 60_000 ? 'green' : ageMs < 60 * 60_000 ? 'yellow' : 'red';
   return (
-    <span className={`px-2 py-0.5 rounded text-xs font-medium bg-${color}-100 text-${color}-700`}>
+    <Status kind={ageMs < 10 * 60_000 ? 'good' : ageMs < 60 * 60_000 ? 'wait' : 'bad'}>
       {new Date(lastSeenAt).toLocaleString()}
-    </span>
+    </Status>
   );
 }
 
@@ -67,44 +50,41 @@ function NtpClientsSection() {
   });
 
   return (
-    <div className="mb-8">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="font-semibold text-slate-800">Devices Polling This Server</h2>
-        <button onClick={() => refetch()} disabled={isFetching} className="btn-secondary text-sm disabled:opacity-50">
-          {isFetching ? 'Refreshing…' : 'Refresh'}
-        </button>
-      </div>
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+    <div>
+      <PageActions>
+        <button onClick={() => refetch()} disabled={isFetching} className="btn-secondary">{isFetching ? 'Refreshing…' : 'Refresh'}</button>
+      </PageActions>
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>
               {['Device','Node','NTP Packets','Dropped','Last Seen'].map(h => (
-                <th key={h} className="px-3 py-2 text-left">{h}</th>
+                <th key={h}>{h}</th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {clients.map(c => (
-              <tr key={c.id} className="hover:bg-slate-50">
-                <td className="px-3 py-3">
+              <tr key={c.id}>
+                <td>
                   <div className="font-mono font-medium text-slate-800 text-xs">{c.client_address}</div>
-                  {c.device_name && <div className="text-xs text-slate-400">{c.device_name}</div>}
+                  {c.device_name && <div className="text-xs text-slate-500">{c.device_name}</div>}
                 </td>
-                <td className="px-3 py-3 text-xs font-mono text-slate-500">{c.node_id}</td>
-                <td className="px-3 py-3 text-xs font-mono text-slate-600">{c.ntp_packets}</td>
-                <td className="px-3 py-3 text-xs font-mono text-slate-600">{c.ntp_dropped}</td>
-                <td className="px-3 py-3"><LastSeenBadge lastSeenAt={c.last_seen_at} /></td>
+                <td className="text-xs font-mono text-slate-500">{c.node_id}</td>
+                <td className="text-xs font-mono">{c.ntp_packets}</td>
+                <td className="text-xs font-mono">{c.ntp_dropped}</td>
+                <td><LastSeenBadge lastSeenAt={c.last_seen_at} /></td>
               </tr>
             ))}
             {!isLoading && clients.length === 0 && (
-              <tr><td colSpan={5} className="text-center text-slate-400 py-8 text-sm">
-                No devices reported yet — enable the NTP server above and wait for clients to sync.
+              <tr><td colSpan={5} className="text-center text-slate-500">
+                No devices reported yet — enable the time server and wait for clients to sync.
               </td></tr>
             )}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-slate-400 mt-2">
+      <p className="text-xs text-slate-500 mt-2">
         Auto-refreshes every 60s. chrony only ever exposes a live snapshot per client (cumulative
         packet count, time since last packet) — not a per-request log — so this mirrors that shape
         rather than a full query history like DNS Logs.
@@ -117,7 +97,7 @@ function NtpServerSection() {
   const qc = useQueryClient();
   const [form, setForm] = useState(null);
 
-  const { data: cfgData = {} } = useQuery({
+  const { data: cfgData } = useQuery({
     queryKey: ['ntp-server-config'],
     queryFn:  () => api.get('/ntp/server-config'),
   });
@@ -127,15 +107,13 @@ function NtpServerSection() {
     onSuccess:  () => qc.invalidateQueries({ queryKey: ['ntp-server-config'] }),
   });
 
+  if (!cfgData) return <p className="text-sm text-slate-500">Loading…</p>;
   const cfg = form || cfgData;
   const set = (k, v) => setForm(p => ({ ...(p || cfgData), [k]: v }));
 
   return (
-    <div className="mb-8">
-      <h2 className="font-semibold text-slate-800 mb-3">NTP Server — Serve Time to the LAN</h2>
-
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm mb-4">
-        <p className="text-xs text-slate-500 mb-4">
+    <div className="card p-5">
+        <p className="text-sm text-slate-500 mb-4">
           Runs <strong>chrony</strong> on every node, independently — unlike VRRP there's no
           failover priority here, every node just serves time on its own real IP. Point DHCP
           option 42 (or clients directly) at every node's IP for redundancy. Chrony config is
@@ -169,21 +147,19 @@ function NtpServerSection() {
           <label className="text-xs font-medium text-slate-600 block mb-1">Local stratum fallback</label>
           <input type="number" className={INPUT + ' w-32'} value={cfg.local_stratum ?? 10}
             onChange={e => set('local_stratum', parseInt(e.target.value))} min={1} max={15} />
-          <p className="text-xs text-slate-400 mt-1">Still serve LAN clients at this stratum if every upstream pool server is briefly unreachable.</p>
+          <p className="text-xs text-slate-500 mt-1">Still serve LAN clients at this stratum if every upstream pool server is briefly unreachable.</p>
         </div>
 
         <div className="flex justify-end mt-4">
-          <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary text-sm">
+          <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary">
             {save.isPending ? 'Saving…' : 'Save NTP Server Configuration'}
           </button>
         </div>
-      </div>
-
     </div>
   );
 }
 
-export default function NtpPage() {
+function WatchedServers() {
   const qc = useQueryClient();
   const [form, setForm] = useState({ address:'', description:'', prefer: false });
   const [showAdd, setShowAdd] = useState(false);
@@ -220,113 +196,88 @@ export default function NtpPage() {
   const minStrat = synced ? Math.min(...reachableServers.map(s => s.stratum)) : null;
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <NtpServerSection />
-      <NtpClientsSection />
+    <div>
+      <PageActions>
+        <button onClick={poll} disabled={polling} className="btn-secondary">{polling ? 'Polling…' : 'Poll Now'}</button>
+        <button onClick={()=>setShowAdd(true)} className="btn-primary">Add Server</button>
+      </PageActions>
 
-      <div className="flex items-start justify-between mb-5">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">NTP Monitoring</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Time synchronization status for all configured NTP servers</p>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={poll} disabled={polling}
-            className="btn-secondary text-sm disabled:opacity-50">
-            {polling ? 'Polling…' : 'Poll Now'}
-          </button>
-          <button onClick={()=>setShowAdd(v=>!v)} className="btn-primary text-sm">+ Add Server</button>
-        </div>
+      <div className="card p-4 mb-5 text-sm">
+        <Status kind={synced ? 'good' : 'warn'}>{synced ? 'NTP Synchronized' : 'NTP Sync Unknown or Degraded'}</Status>
+        <p className="text-slate-500 mt-1">
+          {synced
+            ? `Best stratum: ${minStrat ?? '—'}, ${servers.filter(s=>s.reachable).length} of ${servers.length} servers reachable`
+            : 'No reachable NTP servers detected, or no poll has been run yet.'}
+        </p>
       </div>
 
-      {/* Status banner */}
-      <div className={`rounded-xl p-4 mb-5 flex items-center gap-4
-        ${synced ? 'bg-green-50 border border-green-200' : 'bg-yellow-50 border border-yellow-200'}`}>
-        <span className="text-2xl">{synced ? '✅' : '⚠️'}</span>
-        <div>
-          <div className={`font-semibold text-sm ${synced ? 'text-green-800' : 'text-yellow-800'}`}>
-            {synced ? 'NTP Synchronized' : 'NTP Sync Unknown or Degraded'}
-          </div>
-          <div className={`text-xs mt-0.5 ${synced ? 'text-green-700' : 'text-yellow-700'}`}>
-            {synced
-              ? `Best stratum: ${minStrat ?? '—'} · ${servers.filter(s=>s.reachable).length} / ${servers.length} servers reachable`
-              : 'No reachable NTP servers detected, or no poll has been run yet.'}
-          </div>
-        </div>
-      </div>
-
-      {/* Add server form */}
       {showAdd && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 mb-4 shadow-sm">
-          <h3 className="font-semibold text-slate-800 mb-3 text-sm">Add NTP Server</h3>
-          <div className="flex gap-3 flex-wrap">
-            <div className="flex-1 min-w-40">
-              <label className="text-xs font-medium text-slate-600 block mb-1">Hostname / IP</label>
-              <input className={INPUT} placeholder="time.cloudflare.com" value={form.address}
+        <Modal title="Add NTP Server" onClose={()=>setShowAdd(false)}
+          footer={
+            <>
+              <button onClick={()=>setShowAdd(false)} className="btn-secondary">Cancel</button>
+              <button onClick={()=>addServer.mutate()} disabled={addServer.isPending} className="btn-primary">{addServer.isPending ? 'Adding…' : 'Add'}</button>
+            </>
+          }>
+          <div className="flex flex-col gap-3">
+            <label className="text-xs font-medium text-slate-600">
+              Hostname / IP
+              <input className={INPUT + ' mt-1'} placeholder="time.cloudflare.com" value={form.address}
                 onChange={e=>setForm(f=>({...f,address:e.target.value}))}/>
-            </div>
-            <div className="flex-1 min-w-40">
-              <label className="text-xs font-medium text-slate-600 block mb-1">Description</label>
-              <input className={INPUT} placeholder="Optional label" value={form.description}
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Description
+              <input className={INPUT + ' mt-1'} placeholder="Optional label" value={form.description}
                 onChange={e=>setForm(f=>({...f,description:e.target.value}))}/>
-            </div>
-            <div className="flex items-end gap-2">
-              <label className="flex items-center gap-1 text-xs text-slate-600 mb-1.5">
-                <input type="checkbox" checked={form.prefer} onChange={e=>setForm(f=>({...f,prefer:e.target.checked}))}/>
-                Prefer
-              </label>
-              <button onClick={()=>addServer.mutate()} disabled={addServer.isPending}
-                className="btn-primary text-sm mb-0.5">
-                {addServer.isPending ? 'Adding…' : 'Add'}
-              </button>
-              <button onClick={()=>setShowAdd(false)} className="btn-secondary text-sm mb-0.5">Cancel</button>
-            </div>
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={form.prefer} onChange={e=>setForm(f=>({...f,prefer:e.target.checked}))}/>
+              Prefer
+            </label>
           </div>
-        </div>
+          {addServer.isError && <p className="text-sm text-red-700 mt-3">{addServer.error.message}</p>}
+        </Modal>
       )}
 
       {/* Results table */}
       {isLoading ? (
-        <p className="text-sm text-slate-400">Loading…</p>
+        <p className="text-sm text-slate-500">Loading…</p>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+        <div className="table-card">
+          <table>
+            <thead>
               <tr>
                 {['Server','Reachable','Stratum','Offset','Delay','Jitter','Reference','Poll','Last Checked',''].map(h=>(
-                  <th key={h} className="px-3 py-2 text-left">{h}</th>
+                  <th key={h}>{h}</th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {servers.map(srv => (
-                <tr key={srv.id} className="hover:bg-slate-50">
-                  <td className="px-3 py-3">
+                <tr key={srv.id}>
+                  <td>
                     <div className="font-mono font-medium text-slate-800 text-xs">{srv.address}</div>
-                    {srv.description && <div className="text-xs text-slate-400">{srv.description}</div>}
-                    {srv.prefer && <span className="text-xs bg-purple-100 text-purple-700 px-1 rounded">prefer</span>}
+                    {srv.description && <div className="text-xs text-slate-500">{srv.description}</div>}
+                    {srv.prefer && <div className="text-xs">Preferred</div>}
                   </td>
-                  <td className="px-3 py-3">
-                    {srv.checked_at ? (
-                      srv.reachable
-                        ? <span className="text-xs font-medium text-green-600">✓ Yes</span>
-                        : <span className="text-xs font-medium text-red-500">✗ No</span>
-                    ) : <span className="text-xs text-slate-400">—</span>}
+                  <td>
+                    {srv.checked_at ? <Status kind={srv.reachable ? 'good' : 'bad'}>{srv.reachable ? 'Yes' : 'No'}</Status> : '—'}
                   </td>
-                  <td className="px-3 py-3"><StratumBadge stratum={srv.stratum}/></td>
-                  <td className="px-3 py-3"><OffsetBar ms={srv.offset_ms}/></td>
-                  <td className="px-3 py-3 text-xs font-mono text-slate-600">{srv.delay_ms != null ? `${srv.delay_ms.toFixed(2)}ms` : '—'}</td>
-                  <td className="px-3 py-3 text-xs font-mono text-slate-600">{srv.jitter_ms != null ? `${srv.jitter_ms.toFixed(2)}ms` : '—'}</td>
-                  <td className="px-3 py-3 text-xs font-mono text-slate-500">{srv.reference || '—'}</td>
-                  <td className="px-3 py-3 text-xs text-slate-500">{srv.poll_interval ? `${srv.poll_interval}s` : '—'}</td>
-                  <td className="px-3 py-3 text-xs text-slate-400">{srv.checked_at ? new Date(srv.checked_at).toLocaleTimeString() : '—'}</td>
-                  <td className="px-3 py-3">
-                    <button onClick={()=>delServer.mutate(srv.id)} className="text-xs text-red-500 hover:underline">Remove</button>
+                  <td>{srv.stratum ?? '—'}</td>
+                  <td><OffsetBar ms={srv.offset_ms}/></td>
+                  <td className="text-xs font-mono">{srv.delay_ms != null ? `${srv.delay_ms.toFixed(2)}ms` : '—'}</td>
+                  <td className="text-xs font-mono">{srv.jitter_ms != null ? `${srv.jitter_ms.toFixed(2)}ms` : '—'}</td>
+                  <td className="text-xs font-mono text-slate-500">{srv.reference || '—'}</td>
+                  <td className="text-slate-500">{srv.poll_interval ? `${srv.poll_interval}s` : '—'}</td>
+                  <td className="text-slate-500">{srv.checked_at ? new Date(srv.checked_at).toLocaleTimeString() : '—'}</td>
+                  <td>
+                    <button onClick={async () => { if (await ask({ title: `Remove ${srv.address}?`, action: 'Remove' })) delServer.mutate(srv.id); }} className="font-medium text-red-700 hover:underline">Remove</button>
                   </td>
                 </tr>
               ))}
               {!servers.length && (
-                <tr><td colSpan={10} className="text-center text-slate-400 py-8">
-                  No NTP servers configured. Add your first server above.
+                <tr><td colSpan={10} className="text-center text-slate-500">
+                  No NTP servers configured. Add your first server.
                 </td></tr>
               )}
             </tbody>
@@ -334,9 +285,25 @@ export default function NtpPage() {
         </div>
       )}
 
-      <div className="mt-4 text-xs text-slate-400 text-right">
+      <div className="mt-4 text-xs text-slate-500">
         Results auto-refresh every 60s. Polling runs server-side every 5 minutes.
       </div>
+    </div>
+  );
+}
+
+export default function NtpPage() {
+  const [tab, setTab] = useState('Time Server');
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="NTP">Gives the right time to your network, and checks the time servers it uses.</PageHeader>
+
+      <Tabs tabs={['Time Server', 'Devices', 'Servers to Watch']} value={tab} onChange={setTab} />
+
+      {tab === 'Time Server' && <NtpServerSection />}
+      {tab === 'Devices' && <NtpClientsSection />}
+      {tab === 'Servers to Watch' && <WatchedServers />}
     </div>
   );
 }

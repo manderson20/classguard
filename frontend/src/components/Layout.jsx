@@ -81,6 +81,7 @@ import useHelpArticle from '../lib/useHelpArticle';
 import useSmallScreen from '../lib/useSmallScreen';
 import { version } from '../../package.json';
 
+
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
 }
@@ -101,16 +102,16 @@ function UrgentAlertBanner({ socket, navigate }) {
   if (!alerts.length) return null;
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-      <span className="font-semibold text-sm">⚠ Urgent safety alert{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
+      <span className="font-semibold text-sm">⚠ Urgent Safety Alert{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">
-        {alerts[alerts.length - 1].category} content flagged (risk {alerts[alerts.length - 1].riskScore}) — review immediately.
+        {alerts[alerts.length - 1].category} content flagged (risk {alerts[alerts.length - 1].riskScore}). Review it now.
       </span>
       <button
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
         onClick={() => { setAlerts([]); navigate('/admin/screenshots'); }}
       >
-        Review now
+        Review Now
       </button>
       <button
         className="text-white/80 hover:text-white text-xs"
@@ -150,14 +151,14 @@ function AiChatBanner({ socket, navigate }) {
   const latest = alerts.at(-1);
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-      <span className="font-semibold text-sm">⚠ Urgent AI chat{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
+      <span className="font-semibold text-sm">⚠ Urgent AI Chat{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">{latest.category}, on {latest.service}. Review it now.</span>
       <button
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
         onClick={() => { setAlerts([]); navigate(alerts.length > 1 ? '/admin/ai-chats' : `/admin/ai-chats/${latest.id}`); }}
       >
-        Review now
+        Review Now
       </button>
       <button className="text-white/80 hover:text-white text-xs" onClick={() => setAlerts([])}>
         Dismiss
@@ -189,7 +190,7 @@ function UnblockRequestBanner({ socket, navigate }) {
   const latest = requests.at(-1);
 
   return (
-    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">{requests.length > 1 ? `${requests.length} new unblock requests` : 'New unblock request'}:</span>
       <span className="text-sm min-w-0 break-words">
         {latest.name}{latest.className && `, for ${latest.className},`} asks {latest.kind === 'pictures' ? 'to see the pictures on' : 'for'} {latest.domain}
@@ -228,7 +229,7 @@ function PenaltyRequestBanner({ socket, navigate }) {
   const latest = requests.at(-1);
 
   return (
-    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div role="status" className="bg-blue-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">{requests.length > 1 ? `${requests.length} new Penalty Box requests` : 'New Penalty Box request'}:</span>
       <span className="text-sm min-w-0 break-words">{latest.teacher} asks for {latest.name}{requests.length > 1 && `, and ${requests.length - 1} more`}</span>
       <button
@@ -256,20 +257,20 @@ function ImpersonationBanner({ user, navigate }) {
   };
 
   return (
-    <div className="bg-purple-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-purple-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <MdiIcon path={mdiIncognito} size="1.1em" className="flex-shrink-0" />
       <span className="font-semibold text-sm">
         Viewing as {user.full_name || user.email} (Teacher)
       </span>
       <span className="text-sm text-purple-200">
-        — you are {user.impersonatedBy.name || user.impersonatedBy.email}, impersonating this account. Every change you make is logged.
+        You are {user.impersonatedBy.name || user.impersonatedBy.email}, using this account. Every change you make is logged.
       </span>
       <button
         className="ml-auto bg-white text-purple-700 text-xs font-semibold px-3 py-1 rounded hover:bg-purple-50 disabled:opacity-60"
         onClick={handleExit}
         disabled={ending}
       >
-        {ending ? 'Exiting…' : 'Exit impersonation'}
+        {ending ? 'Exiting…' : 'Exit Impersonation'}
       </button>
     </div>
   );
@@ -292,8 +293,8 @@ function FilterBypassBanner({ socket, navigate }) {
   const latest = alerts[alerts.length - 1];
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-      <span className="font-semibold text-sm">⚠ Possible filter bypass{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
+      <span className="font-semibold text-sm">⚠ Possible Filter Bypass{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
       <span className="text-sm">
         {latest.studentName}'s device ({latest.ipAddress}) has generated no web traffic through the filter for several minutes.
       </span>
@@ -301,7 +302,7 @@ function FilterBypassBanner({ socket, navigate }) {
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
         onClick={() => { setAlerts([]); navigate('/admin/filter-bypass'); }}
       >
-        Review now
+        Review Now
       </button>
       <button
         className="text-white/80 hover:text-white text-xs"
@@ -330,9 +331,9 @@ function InternetHealthBanner({ socket, navigate }) {
   if (!alert) return null;
 
   return (
-    <div className="bg-yellow-200 text-slate-900 px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-yellow-200 text-slate-900 px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">
-        {alert.kind === 'down' ? '⚠ Internet issue:' : '✓ Internet recovered:'}
+        {alert.kind === 'down' ? '⚠ Internet Issue:' : '✓ Internet Back:'}
       </span>
       <span className="text-sm">
         {alert.kind === 'down'
@@ -343,7 +344,7 @@ function InternetHealthBanner({ socket, navigate }) {
         className="ml-auto bg-white text-slate-900 text-xs font-semibold px-3 py-1 rounded hover:bg-slate-50"
         onClick={() => { setAlert(null); navigate('/admin'); }}
       >
-        View dashboard
+        View Dashboard
       </button>
       <button
         className="text-slate-700 hover:text-slate-900 text-xs"
@@ -414,14 +415,14 @@ function HaAutoPromoteBanner({ socket, navigate }) {
   if (!alert) return null;
 
   return (
-    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+    <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
       <span className="font-semibold text-sm">
         {alert.ok ? '⚠ High Availability promoted a server:' : '⚠ High Availability could not promote a server:'}
       </span>
       <span className="text-sm">
         {alert.ok
-          ? `Node ${alert.node_id} auto-promoted itself to primary. Check for split-brain before trusting both copies agree.`
-          : `Node ${alert.node_id} tried to auto-promote and failed (${alert.error}). Still read-only — needs manual attention.`}
+          ? `Server ${alert.node_id} made itself the primary. Check that the other server isn't still a primary too, because their data would then differ.`
+          : `Server ${alert.node_id} tried to become the primary and failed (${alert.error}). Nothing can be saved on it until someone fixes this.`}
       </span>
       <button
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
@@ -538,8 +539,8 @@ const ADMIN_SECTIONS = [
       { to: '/admin/dns/logs', group: 'Domain Names (DNS)', icon: mdiFormatListBulletedSquare, label: 'DNS Logs' },
       { to: '/admin/dns/stats', group: 'Domain Names (DNS)', icon: mdiChartBar, label: 'DNS Statistics' },
       { to: '/admin/dns/records', group: 'Domain Names (DNS)', icon: mdiDnsOutline, label: 'DNS Records' },
-      { to: '/admin/radius', group: 'Equipment & Access', icon: mdiLockOutline, label: 'RADIUS / NAC' },
-      { to: '/admin/ipam', group: 'Network Addresses', icon: mdiIpNetworkOutline, label: 'IPAM' },
+      { to: '/admin/radius', group: 'Equipment & Access', icon: mdiLockOutline, label: 'Network Access (RADIUS)' },
+      { to: '/admin/ipam', group: 'Network Addresses', icon: mdiIpNetworkOutline, label: 'IP Address Management' },
       { to: '/admin/dhcp', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCP' },
       { to: '/admin/dhcpv6', group: 'Network Addresses', icon: mdiServerOutline, label: 'DHCPv6' },
       { to: '/admin/windows-import', group: 'Network Addresses', icon: mdiFileImportOutline, label: 'Windows Import' },

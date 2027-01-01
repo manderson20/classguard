@@ -111,7 +111,7 @@ function Sessions({ classId, students }) {
                       {lesson.name && <span className="block text-xs text-slate-500">{lesson.name}</span>}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">{clockTime(lesson.started_at)}{lesson.ended_at && ` to ${clockTime(lesson.ended_at)}`}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">{lesson.is_active ? <span className="badge-green">In session</span> : formatDuration(lesson.started_at, lesson.ended_at)}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{lesson.is_active ? <span className="badge-green">In Session</span> : formatDuration(lesson.started_at, lesson.ended_at)}</td>
                     <td className="px-4 py-3">{lessonSummary(lesson)}</td>
                     <td className="px-4 py-3 whitespace-nowrap">{lesson.participant_count} of {students}</td>
                     <td className="px-4 py-3">{blocked > 0 ? <span className="badge-red">{blocked}</span> : <span className="text-slate-500">0</span>}</td>
@@ -166,9 +166,9 @@ function StartPanel({ cls, classId }) {
           <Link to={`/classes/${classId}/lesson`} className="btn-primary w-full justify-center mt-4">View Class</Link>
           {mayTeach && (
             <>
-              <label className={`${label} mt-4`} htmlFor="change-end">Change when it ends</label>
+              <label className={`${label} mt-4`} htmlFor="change-end">Change When It Ends</label>
               <select id="change-end" className="input" value="" disabled={change.isPending} onChange={e => change.mutate(e.target.value)}>
-                <option value="" disabled>Choose a time</option>
+                <option value="" disabled>Choose a Time</option>
                 {endChoices(cls).map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
               </select>
               <button type="button" className="btn-secondary !text-red-700 w-full justify-center mt-3" disabled={end.isPending} onClick={() => end.mutate()}>End Class</button>
@@ -182,7 +182,7 @@ function StartPanel({ cls, classId }) {
           <label className={`${label} mt-4`} htmlFor="start-filter">Which filter?</label>
           <FilterSelect id="start-filter" state={state} />
           <p className="text-xs text-slate-500 mt-2">{state.filter ? filterInWords(state.filter) : 'You see what students do. Nothing extra is blocked.'}</p>
-          <label className={`${label} mt-4`} htmlFor="start-name">Session name <span className="font-normal text-slate-500">(optional)</span></label>
+          <label className={`${label} mt-4`} htmlFor="start-name">Session Name <span className="font-normal text-slate-500">(Optional)</span></label>
           <input id="start-name" className="input mb-5" maxLength={255} placeholder="Chapter 7 research" value={name} onChange={e => setName(e.target.value)} />
           <StartButton state={state} name={name} primary />
         </>
@@ -309,7 +309,7 @@ function Students({ cls, classId }) {
         <input type="search" className="input !w-72" placeholder="Search students" aria-label="Search students" value={search} onChange={e => setSearch(e.target.value)} />
         <div className="flex items-center gap-3">
           <p className="text-sm text-slate-500">{many(cls.members.length, 'student')}</p>
-          {can('classes.edit') && <button onClick={() => setAdding(true)} className="btn-secondary">+ Add students</button>}
+          {can('classes.edit') && <button onClick={() => setAdding(true)} className="btn-secondary">+ Add Students</button>}
         </div>
       </div>
       {error && <p role="alert" className="text-sm text-rose-700 mb-3">{error.message}</p>}
@@ -318,7 +318,7 @@ function Students({ cls, classId }) {
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
-                {['Student', 'Device', 'Status', 'Current site', ''].map(h => <th key={h} className="px-4 py-3 text-sm font-semibold text-slate-500">{h}</th>)}
+                {['Student', 'Device', 'Status', 'Current Site', ''].map(h => <th key={h} className="px-4 py-3 text-sm font-semibold text-slate-500">{h}</th>)}
               </tr>
             </thead>
             <tbody>

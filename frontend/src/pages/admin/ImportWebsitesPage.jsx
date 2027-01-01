@@ -1,17 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { Icon } from '@mdi/react';
+import { mdiCheck } from '@mdi/js';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { ask } from '../../lib/ask';
 import { useAuth } from '../../contexts/AuthContext';
 import AddCategory from '../../components/AddCategory';
+import PageHeader from '../../components/page/PageHeader';
+import Pager from '../../components/page/Pager';
+import Tabs from '../../components/page/Tabs';
 import ImportBlocking from '../../components/ImportBlocking';
 import SiteLink from '../../components/SiteLink';
 import { siteBlocked, toRequest } from '../../lib/importBlocking';
 import { loadProgress, saveProgress, clearProgress } from '../../lib/importProgress';
 import { decodeFile, parseTable, findHeaderRow, detectColumns, matchCategory, toCount } from '../../lib/siteList';
 
-const SELECT = 'border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-1 focus:ring-primary-500';
-const STEPS = ['Choose a file', 'Check the columns', 'Categorize', 'Choose what’s blocked', 'Confirm'];
+const STEPS = ['Choose a File', 'Check the Columns', 'Categorize', 'Choose What’s Blocked', 'Confirm'];
 const VIEW = { tab: 'ready', search: '', only: '', page: 0 };
 const BLOCKING = { policyIds: null, choices: {} };
 const PAGE_SIZE = 100;
@@ -21,10 +26,10 @@ const rules = v => `${n(v)} policy rule${v === 1 ? '' : 's'}`;
 const sites = v => `${n(v)} site${v === 1 ? '' : 's'}`;
 
 const TABS = [
-  { key: 'ready', label: 'Ready to import',     help: 'These get the category shown. Change any that look wrong. You choose what’s blocked in the next step.' },
-  { key: 'check', label: 'Needs your check',    help: 'ClassGuard isn’t sure about these. Pick a category to move a site to Ready. Sites that stay here aren’t imported.' },
+  { key: 'ready', label: 'Ready to Import',     help: 'These get the category shown. Change any that look wrong. You choose what’s blocked in the next step.' },
+  { key: 'check', label: 'Needs Your Check',    help: 'ClassGuard isn’t sure about these. Pick a category to move a site to Ready. Sites that stay here aren’t imported.' },
   { key: 'leave', label: 'Skipped',             help: 'Nothing is saved for these. ClassGuard skips sites that are usually only partly blocked, and your own. Pick a category to include one.' },
-  { key: 'done',  label: 'Already categorized', help: 'ClassGuard already has a category for these. Pick a different one to replace it on this server.' },
+  { key: 'done',  label: 'Already Categorized', help: 'ClassGuard already has a category for these. Pick a different one to replace it on this server.' },
 ];
 
 function startRow(r) {
@@ -36,15 +41,15 @@ function startRow(r) {
 
 function Steps({ step }) {
   return (
-    <ol className="flex flex-wrap gap-x-6 gap-y-2 mb-6 text-sm">
+    <ol className="flex flex-wrap gap-x-3 sm:gap-x-6 gap-y-2 mb-6 text-sm">
       {STEPS.map((label, i) => (
         <li key={label} aria-current={i === step ? 'step' : undefined}
           className={`flex items-center gap-2 ${i === step ? 'font-semibold text-slate-900' : 'text-slate-500'}`}>
           <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-semibold
             ${i === step ? 'bg-primary-600 text-white' : i < step ? 'bg-primary-100 text-primary-700' : 'bg-slate-100 text-slate-500'}`}>
-            {i < step ? '✓' : i + 1}
+            {i < step ? <Icon path={mdiCheck} size={0.6} /> : i + 1}
           </span>
-          {label}
+          <span className={i === step ? '' : 'max-sm:sr-only'}>{label}</span>
         </li>
       ))}
     </ol>
@@ -69,11 +74,11 @@ function ChooseFile({ onFile, error, canEdit }) {
         onDragLeave={() => setOver(false)}
         onDrop={e => { e.preventDefault(); setOver(false); if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]); }}
         className={`border-2 border-dashed rounded-xl px-6 py-10 text-center ${over ? 'border-primary-500 bg-primary-50' : 'border-slate-300 bg-white'}`}>
-        <p className="font-medium text-slate-800">Drop a CSV file here</p>
+        <p className="font-medium text-slate-800">Drop a CSV File Here</p>
         <p className="text-sm text-slate-500 mt-1 mb-4">
           Any list with a column of websites works, such as a blocked sites report from GoGuardian or another filter.
         </p>
-        <button className="btn-primary text-sm" onClick={() => input.current.click()}>Choose file</button>
+        <button className="btn-primary" onClick={() => input.current.click()}>Choose File</button>
         <input ref={input} type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" className="hidden" aria-label="Website list file"
           onChange={e => { if (e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; }} />
       </div>
@@ -88,18 +93,16 @@ function ChooseFile({ onFile, error, canEdit }) {
 function PastImports({ canUndo }) {
   const qc = useQueryClient();
   const { data = [] } = useQuery({ queryKey: ['category-imports'], queryFn: () => api.get('/category-imports') });
-  const [confirming, setConfirming] = useState(null);
   const undo = useMutation({
     mutationFn: id => api.delete(`/category-imports/${id}`),
     onSuccess: () => {
-      setConfirming(null);
       for (const key of ['category-imports', 'categories', 'cat-domains', 'cat-lookup']) qc.invalidateQueries({ queryKey: [key] });
     },
   });
   if (!data.length && !undo.data) return null;
   return (
     <section className="mt-8">
-      <h2 className="font-semibold text-slate-800 mb-2">Past imports</h2>
+      <h2 className="font-semibold text-slate-800 mb-2">Past Imports</h2>
       {undo.error && <ErrorNote>{undo.error.message}</ErrorNote>}
       {undo.data && (
         <p role="status" className="text-sm text-green-700 mb-2">
@@ -118,15 +121,12 @@ function PastImports({ canUndo }) {
                 {sites(i.site_count)}{i.rule_count > 0 && ` and ${rules(i.rule_count)}`}, {new Date(i.created_at).toLocaleString()}{i.created_by_name && ` by ${i.created_by_name}`}
               </div>
             </div>
-            {canUndo && (confirming === i.id ? (
-              <div className="flex items-center gap-2">
-                <span className="text-slate-600">Put {i.rule_count > 0 ? 'these sites and policy rules' : 'these sites'} back to how they were?</span>
-                <button className="btn-danger btn-sm" disabled={undo.isPending} onClick={() => undo.mutate(i.id)}>{undo.isPending ? 'Undoing…' : 'Undo import'}</button>
-                <button className="btn-secondary btn-sm" onClick={() => setConfirming(null)}>Keep</button>
-              </div>
-            ) : (
-              <button className="btn-secondary btn-sm" onClick={() => { undo.reset(); setConfirming(i.id); }}>Undo</button>
-            ))}
+            {canUndo && (
+              <button className="btn-secondary btn-sm" disabled={undo.isPending} onClick={async () => {
+                undo.reset();
+                if (await ask({ title: `Undo “${i.name}”?`, text: `This puts ${i.rule_count > 0 ? 'these sites and policy rules' : 'these sites'} back to how they were.`, action: 'Undo Import' })) undo.mutate(i.id);
+              }}>Undo</button>
+            )}
           </li>
         ))}
       </ul>}
@@ -161,7 +161,7 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
   const field = (key, label, none) => (
     <label className="block">
       <span className="label">{label}</span>
-      <select className={`${SELECT} w-full`} value={pick[key]} onChange={e => setChanged(p => ({ ...p, [key]: Number(e.target.value) }))}>
+      <select className="input" value={pick[key]} onChange={e => setChanged(p => ({ ...p, [key]: Number(e.target.value) }))}>
         <option value={-1}>{none}</option>
         {headers.map((h, i) => <option key={i} value={i}>{h}</option>)}
       </select>
@@ -183,38 +183,38 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
         {field('category', 'Category column (optional)', 'None')}
       </div>
       <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-        Column names are in
-        <select className={`${SELECT} max-w-md`} value={headerRow} onChange={e => setHeaderRow(Number(e.target.value))}>
+        Column Names Are In
+        <select className="input sm:w-auto! sm:max-w-md" value={headerRow} onChange={e => setHeaderRow(Number(e.target.value))}>
           <option value={-1}>no row, the file has none</option>
           {file.table.slice(0, Math.max(10, headerRow + 1)).map((r, i) => <option key={i} value={i}>row {i + 1}: {r.filter(Boolean).join(', ').slice(0, 60)}</option>)}
         </select>
       </label>
-      <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left">
+      <div className="table-card">
+        <table>
+          <thead>
             <tr>{headers.map((h, i) => (
-              <th key={i} className="px-3 py-2 font-medium text-slate-700">
+              <th key={i} className="text-slate-700">
                 {h}<div className={`text-xs font-normal ${role(i) === 'Not used' ? 'text-slate-500' : 'text-primary-700'}`}>{role(i)}</div>
               </th>
             ))}</tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {rows.slice(0, 5).map((r, i) => (
-              <tr key={i}>{headers.map((_, j) => <td key={j} className="px-3 py-1.5 text-slate-600 max-w-xs truncate">{r[j]}</td>)}</tr>
+              <tr key={i}>{headers.map((_, j) => <td key={j} className="text-slate-600 max-w-xs truncate">{r[j]}</td>)}</tr>
             ))}
           </tbody>
         </table>
       </div>
       {fileCategories.length > 0 && (
         <div className="card p-4">
-          <h2 className="font-semibold text-slate-800">Match the file’s categories to ClassGuard’s</h2>
+          <h2 className="font-semibold text-slate-800">Match the File’s Categories to ClassGuard’s</h2>
           <p className="text-sm text-slate-500 mb-3">Where you choose “Let ClassGuard suggest”, each site is looked at on its own.</p>
           <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2 max-h-80 overflow-y-auto">
             {fileCategories.map(([name, count]) => (
               <label key={name} className="flex items-center justify-between gap-3 text-sm">
                 <span className="truncate">{name} <span className="text-slate-500">({n(count)})</span></span>
-                <select className={SELECT} value={mapped(name)} onChange={e => setMapping(m => ({ ...m, [name]: e.target.value }))}>
-                  <option value="">Let ClassGuard suggest</option>
+                <select className="input sm:w-auto! sm:max-w-56" value={mapped(name)} onChange={e => setMapping(m => ({ ...m, [name]: e.target.value }))}>
+                  <option value="">Let ClassGuard Suggest</option>
                   {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
                 </select>
               </label>
@@ -224,8 +224,8 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
       )}
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex gap-2">
-        <button className="btn-secondary text-sm" onClick={onBack}>Back</button>
-        <button className="btn-primary text-sm" disabled={pick.site < 0 || busy} onClick={next}>{busy ? 'Checking sites…' : 'Find categories'}</button>
+        <button className="btn-secondary" onClick={onBack}>Back</button>
+        <button className="btn-primary" disabled={pick.site < 0 || busy} onClick={next}>{busy ? 'Checking Sites…' : 'Find Categories'}</button>
       </div>
     </div>
   );
@@ -299,20 +299,12 @@ function Review({ rows, setRows, view, setView, invalid, countLabel, categories,
 
   return (
     <div className="space-y-4">
-      <div role="tablist" className="flex flex-wrap gap-2">
-        {TABS.map(t => (
-          <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => switchTab(t.key)}
-            className={`rounded-lg border px-4 py-2 text-left ${tab === t.key ? 'border-primary-500 bg-primary-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
-            <span className="block text-lg font-bold text-slate-900">{n(counts[t.key] || 0)}</span>
-            <span className="block text-xs text-slate-600">{t.label}</span>
-          </button>
-        ))}
-      </div>
+      <Tabs tabs={TABS.map(t => [t.key, `${t.label} (${n(counts[t.key] || 0)})`])} value={tab} onChange={switchTab} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">{TABS.find(t => t.key === tab).help}</p>
         <div className="flex gap-2 ml-auto">
-          {onBack && <button className="btn-secondary text-sm" onClick={onBack}>Back</button>}
-          <button className="btn-primary text-sm" disabled={!(counts.ready || counts.done) || lookup?.running} onClick={onNext}>
+          {onBack && <button className="btn-secondary" onClick={onBack}>Back</button>}
+          <button className="btn-primary" disabled={!(counts.ready || counts.done) || lookup?.running} onClick={onNext}>
             {counts.ready ? `Continue with ${sites(counts.ready)}` : 'Continue'}
           </button>
         </div>
@@ -330,18 +322,18 @@ function Review({ rows, setRows, view, setView, invalid, countLabel, categories,
                 {lookup.error && <span className="text-red-700"> It stopped: {lookup.error}</span>}
                 <div className="h-1.5 bg-blue-100 rounded mt-2"><div className="h-1.5 bg-blue-600 rounded" style={{ width: `${(100 * lookup.done) / (lookup.total || 1)}%` }} /></div>
               </>
-            ) : `ClassGuard can read the home page of these ${sites(toLookUp.length)} to suggest categories. Your server visits each site directly. No outside lookup service is used.`}
+            ) : `ClassGuard can read the home pages of these ${sites(toLookUp.length)} to suggest categories. Your server visits each site directly.`}
           </div>
           {lookup?.running
-            ? <button className="btn-secondary text-sm" onClick={() => { stop.current = true; }}>Stop</button>
-            : toLookUp.length > 0 && <button className="btn-primary text-sm" onClick={runLookup}>{lookup ? `Look up the other ${n(toLookUp.length)}` : 'Look up sites'}</button>}
+            ? <button className="btn-secondary" onClick={() => { stop.current = true; }}>Stop</button>
+            : toLookUp.length > 0 && <button className="btn-primary" onClick={runLookup}>{lookup ? `Look Up the Other ${n(toLookUp.length)}` : 'Look Up Sites'}</button>}
         </div>
       )}
 
-      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 bg-slate-100 border-b border-slate-200 -mx-2 px-2 py-2">
-        <input className="input !w-56" placeholder="Search sites" aria-label="Search sites" value={search} onChange={e => show({ search: e.target.value })} />
-        <select className={SELECT} aria-label="Show category" value={only} onChange={e => show({ only: e.target.value })}>
-          <option value="">All categories</option>
+      <div className="md:sticky top-0 z-20 flex flex-wrap items-center gap-2 bg-slate-100 border-b border-slate-200 -mx-2 px-2 py-2">
+        <input className="input sm:w-56!" placeholder="Search sites" aria-label="Search sites" value={search} onChange={e => show({ search: e.target.value })} />
+        <select className="input sm:w-auto! sm:max-w-56" aria-label="Show category" value={only} onChange={e => show({ only: e.target.value })}>
+          <option value="">All Categories</option>
           <option value="none">No category yet</option>
           {categories.filter(c => inTab.some(r => r.slug === c.slug)).map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </select>
@@ -350,56 +342,56 @@ function Review({ rows, setRows, view, setView, invalid, countLabel, categories,
         {picked.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 ml-auto">
             <span className="text-sm font-medium">{n(picked.length)} selected</span>
-            <select className={SELECT} value="" aria-label="Set category for selected sites" onChange={e => setCategory(picked.map(r => r.host), e.target.value)}>
-              <option value="" disabled>Set category…</option>
+            <select className="input sm:w-auto! sm:max-w-56" value="" aria-label="Set category for selected sites" onChange={e => setCategory(picked.map(r => r.host), e.target.value)}>
+              <option value="" disabled>Set Category…</option>
               {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
             </select>
             {tab === 'check' && picked.some(r => r.slug) && (
-              <button className="btn-secondary btn-sm" onClick={() => change(picked.filter(r => r.slug).map(r => r.host), { state: 'ready' })}>Use suggested categories</button>
+              <button className="btn-secondary btn-sm" onClick={() => change(picked.filter(r => r.slug).map(r => r.host), { state: 'ready' })}>Use Suggested Categories</button>
             )}
-            {(tab === 'ready' || tab === 'check') && <button className="btn-secondary btn-sm" onClick={() => skip(picked.map(r => r.host))}>Skip these sites</button>}
+            {(tab === 'ready' || tab === 'check') && <button className="btn-secondary btn-sm" onClick={() => skip(picked.map(r => r.host))}>Skip These Sites</button>}
             <button className="btn-secondary btn-sm" onClick={() => setSelected(new Set())}>Clear</button>
           </div>
         )}
       </div>
 
-      <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-left text-slate-600">
+      <div className="table-card table-stack">
+        <table>
+          <thead>
             <tr>
-              <th className="px-3 py-2 w-8">
+              <th className="w-8">
                 <input type="checkbox" aria-label={`Select all ${shown.length} sites`} checked={shown.length > 0 && picked.length === shown.length}
                   onChange={e => setSelected(new Set(e.target.checked ? shown.map(r => r.host) : []))} />
               </th>
-              <th className="px-3 py-2">Site</th>
-              {countLabel && <th className="px-3 py-2 text-right">{countLabel}</th>}
-              <th className="px-3 py-2">Category</th>
-              <th className="px-3 py-2">Why</th>
-              <th className="px-3 py-2"><span className="sr-only">Actions</span></th>
+              <th>Site</th>
+              {countLabel && <th className="text-right">{countLabel}</th>}
+              <th>Category</th>
+              <th>Why</th>
+              <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody>
             {visible.map(r => (
               <tr key={r.host}>
-                <td className="px-3 py-1.5">
+                <td>
                   <input type="checkbox" aria-label={`Select ${r.host}`} checked={selected.has(r.host)}
                     onChange={() => setSelected(s => { const next = new Set(s); if (!next.delete(r.host)) next.add(r.host); return next; })} />
                 </td>
-                <td className="px-3 py-1.5">
+                <td>
                   <SiteLink host={r.host} />
                   {r.title && <div className="text-xs text-slate-500">{r.title}</div>}
                 </td>
-                {countLabel && <td className="px-3 py-1.5 text-right tabular-nums">{n(r.count)}</td>}
-                <td className="px-3 py-1.5">
-                  <select className={SELECT} aria-label={`Category for ${r.host}`} value={r.slug} onChange={e => setCategory([r.host], e.target.value)}>
+                {countLabel && <td className="md:text-right tabular-nums" data-label={countLabel}>{n(r.count)}</td>}
+                <td>
+                  <select className="input sm:w-auto! sm:max-w-56" aria-label={`Category for ${r.host}`} value={r.slug} onChange={e => setCategory([r.host], e.target.value)}>
                     <option value="">Choose…</option>
                     {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
                   </select>
                 </td>
-                <td className="px-3 py-1.5 text-xs text-slate-500">{why(r)}</td>
-                <td className="px-3 py-1.5 text-right whitespace-nowrap">
-                  {r.slug && (tab === 'check' || tab === 'leave') && <button className="text-xs text-primary-700 hover:underline mr-3" onClick={() => change([r.host], { state: 'ready' })}>Use this category</button>}
-                  {(tab === 'ready' || tab === 'check') && <button className="text-xs text-slate-600 hover:underline" onClick={() => skip([r.host])}>Skip this site</button>}
+                <td className="text-slate-500">{why(r)}</td>
+                <td className="text-right whitespace-nowrap">
+                  {r.slug && (tab === 'check' || tab === 'leave') && <button className="text-sm text-primary-700 hover:underline mr-3" onClick={() => change([r.host], { state: 'ready' })}>Use This Category</button>}
+                  {(tab === 'ready' || tab === 'check') && <button className="text-sm text-slate-600 hover:underline" onClick={() => skip([r.host])}>Skip This Site</button>}
                 </td>
               </tr>
             ))}
@@ -407,13 +399,7 @@ function Review({ rows, setRows, view, setView, invalid, countLabel, categories,
           </tbody>
         </table>
       </div>
-      {lastPage > 0 && (
-        <div className="flex items-center gap-3 text-sm">
-          <button className="btn-secondary btn-sm" disabled={at === 0} onClick={() => show({ page: at - 1 })}>Previous</button>
-          <span>Page {at + 1} of {lastPage + 1}</span>
-          <button className="btn-secondary btn-sm" disabled={at === lastPage} onClick={() => show({ page: at + 1 })}>Next</button>
-        </div>
-      )}
+      <Pager page={at + 1} pages={lastPage + 1} onChange={p => show({ page: p - 1 })} />
       {invalid.length > 0 && (
         <details className="text-sm text-slate-600">
           <summary className="cursor-pointer">{n(invalid.length)} {invalid.length === 1 ? 'row isn’t a website and was' : 'rows aren’t websites and were'} skipped</summary>
@@ -460,21 +446,20 @@ function Confirm({ rows, categories, policies, blocking, name, setName, onBack, 
   return (
     <div className="space-y-5">
       <p className="text-sm text-slate-700">
-        Importing saves these categories on this server as set by hand, ahead of the downloaded lists.{' '}
-        {!policies ? 'It doesn’t change any policy. Your role can’t edit policies, so ask someone who can if a category should be blocked.'
-          : changed.length ? <>It also changes <strong>{changed.map(p => p.name).join(', ')}</strong> as you chose.</>
-          : 'You made no blocking choices, so no policy changes.'}
-        {' '}Nothing happens until you click Import.
-      </p>
-      <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-left text-slate-600"><tr><th className="px-4 py-2">Category</th><th className="px-4 py-2 text-right">Sites</th><th className="px-4 py-2">After you import</th></tr></thead>
-          <tbody className="divide-y divide-slate-100">
+        Saves these categories on this server, ahead of the downloaded lists.{' '}
+        {!policies ? 'No policy changes, because your role can’t edit policies.'
+          : changed.length ? <>These policies change as you chose: <strong>{changed.map(p => p.name).join(', ')}</strong>.</>
+          : 'No policy changes.'}
+              </p>
+      <div className="table-card table-stack">
+        <table>
+          <thead><tr><th>Category</th><th className="text-right">Sites</th><th>After You Import</th></tr></thead>
+          <tbody>
             {groups.map(g => (
               <tr key={g.slug}>
-                <td className="px-4 py-2 font-medium text-slate-800 align-top">{g.name}</td>
-                <td className="px-4 py-2 text-right tabular-nums align-top">{n(g.rows.length)}</td>
-                <td className="px-4 py-2">{policies ? <Outcome rows={g.rows} policies={policies} choices={choices} /> : effect(g)}</td>
+                <td className="font-medium text-slate-800">{g.name}</td>
+                <td className="md:text-right tabular-nums" data-label="Sites">{n(g.rows.length)}</td>
+                <td>{policies ? <Outcome rows={g.rows} policies={policies} choices={choices} /> : effect(g)}</td>
               </tr>
             ))}
             {!groups.length && <tr><td colSpan={3} className="px-4 py-8 text-center text-slate-500">Nothing to import. Go back and choose a category or what to block.</td></tr>}
@@ -488,8 +473,8 @@ function Confirm({ rows, categories, policies, blocking, name, setName, onBack, 
       </label>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex gap-2">
-        <button className="btn-secondary text-sm" onClick={onBack} disabled={busy}>Back</button>
-        <button className="btn-primary text-sm" disabled={busy || !listed.length} onClick={() => onImport({
+        <button className="btn-secondary" onClick={onBack} disabled={busy}>Back</button>
+        <button className="btn-primary" disabled={busy || !listed.length} onClick={() => onImport({
           sites: [...ready.map(r => ({ host: r.host, slug: r.slug })), ...known.map(r => ({ host: r.host, slug: r.slug, keep: true }))],
           blocking: request,
         })}>
@@ -583,16 +568,15 @@ export default function ImportWebsitesPage() {
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <h1 className="text-2xl font-bold text-slate-900">Import Website List</h1>
-      <p className="text-slate-500 text-sm mt-0.5 mb-5">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Import Website List">
         Turn a list of sites from another filter into categories your policies can use. These categories belong to this server only.
-      </p>
+      </PageHeader>
       {canEdit && step < 5 && <Steps step={step} />}
       {step >= 2 && step < 5 && (
         <p className="flex flex-wrap items-center gap-x-3 text-sm text-slate-600 mb-4">
           {resumed ? `Picked up where you left off (saved ${new Date(resumed).toLocaleString()}).` : 'Your progress is saved in this browser.'}
-          <button className="text-primary-700 hover:underline" onClick={startOver}>Start over</button>
+          <button className="text-primary-700 hover:underline" onClick={startOver}>Start Over</button>
         </p>
       )}
       {step === 0 && loaded && <><ChooseFile onFile={readFile} error={fileError} canEdit={canEdit} /><PastImports canUndo={can('category_import.delete')} /></>}
@@ -605,7 +589,7 @@ export default function ImportWebsitesPage() {
           canAdd={can('categories.edit')} onBack={file ? () => setStep(1) : null} onNext={() => setStep(canBlock ? 3 : 4)} />
       )}
       {(step === 3 || step === 4) && canBlock && !policies.data && (policies.error
-        ? <div className="space-y-3"><ErrorNote>{policies.error.message}</ErrorNote><button className="btn-secondary text-sm" onClick={() => setStep(2)}>Back</button></div>
+        ? <div className="space-y-3"><ErrorNote>{policies.error.message}</ErrorNote><button className="btn-secondary" onClick={() => setStep(2)}>Back</button></div>
         : <p className="text-sm text-slate-500">Loading your policies…</p>)}
       {step === 3 && policies.data && (
         <ImportBlocking rows={listed} categories={categories} policies={policies.data} choices={blocking.choices}
@@ -630,8 +614,8 @@ export default function ImportWebsitesPage() {
             </div>
           ))}
           <div className="flex flex-wrap gap-2">
-            {can('policies.view') && <Link className="btn-primary text-sm" to="/admin/policies">Open Policies</Link>}
-            <button className="btn-secondary text-sm" onClick={startOver}>Done</button>
+            {can('policies.view') && <Link className="btn-primary" to="/admin/policies">Open Policies</Link>}
+            <button className="btn-secondary" onClick={startOver}>Done</button>
           </div>
         </div>
       )}

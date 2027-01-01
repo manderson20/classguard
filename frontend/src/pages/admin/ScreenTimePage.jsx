@@ -1,17 +1,12 @@
 import { Fragment, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Icon } from '@mdi/react';
+import { mdiChevronDown, mdiChevronRight } from '@mdi/js';
 import api from '../../lib/api';
 import Avatar from '../../components/Avatar';
-
-function StatCard({ label, value, sub }) {
-  return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-      <div className="text-2xl font-bold text-slate-900">{value ?? '—'}</div>
-      <div className="text-sm font-medium text-slate-600 mt-0.5">{label}</div>
-      {sub && <div className="text-xs text-slate-400 mt-0.5">{sub}</div>}
-    </div>
-  );
-}
+import EmptyRow from '../../components/page/EmptyRow';
+import Numbers from '../../components/page/Numbers';
+import PageHeader from '../../components/page/PageHeader';
 
 function formatDuration(seconds) {
   const minutes = Math.round(seconds / 60);
@@ -28,7 +23,7 @@ function UsageBar({ value, max }) {
       <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
         <div className="h-full bg-primary-500 rounded-full" style={{ width: `${pct}%` }} />
       </div>
-      <span className="text-xs text-slate-500 w-16 text-right">{formatDuration(value)}</span>
+      <span className="text-sm text-slate-700 w-16 text-right">{formatDuration(value)}</span>
     </div>
   );
 }
@@ -40,7 +35,7 @@ function toLocalInput(date) {
 }
 
 // 'other' is time from before ClassGuard noted the type of device.
-const DEVICES = { chromebook: 'Chromebook', mac: 'Mac', windows: 'Windows PC', linux: 'Linux PC', other: 'Type not known' };
+const DEVICES = { chromebook: 'Chromebook', mac: 'Mac', windows: 'Windows PC', linux: 'Linux PC', other: 'Type Not Known' };
 const byDevice = (types = {}) => Object.entries(types).sort((a, b) => b[1] - a[1])
   .map(([type, seconds]) => `${DEVICES[type] || type} ${formatDuration(seconds)}`).join(' · ');
 
@@ -88,89 +83,62 @@ export default function ScreenTimePage() {
   const heaviest  = students[0];
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Screen Time</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          How long each student used Chromebooks, Macs and Chrome on PCs. Time on two devices at once counts once.
-          Nothing is limited from this page.
-        </p>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Screen Time">
+        How long each student used Chromebooks, Macs and Chrome on PCs. Time on two devices at once counts once.
+        Nothing is limited from this page.
+      </PageHeader>
+
+      <div className="flex flex-wrap items-end gap-3 mb-5">
+        {[['from', 'From'], ['to', 'To']].map(([key, name]) => (
+          <label key={key} className="max-sm:w-full">
+            <span className="label">{name}</span>
+            <input type="datetime-local" className="input sm:w-56!" value={range[key]}
+              onChange={e => e.target.value && setRange(r => ({ ...r, [key]: e.target.value }))} />
+          </label>
+        ))}
       </div>
 
-      {/* Range picker */}
-      <div className="card p-4 mb-5 flex items-end gap-3">
-        <div>
-          <label className="label">From</label>
-          <input type="datetime-local" className="input text-xs" value={range.from}
-            onChange={e => e.target.value && setRange(r => ({ ...r, from: e.target.value }))} />
-        </div>
-        <div>
-          <label className="label">To</label>
-          <input type="datetime-local" className="input text-xs" value={range.to}
-            onChange={e => e.target.value && setRange(r => ({ ...r, to: e.target.value }))} />
-        </div>
-      </div>
+      <Numbers items={[
+        ['Students with Activity', students.length, { note: 'in this range' }],
+        ['Average Active Time', formatDuration(avgSecs), { note: 'per student' }],
+        ['Heaviest User', heaviest ? formatDuration(heaviest.active_seconds) : '—', { note: heaviest?.full_name }],
+      ]} />
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
-        <StatCard label="Students with activity" value={students.length} sub="in this range" />
-        <StatCard label="Average active time"     value={formatDuration(avgSecs)} sub="per student" />
-        <StatCard label="Heaviest user"            value={heaviest ? formatDuration(heaviest.active_seconds) : '—'} sub={heaviest?.full_name} />
-      </div>
-
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100">
-          <h2 className="text-sm font-semibold text-slate-800">Active time by student</h2>
-        </div>
-
-        {isLoading ? (
-          <div className="p-10 text-center text-slate-400 text-sm">Loading…</div>
-        ) : students.length === 0 ? (
-          <div className="p-10 text-center">
-            <div className="text-2xl mb-2">📵</div>
-            <div className="text-sm text-slate-500">No screen-time data in this range yet.</div>
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-100">
-              <tr>
-                <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Student</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">OU</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide w-80">Active time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {students.map(s => (
-                <Fragment key={s.id}>
-                <tr className="hover:bg-slate-50 transition-colors">
-                  <td className="px-5 py-3">
+      <h2 className="text-lg font-bold text-slate-900 mb-4">Active Time by Student</h2>
+      <div className="table-card table-stack">
+        <table>
+          <thead>
+            <tr><th>Student</th><th>OU</th><th className="w-96">Active Time</th></tr>
+          </thead>
+          <tbody>
+            {!students.length && <EmptyRow loading={isLoading} columns={3}>No screen-time data in this range yet.</EmptyRow>}
+            {students.map(s => (
+              <Fragment key={s.id}>
+                <tr className="cursor-pointer" onClick={() => setOpen(open === s.id ? null : s.id)}>
+                  <td>
                     <div className="flex items-center gap-3">
+                      <Icon path={open === s.id ? mdiChevronDown : mdiChevronRight} size={0.8} className="text-slate-500 flex-shrink-0 -mr-1" />
                       <Avatar name={s.full_name} email={s.email} />
-                      <div>
-                        <button type="button" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}
-                          className="font-medium text-slate-800 leading-none hover:underline text-left">
-                          {s.full_name || s.email} <span aria-hidden="true" className="text-slate-400">{open === s.id ? '▾' : '▸'}</span>
+                      <div className="min-w-0">
+                        <button type="button" aria-expanded={open === s.id} className="font-medium text-slate-900 hover:underline text-left">
+                          {s.full_name || s.email}
                         </button>
-                        <div className="text-xs text-slate-400 mt-0.5">{s.email}</div>
+                        <div className="text-xs text-slate-500 break-all">{s.email}</div>
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-400 truncate max-w-[160px]">
-                    {s.google_ou || <span className="text-slate-300">—</span>}
-                  </td>
-                  <td className="px-4 py-3">
+                  <td data-label="OU" className="text-slate-500 truncate max-w-64" title={s.google_ou}>{s.google_ou || '—'}</td>
+                  <td>
                     <UsageBar value={s.active_seconds} max={max} />
                     <div className="text-xs text-slate-500 mt-1">{byDevice(s.device_types)}</div>
                   </td>
                 </tr>
-                {open === s.id && (
-                  <tr className="bg-slate-50"><td colSpan={3} className="px-5 py-4"><Days studentId={s.id} query={query} /></td></tr>
-                )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        )}
+                {open === s.id && <tr className="bg-slate-50"><td colSpan={3}><Days studentId={s.id} query={query} /></td></tr>}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

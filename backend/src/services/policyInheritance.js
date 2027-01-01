@@ -239,7 +239,7 @@ function matching(levelLists, { policies }, district) {
 
 async function turn(on, userId) {
   const district = await districtId();
-  if (on && !district) throw fail(400, 'Choose the District policy first: open a policy and turn on "District default policy".');
+  if (on && !district) throw fail(400, 'Choose the District policy first: open a policy and turn on "District Default Policy".');
   const before = await setting();
   if ((before === 'on') === on) return { on };
   const next = on ? await allLevels(district.id) : null;

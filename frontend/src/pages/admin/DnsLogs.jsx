@@ -42,7 +42,7 @@ function AllowDomainModal({ domain, onClose }) {
 
   return (
     <Modal
-      title="Allow this domain"
+      title="Allow This Domain"
       onClose={onClose}
       footer={
         <>
@@ -54,7 +54,7 @@ function AllowDomainModal({ domain, onClose }) {
       }
     >
       <p className="text-sm text-slate-600 mb-4 font-mono break-all">{domain}</p>
-      <p className="text-sm font-semibold text-slate-700 mb-2">Apply to</p>
+      <p className="text-sm font-semibold text-slate-700 mb-2">Apply To</p>
       {isLoading ? (
         <p className="text-sm text-slate-500">Loading policies…</p>
       ) : (
@@ -98,7 +98,7 @@ function ResolveRow({ domain, colSpan }) {
             {[...data.a, ...data.aaaa].map(ip => (
               <span key={ip} className="font-mono bg-white border border-slate-200 rounded px-1.5 py-0.5 mr-1">{ip}</span>
             ))}
-            <span className="text-slate-400 ml-2">(live public lookup — not ClassGuard's own DNS)</span>
+            <span className="text-slate-400 ml-2">(looked up on the public internet, not in ClassGuard's own DNS)</span>
           </span>
         )}
       </td>
@@ -110,7 +110,7 @@ const ACTIONS = {
   allowed:         ['good', 'Allowed'],
   blocked:         ['bad',  'Blocked'],
   unknown:         ['off',  'Unknown'],
-  dry_run_blocked: ['warn', 'Would block'],
+  dry_run_blocked: ['warn', 'Would Block'],
 };
 
 function toLocalInput(date) {
@@ -123,7 +123,7 @@ export default function DnsLogs() {
   const [searchParams] = useSearchParams();
 
   const [filters, setFilters] = useState({
-    student_id: '',
+    student_id: searchParams.get('student_id') || '',
     domain:     '',
     action:     searchParams.get('action') || '',
     from:       toLocalInput(Date.now() - 86400_000),
@@ -179,7 +179,7 @@ export default function DnsLogs() {
     <div className="p-6 max-w-7xl mx-auto">
       <PageHeader title="DNS Query Logs">Every website lookup, and whether it was blocked.</PageHeader>
 
-      <Tabs tabs={[['list', 'All queries'], ['unique', 'Unique blocked domains']]} value={view} onChange={handleViewChange} />
+      <Tabs tabs={[['list', 'All Queries'], ['unique', 'Unique Blocked Domains']]} value={view} onChange={handleViewChange} />
 
       {/* Filters */}
       <div className="card p-4 mb-5">
@@ -211,7 +211,7 @@ export default function DnsLogs() {
               <option value="">All</option>
               <option value="allowed">Allowed</option>
               <option value="blocked">Blocked</option>
-              <option value="dry_run_blocked">Would have been blocked</option>
+              <option value="dry_run_blocked">Would Have Been Blocked</option>
               <option value="unknown">Unknown</option>
             </select>
           </div>
@@ -244,10 +244,10 @@ export default function DnsLogs() {
           <thead>
             <tr>
               <th>Domain</th>
-              <th>Blocked count</th>
-              <th>First seen</th>
-              <th>Last seen</th>
-              <th>Last reason</th>
+              <th>Blocked Count</th>
+              <th>First Seen</th>
+              <th>Last Seen</th>
+              <th>Last Reason</th>
               <th />
             </tr>
           </thead>
@@ -294,7 +294,7 @@ export default function DnsLogs() {
         </table>
       </div>
       ) : (
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -311,7 +311,7 @@ export default function DnsLogs() {
               const key = row.id ?? i;
               return (
               <Fragment key={key}>
-                <tr>
+                <tr className="relative">
                   <td className="font-mono text-xs text-slate-500 whitespace-nowrap">
                     {new Date(row.queried_at).toLocaleString()}
                   </td>
@@ -337,15 +337,15 @@ export default function DnsLogs() {
                       {row.domain}
                     </button>
                   </td>
-                  <td className="text-slate-500">{row.query_type || 'A'}</td>
+                  <td className="max-md:hidden! text-slate-500">{row.query_type || 'A'}</td>
                   <td>
                     <Status kind={(ACTIONS[row.action] || ACTIONS.unknown)[0]}>{ACTIONS[row.action]?.[1] || row.action}</Status>
                   </td>
-                  <td className="text-right">
+                  <td className="text-right max-md:absolute! max-md:right-2 max-md:top-2">
                     {row.action === 'blocked' && (
                       <RowMenu label={row.domain} items={[
-                        { label: 'Show why it was blocked', onClick: () => setWhyKey(whyKey === key ? null : key) },
-                        { label: 'Allow this domain', onClick: () => setAllowDomain(row.domain) },
+                        { label: 'Show Why It Was Blocked', onClick: () => setWhyKey(whyKey === key ? null : key) },
+                        { label: 'Allow This Domain', onClick: () => setAllowDomain(row.domain) },
                       ]} />
                     )}
                   </td>

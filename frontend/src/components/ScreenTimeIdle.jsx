@@ -19,7 +19,7 @@ export default function ScreenTimeIdle() {
       <div className="flex items-center gap-3">
         <select className="input text-sm w-auto" aria-label="Stop counting after" value={save.isPending ? save.variables : data.minutes}
           disabled={!can(user, 'settings.edit') || save.isPending} onChange={e => save.mutate(Number(e.target.value))}>
-          {data.choices.map(m => <option key={m} value={m}>{m} minutes</option>)}
+          {data.choices.map(m => <option key={m} value={m}>{m} Minutes</option>)}
         </select>
         {save.isSuccess && <span className="text-green-600 text-sm font-medium" role="status">Saved!</span>}
         {save.isError && <span className="text-red-600 text-sm" role="alert">{save.error.message}</span>}

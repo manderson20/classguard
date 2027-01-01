@@ -211,19 +211,19 @@ export default function StudentJoin() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm w-full text-center">
           <div className="text-4xl mb-3">🔒</div>
-          <h1 className="text-lg font-bold text-slate-800 mb-2">Sign in to join</h1>
+          <h1 className="text-lg font-bold text-slate-800 mb-2">Sign In to Join</h1>
           <p className="text-sm text-slate-500 mb-4">
             Sign in with your school account so your answers are recorded under your name.
           </p>
           {session && (
-            <div className="bg-indigo-50 rounded-xl p-3 text-sm text-indigo-700 mb-4">
+            <div className="bg-primary-50 rounded-xl p-3 text-sm text-primary-700 mb-4">
               <span className="font-semibold">{session.lesson_title || 'Untitled Lesson'}</span>
-              {session.class_name ? ` — ${session.class_name}` : ''}
+              {session.class_name ? `, ${session.class_name}` : ''}
             </div>
           )}
           <a
             href={`/login?next=${encodeURIComponent(`/pulse/${code}`)}`}
-            className="block w-full py-3 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700 transition-colors"
+            className="block w-full py-3 rounded-xl bg-primary-600 text-white font-semibold hover:bg-primary-700 transition-colors"
           >
             Sign in
           </a>
@@ -237,7 +237,7 @@ export default function StudentJoin() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm w-full text-center">
           <div className="text-4xl mb-3">✅</div>
-          <h1 className="text-lg font-bold text-slate-800 mb-2">Session ended</h1>
+          <h1 className="text-lg font-bold text-slate-800 mb-2">Session Ended</h1>
           <p className="text-sm text-slate-500">Your teacher has ended the session. Great work!</p>
         </div>
       </div>
@@ -251,7 +251,7 @@ export default function StudentJoin() {
   const questions = currentPage?.questions || [];
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-indigo-50 to-slate-50">
+    <div className="min-h-screen bg-gradient-to-b from-primary-50 to-slate-50">
       {/* Header */}
       <div className="bg-white border-b border-slate-200 sticky top-0 z-10">
         <div className="max-w-xl mx-auto px-4 py-3 flex items-center justify-between">
@@ -286,8 +286,8 @@ export default function StudentJoin() {
         {currentPage && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
             {currentPage.title && (
-              <div className="bg-indigo-600 px-5 py-4">
-                <p className="text-xs text-indigo-200 font-medium mb-0.5">
+              <div className="bg-primary-600 px-5 py-4">
+                <p className="text-xs text-primary-200 font-medium mb-0.5">
                   Slide {currentPage.position}
                 </p>
                 <h2 className="text-white font-bold text-lg leading-snug">
@@ -326,7 +326,7 @@ export default function StudentJoin() {
         {/* Questions */}
         {questions.map(question => (
           <div key={question.id} className="bg-white rounded-2xl shadow-sm border border-slate-100 px-5 py-5">
-            <p className="text-xs font-semibold text-indigo-500 uppercase tracking-wide mb-2">
+            <p className="text-xs font-semibold text-primary-500 uppercase tracking-wide mb-2">
               {question.question_type === 'exit_ticket' ? 'Exit Ticket' :
                question.question_type === 'true_false'  ? 'True or False' :
                question.question_type === 'short_answer' ? 'Short Answer' :

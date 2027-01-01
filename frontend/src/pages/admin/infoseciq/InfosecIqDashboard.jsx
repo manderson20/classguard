@@ -1,282 +1,80 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useQuery, useMutation } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import api from '../../../lib/api';
+import { useAuth } from '../../../contexts/AuthContext';
+import EmptyRow from '../../../components/page/EmptyRow';
+import Numbers from '../../../components/page/Numbers';
+import PageHeader, { SectionHeader } from '../../../components/page/PageHeader';
+import Status from '../../../components/page/Status';
+import { CampaignTable } from './InfosecIqCampaigns';
+import { Risk } from './parts';
 
-function riskColor(score) {
-  if (score > 60) return 'bg-red-100 text-red-700';
-  if (score > 30) return 'bg-yellow-100 text-yellow-700';
-  return 'bg-green-100 text-green-700';
-}
-
-function clickRateColor(rate) {
-  if (rate > 25) return 'bg-red-100 text-red-700';
-  if (rate > 10) return 'bg-yellow-100 text-yellow-700';
-  return 'bg-green-100 text-green-700';
-}
-
-function fmtDate(iso) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString();
-}
-
-function fmtShortDate(iso) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleDateString();
-}
-
-function StatCard({ title, value, sub, valueClass }) {
-  return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5 flex flex-col gap-1">
-      <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">{title}</div>
-      <div className={`text-2xl font-bold text-slate-900 ${valueClass || ''}`}>{value}</div>
-      {sub && <div className="text-xs text-slate-400">{sub}</div>}
-    </div>
-  );
-}
-
-function StatusBadge({ status }) {
-  const isActive = status === 'active' || status === 'running';
-  return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-      isActive ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'
-    }`}>
-      {status || '—'}
-    </span>
-  );
-}
+const tone = (value, some, many) => (value > many ? 'text-red-700' : value > some ? 'text-amber-700' : 'text-green-700');
 
 export default function InfosecIqDashboard() {
-  const navigate = useNavigate();
-  const [data, setData]       = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError]     = useState(null);
-  const [syncing, setSyncing] = useState(false);
-  const [syncMsg, setSyncMsg] = useState(null);
+  const { can } = useAuth();
+  const { data, error } = useQuery({ queryKey: ['infoseciq-summary'], queryFn: () => api.get('/infoseciq/summary') });
+  const sync = useMutation({ mutationFn: () => api.post('/infoseciq/sync') });
 
-  useEffect(() => {
-    setLoading(true);
-    api.get('/infoseciq/summary')
-      .then(setData)
-      .catch(e => setError(e.message || 'Failed to load'))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const handleSync = async () => {
-    setSyncing(true);
-    setSyncMsg(null);
-    try {
-      await api.post('/infoseciq/sync');
-      setSyncMsg('Sync started');
-      setTimeout(() => setSyncMsg(null), 4000);
-    } catch (e) {
-      setSyncMsg('Sync failed: ' + (e.message || 'Unknown error'));
-    } finally {
-      setSyncing(false);
-    }
-  };
-
-  const learners  = data?.learners  || {};
-  const recent    = data?.recentCampaigns || [];
-  const highRisk  = data?.highRisk  || [];
-  const isEmpty   = !loading && !error && (learners.total_learners || 0) === 0;
+  const learners = data?.learners || {};
+  const total    = Number(learners.total_learners) || 0; // counts arrive as text
+  const atRisk   = Number(learners.high_risk_count) || 0;
+  const highRisk = data?.highRisk || [];
+  const risk     = Math.round(learners.avg_risk_score ?? 0);
+  const clicks   = Math.round(learners.avg_susceptibility ?? 0);
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Infosec IQ</h1>
-          {data?.lastSync && (
-            <p className="text-xs text-slate-400 mt-0.5">Last synced: {fmtDate(data.lastSync)}</p>
-          )}
-        </div>
-        <div className="flex items-center gap-3">
-          {syncMsg && (
-            <span className={`text-xs font-medium ${syncMsg.startsWith('Sync failed') ? 'text-red-600' : 'text-green-600'}`}>
-              {syncMsg}
-            </span>
-          )}
-          <button
-            onClick={handleSync}
-            disabled={syncing}
-            className="btn-primary text-sm disabled:opacity-50"
-          >
-            {syncing ? 'Starting…' : 'Sync Now'}
-          </button>
-        </div>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Infosec IQ" actions={can('infoseciq.edit') && (
+        <button type="button" className="btn-primary" disabled={sync.isPending} onClick={() => sync.mutate()}>{sync.isPending ? 'Starting…' : 'Sync Now'}</button>
+      )}>
+        Staff security training and phishing tests.{data?.lastSync && ` Last synced ${new Date(data.lastSync).toLocaleString()}.`}
+      </PageHeader>
 
-      {loading && (
-        <div className="text-slate-400 text-sm text-center py-16">Loading…</div>
-      )}
+      {sync.isSuccess && <p role="status" className="text-sm mb-4"><Status kind="good">Sync Started</Status></p>}
+      {sync.isError && <p role="alert" className="text-sm text-red-600 mb-4">Sync failed: {sync.error.message}</p>}
+      {error && <p role="alert" className="text-sm text-red-600">{error.message}</p>}
+      {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
-          {error}
+      {data && !total && (
+        <div className="card p-10 text-center text-sm text-slate-600">
+          <h2 className="text-lg font-semibold text-slate-900 mb-2">No Data Yet</h2>
+          Configure your Infosec IQ credentials in{' '}
+          <Link to="/admin/integrations/infosec-iq" className="text-primary-700 hover:underline">Integrations</Link>,
+          then click Sync Now to pull in your learners and campaigns.
         </div>
       )}
 
-      {isEmpty && (
-        <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-10 text-center">
-          <div className="text-4xl mb-3">🛡</div>
-          <h2 className="text-lg font-semibold text-slate-700 mb-2">No data yet</h2>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
-            Configure your Infosec IQ credentials in{' '}
-            <Link to="/admin/integrations" className="text-primary-600 hover:underline">
-              Integrations
-            </Link>
-            , then click Sync Now to pull in your learners and campaigns.
-          </p>
-        </div>
-      )}
-
-      {!loading && !error && !isEmpty && (
+      {data && total > 0 && (
         <>
-          {/* Stat cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            <StatCard
-              title="Staff Trained"
-              value={`${learners.fully_trained ?? 0} / ${learners.total_learners ?? 0}`}
-              sub={
-                (learners.total_learners || 0) > 0
-                  ? `${Math.round(((learners.fully_trained || 0) / learners.total_learners) * 100)}% complete`
-                  : '0%'
-              }
-            />
-            <StatCard
-              title="Average Completion"
-              value={`${Math.round(learners.avg_completion_pct ?? 0)}%`}
-              sub="across all learners"
-            />
-            <StatCard
-              title="Average Risk Score"
-              value={`${Math.round(learners.avg_risk_score ?? 0)}`}
-              valueClass={
-                (learners.avg_risk_score ?? 0) > 60 ? 'text-red-600' :
-                (learners.avg_risk_score ?? 0) > 30 ? 'text-yellow-600' :
-                'text-green-600'
-              }
-              sub="0 = low risk, 100 = high"
-            />
-            <StatCard
-              title="Average Phish Click Rate"
-              value={`${Math.round(learners.avg_susceptibility ?? 0)}%`}
-              valueClass={
-                (learners.avg_susceptibility ?? 0) > 25 ? 'text-red-600' :
-                (learners.avg_susceptibility ?? 0) > 10 ? 'text-yellow-600' :
-                'text-green-600'
-              }
-              sub="phishing simulation"
-            />
-          </div>
+          <Numbers items={[
+            ['Staff Trained', `${learners.fully_trained ?? 0} / ${total}`, { note: `${Math.round((learners.fully_trained || 0) / total * 100)}% complete` }],
+            ['Average Completion', `${Math.round(learners.avg_completion_pct ?? 0)}%`, { note: 'across all learners' }],
+            ['Average Risk Score', risk, { note: '0 = low risk, 100 = high', tone: tone(risk, 30, 60) }],
+            ['Average Phish Click Rate', `${clicks}%`, { note: 'phishing simulation', tone: tone(clicks, 10, 25) }],
+          ]} />
 
-          {/* Recent Campaigns */}
-          <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6 mb-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-slate-700">Recent Campaigns</h2>
-              <Link to="/admin/infoseciq/campaigns" className="text-xs text-primary-600 hover:underline">
-                View all →
-              </Link>
-            </div>
-            {recent.length === 0 ? (
-              <p className="text-sm text-slate-400 py-4 text-center">No campaigns found</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-100 text-slate-500 text-xs uppercase tracking-wide">
-                      <th className="pb-2 text-left font-semibold">Name</th>
-                      <th className="pb-2 text-left font-semibold">Status</th>
-                      <th className="pb-2 text-left font-semibold">Dates</th>
-                      <th className="pb-2 text-right font-semibold">Recipients</th>
-                      <th className="pb-2 text-right font-semibold">Click Rate</th>
-                      <th className="pb-2 text-right font-semibold">Report Rate</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {recent.map(c => (
-                      <tr
-                        key={c.id}
-                        className="hover:bg-slate-50 cursor-pointer"
-                        onClick={() => navigate(`/admin/infoseciq/campaigns/${c.id}`)}
-                      >
-                        <td className="py-2.5 pr-4 font-medium text-slate-800 text-xs">{c.name}</td>
-                        <td className="py-2.5 pr-4">
-                          <StatusBadge status={c.status} />
-                        </td>
-                        <td className="py-2.5 pr-4 text-xs text-slate-500">
-                          {fmtShortDate(c.start_date)}
-                          {c.end_date ? ` – ${fmtShortDate(c.end_date)}` : ''}
-                        </td>
-                        <td className="py-2.5 pr-4 text-xs text-slate-700 text-right">
-                          {c.recipients_total ?? '—'}
-                        </td>
-                        <td className="py-2.5 pr-4 text-right">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${clickRateColor(c.click_rate ?? 0)}`}>
-                            {c.click_rate != null ? `${Number(c.click_rate).toFixed(1)}%` : '—'}
-                          </span>
-                        </td>
-                        <td className="py-2.5 text-xs text-slate-600 text-right">
-                          {c.report_rate != null ? `${Number(c.report_rate).toFixed(1)}%` : '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <SectionHeader title="Recent Campaigns" actions={<Link to="/admin/infoseciq/campaigns" className="btn-secondary">View All</Link>} />
+          <div className="mb-8"><CampaignTable campaigns={data.recentCampaigns || []} /></div>
 
-          {/* High Risk Staff */}
-          <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-slate-700">
-                High Risk Staff
-                {highRisk.length > 0 && (
-                  <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">
-                    {highRisk.length}
-                  </span>
-                )}
-              </h2>
-              <Link to="/admin/infoseciq/learners" className="text-xs text-primary-600 hover:underline">
-                View all learners →
-              </Link>
-            </div>
-            {highRisk.length === 0 ? (
-              <p className="text-sm text-slate-400 py-2 text-center">
-                No learners with risk score above 70
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-100 text-slate-500 text-xs uppercase tracking-wide">
-                      <th className="pb-2 text-left font-semibold">Name</th>
-                      <th className="pb-2 text-left font-semibold">Department</th>
-                      <th className="pb-2 text-right font-semibold">Risk Score</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {highRisk.map(l => (
-                      <tr key={l.id} className="hover:bg-slate-50">
-                        <td className="py-2 pr-4">
-                          <div className="text-xs font-medium text-slate-800">
-                            {l.first_name} {l.last_name}
-                          </div>
-                          <div className="text-xs text-slate-400">{l.email}</div>
-                        </td>
-                        <td className="py-2 pr-4 text-xs text-slate-500">{l.department || '—'}</td>
-                        <td className="py-2 text-right">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${riskColor(l.risk_score)}`}>
-                            {l.risk_score}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+          <SectionHeader title={`High Risk Staff${atRisk ? ` (${atRisk})` : ''}`} actions={<Link to="/admin/infoseciq/learners" className="btn-secondary">View All Learners</Link>} />
+          <div className="table-card table-stack">
+            <table>
+              <thead><tr><th>Name</th><th>Department</th><th>Risk Score</th></tr></thead>
+              <tbody>
+                {!highRisk.length && <EmptyRow columns={3}>No learners with risk score above 70.</EmptyRow>}
+                {highRisk.map(l => (
+                  <tr key={l.id}>
+                    <td>
+                      <span className="font-semibold text-slate-900">{l.first_name} {l.last_name}</span>
+                      <span className="block text-xs text-slate-500 break-all">{l.email}</span>
+                    </td>
+                    <td>{l.department}</td>
+                    <td data-label="Risk Score"><Risk score={l.risk_score} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </>
       )}

@@ -1,5 +1,5 @@
 // How long screen time and app use are kept: one setting for both, under
-// Settings > DNS & Retention.
+// Settings > Screen Time & Retention.
 const { query, withTransaction } = require('../db');
 const { END } = require('./screenTime');
 

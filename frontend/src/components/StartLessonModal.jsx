@@ -7,7 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import Chips from './filters/Chips';
 import { Kind } from './filters/FilterCard';
 
-const GROUPS = [['mine', 'My filters'], ['shared', 'Shared with me'], ['school', 'School filters']];
+const GROUPS = [['mine', 'My Filters'], ['shared', 'Shared with Me'], ['school', 'School Filters']];
 
 function Choice({ on, pick, title, text, children }) {
   return (
@@ -60,15 +60,15 @@ export default function StartLessonModal({ who = null, onStart, onClose, loading
           <p className="text-sm text-slate-500 mt-0.5">{who ? `Only for ${who}, until the class ends. Blocked apps stay as they are.` : editing ? 'This changes the class right away.' : 'You can change the filter at any time during class.'}</p>
         </div>
         <form onSubmit={submit} className="px-6 py-5 space-y-3">
-          <Choice on={choice === 'none'} pick={() => setChoice('none')} title="School filtering only" text="You see what students do. Nothing extra is blocked." />
+          <Choice on={choice === 'none'} pick={() => setChoice('none')} title="School Filtering Only" text="You see what students do. Nothing extra is blocked." />
           {mayUse && (
-            <Choice on={choice === 'saved'} pick={() => setChoice('saved')} title="Use a filter" text="One of yours, one shared with you, or a school filter.">
+            <Choice on={choice === 'saved'} pick={() => setChoice('saved')} title="Use a Filter" text="One of yours, one shared with you, or a school filter.">
               {filters.length === 0
                 ? <p className="text-xs text-slate-600">You have no filters yet. Make one on <Link to="/filters" className="text-primary-700 underline">My Filters</Link>.</p>
                 : (
                   <>
                     <select className="input" aria-label="Filter" value={filterId} onChange={e => setFilterId(e.target.value)}>
-                      <option value="">Choose a filter</option>
+                      <option value="">Choose a Filter</option>
                       {GROUPS.map(([scope, label]) => {
                         const some = filters.filter(f => f.scope === scope);
                         return some.length > 0 && <optgroup key={scope} label={label}>{some.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</optgroup>;
@@ -84,10 +84,10 @@ export default function StartLessonModal({ who = null, onStart, onClose, loading
                 )}
             </Choice>
           )}
-          <Choice on={choice === 'own'} pick={() => setChoice('own')} title="Just for this class" text="List websites now, without saving a filter.">
+          <Choice on={choice === 'own'} pick={() => setChoice('own')} title="Just for This Class" text="List websites now, without saving a filter.">
             <select className="input" aria-label="What the list does" value={mode} onChange={e => setMode(e.target.value)}>
-              <option value="focus">Allow only these websites</option>
-              <option value="block">Block these websites</option>
+              <option value="focus">Allow Only These Websites</option>
+              <option value="block">Block These Websites</option>
             </select>
             <Chips label="Websites" placeholder="Add a website…" clean={toSite} value={sites} onChange={setSites} />
             {mode === 'focus' && sites.length === 0 && <p className="text-xs text-amber-800">With no websites listed, students can’t open anything.</p>}
@@ -95,7 +95,7 @@ export default function StartLessonModal({ who = null, onStart, onClose, loading
           </Choice>
           {!editing && (
             <div className="pt-1">
-              <label className="text-sm font-semibold text-slate-700" htmlFor="session-name">Session name <span className="font-normal text-slate-400">(optional)</span></label>
+              <label className="text-sm font-semibold text-slate-700" htmlFor="session-name">Session Name <span className="font-normal text-slate-400">(Optional)</span></label>
               <input id="session-name" className="input mt-1.5" maxLength={255} placeholder="Chapter 7 research" value={name} onChange={e => setName(e.target.value)} />
             </div>
           )}

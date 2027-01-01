@@ -34,7 +34,7 @@ export default function Setup() {
       await login(token);
       navigate('/wizard', { replace: true });
     } catch (err) {
-      setError(err.message || 'Setup failed — check server logs.');
+      setError(err.message || 'Setup failed. Check the server logs.');
     } finally {
       setLoading(false);
     }
@@ -45,12 +45,12 @@ export default function Setup() {
       <div className="bg-white rounded-2xl shadow-2xl p-10 w-full max-w-md">
         <div className="text-center mb-8">
           <img src={logo} alt="ClassGuard" className="w-44 h-auto mx-auto mb-3" />
-          <p className="text-slate-600 text-sm font-medium">Welcome — let's create your admin account.</p>
+          <p className="text-slate-600 text-sm font-medium">Welcome. Let's create your administrator account.</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Full name</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Full Name</label>
             <input
               type="text"
               required
@@ -63,7 +63,7 @@ export default function Setup() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Email address</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Email Address</label>
             <input
               type="email"
               required
@@ -87,7 +87,7 @@ export default function Setup() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Confirm password</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Confirm Password</label>
             <input
               type="password"
               required
@@ -109,7 +109,7 @@ export default function Setup() {
             className="w-full py-2.5 rounded-lg bg-primary-600 text-white text-sm font-semibold
                        hover:bg-primary-700 disabled:opacity-50 transition-colors mt-2"
           >
-            {loading ? 'Creating account…' : 'Create admin account'}
+            {loading ? 'Creating Account…' : 'Create Admin Account'}
           </button>
         </form>
 

@@ -7,8 +7,8 @@ import { EMPTY, many, shortPage, toPage, toSite } from '../../lib/filters';
 import Chips from './Chips';
 
 const KINDS = [
-  ['allow', 'Allow only these websites', 'Everything else is blocked.'],
-  ['block', 'Block these websites', 'Everything else follows school filtering.'],
+  ['allow', 'Allow Only These Websites', 'Everything else is blocked.'],
+  ['block', 'Block These Websites', 'Everything else follows school filtering.'],
 ];
 const TABS = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20];
 
@@ -22,7 +22,7 @@ function Picks({ label, options, picked, onChange, empty }) {
   return (
     <div>
       <select className="input" aria-label={label} value="" onChange={e => onChange([...picked, options.find(o => o.id === e.target.value)])}>
-        <option value="">{options.length ? 'Choose one to add' : empty}</option>
+        <option value="">{options.length ? 'Choose One to Add' : empty}</option>
         {left.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
       </select>
       {picked.length > 0 && (
@@ -53,7 +53,7 @@ function Summary({ filter, categories, shut }) {
   ].filter(Boolean);
   return (
     <aside className="card p-5 text-sm text-slate-700">
-      <h2 className="font-bold text-slate-900">What students will get</h2>
+      <h2 className="font-bold text-slate-900">What Students Will Get</h2>
       {lines.length === 0 && <p className="mt-3 text-slate-500">Nothing yet.</p>}
       {lines.map(t => <p key={t} className="flex gap-2 mt-3"><Icon path={mdiCheck} size={0.7} className="text-emerald-600 flex-shrink-0" />{t}</p>)}
       <div className="border-t border-slate-100 mt-5 pt-4 text-slate-500">
@@ -136,26 +136,26 @@ export default function FilterEditor({ filter: start, back, backLabel, save, act
           </div>
           {!allow && (
             <div>
-              <Title>Kinds of websites</Title>
-              <Picks label="Kinds of websites" options={categories} picked={picked} empty="No categories" onChange={list => set({ blocked_categories: list.map(c => c.id) })} />
+              <Title>Kinds of Websites</Title>
+              <Picks label="Kinds of Websites" options={categories} picked={picked} empty="No categories" onChange={list => set({ blocked_categories: list.map(c => c.id) })} />
             </div>
           )}
           <div>
-            <Title>Open these for everyone when class starts</Title>
-            <Chips label="Open these for everyone when class starts" placeholder="Add a website or a page…" clean={toPage} show={shortPage}
+            <Title>Open These for Everyone When Class Starts</Title>
+            <Chips label="Open These for Everyone When Class Starts" placeholder="Add a website or a page…" clean={toPage} show={shortPage}
               value={filter.open_urls} onChange={open_urls => set({ open_urls })} />
           </div>
           <div className="grid sm:grid-cols-2 gap-5">
             <div>
-              <Title>Most tabs a student can have open</Title>
+              <Title>Most Tabs a Student Can Have Open</Title>
               <select className="input" aria-label="Most tabs a student can have open" value={filter.max_tabs || ''} onChange={e => set({ max_tabs: Number(e.target.value) || null })}>
-                <option value="">No limit</option>
+                <option value="">No Limit</option>
                 {[...new Set([...TABS, ...(filter.max_tabs ? [filter.max_tabs] : [])])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{many(n, 'tab')}</option>)}
               </select>
             </div>
             <div>
-              <Title>Apps to block on computers</Title>
-              <Picks label="Apps to block on computers" options={apps} picked={filter.mac_apps} empty="No apps used on a student’s computer yet" onChange={list => set({ mac_apps: list.map(({ id, name }) => ({ id, name })) })} />
+              <Title>Apps to Block on Computers</Title>
+              <Picks label="Apps to Block on Computers" options={apps} picked={filter.mac_apps} empty="No apps used on a student’s computer yet" onChange={list => set({ mac_apps: list.map(({ id, name }) => ({ id, name })) })} />
             </div>
           </div>
         </div>

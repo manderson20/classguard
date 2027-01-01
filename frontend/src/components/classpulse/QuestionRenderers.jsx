@@ -24,7 +24,7 @@ function MultipleChoiceQuestion({ question, onSubmit, submitted }) {
           onClick={() => setSelected(opt.id)}
           className={`w-full text-left px-4 py-3 rounded-xl border-2 transition-all text-sm font-medium
             ${selected === opt.id
-              ? 'border-indigo-500 bg-indigo-50 text-indigo-800'
+              ? 'border-primary-500 bg-primary-50 text-primary-800'
               : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'}`}
         >
           {opt.text}
@@ -33,7 +33,7 @@ function MultipleChoiceQuestion({ question, onSubmit, submitted }) {
       <button
         disabled={!selected}
         onClick={() => onSubmit({ question_id: question.id, response_type: 'choice', option_ids: [selected] })}
-        className="mt-2 w-full py-3 rounded-xl bg-indigo-600 text-white font-semibold disabled:opacity-40 hover:bg-indigo-700 transition-colors"
+        className="mt-2 w-full py-3 rounded-xl bg-primary-600 text-white font-semibold disabled:opacity-40 hover:bg-primary-700 transition-colors"
       >
         Submit
       </button>
@@ -90,14 +90,14 @@ function ShortAnswerQuestion({ question, onSubmit, submitted }) {
         onChange={e => setText(e.target.value.slice(0, maxChars))}
         rows={4}
         placeholder="Type your answer here…"
-        className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 resize-none focus:outline-none focus:ring-2 focus:ring-primary-400"
       />
       <div className="flex justify-between items-center">
         <span className="text-xs text-slate-400">{text.length}/{maxChars}</span>
         <button
           disabled={!text.trim()}
           onClick={() => onSubmit({ question_id: question.id, response_type: 'text', text_value: text.trim() })}
-          className="px-5 py-2 rounded-xl bg-indigo-600 text-white font-semibold disabled:opacity-40 hover:bg-indigo-700 transition-colors text-sm"
+          className="px-5 py-2 rounded-xl bg-primary-600 text-white font-semibold disabled:opacity-40 hover:bg-primary-700 transition-colors text-sm"
         >
           Submit
         </button>
@@ -133,7 +133,7 @@ function ExitTicketQuestion({ question, onSubmit, submitted }) {
             key={l.value}
             onClick={() => setRating(l.value)}
             className={`flex flex-col items-center gap-1 p-3 rounded-xl border-2 transition-all w-20
-              ${rating === l.value ? 'border-indigo-500 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'}`}
+              ${rating === l.value ? 'border-primary-500 bg-primary-50' : 'border-slate-200 hover:border-slate-300'}`}
           >
             <span className="text-2xl">{l.label}</span>
             <span className="text-[10px] text-slate-500 leading-tight text-center">{l.title}</span>
@@ -145,7 +145,7 @@ function ExitTicketQuestion({ question, onSubmit, submitted }) {
         onChange={e => setComment(e.target.value.slice(0, 300))}
         rows={2}
         placeholder="Any questions or comments? (optional)"
-        className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 resize-none focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        className="w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-800 resize-none focus:outline-none focus:ring-2 focus:ring-primary-400"
       />
       <button
         disabled={!rating}
@@ -155,9 +155,9 @@ function ExitTicketQuestion({ question, onSubmit, submitted }) {
           text_value: `Rating: ${rating}/4${comment ? ` — ${comment}` : ''}`,
           numeric_value: rating,
         })}
-        className="w-full py-3 rounded-xl bg-indigo-600 text-white font-semibold disabled:opacity-40 hover:bg-indigo-700 transition-colors"
+        className="w-full py-3 rounded-xl bg-primary-600 text-white font-semibold disabled:opacity-40 hover:bg-primary-700 transition-colors"
       >
-        Submit exit ticket
+        Submit Exit Ticket
       </button>
     </div>
   );

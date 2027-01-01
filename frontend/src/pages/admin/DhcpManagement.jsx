@@ -120,7 +120,7 @@ function SubnetsTab() {
         <table>
           <thead>
             <tr>
-              {['Name','Addresses Handed Out','Gateway','DNS','Lease Time','In Use','IPAM','Status',''].map(h => (
+              {['Name','Addresses Handed Out','Gateway','DNS','Lease Time','In Use','IP Address Management','Status',''].map(h => (
                 <th key={h}>{h}</th>
               ))}
             </tr>
@@ -178,7 +178,7 @@ function SubnetsTab() {
               ['Pool End',      'pool_end',      'text'],
               ['Excluded Addresses', 'excluded_ranges', 'text', 'Such as 10.0.0.5-10.0.0.9, 10.0.0.20'],
               ['Gateway',       'gateway',       'text'],
-              ['DNS Servers',   'dns_servers',   'text', 'Empty: your ClassGuard servers'],
+              ['DNS Servers',   'dns_servers',   'text', 'Empty: Your ClassGuard Servers'],
               ['Domain Name',   'domain_name',   'text'],
               ['Lease Time (s)','lease_time_seconds','number'],
             ].map(([label, key, type, placeholder]) => (
@@ -223,7 +223,7 @@ function SubnetsTab() {
           <div className="flex justify-end gap-2 mt-5">
             <button onClick={() => { setPower(null); power.reset(); }} className="btn-secondary text-sm">Cancel</button>
             <button onClick={() => power.mutate(powerTarget)} disabled={power.isPending} className="btn-primary text-sm">
-              {power.isPending ? 'Saving…' : powerTarget.is_active ? 'Turn off' : 'Turn on'}
+              {power.isPending ? 'Saving…' : powerTarget.is_active ? 'Turn Off' : 'Turn On'}
             </button>
           </div>
         </Modal>
@@ -351,7 +351,7 @@ function ReservationsTab({ subnets }) {
               Subnet
               <select value={form.subnet_id} onChange={e => setForm(f => ({ ...f, subnet_id: e.target.value }))}
                 className="input bg-white">
-                <option value="">Select subnet…</option>
+                <option value="">Select Subnet…</option>
                 {subnets.map(s => (
                   <option key={s.id} value={s.id}>{s.label || s.subnet}</option>
                 ))}
@@ -360,7 +360,7 @@ function ReservationsTab({ subnets }) {
             {[
               ['MAC Address (aa:bb:cc:dd:ee:ff)', 'mac_address'],
               ['IP Address', 'ip_address'],
-              ['Hostname (optional)', 'hostname'],
+              ['Hostname (Optional)', 'hostname'],
             ].map(([label, key]) => (
               <label key={key} className="flex flex-col gap-1 text-xs font-medium text-slate-600">
                 {label}

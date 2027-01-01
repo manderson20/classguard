@@ -41,21 +41,21 @@ export default function SftpBackup({ scheduleOn }) {
   const field = (key, label, props) => (
     <div>
       <label className="label" htmlFor={`sftp-${key}`}>{label}</label>
-      <input id={`sftp-${key}`} className="input text-sm" value={form[key]} onChange={set(key)} {...props} />
+      <input id={`sftp-${key}`} className="input" value={form[key]} onChange={set(key)} {...props} />
     </div>
   );
   const ready = form.host && form.user && (form.sign_in === 'key' || form.password || data.password_set);
 
   return (
     <section className="mt-6 pt-5 border-t border-slate-200">
-      <h3 className="text-xs font-semibold text-slate-700 mb-1">Copies on an SFTP Server</h3>
-      <p className="text-xs text-slate-500 mb-3">
+      <h3 className="font-semibold text-slate-900 mb-1">Copies on an SFTP Server</h3>
+      <p className="text-sm text-slate-500 mb-3">
         Sends each scheduled backup, and the screenshots made with it, to another computer such as a NAS. The files stay
         encrypted with the backup passphrase. Keep that passphrase somewhere else too: without it the copies can&apos;t be opened.
       </p>
 
       <label className="flex items-center gap-2 text-sm text-slate-700 mb-3">
-        <input type="checkbox" checked={form.on} onChange={set('on')} /> Send copies
+        <input type="checkbox" checked={form.on} onChange={set('on')} /> Send Copies
       </label>
       {data.restored && !form.on && (
         <p role="alert" className="text-xs text-amber-800 mb-3">
@@ -73,10 +73,10 @@ export default function SftpBackup({ scheduleOn }) {
         {field('user', 'User name', { autoComplete: 'off' })}
         {field('folder', 'Folder, only for ClassGuard')}
         <div>
-          <label className="label" htmlFor="sftp-sign_in">Sign in with</label>
-          <select id="sftp-sign_in" className="input text-sm" value={form.sign_in} onChange={set('sign_in')}>
+          <label className="label" htmlFor="sftp-sign_in">Sign In With</label>
+          <select id="sftp-sign_in" className="input" value={form.sign_in} onChange={set('sign_in')}>
             <option value="password">Password</option>
-            <option value="key">Key made by ClassGuard</option>
+            <option value="key">Key Made by ClassGuard</option>
           </select>
         </div>
         {form.sign_in === 'password' && field('password', 'Password', {
@@ -93,11 +93,11 @@ export default function SftpBackup({ scheduleOn }) {
       ) : <p className="text-xs text-slate-600 mb-3">Save to make the key. You then add it on the SFTP server.</p>)}
 
       <div className="flex flex-wrap gap-2 items-center mb-3">
-        <button className="btn-primary text-sm" disabled={!!busy || !Object.keys(edits).length}
+        <button className="btn-primary" disabled={!!busy || !Object.keys(edits).length}
           onClick={() => run('save', async () => { await store(); return { saved: true }; })}>
           {busy === 'save' ? 'Saving…' : 'Save'}
         </button>
-        <button className="btn-secondary text-sm" disabled={!!busy || !ready}
+        <button className="btn-secondary" disabled={!!busy || !ready}
           onClick={() => run('check', async () => { if (Object.keys(edits).length) await store(); return check(); })}>
           {busy === 'check' ? 'Testing…' : Object.keys(edits).length ? 'Save and Test' : 'Test'}
         </button>
@@ -116,7 +116,7 @@ export default function SftpBackup({ scheduleOn }) {
             Compare it with the SFTP server&apos;s own settings, or run <code>ssh-keygen -lf</code> there on its host key.
             {result.changed && ' If nobody changed the server, don\'t accept it.'} Nothing has been sent yet.
           </p>
-          <button className="btn-secondary text-sm mt-1" disabled={!!busy} onClick={() => run('check', () => check(result.fingerprint))}>
+          <button className="btn-secondary mt-1" disabled={!!busy} onClick={() => run('check', () => check(result.fingerprint))}>
             Accept and Test
           </button>
         </div>

@@ -1,6 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { Link, useParams, useNavigate } from 'react-router';
+import { Icon } from '@mdi/react';
+import { mdiArrowDown, mdiArrowUp, mdiCheck, mdiClose } from '@mdi/js';
 import api from '../../lib/api';
+import { ask, tell } from '../../lib/ask';
+import LessonStatus from '../../components/classpulse/LessonStatus';
+import Modal from '../../components/Modal';
+import ListPanels from '../../components/page/ListPanels';
+import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
 import StartSessionModal from '../../components/StartPulseSessionModal';
 import AuthedImage from '../../components/AuthedImage';
 
@@ -20,6 +27,10 @@ const PAGE_TYPES = [
   { value: 'exit_ticket',  label: 'Exit Ticket'    },
 ];
 
+const LINK = 'text-sm font-medium text-primary-700 hover:underline disabled:opacity-40 pointer-coarse:min-h-11';
+const ICON_BUTTON = 'inline-flex items-center justify-center rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
+const failed = what => e => tell(what, e.message);
+
 // ---------------------------------------------------------------------------
 // Option editor (for MC / True-False)
 // ---------------------------------------------------------------------------
@@ -37,22 +48,29 @@ function OptionEditor({ options, onChange }) {
             type="button"
             onClick={() => markCorrect(i)}
             title="Mark as correct"
-            className={`w-5 h-5 rounded-full border-2 flex-shrink-0 transition-colors ${
-              opt.is_correct ? 'bg-emerald-500 border-emerald-500' : 'border-slate-300 hover:border-emerald-400'
-            }`}
-          />
+            aria-label={`Mark option ${i + 1} as correct`}
+            aria-pressed={!!opt.is_correct}
+            className="inline-flex items-center justify-center flex-shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-9"
+          >
+            <span className={`w-5 h-5 rounded-full border-2 inline-flex items-center justify-center text-white ${
+              opt.is_correct ? 'bg-green-600 border-green-600' : 'border-slate-300 hover:border-green-500'
+            }`}>{opt.is_correct && <Icon path={mdiCheck} size={0.6} />}</span>
+          </button>
           <input
             value={opt.text}
             onChange={e => update(i, { text: e.target.value })}
             placeholder={`Option ${i + 1}`}
-            className="input flex-1 py-1.5 text-sm"
+            aria-label={`Option ${i + 1}`}
+            className="input"
           />
           <button
             type="button"
             onClick={() => remove(i)}
-            className="text-slate-400 hover:text-rose-500 transition-colors flex-shrink-0"
+            aria-label={`Remove option ${i + 1}`}
+            title="Remove"
+            className={ICON_BUTTON}
           >
-            ✕
+            <Icon path={mdiClose} size={0.7} />
           </button>
         </div>
       ))}
@@ -60,9 +78,9 @@ function OptionEditor({ options, onChange }) {
         <button
           type="button"
           onClick={add}
-          className="text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+          className={LINK}
         >
-          + Add option
+          Add Option
         </button>
       )}
     </div>
@@ -104,6 +122,8 @@ function QuestionEditor({ question, pageId, onSaved, onDeleted }) {
         onSaved(updated);
       }
       setDirty(false);
+    } catch (e) {
+      tell('The question wasn\'t saved', e.message);
     } finally {
       setSaving(false);
     }
@@ -111,25 +131,26 @@ function QuestionEditor({ question, pageId, onSaved, onDeleted }) {
 
   const del = async () => {
     if (isNew) { onDeleted(question.id); return; }
-    await api.delete(`/classpulse/questions/${question.id}`);
-    onDeleted(question.id);
+    if (!await ask({ title: 'Delete this question?' })) return;
+    await api.delete(`/classpulse/questions/${question.id}`).then(() => onDeleted(question.id), failed('The question wasn\'t deleted'));
   };
 
   return (
     <div className="border border-slate-200 rounded-xl p-4 space-y-3 bg-white">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-indigo-500 uppercase tracking-wide">
+        <span className="font-semibold text-sm text-slate-900">
           {QUESTION_TYPES.find(t => t.value === question.question_type)?.label || question.question_type}
         </span>
-        <button onClick={del} className="text-xs text-slate-400 hover:text-rose-500">Delete</button>
+        <button type="button" onClick={del} className="text-sm font-medium text-red-700 hover:underline pointer-coarse:min-h-11">Delete</button>
       </div>
 
       <textarea
         value={prompt}
         onChange={e => { setPrompt(e.target.value); setDirty(true); }}
         placeholder="Question prompt…"
+        aria-label="Question prompt"
         rows={2}
-        className="input w-full resize-none text-sm"
+        className="input resize-none"
       />
 
       {needsOptions && (
@@ -140,32 +161,32 @@ function QuestionEditor({ question, pageId, onSaved, onDeleted }) {
       )}
 
       {question.question_type === 'true_false' && options.length === 0 && (
-        <p className="text-xs text-slate-400">
-          True/False questions use "True" and "False" as options — add them above or they'll be auto-created on save.
+        <p className="text-sm text-slate-500">
+          True/False questions use "True" and "False" as options. ClassGuard adds them when you save.
         </p>
       )}
 
       {question.question_type === 'short_answer' && (
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-slate-500">Maximum characters:</label>
+        <label className="flex items-center gap-2">
+          <span className="text-sm text-slate-600">Maximum Characters:</span>
           <input
             type="number"
             min={50}
             max={2000}
             value={settings.max_chars || 500}
             onChange={e => { setSettings(s => ({ ...s, max_chars: parseInt(e.target.value) || 500 })); setDirty(true); }}
-            className="input w-24 py-1 text-sm"
+            className="input w-24!"
           />
-        </div>
+        </label>
       )}
 
       <div className="flex justify-end">
         <button
           onClick={save}
           disabled={saving || !prompt.trim() || !dirty}
-          className="btn btn-primary text-xs py-1.5 px-4"
+          className="btn-primary"
         >
-          {saving ? 'Saving…' : isNew ? 'Add question' : 'Save'}
+          {saving ? 'Saving…' : isNew ? 'Add Question' : 'Save'}
         </button>
       </div>
     </div>
@@ -175,7 +196,7 @@ function QuestionEditor({ question, pageId, onSaved, onDeleted }) {
 // ---------------------------------------------------------------------------
 // Page editor — right panel
 // ---------------------------------------------------------------------------
-function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
+function PageEditor({ page, number, count, lessonId, onPageUpdated, onPageDeleted, onQuestions, onMove }) {
   const [title,        setTitle]        = useState(page.title || '');
   const [body,         setBody]         = useState(page.body || '');
   const [teacherNotes, setTeacherNotes] = useState(page.teacher_notes || '');
@@ -236,15 +257,16 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
         student_instructions: instructions || null,
       });
       onPageUpdated({ ...page, ...updated });
+    } catch (e) {
+      tell('The slide wasn\'t saved', e.message);
     } finally {
       setSaving(false);
     }
   };
 
   const deletePage = async () => {
-    if (!window.confirm('Delete this slide?')) return;
-    await api.delete(`/classpulse/lessons/${lessonId}/pages/${page.id}`);
-    onPageDeleted(page.id);
+    if (!await ask({ title: 'Delete this slide?' })) return;
+    await api.delete(`/classpulse/lessons/${lessonId}/pages/${page.id}`).then(() => onPageDeleted(page.id), failed('The slide wasn\'t deleted'));
   };
 
   const addQuestion = () => {
@@ -263,39 +285,39 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
     setAddQType('');
   };
 
-  const onQuestionSaved = saved => {
-    setQuestions(qs => qs.map(q => (q.id === '_new' || q.id === saved.id) ? { ...q, ...saved } : q));
+  // The lesson keeps them too, or they would be gone when you come back to this slide.
+  const keepQuestions = next => {
+    setQuestions(next);
+    onQuestions(page.id, next.filter(q => q.id !== '_new'));
   };
-
-  const onQuestionDeleted = id => {
-    setQuestions(qs => qs.filter(q => q.id !== id));
-  };
+  const onQuestionSaved = saved => keepQuestions(
+    questions.map(q => (q.id === '_new' || q.id === saved.id) ? { ...q, ...saved } : q));
+  const onQuestionDeleted = id => keepQuestions(questions.filter(q => q.id !== id));
 
   const showBody         = page.content_type === 'content' || !page.content_type;
   const showQuestions    = page.content_type === 'question' || page.content_type === 'exit_ticket';
 
   return (
-    <div className="space-y-5">
-      {/* Page meta controls */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide">
-            {PAGE_TYPES.find(t => t.value === page.content_type)?.label || 'Slide'} · Position {page.position}
-          </p>
+    <div className="card p-5 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 className="font-semibold text-slate-900">
+          {PAGE_TYPES.find(t => t.value === page.content_type)?.label || 'Slide'} <span className="font-normal text-slate-500">· {number} of {count}</span>
+        </h3>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => onMove(-1)} disabled={number === 1} title="Move up" aria-label="Move up" className={ICON_BUTTON}><Icon path={mdiArrowUp} size={0.8} /></button>
+          <button type="button" onClick={() => onMove(1)} disabled={number === count} title="Move down" aria-label="Move down" className={ICON_BUTTON}><Icon path={mdiArrowDown} size={0.8} /></button>
+          <button type="button" onClick={deletePage} className="text-sm font-medium text-red-700 hover:underline ml-2 pointer-coarse:min-h-11">Delete Slide</button>
         </div>
-        <button onClick={deletePage} className="text-xs text-slate-400 hover:text-rose-500 flex-shrink-0">
-          Delete slide
-        </button>
       </div>
 
       {/* Title */}
       <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1.5">Slide title</label>
+        <label className="label">Slide Title</label>
         <input
           value={title}
           onChange={e => setTitle(e.target.value)}
           placeholder="Add a title…"
-          className="input w-full"
+          className="input"
         />
       </div>
 
@@ -313,9 +335,9 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
             type="button"
             onClick={removeImage}
             disabled={imageBusy}
-            className="text-xs text-slate-400 hover:text-rose-500 mt-1"
+            className="text-sm font-medium text-red-700 hover:underline mt-2 pointer-coarse:min-h-11"
           >
-            Remove image
+            Remove Image
           </button>
         </div>
       )}
@@ -332,64 +354,64 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={imageBusy}
-            className="text-xs font-medium text-indigo-600 hover:text-indigo-800 disabled:opacity-40"
+            className="btn-secondary"
           >
-            {imageBusy ? 'Uploading…' : '🖼 Add an image or diagram'}
+            {imageBusy ? 'Uploading…' : 'Add an Image or Diagram'}
           </button>
-          {imageError && <p className="text-xs text-rose-600 mt-1">{imageError}</p>}
+          {imageError && <p className="text-sm text-red-700 mt-2">{imageError}</p>}
         </div>
       )}
 
       {/* Body — content slides */}
       {showBody && (
         <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Content</label>
+          <label className="label">Content</label>
           <textarea
             value={body}
             onChange={e => setBody(e.target.value)}
             placeholder="Slide content, instructions, discussion prompt…"
             rows={5}
-            className="input w-full resize-y text-sm"
+            className="input resize-y"
           />
         </div>
       )}
 
       {/* Student instructions */}
       <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-          Student instructions <span className="text-slate-400 font-normal">(shown on join page)</span>
+        <label className="label">
+          Student Instructions <span className="text-slate-500 font-normal normal-case tracking-normal">(Shown on Join Page)</span>
         </label>
         <textarea
           value={instructions}
           onChange={e => setInstructions(e.target.value)}
           placeholder="e.g. 'Read the paragraph, then answer the question below'"
           rows={2}
-          className="input w-full resize-none text-sm"
+          className="input resize-none"
         />
       </div>
 
       {/* Teacher notes */}
       <div>
-        <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-          Teacher notes <span className="text-slate-400 font-normal">(not shown to students)</span>
+        <label className="label">
+          Teacher Notes <span className="text-slate-500 font-normal normal-case tracking-normal">(Not Shown to Students)</span>
         </label>
         <textarea
           value={teacherNotes}
           onChange={e => setTeacherNotes(e.target.value)}
           placeholder="Discussion tips, pacing notes, answers…"
           rows={2}
-          className="input w-full resize-none text-sm"
+          className="input resize-none"
         />
       </div>
 
-      <button onClick={savePage} disabled={saving} className="btn btn-primary w-full">
-        {saving ? 'Saving…' : 'Save slide'}
+      <button type="button" onClick={savePage} disabled={saving} className="btn-primary">
+        {saving ? 'Saving…' : 'Save Slide'}
       </button>
 
       {/* Questions section */}
       {(showQuestions || questions.length > 0) && (
-        <div className="pt-2 border-t border-slate-200 space-y-4">
-          <h3 className="text-sm font-semibold text-slate-700">Questions</h3>
+        <div className="pt-5 border-t border-slate-200 space-y-4">
+          <h3 className="font-semibold text-slate-900">Questions</h3>
 
           {questions.map(q => (
             <QuestionEditor
@@ -405,9 +427,10 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
             <select
               value={addQType}
               onChange={e => setAddQType(e.target.value)}
-              className="input flex-1 text-sm"
+              aria-label="Type of question"
+              className="input sm:w-64!"
             >
-              <option value="">Add a question…</option>
+              <option value="">Add a Question…</option>
               {QUESTION_TYPES.map(t => (
                 <option key={t.value} value={t.value}>{t.label}</option>
               ))}
@@ -415,7 +438,7 @@ function PageEditor({ page, lessonId, onPageUpdated, onPageDeleted }) {
             <button
               onClick={addQuestion}
               disabled={!addQType}
-              className="btn btn-secondary text-sm px-4"
+              className="btn-secondary"
             >
               Add
             </button>
@@ -443,30 +466,33 @@ function AddPagePanel({ lessonId, currentPageCount, onAdded, onCancel }) {
         position:     currentPageCount + 1,
       });
       onAdded(page);
+    } catch (e) {
+      tell('The slide wasn\'t added', e.message);
     } finally {
       setAdding(false);
     }
   };
 
   return (
-    <div className="border border-dashed border-indigo-300 rounded-xl p-4 bg-indigo-50 space-y-3">
-      <p className="text-sm font-semibold text-indigo-700">New slide</p>
-      <select value={contentType} onChange={e => setContentType(e.target.value)} className="input w-full text-sm">
-        {PAGE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-      </select>
-      <input
-        value={title}
-        onChange={e => setTitle(e.target.value)}
-        placeholder="Slide title (optional)"
-        className="input w-full text-sm"
-      />
-      <div className="flex gap-2">
-        <button onClick={onCancel} className="btn btn-secondary text-sm flex-1">Cancel</button>
-        <button onClick={submit} disabled={adding} className="btn btn-primary text-sm flex-1">
-          {adding ? 'Adding…' : 'Add slide'}
-        </button>
-      </div>
-    </div>
+    <Modal title="Add Slide" onClose={onCancel} footer={(
+      <>
+        <button type="button" onClick={onCancel} className="btn-secondary">Cancel</button>
+        <button form="add-slide" disabled={adding} className="btn-primary">{adding ? 'Adding…' : 'Add Slide'}</button>
+      </>
+    )}>
+      <form id="add-slide" className="space-y-4" onSubmit={e => { e.preventDefault(); submit(); }}>
+        <label className="block">
+          <span className="label">Type</span>
+          <select value={contentType} onChange={e => setContentType(e.target.value)} className="input">
+            {PAGE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+          </select>
+        </label>
+        <label className="block">
+          <span className="label">Slide Title (Optional)</span>
+          <input value={title} onChange={e => setTitle(e.target.value)} className="input" autoFocus />
+        </label>
+      </form>
+    </Modal>
   );
 }
 
@@ -506,58 +532,32 @@ function SlidesImportModal({ lessonId, onImported, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[80vh] flex flex-col">
-        <div className="px-6 py-5 border-b border-slate-100">
-          <h2 className="text-lg font-bold text-slate-900">Import from Google Slides</h2>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Each slide becomes an image page at the end of this lesson — add question
-            pages between them and reorder freely. Your deck stays untouched.
-          </p>
-        </div>
-
-        <div className="px-6 pt-4">
-          <input
-            className="input w-full text-sm"
-            placeholder="Search your presentations…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); load(search); } }}
-          />
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-2">
-          {error && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">{error}</div>
-          )}
-          {decks === null && <p className="text-sm text-slate-400 text-center py-6">Loading your presentations…</p>}
-          {decks?.length === 0 && !error && (
-            <p className="text-sm text-slate-400 text-center py-6">No presentations found.</p>
-          )}
-          {decks?.map(d => (
-            <div key={d.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 hover:border-indigo-300 transition-colors">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-800 truncate">{d.name}</p>
-                <p className="text-xs text-slate-400">
-                  Modified {new Date(d.modifiedTime).toLocaleDateString()}
-                </p>
-              </div>
-              <button
-                onClick={() => runImport(d)}
-                disabled={!!importing}
-                className="btn btn-primary text-xs px-3 py-1.5 flex-shrink-0 disabled:opacity-40"
-              >
-                {importing === d.id ? 'Importing…' : 'Import'}
-              </button>
-            </div>
-          ))}
-        </div>
-
-        <div className="px-6 py-4 border-t border-slate-100 flex justify-end">
-          <button onClick={onClose} disabled={!!importing} className="btn btn-secondary text-sm">Close</button>
-        </div>
-      </div>
-    </div>
+    <Modal title="Import from Google Slides" onClose={importing ? () => {} : onClose}
+      footer={<button type="button" onClick={onClose} disabled={!!importing} className="btn-secondary">Close</button>}>
+      <p className="text-sm text-slate-500 mb-4">
+        Each slide becomes an image page at the end of this lesson. Your presentation isn&apos;t changed.
+      </p>
+      <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); load(search); }}>
+        <input type="search" className="input" placeholder="Search your presentations…" aria-label="Search your presentations" value={search} onChange={e => setSearch(e.target.value)} />
+        <button className="btn-secondary">Search</button>
+      </form>
+      {error && <p className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-800">{error}</p>}
+      {decks === null && <p className="text-sm text-slate-500 text-center py-6">Loading your presentations…</p>}
+      {decks?.length === 0 && !error && <p className="text-sm text-slate-500 text-center py-6">No presentations found.</p>}
+      <ul className="divide-y divide-slate-100 text-sm">
+        {decks?.map(d => (
+          <li key={d.id} className="flex items-center justify-between gap-3 py-2.5">
+            <span className="min-w-0">
+              <span className="block font-medium text-slate-900 truncate">{d.name}</span>
+              <span className="block text-slate-500">Modified {new Date(d.modifiedTime).toLocaleDateString()}</span>
+            </span>
+            <button type="button" onClick={() => runImport(d)} disabled={!!importing} aria-label={`Import ${d.name}`} className="btn-secondary">
+              {importing === d.id ? 'Importing…' : 'Import'}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Modal>
   );
 }
 
@@ -591,108 +591,83 @@ function LessonHeader({ lesson, onSaved, canPresent, onImportSlides }) {
       });
       onSaved(updated);
       setOpen(false);
+    } catch (e) {
+      tell('The lesson wasn\'t saved', e.message);
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="bg-white border-b border-slate-200 px-6 py-4">
-      <div className="flex items-center justify-between gap-4 max-w-5xl mx-auto">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold text-slate-800 truncate">{lesson.title}</h1>
-          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full capitalize
-              ${lesson.status === 'published' ? 'bg-emerald-50 text-emerald-700' :
-                lesson.status === 'archived'  ? 'bg-amber-50 text-amber-600' :
-                'bg-slate-100 text-slate-500'}`}>
-              {lesson.status}
-            </span>
-            {lesson.subject && <span className="text-xs text-slate-400">{lesson.subject}</span>}
-            {lesson.grade_level && <span className="text-xs text-slate-400">· {lesson.grade_level}</span>}
-          </div>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button onClick={() => setOpen(o => !o)} className="btn btn-secondary text-sm">
-            {open ? 'Close' : 'Edit details'}
-          </button>
-          <button
-            onClick={onImportSlides}
-            title="Import a Google Slides deck — each slide becomes an image page"
-            className="btn btn-secondary text-sm"
-          >
-            Import Slides
-          </button>
-          <button
-            onClick={() => window.open(`/classpulse/lessons/${lesson.id}/preview`, '_blank', 'noopener')}
-            disabled={!canPresent}
-            title={canPresent ? 'See exactly what students will see (opens in a new tab)' : 'Add at least one slide first'}
-            className="btn btn-secondary text-sm disabled:opacity-40"
-          >
-            Preview
-          </button>
-          <button
-            onClick={() => setPresenting(true)}
-            disabled={!canPresent}
-            title={canPresent ? 'Start a live session with this lesson' : 'Add at least one slide first'}
-            className="btn btn-primary text-sm disabled:opacity-40"
-          >
-            ▶ Present
-          </button>
-        </div>
-      </div>
+    <>
+      <Link to="/classpulse/lessons" className="text-sm text-primary-700 hover:underline inline-flex items-center pointer-coarse:min-h-11">← Lesson Library</Link>
+      <PageHeader title={lesson.title} actions={(
+        <>
+          <button type="button" onClick={() => setOpen(true)} className="btn-secondary">Edit Details</button>
+          <button type="button" onClick={onImportSlides} className="btn-secondary"
+            title="Import a Google Slides presentation. Each slide becomes an image page.">Import Slides</button>
+          <button type="button" onClick={() => window.open(`/classpulse/lessons/${lesson.id}/preview`, '_blank', 'noopener')} disabled={!canPresent}
+            title={canPresent ? 'See exactly what students will see (opens in a new tab)' : 'Add at least one slide first'} className="btn-secondary">Preview</button>
+          <button type="button" onClick={() => setPresenting(true)} disabled={!canPresent}
+            title={canPresent ? 'Start a live session with this lesson' : 'Add at least one slide first'} className="btn-primary">Present</button>
+        </>
+      )}>
+        <span className="inline-flex flex-wrap items-center gap-x-3">
+          <LessonStatus status={lesson.status} />
+          {[lesson.subject, lesson.grade_level].filter(Boolean).join(' · ')}
+        </span>
+      </PageHeader>
 
-      {presenting && (
-        <StartSessionModal lesson={lesson} onClose={() => setPresenting(false)} />
-      )}
+      {presenting && <StartSessionModal lesson={lesson} onClose={() => setPresenting(false)} />}
 
       {open && (
-        <div className="mt-4 max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Title *</label>
-            <input value={title} onChange={e => setTitle(e.target.value)} className="input w-full" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
-            <select value={status} onChange={e => setStatus(e.target.value)} className="input w-full">
+        <Modal title="Lesson Details" wide onClose={() => setOpen(false)} footer={(
+          <>
+            <button type="button" onClick={() => setOpen(false)} className="btn-secondary">Cancel</button>
+            <button form="lesson-details" disabled={saving || !title.trim()} className="btn-primary">{saving ? 'Saving…' : 'Save Lesson Details'}</button>
+          </>
+        )}>
+        <form id="lesson-details" className="grid sm:grid-cols-2 gap-4" onSubmit={e => { e.preventDefault(); save(); }}>
+          <label className="block">
+            <span className="label">Title *</span>
+            <input value={title} onChange={e => setTitle(e.target.value)} className="input" />
+          </label>
+          <label className="block">
+            <span className="label">Status</span>
+            <select value={status} onChange={e => setStatus(e.target.value)} className="input">
               <option value="draft">Draft</option>
               <option value="published">Published</option>
               <option value="archived">Archived</option>
             </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Subject</label>
-            <input value={subject} onChange={e => setSubject(e.target.value)} placeholder="e.g. Science" className="input w-full" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Grade level</label>
-            <input value={gradeLevel} onChange={e => setGradeLevel(e.target.value)} placeholder="e.g. 9th Grade" className="input w-full" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
-              Folder <span className="text-slate-400 font-normal">(organizes your library)</span>
-            </label>
-            <input value={folder} onChange={e => setFolderName(e.target.value)} placeholder="e.g. Biology / Unit 3" className="input w-full" />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Description</label>
-            <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} className="input w-full resize-none text-sm" />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
-              Tags <span className="text-slate-400 font-normal">(comma-separated)</span>
-            </label>
-            <input value={tagsInput} onChange={e => setTagsInput(e.target.value)} placeholder="review, vocab, chapter 3" className="input w-full" />
-          </div>
-          <div className="sm:col-span-2 flex justify-end gap-2">
-            <button onClick={() => setOpen(false)} className="btn btn-secondary text-sm">Cancel</button>
-            <button onClick={save} disabled={saving || !title.trim()} className="btn btn-primary text-sm">
-              {saving ? 'Saving…' : 'Save lesson details'}
-            </button>
-          </div>
-        </div>
+          </label>
+          <label className="block">
+            <span className="label">Subject</span>
+            <input value={subject} onChange={e => setSubject(e.target.value)} placeholder="e.g. Science" className="input" />
+          </label>
+          <label className="block">
+            <span className="label">Grade Level</span>
+            <input value={gradeLevel} onChange={e => setGradeLevel(e.target.value)} placeholder="e.g. 9th Grade" className="input" />
+          </label>
+          <label className="block">
+            <span className="label">
+              Folder <span className="text-slate-500 font-normal normal-case tracking-normal">(Organizes Your Library)</span>
+            </span>
+            <input value={folder} onChange={e => setFolderName(e.target.value)} placeholder="e.g. Biology / Unit 3" className="input" />
+          </label>
+          <label className="block sm:col-span-2">
+            <span className="label">Description</span>
+            <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} className="input resize-none" />
+          </label>
+          <label className="block sm:col-span-2">
+            <span className="label">
+              Tags <span className="text-slate-500 font-normal normal-case tracking-normal">(Comma-Separated)</span>
+            </span>
+            <input value={tagsInput} onChange={e => setTagsInput(e.target.value)} placeholder="review, vocab, chapter 3" className="input" />
+          </label>
+        </form>
+        </Modal>
       )}
-    </div>
+    </>
   );
 }
 
@@ -756,14 +731,17 @@ export default function LessonBuilder() {
 
   const activePage = pages.find(p => p.id === activePageId) || null;
 
-  const moveUp = async (idx) => {
-    if (idx === 0) return;
+  const movePage = async (idx, step) => {
     const newOrder = [...pages];
-    [newOrder[idx - 1], newOrder[idx]] = [newOrder[idx], newOrder[idx - 1]];
+    [newOrder[idx + step], newOrder[idx]] = [newOrder[idx], newOrder[idx + step]];
     setPages(newOrder);
-    await api.put(`/classpulse/lessons/${lessonId}/pages/reorder`, {
-      order: newOrder.map(p => p.id),
-    });
+    try {
+      await api.put(`/classpulse/lessons/${lessonId}/pages/reorder`, {
+        order: newOrder.map(p => p.id),
+      });
+    } catch (e) {
+      tell('The slide wasn\'t moved', e.message);
+    }
     // Re-fetch to get canonical positions
     const data = await api.get(`/classpulse/lessons/${lessonId}`);
     const sorted = [...(data.pages || [])].sort((a, b) => a.position - b.position);
@@ -773,21 +751,7 @@ export default function LessonBuilder() {
     })));
   };
 
-  const moveDown = async (idx) => {
-    if (idx >= pages.length - 1) return;
-    const newOrder = [...pages];
-    [newOrder[idx], newOrder[idx + 1]] = [newOrder[idx + 1], newOrder[idx]];
-    setPages(newOrder);
-    await api.put(`/classpulse/lessons/${lessonId}/pages/reorder`, {
-      order: newOrder.map(p => p.id),
-    });
-    const data = await api.get(`/classpulse/lessons/${lessonId}`);
-    const sorted = [...(data.pages || [])].sort((a, b) => a.position - b.position);
-    setPages(prev => sorted.map(p => ({
-      ...p,
-      questions: prev.find(x => x.id === p.id)?.questions || [],
-    })));
-  };
+  const onQuestions = (id, questions) => setPages(prev => prev.map(p => p.id === id ? { ...p, questions } : p));
 
   const onPageAdded = (page) => {
     const newPage = { ...page, questions: [] };
@@ -812,27 +776,27 @@ export default function LessonBuilder() {
 
   if (creating || (isNew && !error)) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-slate-400 text-sm">Creating lesson…</div>
+      <div className="p-10 text-center">
+        <div className="text-slate-500 text-sm">Creating lesson…</div>
       </div>
     );
   }
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-slate-400 text-sm">Loading…</div>
+      <div className="p-10 text-center">
+        <div className="text-slate-500 text-sm">Loading…</div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <p className="text-rose-600 font-medium mb-3">{error}</p>
-          <button onClick={() => navigate('/classpulse/lessons')} className="btn btn-secondary text-sm">
-            Back to library
+      <div className="p-10 text-center">
+        <div>
+          <p className="text-red-700 font-medium mb-3">{error}</p>
+          <button onClick={() => navigate('/classpulse/lessons')} className="btn-secondary">
+            Back to Library
           </button>
         </div>
       </div>
@@ -840,8 +804,7 @@ export default function LessonBuilder() {
   }
 
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-slate-50">
-      {/* Lesson header */}
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       {lesson && (
         <LessonHeader
           lesson={lesson}
@@ -867,114 +830,42 @@ export default function LessonBuilder() {
         />
       )}
 
-      {/* Builder body */}
-      <div className="flex flex-1 overflow-hidden">
+      <SectionHeader title="Slides" actions={<button type="button" onClick={() => setShowAdd(true)} className="btn-secondary">Add Slide</button>} />
 
-        {/* Left panel — page list */}
-        <aside className="w-56 flex-shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
-          <div className="px-3 py-3 border-b border-slate-100 flex-shrink-0">
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-widest">Slides</p>
-          </div>
-          <div className="flex-1 overflow-y-auto py-2 space-y-0.5 px-2">
-            {pages.length === 0 && (
-              <p className="text-xs text-slate-400 text-center py-6">No slides yet</p>
-            )}
-            {pages.map((page, idx) => (
-              <div
-                key={page.id}
-                className={`group relative rounded-lg transition-colors ${
-                  activePageId === page.id
-                    ? 'bg-indigo-50 border border-indigo-200'
-                    : 'hover:bg-slate-50 border border-transparent'
-                }`}
-              >
-                <button
-                  className="w-full text-left px-3 py-2.5"
-                  onClick={() => { setActivePid(page.id); setShowAdd(false); }}
-                >
-                  <p className="text-[10px] font-semibold text-slate-400 uppercase leading-none mb-0.5">
-                    {idx + 1} · {PAGE_TYPES.find(t => t.value === page.content_type)?.label || 'Slide'}
-                  </p>
-                  <p className="text-xs text-slate-700 font-medium line-clamp-2 leading-snug">
-                    {page.title || <span className="italic text-slate-400">Untitled</span>}
-                  </p>
-                  {page.questions?.length > 0 && (
-                    <p className="text-[10px] text-slate-400 mt-0.5">
-                      {page.questions.length} question{page.questions.length > 1 ? 's' : ''}
-                    </p>
-                  )}
-                </button>
-                {/* Up/down reorder */}
-                <div className="absolute right-1 top-1/2 -translate-y-1/2 hidden group-hover:flex flex-col gap-0.5">
-                  <button
-                    onClick={() => moveUp(idx)}
-                    disabled={idx === 0}
-                    className="text-slate-400 hover:text-slate-700 disabled:opacity-30 leading-none text-xs px-0.5"
-                    title="Move up"
-                  >
-                    ▲
-                  </button>
-                  <button
-                    onClick={() => moveDown(idx)}
-                    disabled={idx >= pages.length - 1}
-                    className="text-slate-400 hover:text-slate-700 disabled:opacity-30 leading-none text-xs px-0.5"
-                    title="Move down"
-                  >
-                    ▼
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+      <ListPanels
+        label="Slides"
+        empty="Add your first slide to get started"
+        hint="Select a slide to edit"
+        back="← All slides"
+        selected={activePage?.id}
+        onSelect={setActivePid}
+        items={pages.map((p, i) => ({
+          id: p.id,
+          title: `${i + 1}. ${p.title || 'Untitled'}`,
+          note: [
+            PAGE_TYPES.find(t => t.value === p.content_type)?.label || 'Slide',
+            p.questions?.length > 0 && `${p.questions.length} question${p.questions.length > 1 ? 's' : ''}`,
+          ].filter(Boolean).join(' · '),
+        }))}
+      >
+        {activePage && (
+          <PageEditor
+            key={activePage.id}
+            page={activePage}
+            number={pages.indexOf(activePage) + 1}
+            count={pages.length}
+            lessonId={lessonId}
+            onPageUpdated={onPageUpdated}
+            onPageDeleted={onPageDeleted}
+            onQuestions={onQuestions}
+            onMove={step => movePage(pages.indexOf(activePage), step)}
+          />
+        )}
+      </ListPanels>
 
-          {/* Add page */}
-          <div className="px-2 py-2 border-t border-slate-100 flex-shrink-0">
-            {showAddPage ? (
-              <AddPagePanel
-                lessonId={lessonId}
-                currentPageCount={pages.length}
-                onAdded={onPageAdded}
-                onCancel={() => setShowAdd(false)}
-              />
-            ) : (
-              <button
-                onClick={() => setShowAdd(true)}
-                className="w-full text-xs text-indigo-600 hover:text-indigo-800 font-semibold py-2 rounded-lg hover:bg-indigo-50 transition-colors"
-              >
-                + Add slide
-              </button>
-            )}
-          </div>
-        </aside>
-
-        {/* Right panel — page editor */}
-        <main className="flex-1 overflow-y-auto">
-          {activePage ? (
-            <div className="p-6 max-w-2xl mx-auto">
-              <PageEditor
-                key={activePage.id}
-                page={activePage}
-                lessonId={lessonId}
-                onPageUpdated={onPageUpdated}
-                onPageDeleted={onPageDeleted}
-              />
-            </div>
-          ) : (
-            <div className="flex items-center justify-center h-full">
-              <div className="text-center text-slate-400">
-                <p className="text-sm mb-3">
-                  {pages.length === 0 ? 'Add your first slide to get started' : 'Select a slide to edit'}
-                </p>
-                {pages.length === 0 && (
-                  <button onClick={() => setShowAdd(true)} className="btn btn-primary text-sm">
-                    Add slide
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-        </main>
-      </div>
+      {showAddPage && (
+        <AddPagePanel lessonId={lessonId} currentPageCount={pages.length} onAdded={onPageAdded} onCancel={() => setShowAdd(false)} />
+      )}
     </div>
   );
 }

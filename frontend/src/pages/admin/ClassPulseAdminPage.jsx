@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../../lib/api';
+import PageHeader from '../../components/page/PageHeader';
+import Status from '../../components/page/Status';
 
 const DEFAULTS = {
   classpulse_response_retention_days: '90',
@@ -46,121 +48,75 @@ export default function ClassPulseAdminPage() {
   };
 
   if (loading) {
-    return (
-      <div className="p-6 text-sm text-slate-400">Loading…</div>
-    );
+    return <div className="p-6 text-sm text-slate-500">Loading…</div>;
   }
 
   return (
-    <div className="p-6 max-w-2xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">ClassPulse Admin</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          District-wide policy for the ClassPulse interactive classroom module.
-        </p>
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="ClassPulse Admin">District-wide policy for the ClassPulse interactive classroom module.</PageHeader>
 
-      {/* Data retention */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100">
-        <div className="px-5 py-4">
-          <h2 className="text-sm font-semibold text-slate-700">Data Retention</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+      <form className="max-w-3xl space-y-5" onSubmit={e => { e.preventDefault(); save(); }}>
+        <section className="card p-5">
+          <h2 className="font-semibold text-slate-900">Data Retention</h2>
+          <p className="text-sm text-slate-500 mt-0.5 mb-4">
             Controls how long ClassPulse session responses are kept after a session ends.
             Setting 0 disables automatic purging.
           </p>
-        </div>
-        <div className="px-5 py-4">
-          <label className="block text-sm font-medium text-slate-700 mb-2">
-            Response retention period (days)
+          <label>
+            <span className="label">Response Retention Period (Days)</span>
+            <span className="flex items-center gap-3">
+              <input type="number" min="0" max="3650" className="input w-28!"
+                value={settings.classpulse_response_retention_days}
+                onChange={e => set('classpulse_response_retention_days', e.target.value)} />
+              <span className="text-sm text-slate-500">days after session end (0 = keep forever)</span>
+            </span>
           </label>
-          <div className="flex items-center gap-3">
-            <input
-              type="number"
-              min="0"
-              max="3650"
-              className="input w-32"
-              value={settings.classpulse_response_retention_days}
-              onChange={e => set('classpulse_response_retention_days', e.target.value)}
-            />
-            <span className="text-xs text-slate-400">days after session end (0 = keep forever)</span>
-          </div>
-        </div>
-      </div>
+        </section>
 
-      {/* Lesson sharing */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100">
-        <div className="px-5 py-4">
-          <h2 className="text-sm font-semibold text-slate-700">Lesson Sharing</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+        <fieldset className="card p-5">
+          <h2 className="font-semibold text-slate-900">Lesson Sharing</h2>
+          <p className="text-sm text-slate-500 mt-0.5 mb-3">
             Controls whether teachers can share their lessons with other teachers in the district.
           </p>
-        </div>
-        <div className="px-5 py-4 space-y-2">
           {[
-            { value: 'school_wide', label: 'School-wide sharing', desc: 'Teachers can share lessons with any other teacher in the district' },
-            { value: 'own_only',    label: 'Own lessons only',    desc: 'Lesson library is private to each teacher — no cross-sharing' },
-          ].map(opt => (
-            <label key={opt.value} className="flex items-start gap-3 cursor-pointer group">
-              <input
-                type="radio"
-                name="lesson_sharing"
-                value={opt.value}
-                checked={settings.classpulse_lesson_sharing === opt.value}
-                onChange={() => set('classpulse_lesson_sharing', opt.value)}
-                className="mt-0.5 text-indigo-600"
-              />
-              <div>
-                <p className="text-sm font-medium text-slate-700 group-hover:text-indigo-700 transition-colors">{opt.label}</p>
-                <p className="text-xs text-slate-400">{opt.desc}</p>
-              </div>
+            ['school_wide', 'School-Wide Sharing', 'Teachers can share lessons with any other teacher in the district'],
+            ['own_only', 'Own Lessons Only', 'Lesson library is private to each teacher'],
+          ].map(([value, label, text]) => (
+            <label key={value} className="flex items-start gap-3 py-2 cursor-pointer text-sm">
+              <input type="radio" name="lesson_sharing" value={value} className="mt-0.5 w-4 h-4 flex-shrink-0 accent-primary-600"
+                checked={settings.classpulse_lesson_sharing === value} onChange={() => set('classpulse_lesson_sharing', value)} />
+              <span>
+                <span className="block font-medium text-slate-800">{label}</span>
+                <span className="block text-slate-500">{text}</span>
+              </span>
             </label>
           ))}
-        </div>
-      </div>
+        </fieldset>
 
-      {/* Drawing (future) */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100 opacity-60">
-        <div className="px-5 py-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-700">Drawing Canvas</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Allow students to respond with freehand drawings. Coming in a future update.
-            </p>
+        <section className="card p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-semibold text-slate-900">Drawing Canvas</h2>
+            <span className="text-sm"><Status kind="wait">Planned</Status></span>
           </div>
-          <span className="text-[10px] font-semibold bg-slate-100 text-slate-400 px-2 py-1 rounded-full uppercase tracking-wide">
-            Planned
-          </span>
-        </div>
-        <div className="px-5 py-4">
-          <label className="flex items-center gap-3 cursor-not-allowed">
+          <p className="text-sm text-slate-500 mt-0.5 mb-3">
+            Allow students to respond with freehand drawings. Coming in a future update.
+          </p>
+          <label className="flex items-center gap-3 cursor-not-allowed text-sm text-slate-500">
             <input type="checkbox" disabled checked={settings.classpulse_drawing_enabled === 'true'} className="w-4 h-4" />
-            <span className="text-sm text-slate-400">Enable drawing responses district-wide</span>
+            Enable Drawing Responses District-Wide
           </label>
-        </div>
-      </div>
+        </section>
 
-      {/* Save */}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={save}
-          disabled={saving}
-          className="btn btn-primary px-6"
-        >
-          {saving ? 'Saving…' : 'Save changes'}
-        </button>
-        {saved && <span className="text-sm text-emerald-600 font-medium">Saved</span>}
-        {error && <span className="text-sm text-rose-600">{error}</span>}
-      </div>
-
-      {/* Permission note */}
-      <div className="bg-indigo-50 border border-indigo-100 rounded-xl px-5 py-4">
-        <p className="text-xs font-semibold text-indigo-700 mb-1">Admin access note</p>
-        <p className="text-xs text-indigo-600">
-          The <strong>ClassPulse settings</strong> permission controls which roles can see this page.
-          Manage role assignments under <a href="/admin/custom-roles" className="underline">Roles & Permissions</a>.
-          Teachers always have access to ClassPulse Hub and lessons regardless of this permission.
+        <p className="text-sm text-slate-500">
+          Roles with the <strong>ClassPulse Settings</strong> permission can open this page. Teachers can always use ClassPulse.
         </p>
-      </div>
+
+        <div className="flex items-center gap-3">
+          <button disabled={saving} className="btn-primary">{saving ? 'Saving…' : 'Save Changes'}</button>
+          {saved && <span className="text-sm"><Status kind="good">Saved</Status></span>}
+          {error && <span className="text-sm text-red-700">{error}</span>}
+        </div>
+      </form>
     </div>
   );
 }

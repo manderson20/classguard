@@ -24,6 +24,7 @@ const { covers } = require('../services/places');
 const { teacherOwnsStudent, teachesClass } = require('../services/teacherRoster');
 const events = require('../events');
 const { logDeviceView } = require('../services/deviceViewAudit');
+const personFilter = require('../services/personFilter');
 
 const router = Router();
 const auth = [authenticate, requirePermission('live_view.view', 'class_screens.view', { places: true })];
@@ -154,12 +155,14 @@ router.post('/:studentId/frame', ...auth, requireLiveViewAccess, async (req, res
 // teacher's own `teacher_actions` history.
 // ---------------------------------------------------------------------------
 router.get('/audit', ...adminAuth, async (req, res) => {
-  const { viewer_id, student_id, action, limit = 100, offset = 0 } = req.query;
+  const { viewer_id, student_id, viewer, student, action, limit = 100, offset = 0 } = req.query;
   const conditions = [];
   const params = [];
 
   if (viewer_id)  { conditions.push(`viewer_id = $${params.length+1}`);  params.push(viewer_id); }
   if (student_id) { conditions.push(`student_id = $${params.length+1}`); params.push(student_id); }
+  if (viewer)     conditions.push(personFilter(['viewer_name', 'viewer_email'], viewer, params));
+  if (student)    conditions.push(personFilter(['student_name', 'student_email'], student, params));
   if (action)     { conditions.push(`action = $${params.length+1}`);     params.push(action); }
 
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';

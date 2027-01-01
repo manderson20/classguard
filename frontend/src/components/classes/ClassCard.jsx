@@ -59,7 +59,7 @@ export default function ClassCard({ cls, color, now, onEnd, ending }) {
               <label className="min-w-0"><span className="block text-xs text-slate-500 mb-1">Filter</span>
                 <FilterSelect tight state={state} /></label>
             </div>
-            <StartButton state={state} label={`Start class: ${title}`} />
+            <StartButton state={state} label={`Start Class: ${title}`} />
           </>
         ) : <p className="text-sm text-slate-500">Not in session</p>}
       </div>

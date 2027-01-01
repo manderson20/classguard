@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Icon } from '@mdi/react';
+import { mdiFolderOutline } from '@mdi/js';
+import { useAuth } from '../../contexts/AuthContext';
 import api from '../../lib/api';
+import { ask, tell } from '../../lib/ask';
+import LessonStatus from '../../components/classpulse/LessonStatus';
+import Modal from '../../components/Modal';
+import EmptyRow from '../../components/page/EmptyRow';
+import MemberRows from '../../components/page/MemberRows';
+import PageHeader from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
 import StartSessionModal from '../../components/StartPulseSessionModal';
-
-const STATUS_LABELS = { draft: 'Draft', published: 'Published', archived: 'Archived' };
-const STATUS_COLORS = {
-  draft:     'bg-slate-100 text-slate-500',
-  published: 'bg-emerald-50 text-emerald-700',
-  archived:  'bg-amber-50 text-amber-600',
-};
 
 // ---------------------------------------------------------------------------
 // Share dialog — school-wide or specific staff; lists + revokes existing
@@ -41,7 +44,7 @@ function ShareLessonModal({ lesson, onClose }) {
           prev.some(sh => sh.shared_with === null) ? prev : [...prev, { id: '_optimistic', shared_with: null }]);
       }
     },
-    onSuccess:  () => { qc.invalidateQueries({ queryKey: ['lesson-shares', lesson.id] }); setError(null); setStaffSearch(''); },
+    onSuccess:  (_, userId) => { qc.invalidateQueries({ queryKey: ['lesson-shares', lesson.id] }); setError(null); if (userId) setStaffSearch(''); },
     onError:    (e) => { setError(e.message || 'Share failed'); qc.invalidateQueries({ queryKey: ['lesson-shares', lesson.id] }); },
   });
 
@@ -56,95 +59,54 @@ function ShareLessonModal({ lesson, onClose }) {
   });
 
   const schoolWide = shares.some(sh => sh.shared_with === null);
+  const people = shares.filter(sh => sh.shared_with !== null);
   const alreadySharedIds = new Set(shares.map(sh => sh.shared_with));
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[80vh] flex flex-col">
-        <div className="px-6 py-5 border-b border-slate-100">
-          <h2 className="text-lg font-bold text-slate-800">Share lesson</h2>
-          <p className="text-sm text-slate-500 mt-0.5 truncate">{lesson.title}</p>
+    <Modal title="Share Lesson" onClose={onClose} footer={<button type="button" onClick={onClose} className="btn-primary">Done</button>}>
+      <p className="font-medium text-slate-900 mb-3">{lesson.title}</p>
+
+      <label className="flex items-start gap-3 cursor-pointer text-sm py-1">
+        <input type="checkbox" checked={schoolWide} className="mt-0.5 w-4 h-4 flex-shrink-0 accent-primary-600"
+          onChange={e => e.target.checked ? addShare.mutate(null) : removeShare.mutate(null)} />
+        <span>
+          <span className="block font-medium text-slate-800">Share with All Staff</span>
+          <span className="block text-slate-500">Every teacher sees this lesson in their library (read/duplicate)</span>
+        </span>
+      </label>
+
+      <label className="block mt-4">
+        <span className="label">Share with a Specific Person</span>
+        <input className="input" placeholder="Type a name or email (at least 2 letters)…"
+          value={staffSearch} onChange={e => setStaffSearch(e.target.value)} />
+      </label>
+      {staffSearch.trim().length >= 2 && (
+        <ul className="mt-2 border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-52 overflow-y-auto text-sm">
+          {staff.length === 0 && <li className="text-slate-500 px-3 py-2">No staff match</li>}
+          {staff.map(u => (
+            <li key={u.id} className="flex items-center justify-between gap-3 px-3 py-2">
+              <span className="min-w-0">
+                <span className="block text-slate-900 truncate">{u.full_name}</span>
+                <span className="block text-slate-500 truncate">{u.email}</span>
+              </span>
+              {alreadySharedIds.has(u.id) ? <span className="text-slate-500">Shared</span> : (
+                <button type="button" onClick={() => addShare.mutate(u.id)} disabled={addShare.isPending} aria-label={`Share with ${u.full_name || u.email}`}
+                  className="font-medium text-primary-700 hover:underline pointer-coarse:min-h-11 px-2">Share</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {people.length > 0 && (
+        <div className="mt-4">
+          <p className="label">Currently Shared With</p>
+          <MemberRows members={people.map(sh => ({ ...sh, id: sh.shared_with }))} mayEdit busy={removeShare.isPending} onRemove={id => removeShare.mutate(id)} />
         </div>
+      )}
 
-        <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
-          {/* School-wide toggle */}
-          <label className="flex items-center gap-3 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={schoolWide}
-              onChange={e => e.target.checked ? addShare.mutate(null) : removeShare.mutate(null)}
-              className="w-4 h-4 text-indigo-600 rounded"
-            />
-            <div>
-              <p className="text-sm font-medium text-slate-700">Share with all staff</p>
-              <p className="text-xs text-slate-400">Every teacher sees this lesson in their library (read/duplicate)</p>
-            </div>
-          </label>
-
-          {/* Individual shares */}
-          <div>
-            <p className="label mb-2">Share with a specific person</p>
-            <input
-              className="input w-full text-sm"
-              placeholder="Type a name or email (at least 2 letters)…"
-              value={staffSearch}
-              onChange={e => setStaffSearch(e.target.value)}
-            />
-            {staffSearch.trim().length >= 2 && (
-              <div className="mt-2 border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-44 overflow-y-auto">
-                {staff.length === 0 && <p className="text-xs text-slate-400 px-3 py-2">No staff match</p>}
-                {staff.map(u => (
-                  <div key={u.id} className="flex items-center justify-between px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="text-sm text-slate-700 truncate">{u.full_name}</p>
-                      <p className="text-xs text-slate-400 truncate">{u.email}</p>
-                    </div>
-                    {alreadySharedIds.has(u.id) ? (
-                      <span className="text-[10px] text-emerald-600 font-semibold flex-shrink-0">Shared</span>
-                    ) : (
-                      <button
-                        onClick={() => addShare.mutate(u.id)}
-                        disabled={addShare.isPending}
-                        className="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex-shrink-0"
-                      >
-                        Share
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Current shares */}
-          {shares.filter(sh => sh.shared_with !== null).length > 0 && (
-            <div>
-              <p className="label mb-2">Currently shared with</p>
-              <div className="space-y-1">
-                {shares.filter(sh => sh.shared_with !== null).map(sh => (
-                  <div key={sh.id} className="flex items-center justify-between text-sm bg-slate-50 rounded-lg px-3 py-1.5">
-                    <span className="text-slate-700 truncate">{sh.full_name || sh.email}</span>
-                    <button
-                      onClick={() => removeShare.mutate(sh.shared_with)}
-                      className="text-xs text-slate-400 hover:text-rose-500 flex-shrink-0"
-                      title="Stop sharing"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {error && <p className="text-sm text-rose-600">{error}</p>}
-        </div>
-
-        <div className="px-6 py-4 border-t border-slate-100 flex justify-end">
-          <button onClick={onClose} className="btn btn-secondary text-sm">Done</button>
-        </div>
-      </div>
-    </div>
+      {error && <p className="text-sm text-red-700 mt-3">{error}</p>}
+    </Modal>
   );
 }
 
@@ -155,40 +117,32 @@ function ShareLessonModal({ lesson, onClose }) {
 function MoveToFolderModal({ lesson, folders, onMove, moving, onClose }) {
   const [name, setName] = useState(lesson.folder || '');
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6">
-        <h2 className="text-lg font-bold text-slate-800 mb-1">Move to folder</h2>
-        <p className="text-sm text-slate-500 mb-4 truncate">{lesson.title}</p>
-        <input
-          className="input w-full text-sm"
-          list="cp-folder-options"
-          placeholder="Folder name — leave empty for no folder"
-          value={name}
-          onChange={e => setName(e.target.value)}
-          autoFocus
-        />
+    <Modal title="Move to Folder" onClose={onClose} footer={(
+      <>
+        <button type="button" onClick={onClose} className="btn-secondary" disabled={moving}>Cancel</button>
+        <button form="move-lesson" className="btn-primary" disabled={moving}>{moving ? 'Moving…' : 'Move'}</button>
+      </>
+    )}>
+      <form id="move-lesson" onSubmit={e => { e.preventDefault(); onMove(name.trim()); }}>
+        <p className="font-medium text-slate-900 mb-3">{lesson.title}</p>
+        <input className="input" list="cp-folder-options" aria-label="Folder name" placeholder="Folder name (empty for no folder)"
+          value={name} onChange={e => setName(e.target.value)} autoFocus />
         <datalist id="cp-folder-options">
           {folders.map(fo => <option key={fo} value={fo} />)}
         </datalist>
-        <div className="flex gap-3 mt-5">
-          <button onClick={onClose} className="btn btn-secondary flex-1" disabled={moving}>Cancel</button>
-          <button onClick={() => onMove(name.trim())} className="btn btn-primary flex-1" disabled={moving}>
-            {moving ? 'Moving…' : 'Move'}
-          </button>
-        </div>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 }
 
 export default function LessonLibrary() {
   const qc = useQueryClient();
+  const { can, user } = useAuth();
   const [search, setSearch]       = useState('');
   const [filterStatus, setStatus] = useState('');
   const [filterTag, setTag]       = useState('');
   const [filterFolder, setFolder] = useState('');
   const [startLesson, setStart]   = useState(null);
-  const [confirmDelete, setConfirmDelete] = useState(null);
   const [shareLesson, setShareLesson]     = useState(null);
   const [moveLesson, setMoveLesson]       = useState(null);
 
@@ -241,210 +195,94 @@ export default function LessonLibrary() {
     mutationFn: id => api.delete(`/classpulse/lessons/${id}`),
     onSuccess:  () => {
       qc.invalidateQueries({ queryKey: ['classpulse-lessons'] });
-      setConfirmDelete(null);
+      qc.invalidateQueries({ queryKey: ['classpulse-lessons-all-folders'] });
     },
+    onError: e => tell('The lesson wasn\'t deleted', e.message),
   });
 
-  return (
-    <div className="p-6 max-w-5xl mx-auto space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-2xl font-bold text-slate-800">Lesson Library</h1>
-        <Link to="/classpulse/lessons/new" className="btn btn-primary">+ New Lesson</Link>
-      </div>
+  const confirmRemove = async lesson => {
+    if (await ask({ title: 'Delete lesson?', text: `"${lesson.title}" will be permanently deleted.` })) remove.mutate(lesson.id);
+  };
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <input
-          type="text"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Search lessons…"
-          className="input flex-1 min-w-48"
-        />
-        <select value={filterStatus} onChange={e => setStatus(e.target.value)} className="input w-40">
-          <option value="">All statuses</option>
+  const filtered = search || filterStatus || filterTag || filterFolder;
+  const mayChange = lesson => lesson.teacher_id === user.id || can('any_class.edit');
+
+  return (
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Lesson Library" actions={<Link to="/classpulse/lessons/new" className="btn-primary">New Lesson</Link>} />
+
+      <div className="flex flex-wrap gap-3 mb-4">
+        <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search lessons…" aria-label="Search lessons"
+          className="input sm:w-72!" />
+        <select value={filterStatus} onChange={e => setStatus(e.target.value)} aria-label="Status" className="input max-sm:w-auto! max-sm:flex-1 sm:w-40!">
+          <option value="">All Statuses</option>
           <option value="draft">Draft</option>
           <option value="published">Published</option>
           <option value="archived">Archived</option>
         </select>
         {allFolders.length > 0 && (
-          <select value={filterFolder} onChange={e => setFolder(e.target.value)} className="input w-40">
-            <option value="">All folders</option>
-            {allFolders.map(fo => <option key={fo} value={fo}>📁 {fo}</option>)}
+          <select value={filterFolder} onChange={e => setFolder(e.target.value)} aria-label="Folder" className="input max-sm:w-auto! max-sm:flex-1 sm:w-48!">
+            <option value="">All Folders</option>
+            {allFolders.map(fo => <option key={fo} value={fo}>{fo}</option>)}
           </select>
         )}
         {allTags.length > 0 && (
-          <select value={filterTag} onChange={e => setTag(e.target.value)} className="input w-40">
-            <option value="">All tags</option>
+          <select value={filterTag} onChange={e => setTag(e.target.value)} aria-label="Tag" className="input max-sm:w-auto! max-sm:flex-1 sm:w-40!">
+            <option value="">All Tags</option>
             {allTags.map(t => <option key={t} value={t}>{t}</option>)}
           </select>
         )}
       </div>
 
-      {/* Table */}
-      {isLoading ? (
-        <div className="text-sm text-slate-400 py-10 text-center">Loading…</div>
-      ) : lessons.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
-          <p className="text-slate-400 text-sm mb-3">
-            {search || filterStatus || filterTag ? 'No lessons match your filters' : 'No lessons yet'}
-          </p>
-          {!search && !filterStatus && !filterTag && (
-            <Link to="/classpulse/lessons/new" className="btn btn-primary text-sm">Create your first lesson</Link>
-          )}
-        </div>
-      ) : (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 text-left">
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Title</th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide hidden sm:table-cell">Subject</th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Status</th>
-                <th className="px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide hidden md:table-cell">Tags</th>
-                <th className="px-4 py-3" />
+      <div className="table-card table-stack">
+        <table>
+          <thead>
+            <tr><th>Title</th><th>Subject</th><th>Status</th><th>Tags</th><th colSpan={2}><span className="sr-only">Actions</span></th></tr>
+          </thead>
+          <tbody>
+            {!lessons.length && (
+              <EmptyRow loading={isLoading} columns={6}>
+                {filtered ? 'No lessons match your filters' : 'No lessons yet. Click New Lesson to make your first one.'}
+              </EmptyRow>
+            )}
+            {lessons.map(lesson => (
+              <tr key={lesson.id} className="relative">
+                <td className="max-md:pr-12!">
+                  <Link to={`/classpulse/lessons/${lesson.id}/edit`} className="font-medium text-primary-700 hover:underline">{lesson.title}</Link>
+                  {lesson.description && <p className="text-slate-500 line-clamp-1">{lesson.description}</p>}
+                  {(lesson.folder || lesson.is_shared_with_me) && (
+                    <p className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500 mt-0.5">
+                      {lesson.folder && <span className="inline-flex items-center gap-1"><Icon path={mdiFolderOutline} size={0.6} />{lesson.folder}</span>}
+                      {lesson.is_shared_with_me && <span>Shared by {lesson.teacher_name}</span>}
+                    </p>
+                  )}
+                </td>
+                <td data-label="Subject">{[lesson.subject, lesson.grade_level].filter(Boolean).join(' · ') || '—'}</td>
+                <td><LessonStatus status={lesson.status} /></td>
+                <td className="max-md:empty:hidden">
+                  {lesson.tags?.length > 0 && (
+                    <span className="flex flex-wrap gap-1">{lesson.tags.slice(0, 3).map(t => <span key={t} className="badge-slate">{t}</span>)}</span>
+                  )}
+                </td>
+                <td className="md:text-right">
+                  <button type="button" onClick={() => setStart(lesson)} aria-label={`Start ${lesson.title}`} className="font-medium text-primary-700 hover:underline">Start</button>
+                </td>
+                <td className="text-right md:w-px max-md:absolute! max-md:right-2 max-md:top-2">
+                  <RowMenu label={lesson.title} items={[
+                    { label: 'Duplicate', onClick: () => duplicate.mutate(lesson.id), disabled: duplicate.isPending },
+                    mayChange(lesson) && { label: 'Share with Staff', onClick: () => setShareLesson(lesson) },
+                    mayChange(lesson) && { label: 'Move to Folder', onClick: () => setMoveLesson(lesson) },
+                    mayChange(lesson) && (lesson.status === 'archived'
+                      ? { label: 'Unarchive', onClick: () => unarchive.mutate(lesson) }
+                      : { label: 'Archive', onClick: () => archive.mutate(lesson.id) }),
+                    mayChange(lesson) && { label: 'Delete', danger: true, onClick: () => confirmRemove(lesson) },
+                  ]} />
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {lessons.map(lesson => (
-                <tr key={lesson.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-4 py-3">
-                    <Link
-                      to={`/classpulse/lessons/${lesson.id}/edit`}
-                      className="font-medium text-slate-800 hover:text-indigo-600 line-clamp-1"
-                    >
-                      {lesson.title}
-                    </Link>
-                    {lesson.description && (
-                      <p className="text-xs text-slate-400 mt-0.5 line-clamp-1">{lesson.description}</p>
-                    )}
-                    <div className="flex items-center gap-2 mt-0.5">
-                      {lesson.folder && (
-                        <span className="text-[10px] text-slate-400">📁 {lesson.folder}</span>
-                      )}
-                      {lesson.is_shared_with_me && (
-                        <span className="text-[10px] font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-1.5 py-0.5">
-                          Shared by {lesson.teacher_name}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-500 hidden sm:table-cell">
-                    {lesson.subject || <span className="text-slate-300">—</span>}
-                    {lesson.grade_level && <span className="ml-1 text-slate-400">· {lesson.grade_level}</span>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${STATUS_COLORS[lesson.status] || STATUS_COLORS.draft}`}>
-                      {STATUS_LABELS[lesson.status] || lesson.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 hidden md:table-cell">
-                    <div className="flex flex-wrap gap-1">
-                      {(lesson.tags || []).slice(0, 3).map(t => (
-                        <span key={t} className="text-[10px] bg-slate-100 text-slate-500 rounded-full px-2 py-0.5">{t}</span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1 justify-end">
-                      <button
-                        onClick={() => setStart(lesson)}
-                        className="text-xs text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1 rounded hover:bg-indigo-50"
-                      >
-                        ▶ Start
-                      </button>
-                      <Link
-                        to={`/classpulse/lessons/${lesson.id}/edit`}
-                        className="text-xs text-slate-500 hover:text-slate-700 font-medium px-2 py-1 rounded hover:bg-slate-100"
-                      >
-                        Edit
-                      </Link>
-                      <button
-                        onClick={() => duplicate.mutate(lesson.id)}
-                        disabled={duplicate.isPending}
-                        className="text-xs text-slate-500 hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-100"
-                        title="Duplicate"
-                      >
-                        ⧉
-                      </button>
-                      {!lesson.is_shared_with_me && (
-                        <>
-                          <button
-                            onClick={() => setShareLesson(lesson)}
-                            className="text-xs text-slate-500 hover:text-emerald-600 px-2 py-1 rounded hover:bg-emerald-50"
-                            title="Share with staff"
-                          >
-                            Share
-                          </button>
-                          <button
-                            onClick={() => setMoveLesson(lesson)}
-                            className="text-xs text-slate-500 hover:text-slate-700 px-2 py-1 rounded hover:bg-slate-100"
-                            title="Move to folder"
-                          >
-                            📁
-                          </button>
-                        </>
-                      )}
-                      {lesson.status !== 'archived' ? (
-                        !lesson.is_shared_with_me && (
-                          <button
-                            onClick={() => archive.mutate(lesson.id)}
-                            disabled={archive.isPending}
-                            className="text-xs text-slate-500 hover:text-amber-600 px-2 py-1 rounded hover:bg-amber-50"
-                            title="Archive"
-                          >
-                            ⬇
-                          </button>
-                        )
-                      ) : (
-                        <button
-                          onClick={() => unarchive.mutate(lesson)}
-                          disabled={unarchive.isPending}
-                          className="text-xs text-emerald-600 hover:text-emerald-800 font-medium px-2 py-1 rounded hover:bg-emerald-50"
-                          title="Restore this lesson to Draft"
-                        >
-                          Unarchive
-                        </button>
-                      )}
-                      <button
-                        onClick={() => setConfirmDelete(lesson)}
-                        className="text-xs text-slate-400 hover:text-rose-600 px-2 py-1 rounded hover:bg-rose-50"
-                        title="Delete"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* Delete confirm modal */}
-      {confirmDelete && (
-        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 text-center">
-            <div className="text-3xl mb-3">🗑️</div>
-            <h2 className="text-lg font-bold text-slate-800 mb-1">Delete lesson?</h2>
-            <p className="text-sm text-slate-500 mb-5">
-              "<span className="font-medium">{confirmDelete.title}</span>" will be permanently deleted.
-            </p>
-            <div className="flex gap-3">
-              <button onClick={() => setConfirmDelete(null)} className="btn btn-secondary flex-1">Cancel</button>
-              <button
-                onClick={() => remove.mutate(confirmDelete.id)}
-                disabled={remove.isPending}
-                className="btn btn-danger flex-1"
-              >
-                {remove.isPending ? 'Deleting…' : 'Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {startLesson && (
         <StartSessionModal lesson={startLesson} onClose={() => setStart(null)} />

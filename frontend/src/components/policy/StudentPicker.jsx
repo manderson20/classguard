@@ -18,7 +18,7 @@ export default function StudentPicker({ label, student, onChoose, className = 'm
       {student ? (
         <div className="input w-full flex items-center justify-between gap-2">
           <span className="truncate">{student.full_name || student.name || student.email}</span>
-          <button type="button" className="text-xs text-primary-600 hover:underline" onClick={() => onChoose(null)}>Change</button>
+          <button type="button" className="text-primary-700 hover:underline pointer-coarse:min-h-11 pointer-coarse:-my-2 pointer-coarse:px-2" onClick={() => onChoose(null)}>Change</button>
         </div>
       ) : (
         <input id="student-picker" className="input w-full" placeholder="Name or email" autoComplete="off" value={text} onChange={e => setText(e.target.value)} />

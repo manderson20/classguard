@@ -1,48 +1,26 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { ask, tell } from '../../lib/ask';
+import ListEditor from '../../components/ListEditor';
+import Modal from '../../components/Modal';
+import Choice from '../../components/page/Choice';
+import PageActions from '../../components/page/PageActions';
+import PageHeader, { SectionHeader } from '../../components/page/PageHeader';
+import RowMenu from '../../components/page/RowMenu';
+import Status from '../../components/page/Status';
+import Tabs from '../../components/page/Tabs';
 
-const INPUT  = 'border border-slate-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary-500 w-full';
-const SELECT = INPUT + ' bg-white';
+const INPUT  = 'input';
+const SELECT = 'input bg-white';
 const MONO   = 'font-mono text-xs';
 
 function Field({ label, hint, children }) {
   return (
     <label className="flex flex-col gap-1 text-xs font-medium text-slate-600">
-      <span>{label}{hint && <span className="font-normal text-slate-400 ml-1">— {hint}</span>}</span>
+      <span>{label}{hint && <span className="font-normal text-slate-500 ml-1">— {hint}</span>}</span>
       {children}
     </label>
-  );
-}
-
-function Modal({ title, onClose, children }) {
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <h2 className="font-bold text-slate-900">{title}</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl leading-none">×</button>
-        </div>
-        <div className="px-6 py-4">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-function ListEditor({ label, hint, values, onChange, placeholder }) {
-  const [text, setText] = useState((values || []).join(', '));
-  return (
-    <div>
-      <label className="text-xs font-medium text-slate-600 block mb-1">{label}</label>
-      {hint && <p className="text-xs text-slate-400 mb-1">{hint}</p>}
-      <input
-        className={INPUT}
-        value={text}
-        placeholder={placeholder}
-        onChange={e => setText(e.target.value)}
-        onBlur={() => onChange(text.split(',').map(s => s.trim()).filter(Boolean))}
-      />
-    </div>
   );
 }
 
@@ -55,7 +33,7 @@ function CopyField({ label, value }) {
         <div className={`${MONO} text-slate-800 truncate`}>{value || '—'}</div>
       </div>
       <button
-        className="btn-secondary text-xs flex-shrink-0"
+        className="btn-secondary flex-shrink-0"
         onClick={() => { navigator.clipboard.writeText(value || ''); setCopied(true); setTimeout(() => setCopied(false), 1200); }}
         disabled={!value}
       >
@@ -93,16 +71,16 @@ function MosylePanel({ cfg }) {
         <CopyField label="Challenge" value={cfg.scep_challenge} />
         <CopyField label="Key Size (in bits)" value="2048 — Mosyle's own default of 1024 is weak, change it" />
       </div>
-      <p className="text-xs text-slate-400 mb-4">
+      <p className="text-xs text-slate-500 mb-4">
         Subject = <span className={MONO}>CN=%Email%</span> (Mosyle's own variable substitution) means every
         issued cert's identity is the staff member's actual email — that's what shows up in the Sessions
-        table below instead of an opaque device serial. Assign this profile to specific users (1:1), not
+        table on the Overview tab instead of an opaque device serial. Assign this profile to specific users (1:1), not
         just devices, or <span className={MONO}>%Email%</span> has nothing to resolve to.
       </p>
 
       <h4 className="font-semibold text-slate-800 text-sm mb-2">2. Feed it ClassGuard's CA</h4>
       <p className="text-xs text-slate-500 mb-4">
-        Download the CA certificate from the section above, then back in that same SCEP profile, use the
+        Download the CA certificate from the Overview tab, then back in that same SCEP profile, use the
         "Create from Certificate…" button next to Fingerprint and upload it.
       </p>
 
@@ -117,7 +95,7 @@ function MosylePanel({ cfg }) {
 
       <h4 className="font-semibold text-slate-800 text-sm mb-2">4. Assign both profiles to one test device first</h4>
       <p className="text-xs text-slate-500">
-        Confirm it actually enrolls and connects (Sessions table below) before assigning more broadly.
+        Confirm it actually enrolls and connects (Sessions table on the Overview tab) before assigning more broadly.
       </p>
     </div>
   );
@@ -207,9 +185,8 @@ Write-Host "Done. Connect via Settings -> Network & internet -> VPN -> ClassGuar
 
   return (
     <div>
-      <div className="flex gap-2 mb-4">
-        <button onClick={() => setMode('intune')} className={`text-xs px-3 py-1.5 rounded-full font-medium ${mode === 'intune' ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-600'}`}>Has Intune (or similar MDM)</button>
-        <button onClick={() => setMode('manual')} className={`text-xs px-3 py-1.5 rounded-full font-medium ${mode === 'manual' ? 'bg-primary-600 text-white' : 'bg-slate-100 text-slate-600'}`}>No MDM</button>
+      <div className="mb-4">
+        <Choice label="Device management" value={mode} onChange={setMode} options={[['intune', 'Has Intune (or similar MDM)'], ['manual', 'No MDM']]} />
       </div>
 
       {mode === 'intune' ? (
@@ -238,12 +215,12 @@ Write-Host "Done. Connect via Settings -> Network & internet -> VPN -> ClassGuar
             scepclient, the same project ClassGuard's SCEP server is built from, rather than anything
             requiring a management policy server.
           </p>
-          <button onClick={() => downloadText('classguard-vpn-setup.ps1', script)} className="btn-secondary text-sm mb-3">
+          <button onClick={() => downloadText('classguard-vpn-setup.ps1', script)} className="btn-secondary mb-3">
             Download Setup Script
           </button>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500">
             Review it before running — it needs scepclient.exe (linked in the script's own comments) and
-            the CA certificate downloaded from the section above, both placed next to the script first.
+            the CA certificate downloaded from the Overview tab, both placed next to the script first.
           </p>
         </div>
       )}
@@ -253,25 +230,16 @@ Write-Host "Done. Connect via Settings -> Network & internet -> VPN -> ClassGuar
 
 function DeploymentInstructions({ cfg }) {
   const [platform, setPlatform] = useState('mac');
-  const TABS = [
-    { id: 'mac', label: 'macOS / iOS (Mosyle)' },
-    { id: 'chromeos', label: 'ChromeOS' },
-    { id: 'windows', label: 'Windows' },
-  ];
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm mb-4">
-      <h3 className="font-semibold text-slate-900 mb-1">Device Setup Instructions</h3>
-      <p className="text-xs text-slate-500 mb-4">
-        ClassGuard's SCEP server speaks a standard protocol any platform can enroll against — these are
+    <div className="card p-5">
+      <h2 className="font-semibold text-slate-900 mb-1">Device Setup Instructions</h2>
+      <p className="text-sm text-slate-500 mb-4">
+        ClassGuard's SCEP server speaks a standard protocol any platform can enroll against. These are
         the platform-specific ways to actually point a device at it.
       </p>
-      <div className="flex gap-2 mb-4 border-b border-slate-100 pb-3">
-        {TABS.map(t => (
-          <button key={t.id} onClick={() => setPlatform(t.id)}
-            className={`text-xs px-3 py-1.5 rounded-full font-medium ${platform === t.id ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}`}>
-            {t.label}
-          </button>
-        ))}
+      <div className="mb-5">
+        <Choice label="Platform" value={platform} onChange={setPlatform}
+          options={[['mac', 'macOS / iOS (Mosyle)'], ['chromeos', 'ChromeOS'], ['windows', 'Windows']]} />
       </div>
       {platform === 'mac' && <MosylePanel cfg={cfg} />}
       {platform === 'chromeos' && <ChromeOsPanel cfg={cfg} />}
@@ -295,16 +263,16 @@ function CaSection({ cfg }) {
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm mb-4">
-      <h3 className="font-semibold text-slate-900 mb-3">Certificate Authority</h3>
+    <div className="card p-5">
+      <h2 className="font-semibold text-slate-900 mb-3">Certificate Authority</h2>
       {!cfg.ca_cert_pem ? (
         <div>
           <p className="text-xs text-slate-500 mb-3">
             ClassGuard generates and owns this CA itself — Mosyle never had one to export
-            (its SCEP profile only points devices at a SCEP server; see the panel below).
+            (its SCEP profile only points devices at a SCEP server; see Device Setup).
             The SCEP server issues client certs from this CA, and the VPN server trusts it directly.
           </p>
-          <button onClick={() => generate.mutate()} disabled={generate.isPending} className="btn-primary text-sm">
+          <button onClick={() => generate.mutate()} disabled={generate.isPending} className="btn-primary">
             {generate.isPending ? 'Generating…' : 'Generate CA'}
           </button>
         </div>
@@ -321,16 +289,16 @@ function CaSection({ cfg }) {
             </div>
           </div>
           <div className="flex gap-2">
-            <button onClick={download} className="btn-secondary text-sm">Download CA Certificate</button>
+            <button onClick={download} className="btn-secondary">Download CA Certificate</button>
             <button
-              onClick={() => { if (confirm('Rotating invalidates every certificate already issued to staff devices. Continue?')) generate.mutate(); }}
+              onClick={async () => { if (await ask({ title: 'Rotate the CA?', text: 'Rotating invalidates every certificate already issued to staff devices.', action: 'Rotate CA' })) generate.mutate(); }}
               disabled={generate.isPending}
-              className="btn-secondary text-sm text-red-600"
+              className="btn-secondary text-red-700"
             >
               {generate.isPending ? 'Rotating…' : 'Rotate CA'}
             </button>
           </div>
-          <p className="text-xs text-slate-400 mt-2">
+          <p className="text-xs text-slate-500 mt-2">
             Download this and feed it into Mosyle's SCEP profile "Create from Certificate…" button
             (Fingerprint field) so devices can verify they're talking to the right server.
           </p>
@@ -362,14 +330,14 @@ function ProfileModal({ initial, onSave, onCancel, isPending }) {
           placeholder="192.168.1.0/24, 10.0.5.0/24" />
       </Field>
       <div className="flex justify-end gap-2 mt-2">
-        <button onClick={onCancel} className="btn-secondary text-sm">Cancel</button>
+        <button onClick={onCancel} className="btn-secondary">Cancel</button>
         <button
           onClick={() => onSave({
             name,
             restrict_to_subnets: subnetsText.split(',').map(s => s.trim()).filter(Boolean),
           })}
           disabled={isPending || !name.trim()}
-          className="btn-primary text-sm"
+          className="btn-primary"
         >
           {isPending ? 'Saving…' : 'Save'}
         </button>
@@ -449,7 +417,7 @@ function AssignmentsModal({ profile, onClose }) {
           <button
             onClick={() => add.mutate()}
             disabled={add.isPending || (target === 'user' ? !userId : !groupId)}
-            className="btn-primary text-xs"
+            className="btn-primary"
           >
             {add.isPending ? 'Adding…' : 'Add'}
           </button>
@@ -465,7 +433,7 @@ function AssignmentsModal({ profile, onClose }) {
             <button onClick={() => remove.mutate(a.id)} className="text-xs text-red-600 hover:underline">Remove</button>
           </div>
         ))}
-        {!assignments.length && <p className="text-sm text-slate-400 py-4 text-center">No one assigned yet — this profile is unused.</p>}
+        {!assignments.length && <p className="text-sm text-slate-500 py-4 text-center">No one assigned yet — this profile is unused.</p>}
       </div>
     </Modal>
   );
@@ -498,65 +466,49 @@ function ProfilesSection() {
   const remove = useMutation({
     mutationFn: id => api.delete(`/vpn/profiles/${id}`),
     onSuccess:  invalidate,
-    onError:    err => alert(err?.response?.data?.error || 'Failed to delete profile'),
+    onError:    err => tell('Failed to delete profile', err.message),
   });
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden mb-4">
-      <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100">
-        <div>
-          <h3 className="font-semibold text-slate-900">VPN Profiles</h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Different subnet access for different people — e.g. a broader "IT Team" profile alongside a
-            more restricted default for everyone else. Resolved from the connecting cert's email identity.
-          </p>
-        </div>
-        <button onClick={() => setModal({ mode: 'create' })} className="btn-primary text-xs flex-shrink-0">+ New Profile</button>
-      </div>
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-          <tr>
-            {['Name', 'Restricted Subnets', 'Assigned', '', ''].map(h => (
-              <th key={h} className="px-4 py-2 text-left">{h}</th>
+    <div>
+      <PageActions><button onClick={() => setModal({ mode: 'create' })} className="btn-primary">New Profile</button></PageActions>
+      <p className="text-sm text-slate-500 mb-4">
+        Different subnet access for different people, such as a broader "IT Team" profile beside a
+        more restricted default for everyone else. Chosen by the email in the connecting certificate.
+      </p>
+      <div className="table-card">
+        <table>
+          <thead>
+            <tr>{['Name', 'Restricted Subnets', 'Assigned', ''].map(h => <th key={h}>{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {profiles.map(p => (
+              <tr key={p.id}>
+                <td className="text-slate-800 font-medium">
+                  {p.name}
+                  {p.is_default && <span className="ml-2 font-normal text-slate-500">Default</span>}
+                </td>
+                <td>
+                  {p.restrict_to_subnets?.length ? <span className={MONO}>{p.restrict_to_subnets.join(', ')}</span> : 'Full network access'}
+                </td>
+                <td>
+                  {p.is_default ? 'Everyone else' : `${p.assignment_count} ${p.assignment_count === '1' ? 'assignment' : 'assignments'}`}
+                </td>
+                <td className="text-right">
+                  <RowMenu label={p.name} items={[
+                    { label: 'Edit', onClick: () => setModal({ mode: 'edit', profile: p }) },
+                    !p.is_default && { label: 'Assignments', onClick: () => setAssignProfile(p) },
+                    !p.is_default && { label: 'Make Default', onClick: () => makeDefault.mutate(p.id) },
+                    !p.is_default && { label: 'Delete', danger: true, onClick: async () => {
+                      if (await ask({ title: `Delete "${p.name}"?`, text: 'Anyone assigned to it falls back to the default profile.' })) remove.mutate(p.id);
+                    } },
+                  ]} />
+                </td>
+              </tr>
             ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">
-          {profiles.map(p => (
-            <tr key={p.id} className="hover:bg-slate-50">
-              <td className="px-4 py-3 text-slate-800 font-medium">
-                {p.name}
-                {p.is_default && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-medium bg-primary-100 text-primary-700">Default</span>}
-              </td>
-              <td className={`px-4 py-3 ${MONO} text-slate-600`}>
-                {p.restrict_to_subnets?.length ? p.restrict_to_subnets.join(', ') : <span className="text-slate-400">Full network access</span>}
-              </td>
-              <td className="px-4 py-3 text-slate-600">
-                {p.is_default ? <span className="text-slate-400">Everyone else</span> : `${p.assignment_count} ${p.assignment_count === '1' ? 'assignment' : 'assignments'}`}
-              </td>
-              <td className="px-4 py-3 text-right whitespace-nowrap">
-                {!p.is_default && (
-                  <button onClick={() => setAssignProfile(p)} className="text-xs text-primary-600 hover:underline mr-3">Assignments</button>
-                )}
-                <button onClick={() => setModal({ mode: 'edit', profile: p })} className="text-xs text-slate-600 hover:underline mr-3">Edit</button>
-                {!p.is_default && (
-                  <button onClick={() => makeDefault.mutate(p.id)} className="text-xs text-slate-600 hover:underline mr-3">Make Default</button>
-                )}
-              </td>
-              <td className="px-4 py-3 text-right">
-                {!p.is_default && (
-                  <button
-                    onClick={() => { if (confirm(`Delete "${p.name}"? Anyone assigned to it falls back to the default profile.`)) remove.mutate(p.id); }}
-                    className="text-xs text-red-600 hover:underline"
-                  >
-                    Delete
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
 
       {modal && (
         <Modal title={modal.mode === 'create' ? 'New VPN Profile' : `Edit ${modal.profile.name}`} onClose={() => setModal(null)}>
@@ -576,8 +528,9 @@ function ProfilesSection() {
 export default function VpnPage() {
   const qc = useQueryClient();
   const [form, setForm] = useState(null);
+  const [tab, setTab] = useState('Overview');
 
-  const { data: cfgData = {} } = useQuery({
+  const { data: cfgData } = useQuery({
     queryKey: ['vpn-config'],
     queryFn:  () => api.get('/vpn/config'),
   });
@@ -593,31 +546,24 @@ export default function VpnPage() {
     onSuccess:  () => { qc.invalidateQueries({ queryKey: ['vpn-config'] }); setForm(null); },
   });
 
-  const cfg = form || cfgData;
+  const cfg = form || cfgData || {};
   const set = (k, v) => setForm(p => ({ ...(p || cfgData), [k]: v }));
 
   const active = sessions.filter(s => !s.disconnected_at);
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">VPN — Staff Remote Access</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          Self-hosted IKEv2 over the VRRP floating IP. Authentication trusts ClassGuard's own CA, issued
-          to devices via a self-hosted SCEP server on enrollment — no MDM vendor ever holds a certificate
-          itself, each one's "SCEP profile" is just a pointer at this server, so any platform that speaks
-          SCEP can enroll (deployment instructions below cover macOS/iOS via Mosyle, ChromeOS, and Windows).
-          This is a traditional perimeter VPN, not ZTNA — a connected client is a network member, subject
-          only to the optional subnet restriction set by their assigned profile below.
-        </p>
-      </div>
+    <div className="p-6 max-w-7xl mx-auto">
+      <PageHeader title="VPN">Lets staff reach the school network from home.</PageHeader>
 
-      <CaSection cfg={cfg} />
-      <ProfilesSection />
-      <DeploymentInstructions cfg={cfg} />
+      <Tabs tabs={['Overview', 'Profiles', 'Device Setup']} value={tab} onChange={setTab} />
 
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm mb-4">
-        <h3 className="font-semibold text-slate-900 mb-3">Configuration</h3>
+      {tab === 'Profiles' && <ProfilesSection />}
+      {tab === 'Device Setup' && cfgData && <DeploymentInstructions cfg={cfg} />}
+      {tab === 'Overview' && cfgData && (
+      <div className="space-y-5">
+      <div className="grid lg:grid-cols-2 gap-5 items-start">
+      <div className="card p-5">
+        <h2 className="font-semibold text-slate-900 mb-3">Configuration</h2>
 
         <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer mb-3">
           <input type="checkbox" className="w-4 h-4 rounded"
@@ -631,13 +577,13 @@ export default function VpnPage() {
             checked={cfg.scep_enabled === true}
             disabled={!cfg.ca_cert_pem}
             onChange={e => set('scep_enabled', e.target.checked)} />
-          Enable SCEP server {!cfg.ca_cert_pem && <span className="text-xs text-slate-400">(generate a CA first)</span>}
+          Enable SCEP server {!cfg.ca_cert_pem && <span className="text-xs text-slate-500">(generate a CA first)</span>}
         </label>
 
-        <div className="grid md:grid-cols-2 gap-4 mb-4">
+        <div className="grid sm:grid-cols-2 gap-4 mb-4">
           <div>
-            <label className="text-xs font-medium text-slate-600 block mb-1">Client IP pool (CIDR)</label>
-            <p className="text-xs text-slate-400 mb-1">Carved out for VPN clients only — not served by Kea/DHCP.</p>
+            <label className="text-xs font-medium text-slate-600 block">Client IP pool (CIDR)</label>
+            <p className="text-xs text-slate-500 mt-0.5 mb-1">Carved out for VPN clients only — not served by Kea/DHCP.</p>
             <input className={INPUT} value={cfg.client_subnet || ''} placeholder="10.99.99.0/24"
               onChange={e => set('client_subnet', e.target.value)} />
           </div>
@@ -650,47 +596,44 @@ export default function VpnPage() {
           />
         </div>
 
-        <div className="flex justify-end mt-4">
-          <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary text-sm">
+        <div className="flex justify-end">
+          <button onClick={() => save.mutate()} disabled={save.isPending} className="btn-primary">
             {save.isPending ? 'Saving…' : 'Save VPN Configuration'}
           </button>
         </div>
       </div>
+      <CaSection cfg={cfg} />
+      </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100">
-          <h3 className="font-semibold text-slate-900">Sessions</h3>
-          <span className="text-xs text-slate-400">{isFetching ? 'Refreshing…' : `${active.length} active`}</span>
-        </div>
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
-            <tr>
-              {['Identity', 'Profile', 'IP', 'Status', 'Connected', 'Bytes In/Out'].map(h => (
-                <th key={h} className="px-4 py-2 text-left">{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
+      <div>
+        <SectionHeader title="Sessions">{isFetching ? 'Refreshing…' : `${active.length} active`}</SectionHeader>
+        <div className="table-card">
+          <table>
+            <thead>
+              <tr>{['Identity', 'Profile', 'IP', 'Status', 'Connected', 'Bytes In/Out'].map(h => <th key={h}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
             {sessions.map(s => (
-              <tr key={s.id} className="hover:bg-slate-50">
-                <td className={`px-4 py-3 ${MONO} text-slate-800`}>{s.cert_cn}</td>
-                <td className="px-4 py-3 text-slate-600">{s.profile_name || '—'}</td>
-                <td className={`px-4 py-3 ${MONO} text-slate-600`}>{s.assigned_ip || '—'} <span className="text-slate-400">({s.real_ip || '—'})</span></td>
-                <td className="px-4 py-3">
-                  {!s.disconnected_at
-                    ? <span className="px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-700">Connected</span>
-                    : <span className="px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-500">Disconnected</span>}
+              <tr key={s.id}>
+                <td className={MONO}>{s.cert_cn}</td>
+                <td>{s.profile_name || '—'}</td>
+                <td className={MONO}>{s.assigned_ip || '—'} <span className="text-slate-500">({s.real_ip || '—'})</span></td>
+                <td>
+                  {s.disconnected_at ? <Status kind="off">Disconnected</Status> : <Status kind="good">Connected</Status>}
                 </td>
-                <td className="px-4 py-3 text-xs text-slate-400">{new Date(s.connected_at).toLocaleString()}</td>
-                <td className={`px-4 py-3 ${MONO} text-slate-600`}>{s.bytes_in} / {s.bytes_out}</td>
+                <td className="text-slate-500">{new Date(s.connected_at).toLocaleString()}</td>
+                <td className={MONO}>{s.bytes_in} / {s.bytes_out}</td>
               </tr>
             ))}
             {!sessions.length && (
-              <tr><td colSpan={6} className="text-center text-slate-400 py-8 text-sm">No sessions yet.</td></tr>
+              <tr><td colSpan={6} className="text-center text-slate-500">No sessions yet.</td></tr>
             )}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       </div>
+      </div>
+      )}
     </div>
   );
 }

@@ -212,10 +212,18 @@ router.get('/summary', ...auth, async (req, res) => {
 
     const { rows: recentCampaigns } = await pool.query(`
       SELECT id, name, status, start_date, end_date, click_rate, report_rate,
-             recipients_total, clicks, reports
+             recipients_total, emails_sent, opens, clicks, reports
       FROM infoseciq_campaigns
       ORDER BY COALESCE(end_date, start_date) DESC
       LIMIT 5
+    `);
+
+    const { rows: highRisk } = await pool.query(`
+      SELECT id, email, first_name, last_name, department, risk_score
+      FROM infoseciq_learners
+      WHERE risk_score > 70
+      ORDER BY risk_score DESC, last_name
+      LIMIT 10
     `);
 
     const { rows: [syncInfo] } = await pool.query(
@@ -226,6 +234,7 @@ router.get('/summary', ...auth, async (req, res) => {
       learners:        stats,
       campaigns:       campStats,
       recentCampaigns,
+      highRisk,
       lastSync:        syncInfo?.value || null,
     });
   } catch (err) { res.status(500).json({ error: err.message }); }
@@ -237,7 +246,7 @@ router.get('/summary', ...auth, async (req, res) => {
 
 router.get('/learners', ...auth, async (req, res) => {
   const { q, dept, sort = 'risk_score', order = 'desc', limit = 100, offset = 0 } = req.query;
-  const allowed = ['risk_score','training_completion_pct','last_name','phishing_susceptibility'];
+  const allowed = ['risk_score','training_completion_pct','last_name','phishing_susceptibility','department','last_activity_at'];
   const col = allowed.includes(sort) ? sort : 'risk_score';
   const dir = order === 'asc' ? 'ASC' : 'DESC';
   try {

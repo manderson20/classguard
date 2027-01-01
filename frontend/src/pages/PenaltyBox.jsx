@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import Modal from '../components/Modal';
-import EmailAlerts from '../components/admin/EmailAlerts';
+import EmailAlerts, { EmailProblem } from '../components/admin/EmailAlerts';
+import PageHeader, { SectionHeader } from '../components/page/PageHeader';
+import Status from '../components/page/Status';
 import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
+import { tell } from '../lib/ask';
 
 function timeSince(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime();
   const m = Math.floor(diff / 60_000);
-  if (m < 1)  return 'just now';
+  if (m < 1)  return 'Just now';
   if (m < 60) return `${m}m ago`;
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h ago`;
@@ -19,75 +22,25 @@ function timeSince(dateStr) {
 function AllowSiteModal({ entry, onClose }) {
   const [domain, setDomain] = useState('');
   const [reason, setReason] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState(null);
-
+  const site = domain.trim();
   const submit = useMutation({
-    mutationFn: () => api.post(`/penalty-box/${entry.student_id}/allow-request`, { domain: domain.trim(), reason: reason.trim() || undefined }),
-    onSuccess: () => setSubmitted(true),
-    onError: (err) => setError(err?.message || 'Request failed'),
+    mutationFn: () => api.post(`/penalty-box/${entry.student_id}/allow-request`, { domain: site, reason: reason.trim() || undefined }),
+    onSuccess: () => { onClose(); tell('Request sent', `If an administrator approves ${site}, it opens for this student until they are released.`); },
   });
-
-  if (submitted) {
-    return (
-      <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-        <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-6 text-center">
-          <div className="text-4xl mb-3">✅</div>
-          <h2 className="text-lg font-semibold text-slate-900 mb-1">Request Sent</h2>
-          <p className="text-sm text-slate-500 mb-5">
-            If an administrator approves <strong>{domain}</strong>, it opens for this student until they are released.
-          </p>
-          <button onClick={onClose} className="btn btn-primary w-full">Done</button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-md">
-        <div className="px-6 pt-6 pb-4">
-          <h2 className="text-lg font-semibold text-slate-900">Request Site Access</h2>
-          <p className="text-sm text-slate-500 mt-0.5">
-            For <strong>{entry.student_name || entry.student_email}</strong>. An administrator decides.
-          </p>
-        </div>
-        <div className="px-6 pb-6 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Domain or URL</label>
-            <input
-              type="text"
-              placeholder="e.g. khanacademy.org"
-              value={domain}
-              onChange={e => setDomain(e.target.value)}
-              className="input w-full"
-              autoFocus
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Reason <span className="text-slate-400 font-normal">(optional)</span></label>
-            <textarea
-              rows={2}
-              placeholder="Why does this student need access to this site?"
-              value={reason}
-              onChange={e => setReason(e.target.value)}
-              className="input w-full resize-none"
-            />
-          </div>
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <div className="flex gap-3 pt-1">
-            <button onClick={onClose} className="btn btn-secondary flex-1">Cancel</button>
-            <button
-              onClick={() => submit.mutate()}
-              disabled={!domain.trim() || submit.isPending}
-              className="btn btn-primary flex-1"
-            >
-              {submit.isPending ? 'Sending…' : 'Send Request'}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <Modal title="Request Site Access" onClose={onClose} footer={<>
+      <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+      <button type="submit" form="site-form" className="btn-primary" disabled={!site || submit.isPending}>{submit.isPending ? 'Sending…' : 'Send Request'}</button>
+    </>}>
+      <form id="site-form" onSubmit={e => { e.preventDefault(); submit.mutate(); }}>
+        <p className="text-sm text-slate-600 mb-4">For <strong>{entry.student_name || entry.student_email}</strong>. An administrator decides.</p>
+        <label className="label" htmlFor="site-domain">Website</label>
+        <input id="site-domain" className="input mb-4" placeholder="khanacademy.org" autoFocus value={domain} onChange={e => setDomain(e.target.value)} />
+        <label className="label" htmlFor="site-reason">Reason (Optional)</label>
+        <textarea id="site-reason" className="input" rows={2} placeholder="Why does this student need this site?" value={reason} onChange={e => setReason(e.target.value)} />
+        {submit.error && <p role="alert" className="text-sm text-red-700 mt-3">{submit.error.message}</p>}
+      </form>
+    </Modal>
   );
 }
 
@@ -104,17 +57,17 @@ function DeclineModal({ request, onClose, onDone }) {
         <button className="btn-danger" disabled={decline.isPending} onClick={() => decline.mutate()}>Decline</button>
       </>
     )}>
-      <label className="label" htmlFor="decline-message">Message to {request.requested_by_name} <span className="text-slate-500 font-normal">(optional)</span></label>
+      <label className="label" htmlFor="decline-message">Message to {request.requested_by_name || 'the Teacher'} (Optional)</label>
       <textarea id="decline-message" className="input" rows={2} maxLength={500} autoFocus value={message} onChange={e => setMessage(e.target.value)} />
-      {decline.error && <p role="alert" className="text-sm text-rose-700 mt-3">{decline.error.message}</p>}
+      {decline.error && <p role="alert" className="text-sm text-red-700 mt-3">{decline.error.message}</p>}
     </Modal>
   );
 }
 
 const STATUS = {
-  pending:  ['Waiting', 'badge-yellow'],
-  approved: ['Approved', 'badge-green'],
-  declined: ['Declined', 'badge-slate'],
+  pending:  ['wait', 'Waiting'],
+  approved: ['good', 'Approved'],
+  declined: ['bad', 'Declined'],
 };
 
 // For who may answer: every request that is waiting. For who asked: their own,
@@ -130,34 +83,46 @@ function Requests({ mine, rows, onChange }) {
 
   return (
     <section className="mb-8">
-      <h2 className="text-lg font-semibold text-slate-900 mb-3">{mine ? 'Your Requests' : 'Waiting for an Answer'}</h2>
-      {error && <p role="alert" className="text-sm text-rose-700 mb-3">{error.message}</p>}
-      <div className="card divide-y divide-slate-100 overflow-hidden">
-        {rows.map(r => (
-          <div key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-            <div className="flex-1 min-w-0">
-              <div className="font-medium text-sm text-slate-900">{r.student_name}</div>
-              <div className="text-sm text-slate-700 break-words">{r.reason}</div>
-              <div className="text-xs text-slate-500">
-                {mine ? 'Requested' : `${r.requested_by_name || 'A teacher'} requested this`} {timeSince(r.requested_at)}{r.class_name && ` in ${r.class_name}`}
-              </div>
-              {mine && r.answer_message && <div className="text-sm text-slate-700 mt-1 break-words">Answer: {r.answer_message}</div>}
-            </div>
-            {mine && <span className={STATUS[r.status][1]}>{STATUS[r.status][0]}</span>}
-            {mine && r.status === 'pending' && <button className="btn btn-sm btn-secondary" disabled={busy} onClick={() => cancel.mutate(r.id)}>Cancel Request</button>}
-            {!mine && can('penalty_box_requests.edit') && (
-              <>
-                <button className="btn btn-sm btn-secondary" disabled={busy} onClick={() => setDeclining(r)}>Decline</button>
-                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => approve.mutate(r.id)}>Approve</button>
-              </>
-            )}
-          </div>
-        ))}
+      <SectionHeader title={mine ? 'Your Requests' : 'Waiting for an Answer'} />
+      {error && <p role="alert" className="text-sm text-red-700 mb-3">{error.message}</p>}
+      <div className="table-card table-stack">
+        <table>
+          <thead><tr><th>Student</th><th>Reason</th><th>Requested</th>{mine && <th>Status</th>}<th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            {rows.map(r => (
+              <tr key={r.id}>
+                <td className="font-medium text-slate-900">{r.student_name}</td>
+                <td className="break-words">{r.reason}</td>
+                <td>
+                  {timeSince(r.requested_at)}{!mine && ` by ${r.requested_by_name || 'a teacher'}`}
+                  {r.class_name && <div className="text-xs text-slate-500">{r.class_name}</div>}
+                </td>
+                {mine && (
+                  <td>
+                    <Status kind={STATUS[r.status][0]}>{STATUS[r.status][1]}</Status>
+                    {r.answer_message && <div className="text-slate-700 break-words">{r.answer_message}</div>}
+                  </td>
+                )}
+                <td className="text-right md:whitespace-nowrap">
+                  {mine && r.status === 'pending' && <button className="btn-secondary btn-sm max-md:mt-2" disabled={busy} onClick={() => cancel.mutate(r.id)}>Cancel Request</button>}
+                  {!mine && can('penalty_box_requests.edit') && (
+                    <div className="flex md:justify-end gap-2 max-md:mt-2">
+                      <button className="btn-primary btn-sm max-md:flex-1" disabled={busy} onClick={() => approve.mutate(r.id)}>Approve</button>
+                      <button className="btn-secondary btn-sm max-md:flex-1" disabled={busy} onClick={() => setDeclining(r)}>Decline</button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
       {declining && <DeclineModal request={declining} onClose={() => setDeclining(null)} onDone={() => { setDeclining(null); onChange(); }} />}
     </section>
   );
 }
+
+const NOTICES = '/penalty-box/requests/notices';
 
 export default function PenaltyBox() {
   const qc = useQueryClient();
@@ -190,44 +155,45 @@ export default function PenaltyBox() {
   const release = useMutation({ mutationFn: studentId => api.delete(`/penalty-box/${studentId}`), onSettled: refresh });
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Penalty Box</h1>
-          <p className="text-slate-500 text-sm mt-0.5">Students here can’t open websites, except any allowed just for them.</p>
-        </div>
-        {answers && <EmailAlerts url="/penalty-box/requests/notices" permission="penalty_box_requests.edit">It names the teacher and the class, not the student.</EmailAlerts>}
-      </div>
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+      <PageHeader title="Penalty Box" actions={answers && (
+        <EmailAlerts url={NOTICES} permission="penalty_box_requests.edit">It names the teacher and the class, not the student.</EmailAlerts>
+      )}>
+        Students here can’t open websites, except any allowed just for them
+      </PageHeader>
+      {answers && <EmailProblem url={NOTICES} />}
 
       {answers && <Requests rows={requests.filter(r => r.status === 'pending')} onChange={refresh} />}
       {asks && <Requests mine rows={requests.filter(r => r.requested_by === user?.id)} onChange={refresh} />}
 
-      <h2 className="text-lg font-semibold text-slate-900 mb-3">In the Penalty Box</h2>
-      {release.error && <p role="alert" className="text-sm text-rose-700 mb-3">{release.error.message}</p>}
-      {isLoading ? (
-        <div className="card p-4 animate-pulse space-y-3">
-          {[...Array(3)].map((_, i) => <div key={i} className="h-12 bg-slate-100 rounded" />)}
-        </div>
-      ) : entries.length === 0 ? (
-        <p className="card p-10 text-center text-slate-500">No students are in the Penalty Box.</p>
+      <SectionHeader title="In the Penalty Box" />
+      {release.error && <p role="alert" className="text-sm text-red-700 mb-3">{release.error.message}</p>}
+      {isLoading ? <p className="text-sm text-slate-500">Loading…</p> : !entries.length ? (
+        <p className="card p-8 text-center text-sm text-slate-500">No students are in the Penalty Box.</p>
       ) : (
-        <div className="card divide-y divide-slate-100 overflow-hidden">
-          {entries.map(entry => (
-            <div key={entry.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <div className="flex-1 min-w-0">
-                <div className="font-medium text-sm text-slate-900">{entry.student_name || entry.student_email}</div>
-                {entry.reason && <div className="text-sm text-slate-700 break-words">{entry.reason}</div>}
-                <div className="text-xs text-slate-500">
-                  {entry.requested_by_name && `Requested by ${entry.requested_by_name}. `}Put in {timeSince(entry.placed_at)}{entry.placed_by_name && ` by ${entry.placed_by_name}`}
-                  {entry.expires_at && `. Ends ${new Date(entry.expires_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}`}
-                </div>
-              </div>
-              {(asks || can('penalty_box_place.edit')) && <button onClick={() => setAllowModal(entry)} className="btn btn-sm btn-secondary">Request Site Access</button>}
-              {can('penalty_box_release.edit') && (
-                <button onClick={() => release.mutate(entry.student_id)} disabled={release.isPending} className="btn btn-sm btn-secondary">Release</button>
-              )}
-            </div>
-          ))}
+        <div className="table-card table-stack">
+          <table>
+            <thead><tr><th>Student</th><th>Reason</th><th>Put In</th><th>Ends</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {entries.map(entry => (
+                <tr key={entry.id}>
+                  <td className="font-medium text-slate-900">{entry.student_name || entry.student_email}</td>
+                  <td className="break-words">{entry.reason}</td>
+                  <td data-label="Put In">
+                    {timeSince(entry.placed_at)}{entry.placed_by_name && ` by ${entry.placed_by_name}`}
+                    {entry.requested_by_name && <div className="text-xs text-slate-500">Requested by {entry.requested_by_name}</div>}
+                  </td>
+                  <td data-label="Ends" className="md:whitespace-nowrap">{entry.expires_at ? new Date(entry.expires_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'When released'}</td>
+                  <td className="text-right md:whitespace-nowrap">
+                    <div className="flex md:justify-end gap-2 max-md:mt-2">
+                      {(asks || can('penalty_box_place.edit')) && <button onClick={() => setAllowModal(entry)} className="btn-secondary btn-sm max-md:flex-1">Request Site Access</button>}
+                      {can('penalty_box_release.edit') && <button onClick={() => release.mutate(entry.student_id)} disabled={release.isPending} className="btn-secondary btn-sm max-md:flex-1">Release</button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 

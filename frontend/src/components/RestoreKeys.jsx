@@ -31,13 +31,14 @@ export function BackupKeys({ preview, replaceExtension, onReplaceExtension }) {
   const has = preview.envKeys || [];
   const missing = Object.keys(KEYS).filter(k => !has.includes(k));
   const { extension_in_use: inUse, other_servers: others } = preview.server || {};
+  const asks = inUse && !others && has.includes('EXTENSION_SIGNING_KEY');
   return (
     <>
       {missing.length > 0 && <Missing keys={missing} />}
       {has.length > 0 && !others && (
         <p className="text-xs text-slate-600">
-          The backup has the {list(has)}. They replace the ones of this server,
-          which restarts for about a minute.
+          The backup has the {list(has)}. {asks ? 'You choose below which extension key this server uses.' : 'They replace the ones of this server.'} It
+          restarts for about a minute.
         </p>
       )}
       {has.length > 0 && others && (
@@ -46,9 +47,9 @@ export function BackupKeys({ preview, replaceExtension, onReplaceExtension }) {
           that isn't in a cluster.
         </p>
       )}
-      {inUse && !others && has.includes('EXTENSION_SIGNING_KEY') && (
+      {asks && (
         <fieldset className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 space-y-1.5">
-          <legend className="sr-only">Chrome extension key</legend>
+          <legend className="sr-only">Chrome Extension Key</legend>
           <p className="font-semibold">Chromebooks already use the extension of this server.</p>
           <label className="flex items-start gap-2">
             <input type="radio" name="extension-key" checked={!replaceExtension} onChange={() => onReplaceExtension(false)} />
@@ -95,7 +96,7 @@ export function RestoreFinish({ keys }) {
           </>
         )}
         {status.state === 'done' && (
-          <p>Done. Now <a href="/login" className="text-blue-600 underline">sign in</a> with an account from the backup.</p>
+          <p>Done. Now <a href="/login" className="text-primary-700 hover:underline">sign in</a> with an account from the backup.</p>
         )}
         {status.state === 'failed' && (
           <p className="text-red-700">The data is restored, but not the keys. {status.error} To retry, sign in with an account from the backup and restore the same file again.</p>
