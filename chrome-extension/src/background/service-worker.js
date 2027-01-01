@@ -903,7 +903,7 @@ async function handleMessage(msg, sender) {
         if (data.valid && data.expires_at) {
           // Store override so next enforcePolicy call includes an allow rule
           const { cg_overrides = [] } = await chrome.storage.local.get('cg_overrides');
-          cg_overrides.push({ domain, expires_at: data.expires_at });
+          cg_overrides.push({ domain: data.domain || domain, expires_at: data.expires_at });
           await chrome.storage.local.set({ cg_overrides });
           // Re-enforce policy immediately with new override rule included
           await syncPolicy();

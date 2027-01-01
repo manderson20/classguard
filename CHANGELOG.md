@@ -12,6 +12,26 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.58.2] - 2027-01-01
+
+### Fixed
+
+- **A policy for one organizational unit no longer reaches another with a similar name.** One for `/Students/Grade 1` also applied to `/Students/Grade 10`. It now applies to that unit and the ones below it. Bell schedules, student counts and the blocking check on the Categories page had the same mistake.
+- **Raise Hand always reaches the class page.** It was lost when the student had opened no page for 5 minutes, and so were new safety pictures. A student added to a class now shows up in the live class within a minute instead of 5.
+- **Codes from staff open the site in Chrome.** They only opened it in DNS, so a site blocked by the student's policy stayed blocked, and Chrome's block page had no box for a code.
+  - The block page in Chrome now has one, unless codes are turned off under **Settings**.
+  - The site opens for the student who typed the code, until the time is up, on both servers. It is listed under **Open now** on **Unblock Requests**, where it can be closed early.
+  - A code also works on pages under the site, such as `www.example.org` for `example.org`.
+  - A code never opens anything in a lesson that limits sites, in the Penalty Box or during a locked test.
+  - A code made for one student is refused when ClassGuard can't tell who is typing it.
+- A wrong end time for the Penalty Box or a wrong length for a locked test gives a clear message instead of a server error.
+
+### Changed
+
+- The Chrome extension is now 0.0.40.
+
+---
+
 ## [0.57.5] - 2027-01-01
 
 ### Changed

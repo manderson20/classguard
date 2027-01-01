@@ -8,6 +8,7 @@
 //                          something would block it. The category itself is
 //                          never opened, so its other sites stay blocked.
 const { query } = require('../db');
+const { ouWithin } = require('./ouMatch');
 const redis = require('../redis');
 const { withParents } = require('./siteSuggest');
 const { invalidateNetworkPolicy } = require('./policyResolver');
@@ -36,7 +37,7 @@ async function policiesFor(hosts, db = { query }) {
            -- Only student accounts get a policy in Chrome.
            EXISTS (SELECT 1 FROM policy_assignments a JOIN users u ON u.role = 'student' AND CASE a.target_type
                      WHEN 'student' THEN u.id = a.target_id
-                     WHEN 'ou' THEN u.google_ou LIKE a.target_ou || '%'
+                     WHEN 'ou' THEN ${ouWithin('u.google_ou', 'a.target_ou')}
                      WHEN 'group' THEN EXISTS (SELECT 1 FROM group_members m WHERE m.group_id = a.target_id AND m.user_id = u.id)
                      ELSE false END
                    WHERE a.policy_id = p.id) AS has_students,

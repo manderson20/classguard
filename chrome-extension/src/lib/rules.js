@@ -340,9 +340,10 @@ export function buildRules(policy, overrideDomains = [], serverHost = null) {
     }
   }
 
-  // Override codes — highest priority allow rules, bypass all blocks except CIPA
+  // Override codes — highest priority allow rules, bypass the policy's blocks.
+  // Not a lesson, the Penalty Box or a locked test, the same as in DNS.
   // (id kept well clear of the 4000+ per-pattern URL-rule range above)
-  if (overrideDomains.length > 0) {
+  if (mode === 'standard' && overrideDomains.length > 0) {
     rules.push({
       id:       20000,
       priority: 20,

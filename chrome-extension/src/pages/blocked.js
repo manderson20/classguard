@@ -114,6 +114,25 @@ document.getElementById('submit-req').addEventListener('click', () => {
   });
 });
 
+document.getElementById('code-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const code = document.getElementById('code').value.trim();
+  if (!code) return;
+  const btn = document.getElementById('use-code');
+  const result = document.getElementById('code-result');
+  btn.disabled = true;
+  result.textContent = '';
+  const reply = await chrome.runtime.sendMessage({ type: 'CG_VERIFY_OVERRIDE', code, domain }).catch(() => null);
+  if (reply?.valid) {
+    result.className = 'ok';
+    result.textContent = 'Opening the site…';
+    window.location.replace(address);
+    return;
+  }
+  btn.disabled = false;
+  result.textContent = reply?.error || 'That didn\'t work. Please try again.';
+});
+
 // Apply branding and decide whether to show the unblock button
 chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding, cg_policy: policy }) => {
   // Color theming
@@ -165,6 +184,11 @@ chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding,
         });
       }
     }
+  }
+
+  // A code opens what the policy blocks, not a lesson or a locked test.
+  if (reason === 'policy' && branding?.override_codes_enabled !== false) {
+    domainReady.then(() => { if (domain) document.getElementById('code-wrap').style.display = 'block'; });
   }
 
   // Lesson mode — show allowed domains
