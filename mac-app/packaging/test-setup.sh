@@ -3,6 +3,7 @@
 # real permissions, turning one off again, and a teacher's lock. A stand-in for the
 # ClassGuard server runs on this Mac too. Removes everything afterwards.
 #   bash packaging/test-setup.sh
+#   bash packaging/test-setup.sh --only-lock    a teacher's lock, in about 2 minutes
 # The setup screen covers this Mac during the test. It ends by itself after
 # about 12 minutes at most, or 14 if this script was stopped. To get out early,
 # press Control-Option-Command-U and type setup-test-code.
@@ -25,7 +26,7 @@ if [ "$(id -u)" -ne 0 ]; then
   : > "$copy/log"
   tail -f "$copy/log" > >(tee "$here/setup-test.txt") & follow=$!
   trap 'kill "$follow" 2>/dev/null; rm -rf "$copy"' EXIT
-  cp -R "$here/dist" "$here/packaging" "$copy/" && chmod -R a+rX "$copy" || exit 1
+  cp -R "$here/dist" "$here/packaging" "$copy/" && echo "${1:-}" > "$copy/mode" && chmod -R a+rX "$copy" || exit 1
   osascript - "$copy/packaging/test-setup.sh" "$copy/log" <<'APPLESCRIPT'
 on run {script_file, log_file}
   do shell script "bash " & quoted form of script_file & " > " & quoted form of log_file & " 2>&1" with prompt "ClassGuard wants to test its setup screen on this Mac." with administrator privileges
@@ -36,6 +37,7 @@ APPLESCRIPT
   exit "$status"
 fi
 cd "$(dirname "$0")/.."
+mode=$(cat mode 2>/dev/null)
 bundle=/Applications/ClassGuard.app
 prefs=/Library/Preferences/org.classguard.mac
 managed="/Library/Managed Preferences/org.classguard.mac"
@@ -87,7 +89,8 @@ def staff_codes(serial):
     print_ = hashlib.sha256(f'{slow}:{serial.upper()}'.encode()).hexdigest()
     return {'salt': 'salt', 'rounds': 1000, 'lock': [print_], 'setup': [print_]}
 work = sys.argv[1]
-settings = {'gate_enabled': True, 'gate_location': True, 'gate_administrators': True,
+setup = sys.argv[2] != '--only-lock'
+settings = {'gate_enabled': setup, 'gate_location': setup, 'gate_administrators': True,
             'organization_name': 'Setup test'}
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
@@ -107,7 +110,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except OSError: lock = ''
                 if 'rev' + lock != body.get('rev') or time.time() > until: break
                 time.sleep(0.2)
-            return self.answer({'rev': 'rev' + lock, 'lock': {'id': lock, 'by': 'Terry Teacher', 'message': None, 'seconds': int(lock)} if lock else None,
+            return self.answer({'rev': 'rev' + lock, 'lock': {'id': lock, 'by': 'Terry Teacher', 'message': 'This is a test. Click Teacher Override, type setup-test-code and press Return.', 'seconds': int(lock)} if lock else None,
                                 'blocked_apps': [], 'chrome_only': False, 'send_screen': None, 'send_apps': False})
         if what == 'override':
             right = bool(body.get('ok') and body.get('proof'))
@@ -149,7 +152,7 @@ stop_server() {
   for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f "$servers" >/dev/null || return 0; sleep 0.5; done
   pkill -9 -f "$servers"
 }
-start_server() { python3 "$work/server.py" "$work" & }
+start_server() { python3 "$work/server.py" "$work" "$mode" & }
 answers() { curl -fsS --max-time 2 http://localhost:8444/ >/dev/null 2>&1; }
 finish() {
   echo "Removing the test"
@@ -187,6 +190,7 @@ watchdog=$!
 installer -pkg dist/ClassGuard.pkg -target / || exit 1
 
 SECONDS=0
+if [ "$mode" != --only-lock ]; then
 check "the setup screen covers the Mac" within 60 covering
 check "Screen Recording starts off" within 20 is "False *"
 is "* granted" && note "  Location was already on for ClassGuard, so that part isn't tested."
@@ -200,6 +204,9 @@ if [ "$failures" -eq 0 ]; then
   note "Turn it on again."
   check "the app sees that it is on again" within 180 is "True *"
   check "the setup screen goes away again" within 15 uncovered
+fi
+else
+  check "the app is running" within 60 test -s "$work/state"
 fi
 if [ "$failures" -eq 0 ]; then
   says "Now a teacher's lock. In a few seconds this Mac is locked. Click Teacher Override, type setup-test-code and press Return."
