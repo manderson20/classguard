@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import TimeZone from '../../components/TimeZone';
+import ScreenTimeIdle from '../../components/ScreenTimeIdle';
 
 function Section({ title, children }) {
   return (
@@ -560,6 +561,12 @@ export default function SettingsPage() {
           </button>
           {saved === 'dns' && <span className="text-green-600 text-sm font-medium">Saved!</span>}
         </div>
+      </Section>
+
+      <Section title="Screen Time and App Use">
+        <Field label="Stop counting after" hint="Time without touching the keyboard, mouse or trackpad">
+          <ScreenTimeIdle />
+        </Field>
       </Section>
 
       {/* Log retention */}

@@ -69,6 +69,7 @@ before(async () => {
   const app = express();
   app.use(express.json());
   app.use('/mac-app', require('../src/routes/macApp'));
+  app.use('/settings', require('../src/routes/settings'));
   app.use('/mac-app-use', require('../src/routes/macAppUse'));
   server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
@@ -225,6 +226,22 @@ test('background apps are kept apart, and a day can be looked at by time', optio
 test('two Macs at once stay apart in a timeline', () => {
   const row = (serial_number, started, ended) => ({ app_id: 'a', app_name: 'A', serial_number, started, ended });
   assert.deepEqual(joinSessions([row('1', 0, 60), row('2', 30, 90), row('1', 100, 160)]), [row('1', 0, 160), row('2', 30, 90)]);
+});
+
+test('the school sets how long without a touch counts', options, async () => {
+  const { rows: [saved] } = await pool.query(`DELETE FROM settings WHERE key = 'screen_time_idle_minutes' RETURNING value`);
+  const limits = async () => { const r = await checkIn('KID', KEY); return [r.idle_limit, r.watching_limit]; };
+  try {
+    assert.deepEqual(await limits(), [600, 7200]);
+    assert.equal((await call('boss', 'PUT', '/settings/screen-time-idle', { minutes: 15 })).body.minutes, 15);
+    assert.deepEqual(await limits(), [900, 7200]);
+    for (const minutes of [0, 7, '10', null]) assert.equal((await call('boss', 'PUT', '/settings/screen-time-idle', { minutes })).status, 400);
+    assert.equal((await call('teacher', 'PUT', '/settings/screen-time-idle', { minutes: 5 })).status, 403);
+    assert.deepEqual((await call('boss', 'GET', '/settings/screen-time-idle')).body, { minutes: 15, choices: [5, 10, 15, 20, 30] });
+  } finally {
+    await pool.query(`DELETE FROM settings WHERE key = 'screen_time_idle_minutes'`);
+    if (saved) await pool.query(`INSERT INTO settings (key, value) VALUES ('screen_time_idle_minutes', $1)`, [saved.value]);
+  }
 });
 
 test('app use is deleted after a year', options, async () => {

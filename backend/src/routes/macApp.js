@@ -2,7 +2,7 @@
 // each Mac checks in here for its settings.
 const { Router } = require('express');
 const { rateLimit } = require('express-rate-limit');
-const { query }  = require('../db');
+const { query, withTransaction } = require('../db');
 const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const macApp     = require('../services/macApp');
@@ -16,6 +16,7 @@ const { ouRules, neverLockedMacSql } = require('../services/neverLocked');
 const router = Router();
 const admin  = [authenticate, requirePermission('mac_app')];
 
+const text = (v, max = 100) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const limiter = (max) => rateLimit({ windowMs: 15 * 60 * 1000, max, standardHeaders: true, legacyHeaders: false });
 
 // The server address and school name are already known to ClassGuard, so an
@@ -53,12 +54,18 @@ router.get('/manifest.plist', limiter(3000), async (req, res) => {
   res.type('application/xml').send(macApp.buildManifest({ serverUrl, ...macApp.release }));
 });
 
-// Each Mac's updater asks this at startup and once an hour. It only installs a
+// Each Mac's updater asks this every minute and installs once an hour, or right
+// away when `request` is new ("Update now"). It only installs a
 // package signed by the developer who signed the updater itself.
-router.get('/update', limiter(3000), async (req, res) => {
+router.get('/update', limiter(20_000), async (req, res) => {
   const { auto_update: enabled } = await getConfig();
+  const version = macApp.release?.version || null;
+  const serial  = text(req.query.serial, 40)?.toUpperCase();
+  const { rows: [asked] } = version && serial ? await query(
+    'SELECT update_requested_at AS at FROM mac_app_devices WHERE serial_number = $1 AND update_version = $2', [serial, version]
+  ) : { rows: [] };
   res.set('Cache-Control', 'no-cache');
-  res.json({ version: (enabled && macApp.release?.version) || null });
+  res.json({ version: enabled || asked ? version : null, request: asked?.at.toISOString() || null });
 });
 
 // ---------------------------------------------------------------------------
@@ -69,7 +76,14 @@ router.get('/update', limiter(3000), async (req, res) => {
 // nothing without it can report as that Mac. A Mac's user can read both keys,
 // so treat what a Mac reports as a claim, and return nothing secret.
 // ---------------------------------------------------------------------------
-const text = (v, max = 100) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+// When a Mac may replace a running filter with a new version, which can drop
+// connections for a moment: right away after "Update now", otherwise outside
+// school hours, once nobody is using it.
+async function filterUpdateTime(serial, askedVersion) {
+  if (askedVersion && askedVersion === macApp.release?.version) return 'now';
+  const user = await macAppUse.assignedUser(serial);
+  return await macAppUse.isSchoolTime(user?.id || null) ? 'later' : 'quiet';
+}
 
 router.post('/check-in', limiter(20_000), async (req, res) => {
   const config = await getConfig();
@@ -85,8 +99,8 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
   const uptime  = body.uptime_seconds;
   const { rows: [reported] } = await query(
     `INSERT INTO mac_app_devices
-       (serial_number, computer_name, console_user, os_version, app_version, screen_recording, has_profile, last_ip, update_error, location_status, key_hash, booted_at, site_filter_error)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12,NOW() - make_interval(secs => $13::float8),$14)
+       (serial_number, computer_name, console_user, os_version, app_version, screen_recording, has_profile, last_ip, update_error, location_status, key_hash, booted_at, site_filter_error, filter_update, filter_update_since)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12,NOW() - make_interval(secs => $13::float8),$14,$15::text,CASE WHEN $15::text IS NOT NULL THEN NOW() END)
      ON CONFLICT (serial_number) DO UPDATE SET
        computer_name = EXCLUDED.computer_name, console_user = EXCLUDED.console_user,
        os_version = EXCLUDED.os_version, app_version = EXCLUDED.app_version,
@@ -94,14 +108,16 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
        last_ip = EXCLUDED.last_ip, update_error = EXCLUDED.update_error,
        location_status = EXCLUDED.location_status, last_seen_at = NOW(),
        booted_at = EXCLUDED.booted_at, key_hash = EXCLUDED.key_hash,
-       site_filter_error = EXCLUDED.site_filter_error
+       site_filter_error = EXCLUDED.site_filter_error, filter_update = EXCLUDED.filter_update,
+       filter_update_since = CASE WHEN EXCLUDED.filter_update IS NOT NULL
+         THEN COALESCE(mac_app_devices.filter_update_since, NOW()) END
      WHERE mac_app_devices.key_hash IS NULL OR mac_app_devices.key_hash = EXCLUDED.key_hash
-     RETURNING never_cover OR ${neverLockedMacSql('$1', '$11')} AS skip_setup`,
+     RETURNING update_version, never_cover OR ${neverLockedMacSql('$1', '$11')} AS skip_setup`,
     [serial, text(body.computer_name), text(body.console_user), text(body.os_version, 20), text(body.app_version, 20),
       typeof body.screen_recording === 'boolean' ? body.screen_recording : null, body.has_profile === true, req.ip,
       text(body.update_error, 300), macLocation.parseStatus(body.location_status), rules, keyHash,
       Number.isFinite(uptime) && uptime >= 0 && uptime < 10 * 365 * 86_400 ? uptime : null,
-      text(body.site_filter_error, 300)]
+      text(body.site_filter_error, 300), ['waiting', 'restart'].includes(body.filter_update) ? body.filter_update : null]
   );
   // It has the school's key but not this Mac's own. Nothing it says is kept, but
   // it still gets its settings: an erased Mac needs its setup screen.
@@ -125,6 +141,7 @@ router.post('/check-in', limiter(20_000), async (req, res) => {
     gate_administrators: config.gate_administrators,
     ...ask,
     ...appUse,
+    filter_update_time: config.site_filter ? await filterUpdateTime(serial, mac.update_version) : null,
     // For a Mac whose clock is wrong.
     server_time:       Date.now() / 1000,
   });
@@ -309,7 +326,7 @@ router.get('/devices', ...admin, async (req, res) => {
      ORDER BY m.last_seen_at DESC`,
     [await ouRules()]
   );
-  res.json(rows.map(({ key_hash, app_use_batch, ...mac }) => mac));
+  res.json(rows.map(({ key_hash, app_use_batch, ...mac }) => ({ ...mac, can_update_now: macApp.canUpdateNow(mac) })));
 });
 
 router.patch('/devices/:serial', ...admin, async (req, res) => {
@@ -318,6 +335,32 @@ router.patch('/devices/:serial', ...admin, async (req, res) => {
   const { rowCount } = await query('UPDATE mac_app_devices SET never_cover = $2 WHERE serial_number = $1', [req.params.serial, never_cover]);
   if (!rowCount) return res.status(404).json({ error: 'This Mac is not on the list' });
   res.json({ ok: true });
+});
+
+// "Update now" for some Macs, or for all of them without serial_numbers. A Mac that
+// is offline does it when it's back. Only 0.5.0 and newer look every minute.
+router.post('/devices/update', authenticate, requirePermission('mac_app_update.edit'), async (req, res) => {
+  const serials = req.body?.serial_numbers;
+  if (serials !== undefined && !(Array.isArray(serials) && serials.length && serials.every(s => typeof s === 'string'))) {
+    return res.status(400).json({ error: 'serial_numbers must be a list' });
+  }
+  const version = macApp.release?.version;
+  if (!version) return res.status(404).json({ error: 'This ClassGuard version does not include the Mac app' });
+  const requested = await withTransaction(async (client) => {
+    const { rows } = await client.query('SELECT serial_number, app_version, filter_update FROM mac_app_devices');
+    const chosen = rows.filter(mac => (!serials || serials.includes(mac.serial_number)) && macApp.canUpdateNow(mac))
+      .map(mac => mac.serial_number);
+    if (!chosen.length) return 0;
+    await client.query(
+      'UPDATE mac_app_devices SET update_version = $1, update_requested_at = NOW(), update_error = NULL WHERE serial_number = ANY($2)', [version, chosen]
+    );
+    await client.query(
+      `INSERT INTO audit_log (actor_id, action, target_type, details) VALUES ($1, 'mac_app_update_now', 'mac', $2)`,
+      [req.user.userId, JSON.stringify({ version, serial_numbers: chosen })]
+    );
+    return chosen.length;
+  });
+  res.json({ requested });
 });
 
 // An erased or reinstalled Mac makes a new key, which is refused until an admin

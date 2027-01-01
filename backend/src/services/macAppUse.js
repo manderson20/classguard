@@ -8,6 +8,8 @@
 //   - Staff Macs aren't recorded.
 const crypto = require('crypto');
 const { query, withTransaction } = require('../db');
+const { getIdleMinutes, WATCHING_MINUTES } = require('./screenTimeIdle');
+const { clock, getTimeZone } = require('./schoolTime');
 
 const MODES         = ['always', 'school_hours', 'off'];
 const KEEP_DAYS     = 365;
@@ -96,6 +98,14 @@ async function schoolHours(userId) {
   return rows;
 }
 
+// Without a bell schedule, Monday to Friday from 7:00 to 17:00.
+async function isSchoolTime(userId, at = new Date()) {
+  const hours = await schoolHours(userId);
+  const now = clock(at, await getTimeZone());
+  if (!hours.length) return now.day >= 1 && now.day <= 5 && now.time >= '07:00' && now.time < '17:00';
+  return hours.some(h => h.day === now.day && now.time >= h.start && now.time < h.end);
+}
+
 // The parts of one long session become one row again.
 async function saveScreenTime(client, serial, userId, active) {
   for (const { start, end } of active) {
@@ -169,6 +179,9 @@ async function handleCheckIn({ serial, mode, verified, consoleUser, appUse }) {
     // null: all the time.
     app_use_hours:    mode === 'school_hours' ? await schoolHours(user?.id || null) : null,
     app_use_received: batch?.batch || null,
+    // Seconds without a touch that still count, and the same while a video plays.
+    idle_limit:       await getIdleMinutes() * 60,
+    watching_limit:   WATCHING_MINUTES * 60,
   };
 }
 
@@ -191,4 +204,4 @@ async function prune() {
   await query(`DELETE FROM screen_time_intervals WHERE source = 'mac' AND started_at < NOW() - make_interval(days => $1)`, [KEEP_DAYS]);
 }
 
-module.exports = { MODES, KEEP_DAYS, hashDeviceKey, parseBatch, joinSessions, assignedUser, schoolHours, handleCheckIn, setMode, prune };
+module.exports = { MODES, KEEP_DAYS, hashDeviceKey, parseBatch, joinSessions, assignedUser, schoolHours, isSchoolTime, handleCheckIn, setMode, prune };

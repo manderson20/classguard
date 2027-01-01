@@ -47,7 +47,7 @@ final class AppUseRecorder {
         let seconds = AppUse.countable(since: lastLook, now: uptime)
         lastLook = uptime
         let now = time
-        guard seconds > 0, log.rule.allows(now), !screenSaverIsOn, Self.someoneIsUsingThisMac,
+        guard seconds > 0, log.rule.allows(now), !screenSaverIsOn, Self.someoneIsUsingThisMac(log.idleLimits),
               let front = NSWorkspace.shared.frontmostApplication,
               // ClassGuard is in front while it covers the screen.
               front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
@@ -65,16 +65,9 @@ final class AppUseRecorder {
 
     private static func id(of app: NSRunningApplication) -> String? { app.bundleIdentifier ?? app.localizedName }
 
-    private static var someoneIsUsingThisMac: Bool {
-        // Not locked, and not switched to another user.
-        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
-              session[kCGSessionOnConsoleKey as String] as? Bool == true,
-              session["CGSSessionScreenIsLocked"] as? Bool != true,
-              aDisplayIsOn,
-              // kCGAnyInputEventType, which Swift has no name for.
-              let anyInput = CGEventType(rawValue: ~0) else { return false }
-        return AppUse.isInUse(idle: CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput),
-                              displayKeptOn: displayIsKeptOn)
+    private static func someoneIsUsingThisMac(_ limits: IdleLimits) -> Bool {
+        guard Session.isOnScreen, !Session.isLocked, aDisplayIsOn, let idle = Session.idle else { return false }
+        return limits.isInUse(idle: idle, displayKeptOn: displayIsKeptOn)
     }
 
     private static var aDisplayIsOn: Bool {
@@ -108,6 +101,7 @@ final class AppUseRecorder {
     func apply(_ settings: ServerSettings) {
         let before = log
         log.clockOffset = AppUse.clockOffset(server: settings.serverTime, now: Date())
+        log.idleLimits = IdleLimits(usual: settings.idleLimit, watching: settings.watchingLimit)
         log.apply(rule: AppUseRule(record: settings.recordAppUse ?? false, hours: settings.appUseHours),
                   received: settings.appUseReceived, today: AppUse.day(time))
         if log != before { changed = true }

@@ -37,10 +37,20 @@ final class AppUseTests: XCTestCase {
     }
 
     func testWatchingCountsButNotAllNight() {
-        XCTAssertTrue(AppUse.isInUse(idle: 299, displayKeptOn: false))
-        XCTAssertFalse(AppUse.isInUse(idle: 300, displayKeptOn: false))
-        XCTAssertTrue(AppUse.isInUse(idle: 90 * 60, displayKeptOn: true), "a film")
-        XCTAssertFalse(AppUse.isInUse(idle: 8 * 3600, displayKeptOn: true), "left on overnight")
+        let limits = IdleLimits()
+        XCTAssertTrue(limits.isInUse(idle: 599, displayKeptOn: false))
+        XCTAssertFalse(limits.isInUse(idle: 600, displayKeptOn: false))
+        XCTAssertTrue(limits.isInUse(idle: 90 * 60, displayKeptOn: true), "a film")
+        XCTAssertFalse(limits.isInUse(idle: 8 * 3600, displayKeptOn: true), "left on overnight")
+    }
+
+    func testTheSchoolSetsHowLongWithoutATouchCounts() {
+        XCTAssertEqual(IdleLimits(usual: nil, watching: nil), IdleLimits(), "an older server")
+        let limits = IdleLimits(usual: 300, watching: 3600)
+        XCTAssertFalse(limits.isInUse(idle: 300, displayKeptOn: false))
+        XCTAssertFalse(limits.isInUse(idle: 3600, displayKeptOn: true))
+        XCTAssertEqual(IdleLimits(usual: 0, watching: -1).usual, 60)
+        XCTAssertEqual(IdleLimits(usual: 1800, watching: 60).watching, 1800, "never shorter than the usual one")
     }
 
     func testAWrongClockIsCorrected() {

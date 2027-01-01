@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 import { downloadFile } from '../../lib/download';
 import { LocationBadge } from '../admin/LostMacs';
 import MacLocationMode from './MacLocationMode';
@@ -261,7 +262,20 @@ function PermissionBadge({ value }) {
 
 const isOlder = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0;
 
+// How "Update now" went on this Mac. null when nobody asked for the latest version.
+function updateState(d, latest) {
+  if (!latest || d.update_version !== latest) return null;
+  if (!d.can_update_now) return 'done';
+  if (d.update_error) return 'failed';
+  return d.online ? 'updating' : 'offline';
+}
+const UPDATE_BADGES = {
+  updating: ['badge-blue', 'Updating now'],
+  offline:  ['badge-yellow', 'Updates when online'],
+};
+
 function VersionCell({ device, latest, autoUpdate }) {
+  const [style, label] = UPDATE_BADGES[updateState(device, latest)] || [];
   const behind = latest && device.app_version && isOlder(device.app_version, latest);
   // 0.3.0 was the first version that could update itself.
   const canUpdate = behind && autoUpdate && !isOlder(device.app_version, '0.3.0');
@@ -269,7 +283,7 @@ function VersionCell({ device, latest, autoUpdate }) {
     <>
       {device.app_version || '—'}
       {behind && !device.update_error && (
-        <span className="badge-yellow ml-2">{canUpdate ? 'Updating soon' : 'Install update'}</span>
+        <span className={`${style || 'badge-yellow'} ml-2`}>{label || (canUpdate ? 'Updates within an hour' : 'Update available')}</span>
       )}
       {behind && device.update_error && (
         <>
@@ -336,6 +350,19 @@ function KeyConflict({ device }) {
 }
 
 function SiteFilterCell({ device }) {
+  if (device.filter_update) {
+    const since = new Date(device.filter_update_since).toLocaleDateString([], { dateStyle: 'medium' });
+    return (
+      <>
+        <span className="badge-yellow">{device.filter_update === 'restart' ? 'Waiting for a restart' : 'New version waiting'}</span>
+        <div className="text-xs text-slate-500 whitespace-normal max-w-56 mt-1">
+          Since {since}. {device.filter_update === 'restart'
+            ? 'macOS finishes updating the filter when this Mac restarts.'
+            : 'It goes in after school hours, when nobody is using this Mac.'}
+        </div>
+      </>
+    );
+  }
   if (device.site_filter_on) return <span className="badge-green">On</span>;
   return (
     <>
@@ -357,6 +384,28 @@ function DevicesCard({ version, autoUpdate, siteFilter }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['mac-app-devices'] }),
   });
   const missing = devices.filter(d => d.screen_recording === false).length;
+  const [onlyRestart, setOnlyRestart] = useState(false);
+  const restart = devices.filter(d => d.filter_update === 'restart');
+  const shown = onlyRestart && restart.length > 0 ? restart : devices;
+
+  const { can } = useAuth();
+  const mayUpdate = can('mac_app_update.edit');
+  const [ticked, setTicked] = useState([]);
+  const updatable = devices.filter(d => d.can_update_now);
+  const chosen = updatable.filter(d => ticked.includes(d.serial_number)).map(d => d.serial_number);
+  const updateNow = useMutation({
+    mutationFn: serial_numbers => api.post('/mac-app/devices/update', { serial_numbers }),
+    onSuccess: () => { setTicked([]); qc.invalidateQueries({ queryKey: ['mac-app-devices'] }); },
+  });
+  const askUpdate = (serials, who) => window.confirm(
+    `Update ${who} to version ${version} now?\n\n`
+    + 'Only ClassGuard restarts. Other apps stay open, and nothing unsaved is lost.'
+    + (siteFilter ? ' If the website filter changes too, internet connections can drop for a moment.' : '')
+  ) && updateNow.mutate(serials);
+  const states = devices.map(d => updateState(d, version));
+  const count = state => states.filter(s => s === state).length;
+  const progress = [[count('done'), 'done'], [count('updating'), 'updating'], [count('offline'), 'offline'], [count('failed'), 'failed']]
+    .filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(', ');
 
   return (
     <div className="card">
@@ -368,21 +417,56 @@ function DevicesCard({ version, autoUpdate, siteFilter }) {
             : devices.length === 0 ? 'None yet. A Mac appears here about a minute after ClassGuard is installed on it.'
             : `${devices.length} total, ${missing} with Screen Recording off.`}
         </p>
+        {restart.length > 0 && (
+          <p className="text-sm text-amber-800 mt-1">
+            {restart.length} {restart.length === 1 ? 'is' : 'are'} waiting for a restart to finish updating the website filter.{' '}
+            <button className="text-blue-600 hover:underline" aria-pressed={onlyRestart} onClick={() => setOnlyRestart(!onlyRestart)}>
+              {onlyRestart ? 'Show all Macs' : 'Show only these'}
+            </button>
+          </p>
+        )}
         {remove.isError && <p className="text-sm text-red-600 mt-1" role="alert">{remove.error.message}</p>}
+        {mayUpdate && updatable.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 mt-3">
+            <button
+              className="btn-primary" disabled={updateNow.isPending}
+              onClick={() => (chosen.length
+                ? askUpdate(chosen, chosen.length === 1 ? '1 Mac' : `${chosen.length} Macs`)
+                : askUpdate(undefined, updatable.length === 1 ? 'the Mac that needs it' : `all ${updatable.length} Macs that need it`))}
+            >
+              {chosen.length ? `Update ${chosen.length} selected now` : `Update all now (${updatable.length})`}
+            </button>
+            <span className="text-xs text-slate-500">Or tick the Macs you want. Students can&apos;t put it off.</span>
+          </div>
+        )}
+        {progress && <p className="text-sm text-slate-600 mt-2" role="status">Update now, version {version}: {progress}.</p>}
+        {updateNow.isError && <p className="text-sm text-red-600 mt-1" role="alert">{updateNow.error.message}</p>}
       </div>
       {devices.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500 border-y border-slate-100">
+                {mayUpdate && <th className="pl-4 py-2"><span className="sr-only">Select</span></th>}
                 {['Mac', 'Signed in', 'Screen Recording', 'Location', ...(siteFilter ? ['Site filter'] : []), 'Setup screen', 'Profile', 'macOS', 'App', 'Uptime', 'Last seen', ''].map(h => (
                   <th key={h} className="px-4 py-2 font-medium whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {devices.map(d => (
+              {shown.map(d => (
                 <tr key={d.serial_number}>
+                  {mayUpdate && (
+                    <td className="pl-4 py-2">
+                      {d.can_update_now && (
+                        <input
+                          type="checkbox" aria-label={`Select ${d.computer_name || d.serial_number}`}
+                          checked={ticked.includes(d.serial_number)}
+                          onChange={e => setTicked(e.target.checked ? [...ticked, d.serial_number] : ticked.filter(s => s !== d.serial_number))}
+                        />
+                      )}
+                    </td>
+                  )}
                   <td className="px-4 py-2">
                     <div className="font-medium text-slate-800">{d.computer_name || d.serial_number}</div>
                     <div className="text-xs text-slate-500">{d.serial_number}{d.assigned_user && ` · ${d.assigned_user}`}</div>

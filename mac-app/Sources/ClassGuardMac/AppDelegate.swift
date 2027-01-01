@@ -70,6 +70,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let isLoaded = siteFilter.isLoaded {
             addCheck("Website filter: \(isLoaded ? "On" : "Not allowed yet")", isOn: isLoaded, turnOn: .allowFilter, to: menu)
         }
+        if siteFilter.needsRestart {
+            menu.addItem(withTitle: "Restart this Mac when it suits you, to finish updating the website filter", action: nil, keyEquivalent: "")
+        }
         // Never report where someone is without saying so.
         if server.settings?.locationEvery != nil {
             let school = server.effectiveSettings.organizationName

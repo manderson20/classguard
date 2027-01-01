@@ -2,6 +2,8 @@
 # Tries the site filter of a signed build on this Mac, against a stand-in for
 # the ClassGuard server that runs on this Mac too. Then removes everything.
 #   bash packaging/test-filter.sh
+# With an older signed, notarized package at dist/old.pkg that has another filter
+# version, it also tries a real update of the filter.
 # macOS asks for an administrator in its own window, so it also works from an
 # account that isn't one. Results are also saved in filter-test.txt.
 # macOS asks you to allow the filter once. If an MDM manages this Mac, it can
@@ -61,7 +63,7 @@ says() { echo "$1" > "$work/new" && mv "$work/new" "$work/rules.json"; }
 asked_since() { [ "$(wc -l < "$work/log")" -gt "$1" ]; }
 
 cat > "$work/server.py" <<'PY'
-import http.server, json, sys, time
+import http.server, json, os, sys, time
 work = sys.argv[1]
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
@@ -73,7 +75,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             error = body.get('site_filter_error')
             if error: print('  the app says:', error, flush=True)
             if error and ('error 10.' in error or 'MDM' in error and 'refuses' in error): open(work + '/refused', 'w').close()
-            return self.answer({'gate_enabled': False, 'organization_name': 'Test'})
+            with open(work + '/update.new', 'w') as f: print(body.get('filter_update'), file=f)
+            os.replace(work + '/update.new', work + '/update')
+            return self.answer({'gate_enabled': False, 'organization_name': 'Test', 'filter_update_time': open(work + '/when').read().strip()})
         if what == 'live':
             time.sleep(0 if not body.get('rev') else 25)
             return self.answer({'rev': '1', 'lock': None, 'blocked_apps': [], 'chrome_only': False, 'send_screen': None, 'send_apps': False})
@@ -108,6 +112,7 @@ swiftc -o "$work/fetch" "$work/fetch.swift" || exit 1
 chmod 755 "$work/fetch"
 says '{"on":true,"rev":"1","blocked":["example.org"]}'
 : > "$work/log"
+echo later > "$work/when"
 
 echo "Before the filter"
 check "example.com opens" opens https://example.com
@@ -145,7 +150,9 @@ if [ -z "$with_profile" ]; then
   defaults write "$prefs" SiteFilter -bool true
   chmod 644 "$prefs.plist"
 fi
-installer -pkg dist/ClassGuard.pkg -target / || exit 1
+first=dist/ClassGuard.pkg
+[ ! -e dist/old.pkg ] || first=dist/old.pkg
+installer -pkg "$first" -target / || exit 1
 
 echo
 if [ -n "$with_profile" ]; then
@@ -160,6 +167,36 @@ settled() { [ -s "$work/log" ] || [ -e "$work/refused" ]; }
 within 420 settled || { echo "FAILED: the filter did not start within 7 minutes."; systemextensionsctl list; exit 1; }
 [ ! -e "$work/refused" ] || { echo "FAILED: this Mac's MDM doesn't allow the filter. Push the test profile first."; exit 1; }
 sleep 2
+
+if [ -e dist/old.pkg ]; then
+  echo "Updating the filter"
+  is() { [ "$(cat "$work/update" 2>/dev/null)" = "$1" ]; }
+  is_new() { systemextensionsctl list 2>/dev/null | grep "org.classguard.mac.filter" | grep "activated enabled" | grep -qF "($wanted)"; }
+  info=dist/ClassGuard.app/Contents/Library/SystemExtensions/org.classguard.mac.filter.systemextension/Contents/Info.plist
+  wanted="$(plutil -extract CFBundleShortVersionString raw "$info")/$(plutil -extract CFBundleVersion raw "$info")"
+  check "the old filter blocks" not opens https://example.org
+  old=$(pgrep -x ClassGuardFilter)
+  installer -pkg dist/ClassGuard.pkg -target / || exit 1
+  check "the new filter waits during school" within 90 is waiting
+  check "the old one keeps running" test "$(pgrep -x ClassGuardFilter)" = "$old"
+  check "and keeps blocking" not opens https://example.org
+  # How long connections are interrupted.
+  (while sleep 1; do opens https://example.com && echo ok || echo "no $(date +%T)"; done > "$work/during") & watcher=$!
+  echo now > "$work/when"
+  check "it goes in when asked to" within 120 is_new
+  sleep 20
+  kill "$watcher" 2>/dev/null
+  echo "  an allowed site failed $(grep -c no "$work/during") of $(grep -c . "$work/during") times while it was replaced"
+  sleep 60
+  if is restart; then echo "  macOS WANTS A RESTART to finish this."; else echo "  macOS didn't ask for a restart."; fi
+  systemextensionsctl list 2>/dev/null | grep org.classguard | sed 's/^/  /'
+  check "the blocked site is blocked" within 45 not opens https://example.org
+  check "the allowed site opens" opens https://example.com
+  new=$(pgrep -x ClassGuardFilter)
+  installer -pkg dist/ClassGuard.pkg -target / || exit 1
+  sleep 75
+  check "the same filter version is left alone by an app update" test "$(pgrep -x ClassGuardFilter)" = "$new"
+fi
 
 echo "With the filter on"
 check "an allowed site opens" opens https://example.com

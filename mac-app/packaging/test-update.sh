@@ -42,6 +42,10 @@ if [ "$version" != 0.4.0 ]; then
   first_key=$(cat "$key")
 fi
 
+# It looks every minute, which would get in the way of the checks below.
+sudo launchctl disable system/org.classguard.mac.updater
+sudo launchctl bootout system/org.classguard.mac.updater
+
 echo "== Stand-in server"
 work=$(mktemp -d)
 openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj /CN=localhost -addext subjectAltName=DNS:localhost \
@@ -75,6 +79,18 @@ sudo "$updater"
 codesign --verify --strict "$app" || fail "the updated app is damaged"
 [ "$version" = 0.4.0 ] || [ "$(cat "$key")" = "$first_key" ] || fail "the update replaced this Mac's key"
 [ ! -e /Library/ClassGuard/backup ] || fail "the backup was left behind"
+
+echo "== Updates right away when asked to"
+if [ "$version" != 0.4.0 ]; then
+  sudo rm -f "$status"
+  sudo "$updater" --if-due
+  sudo plutil -replace CFBundleShortVersionString -string 0.0.1 "$app/Contents/Info.plist"
+  sudo "$updater" --if-due
+  [ "$(installed)" = 0.0.1 ] || fail "it looked for an update again within the hour"
+  echo "{\"version\":\"$version\",\"request\":\"1\"}" > "$site/update"
+  sudo "$updater" --if-due
+  [ "$(installed)" = "$version" ] || fail "it did not update when asked to"
+fi
 
 echo "== Refuses an unsigned package"
 offer "$version" dist/ClassGuard.pkg

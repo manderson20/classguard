@@ -6,6 +6,7 @@ const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const config              = require('../config');
 const schoolTime          = require('../services/schoolTime');
+const screenTimeIdle      = require('../services/screenTimeIdle');
 const teacherUtilization  = require('../services/teacherUtilization');
 
 const auth = [authenticate, requirePermission('settings')];
@@ -219,6 +220,18 @@ router.put('/time-zone', ...auth, async (req, res) => {
   // Staff Analytics covers 30 days, worked out with the old time zone.
   teacherUtilization.recomputeLast(30).catch(err => console.error('[settings] device activity recompute error:', err.message));
   res.json({ time_zone: zone, chosen: true });
+});
+
+// How long without a touch still counts as screen time.
+const idleAnswer = async () => ({ minutes: await screenTimeIdle.getIdleMinutes(), choices: screenTimeIdle.CHOICES });
+
+router.get('/screen-time-idle', ...auth, async (req, res) => res.json(await idleAnswer()));
+
+router.put('/screen-time-idle', ...auth, async (req, res) => {
+  const { minutes } = req.body || {};
+  if (!screenTimeIdle.CHOICES.includes(minutes)) return res.status(400).json({ error: 'Choose a time from the list' });
+  await screenTimeIdle.setIdleMinutes(minutes, req.user);
+  res.json(await idleAnswer());
 });
 
 // POST /api/v1/settings/smtp/test — sends a real test email to an address

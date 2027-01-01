@@ -53,6 +53,8 @@ final class ServerClient {
                 status = .connected
                 location?.sent(reportedAt: startedAt)
                 appUse?.apply(answer)
+                siteFilter?.updateTime = answer.filterUpdateTime.flatMap(FilterUpdate.init) ?? .later
+                siteFilter?.startIfNeeded()
             } catch {
                 // Keep the last settings: losing Wi-Fi must not change anything.
                 status = .failed(error.localizedDescription)
@@ -78,7 +80,8 @@ final class ServerClient {
             location: location?.report,
             uptimeSeconds: Self.uptimeSeconds,
             appUse: appUse?.nextBatch(),
-            siteFilterError: siteFilter?.problem), timeout: 15)
+            siteFilterError: siteFilter?.problem,
+            filterUpdate: siteFilter?.update), timeout: 15)
         return try JSONDecoder().decode(ServerSettings.self, from: data)
     }
 

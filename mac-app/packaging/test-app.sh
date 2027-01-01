@@ -288,6 +288,19 @@ else
   until_ok 30 "turning it off uncovers the screen" not covered
 fi
 
+echo "== Stopping the app"
+# What a student can do in Terminal. The updater puts it right within a minute.
+launchctl bootout "gui/$(id -u)/$label"
+launchctl disable "gui/$(id -u)/$label"
+until_ok 15 "the app can be unloaded" not running ClassGuardMac
+until_ok 90 "it comes back by itself" running ClassGuardMac
+sleep 3
+kill -STOP "$(pgrep -x ClassGuardMac)"
+paused() { [[ "$(ps -o state= -p "$(pgrep -x ClassGuardMac)")" == T* ]]; }
+paused || fail "the app could not be paused"
+until_ok 90 "a paused app runs again by itself" not paused
+sudo launchctl bootout system/org.classguard.mac.updater
+
 echo "== The live screen"
 # Started from here, the app has the permission that this script has.
 launchctl bootout "gui/$(id -u)/$label"

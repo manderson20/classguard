@@ -142,7 +142,13 @@ echo "ClassGuard $latest is installed."
 `;
 }
 
+const isOlder = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0;
+// 0.5.0 was the first version that can be told to update right away.
+const canUpdateNow = ({ app_version: version, filter_update: filter }) =>
+  !!release && !!version && !isOlder(version, '0.5.0') && (isOlder(version, release.version) || filter === 'waiting');
+
 module.exports = {
+  canUpdateNow,
   release, PACKAGE_PATH, normalizeServerUrl, keyMatches,
   packageUrl, manifestUrl, buildProfile, profileHash, packageFile, profileName, buildManifest, buildInstallScript,
 };
