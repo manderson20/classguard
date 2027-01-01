@@ -74,6 +74,8 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - A server that joins a cluster now gets the Chrome extension's signing key when its settings file had no line for it. A server that joined earlier without the key needs the `EXTENSION_SIGNING_KEY` line copied from the primary's `.env` by hand.
 - The result of an update is delivered later when the primary can't be reached at the moment it finishes.
 
+---
+
 ## [0.58.1] - 2027-01-01
 
 ### Security
