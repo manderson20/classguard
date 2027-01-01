@@ -39,12 +39,14 @@ const TAG_LEN  = 16;
 // Settings that belong to this server and that a restore leaves as they are:
 // whether sites are really being blocked, and which versions it gets.
 const KEPT_SETTINGS = ['dry_run_state', 'update_channel'];
+// Proof that has to be kept for years. A restore adds what's missing and deletes nothing.
+const ADDED_TO = ['filtering_reports'];
 
 // A new table that holds something people set up or wrote belongs here. Activity
 // history, data that syncs from elsewhere and Kea/cluster-internal state go in
 // NOT_BACKED_UP instead. test/configBackup.test.js fails if a table is in neither.
 const TABLES = [
-  'settings',
+  'settings', 'filtering_reports',
   'custom_roles', 'custom_role_permissions', 'permission_keys_seen',
   'account_types', 'users', 'user_roles',
   'api_tokens',
@@ -355,7 +357,7 @@ async function restoreBackup(buffer, passphrase) {
     for (const table of [...toRestore].reverse()) {
       try {
         if (table === 'settings') await client.query(`DELETE FROM settings WHERE key <> ALL($1)`, [KEPT_SETTINGS]);
-        else await client.query(`DELETE FROM ${table}`);
+        else if (!ADDED_TO.includes(table)) await client.query(`DELETE FROM ${table}`);
       } catch (err) {
         if (err.code === '23503') {
           throw new Error(
@@ -391,7 +393,7 @@ async function restoreBackup(buffer, passphrase) {
           const v = row[c];
           return v !== null && /^jsonb?$/.test(typeOf.get(`${table}.${c}`)) ? JSON.stringify(v) : v;
         }));
-        await client.query(`INSERT INTO ${table} (${colList}) VALUES ${valuesSql}`, params);
+        await client.query(`INSERT INTO ${table} (${colList}) VALUES ${valuesSql}${ADDED_TO.includes(table) ? ' ON CONFLICT DO NOTHING' : ''}`, params);
       }
     }
 

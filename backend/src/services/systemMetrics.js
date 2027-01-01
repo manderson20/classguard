@@ -351,7 +351,7 @@ const SECTIONS = [
     },
   },
   {
-    id: 'upkeep', name: 'Backups, updates and security', areas: ['backup_export', 'restore_points', 'security_scan', 'settings'],
+    id: 'upkeep', name: 'Backups, updates and security', areas: ['backup_export', 'restore_points', 'security_scan', 'settings', 'reports'],
     metrics: {
       certificate_days_left: {
         name: 'Web certificate days left', float: true,
@@ -372,6 +372,10 @@ const SECTIONS = [
         name: 'Servers without the newest restore point', description: 'Every standby server keeps a copy. Counted from two hours after it was made, and only on the primary server.',
         trigger: { expression: 'min({item},15m)>0', name: 'The newest restore point has not been copied to every server', priority: PAGE.warning },
       },
+      filtering_reports_unsent: {
+        name: 'Monthly filtering reports not emailed', description: 'The reason is under Reports in ClassGuard. It tries again every morning.',
+        trigger: { expression: 'last({item})>0', name: 'The monthly filtering report could not be emailed', priority: PAGE.warning },
+      },
       updates_failed_24h: {
         name: 'ClassGuard updates that failed, last 24 hours',
         trigger: { expression: 'last({item})>0', name: 'A ClassGuard update failed', priority: PAGE.average },
@@ -386,6 +390,7 @@ const SECTIONS = [
         one(`SELECT (SELECT cert_expires_at FROM tls_config LIMIT 1) AS cert,
                     (SELECT COUNT(*) FROM update_schedule WHERE status = 'failed' AND COALESCE(completed_at, scheduled_at) > NOW() - INTERVAL '24 hours')::int AS failed,
                     (SELECT COUNT(*) FROM restore_point_tasks WHERE status = 'failed' AND completed_at > NOW() - INTERVAL '24 hours')::int AS restore_failed,
+                    (SELECT COUNT(*) FROM filtering_reports WHERE email_error IS NOT NULL)::int AS unsent,
                     (SELECT COUNT(*) FROM security_scan_findings WHERE severity = 'critical' AND scan_id =
                       (SELECT id FROM security_scans WHERE status = 'completed' ORDER BY completed_at DESC LIMIT 1))::int AS critical`),
         scheduledBackup.getScheduleSettings(),
@@ -404,6 +409,7 @@ const SECTIONS = [
         restore_point_age: ageSeconds(points?.[0]?.created_at),
         restore_points_failed_24h: r.restore_failed,
         restore_point_servers_behind: points && await restorePoints.serversBehind(),
+        filtering_reports_unsent: r.unsent,
         updates_failed_24h: r.failed,
         security_findings_critical: r.critical,
       };
@@ -481,7 +487,7 @@ const NOT_MONITORED = {
   device_view_audit: 'an audit trail', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
   infoseciq: 'another service', dns_records: 'setup only', radius_secrets: 'access only', network_tools: 'run by hand',
   lost_mode: 'an action', mac_location_mode: 'a setting', bell_schedule: 'setup only', api_tokens: 'setup only',
-  reports: 'made on request', knowledge_base: 'help text',
+  knowledge_base: 'help text',
 };
 
 // Only what is set up, so nothing alerts for a service a school doesn't use, and

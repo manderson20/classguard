@@ -6,6 +6,7 @@ const { pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { REPORT_TYPES, runReport } = require('../services/reports');
+const filteringReports = require('../services/filteringReports');
 const { dayEdge } = require('../services/schoolTime');
 
 const router = Router();
@@ -57,6 +58,33 @@ router.post('/generate', ...auth, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+// The monthly filtering report: who gets it, and every one made so far.
+router.get('/filtering', ...auth, async (req, res) => {
+  res.json(await filteringReports.overview());
+});
+
+router.put('/filtering', ...auth, async (req, res) => {
+  try {
+    res.json({ emails: await filteringReports.setEmails(req.body.emails) });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+router.post('/filtering/send', ...auth, async (req, res) => {
+  try {
+    res.json(await filteringReports.sendNow());
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+router.get('/filtering/:month', ...auth, async (req, res) => {
+  const pdf = await filteringReports.pdf(req.params.month);
+  if (!pdf) return res.status(404).json({ error: 'Report not found' });
+  res.type('application/pdf').attachment(`filtering-report-${req.params.month}.pdf`).send(pdf);
 });
 
 router.get('/:id/download', ...auth, async (req, res) => {
