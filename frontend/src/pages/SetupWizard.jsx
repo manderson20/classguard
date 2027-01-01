@@ -115,7 +115,7 @@ function StepSchoolInfo({ onNext }) {
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex justify-end pt-2">
         <button className="btn btn-primary" onClick={save} disabled={loading}>
-          {loading ? 'Saving…' : 'Next →'}
+          {loading ? 'Saving…' : 'Next'}
         </button>
       </div>
     </div>
@@ -206,7 +206,7 @@ function StepGoogleSSO({ onNext, onSkip }) {
       <div className="flex justify-between pt-2">
         <button className="btn btn-secondary text-sm" onClick={onSkip}>Skip for Now</button>
         <button className="btn btn-primary" onClick={save} disabled={loading}>
-          {loading ? 'Saving…' : 'Next →'}
+          {loading ? 'Saving…' : 'Next'}
         </button>
       </div>
     </div>
@@ -325,7 +325,7 @@ function StepHTTPS({ onNext, onSkip }) {
         )}
         {form.provider === 'manual' && (
           <div className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3">
-            After saving, go to <strong>Settings → HTTPS</strong> to start the manual DNS challenge flow.
+            After saving, go to <strong>High Availability › TLS Certificate</strong> to start the manual DNS challenge flow.
           </div>
         )}
       </div>
@@ -339,12 +339,12 @@ function StepHTTPS({ onNext, onSkip }) {
           </button>
           {form.provider !== 'manual' && (
             <button className="btn btn-primary" onClick={saveAndIssue} disabled={loading || issuing}>
-              {issuing ? 'Issuing…' : 'Save & Issue Certificate →'}
+              {issuing ? 'Issuing…' : 'Save & Issue Certificate'}
             </button>
           )}
           {form.provider === 'manual' && (
             <button className="btn btn-primary" onClick={saveOnly} disabled={loading}>
-              Next →
+              Next
             </button>
           )}
         </div>
@@ -451,7 +451,7 @@ function StepSafetyAlerts({ onNext, onSkip }) {
       <div className="flex justify-between pt-2">
         <button className="btn btn-secondary text-sm" onClick={onSkip}>Skip for Now</button>
         <button className="btn btn-primary" onClick={save} disabled={loading}>
-          {loading ? 'Saving…' : 'Next →'}
+          {loading ? 'Saving…' : 'Next'}
         </button>
       </div>
     </div>
@@ -486,7 +486,7 @@ function StepDone({ onFinish }) {
           </div>
         ))}
       </div>
-      <button className="btn btn-primary px-8" onClick={onFinish}>Go to Dashboard →</button>
+      <button className="btn btn-primary px-8" onClick={onFinish}>Go to Dashboard</button>
     </div>
   );
 }
@@ -551,7 +551,7 @@ export default function SetupWizard() {
         </div>
 
         <p className="text-center text-xs text-slate-400 mt-4">
-          You can re-run this wizard anytime from <strong>Settings → About</strong>.
+          You can re-run this wizard anytime from <strong>Settings › About</strong>.
         </p>
       </div>
     </div>

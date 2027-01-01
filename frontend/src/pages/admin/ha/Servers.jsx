@@ -38,8 +38,8 @@ function Promote({ may }) {
   return (
     <div className="card p-5 flex flex-wrap items-center justify-between gap-4">
       <div className="flex-1 min-w-64">
-        <h3 className="font-semibold text-slate-900">This server is a standby</h3>
-        <p className="text-sm text-slate-600 mt-0.5">It has a read-only copy of the database. If the primary is down and won&apos;t come back, this server can take its place.</p>
+        <h3 className="font-semibold text-slate-900">This Server Is a Standby</h3>
+        <p className="text-sm text-slate-600 mt-0.5">It has a read-only copy of the database. Promote it only if the primary is down for good. If the old primary is still running, the two databases will no longer match, and that can&apos;t be repaired.</p>
         {promote.isSuccess && <p role="status" className="text-sm text-green-700 mt-2">Done. This server restarts its services as the primary within a minute.</p>}
         <Failed error={promote.error} />
       </div>
@@ -62,8 +62,8 @@ function ServerStatus({ node }) {
 // This server's connection to that one. Only the servers it calls have one.
 const LINKS = {
   encrypted: ['good', 'Encrypted'],
-  waiting:   ['warn', 'Not encrypted yet', 'Update every server to the same version.'],
-  failed:    ['bad',  'No connection', 'Nothing is sent to this server without an encrypted connection.'],
+  waiting:   ['warn', 'Not Encrypted Yet', 'Update every server to the same version.'],
+  failed:    ['bad',  'No Connection', 'Nothing is sent to this server without an encrypted connection.'],
 };
 function Connection({ link }) {
   const [kind, text, more] = LINKS[link?.state] || [];
@@ -138,10 +138,10 @@ function AddServer({ onClose }) {
           <ol className="text-sm text-slate-600 space-y-1.5 list-decimal ml-4">
             <li>Generate an invite token here, on the primary.</li>
             <li>Install ClassGuard on the new server, the same version as this one, and open it at its own address.</li>
-            <li>There, go to <strong>High Availability → Join a Cluster</strong> and enter this server&apos;s address and the token.</li>
+            <li>There, go to <strong>High Availability › Join a Cluster</strong> and enter this server&apos;s address and the token.</li>
           </ol>
           <p className="text-sm text-slate-600">The new server replaces everything stored on it with a copy from this one. That takes a few minutes, and then it appears in the list.</p>
-          <Field label="Label (optional)">
+          <Field label="Label (Optional)">
             <input className="input" placeholder="Secondary, Building B" value={label} onChange={e => setLabel(e.target.value)} />
           </Field>
           <Failed error={create.error} />
@@ -157,7 +157,7 @@ function AddServer({ onClose }) {
           this cluster, so only share it with whoever sets up the new server.
         </p>
         <p>
-          On the new server, open <strong>that server&apos;s own</strong> address, go to <strong>High Availability → Join a Cluster</strong> and
+          On the new server, open <strong>that server&apos;s own</strong> address, go to <strong>High Availability › Join a Cluster</strong> and
           enter these two values. Both servers need the same version of ClassGuard.
         </p>
         <CopyBox label="Primary URL" text={window.location.origin} />
@@ -204,16 +204,16 @@ function Overview() {
 
   const rows = [
     vip && ['Shared Address', 'shared-address',
-      !vip.configured ? ['warn', 'Not set up']
+      !vip.configured ? ['warn', 'Not Set Up']
         : vip.alerts.length ? [vip.alerts.some(a => a.level === 'critical') ? 'bad' : 'warn', vip.alerts[0].message]
           : ['good', vip.holders.length ? `${vip.holders.join(', ')} holds ${vip.vip_address}` : vip.vip_address]],
     auto && ['Automatic Promotion', 'automatic-promotion', auto.enabled ? ['good', 'On'] : ['off', 'Off']],
     copies && ['Database Replication', 'replication',
-      copies.role === 'standby' ? ['good', 'This server copies the primary']
-        : replicas ? ['good', `${replicas} ${replicas === 1 ? 'server copies' : 'servers copy'} the database`] : ['warn', 'No standby is copying the database']],
+      copies.role === 'standby' ? ['good', 'This Server Copies the Primary']
+        : replicas ? ['good', `${replicas} ${replicas === 1 ? 'server copies' : 'servers copy'} the database`] : ['warn', 'No Standby Is Copying the Database']],
     tls && ['TLS Certificate', 'certificate',
-      tls.last_error ? ['bad', 'The last request failed']
-        : !tls.cert_pem_set ? ['warn', 'Not set up']
+      tls.last_error ? ['bad', 'The Last Request Failed']
+        : !tls.cert_pem_set ? ['warn', 'Not Set Up']
           : days != null && days < 14 ? [days < 0 ? 'bad' : 'warn', days < 0 ? 'Expired' : `Expires in ${days} days`]
             : ['good', days == null ? 'Active' : `Active, ${days} days left`]],
   ].filter(Boolean);

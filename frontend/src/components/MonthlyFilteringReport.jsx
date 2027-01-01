@@ -41,8 +41,7 @@ export default function MonthlyFilteringReport() {
       <h2 className="text-sm font-semibold text-slate-700 mb-3">Monthly Filtering Report</h2>
       <div className="card p-4 space-y-3">
         <p className="text-sm text-slate-600">
-          Emails last month’s filtering report early on the 1st, as proof for E-Rate audits that the filter was working.
-          It holds no student names. Every report stays here and in your backups, and ClassGuard never deletes one.
+          Emails last month's filtering report on the 1st, as proof for E-Rate audits. It holds no student names and is never deleted.
         </p>
         <div>
           <label htmlFor="filtering-emails" className="block text-xs font-medium text-slate-600 mb-1">Send To (Separate Addresses with Commas)</label>

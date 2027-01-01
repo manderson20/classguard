@@ -7,8 +7,8 @@ import { SectionHeader } from '../../../components/page/PageHeader';
 import { Failed, Field, Form } from './parts';
 
 const TRACKED = [
-  ['track_classguard_api', 'Fail over if the ClassGuard API stops responding', 'Needed for the primary to take the address back by itself', v => v !== false],
-  ['track_freeradius', 'Fail over if FreeRADIUS stops responding', 'Only if you use Network Access (RADIUS)', v => v === true],
+  ['track_classguard_api', 'Fail Over If the ClassGuard API Stops Responding', 'Needed for the primary to take the address back by itself', v => v !== false],
+  ['track_freeradius', 'Fail Over If FreeRADIUS Stops Responding', 'Only if you use Network Access (RADIUS)', v => v === true],
 ];
 
 export default function SharedAddress({ may }) {

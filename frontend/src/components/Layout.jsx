@@ -576,7 +576,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/integrations', group: 'Setup', icon: mdiPuzzleOutline, label: 'Integrations' },
       { to: '/admin/ha', group: 'Servers', icon: mdiSwapHorizontal, label: 'High Availability' },
       { to: '/admin/vpn', group: 'Setup', icon: mdiVpn, label: 'VPN' },
-      { to: '/admin/ntp', group: 'Servers', icon: mdiClockOutline, label: 'NTP' },
+      { to: '/admin/ntp', group: 'Servers', icon: mdiClockOutline, label: 'Time Server (NTP)' },
       { to: '/admin/system-health', group: 'Health & Security', icon: mdiPulse, label: 'System Health' },
       { to: '/admin/system-updates', group: 'Servers', icon: mdiUpdate, label: 'System Updates' },
       { to: '/admin/backup', group: 'Servers', icon: mdiBackupRestore, label: 'Backup & Restore' },

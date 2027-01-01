@@ -6,6 +6,7 @@ import Status from '../../components/page/Status';
 import Tabs from '../../components/page/Tabs';
 import { useAuth } from '../../contexts/AuthContext';
 import LostMacs from './LostMacs';
+import InstructionsLink from '../../components/InstructionsLink';
 
 function timeAgo(iso) {
   if (!iso) return null;
@@ -44,12 +45,7 @@ function LostChromebooks() {
 
   return (
     <div>
-      <p className="text-slate-500 text-sm mb-6">
-        Search for a device to see its last known signal and, if it's a Chromebook, lock or unlock it remotely.
-        There's no GPS/location tracking available — Google doesn't expose that for Chromebooks. What's shown below is
-        the best real signal available: which access point it's currently on (if connected to school WiFi right now)
-        and its last-known IP address and sync time (even if it's since gone offline).
-      </p>
+      <p className="text-slate-500 text-sm mb-6">Find a device's last known access point, address and sync time, and lock or unlock a Chromebook. <InstructionsLink to="lost-mode" /></p>
 
       <input
         type="text"
@@ -88,7 +84,7 @@ function LostChromebooks() {
               <div className="font-semibold text-slate-900">{device.assignedUser || device.serialNumber}</div>
               <div className="text-xs text-slate-500">{device.deviceModel} · {device.serialNumber}</div>
             </div>
-            <button className="text-sm font-medium text-primary-700 hover:underline" onClick={() => setSelectedKey(null)}>Back to search</button>
+            <button className="text-sm font-medium text-primary-700 hover:underline" onClick={() => setSelectedKey(null)}>Back to Search</button>
           </div>
 
           <div className="border-t border-slate-100 pt-3">
@@ -114,16 +110,12 @@ function LostChromebooks() {
           {device.googleDeviceId ? (
             <div className="border-t border-slate-100 pt-3">
               <div className="text-sm font-semibold text-slate-700 mb-2">Lock / Unlock</div>
-              <p className="text-xs text-slate-500 mb-2">
-                Disabling shows a black lock screen with whatever message is configured once in Google Admin Console
-                (Devices › Chrome › Settings › Device › Device disabling) — ClassGuard can't set a different message
-                per incident, that's a Google limitation, not ours.
-              </p>
+              <p className="text-xs text-slate-500 mb-2">Shows a black lock screen with the message set in Google Admin. <InstructionsLink to="lost-mode" /></p>
               {actionError && <p className="text-xs text-red-600 mb-2">{actionError}</p>}
               {!confirmAction ? (
                 <div className="flex gap-2">
                   <button className="btn-secondary text-red-600" onClick={() => setConfirmAction('disable')}>Disable Device</button>
-                  <button className="btn-secondary" onClick={() => setConfirmAction('reenable')}>Re-enable Device</button>
+                  <button className="btn-secondary" onClick={() => setConfirmAction('reenable')}>Re-Enable Device</button>
                 </div>
               ) : (
                 <div className="bg-amber-50 border border-amber-200 rounded p-3 space-y-2">
@@ -146,9 +138,7 @@ function LostChromebooks() {
               )}
             </div>
           ) : (
-            <div className="border-t border-slate-100 pt-3 text-xs text-slate-500">
-              No Google Admin record for this device — lock/unlock only works for Chromebooks managed in Google Workspace.
-            </div>
+            <div className="border-t border-slate-100 pt-3 text-xs text-slate-500">No Google Admin record for this device. Locking works only for Chromebooks managed in Google Workspace.</div>
           )}
         </div>
       )}

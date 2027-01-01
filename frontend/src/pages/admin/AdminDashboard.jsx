@@ -61,7 +61,7 @@ function InternetHealthCard({ data, onCheckNow, checking }) {
               {history.slice().reverse().map(h => (
                 <span
                   key={h.id}
-                  title={`${new Date(h.checked_at).toLocaleTimeString()} — DNS ${h.dns_ok ? 'OK' : 'down'}, Internet ${h.ip_ok ? 'OK' : 'down'}`}
+                  title={`${new Date(h.checked_at).toLocaleTimeString()}: DNS ${h.dns_ok ? 'OK' : 'down'}, Internet ${h.ip_ok ? 'OK' : 'down'}`}
                   className={`w-2.5 h-4 rounded-sm ${h.dns_ok && h.ip_ok ? 'bg-green-400' : 'bg-red-400'}`}
                 />
               ))}
