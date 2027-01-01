@@ -126,9 +126,11 @@ async function getRunningConfig() {
 
 // ---------------------------------------------------------------------------
 // Replace the entire subnet4 list (each entry carries its own reservations)
-// in one shot via config-set, then config-write to persist to disk.
-// config-write is best-effort — it only survives until the next container
-// recreate anyway, which is why scheduler.js also re-runs this periodically.
+// in one shot via config-set. This only lasts until Kea restarts, which is why
+// dhcpKeaSync.js keeps checking.
+//
+// extraHooks: hook libraries on top of those in the configuration file.
+// mark: remembered by Kea, to recognize what it runs (see readMark).
 // ---------------------------------------------------------------------------
 // Kea starts without subnets and refuses to renew an address that is in none of
 // them, and then the device drops its connection. So the configuration files have
@@ -137,17 +139,39 @@ async function getRunningConfig() {
 const listen = (running, subnets) => ({ ...running['interfaces-config'], interfaces: subnets.length ? ['*'] : [] });
 const isListening = (running) => running['interfaces-config']?.interfaces?.length > 0;
 
-async function applySubnets(subnet4) {
+const isPairHook = (h) => h.library?.endsWith('/libdhcp_ha.so');
+
+async function applySubnets(subnet4, { extraHooks = [], mark } = {}) {
   const { Dhcp4 } = await getRunningConfig();
-  await keaCommand('config-set', 'dhcp4', { Dhcp4: { ...Dhcp4, subnet4, 'interfaces-config': listen(Dhcp4, subnet4) } });
-  try { await keaCommand('config-write', 'dhcp4', {}); } catch { /* best-effort */ }
+  const next = { Dhcp4: {
+    ...Dhcp4,
+    subnet4,
+    'interfaces-config': listen(Dhcp4, subnet4),
+    'hooks-libraries': [...(Dhcp4['hooks-libraries'] || []).filter(h => !isPairHook(h)), ...extraHooks],
+    'user-context': { classguard: mark },
+  } };
+  await keaCommand('config-set', 'dhcp4', next);
 }
+
+const readMark = (running) => running.Dhcp4['user-context']?.classguard ?? null;
 
 // Asks Kea whether it would take these subnets, without using them. Throws with
 // Kea's own words when it wouldn't.
+//
+// Not with config-test: after one, Kea 3.0 no longer opens the port for the
+// other DHCP server at the next config-set, until it restarts. So this sends a
+// configuration that Kea always refuses, over its very last subnet. Kea reads
+// them in order, and keeps running as it was when it refuses one.
+const REFUSED = 'classguard-only-a-test';
 async function testSubnets(subnet4) {
-  const current = await getRunningConfig();
-  await keaCommand('config-test', 'dhcp4', { Dhcp4: { ...current.Dhcp4, subnet4 } });
+  const { Dhcp4 } = await getRunningConfig();
+  const last = { id: 4294967294, subnet: '255.255.255.254/32', 'option-data': [{ name: REFUSED, data: '1' }] };
+  await keaCommand('config-set', 'dhcp4', { Dhcp4: { ...Dhcp4, subnet4: [...subnet4, last] } })
+    .catch((err) => { if (!err.message.includes(REFUSED)) throw err; });
+}
+
+async function getStatus() {
+  return (await keaCommand('status-get', 'dhcp4')).arguments;
 }
 
 // ---------------------------------------------------------------------------
@@ -207,41 +231,6 @@ function decodeResultSet(res) {
 async function getStats() {
   const res = await keaCommand('stat-lease4-get', 'dhcp4');
   return decodeResultSet(res);
-}
-
-// ---------------------------------------------------------------------------
-// HA heartbeat — checks all configured node URLs
-// ---------------------------------------------------------------------------
-async function getHAStatus() {
-  const nodeUrls = config.kea.nodeUrls;
-
-  if (!nodeUrls.length) {
-    return { ha: false, message: 'No DHCP_NODE_URLS configured', nodes: [] };
-  }
-
-  const results = await Promise.allSettled(
-    nodeUrls.map(async (url) => {
-      const body = {
-        command:   'ha-heartbeat',
-        service:   ['dhcp4'],
-        arguments: {},
-      };
-      const res = await axios.post(url, body, {
-        headers: { 'Content-Type': 'application/json' },
-        timeout: 5_000,
-      });
-      const data = Array.isArray(res.data) ? res.data[0] : res.data;
-      return { url, result: data.result, text: data.text, state: data.arguments?.state };
-    })
-  );
-
-  const nodes = results.map((r, i) =>
-    r.status === 'fulfilled'
-      ? r.value
-      : { url: nodeUrls[i], result: -1, text: r.reason?.message ?? 'unreachable' }
-  );
-
-  return { ha: true, nodes };
 }
 
 // ---------------------------------------------------------------------------
@@ -333,7 +322,8 @@ module.exports = {
   deleteLease,
   saveLease,
   getStats,
-  getHAStatus,
+  getStatus,
+  readMark,
   dbRowToKeaSubnet6,
   getRunningConfig6,
   applySubnets6,

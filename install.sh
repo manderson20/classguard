@@ -407,17 +407,17 @@ fi
 
 progress restart
 info "Starting remaining services..."
-# A standby's Postgres (and Kea's own database, replicated along with it) is
-# read-only, so Kea would just crash-loop trying to write leases there —
-# only bring up the services that are actually safe/useful on a standby.
+# A standby's Postgres is read-only, so only bring up the services that are
+# actually safe/useful there. Kea is one of them: it keeps its DHCP leases in a
+# file and takes over when the primary stops answering.
 # --remove-orphans clears any container a previous half-finished run left
 # behind — e.g. a renamed '<hash>_classguard-postgres' leftover from a
 # recreate that was killed between rename and start. Only ever removes
 # containers with no matching service in the compose file, so every real
 # service (kea included) is untouched.
 if [[ "$NODE_ROLE_CURRENT" == "standby" ]]; then
-  info "NODE_ROLE=standby — starting redis/api/dns/frontend only (skipping kea)"
-  timeout 180 docker compose up -d --remove-orphans redis api dns frontend || error "docker compose up -d timed out after 180s — check: docker compose ps / docker compose logs"
+  info "NODE_ROLE=standby — starting redis/api/dns/frontend/kea only"
+  timeout 180 docker compose up -d --remove-orphans redis api dns frontend kea || error "docker compose up -d timed out after 180s — check: docker compose ps / docker compose logs"
 else
   timeout 180 docker compose up -d --remove-orphans || error "docker compose up -d timed out after 180s — check: docker compose ps / docker compose logs"
 fi
@@ -453,10 +453,9 @@ done
 section "Step 7b — Verify database"
 if ! timeout 15 docker exec classguard-postgres pg_isready -U classguard >/dev/null 2>&1; then
   warn "Postgres not accepting connections after the update — reconciling containers once..."
-  # Reconcile the same service set this role brought up above — never start
-  # kea on a standby (its replica DB is read-only, so it just crash-loops).
+  # Reconcile the same service set this role brought up above.
   if [[ "$NODE_ROLE_CURRENT" == "standby" ]]; then
-    timeout 180 docker compose up -d --remove-orphans redis api dns frontend || true
+    timeout 180 docker compose up -d --remove-orphans redis api dns frontend kea || true
   else
     timeout 180 docker compose up -d --remove-orphans || true
   fi

@@ -470,6 +470,7 @@ router.get('/firewall-rules', localOnly, async (req, res) => {
       { port: '443', proto: 'tcp', comment: 'HTTPS admin UI' },
       { port: '53',  proto: 'tcp', comment: 'DNS' },
       { port: '53',  proto: 'udp', comment: 'DNS' },
+      { port: '67',  proto: 'udp', comment: 'DHCPv4' }, // a standby takes over from the primary
       { proto: 'vrrp', comment: 'VRRP heartbeat' },
     ];
 
@@ -509,14 +510,11 @@ router.get('/firewall-rules', localOnly, async (req, res) => {
     let postgresPeerIps = [];
 
     if (isPrimary) {
-      // Kea has no enable/disable toggle -- it's simply never started on a
-      // standby (install.sh), so DHCP is unconditional for whichever node
-      // is currently primary.
-      staticRules.push({ port: '67',  proto: 'udp', comment: 'DHCPv4' });
+      // DHCPv6 only runs on the primary (infrastructure/kea/entrypoint.sh).
       staticRules.push({ port: '547', proto: 'udp', comment: 'DHCPv6' });
 
       // VPN/SCEP containers are likewise never started on a standby, but
-      // unlike Kea, VPN is genuinely optional even on the primary -- check
+      // unlike DHCPv6, VPN is genuinely optional even on the primary -- check
       // the real setting instead of assuming every primary wants it open.
       const { rows: [vpnCfg] } = await pool.query(
         `SELECT enabled FROM vpn_config LIMIT 1`
@@ -1085,8 +1083,8 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
           'sed -i "s/^NODE_ROLE=.*/NODE_ROLE=standby/" .env',
           'sed -i "s/^RUN_CRON_JOBS=.*/RUN_CRON_JOBS=false/" .env',
           'sed -i "s/^NODE_ID=.*/NODE_ID=$(hostname)/" .env',
-          'docker compose build api dns frontend migrate',
-          'docker compose up -d redis api dns frontend',
+          'docker compose build api dns frontend migrate kea',
+          'docker compose up -d redis api dns frontend kea',
         );
         restartServices.delete('api'); // already covered by the line above
       } else {

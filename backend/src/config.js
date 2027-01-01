@@ -54,7 +54,7 @@ module.exports = {
 
   kea: {
     controlAgentUrl: process.env.KEA_CONTROL_AGENT_URL || 'http://localhost:8000',
-    nodeUrls: (process.env.DHCP_NODE_URLS || '').split(',').filter(Boolean),
+    certDir:         process.env.KEA_CERT_DIR || '/app/kea-certs',
   },
 
   screenshot: {

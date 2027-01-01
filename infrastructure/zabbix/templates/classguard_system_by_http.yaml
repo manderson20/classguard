@@ -694,6 +694,31 @@ zabbix_export:
               recovery_expression: "not (max(/ClassGuard system by HTTP/classguard.system[dhcp_up],5m)=0)"
               name: "ClassGuard: DHCP server is not answering"
               priority: "HIGH"
+        - uuid: "0af2c321014b4e90b4ff18b5d9cdb23a"
+          name: "ClassGuard: Second DHCP server ready"
+          type: "DEPENDENT"
+          key: "classguard.system[dhcp_pair]"
+          delay: "0"
+          description: "Whether another server can take over DHCP. \"Not Used\" with one server, or when no DHCP subnets are set up."
+          valuemap:
+            name: "Not Ready / Ready / Not Used"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.dhcp_pair"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "DHCP"
+          triggers:
+            - uuid: "dc0d812f0ee540909a819ad97d30d3eb"
+              expression: "(max(/ClassGuard system by HTTP/classguard.system[dhcp_pair],30m)=0) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (max(/ClassGuard system by HTTP/classguard.system[dhcp_pair],30m)=0)"
+              name: "ClassGuard: No second DHCP server is ready to take over"
+              priority: "AVERAGE"
         - uuid: "8cc92488000341389834346167c22482"
           name: "ClassGuard: DHCP leases in use"
           type: "DEPENDENT"
@@ -3682,6 +3707,15 @@ zabbix_export:
               newvalue: "Stopped"
             - value: "1"
               newvalue: "Running"
+            - value: "2"
+              newvalue: "Not Used"
+        - uuid: "da5e6e9bba5e4553912c7001a5b8b82e"
+          name: "Not Ready / Ready / Not Used"
+          mappings:
+            - value: "0"
+              newvalue: "Not Ready"
+            - value: "1"
+              newvalue: "Ready"
             - value: "2"
               newvalue: "Not Used"
         - uuid: "4c51a15da51b4de99056b8adde9afe27"
