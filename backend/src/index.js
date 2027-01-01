@@ -207,7 +207,10 @@ app.get('/health', healthLimiter, async (req, res) => {
 
 // keepalived's check on this server (services/keepalived.js): may it hold the
 // shared address? Not while it's unknown whether another server took over.
-app.get('/health/shared-address', localOnly, async (req, res) => {
+// keepalived asks 30 times a minute. Requests from the network are refused before
+// they count, so that nobody can move the address by using up the limit.
+const sharedAddressLimiter = rateLimit({ windowMs: 60_000, max: 300, standardHeaders: true, legacyHeaders: false });
+app.get('/health/shared-address', localOnly, sharedAddressLimiter, async (req, res) => {
   if (require('./services/replaced').getState() !== 'current') return res.status(503).json({ status: 'replaced or unknown' });
   try {
     await require('./db').pool.query('SELECT 1');
