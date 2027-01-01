@@ -109,7 +109,7 @@ function OverviewTab({ status }) {
             <ol className="space-y-1 list-decimal list-inside text-xs">
               <li>Set up a Google service account with domain-wide delegation</li>
               <li>Grant <code className="bg-slate-200 px-1 rounded">classroom.courses.readonly</code> + <code className="bg-slate-200 px-1 rounded">classroom.rosters.readonly</code></li>
-              <li>Enter it under <strong>Integrations &gt; Google Workspace</strong>, in Device &amp; Directory Sync</li>
+              <li>Enter it under <strong>Integrations &gt; Google Workspace &gt; Service Account</strong></li>
               <li>Click <strong>Sync Now</strong> — classes and rosters auto-create</li>
             </ol>
           </div>
@@ -170,7 +170,7 @@ function ClassroomTab() {
 
       {!status.configured && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-          Google Classroom sync needs a Google service account. Add it under <strong>Integrations &gt; Google Workspace</strong>, in Device &amp; Directory Sync.
+          Google Classroom sync needs a Google service account. Add it under <strong>Integrations &gt; Google Workspace &gt; Service Account</strong>.
         </div>
       )}
 
