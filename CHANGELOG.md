@@ -12,6 +12,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.48.0] - 2027-01-01
+
+### Added
+
+- **Screen Time by day and type of device.** Click a student to see each day, and how much was on a Chromebook, a Mac or a PC.
+- **One screen time total per student** across Chromebooks, Macs and Chrome on PCs, on the Screen Time page, in parent reports and in teacher usage. Time on two devices at once counts once. On Macs with the ClassGuard app, the whole Mac counts.
+
+### Changed
+
+- **Screen time in Chrome counts reading and watching.** Time counts until 5 minutes after the last touch, instead of 1. Videos, calls and full-screen presentations count without a touch, for up to 2 hours. Needs version 0.0.35 of the extension, which updates by itself.
+- **Time without internet counts.** The device keeps it and sends it once it's online again.
+- **Staff aren't recorded** in screen time anymore.
+
+### Fixed
+
+- A device that was closed while in use kept adding to screen time until it was used again. Totals for past days are corrected too.
+- Time over midnight is split between the two days.
+- Teachers see the screen time of their own students again.
+
 ## [0.47.0] - 2027-01-01
 
 ### Added

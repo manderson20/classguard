@@ -806,7 +806,6 @@ function startScheduler() {
     macAppUse.prune().catch(err => console.error('[scheduler] mac-app-use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
     staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));
-    require('./screenTime').prune().catch(err => console.error('[scheduler] screen-time prune error:', err.message));
     lockHistory.prune().catch(err => console.error('[scheduler] lock-history prune error:', err.message));
   });
 

@@ -5,7 +5,6 @@
 // app and Chrome, or two devices used at once, counts once.
 const { query } = require('../db');
 
-const KEEP_DAYS    = 365;
 const MAX_ENTRIES  = 200;
 const MAX_AGE_DAYS = 31;
 const DAY_MS       = 86_400_000;
@@ -122,8 +121,4 @@ async function byDay(studentId, from, to, zone) {
   return rows;
 }
 
-const prune = () => query(
-  `DELETE FROM screen_time_intervals s WHERE ${END} < NOW() - make_interval(days => $1)`, [KEEP_DAYS]
-);
-
-module.exports = { KEEP_DAYS, END, parseStretches, saveStretches, recordFromChrome, totals, byDay, prune };
+module.exports = { END, parseStretches, saveStretches, recordFromChrome, totals, byDay };

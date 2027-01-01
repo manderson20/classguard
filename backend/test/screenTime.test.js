@@ -128,10 +128,3 @@ test('staff are not recorded, and an older extension still is', options, async (
   await new Promise(done => setTimeout(done, 200));
   assert.equal(await count('live'), before + 1);
 });
-
-test('deleted after a year', options, async () => {
-  await pool.query(`INSERT INTO screen_time_intervals (student_id, started_at, ended_at, last_heartbeat_at)
-    SELECT $1, NOW() - make_interval(days => d), NOW() - make_interval(days => d) + INTERVAL '1 minute', NOW() FROM unnest(ARRAY[367, 363]) AS d`, [people.boss.id]);
-  await screenTime.prune();
-  assert.equal((await pool.query('SELECT 1 FROM screen_time_intervals WHERE student_id = $1', [people.boss.id])).rowCount, 1);
-});

@@ -1,5 +1,5 @@
 -- Screen Time help article. Only replaces the text ClassGuard shipped.
-UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
+UPDATE kb_articles SET content_version = '0.48.0', updated_at = NOW(), content =
   $kb$How long each student actively used a school device, with the heaviest users first. Choose the dates at the top. It starts with the last 7 days. Click a student to see each day and the type of device.
 
 **What counts**
@@ -14,7 +14,7 @@ UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
 - **PCs and personal computers:** while Chrome is running with the student's school account.
 - iPads and phones aren't included, and staff aren't recorded.
 
-Screen time is deleted after a year. This page only reports. It doesn't set any limits.
+This page only reports. It doesn't set any limits.
 
 To give a parent a document, open the student from **Users** and click **Generate Parent Filter Report**. It covers screen time and flagged safety events, and leaves out browsing history and screenshots.$kb$
 WHERE slug = 'screen-time' AND md5(content) = '82b459652d4f44a276fa70632b3f6122';
