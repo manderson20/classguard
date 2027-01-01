@@ -1,6 +1,7 @@
 // The Backup & Restore page's side of restore points. The host does the work
 // (infrastructure/restore-points/restore-points.sh, which also explains how a
-// restore works); this lists its files and queues tasks for it. Primary only.
+// restore works); this lists its files and queues tasks for it. On a standby the
+// files are its copies of the primary's.
 const fs   = require('fs');
 const path = require('path');
 const { pool } = require('../db');
@@ -32,6 +33,30 @@ function list() {
 
 const isId = (id) => ID_RE.test(id);
 const find = (id) => list().find(p => p.id === id);
+
+// What each standby has copied, as its own host reported. A server that never
+// reported has state null.
+async function copies() {
+  const { rows } = await pool.query(
+    `SELECT n.node_id, COALESCE(n.hostname, n.node_id) AS name, c.state, c.point_id, c.copied_bytes::float AS copied_bytes,
+            c.error, c.updated_at, COALESCE(c.points, '[]') AS points,
+            COALESCE(c.updated_at < NOW() - INTERVAL '10 minutes', FALSE) AS stale
+     FROM nodes n LEFT JOIN restore_point_copies c ON c.node_id = n.node_id
+     WHERE n.ha_role = 'standby' AND n.is_active ORDER BY name`
+  );
+  return rows;
+}
+
+// Standbys still without the newest restore point after a time that is ample
+// for copying it, or null when there is nothing to copy or nowhere to.
+const COPY_HOURS = 2;
+async function serversBehind() {
+  const [newest] = list();
+  const servers = await copies();
+  if (!newest || !servers.length) return null;
+  if (Date.now() - new Date(newest.created_at) < COPY_HOURS * 3_600_000) return 0;
+  return servers.filter(s => !s.points.some(p => p.id === newest.id)).length;
+}
 
 // The running task, or the last one for a while after it ended.
 async function currentTask() {
@@ -76,4 +101,4 @@ async function queue(kind, { point, note, requestedBy }) {
   );
 }
 
-module.exports = { list, isId, find, currentTask, isRestoring, queue, Refused };
+module.exports = { list, copies, serversBehind, isId, find, currentTask, isRestoring, queue, Refused };
