@@ -12,6 +12,26 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.56.7] - 2027-01-01
+
+### Fixed
+
+- On the Zabbix wall dashboard, the CPU, memory and disk graphs stayed empty when the host's visible name in Zabbix differed from its host name.
+- In Zabbix, "last run failed" for blocklists and category lists never got a value and could keep an old error. It now says whether the last download failed, and the alarm for a list that keeps failing for an hour works.
+
+### Added
+
+- The Blocklists page shows why a list's last download failed.
+- The Zabbix steps say which host to use when you also have a host for the shared address or for each server.
+- Zabbix gets the number of sites on category lists. It takes the place of "Sites on Blocklists" on the Filtering page of the Zabbix dashboard, which only counted the separate Blocklists page.
+
+### Upgrade notes
+
+- Under Integrations ▸ Zabbix, download the template and the wall dashboard again and import both. Migration 226 adds a column for the blocklist errors.
+- Hosts made with the Zabbix file from before 0.46.0 have old items beside the new ones. The wiki says how to remove them.
+
+---
+
 ## [0.56.5] - 2027-01-01
 
 ### Fixed

@@ -97,7 +97,8 @@ const SECTIONS = [
     metrics: {
       policies_total:           { name: 'Policies' },
       blocklists_active:        { name: 'Blocklists in use' },
-      blocklist_sites:          { name: 'Sites on blocklists', description: 'Added up over the lists, so a site on two lists counts twice.' },
+      blocklist_sites:          { name: 'Sites on blocklists', description: 'Only the lists on the Blocklists page. Added up, so a site on two lists counts twice.' },
+      category_sites:           { name: 'Sites on category lists', description: 'The lists under Content Categories, Sources. Policies choose which categories are blocked. Added up, so a site on two lists counts twice.' },
       block_rules_total:        { name: 'Sites blocked by hand in policies' },
       unblock_requests_pending: { name: 'Unblock requests waiting' },
       site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
@@ -113,6 +114,7 @@ const SECTIONS = [
         one(`SELECT (SELECT COUNT(*) FROM policies)::int AS policies_total,
                     (SELECT COUNT(*) FROM blocklist_sources WHERE is_active)::int AS blocklists_active,
                     (SELECT COALESCE(SUM(domain_count), 0) FROM blocklist_sources WHERE is_active)::int AS blocklist_sites,
+                    (SELECT COALESCE(SUM(domain_count), 0) FROM category_sources WHERE is_active)::int AS category_sites,
                     (SELECT COUNT(DISTINCT domain) FROM policy_domain_rules WHERE rule_type = 'deny')::int AS block_rules_total,
                     (SELECT COUNT(*) FROM unblock_requests WHERE status = 'pending')::int AS unblock_requests_pending,
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'review')::int AS site_reviews_waiting,
@@ -480,8 +482,8 @@ async function collectSyncs() {
              'google_superadmin_email', 'mosyle_access_token', 'snipeit_url')`),
     query('SELECT id, name, last_sync, last_error FROM network_controllers WHERE is_active ORDER BY created_at'),
     query('SELECT id, name, last_sync, last_error FROM oneroster_sources WHERE is_active ORDER BY created_at'),
-    query('SELECT id, name, last_synced_at, created_at FROM blocklist_sources WHERE is_active ORDER BY name'),
-    query('SELECT slug, name, last_synced_at, created_at FROM category_sources WHERE is_active ORDER BY name'),
+    query('SELECT id, name, last_synced_at, last_error, created_at FROM blocklist_sources WHERE is_active ORDER BY name'),
+    query('SELECT slug, name, last_synced_at, last_error, created_at FROM category_sources WHERE is_active ORDER BY name'),
   ]);
   const s = Object.fromEntries(settings.map(r => [r.key, r.value]));
   const out = [];
@@ -500,7 +502,7 @@ async function collectSyncs() {
   // One each, so an alert says which list. A list that was added long ago and
   // never downloaded is overdue too.
   const addList = (id, name, l, maxHours) => out.push({
-    id, name, age: ageSeconds(l.last_synced_at), failed: null, overdue: flag(ageSeconds(l.last_synced_at || l.created_at) > maxHours * HOUR),
+    id, name, age: ageSeconds(l.last_synced_at), failed: flag(l.last_error), overdue: flag(ageSeconds(l.last_synced_at || l.created_at) > maxHours * HOUR),
   });
   for (const b of blocklists) addList(`blocklist-${b.id}`, `Blocklist ${b.name}`, b, 50);
   for (const c of categories) addList(`category-${c.slug}`, `Category list ${c.name}`, c, 9 * 24);
