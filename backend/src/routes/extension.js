@@ -450,7 +450,8 @@ router.post('/tab-event', authenticate, async (req, res) => {
     'is_direct_ip',      is_direct_ip ? '1' : '0',
     'ts',                ts.toString(),
     'would_block',       would?.reason || '',
-    'would_scope',       would?.scope || ''
+    'would_scope',       would?.scope || '',
+    'would_policies',    would?.policies.join(',') || ''
   ).catch(() => {});
 
   // Emit to teacher dashboards via the Socket.io bridge
@@ -488,7 +489,7 @@ router.post('/attempt', authenticate, async (req, res) => {
   if (would) {
     await redis.xadd('classguard:tab-events', 'MAXLEN', '~', 50000, '*',
       'event', 'attempt', 'url', new URL(url.slice(0, 2000)).origin, 'ts', Date.now().toString(),
-      'would_block', would.reason, 'would_scope', would.scope);
+      'would_block', would.reason, 'would_scope', would.scope, 'would_policies', would.policies.join(','));
   }
   res.json({ ok: true });
 });

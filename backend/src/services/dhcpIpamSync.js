@@ -33,6 +33,10 @@ async function syncSubnetToIpam(dhcpSubnet) {
   return created.id;
 }
 
+// The smallest documented network that holds an address. Without one, the
+// address shows on no IPAM page.
+const SUBNET_OF = ip => `(SELECT id FROM ipam_subnets WHERE ${ip}::inet <<= subnet ORDER BY masklen(subnet) DESC LIMIT 1)`;
+
 // Reflect a DHCP reservation into ip_addresses as address_status='reserved'.
 // Never overwrites hostname/owner/notes an admin already typed in — only
 // fills those in if blank, since the reservation existing is authoritative
@@ -42,10 +46,11 @@ async function syncReservationToIpam(reservation) {
 
   if (!existing) {
     await query(
-      `INSERT INTO ip_addresses (ip, hostname, mac_address, address_status, dhcp_reservation_id, is_static)
-       VALUES ($1,$2,$3,'reserved',$4,false)
+      `INSERT INTO ip_addresses (ip, hostname, mac_address, address_status, dhcp_reservation_id, is_static, ipam_subnet_id)
+       VALUES ($1,$2,$3,'reserved',$4,false,${SUBNET_OF('$1')})
        ON CONFLICT (ip) DO UPDATE SET
          address_status = 'reserved', dhcp_reservation_id = EXCLUDED.dhcp_reservation_id,
+         ipam_subnet_id = COALESCE(ip_addresses.ipam_subnet_id, EXCLUDED.ipam_subnet_id),
          mac_address = COALESCE(ip_addresses.mac_address, EXCLUDED.mac_address)`,
       [reservation.ip_address, reservation.hostname || null, reservation.mac_address, reservation.id]
     );
@@ -57,7 +62,8 @@ async function syncReservationToIpam(reservation) {
        address_status = 'reserved',
        dhcp_reservation_id = $1,
        mac_address = COALESCE(mac_address, $2),
-       hostname = COALESCE(hostname, $3)
+       hostname = COALESCE(hostname, $3),
+       ipam_subnet_id = COALESCE(ipam_subnet_id, ${SUBNET_OF('ip')})
      WHERE id = $4`,
     [reservation.id, reservation.mac_address, reservation.hostname || null, existing.id]
   );

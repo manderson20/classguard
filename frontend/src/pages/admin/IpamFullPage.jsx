@@ -1,5 +1,4 @@
 import { useState, useCallback, useEffect } from 'react';
-import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 
@@ -635,6 +634,13 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
         </div>
       )}
 
+      {util.dhcp_conflicts > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800">
+          <strong>{util.dhcp_conflicts} documented {util.dhcp_conflicts === 1 ? 'address is' : 'addresses are'} inside the DHCP pool without a reservation.</strong>{' '}
+          DHCP could give {util.dhcp_conflicts === 1 ? 'it' : 'them'} to another device. Find the <strong>Could be given away</strong> label below, then click <strong>Reserve</strong>, or change the pool.
+        </div>
+      )}
+
       {/* Status filters + search */}
       <div className="flex gap-2 flex-wrap items-center">
         {[
@@ -725,6 +731,9 @@ function SubnetIpView({ subnet: subnetProp, onBack }) {
                   <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${ADDRESS_STATUS_COLOR[addr.address_status] || 'bg-slate-100 text-slate-600'}`}>
                     {ADDRESS_STATUS_LABEL[addr.address_status] || addr.address_status}
                   </span>
+                  {addr.dhcp_conflict && (
+                    <div className="text-[10px] font-semibold text-amber-700 mt-0.5">Could be given away</div>
+                  )}
                   {addr.address_status === 'leased' && (
                     <div className="text-[10px] text-slate-400 mt-0.5">{leaseRelativeTime(addr.lease_expires_at)}</div>
                   )}
@@ -2453,8 +2462,6 @@ export default function IpamFullPage() {
           <h1 className="text-2xl font-bold text-slate-900">IPAM</h1>
           <p className="text-slate-500 text-sm mt-0.5">
             IP Address Management — IPv4, IPv6, VLANs, VRFs, BGP, NAT
-            {' · '}
-            <Link to="/admin/ipam/subnets" className="text-primary-600 hover:underline">Classic DHCP view →</Link>
           </p>
         </div>
         {/* Always-visible global search */}
