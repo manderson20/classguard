@@ -9,6 +9,7 @@ const { query, pool } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { readOnlyAreas } = require('../services/permissions');
 const { getServiceAccountAuth, getOuRoleRules, resolveAccountFromOu, ACCOUNT_TYPE_SQL } = require('../services/google');
+const { googleAddress } = require('../services/peopleSync');
 const { hashPassword, verifyPassword } = require('../services/passwordHash');
 
 const router = express.Router();
@@ -239,6 +240,7 @@ router.post('/google', loginLimiter, async (req, res) => {
     // the separate email-uniqueness violation on the INSERT instead.
     let user;
     try {
+      const { email: savedEmail } = await googleAddress(googleId, email);
       const { rows } = await query(
         `INSERT INTO users (google_id, email, full_name, given_name, photo_url, role, account_type_id, role_source, last_synced_at)
          VALUES ($1, $2, $3, $4, $5, $6::varchar, ${ACCOUNT_TYPE_SQL('$7', '$6')}, 'auto', NOW())
@@ -250,7 +252,7 @@ router.post('/google', loginLimiter, async (req, res) => {
            last_synced_at = NOW(),
            updated_at     = NOW()
          RETURNING *`,
-        [googleId, email, fullName, givenName, photoUrl, role, typeId]
+        [googleId, savedEmail, fullName, givenName, photoUrl, role, typeId]
       );
       user = rows[0];
     } catch (writeErr) {
@@ -260,8 +262,10 @@ router.post('/google', loginLimiter, async (req, res) => {
       // will catch up on the next directory sync from the primary.
       if (writeErr.code === '25006') {
         const { rows } = await query(
-          'SELECT * FROM users WHERE email = $1',
-          [email]
+          `SELECT * FROM users
+           WHERE google_id = $1 OR (email = $2 AND (google_id IS NULL OR google_id LIKE 'local:%'))
+           ORDER BY google_id = $1 DESC NULLS LAST LIMIT 1`,
+          [googleId, email]
         );
         user = rows[0];
         if (!user) throw writeErr;

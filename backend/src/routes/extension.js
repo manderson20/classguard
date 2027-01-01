@@ -30,6 +30,7 @@ const staffCodes          = require('../services/staffCodes');
 const screenTime          = require('../services/screenTime');
 const screenTimeIdle      = require('../services/screenTimeIdle');
 const { lockerName }      = require('../services/screenLock');
+const { googleAddress }   = require('../services/peopleSync');
 
 // Categories worth a proactive look even with no flagged text on the page
 // (e.g. an image-heavy page, or a slur/keyword the page renders as an image
@@ -74,11 +75,12 @@ router.post('/auth', async (req, res) => {
   }
 
   // Upsert user (extension users are always students unless already assigned another role)
+  const { email: savedEmail } = await googleAddress(googleId, email);
   const { rows } = await query(
     `INSERT INTO users (google_id, email, full_name, given_name, photo_url, role, last_synced_at)
      VALUES ($1,$2,$3,$4,$5,'student',NOW())
-     ON CONFLICT (google_id) DO UPDATE SET
-       email          = EXCLUDED.email,
+     ON CONFLICT (email) DO UPDATE SET
+       google_id      = EXCLUDED.google_id,
        full_name      = EXCLUDED.full_name,
        given_name     = EXCLUDED.given_name,
        photo_url      = EXCLUDED.photo_url,
@@ -86,7 +88,7 @@ router.post('/auth', async (req, res) => {
        last_login_at  = NOW(),
        updated_at     = NOW()
      RETURNING *`,
-    [googleId, email, fullName, givenName, photoUrl]
+    [googleId, savedEmail, fullName, givenName, photoUrl]
   );
 
   const user = rows[0];
