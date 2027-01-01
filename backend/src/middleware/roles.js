@@ -5,6 +5,7 @@ const requireSuperadmin = (req, res, next) => {
   if (req.user.role !== 'superadmin') {
     return res.status(403).json({ error: 'Only a super admin can do this' });
   }
+  req.allowedBy = 'superadmin'; // for changeRecorder.js
   next();
 };
 requireSuperadmin.access = { superadmin: true };

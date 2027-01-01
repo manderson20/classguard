@@ -35,7 +35,7 @@ export const PAGE_ACCESS = {
 
   // Overview
   '/admin':                 'dashboard.view',
-  '/admin/staff-analytics': 'staff_analytics.view',
+  '/admin/usage':           ['staff_analytics.view', 'change_log.view'],
   '/admin/screen-time':     'screen_time.view',
   '/admin/users':           'users.view',
   '/admin/users/:userId':   'users.view',
@@ -184,6 +184,7 @@ export const canInAnyClass = (user, permission) =>
 export const PAGES_IN_PLACES = new Set([
   '/penalty-box', '/admin/users', '/admin/users/:userId', '/admin/unblock-requests', '/admin/screenshots',
   '/admin/filter-bypass', '/admin/ai-chats', '/admin/ai-chats/:id', '/admin/browser-history', '/admin/screen-time',
+  '/admin/usage',
 ]);
 
 // The same as can(), or through a limited role.
