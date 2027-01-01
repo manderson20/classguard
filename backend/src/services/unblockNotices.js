@@ -8,18 +8,11 @@
 // Staff, and people known only by the address they typed, get an email.
 // review_note is for staff only. answer_message is what the person who asked sees.
 const { query } = require('../db');
-const redis = require('../redis');
 const events = require('../events');
-const emailList = require('./emailList');
+const { requestEmails } = require('./requestEmails');
 const schoolTime = require('./schoolTime');
 const mailer = require('./mailer');
 
-const EMAILS_KEY = 'unblock_request_emails';
-const ERROR_KEY  = 'unblock_request_email_error';
-const WAIT_KEY   = 'classguard:unblock-notices:wait';
-// After an email, requests are collected this long for the next one, so a whole
-// class asking at once is two emails and not thirty.
-const WAIT_S     = 10 * 60;
 const IN_EMAIL   = 30;
 const KEEP_DAYS  = 7;
 
@@ -51,21 +44,16 @@ function line(r) {
   ].join('\n');
 }
 
-// Every minute. Requests that were answered before their email went out are left
-// out, and so are old ones, such as after a backup was restored.
-async function emailNew() {
-  const to = await emailList.get(EMAILS_KEY);
-  if (!to.length || await redis.exists(WAIT_KEY)) return { sent: false };
-  const { rows } = await query(
-    `${DETAILS} WHERE r.status = 'pending' AND r.emailed_at IS NULL AND r.requested_at > NOW() - INTERVAL '1 day' ORDER BY r.requested_at`);
-  if (!rows.length) return { sent: false };
-  await redis.set(WAIT_KEY, '1', 'EX', WAIT_S);
-
-  const one = rows.length === 1;
-  let error = null;
-  try {
-    const result = await mailer.sendMail({
-      to: to.join(','),
+// Requests that were answered before their email went out are left out, and so
+// are old ones, such as after a backup was restored.
+const { emailNew, getSettings, setEmails } = requestEmails({
+  name: 'unblock-notices', emailsKey: 'unblock_request_emails', errorKey: 'unblock_request_email_error',
+  waitKey: 'classguard:unblock-notices:wait', table: 'unblock_requests',
+  waiting: async () => (await query(
+    `${DETAILS} WHERE r.status = 'pending' AND r.emailed_at IS NULL AND r.requested_at > NOW() - INTERVAL '1 day' ORDER BY r.requested_at`)).rows,
+  compose(rows) {
+    const one = rows.length === 1;
+    return {
       subject: one ? `[ClassGuard] Unblock request: ${rows[0].domain}` : `[ClassGuard] ${rows.length} unblock requests`,
       text: [
         one ? 'Someone asked for a website in ClassGuard.' : `${rows.length} requests for websites are waiting in ClassGuard.`, '',
@@ -73,34 +61,9 @@ async function emailNew() {
         ...(rows.length > IN_EMAIL ? [`And ${rows.length - IN_EMAIL} more.`, ''] : []),
         'Answer under Unblock Requests in ClassGuard. Whoever asked is told what you decide.',
       ].join('\n'),
-    });
-    if (!result.sent) error = result.reason === 'SMTP not configured' ? 'Email isn\'t set up yet. Add a mail server under Settings.' : result.reason;
-  } catch (err) { error = err.message || 'Unknown error'; }
-
-  if (!error) await query('UPDATE unblock_requests SET emailed_at = NOW() WHERE id = ANY($1)', [rows.map(r => r.id)]);
-  else console.error(`[unblock-notices] new requests not emailed: ${error}`);
-  await saveError(error);
-  return { sent: !error, error, requests: rows.length };
-}
-
-const saveError = error => query(
-  `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, NOW())
-   ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [ERROR_KEY, error ? error.slice(0, 500) : '']);
-
-async function getSettings() {
-  const [emails, { rows }] = await Promise.all([emailList.get(EMAILS_KEY), query('SELECT value FROM settings WHERE key = $1', [ERROR_KEY])]);
-  return { emails, error: (emails.length && rows[0]?.value) || null };
-}
-
-async function setEmails(emails) {
-  const before = await emailList.get(EMAILS_KEY);
-  await emailList.set(EMAILS_KEY, emails);
-  // Turned on just now: only requests from here on, not the ones already on the page.
-  if (!before.length) await query(`UPDATE unblock_requests SET emailed_at = NOW() WHERE emailed_at IS NULL`);
-  await saveError(null);
-  await redis.del(WAIT_KEY);
-  return getSettings();
-}
+    };
+  },
+});
 
 // --- To whoever asked ---------------------------------------------------------------
 // What happened, in one sentence. Approving can open a site for others than the

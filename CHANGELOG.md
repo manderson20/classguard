@@ -29,6 +29,23 @@ Restoring a backup on a new server needs no Terminal any more.
 
 ---
 
+## [0.73.6] - 2027-01-01
+
+The administrators of a student's school can get an email when a teacher requests the Penalty Box.
+
+### Added
+
+- **Safety Alerts > Alerting > By School:** check **Penalty Box Requests** for the people who should be emailed about requests for that school's students. The school comes from the student's place in Google, as set up under **Roster Sync > Schools**.
+- **Penalty Box > Email Alerts:** choose who is emailed about the other students: those without a school, and those whose school has nobody chosen.
+- The email names the teacher and the class and links to the page, but leaves out the student and the reason. Nobody is emailed until you choose someone.
+
+### Upgrade notes
+
+- Migration 310. No new permissions: choosing people by school needs **Safety Alerts** (Edit), and the other addresses need **Penalty Box Requests** (Edit). No change to the Zabbix template.
+- Emails need a mail server under **Settings**.
+
+---
+
 ## [0.73.5] - 2027-01-01
 
 Automatic Database Promotion is safer with three or more servers, and works when the primary is off.

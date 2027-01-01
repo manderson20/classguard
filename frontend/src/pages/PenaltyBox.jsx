@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import Modal from '../components/Modal';
+import EmailAlerts from '../components/admin/EmailAlerts';
 import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 
@@ -190,9 +191,12 @@ export default function PenaltyBox() {
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Penalty Box</h1>
-        <p className="text-slate-500 text-sm mt-0.5">Students here can’t open websites, except any allowed just for them.</p>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Penalty Box</h1>
+          <p className="text-slate-500 text-sm mt-0.5">Students here can’t open websites, except any allowed just for them.</p>
+        </div>
+        {answers && <EmailAlerts url="/penalty-box/requests/notices" permission="penalty_box_requests.edit">It names the teacher and the class, not the student.</EmailAlerts>}
       </div>
 
       {answers && <Requests rows={requests.filter(r => r.status === 'pending')} onChange={refresh} />}

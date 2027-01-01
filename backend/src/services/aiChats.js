@@ -2,7 +2,7 @@
 // person, telling reviewers, and deleting them on time. The rules themselves
 // are in aiChatRules.js; the pages that read chats are in routes/aiChats.js.
 const { query, withTransaction } = require('../db');
-const config = require('../config');
+const { siteAddress } = require('./siteAddress');
 const events = require('../events');
 const { seal, open } = require('./secretBox');
 const { checkTurn, higher, CATEGORY_LABELS } = require('./aiChatRules');
@@ -183,11 +183,6 @@ async function recordTurn(userId, role, body) {
 // Telling reviewers. Neither the email nor the banner has a name or any chat
 // text: the reader signs in for that, and doing so is logged.
 // ---------------------------------------------------------------------------
-async function siteAddress() {
-  const { rows } = await query('SELECT domain FROM tls_config WHERE enabled = true AND domain IS NOT NULL LIMIT 1');
-  return (rows[0] ? `https://${rows[0].domain}` : config.appUrl).replace(/\/$/, '');
-}
-
 async function recipients(audience, exceptUserId) {
   const settings = await getSettings();
   const list = settings[audience === 'staff' ? 'alert_emails_staff' : 'alert_emails_students']
