@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.73.7] - 2027-01-01
+## [0.74.1] - 2027-01-01
 
 Restoring a backup on a new server needs no Terminal any more.
 
