@@ -5,6 +5,10 @@ export const hostOf = (url) => { try { return new URL(url).hostname.replace(/^ww
 export const isUnder = (host, list) => (list || []).some(d => host === d || host.endsWith(`.${d}`));
 export const nameOf = s => s.full_name || s.email;
 
+// Why a student can't be put in the Penalty Box, or asked for, right now.
+export const inPenaltyBox = s => s.policy_mode === 'penalty_box';
+export const penaltyNote = s => (inPenaltyBox(s) ? 'Already in the Penalty Box' : s.penalty_requested ? 'Request waiting for an answer' : null);
+
 // What stopped a page: the class's own filter, or something else.
 const BY_CLASS = new Set(['lesson', 'lesson_mode']);
 const BLOCKED_BY = { penalty_box: 'Blocked by the Penalty Box', lockdown: 'Blocked by the lockdown test', google_lens: 'Google Lens is off' };
@@ -30,7 +34,7 @@ export function readStudent({ student, live = {}, lesson, alerts, requests, lock
     request: blocked ? requests.find(r => r.domain === site && (!r.for_student_id || r.for_student_id === student.id)
       && (r.status !== 'approved' || new Date(r.reviewed_at) > page.ts)) : null,
     offTaskText: minutes < 1 ? 'Off task' : `Off task for ${inWords(minutes)}`,
-    hand: live.hand_at || null, restricted: student.policy_mode === 'penalty_box', test: locked,
+    hand: live.hand_at || null, restricted: inPenaltyBox(student), penaltyAsked: !!student.penalty_requested, test: locked,
     triedAt: blocked ? page.ts : null,
     attention: !!(live.hand_at || blocked || offTask),
   };

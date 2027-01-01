@@ -33,7 +33,7 @@ router.get('/staff', authenticate, requirePermission('staff_analytics'), async (
         WHERE l.started_at >= NOW() - INTERVAL '30 days'
       )::int                                                 AS lessons_30d,
 
-      -- penalty box actions placed by this teacher in last 30 days
+      -- students this teacher put in the Penalty Box, or asked for, in last 30 days
       COUNT(DISTINCT pb.id) FILTER (
         WHERE pb.placed_at >= NOW() - INTERVAL '30 days'
       )::int                                                 AS penalty_actions_30d
@@ -42,7 +42,10 @@ router.get('/staff', authenticate, requirePermission('staff_analytics'), async (
     LEFT JOIN classes     c  ON c.teacher_id = u.id
     LEFT JOIN class_members cm ON cm.class_id = c.id
     LEFT JOIN lesson_sessions l ON l.class_id = c.id
-    LEFT JOIN penalty_box pb ON pb.placed_by = u.id
+    LEFT JOIN (
+      SELECT p.id, p.placed_at, COALESCE(r.requested_by, p.placed_by) AS staff_id
+      FROM penalty_box p LEFT JOIN penalty_box_requests r ON r.penalty_box_id = p.id
+    ) pb ON pb.staff_id = u.id
 
     WHERE u.role <> 'student'
       AND u.is_active = true

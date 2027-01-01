@@ -12,6 +12,33 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.73.0] - 2027-01-01
+
+Teachers request the Penalty Box for a student. An administrator decides, and releases the student.
+
+### Changed
+
+- **Live class and class page:** teachers see **Request Penalty Box**, with a reason, instead of putting a student in themselves. It is grayed out, and says why, when the student is already in the Penalty Box or a request is waiting. The server refuses it too.
+- **Releasing a student** is now only for administrators.
+- **Penalty Box page:** administrators approve or decline requests here, and teachers see their own requests and the answers. It is now also in the Admin menu, under **Alerts & Requests**, with the number of waiting requests.
+- **Staff Analytics** counts the students a teacher requested or put in.
+
+### Added
+
+- People who may answer see a line at the top of ClassGuard when a request comes in. The teacher sees the answer in the live class.
+- Permissions: **Request Penalty Box**, **Release from Penalty Box**, **Put in Penalty Box** and **Penalty Box Requests**. They replace **Penalty Box** (Edit).
+- Zabbix: **Penalty Box requests waiting**.
+
+### Upgrade notes
+
+- Migrations 305 (requests) and 306 (help articles).
+- The Teacher role can request. The Admin role can do everything. Your own roles that had **Penalty Box** (Edit) can still put students in and release them.
+- To let teachers do it themselves, add **Put in Penalty Box** or **Release from Penalty Box** to the Teacher role.
+- Students who are in the Penalty Box now stay in it until released.
+- Import the Zabbix template again to see the new number.
+
+---
+
 ## [0.72.1] - 2027-01-01
 
 A new server joins a cluster with one click. Nothing has to be typed in Terminal.
