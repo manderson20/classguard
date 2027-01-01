@@ -76,8 +76,8 @@ import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 import useSmallScreen from '../lib/useSmallScreen';
+import { version } from '../../package.json';
 
-const VERSION = '0.69.1';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -1110,7 +1110,7 @@ export default function Layout() {
             </button>
           </div>
           <p className="mt-2 text-[10px] tabular-nums" style={{ color: '#334155' }}>
-            v{VERSION}
+            v{version}
           </p>
         </div>
       </aside>

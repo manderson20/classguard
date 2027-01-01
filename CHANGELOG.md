@@ -21,7 +21,7 @@ ClassGuard is now usable on a phone, and Bell Schedule shows every day again.
 - On **Bell Schedule**, the table of periods was cut off: Friday, Saturday and **Delete** could not be reached on any screen size.
 - The menu took up more than half of a phone's screen. On phones, tablets and narrow windows it now folds away behind a button at the top left, and the pages of a category open below it.
 - The bar with your current class and the student search fits on a phone.
-- The version at the bottom of the menu still said 0.68.7.
+- The version at the bottom of the menu still said 0.68.7. It now always shows the installed version.
 
 ### Changed
 
