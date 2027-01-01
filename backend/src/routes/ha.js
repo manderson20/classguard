@@ -8,6 +8,7 @@ const { requireSuperadmin } = require('../middleware/roles');
 const { fingerprint } = require('../services/secretBox');
 const osUpdates = require('../services/osUpdates');
 const { requirePermission, localOnly } = require('../middleware/permissions');
+const { ownScript } = require('../middleware/ownScript');
 const config     = require('../config');
 const keepalived = require('../services/keepalived');
 const { isServerList } = require('../services/hostConfig');
@@ -314,12 +315,6 @@ router.get('/link-check', authenticate, requireSuperadmin, (req, res) =>
 
 // The key that signs the Chrome extension, see services/extensionKey.js. Neither
 // of these answers a person, also not a super admin.
-
-// For scripts on this server: INTERNAL_SECRET proves that they can read .env.
-const ownScript = async (req, res, next) => {
-  if (await clusterLink.whoCalls(req).catch(() => null) !== 'local') return res.status(403).json({ error: 'Only for this server itself' });
-  next();
-};
 
 // GET /api/v1/ha/extension-key — for infrastructure/extension-key/sync-extension-key.sh
 // on this server, which proves with INTERNAL_SECRET that it can read .env.

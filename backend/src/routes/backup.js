@@ -7,9 +7,11 @@
 const express = require('express');
 const multer  = require('multer');
 const { authenticate } = require('../middleware/auth');
-const { requirePermission } = require('../middleware/permissions');
+const { requirePermission, localOnly } = require('../middleware/permissions');
+const { ownScript } = require('../middleware/ownScript');
 const { requireSuperadmin }    = require('../middleware/roles');
 const configBackup    = require('../services/configBackup');
+const restoredKeys    = require('../services/restoredKeys');
 const scheduledBackup = require('../services/scheduledBackup');
 const sftpBackup = require('../services/sftpBackup');
 const restorePoints   = require('../services/restorePoints');
@@ -53,10 +55,10 @@ router.post('/export', authenticate, requirePermission('backup_export'), async (
 // table list) is stored in cleartext specifically so an admin can confirm
 // "is this the right file" before committing to the destructive restore
 // step below.
-router.post('/preview', authenticate, requireSuperadmin, upload.single('file'), (req, res) => {
+router.post('/preview', authenticate, requireSuperadmin, upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   try {
-    res.json(configBackup.previewBackup(req.file.buffer));
+    res.json({ ...configBackup.previewBackup(req.file.buffer), server: await restoredKeys.own() });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -66,13 +68,34 @@ router.post('/restore', authenticate, requireSuperadmin, upload.single('file'), 
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   const { passphrase } = req.body;
   if (!passphrase) return res.status(400).json({ error: 'Passphrase is required' });
+  if (restoredKeys.inProgress()) return res.status(409).json({ error: 'The last restore is still being finished. Try again in a few minutes.' });
 
   try {
-    const result = await configBackup.restoreBackup(req.file.buffer, passphrase);
+    const result = await configBackup.restoreBackup(req.file.buffer, passphrase, { replaceExtensionKey: req.body.replace_extension_key === 'true' });
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
+});
+
+// GET and POST /api/v1/backup/restored-keys — for
+// infrastructure/restored-keys/apply-restored-keys.sh on this server.
+router.get('/restored-keys', localOnly, ownScript, (req, res) => res.set('Cache-Control', 'no-store').json({ keys: restoredKeys.plan() }));
+router.post('/restored-keys', localOnly, ownScript, async (req, res) => {
+  try {
+    await restoredKeys.report(req.body || {});
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// How far the restart after a restore is. The account that restored is usually gone
+// by then, so the ticket from its answer stands in for it. It only tells the state.
+router.post('/restore-status', (req, res) => {
+  const status = restoredKeys.status(req.body?.ticket);
+  if (!status) return res.status(404).json({ error: 'No restore with this ticket' });
+  res.json(status);
 });
 
 // --- Screenshots --------------------------------------------------------------
