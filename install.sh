@@ -216,6 +216,18 @@ EOF
   warn "DB password and JWT secret are stored in .env — keep this file private"
 fi
 
+# An older .env can lack the address this server answers on. Keep the one it
+# uses now, and only look for it when nothing runs yet.
+for entry in CLASSGUARD_HOST:classguard-postgres DNS_BIND_IP:classguard-dns; do
+  name="${entry%%:*}"
+  grep -q "^${name}=." .env && continue
+  address=$(docker inspect -f '{{range .HostConfig.PortBindings}}{{range .}}{{println .HostIp}}{{end}}{{end}}' "${entry#*:}" 2>/dev/null | grep -m1 . || true)
+  [[ -n "$address" ]] || address=$(ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1) || true
+  sed -i "/^${name}=/d" .env
+  printf '\n%s=%s\n' "$name" "${address:-127.0.0.1}" >> .env
+  info "Added $name to .env: ${address:-127.0.0.1}"
+done
+
 # Source DB_PASSWORD for use below. Same set -e trap as NODE_ROLE below: a
 # failed grep inside an assignment substitution exits the script silently,
 # so check it explicitly and fail with a message instead.
@@ -256,6 +268,12 @@ docker compose build --parallel
 
 progress database
 section "Step 6 — Start services"
+# The download can put a new pg_hba.conf in place, while the running database has
+# the old one open. Servers that copy this one's database stay in the list.
+PG_HBA=infrastructure/postgres/pg_hba.conf
+while IFS= read -r line; do
+  grep -qxF "$line" "$PG_HBA" || echo "$line" >> "$PG_HBA"
+done < <(timeout 10 docker exec classguard-postgres grep '^hostssl replication replicator ' /etc/postgresql/pg_hba.conf 2>/dev/null || true)
 info "Starting postgres and redis first..."
 timeout 60 docker compose up -d postgres redis || error "docker compose up -d postgres redis timed out after 60s — check: docker compose logs postgres"
 
@@ -271,6 +289,11 @@ timeout 60 docker compose up -d postgres redis || error "docker compose up -d po
 info "Waiting for postgres to be healthy..."
 if ! timeout 120 docker compose up -d --wait postgres redis; then
   error "PostgreSQL/Redis did not become healthy in time — check: docker compose logs postgres"
+fi
+# Opened again only when it isn't the same file any more.
+if [[ "$(timeout 10 docker exec classguard-postgres stat -c %i /etc/postgresql/pg_hba.conf)" != "$(stat -c %i "$PG_HBA")" ]]; then
+  timeout 60 docker compose restart postgres
+  timeout 120 docker compose up -d --wait postgres || error "PostgreSQL did not come back after a restart — check: docker compose logs postgres"
 fi
 info "PostgreSQL is ready"
 

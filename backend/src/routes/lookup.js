@@ -1,5 +1,5 @@
 // GET /api/v1/lookup?ip=<ip-address> — external read-only endpoint for
-// PrintOps (print.brookfieldr3.org) to resolve a printing client's IP to
+// PrintOps to resolve a printing client's IP to
 // its MAC address. PrintOps sits on a different subnet than printing
 // clients, so its own ARP table never has an entry for them; ClassGuard
 // sits on the client subnets and already tracks DHCP leases, so it's the
