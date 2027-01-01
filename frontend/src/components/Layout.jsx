@@ -17,7 +17,7 @@ import {
   mdiCameraOutline,
   mdiLockOutline,
   mdiLock,
-  mdiRobotOutline,
+  mdiRobotOutline, mdiSchoolOutline,
   mdiForumOutline,
   mdiIpNetworkOutline,
   mdiDnsOutline,
@@ -73,7 +73,7 @@ import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.56.3';
+const VERSION = '0.59.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -425,6 +425,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/policies', group: 'Policies & Groups', icon: mdiFileDocumentOutline, label: 'Policies' },
       { to: '/admin/filter-groups', group: 'Policies & Groups', icon: mdiAccountGroupOutline, label: 'Filter Groups' },
       { to: '/admin/policy-simulator', group: 'Policies & Groups', icon: mdiFilterOutline, label: 'Filter Simulator' },
+      { to: '/admin/school-filters', group: 'Policies & Groups', icon: mdiSchoolOutline, label: 'School Filters' },
       { to: '/admin/groups', group: 'Policies & Groups', icon: mdiAccountGroupOutline, label: 'Groups' },
       { to: '/admin/blocklists', group: 'Websites & Pictures', icon: mdiShieldOutline, label: 'Blocklists' },
       { to: '/admin/categories', group: 'Websites & Pictures', icon: mdiTagOutline, label: 'Categories' },

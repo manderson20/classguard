@@ -73,7 +73,7 @@ test('an approved site opens for the people chosen, for as long as chosen', { sk
       `INSERT INTO lesson_sessions (class_id, teacher_id, is_active, restriction_mode) VALUES ($1, $2, true, 'focus') RETURNING id`, [cls.id, teacher.id]);
     await require('../src/services/policyResolver').invalidatePolicy(student.id);
     const during = await resolvePolicy(student.id);
-    assert.deepEqual([during.mode, during.siteAccess], ['lesson', undefined]);
+    assert.deepEqual([during.mode, during.resolvedAllowDomains.includes(site)], ['lesson', false]);
     await query('DELETE FROM lesson_sessions WHERE id = $1', [lesson.id]);
     await require('../src/services/policyResolver').invalidatePolicy(student.id);
 

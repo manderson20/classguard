@@ -29,6 +29,7 @@ import UserDetail      from './pages/admin/UserDetail';
 import PoliciesPage      from './pages/admin/PoliciesPage';
 import PolicyEditor      from './pages/admin/PolicyEditor';
 import PolicySimulator     from './pages/admin/PolicySimulator';
+import SchoolFiltersPage   from './pages/admin/SchoolFiltersPage';
 import UnblockRequestsPage from './pages/admin/UnblockRequestsPage';
 import GroupsPage          from './pages/admin/GroupsPage';
 import CustomRolesPage     from './pages/admin/CustomRolesPage';
@@ -187,6 +188,7 @@ export default function App() {
         <Route path="/admin/policies"               element={<PoliciesPage />} />
         <Route path="/admin/policies/:policyId"     element={<PolicyEditor />} />
         <Route path="/admin/policy-simulator"        element={<PolicySimulator />} />
+        <Route path="/admin/school-filters"          element={<SchoolFiltersPage />} />
         <Route path="/admin/unblock-requests"        element={<UnblockRequestsPage />} />
         <Route path="/admin/groups"                 element={<GroupsPage />} />
         <Route path="/admin/filter-groups"          element={<FilterGroupsPage />} />

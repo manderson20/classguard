@@ -40,20 +40,20 @@ const onSite = (url, host) => {
 
 // Leaves the page, if the tab is still on that site and the student has no
 // unblock code for it.
-export async function leaveBlockedSite(tabId, host) {
+export async function leaveBlockedSite(tabId, host, reason = 'policy') {
   const { cg_overrides = [] } = await chrome.storage.local.get('cg_overrides');
   if (cg_overrides.some(o => new Date(o.expires_at).getTime() > Date.now() && onSite(`https://${host}`, o.domain))) return;
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (!tab || !onSite(tab.url, host)) return;
   await chrome.tabs.update(tabId, {
-    url: chrome.runtime.getURL(`/blocked.html?reason=policy&site=${encodeURIComponent(host)}`),
+    url: chrome.runtime.getURL(`/blocked.html?reason=${reason}&site=${encodeURIComponent(host)}`),
   }).catch(() => {}); // tab already closed
 }
 
 // reply: the server's answer to tab-event. capture(host, slug) takes the
 // picture; onBlocked() downloads the new block list.
 export async function handleSiteReply(tabId, reply, { capture, onBlocked }) {
-  if (reply?.blockSite) return leaveBlockedSite(tabId, reply.blockSite.host);
+  if (reply?.blockSite) return leaveBlockedSite(tabId, reply.blockSite.host, reply.blockSite.byTeacher ? 'lesson' : 'policy');
   if (reply?.screenshotSite) return photograph(tabId, reply.screenshotSite, capture);
   if (!reply?.checkSite) return;
 

@@ -17,7 +17,7 @@ const CONFIGS = {
     cls:     'lesson',
     badge:   'Active Lesson',
     heading: 'Website Not Allowed During Lesson',
-    message: 'Your teacher has restricted internet access to specific sites for this lesson.',
+    message: 'Your teacher has limited which websites can be used during this lesson.',
   },
   penalty: {
     emoji:   '⚠️',
@@ -157,7 +157,8 @@ chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding,
 
   // Lesson mode — show allowed domains
   if (reason === 'lesson') {
-    const domains = policy?.resolvedAllowDomains || [];
+    // A class that blocks some sites has no list of allowed ones.
+    const domains = policy?.mode === 'lesson' ? policy.lessonAllowDomains || policy.resolvedAllowDomains || [] : [];
     if (domains.length > 0) {
       const container = document.getElementById('allowed-list');
       const list      = document.getElementById('allowed-items');

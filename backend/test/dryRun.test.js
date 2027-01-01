@@ -37,7 +37,9 @@ test('Chrome gets no block rules while passive mode is on, and all of them after
   const open = await forChrome(policy);
   assert.deepEqual([open.resolvedDenyDomains, open.block_direct_ip, open.resolvedUrlRules.map(r => r.rule_type)], [[], false, ['allow']]);
   assert.deepEqual(open.resolvedAllowDomains, ['ok.example']);
-  assert.equal((await forChrome({ ...policy, mode: 'lesson' })).mode, 'lesson');
+  const inClass = await forChrome({ ...policy, mode: 'lesson', lessonSchoolBlocked: ['listed.example'] });
+  assert.deepEqual([inClass.mode, inClass.resolvedAllowDomains, inClass.lessonSchoolBlocked], ['lesson', ['ok.example', 'listed.example'], []],
+    'a class stays limited, but the school blocks nothing on the teacher’s list');
   store.delete(KEY);
   assert.deepEqual((await forChrome(policy)).resolvedDenyDomains, ['bad.example']);
 });

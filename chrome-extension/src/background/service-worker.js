@@ -12,6 +12,7 @@ import { handleSiteReply }        from '../lib/siteCheck.js';
 import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/imageCheck.js';
 import { connectSocket, isConnected } from '../lib/socket.js';
 import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
+import { limitTabs, openClassPages, openTab as createTab } from '../lib/classTools.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
@@ -52,6 +53,11 @@ chrome.webNavigation.onBeforeNavigate.addListener(onBeforeNavigate);
 chrome.webNavigation.onCommitted.addListener(checkSearchUrl, SEARCH_HOSTS);
 chrome.webNavigation.onHistoryStateUpdated.addListener(checkSearchUrl, SEARCH_HOSTS);
 registerLockdownListeners();
+chrome.tabs.onCreated.addListener(async (tab) => {
+  await limitTabs(tab, await getCachedPolicy(), (tabId, text) => {
+    chrome.tabs.sendMessage(tabId, { type: 'CG_SHOW_NOTICE', text }).catch(() => {});
+  });
+});
 
 // Message bridge for popup and content scripts
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
@@ -175,6 +181,7 @@ async function syncPolicy(jwtOverride) {
     });
     await enforcePolicy(policy);
     await applyLockdownState(policy);
+    await openClassPages(policy);
     chrome.runtime.sendMessage({ type: 'CG_POLICY_UPDATED', policy }).catch(() => {});
   } catch (err) {
     console.error('[ClassGuard] Policy sync failed:', err.message);
@@ -579,7 +586,7 @@ async function teacherOverride(code) {
 }
 
 async function openTab(url) {
-  await chrome.tabs.create(url ? { url } : {});
+  await createTab(url ? { url } : {});
 }
 
 // tabId (from a Live View frame's tabs list) closes that tab; without one,

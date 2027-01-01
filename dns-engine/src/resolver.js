@@ -95,14 +95,22 @@ async function resolveQuery(name, typeNum, sourceIp) {
   // penalty box is a deliberate, temporal full-network override and still
   // needs to be enforced here, not just at the extension.
   let policy;
+  let lesson = null;
+  // Tags dns_logs so a teacher can scope a student's history to a class
+  // session, in monitor-only sessions too.
+  let lessonSessionId = null;
   let openForPerson = []; // by an approved unblock request
   if (studentId) {
     // Depends on the device lookup, so it's the one read left sequential.
     const ouPolicy = await policyCache.getPolicy(studentId, sourceIp).catch(() => null);
-    if (ouPolicy?.mode === 'lesson' || ouPolicy?.mode === 'penalty_box') {
+    lessonSessionId = ouPolicy?.lessonSessionId || null;
+    if (ouPolicy?.mode === 'penalty_box') {
       policy = ouPolicy;
     } else {
+      // A class adds its own limits. What it lets through still has to pass
+      // the network's rules, like any other lookup.
       policy = networkPolicy;
+      lesson = ouPolicy;
       openForPerson = ouPolicy?.siteAccess || [];
     }
   } else {
@@ -112,11 +120,6 @@ async function resolveQuery(name, typeNum, sourceIp) {
   const isOpened = isInAllowList(domain, [...openForPerson, ...(policy?.siteAccess || [])]
     .filter(s => !s.until || new Date(s.until) > new Date()).map(s => s.host));
   const mode   = policy?.mode || 'standard';
-  // Tags dns_logs so a teacher can scope a student's history to a class
-  // session. Carried whenever an active session covers the student — in
-  // monitor-only sessions the mode stays 'standard' (normal policy decides
-  // the query) but the activity still belongs to the class session.
-  const lessonSessionId = policy?.lessonSessionId || null;
 
   const allowList = [
     ...(policy?.resolvedAllowDomains || []),
@@ -136,6 +139,20 @@ async function resolveQuery(name, typeNum, sourceIp) {
     return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
   }
 
+  // --- 4.5. The class a student is in -------------------------------------
+  const closedInClass = lesson && (lesson.mode === 'lesson'
+    ? !isInAllowList(domain, lesson.resolvedAllowDomains || [])
+    : isInAllowList(domain, lesson.lessonDenyDomains || [])
+      || (categoryResult.ok && (lesson.lessonBlockedCategories || []).includes(categoryResult.value)));
+  if (closedInClass) {
+    if (isDryRun) {
+      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'lesson_mode', dryRun: true });
+      return dryRunForward(domain, typeNum);
+    }
+    logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'lesson_mode' });
+    return { action: 'blocked', answers: [], blockReason: 'lesson_mode' };
+  }
+
   // --- 5. Explicit allow-list check (per-policy) --------------------------
   if (isInAllowList(domain, allowList)) {
     return forwardAndLog(domain, typeNum, sourceIp, studentId, deviceId, policyId, lessonSessionId, isDryRun);
@@ -149,15 +166,6 @@ async function resolveQuery(name, typeNum, sourceIp) {
     }
     logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'penalty_box' });
     return { action: 'blocked', answers: [], blockReason: 'penalty_box' };
-  }
-
-  if (mode === 'lesson') {
-    if (isDryRun) {
-      logQuery({ domain, action: 'dry_run_blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'lesson_mode', dryRun: true });
-      return dryRunForward(domain, typeNum);
-    }
-    logQuery({ domain, action: 'blocked', sourceIp, studentId, deviceId, policyId, lessonSessionId, blockReason: 'lesson_mode' });
-    return { action: 'blocked', answers: [], blockReason: 'lesson_mode' };
   }
 
   if (mode === 'open') {

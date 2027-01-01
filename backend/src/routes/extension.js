@@ -402,7 +402,10 @@ router.post('/tab-event', authenticate, async (req, res) => {
     try {
       const category = await getCategoryForDomain(hostname);
       if (req.user.role === 'student') {
-        site = await siteReview.onVisit({ studentId, hostname, category });
+        const { lessonBlockedCategories } = await resolvePolicy(studentId);
+        site = category && lessonBlockedCategories?.includes(category)
+          ? { block: { host: hostname, byTeacher: true } }
+          : await siteReview.onVisit({ studentId, hostname, category });
       }
       // The site check decides which unknown sites need a picture. Without it,
       // every one gets one.
