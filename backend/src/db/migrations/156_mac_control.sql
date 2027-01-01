@@ -3,6 +3,7 @@
 CREATE TABLE IF NOT EXISTS mac_screen_locks (
   student_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   message    TEXT,
+  locked_by  TEXT, -- the name the student sees
   locked_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ NOT NULL
 );
@@ -51,11 +52,16 @@ CREATE TABLE IF NOT EXISTS staff_override_codes (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_staff_override_codes_current ON staff_override_codes (user_id) WHERE replaced_at IS NULL;
 
--- Every code that was typed on a Mac. The Mac makes the id, so that a report it
--- sends twice counts once. staff_id is empty for a code that didn't work.
-CREATE TABLE IF NOT EXISTS mac_override_log (
+-- Every code that was typed on a student's device. A Mac makes the id itself, so
+-- that a report it sends twice counts once. staff_id is empty for a code that
+-- didn't work.
+CREATE TABLE IF NOT EXISTS staff_override_log (
   id            UUID PRIMARY KEY,
-  serial_number TEXT NOT NULL,
+  place         TEXT NOT NULL CHECK (place IN ('mac_app', 'chrome')),
+  system        TEXT CHECK (system IN ('cros', 'mac', 'win', 'linux')),
+  serial_number TEXT,
+  device_name   TEXT,
+  ip            TEXT,
   student_id    UUID REFERENCES users(id) ON DELETE SET NULL,
   staff_id      UUID REFERENCES users(id) ON DELETE SET NULL,
   screen        TEXT NOT NULL CHECK (screen IN ('lock', 'setup')),
@@ -63,4 +69,40 @@ CREATE TABLE IF NOT EXISTS mac_override_log (
   used_at       TIMESTAMPTZ NOT NULL,
   received_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX IF NOT EXISTS idx_mac_override_log_used ON mac_override_log (used_at DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_override_log_used ON staff_override_log (used_at DESC);
+CREATE INDEX IF NOT EXISTS idx_staff_override_log_student ON staff_override_log (student_id, used_at DESC);
+
+-- Every lock on a student's screen and how it ended. ClassGuard never changes
+-- or deletes these, apart from filling in the end and a year's retention.
+-- admin_id: an admin who was viewing ClassGuard as that teacher.
+CREATE TABLE IF NOT EXISTS screen_lock_history (
+  id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+  staff_id       UUID REFERENCES users(id) ON DELETE SET NULL,
+  admin_id       UUID REFERENCES users(id) ON DELETE SET NULL,
+  class_id       UUID REFERENCES classes(id) ON DELETE SET NULL,
+  class_name     TEXT,
+  classpulse     BOOLEAN NOT NULL DEFAULT false,
+  message        TEXT,
+  devices        JSONB NOT NULL DEFAULT '[]', -- where the student was connected
+  locked_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ended_at       TIMESTAMPTZ,
+  ended_how      TEXT,
+  ended_by       UUID REFERENCES users(id) ON DELETE SET NULL,
+  ended_admin_id UUID REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_screen_lock_history_locked  ON screen_lock_history (locked_at DESC);
+CREATE INDEX IF NOT EXISTS idx_screen_lock_history_student ON screen_lock_history (student_id, locked_at DESC);
+
+-- Locks from before this update. How they ended is only known when a teacher
+-- clicked Unlock.
+INSERT INTO screen_lock_history (student_id, staff_id, class_id, class_name, message, locked_at, ended_at, ended_how, ended_by)
+SELECT a.student_id, a.teacher_id, a.class_id, c.name, a.detail, a.created_at,
+       CASE WHEN a.next = 'unlock' THEN a.next_at END, CASE WHEN a.next = 'unlock' THEN 'teacher' ELSE 'unknown' END,
+       CASE WHEN a.next = 'unlock' THEN a.next_by END
+FROM (
+  SELECT *, LEAD(action_type) OVER w AS next, LEAD(created_at) OVER w AS next_at, LEAD(teacher_id) OVER w AS next_by
+  FROM teacher_actions WHERE action_type IN ('lock', 'unlock') AND student_id IS NOT NULL AND created_at > NOW() - INTERVAL '1 year'
+  WINDOW w AS (PARTITION BY student_id ORDER BY created_at, id)
+) a LEFT JOIN classes c ON c.id = a.class_id
+WHERE a.action_type = 'lock' AND NOT EXISTS (SELECT 1 FROM screen_lock_history);

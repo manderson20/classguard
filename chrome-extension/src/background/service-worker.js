@@ -517,7 +517,7 @@ async function onTabRemoved(tabId) {
 // ---------------------------------------------------------------------------
 async function lockScreen(data) {
   // Back-compat: pre-focus-lock callers passed a bare message string.
-  const { message = null, targetPath = null, allowPulse = false } =
+  const { message = null, lockedBy = null, targetPath = null, allowPulse = false } =
     typeof data === 'string' ? { message: data } : (data || {});
 
   // ClassPulse focus lock: exemptOrigin lets the content script leave the
@@ -526,7 +526,7 @@ async function lockScreen(data) {
   const serverUrl = allowPulse ? await getServerUrl() : null;
   const exemptOrigin = serverUrl ? new URL(serverUrl).origin : null;
 
-  const lockState = { message, allowPulse, exemptOrigin };
+  const lockState = { id: crypto.randomUUID(), message, lockedBy, allowPulse, exemptOrigin };
   await chrome.storage.local.set({ cg_locked: lockState });
 
   // Put the student on the session page before locking: focus an existing
@@ -553,6 +553,31 @@ async function unlockScreen() {
   for (const tab of tabs) {
     chrome.tabs.sendMessage(tab.id, { type: 'CG_UNLOCK_SCREEN' }).catch(() => {});
   }
+}
+
+// A staff member typed their code on the lock screen (pages/lock.js). Only the
+// server can tell whether it's right, so this needs a connection.
+async function teacherOverride(code) {
+  const { cg_locked: lock } = await chrome.storage.local.get('cg_locked');
+  const jwt = await getStoredJWT();
+  if (!jwt) return { error: 'This device isn\'t signed in to ClassGuard. Unlock it from the class page.' };
+  let res;
+  try {
+    const { os } = await chrome.runtime.getPlatformInfo();
+    res = await fetch(`${await getServerUrl()}/api/v1/extension/override`, {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt}` },
+      body:    JSON.stringify({ code, os }),
+    });
+  } catch {
+    return { error: 'Can\'t reach your school\'s ClassGuard server. Check the internet connection.' };
+  }
+  const answer = await res.json().catch(() => ({}));
+  if (!res.ok) return { error: answer.error || 'That didn\'t work. Unlock it from the class page.' };
+  // A code ends one lock. Another teacher may have locked it again since.
+  const { cg_locked: now } = await chrome.storage.local.get('cg_locked');
+  if (now?.id === lock?.id) await unlockScreen();
+  return { ok: true };
 }
 
 async function openTab(url) {
@@ -814,6 +839,9 @@ async function handleMessage(msg, sender) {
         return { error: e.message };
       }
     }
+
+    case 'CG_TEACHER_OVERRIDE':
+      return await teacherOverride(msg.code);
 
     // Student enters an override code from the block page
     case 'CG_VERIFY_OVERRIDE': {

@@ -170,7 +170,7 @@ covered && fail "the screen is covered before anyone asked for it"
 
 echo "== A teacher locks this Mac"
 open -a TextEdit
-live "{\"rev\":\"lock\",\"lock\":{\"message\":\"Eyes up, please\",\"seconds\":600},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
+live "{\"rev\":\"lock\",\"lock\":{\"id\":\"1\",\"by\":\"Terry Teacher\",\"message\":\"Eyes up, please\",\"seconds\":600},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
 until_ok 10 "the lock covers every display" covered
 until_ok 5 "ClassGuard gets the keyboard" in_front org.classguard.mac
 screencapture -x "$shots/locked.png"
@@ -182,7 +182,7 @@ until_ok 10 "unlocking uncovers the screen" not covered
 
 echo "== Teacher Override"
 if can_type; then
-  live "{\"rev\":\"lock2\",\"lock\":{\"message\":null,\"seconds\":600},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
+  live "{\"rev\":\"lock2\",\"lock\":{\"id\":\"2\",\"by\":\"Terry Teacher\",\"message\":null,\"seconds\":600},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
   until_ok 10 "the lock covers the screen" covered
   until_ok 5 "ClassGuard gets the keyboard" in_front org.classguard.mac
   press 'keystroke "u" using {control down, option down, command down}'
@@ -195,10 +195,10 @@ if can_type; then
   until_ok 5 "the server hears about it" received override-ok.json
   grep -Eq '"proof": "[0-9a-f]{64}"' "$work/override-ok.json" || fail "the report does not say whose code it was"
   grep -q setup-test-code "$work/override-ok.json" && fail "the code itself was sent"
-  live "{\"rev\":\"lock2b\",\"lock\":{\"message\":null,\"seconds\":596},\"blocked_apps\":[],\"chrome_only\":true,\"send_screen\":null,\"send_apps\":false}"
+  live "{\"rev\":\"lock2b\",\"lock\":{\"id\":\"2\",\"by\":\"Terry Teacher\",\"message\":null,\"seconds\":596},\"blocked_apps\":[],\"chrome_only\":true,\"send_screen\":null,\"send_apps\":false}"
   sleep 3
   covered && fail "the lock came back after Teacher Override"
-  live "{\"rev\":\"lock3\",\"lock\":{\"message\":null,\"seconds\":700},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
+  live "{\"rev\":\"lock3\",\"lock\":{\"id\":\"3\",\"by\":\"Terry Teacher\",\"message\":null,\"seconds\":600},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
   until_ok 10 "a new lock covers the Mac again" covered
   live "{\"rev\":\"open3\",$quiet}"
   until_ok 10 "unlocking uncovers the screen" not covered
@@ -207,7 +207,7 @@ else
 fi
 
 echo "== A lock ends by itself"
-live "{\"rev\":\"short\",\"lock\":{\"message\":null,\"seconds\":6},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
+live "{\"rev\":\"short\",\"lock\":{\"id\":\"4\",\"by\":\"Terry Teacher\",\"message\":null,\"seconds\":6},\"blocked_apps\":[],\"chrome_only\":false,\"send_screen\":null,\"send_apps\":false}"
 until_ok 6 "the lock starts" covered
 until_ok 12 "the lock runs out without the server" not covered
 

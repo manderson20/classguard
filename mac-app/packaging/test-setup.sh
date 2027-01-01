@@ -103,7 +103,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 except OSError: lock = ''
                 if 'rev' + lock != body.get('rev') or time.time() > until: break
                 time.sleep(0.2)
-            return self.answer({'rev': 'rev' + lock, 'lock': {'message': None, 'seconds': int(lock)} if lock else None,
+            return self.answer({'rev': 'rev' + lock, 'lock': {'id': lock, 'by': 'Terry Teacher', 'message': None, 'seconds': int(lock)} if lock else None,
                                 'blocked_apps': [], 'chrome_only': False, 'send_screen': None, 'send_apps': False})
         if what == 'override':
             open(work + ('/override-ok' if body.get('ok') and body.get('proof') else '/override-wrong'), 'w').close()

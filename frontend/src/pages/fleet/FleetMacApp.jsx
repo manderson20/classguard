@@ -132,7 +132,7 @@ function SettingsCard({ info }) {
       </label>
 
       <p className="text-sm text-slate-600">
-        Staff get past a locked Mac with their own code. See <Link className="text-blue-600 hover:underline" to="/fleet/override-codes">Mac Override Codes</Link>.
+        Staff get past a locked Mac with their own code. See <Link className="text-blue-600 hover:underline" to="/fleet/override-codes">Staff Override Codes</Link>.
       </p>
 
       <div className="grid sm:grid-cols-2 gap-4">

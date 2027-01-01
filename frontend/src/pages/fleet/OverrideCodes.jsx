@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
+import LockHistory from '../../components/LockHistory';
 
 const when = iso => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-const SCREENS = { lock: 'Teacher Override', setup: 'Setup screen' };
 
 function MyCode() {
   const qc = useQueryClient();
@@ -28,7 +28,7 @@ function MyCode() {
       <div>
         <h2 className="font-semibold text-slate-900">My code</h2>
         <p className="text-sm text-slate-500">
-          Unlocks any student&apos;s Mac that a teacher locked. Every use is recorded with your name, so keep it to yourself.
+          Unlocks any student&apos;s Chromebook, PC or Mac that a teacher locked. Every use is recorded with your name, so keep it to yourself.
         </p>
       </div>
       {isLoading && <p className="text-sm text-slate-500">Loading…</p>}
@@ -47,14 +47,14 @@ function MyCode() {
         </div>
       )}
       <div className="text-sm text-slate-600 space-y-1">
-        <p><strong className="font-medium text-slate-800">On a locked Mac:</strong> click Teacher Override, type your code and press Return.</p>
+        <p><strong className="font-medium text-slate-800">On a locked screen:</strong> click Teacher Override, type your code and press Return. It ends that one lock. If a teacher locks the student again, type it again.</p>
         {can('mac_setup_pause.edit') && (
           <p>
-            <strong className="font-medium text-slate-800">On the setup screen:</strong> press Control-Option-Command-U, type
+            <strong className="font-medium text-slate-800">On a Mac&apos;s setup screen:</strong> press Control-Option-Command-U, type
             your code and press Return. Setup is paused for an hour.
           </p>
         )}
-        <p>A new code reaches Macs within about a minute. If a student saw you type it, make a new one.</p>
+        <p>A new code works in Chrome right away, and on Macs with the ClassGuard app within about a minute. If a student saw you type it, make a new one.</p>
       </div>
     </div>
   );
@@ -86,9 +86,6 @@ function Everyone() {
   const { can } = useAuth();
   const canEdit = can('staff_codes.edit');
   const { data: people = [], error } = useQuery({ queryKey: ['override-codes'], queryFn: () => api.get('/staff-codes') });
-  const { data: log = [], error: logError } = useQuery({
-    queryKey: ['override-codes', 'log'], queryFn: () => api.get('/staff-codes/log'), refetchInterval: 30_000,
-  });
   const change = useMutation({
     mutationFn: ({ id, is_on }) => (is_on === undefined ? api.post(`/staff-codes/${id}/replace`) : api.patch(`/staff-codes/${id}`, { is_on })),
     onSuccess: () => {
@@ -97,15 +94,15 @@ function Everyone() {
     },
   });
   const nameOf = p => p.full_name || p.email;
-  const problem = error || logError || change.error;
+  const problem = error || change.error;
 
   return (
     <>
       {problem && <p className="text-sm text-red-600" role="alert">{problem.message}</p>}
       <Table
         title="Who has a code" columns={['Name', 'Status', 'Made', 'Last used', ...(canEdit ? [''] : [])]}
-        note={people.length ? 'Nobody can see another person\'s code. After you replace one, its owner finds the new code under My Mac Override Code.'
-          : 'Nobody yet. Staff make their own code under Classroom > My Mac Override Code.'}
+        note={people.length ? 'Nobody can see another person\'s code. After you replace one, its owner finds the new code under My Override Code.'
+          : 'Nobody yet. Staff make their own code under Classroom > My Override Code.'}
       >
         {people.map(p => (
           <tr key={p.id}>
@@ -130,41 +127,23 @@ function Everyone() {
           </tr>
         ))}
       </Table>
-      <Table
-        title="Codes typed on Macs" columns={['When', 'Who', 'Student', 'Mac', 'Screen']}
-        note={log.length ? 'The latest 200, kept for a year. Times come from the Mac\'s own clock.' : 'None yet.'}
-      >
-        {log.map(l => (
-          <tr key={l.id}>
-            <td className="px-5 py-2 whitespace-nowrap">
-              {when(l.used_at)}
-              {new Date(l.received_at) - new Date(l.used_at) > 5 * 60_000 && <div className="text-xs text-slate-500">Reported {when(l.received_at)}</div>}
-            </td>
-            <td className="px-5 py-2">
-              {!l.ok ? <span className="badge-yellow">Code didn&apos;t work</span> : l.staff || <span className="badge-yellow">Unknown code</span>}
-            </td>
-            <td className="px-5 py-2">{l.student || '—'}</td>
-            <td className="px-5 py-2"><div>{l.computer_name || l.serial_number}</div><div className="text-xs text-slate-500">{l.serial_number}</div></td>
-            <td className="px-5 py-2 whitespace-nowrap">{SCREENS[l.screen]}</td>
-          </tr>
-        ))}
-      </Table>
     </>
   );
 }
 
-// Override codes for Macs. `own`: only the person's own code.
+// Staff members' override codes for locked screens. `own`: only the person's own code.
 export default function OverrideCodes({ own = false }) {
   const { can } = useAuth();
   const hasOwn = can('class_control.edit') || can('mac_setup_pause.edit');
   return (
     <div className="p-6 max-w-5xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900 mb-1">{own ? 'My Mac Override Code' : 'Mac Override Codes'}</h1>
-        <p className="text-slate-500 text-sm">For Macs with version 0.5.0 or newer of the ClassGuard app. Codes also work while a Mac is offline.</p>
+        <h1 className="text-2xl font-bold text-slate-900 mb-1">{own ? 'My Override Code' : 'Staff Override Codes'}</h1>
+        <p className="text-slate-500 text-sm">For screens that a teacher locked, in Chrome on any device and in the ClassGuard app for Macs.</p>
       </div>
       {hasOwn && <MyCode />}
-      {!own && <Everyone />}
+      {!own && can('staff_codes.view') && <Everyone />}
+      {!own && can('lock_history.view') && <LockHistory />}
     </div>
   );
 }

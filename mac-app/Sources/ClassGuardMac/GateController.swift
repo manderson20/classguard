@@ -116,7 +116,7 @@ final class GateController {
         let isFinishing = (finishedUntil ?? .distantPast) > Date()
         step = nextStep
         shownLock = nextLock
-        let text = nextLock.map { CoverText(lockedWith: $0.message) }
+        let text = nextLock.map { CoverText(lockedBy: $0.by, message: $0.message) }
             ?? (nextStep != nil || isFinishing ? checklist(items, isFinished: isFinishing) : nil)
         if text != shownText {
             // Comes back to the front, with the new check mark.
@@ -277,7 +277,7 @@ final class GateController {
         let screen: OverrideReport.Screen = shownLock == nil ? .setup : .lock
         let hash = codes.match(code, for: screen, serialNumber: serial)
         tries.add(correct: hash != nil)
-        overrides.add(OverrideReport(serialNumber: serial, screen: screen, hash: hash))
+        overrides.add(OverrideReport(serialNumber: serial, screen: screen, lockID: shownLock?.id, hash: hash))
         guard hash != nil else { return "That code doesn't work here." }
         if let shownLock {
             overridden = shownLock

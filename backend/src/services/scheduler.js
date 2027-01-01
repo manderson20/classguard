@@ -34,6 +34,7 @@ const macLocation = require('./macLocation');
 const macAppUse = require('./macAppUse');
 const macControl = require('./macControl');
 const staffCodes = require('./staffCodes');
+const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
 
 // ---------------------------------------------------------------------------
@@ -454,7 +455,7 @@ async function endScheduledLessons() {
     const studentIds = await invalidatePoliciesForClass(class_id);
     for (const sid of studentIds) {
       events.emit('policy:updated', { studentId: sid });
-      events.emit('teacher:unlock_request', { studentId: sid });
+      events.emit('teacher:unlock_request', { studentId: sid, how: 'class_ended' });
     }
     await macControl.unblockApps({ classId: class_id });
   }
@@ -805,6 +806,7 @@ function startScheduler() {
     macAppUse.prune().catch(err => console.error('[scheduler] mac-app-use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
     staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));
+    lockHistory.prune().catch(err => console.error('[scheduler] lock-history prune error:', err.message));
   });
 
   // Passive mode results older than 400 days — daily 5:35am.

@@ -1,7 +1,8 @@
-// Each staff member's own override code, for the ClassGuard app on a student's
-// Mac: Teacher Override on a locked screen, and pausing the setup screen.
+// Each staff member's own override code. It ends a teacher's lock on any
+// student's device (Teacher Override), in Chrome and in the ClassGuard app for
+// Macs, and pauses the app's setup screen.
 //
-// The Mac checks a code itself, so it also works offline. It gets a fingerprint
+// Chrome sends the code here to be checked. The Mac checks a code itself, so it also works offline. It gets a fingerprint
 // of each code that works there, and a student may find those. They are of no
 // use without the code: a code has 45 random bits and every guess takes
 // ROUNDS hashes. They can't be used to report an override either, because a
@@ -11,7 +12,8 @@ const { promisify } = require('util');
 const { query, withTransaction } = require('../db');
 const { seal, open } = require('./secretBox');
 const { assignedUser } = require('./macAppUse');
-const { LOCK_MINUTES } = require('./macControl');
+const { LOCK_ID } = require('./macControl');
+const { deviceAt } = require('./lockHistory');
 const events = require('../events');
 
 const pbkdf2    = promisify(crypto.pbkdf2);
@@ -20,6 +22,7 @@ const LENGTH    = 9;
 const ROUNDS    = 600_000; // the Mac is told, so this can go up for new installs only
 const KEEP_DAYS = 365;
 const SCREENS   = ['lock', 'setup'];
+const SYSTEMS   = ['cros', 'mac', 'win', 'linux']; // as Chrome names them
 
 const generate  = () => Array.from({ length: LENGTH }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
 const pretty    = (code) => code.match(/.{1,3}/g).join('-');
@@ -37,7 +40,7 @@ const holds = (permission) => `(u.role = 'superadmin' OR EXISTS (
   SELECT 1 FROM custom_role_permissions p JOIN custom_roles r ON r.id = p.role_id
   WHERE p.permission_key = '${permission}'
     AND (r.base_role = u.role OR r.id IN (SELECT role_id FROM user_roles WHERE user_id = u.id))))`;
-// Teachers can unlock any student's Mac, not only their own students', so that
+// Teachers can unlock any student's device, not only their own students', so that
 // they can step in for each other. Every use is on record.
 const WORKING = `c.replaced_at IS NULL AND c.is_on AND u.is_active AND u.role <> 'student'
   AND (${holds('mac_setup_pause.edit')} OR ${holds('class_control.edit')})`;
@@ -97,7 +100,7 @@ const audit = (client, actorId, action, userId) => client.query(
 // it later. Returns an error, or null.
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 async function report(serial, body) {
-  const { id, screen, used_at: usedAt, ok, proof } = body;
+  const { id, screen, lock_id: lockId, used_at: usedAt, ok, proof } = body;
   if (typeof id !== 'string' || !UUID.test(id) || !SCREENS.includes(screen) || !Number.isInteger(usedAt) || typeof ok !== 'boolean') {
     return 'id, screen, used_at and ok are required';
   }
@@ -107,26 +110,45 @@ async function report(serial, body) {
   const studentId = student?.role === 'student' ? student.id : null;
   const staff = ok ? await whoSigned(proof, { id, serial, screen, usedAt }) : null;
   const { rowCount } = await query(
-    `INSERT INTO mac_override_log (id, serial_number, student_id, staff_id, screen, ok, used_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO staff_override_log (id, place, system, serial_number, student_id, staff_id, screen, ok, used_at) VALUES ($1, 'mac_app', 'mac', $2, $3, $4, $5, $6, $7)
      ON CONFLICT (id) DO NOTHING`, [id, serial, studentId, staff?.id || null, screen, ok, at]
   );
-  if (!rowCount || !staff || screen !== 'lock' || !studentId || Date.now() - at > LOCK_MINUTES * 60_000) return null;
+  if (!rowCount || !staff || screen !== 'lock' || !studentId) return null;
 
-  // Nothing to unlock if their code has stopped working, or a teacher has
-  // locked the student again since. A few seconds, because clocks differ.
+  // A code ends one lock. Nothing to unlock if that one is over, if a teacher
+  // has locked the student again since, or if the code has stopped working.
   const { rows: [now] } = await query(
     `SELECT EXISTS (SELECT 1 FROM staff_override_codes c JOIN users u ON u.id = c.user_id
                     WHERE c.code_hash = $1 AND ${WORKING}) AS works,
-            EXISTS (SELECT 1 FROM mac_screen_locks WHERE student_id = $2 AND locked_at > $3::timestamptz + INTERVAL '5 seconds') AS newer`,
-    [staff.code_hash, studentId, at]
+            EXISTS (SELECT 1 FROM mac_screen_locks WHERE student_id = $2 AND ${LOCK_ID} = $3) AS locked`,
+    [staff.code_hash, studentId, String(lockId)]
   );
-  if (!now.works || now.newer) return null;
-  events.emit('teacher:unlock_request', { studentId });
-  await query(
-    `INSERT INTO teacher_actions (teacher_id, student_id, action_type, detail) VALUES ($1, $2, 'unlock', 'Teacher Override on the Mac')`,
-    [staff.id, studentId]
-  );
+  if (now.works && now.locked) await unlock(studentId, staff.id, 'Teacher Override on the Mac', at);
   return null;
+}
+
+async function unlock(studentId, staffId, detail, at) {
+  events.emit('teacher:unlock_request', { studentId, how: 'override', staffId, at });
+  await query(
+    `INSERT INTO teacher_actions (teacher_id, student_id, action_type, detail) VALUES ($1, $2, 'unlock', $3)`, [staffId, studentId, detail]
+  );
+}
+
+// A code typed on the lock screen in Chrome. Is it right? Then the student is
+// unlocked everywhere.
+async function useInChrome(studentId, code, system, ip) {
+  const device = await deviceAt(ip, studentId);
+  const { rows: [staff] } = await query(
+    `SELECT u.id FROM staff_override_codes c JOIN users u ON u.id = c.user_id WHERE c.code_hash = $1 AND ${WORKING}`,
+    [await slowHash(code, await getSalt())]
+  );
+  await query(
+    `INSERT INTO staff_override_log (id, place, system, student_id, staff_id, screen, ok, used_at, device_name, serial_number, ip)
+     VALUES (gen_random_uuid(), 'chrome', $1, $2, $3, 'lock', $4, NOW(), $5, $6, $7)`,
+    [SYSTEMS.includes(system) ? system : null, studentId, staff?.id || null, !!staff, device.name, device.serial, String(ip).replace('::ffff:', '')]
+  );
+  if (staff) await unlock(studentId, staff.id, 'Teacher Override in Chrome');
+  return !!staff;
 }
 
 async function whoSigned(proof, signed) {
@@ -136,8 +158,8 @@ async function whoSigned(proof, signed) {
 }
 
 const prune = async () => {
-  await query('DELETE FROM mac_override_log WHERE used_at < NOW() - make_interval(days => $1)', [KEEP_DAYS]);
+  await query('DELETE FROM staff_override_log WHERE used_at < NOW() - make_interval(days => $1)', [KEEP_DAYS]);
   await query('DELETE FROM staff_override_codes WHERE replaced_at < NOW() - make_interval(days => $1)', [KEEP_DAYS]);
 };
 
-module.exports = { ROUNDS, normalize, slowHash, fingerprint, sign, forMac, mine, current, replace, setOn, report, prune };
+module.exports = { ROUNDS, normalize, slowHash, fingerprint, sign, forMac, mine, current, replace, setOn, report, useInChrome, prune };

@@ -40,7 +40,7 @@ Keep the profile and installer private$kb$),
 
 **File names.** The downloads carry the app's version, like `ClassGuard_Mac_App_v0.5.0.pkg` and `ClassGuard_MDM_Profile_v0.5.0-1.mobileconfig`. The last number of the profile goes up when its settings have changed. Your MDM and the Mac's list of profiles show the same number, so you can see which one is installed. The page says when the profile has changed since the last download. A new profile replaces the old one on the Mac.$kb$),
     $kb$- **Staff unlock code** — pauses the setup screen on one Mac for an hour, even without Wi-Fi. It isn't shown again after you save it, so write it down.$kb$,
-    $kb$- **Getting past a screen** — every staff member has their own code for that. See **Mac Override Codes**. Versions of the app before 0.5.0 had one shared staff unlock code, which no longer works.$kb$),
+    $kb$- **Getting past a screen** — every staff member has their own code for that. See **Staff Override Codes**. Versions of the app before 0.5.0 had one shared staff unlock code, which no longer works.$kb$),
     $kb$The staff unlock code gets you past that.$kb$,
     $kb$Sign in to the Mac as an administrator, or connect it to the internet: the setup screen's buttons open System Settings, where you can also choose a Wi-Fi network.
 
@@ -59,7 +59,7 @@ UPDATE kb_articles SET content_version = '0.47.0', updated_at = NOW(), content =
 
 These never apply to Macs assigned to staff, to Macs marked **Never cover** under **Device Fleet > Mac App**, or while an administrator of the Mac is signed in (unless your school covers those too).
 
-**Teacher Override** is the only button on a locked Mac. Click it, type your own override code and press Return. The Mac unlocks, and so do Chrome and the card on this page. Your code works on any student's Mac, so you can help in another teacher's class. Find it under **Classroom > My Mac Override Code** (see **Mac Override Codes**).
+**The lock screen** shows the student your name and your message, in Chrome and on a Mac. Its only button is **Teacher Override**: click it, type your own override code and press Return. That ends this one lock, on all the student's devices and on this page. Your code works on any student's device, so you can help in another teacher's class. Find it under **Classroom > My Override Code** (see **Staff Override Codes**).
 
 The toolbar also has **Launch Lesson**$kb$),
     $kb$**End Class** lifts Focus restrictions and unlocks locked screens.$kb$,
@@ -90,28 +90,48 @@ App use is deleted after a year.$kb$,
 ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO kb_articles (slug, title, category, content, page_paths, content_version) VALUES (
-  'mac-override-codes', 'Mac Override Codes', 'Device Fleet',
-  $kb$Every staff member has their own code for getting past a locked Mac, so it's always clear who did it. It needs version 0.5.0 of the ClassGuard app.
+  'staff-override-codes', 'Staff Override Codes', 'Device Fleet',
+  $kb$When a teacher locks a student's screen, the student sees who locked it and one button, **Teacher Override**. Every staff member has their own code for it, so it's always clear who unlocked a screen.
 
-**Your own code.** Open **Classroom > My Mac Override Code** and click **Make my code**. ClassGuard picks it, and no two people ever have the same one. Click **Show** to see it again. Capitals and dashes don't matter when you type it. If a student may have seen it, click **Make a new code**. The old one stops working within about a minute.
+**Your own code.** Open **Classroom > My Override Code** and click **Make my code**. ClassGuard picks it, and no two people ever have the same one. Click **Show** to see it again. Capitals and dashes don't matter when you type it. If a student may have seen it, click **Make a new code**. The old one stops working, on Macs with the ClassGuard app within about a minute.
 
-**On a Mac a teacher locked,** click **Teacher Override**, type your code and press Return. It works on any student's Mac, not only your own students'. The Mac, Chrome and the card on the class page unlock. A teacher can lock it again at any time.
+**On a locked screen,** click **Teacher Override**, type your code and press Return. It works on any student's device, not only your own students':
+- **Chromebooks, and Chrome on PCs and Macs.** There, a lock covers the websites in Chrome. This needs version 0.0.34 of the ClassGuard extension.
+- **Macs with the ClassGuard app** (version 0.5.0 or newer). There, a lock covers the whole Mac.
 
-**On the setup screen,** press Control-Option-Command-U, type your code and press Return. Setup is paused for an hour. There is no button for it, so that students don't see one. This needs the **Pause Mac setup** permission, which is meant for tech staff.
+The student is unlocked on all their devices and on the class page.
 
-**After 5 wrong codes** in a row, the Mac waits a minute before it takes another one.
+**A code ends one lock.** If you or another teacher lock the student again, the screen is covered again and the code has to be typed again.
 
-**Without internet,** codes still work, as long as the Mac has reached your ClassGuard server since it was last started. Only the Mac itself unlocks then, and the use is reported when it's back online. A code that you replaced or turned off keeps working on a Mac until that Mac is online again.
+**On a Mac's setup screen,** press Control-Option-Command-U, type your code and press Return. Setup is paused for an hour. There is no button for it, so that students don't see one. This needs the **Pause Mac setup** permission, which is meant for tech staff.
 
-**Who used which code.** **Device Fleet > Mac Override Codes** lists who has a code, and every code that was typed on a Mac: who, which student's Mac, when and on which screen. Wrong codes are listed too. **Unknown code** means that the Mac accepted a code, but the report doesn't match anyone's. Uses are kept for a year.
+**After 5 wrong codes** there is a wait of a minute.
+
+**Without internet:**
+- **In Chrome,** codes don't work, because only your ClassGuard server can check them. If a teacher unlocks the student in the meantime, Chrome unlocks when it's back online.
+- **In the Mac app,** codes still work, as long as the Mac has reached your server since it was last started. Only the Mac itself unlocks then, and the use is reported when it's back online. A code that you replaced or turned off keeps working on a Mac until that Mac is online again.
+
+**If a locked screen looks odd,** don't type your code there. A student could make a web page that looks like it. Unlock the student from the class page instead.
+
+**Looking into what happened.** **Lock and override history** lists every lock and every code that was typed, also wrong ones. Find it on the student's page (**Users**, then click the student), and for all students on **Device Fleet > Staff Override Codes**.
+- **For a lock:** who locked it, the class, the message, the devices the student had online, and how and when it ended: a teacher unlocked it, a code and whose, the class ended, or it was locked again. Locking a whole class adds a line for each student.
+- **For a code:** whose it was, when, and on which device. **Unknown code** means that a Mac accepted a code, but the report doesn't match anyone's.
+- **Viewing as** is shown when an administrator was using ClassGuard as that teacher.
+- Filter by staff member and date, or by student, and click **Export** for a spreadsheet with up to 20,000 lines.
+- Nobody can change or delete an entry. They are deleted after a year.
+- **Still locked** means that nobody has unlocked it. A Mac with the ClassGuard app unlocks by itself after 2 hours, and that isn't listed.
+- For locks from before version 0.47.0, there is no device, and sometimes no end.
 
 **Replace** gives someone a new code, which only they can see. **Turn off** stops it, and they can't make a new one until you turn it on again. A code also stops working when the person's account is turned off.
 
 **Who can do what** (see **Roles & Permissions**):
-- **Device controls** — have a code for locked Macs. Teachers have this.
-- **Pause Mac setup** — use it on the setup screen too.
-- **Mac Override Codes** — View shows the lists. Edit replaces codes and turns them off. Nobody can see another person's code.
+- **Device controls** — have a code for locked screens. Teachers have this.
+- **Pause Mac setup** — use it on a Mac's setup screen too.
+- **Staff Override Codes** — View shows who has a code. Edit replaces codes and turns them off. Nobody can see another person's code.
+- **Lock and Override History** — see the history, on students' pages too.
 
-Only super admins have the last two until you tick them for a role.$kb$,
+Only super admins have the last three until you tick them for a role.
+
+These codes don't open blocked websites. For that, see **Unblock Requests**.$kb$,
   '{/fleet/override-codes,/override-code}', '0.47.0')
 ON CONFLICT (slug) DO NOTHING;

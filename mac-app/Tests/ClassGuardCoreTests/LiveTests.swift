@@ -10,11 +10,11 @@ final class LiveTests: XCTestCase {
 
     func testReadsTheServersAnswer() throws {
         let json = #"""
-        {"rev":"abc","lock":{"message":null,"seconds":7200},
+        {"rev":"abc","lock":{"id":"1.5","by":"Terry Teacher","message":null,"seconds":7200},
          "blocked_apps":[{"id":"com.example.game","name":"Game","seconds":60}],"chrome_only":true,"send_screen":"thumb","send_apps":true}
         """#
         let answer = try JSONDecoder().decode(LiveAnswer.self, from: Data(json.utf8))
-        XCTAssertEqual(answer.lock, .init(message: nil, seconds: 7200))
+        XCTAssertEqual(answer.lock, .init(id: "1.5", by: "Terry Teacher", message: nil, seconds: 7200))
         XCTAssertEqual(answer.blockedApps, [.init(id: "com.example.game", name: "Game", seconds: 60)])
         XCTAssertEqual(answer.sendScreen, .thumb)
         XCTAssertTrue(answer.sendApps)
@@ -32,13 +32,13 @@ final class LiveTests: XCTestCase {
     }
 
     func testLockEndsByItself() {
-        let lock = ScreenLock(.init(message: "Eyes up", seconds: 60), now: now)
+        let lock = ScreenLock(.init(id: "1", message: "Eyes up", seconds: 60), now: now)
         XCTAssertTrue(lock.applies(administrator: false, settings: settings(), now: now))
         XCTAssertFalse(lock.applies(administrator: false, settings: settings(), now: now.addingTimeInterval(60)))
     }
 
     func testAdministratorsAreNotLockedOut() {
-        let lock = ScreenLock(message: nil, until: now.addingTimeInterval(60))
+        let lock = ScreenLock(id: "1", until: now.addingTimeInterval(60))
         XCTAssertFalse(lock.applies(administrator: true, settings: settings(), now: now))
         XCTAssertFalse(lock.applies(administrator: nil, settings: settings(), now: now), "not checked yet")
         XCTAssertTrue(lock.applies(administrator: true, settings: settings(administrators: true), now: now))
@@ -57,11 +57,10 @@ final class LiveTests: XCTestCase {
     }
 
     func testTeacherOverrideEndsOnlyTheLockThatShows() {
-        let lock = ScreenLock(.init(message: nil, seconds: 7200), now: now)
-        let sentAgain = ScreenLock(.init(message: nil, seconds: 6901), now: now.addingTimeInterval(300))
-        let lockedAnew = ScreenLock(.init(message: nil, seconds: 7200), now: now.addingTimeInterval(300))
+        let lock = ScreenLock(.init(id: "1", seconds: 7200), now: now)
+        let sentAgain = ScreenLock(.init(id: "1", seconds: 6901), now: now.addingTimeInterval(300))
+        let lockedAnew = ScreenLock(.init(id: "2", seconds: 7199), now: now.addingTimeInterval(1))
         XCTAssertTrue(sentAgain.isSame(as: lock))
         XCTAssertFalse(lockedAnew.isSame(as: lock))
-        XCTAssertFalse(ScreenLock(message: "Eyes up", until: lock.until).isSame(as: lock))
     }
 }

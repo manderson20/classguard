@@ -229,8 +229,8 @@ struct CoverText: Equatable {
     var isLock = false
     let ending: String
 
-    init(lockedWith message: String?) {
-        title = "Your teacher has locked your screen"
+    init(lockedBy name: String?, message: String?) {
+        title = "\(name ?? "Your teacher") has locked your screen"
         why = message ?? "Please look up and give them your attention."
         ending = "It unlocks by itself when your teacher is ready. Your work is still open."
         isLock = true

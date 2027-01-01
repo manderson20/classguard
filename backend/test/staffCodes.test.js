@@ -43,18 +43,31 @@ async function mac(path, body = {}, key = KEY) {
   return { status: res.status, body: await res.json() };
 }
 // What the app does with a code that someone types (StaffCode.swift).
-async function type(code, screen, { secondsAgo = 0, id = crypto.randomUUID() } = {}) {
+async function type(code, screen, { secondsAgo = 0, id = crypto.randomUUID(), lockId } = {}) {
   const hash = await codes.slowHash(code, salt);
   const usedAt = Math.floor(Date.now() / 1000) - secondsAgo;
-  return { id, screen, used_at: usedAt, ok: true, proof: codes.sign(hash, { id, serial: SERIAL, screen, usedAt }) };
+  return { id, screen, lock_id: lockId, used_at: usedAt, ok: true, proof: codes.sign(hash, { id, serial: SERIAL, screen, usedAt }) };
 }
 const worksOn = async (code) => {
   const { staff_codes: given } = (await mac('check-in')).body;
   const print = codes.fingerprint(await codes.slowHash(code, given.salt), SERIAL);
   return { lock: given.lock.includes(print), setup: given.setup.includes(print) };
 };
-const logged = async (id) => (await pool.query('SELECT staff_id, student_id, screen, ok FROM mac_override_log WHERE id = $1', [id])).rows[0];
-const lock = () => require('../src/services/macControl').lock(people.kid.id, null);
+const history = async (filters = '') => {
+  await require('../src/services/lockHistory').settled();
+  return (await call('boss', 'GET', `/lock-history?student_id=${people.kid.id}${filters}`)).body.entries;
+};
+const logged = async (id) => (await pool.query('SELECT staff_id, student_id, screen, ok FROM staff_override_log WHERE id = $1', [id])).rows[0];
+// Locks the student and returns the lock as their Mac gets it.
+const lock = async () => {
+  assert.equal((await call('boss', 'POST', '/extension/lock-request', { student_id: people.kid.id })).status, 200);
+  for (let i = 0; i < 100; i++) {
+    const { lock: now } = (await mac('live', { rev: null })).body;
+    if (now && now.id !== lock.last) { lock.last = now.id; return now; }
+    await new Promise(done => setTimeout(done, 20));
+  }
+  throw new Error('the lock did not arrive');
+};
 
 before(async () => {
   if (!HAS_DB) return;
@@ -62,6 +75,8 @@ before(async () => {
   const app = express();
   app.use(express.json());
   app.use('/mac-app', require('../src/routes/macApp'));
+  app.use('/extension', require('../src/routes/extension'));
+  app.use('/lock-history', require('../src/routes/lockHistory'));
   app.use('/staff-codes', require('../src/routes/staffCodes'));
   server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
@@ -83,7 +98,9 @@ before(async () => {
 after(async () => {
   if (!HAS_DB) return;
   const ids = Object.values(people).map(p => p.id);
-  await pool.query('DELETE FROM mac_override_log WHERE serial_number = $1', [SERIAL]);
+  await pool.query('DELETE FROM staff_override_log WHERE serial_number = $1', [SERIAL]);
+  await pool.query('DELETE FROM staff_override_log WHERE student_id = ANY($1)', [ids]);
+  await pool.query('DELETE FROM screen_lock_history WHERE student_id = ANY($1)', [ids]);
   await pool.query('DELETE FROM staff_override_codes WHERE user_id = ANY($1)', [ids]);
   await pool.query('DELETE FROM mac_screen_locks WHERE student_id = ANY($1)', [ids]);
   await pool.query('DELETE FROM mac_app_devices WHERE serial_number = $1', [SERIAL]);
@@ -110,7 +127,7 @@ test('everyone makes their own, and nobody sees another person\'s', options, asy
   assert.equal((await call('teacher', 'GET', '/staff-codes/mine')).body.code, code);
   assert.equal((await call('clerk', 'GET', '/staff-codes/mine')).status, 403);
   assert.equal((await call('teacher', 'GET', '/staff-codes')).status, 403);
-  assert.equal((await call('teacher', 'GET', '/staff-codes/log')).status, 403);
+  assert.equal((await call('teacher', 'GET', '/lock-history')).status, 403);
   assert.equal((await call('teacher', 'GET', '/staff-codes/mine', undefined, { impersonatedBy: { id: people.boss.id } })).status, 403);
 
   const list = await call('boss', 'GET', '/staff-codes');
@@ -136,8 +153,9 @@ test('a use unlocks the student everywhere and shows whose code it was', options
   const listen = ({ studentId }) => { if (studentId === people.kid.id) unlocked.push(studentId); };
   events.on('teacher:unlock_request', listen);
   try {
-    await lock();
-    const use = await type(code, 'lock');
+    const first = await lock();
+    assert.equal(first.by, 'boss', 'the student sees who locked it');
+    const use = await type(code, 'lock', { lockId: first.id });
     assert.equal((await mac('override', use, 'f'.repeat(64))).status, 403, 'only with the Mac\'s own key');
     assert.equal((await mac('override', { ...use, used_at: 'now' })).status, 400);
     assert.equal((await mac('override', use)).status, 200);
@@ -157,17 +175,76 @@ test('a use unlocks the student everywhere and shows whose code it was', options
     await mac('override', wrong);
     assert.deepEqual(await logged(wrong.id), { staff_id: null, student_id: people.kid.id, screen: 'setup', ok: false });
 
-    // Used offline ten minutes ago, and a teacher has locked the student since.
+    // A code ends one lock: a teacher has locked the student again since.
+    const second = await lock();
     await lock();
-    const late = await type(code, 'lock', { secondsAgo: 600 });
+    const late = await type(code, 'lock', { lockId: second.id });
     await mac('override', late);
     assert.equal((await logged(late.id)).staff_id, people.teacher.id);
     assert.equal(unlocked.length, 1, 'a newer lock stays');
 
-    const { body: log } = await call('boss', 'GET', '/staff-codes/log');
-    const row = log.find(l => l.id === use.id);
-    assert.deepEqual([row.staff, row.student, row.screen, row.ok], ['teacher', 'kid', 'lock', true]);
+    const entries = await history();
+    const row = entries.find(l => l.id === use.id);
+    assert.deepEqual([row.kind, row.staff, row.student, row.screen, row.ok], ['code', 'teacher', 'kid', 'lock', true]);
+    const locks = entries.filter(l => l.kind === 'lock').reverse();
+    assert.deepEqual(locks.map(l => [l.staff, l.ended_how, l.ended_by]),
+      [['boss', 'override', 'teacher'], ['boss', 'again', 'boss'], ['boss', null, null]]);
+    assert.deepEqual(locks[1].devices.map(d => [d.place, d.system, d.serial]), [['mac_app', 'mac', SERIAL]]);
   } finally { events.off('teacher:unlock_request', listen); }
+});
+
+test('the same code works on the lock screen in Chrome, checked by the server', options, async () => {
+  const { body: { code } } = await call('teacher', 'GET', '/staff-codes/mine');
+  const unlocked = [];
+  const listen = ({ studentId }) => { if (studentId === people.kid.id) unlocked.push(studentId); };
+  events.on('teacher:unlock_request', listen);
+  try {
+    assert.equal((await call('kid', 'POST', '/extension/override', { code: 'aaa-aaa-aaa', os: 'cros' })).status, 403);
+    assert.equal((await call('kid', 'POST', '/extension/override', { os: 'cros' })).status, 400);
+    assert.equal((await call('teacher', 'POST', '/extension/override', { code, os: 'cros' })).status, 400, 'only on a student\'s device');
+    assert.equal(unlocked.length, 0);
+    for (let i = 0; i < 2; i++) assert.equal((await call('kid', 'POST', '/extension/override', { code: code.toUpperCase(), os: 'win' })).status, 200);
+    assert.equal(unlocked.length, 2, 'the same code again for the next lock');
+
+    const mine = (await history()).filter(l => l.kind === 'code' && l.devices[0].place === 'chrome');
+    assert.deepEqual(mine.map(l => [l.devices[0].system, l.staff, l.ok]), [['win', 'teacher', true], ['win', 'teacher', true], ['cros', null, false]]);
+
+    for (let i = 0; i < 4; i++) await call('kid', 'POST', '/extension/override', { code: 'wrong', os: 'cros' });
+    assert.equal((await call('kid', 'POST', '/extension/override', { code, os: 'cros' })).status, 429, 'guessing takes long');
+  } finally { events.off('teacher:unlock_request', listen); }
+});
+
+test('the history says who, which class, what message and how it ended', options, async () => {
+  const { rows: [{ id: classId }] } = await pool.query('INSERT INTO classes (name, teacher_id) VALUES ($1, $2) RETURNING id', [`${tag} =Math`, people.teacher.id]);
+  await pool.query('INSERT INTO class_members (class_id, student_id) VALUES ($1, $2)', [classId, people.kid.id]);
+  const since = `&from=${new Date().toISOString()}`;
+  const viewing = { impersonatedBy: { id: people.boss.id } };
+  const body = { student_id: people.kid.id, class_id: classId, message: '=Eyes up' };
+  assert.equal((await call('teacher', 'POST', '/extension/lock-request', body, viewing)).status, 200);
+  await call('other', 'POST', '/extension/unlock-request', { student_id: people.kid.id }); // not their student
+  await call('boss', 'POST', '/extension/unlock-request', { student_id: people.kid.id });
+  await call('boss', 'POST', '/extension/unlock-request', { student_id: people.kid.id });
+  // ClassPulse sends its lock again to a student who comes back.
+  for (let i = 0; i < 2; i++) events.emit('teacher:lock_request', { studentId: people.kid.id, message: 'x', staffId: people.other.id, allowPulse: true });
+  events.emit('teacher:unlock_request', { studentId: people.kid.id, how: 'class_ended' });
+  events.emit('teacher:lock_request', { studentId: people.clerk.id, staffId: people.boss.id });
+
+  const entries = await history(since);
+  assert.deepEqual(entries.map(e => [e.staff, e.admin, e.class_name, e.message, e.ended_how, e.ended_by]), [
+    ['other', null, null, 'x', 'class_ended', null],
+    ['teacher', 'boss', `${tag} =Math`, '=Eyes up', 'teacher', 'boss'],
+  ]);
+  assert.equal((await history(`${since}&staff=other`)).length, 1);
+  assert.equal((await history(`${since}&staff=boss`)).length, 1, 'also finds who unlocked');
+  assert.equal((await history(`${since}&student=%25`)).length, 0);
+  assert.equal((await call('boss', 'GET', '/lock-history?student_id=x')).status, 400);
+  const { rows } = await pool.query('SELECT 1 FROM screen_lock_history WHERE student_id = $1', [people.clerk.id]);
+  assert.equal(rows.length, 0, 'staff are never locked');
+
+  const jwt = require('jsonwebtoken').sign({ userId: people.boss.id, role: 'superadmin' }, require('../src/config').jwt.secret);
+  const csv = await (await fetch(`${base}/lock-history/export.csv?student_id=${people.kid.id}${since}`, { headers: { authorization: `Bearer ${jwt}` } })).text();
+  assert.match(csv, /"Screen locked","kid","teacher \(boss viewing as them\)",.*"'=Eyes up"/);
+  for (const method of ['POST', 'PATCH', 'DELETE']) assert.equal((await call('boss', method, `/lock-history/${entries[0].id}`)).status, 404);
 });
 
 test('replacing, turning off, and leaving', options, async () => {

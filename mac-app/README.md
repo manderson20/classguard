@@ -24,7 +24,7 @@ Each Mac also has a key of its own. The installer makes it once, in `/Library/Cl
 | Setting | Where it comes from |
 | --- | --- |
 | Pop-up on or off | Device Fleet > Mac App |
-| Override codes | Each staff member's own, under Classroom > My Mac Override Code |
+| Override codes | Each staff member's own, under Classroom > My Override Code |
 | Pop-up for Location, and when Macs report where they are | Device Fleet > Mac App |
 | Which Macs are lost | System > Lost Mode > Macs |
 | Locks, app blocks | The live class page |
@@ -72,8 +72,8 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - **The screen** is captured only when someone is looking, sent once and never saved. The server ignores pictures it didn't ask for. The menu bar icon turns into an eye.
 - **Chrome only** closes every app that says it opens web pages, except Chrome, and does nothing on a Mac without Chrome.
 - None of this applies to administrators of the Mac (unless the server sends `gate_administrators`), and locks stay away during Safe Exam Browser.
-- **Teacher Override** is the only button on a locked Mac. Each staff member has their own code, which ends that lock on any student's Mac. A new lock covers the Mac again. After 5 wrong codes there is a wait of a minute.
-- The Mac checks codes by itself (`StaffCode.swift`), so they work offline too. With each check-in it gets a fingerprint of every code, made with PBKDF2 and its own serial number, and keeps those in memory only. Every code that is typed is reported (`POST /mac-app/override`), right or wrong, and waits in a file while the Mac is offline. The report is signed with the PBKDF2 hash, so a student who reads the fingerprints can't blame a teacher or unlock Chrome. The server then unlocks the student in Chrome and on the class page (`backend/src/services/staffCodes.js`).
+- **Teacher Override** is the only button on a locked Mac. Each staff member has their own code, which ends that lock on any student's Mac. The lock screen names who locked it. A code ends only the lock that shows (each has an `id`), so a new one covers the Mac again. After 5 wrong codes there is a wait of a minute.
+- The Mac checks codes by itself (`StaffCode.swift`), so they work offline too. With each check-in it gets a fingerprint of every code, made with PBKDF2 and its own serial number, and keeps those in memory only. Every code that is typed is reported (`POST /mac-app/override`), right or wrong, and waits in a file while the Mac is offline. The report is signed with the PBKDF2 hash, so a student who reads the fingerprints can't blame a teacher or unlock Chrome. The server then unlocks the student in Chrome and on the class page, unless the Mac was locked again since (`backend/src/services/staffCodes.js`).
 
 ## How it filters sites
 
@@ -147,7 +147,7 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 8 | Restart and log in | No pop-up, and the menu shows a green check mark for Screen Recording |
 | 9 | Turn the switch off | The pop-up returns |
 | 10 | Force-quit ClassGuard | It comes back by itself |
-| 11 | With Wi-Fi off, press Control-Option-Command-U on the setup screen and type an override code with **Pause Mac setup** | The pop-up goes away for an hour, and the use is listed under **Mac Override Codes** once the Mac is online. The screen has no button for it |
+| 11 | With Wi-Fi off, press Control-Option-Command-U on the setup screen and type an override code with **Pause Mac setup** | The pop-up goes away for an hour, and the use is listed under **Staff Override Codes** once the Mac is online. The screen has no button for it |
 | 12 | Start Safe Exam Browser while the pop-up is up | The pop-up gets out of the way |
 | 13 | Use the pop-up with VoiceOver on | Every step and button is read aloud |
 | 14 | Open **Device Fleet > Mac App** in ClassGuard | The Mac is listed, with the right user and permission |
@@ -161,9 +161,9 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 22 | Use Notes for a few minutes, then open **Device Fleet > Mac App Use** | Notes is listed for the assigned student, with about the right time |
 | 23 | Leave the Mac untouched for 10 minutes with an app open, then lock it | At most 5 of those minutes are added |
 | 24 | Restart the Mac | **Uptime** starts again from zero |
-| 25 | Click **Lock Mac**, then try Command-Tab, Spotlight, a full-screen app and Force Quit on the Mac | The lock covers every display within a few seconds and nothing gets past it |
+| 25 | Click **Lock Mac**, then try Command-Tab, Spotlight, a full-screen app and Force Quit on the Mac | The lock covers every display within a few seconds, says who locked it, and nothing gets past it |
 | 26 | Turn off the Mac's Wi-Fi while it is locked, turn it on again and click **Unlock** | It stays locked, then unlocks |
-| 27 | Lock it again, click **Teacher Override** and type a wrong code, then your own | The Mac and Chrome unlock, and so does the card on the class page. Both codes are listed under **Mac Override Codes**, with your name. **Lock Mac** works again |
+| 27 | Lock it again, click **Teacher Override** and type a wrong code, then your own | The Mac and Chrome unlock, and so does the card on the class page. Both codes are listed under **Staff Override Codes**, with your name. **Lock Mac** works again |
 | 28 | Turn on **Close browsers other than Google Chrome** and open Safari | Safari closes, and a message says to use Chrome |
 | 29 | Sign in to the Mac as an administrator and click **Lock Mac** | The Mac isn't covered |
 | 30 | Turn on **Filter websites in every app**, push the new profile, then open a blocked site in Safari and in Firefox | macOS asks nothing, the list says **Site filter: On**, and the site doesn't open. Write it down if macOS does ask |

@@ -22,7 +22,7 @@ MainActor.assumeIsolated {
         let isLast = { (name: String) in arguments.last == name }
         let screen = SetupItem(.screenRecording, missing: ["location", "location-settings", "done"].contains(arguments.last) ? nil : .screenRecording)
         let place = SetupItem(.location, missing: isLast("done") ? nil : isLast("location-settings") ? .turnOnLocation : .askLocation)
-        let text = isLast("lock") || isLast("lock-code") ? CoverText(lockedWith: nil) : CoverText(
+        let text = isLast("lock") || isLast("lock-code") ? CoverText(lockedBy: "Terry Teacher", message: nil) : CoverText(
             items: [screen, place, SetupItem(.siteFilter, missing: nil)], organization: "Example School",
             needsAdministrator: false, alwaysReporting: false, isFinished: isLast("done"))
         let size = isLast("small") ? NSSize(width: 1024, height: 665) : NSSize(width: 1440, height: 900)

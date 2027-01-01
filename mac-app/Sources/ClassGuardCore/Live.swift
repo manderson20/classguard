@@ -21,6 +21,10 @@ public struct LiveRequest: Codable {
 /// back right now.
 public struct LiveAnswer: Codable, Equatable {
     public struct Lock: Codable, Equatable {
+        /// A new one each time a teacher locks this Mac.
+        public var id: String
+        /// The name of who locked it, if the server knows.
+        public var by: String?
         public var message: String?
         /// How long it lasts unless the server says otherwise. A length of time,
         /// because this Mac's clock can be wrong.
@@ -99,16 +103,20 @@ public struct LiveReply: Codable {
 
 /// A teacher's lock on this Mac.
 public struct ScreenLock: Equatable {
+    public var id: String
+    public var by: String?
     public var message: String?
     public var until: Date
 
-    public init(message: String?, until: Date) {
+    public init(id: String, by: String? = nil, message: String? = nil, until: Date) {
+        self.id = id
+        self.by = by
         self.message = message
         self.until = until
     }
 
     public init(_ lock: LiveAnswer.Lock, now: Date = Date()) {
-        self.init(message: lock.message, until: now.addingTimeInterval(lock.seconds))
+        self.init(id: lock.id, by: lock.by, message: lock.message, until: now.addingTimeInterval(lock.seconds))
     }
 
     /// Never for an administrator of this Mac, unless the server says to, and
@@ -118,9 +126,7 @@ public struct ScreenLock: Equatable {
         return until > now
     }
 
-    /// The server sends a lock again when something else changes, with the time
-    /// that is left. Locking the Mac anew starts that time from the beginning.
-    public func isSame(as other: ScreenLock) -> Bool {
-        message == other.message && abs(until.timeIntervalSince(other.until)) < 10
-    }
+    /// The server sends a lock again when something else changes. A code ends one
+    /// lock, so the next one covers this Mac again, however soon it comes.
+    public func isSame(as other: ScreenLock) -> Bool { id == other.id }
 }

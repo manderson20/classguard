@@ -825,7 +825,7 @@ export default function ActiveLesson() {
       members: (prev.members || []).map(m => (m.id === studentId ? { ...m, screen_locked: screenLocked } : m)),
     }));
   const lock        = useMutation({
-    mutationFn: (studentId) => api.post('/extension/lock-request', { student_id: studentId }),
+    mutationFn: (studentId) => api.post('/extension/lock-request', { student_id: studentId, class_id: classId }),
     onMutate:   (studentId) => setScreenLocked(studentId, true),
     onSettled:  () => queryClient.invalidateQueries({ queryKey: ['class', classId] }),
   });
@@ -836,7 +836,7 @@ export default function ActiveLesson() {
   });
   // For the selected students, or the whole class.
   const lockMany     = useMutation({
-    mutationFn: ({ ids, on }) => api.post(`/extension/${on ? 'lock' : 'unlock'}-request`, { student_ids: ids }),
+    mutationFn: ({ ids, on }) => api.post(`/extension/${on ? 'lock' : 'unlock'}-request`, { student_ids: ids, class_id: classId }),
     onMutate:   ({ ids, on }) => ids.forEach(id => setScreenLocked(id, on)),
     onSettled:  () => queryClient.invalidateQueries({ queryKey: ['class', classId] }),
   });

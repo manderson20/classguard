@@ -8,7 +8,8 @@ const { loadUser } = require('../middleware/auth');
 const { can } = require('../services/permissions');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { includesNeverLocked } = require('../services/neverLocked');
-const { recordScreenLock } = require('../services/screenLock');
+const { recordScreenLock, wasUnlocked } = require('../services/screenLock');
+const lockHistory = require('../services/lockHistory');
 
 const setupSockets = (io) => {
   // Authenticate every socket connection with the same JWT used by the REST API
@@ -40,6 +41,9 @@ const setupSockets = (io) => {
     // have open.
     if (role && role !== 'student') {
       socket.join('role:staff');
+    } else {
+      // In case the screen was unlocked while this device was offline.
+      wasUnlocked(userId).then(yes => { if (yes) socket.emit('lock:release'); }).catch(() => {});
     }
 
     // Urgent AI chats only reach people who may read them.
@@ -327,13 +331,25 @@ const setupSockets = (io) => {
 
   // Remote device commands — same shape as screenshot_request above, one
   // event in, one matching command out to the student's extension socket.
-  events.on('teacher:lock_request', async ({ studentId, message, targetPath, allowPulse }) => {
+  // For the lock history: the browsers this student has open.
+  lockHistory.addSource(async (studentId) => {
+    const found = new Map();
+    for (const { handshake } of await io.in(`student:${studentId}`).fetchSockets()) {
+      // The proxy in front of this server adds the last address.
+      const ip = (handshake.headers['x-forwarded-for'] || handshake.address || '').split(',').pop().trim().replace('::ffff:', '');
+      const system = lockHistory.systemOf(handshake.headers['user-agent']);
+      found.set(`${ip} ${system}`, { place: 'chrome', system, ip });
+    }
+    return Promise.all([...found.values()].map(async d => ({ ...d, ...await lockHistory.deviceAt(d.ip, studentId) })));
+  });
+
+  events.on('teacher:lock_request', async ({ studentId, message, lockedBy, targetPath, allowPulse }) => {
     // Also covers ClassPulse, which locks everyone on the class list.
     if (!studentId || await includesNeverLocked([studentId]).catch(() => true)) return;
     // targetPath/allowPulse: ClassPulse focus-lock — the extension opens the
     // session page and exempts it from the overlay so students can still
     // answer questions while everything else is locked.
-    io.to(`student:${studentId}`).emit('lock:engage', { message, targetPath, allowPulse });
+    io.to(`student:${studentId}`).emit('lock:engage', { message, lockedBy, targetPath, allowPulse });
     recordScreenLock(studentId, true).catch(() => {});
   });
 

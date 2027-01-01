@@ -10,6 +10,7 @@ const events = require('../events');
 const { assignedUser } = require('./macAppUse');
 const { includesNeverLocked } = require('./neverLocked');
 const { isOn } = require('./dryRun');
+const lockHistory = require('./lockHistory');
 
 const WAIT_MS       = 25_000;
 const CONNECTED_MS  = 45_000;
@@ -18,6 +19,8 @@ const APPS_KEPT_MS  = 60_000;
 const NOTICE_MS     = 60_000;
 const LOCK_MINUTES  = 120;
 const MAX_APPS      = 200;
+// SQL: names one lock. Locking the same student again makes a new one.
+const LOCK_ID       = 'EXTRACT(EPOCH FROM locked_at)::text';
 
 // Same list as BlockList.swift. Quitting these would break the Mac or a
 // student's accessibility tools.
@@ -38,6 +41,13 @@ const macOf = (serial) => {
 };
 const connectedMacs = (studentId) =>
   [...macs.values()].filter(m => m.studentId === studentId && Date.now() - m.seenAt < CONNECTED_MS);
+lockHistory.addSource(async (studentId) => {
+  const serials = [...macs].filter(([, m]) => m.studentId === studentId && Date.now() - m.seenAt < CONNECTED_MS).map(([serial]) => serial);
+  if (!serials.length) return [];
+  const { rows } = await query(
+    `SELECT 'mac_app' AS place, 'mac' AS system, computer_name AS name, serial_number AS serial FROM mac_app_devices WHERE serial_number = ANY($1)`, [serials]);
+  return rows;
+});
 const isConnected = (studentId) => connectedMacs(studentId).length > 0;
 
 function wake(studentId) {
@@ -72,7 +82,7 @@ async function desiredState(serial) {
   if (!user || user.role !== 'student') return { studentId: null, ...NOTHING };
   if (mac?.never_cover || await includesNeverLocked([user.id])) return { studentId: user.id, ...NOTHING };
   const { rows: [lock] } = await query(
-    `SELECT message, expires_at, CEIL(EXTRACT(EPOCH FROM expires_at - NOW()))::int AS seconds
+    `SELECT ${LOCK_ID} AS id, locked_by AS by, message, expires_at, CEIL(EXTRACT(EPOCH FROM expires_at - NOW()))::int AS seconds
      FROM mac_screen_locks WHERE student_id = $1 AND expires_at > NOW()`, [user.id]
   );
   const { rows: blocks } = await query(
@@ -87,7 +97,7 @@ async function desiredState(serial) {
 
 const revision = ({ lock, blocked_apps, chrome_only }) =>
   crypto.createHash('sha256').update(JSON.stringify([
-    lock && [lock.message, lock.expires_at], blocked_apps.map(b => [b.id, b.name, b.expires_at]), chrome_only,
+    lock && [lock.id, lock.by, lock.message, lock.expires_at], blocked_apps.map(b => [b.id, b.name, b.expires_at]), chrome_only,
   ])).digest('hex').slice(0, 16);
 
 // Resolves with what to tell the Mac, or null when the Mac hung up (`closed` is
@@ -179,11 +189,11 @@ async function openApps(studentIds, waitMs = 4000) {
     .sort((a, b) => b.students - a.students || a.name.localeCompare(b.name));
 }
 
-async function lock(studentId, message) {
+async function lock(studentId, message, lockedBy = null) {
   await query(
-    `INSERT INTO mac_screen_locks (student_id, message, expires_at) VALUES ($1, $2, NOW() + make_interval(mins => $3))
-     ON CONFLICT (student_id) DO UPDATE SET message = EXCLUDED.message, locked_at = NOW(), expires_at = EXCLUDED.expires_at`,
-    [studentId, clean(message, 300) || null, LOCK_MINUTES]
+    `INSERT INTO mac_screen_locks (student_id, message, locked_by, expires_at) VALUES ($1, $2, $3, NOW() + make_interval(mins => $4))
+     ON CONFLICT (student_id) DO UPDATE SET message = EXCLUDED.message, locked_by = EXCLUDED.locked_by, locked_at = NOW(), expires_at = EXCLUDED.expires_at`,
+    [studentId, clean(message, 300) || null, clean(lockedBy, 100) || null, LOCK_MINUTES]
   );
   wake(studentId);
 }
@@ -226,13 +236,13 @@ const inOrder = (work) => {
   last = last.then(work).catch(err => console.error('[mac-control]', err.message));
   return last;
 };
-events.on('teacher:lock_request', ({ studentId, message, targetPath, allowPulse }) => {
+events.on('teacher:lock_request', ({ studentId, message, lockedBy, targetPath, allowPulse }) => {
   // ClassPulse locks students to its own page, which they need Chrome for.
-  if (studentId && !targetPath && !allowPulse) inOrder(() => lock(studentId, message));
+  if (studentId && !targetPath && !allowPulse) inOrder(() => lock(studentId, message, lockedBy));
 });
 events.on('teacher:unlock_request', ({ studentId }) => { if (studentId) inOrder(() => unlock(studentId)); });
 events.on('admin:liveview_request', ({ studentId, size }) => ask(studentId, { frame: size === 'thumb' ? 'thumb' : 'full' }));
 
 module.exports = {
-  LOCK_MINUTES, canBlock, clean, isConnected, waitForChange, receive, openApps, lock, unlock, blockApp, unblockApps, notify, prune,
+  LOCK_ID, canBlock, clean, isConnected, waitForChange, receive, openApps, lock, unlock, blockApp, unblockApps, notify, prune,
 };

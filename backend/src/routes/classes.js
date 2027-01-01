@@ -385,7 +385,7 @@ router.delete('/:id/lessons/:lessonId', requirePermission('my_classes.edit'), as
     events.emit('policy:updated', { studentId: sid });
     // A lock is a deliberate, temporary state for this lesson — don't leave
     // a student locked out of their own browser once the period has ended.
-    events.emit('teacher:unlock_request', { studentId: sid });
+    events.emit('teacher:unlock_request', { studentId: sid, how: 'class_ended', staffId: userId, adminId: req.user.impersonatedBy?.id });
   }
   await macControl.unblockApps({ classId: req.params.id });
 

@@ -6,6 +6,7 @@ import Avatar from '../../components/Avatar';
 import { accountTypeLabel } from '../../lib/accountTypes';
 import { useAuth } from '../../contexts/AuthContext';
 import LiveViewModal from '../../components/LiveViewModal';
+import LockHistory from '../../components/LockHistory';
 
 const ACTION_COLORS = {
   allowed: 'text-green-600',
@@ -291,6 +292,8 @@ export default function UserDetail() {
           )}
         </div>
       </div>
+
+      {user.role === 'student' && can('lock_history.view') && <div className="mt-6"><LockHistory studentId={user.id} /></div>}
 
       {/* Recent activity — DNS-level and extension-level side by side, same window */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">

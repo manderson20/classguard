@@ -101,6 +101,7 @@ const webConfig = {
   entry: {
     popup:            './src/pages/popup.js',
     blocked:          './src/pages/blocked.js',
+    lock:             './src/pages/lock.js',
     'content-script': './src/content/content-script.js',
     'youtube-filter': './src/content/youtube-filter.js',
     'google-search':  './src/content/google-search.js',

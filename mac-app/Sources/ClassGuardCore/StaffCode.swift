@@ -63,6 +63,8 @@ public struct OverrideReport: Codable, Equatable {
     /// The same each time this is sent, so the server counts it once.
     public var id: String
     public var screen: Screen
+    /// The lock that the code ended, so the server never ends a newer one.
+    public var lockID: String?
     /// Seconds since 1970.
     public var usedAt: Int
     public var ok: Bool
@@ -71,15 +73,17 @@ public struct OverrideReport: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case serialNumber = "serial_number"
+        case lockID = "lock_id"
         case usedAt = "used_at"
         case id, screen, ok, proof
     }
 
     /// - Parameter hash: from `StaffCodes.match`. nil: the code didn't work.
-    public init(serialNumber: String, screen: Screen, hash: String?, id: UUID = UUID(), now: Date = Date()) {
+    public init(serialNumber: String, screen: Screen, lockID: String? = nil, hash: String?, id: UUID = UUID(), now: Date = Date()) {
         self.serialNumber = serialNumber
         self.id = id.uuidString.lowercased()
         self.screen = screen
+        self.lockID = lockID
         usedAt = Int(now.timeIntervalSince1970)
         ok = hash != nil
         proof = hash.map { StaffCode.sign("\(self.id)|\(serialNumber.uppercased())|\(screen.rawValue)|\(usedAt)", with: $0) }
