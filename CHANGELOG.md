@@ -12,6 +12,20 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.67.4] - 2027-01-01
+
+### Changed
+
+- **A class that allows only some websites now opens only the teacher's list.** Before, every website on the school policy's own allow list stayed open too, so a long list imported from another filter left much open during class. A website on both lists still opens, also when the school blocks its category.
+- Google sign-in and the websites on the **Global Allowlist** (AI Classifier page) stay open in such a class, now also in Chrome.
+
+### Upgrade notes
+
+- If every class needs a website, such as your learning platform, put it on the Global Allowlist or on the teachers' filters before you update.
+- Migration 219 updates two help articles. No new permissions, and no new Chrome extension.
+
+---
+
 ## [0.67.3] - 2027-01-01
 
 ### Fixed

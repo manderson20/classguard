@@ -166,7 +166,7 @@ async function checkSite(classId, address) {
   for (const { id, full_name: name } of students) {
     const policy = await resolvePolicy(id);
     const only   = policy.mode === 'lesson'; // the class allows only its own list
-    const listed = only && isUnder(host, [...policy.lessonAllowDomains, ...policy.schoolAllowDomains]);
+    const listed = only && isUnder(host, policy.resolvedAllowDomains);
     const school = (onNetwork && !isUnder(host, (policy.siteAccess || []).map(s => s.host)))
       || (only ? isUnder(host, policy.lessonSchoolBlocked) || await blocks({ ...policy, mode: policy.schoolOpen ? 'open' : 'standard', resolvedAllowDomains: policy.schoolAllowDomains })
         : await blocks(policy));
