@@ -12,6 +12,23 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.65.0] - 2027-01-01
+
+### Added
+
+- **Unprotected Devices.** A new page under **Device Fleet** lists the student Chromebooks and Macs that are in use while ClassGuard isn't working on them, with the student, the school and what to do. Devices of staff are left out.
+  - **Chromebooks:** the extension never checked in, stopped checking in, or is an old version.
+  - **Macs:** no ClassGuard app, the app stopped checking in or is old, Screen Recording or Location is off, or the website filter is off.
+  - Devices that are only lying in a drawer are kept apart, and so are devices whose owner ClassGuard doesn't know.
+- **Permission "Unprotected Devices".** Super admins have it. Add it to the other roles that need the page.
+- **Two totals in Zabbix:** student Chromebooks and student Macs in use with a ClassGuard problem.
+
+### Changed
+
+- The Chrome extension, now 0.0.44, tells the server which Chromebook it's on. Chromebooks that don't report are listed from 3 days after the first one does, so all of them have time to update.
+
+---
+
 ## [0.64.0] - 2027-01-01
 
 ### Added

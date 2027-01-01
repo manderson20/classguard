@@ -22,6 +22,7 @@ const scheduledBackup = require('./scheduledBackup');
 const restorePoints = require('./restorePoints');
 const { KEYS: CONFIG_KEYS, configured } = require('./integrationConfig');
 const radiusLdap = require('./radiusLdap');
+const deviceProtection = require('./deviceProtection');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
 const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
@@ -270,20 +271,23 @@ const SECTIONS = [
     },
   },
   {
-    id: 'devices', name: 'Devices', areas: ['device_fleet', 'mac_app', 'mac_location'],
+    id: 'devices', name: 'Devices', areas: ['device_fleet', 'device_protection', 'mac_app', 'mac_location'],
     metrics: {
       chromebooks_total:   { name: 'Chromebooks' },
       mosyle_devices:      { name: 'Apple devices in Mosyle' },
       mac_app_installed:   { name: 'Macs with the ClassGuard app' },
       mac_app_seen_24h:    { name: 'Macs with the ClassGuard app seen in the last 24 hours' },
       macs_lost:           { name: 'Macs marked lost' },
+      // No alert: until the switch from another filter, devices without it are expected.
+      chromebooks_unprotected: { name: 'Student Chromebooks in use with a ClassGuard problem' },
+      macs_unprotected:        { name: 'Student Macs in use with a ClassGuard problem' },
     },
-    collect: () => one(
+    collect: async () => ({ ...await deviceProtection.counts(), ...await one(
       `SELECT (SELECT COUNT(*) FROM integration_devices WHERE source = 'google_admin')::int AS chromebooks_total,
               (SELECT COUNT(*) FROM integration_devices WHERE source = 'mosyle')::int AS mosyle_devices,
               (SELECT COUNT(*) FROM mac_app_devices)::int AS mac_app_installed,
               (SELECT COUNT(*) FROM mac_app_devices WHERE last_seen_at > NOW() - INTERVAL '24 hours')::int AS mac_app_seen_24h,
-              (SELECT COUNT(*) FROM mac_lost_reports WHERE found_at IS NULL)::int AS macs_lost`),
+              (SELECT COUNT(*) FROM mac_lost_reports WHERE found_at IS NULL)::int AS macs_lost`) }),
   },
   {
     id: 'cluster', name: 'Servers', areas: ['ha_monitoring', 'system_health'],

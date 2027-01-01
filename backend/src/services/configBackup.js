@@ -106,7 +106,7 @@ const NOT_BACKED_UP = [
   'security_scan_findings', 'security_scans', 'teacher_actions', 'teacher_period_utilization',
   // Comes back by itself from a sync, a check-in or a lookup
   'domain_categories', 'domain_classifications', 'infoseciq_campaign_results', 'infoseciq_campaigns',
-  'infoseciq_learners', 'integration_devices', 'mac_app_devices', 'mac_locations', 'network_clients', 'ntp_clients',
+  'infoseciq_learners', 'integration_devices', 'mac_app_devices', 'chrome_devices', 'mac_locations', 'network_clients', 'ntp_clients',
   'ntp_peer_status', 'zammad_tickets',
   // This server and cluster only
   'ha_invite_tokens', 'nodes', 'restore_point_copies', 'restore_point_tasks', 'schema_migrations', 'update_schedule',

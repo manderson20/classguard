@@ -74,7 +74,7 @@ import NoAccess from './NoAccess';
 import ClassStrip from './classes/ClassStrip';
 import { PAGE_ACCESS, hasAccess } from '../lib/access';
 
-const VERSION = '0.64.0';
+const VERSION = '0.65.0';
 
 function Icon({ path }) {
   return <MdiIcon path={path} size="1em" className="flex-shrink-0" />;
@@ -519,6 +519,7 @@ const ADMIN_SECTIONS = [
     items: [
       { to: '/fleet', group: 'Devices', icon: mdiViewDashboardOutline, label: 'Overview', end: true },
       { to: '/fleet/devices', group: 'Devices', icon: mdiLaptop, label: 'All Devices' },
+      { to: '/fleet/unprotected', group: 'Devices', icon: mdiShieldAlertOutline, label: 'Unprotected Devices' },
       { to: '/fleet/chromebooks', group: 'Devices', icon: mdiMonitor, label: 'Chromebooks' },
       { to: '/fleet/apple', group: 'Devices', icon: mdiTablet, label: 'Apple Devices' },
       { to: '/fleet/mac-app', group: 'Mac App & Codes', icon: mdiLaptop, label: 'Mac App' },
