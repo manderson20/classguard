@@ -127,7 +127,12 @@ jobs:
       - if: failure()
         run: |
           sudo journalctl -u classguard --no-pager | tail -50
-          sudo tail -30 /var/log/lightdm/lightdm.log /var/log/Xorg.0.log /var/log/lightdm/x-0.log
+          sudo tail -n 30 /var/log/lightdm/lightdm.log /var/log/Xorg.0.log /var/log/lightdm/x-0.log
+      - name: The pictures, small, for whoever can only read this log
+        if: always()
+        run: |
+          cd /tmp/pictures
+          for f in *.png; do echo "picture $f $(convert "$f" -resize 1000x -quality 60 jpg:- | base64 -w0)"; done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -149,6 +154,16 @@ jobs:
       - name: Install ClassGuard and try everything
         shell: powershell
         run: pc-app/testserver/windows.ps1 "$env:RUNNER_TEMP\build" "$env:RUNNER_TEMP\pictures"
+      - name: The pictures, small, for whoever can only read this log
+        if: always()
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Get-ChildItem "$env:RUNNER_TEMP\pictures\*.png" | ForEach-Object {
+            $img = [System.Drawing.Image]::FromFile($_.FullName); $m = New-Object System.IO.MemoryStream
+            $img.Save($m, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+            [Console]::WriteLine("picture $($_.Name) " + [Convert]::ToBase64String($m.ToArray())); $img.Dispose()
+          }
       - uses: actions/upload-artifact@v7
         if: always()
         with:

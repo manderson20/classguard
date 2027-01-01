@@ -65,7 +65,11 @@ func (h *Host) Uptime() time.Duration {
 
 // show asks systemd's sign-in service about a seat or a session.
 func show(what, id string, names ...string) map[string]string {
-	out, err := exec.Command("loginctl", what, id, "-p", strings.Join(names, ",")).Output()
+	args := []string{what, id}
+	for _, name := range names {
+		args = append(args, "-p", name)
+	}
+	out, err := exec.Command("loginctl", args...).Output()
 	if err != nil {
 		return nil
 	}

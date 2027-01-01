@@ -12,6 +12,22 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **ClassGuard for Windows and Linux.** Teachers can lock the whole computer, block apps and see the whole screen on student computers with Windows 10 or 11, or with Linux, the same as on Macs. It also records app use and screen time for the student who is signed in, and can close browsers other than Chrome. Download the installers under **Device Fleet > Windows & Linux App**. They already know your server.
+- Blocking a common app, such as Discord or Microsoft Word, in a class with different computers blocks it on all of them.
+- Permissions "Windows & Linux App" and "Update Windows & Linux PCs now". Only super admins have them until you tick them for a role.
+- Zabbix: how many Windows and Linux computers have the app, were seen in the last 24 hours, and have a problem. Import the template again to get them.
+- Help article "Windows & Linux App".
+
+### Changed
+
+- "Mac App Use" is now called "App Use", because it covers Windows and Linux too. The permission is called "App Use on Computers". Roles that have it keep it.
+
+---
+
 ## [0.58.0] - 2027-01-01
 
 ### Added

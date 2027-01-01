@@ -93,7 +93,7 @@ function AsStudent($command) {
   schtasks /create /f /tn student /tr $command /sc once /st 00:00 /ru student /it | Out-Null
   schtasks /run /tn student | Out-Null
 }
-function Theirs($name) { @(Get-CimInstance Win32_Process -Filter "name='$name'" | Where-Object { (Invoke-CimMethod $_ GetOwner).User -eq 'student' }).Count }
+function Theirs($name) { @(Get-Process -IncludeUserName -Name ($name -replace '\.exe$') -ErrorAction SilentlyContinue | Where-Object UserName -like '*\student').Count }
 
 # ---- Getting ready ----
 New-Item -ItemType Directory -Force $Pictures | Out-Null
