@@ -38,6 +38,8 @@ The Overview, ClassPulse and Help Center pages have the new design and work on a
 
 - One migration (344), which updates a help article. No new permissions, and the Zabbix template stays the same.
 
+---
+
 ## [0.78.0] - 2027-01-01
 
 The Policies & Safety pages have the new design and work on a phone.
