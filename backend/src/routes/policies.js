@@ -43,6 +43,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
   const policyChain = student_id ? await explainPolicyChain(student_id) : null;
 
   let policy;
+  let siteAccess = [];
   if (policy_id) {
     // Explicit policy override — test a domain against one specific policy
     // directly, skipping student/network resolution entirely. Useful for
@@ -64,6 +65,7 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     policy = (ouPolicy?.mode === 'lesson' || ouPolicy?.mode === 'penalty_box')
       ? ouPolicy
       : await resolveNetworkPolicy();
+    siteAccess = ouPolicy?.siteAccess || [];
     trace.push({ step: 'policy_resolved', policy_name: policy?.name || '(network floor)', mode: policy?.mode || 'standard' });
   } else {
     policy = await resolveNetworkPolicy();
@@ -111,6 +113,13 @@ router.post('/simulate', authenticate, requirePermission('policies.view', 'my_fi
     return res.json({ blocked: false, reason: 'allow_list', domain, trace, policy_chain: policyChain });
   }
   trace.push({ step: 'allow_list', result: 'no_match' });
+
+  // Opened for this student by an approved unblock request
+  const opened = siteAccess.find(s => domain === s.host || domain.endsWith(`.${s.host}`));
+  if (opened) {
+    trace.push({ step: 'unblock_request', result: 'allowed', matched: opened.host });
+    return res.json({ blocked: false, reason: 'unblock_request', domain, trace, policy_chain: policyChain });
+  }
 
   // Explicit deny list
   const denyMatch = (policy?.resolvedDenyDomains || []).find(e => domain === e || domain.endsWith(`.${e}`));

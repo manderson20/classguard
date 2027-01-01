@@ -32,7 +32,6 @@ import PolicySimulator     from './pages/admin/PolicySimulator';
 import UnblockRequestsPage from './pages/admin/UnblockRequestsPage';
 import GroupsPage          from './pages/admin/GroupsPage';
 import CustomRolesPage     from './pages/admin/CustomRolesPage';
-import DryRunPage         from './pages/admin/DryRunPage';
 import FilterGroupsPage   from './pages/admin/FilterGroupsPage';
 import DnsLogs         from './pages/admin/DnsLogs';
 import DnsStats        from './pages/admin/DnsStats';
@@ -235,7 +234,6 @@ export default function App() {
         <Route path="/admin/settings"               element={<SettingsPage />} />
         <Route path="/admin/system-health"           element={<SystemHealthPage />} />
         <Route path="/admin/vpn"                    element={<VpnPage />} />
-        <Route path="/admin/dry-run"              element={<DryRunPage />} />
 
         <Route path="/admin/custom-roles"         element={<CustomRolesPage />} />
 
@@ -264,6 +262,7 @@ export default function App() {
       {/* Public student join page — outside RequireAuth, works on any Chromebook */}
       <Route path="/pulse/:code" element={<StudentJoin />} />
 
+      <Route path="/admin/dry-run" element={<Navigate to="/admin/passive-mode" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

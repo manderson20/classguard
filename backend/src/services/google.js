@@ -208,7 +208,7 @@ async function paginate(fn, params = {}) {
 // ---------------------------------------------------------------------------
 // syncUsers
 // ---------------------------------------------------------------------------
-async function syncUsers(admin, actorId) {
+async function syncUsers(admin, actorId, { unattended = false } = {}) {
   // customer (whole Workspace account), not domain — a single domain misses
   // every user on a secondary domain or subdomain (e.g. students issued
   // accounts under students.example.org while staff are on example.org).
@@ -268,9 +268,19 @@ async function syncUsers(admin, actorId) {
     );
   }
 
-  // Deactivate users no longer in Google
-  if (googleIds.size > 0) {
-    const idList = [...googleIds];
+  // Deactivate users no longer in Google. Nobody is watching the nightly run,
+  // so it leaves everyone alone when a big part of the school seems to be gone:
+  // more likely a changed customer ID or permission than real.
+  let problem = null;
+  const idList = [...googleIds];
+  const { rows: [{ gone, total }] } = await pool.query(
+    `SELECT COUNT(*) FILTER (WHERE google_id != ALL($1::text[]))::int AS gone, COUNT(*)::int AS total
+     FROM users WHERE google_id IS NOT NULL AND is_active = true`,
+    [idList]
+  );
+  if (unattended && gone > Math.max(20, total * 0.25)) {
+    problem = `${gone} of ${total} accounts are missing from Google's list, so the nightly sync didn't turn any off. If that's right, click "Sync users/groups".`;
+  } else if (googleIds.size > 0) {
     await pool.query(
       `UPDATE users SET is_active = false, updated_at = NOW()
        WHERE google_id != ALL($1::text[]) AND is_active = true`,
@@ -279,7 +289,7 @@ async function syncUsers(admin, actorId) {
   }
 
   await _auditLog(actorId, 'google_sync_users', { count: googleUsers.length });
-  return googleUsers.length;
+  return { count: googleUsers.length, problem };
 }
 
 // ---------------------------------------------------------------------------
@@ -311,7 +321,15 @@ async function syncGroups(admin, actorId) {
     const members = await paginate(
       (p) => admin.members.list(p),
       { groupKey: gg.email, maxResults: 200 }
-    ).catch(() => []); // group may have no members or access denied
+    ).catch(() => null); // access denied, or the group was just deleted
+    if (!members) continue;
+
+    // People who left the group in Google leave it here too.
+    await pool.query(
+      `DELETE FROM group_members gm USING users u
+       WHERE gm.group_id = $1 AND u.id = gm.user_id AND lower(u.email) != ALL($2::text[])`,
+      [groupId, members.map(m => m.email?.toLowerCase()).filter(Boolean)]
+    );
 
     for (const m of members) {
       // Only sync members that exist in our users table
@@ -367,11 +385,12 @@ async function syncOrgUnits(admin, actorId) {
 // ---------------------------------------------------------------------------
 // syncAll — orchestrates the full sync and updates last_google_sync
 // ---------------------------------------------------------------------------
-async function syncAll(actorId = null) {
+async function syncAll(actorId = null, options = {}) {
   const admin = await initGoogleAdmin();
 
-  const [userCount, groupCount, ouCount] = await Promise.all([
-    syncUsers(admin, actorId),
+  // Users first: a group only gets the members who already have an account.
+  const { count: userCount, problem } = await syncUsers(admin, actorId, options);
+  const [groupCount, ouCount] = await Promise.all([
     syncGroups(admin, actorId),
     syncOrgUnits(admin, actorId),
   ]);
@@ -391,6 +410,7 @@ async function syncAll(actorId = null) {
   await require('./schools').recompute()
     .catch(err => console.error('[google] schools recompute after sync failed:', err.message));
 
+  if (problem) throw new Error(problem); // shown on the Integrations page
   return { userCount, groupCount, ouCount };
 }
 

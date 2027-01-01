@@ -45,7 +45,7 @@ const SECTIONS = [
     metrics: {
       dns_queries_5m:         { name: 'DNS queries, last 5 minutes' },
       dns_blocked_5m:         { name: 'DNS queries blocked, last 5 minutes' },
-      dns_would_block_5m:     { name: 'DNS queries recorded but not blocked, last 5 minutes', description: 'What would have been blocked without Dry Run or Passive Mode.' },
+      dns_would_block_5m:     { name: 'DNS queries recorded but not blocked, last 5 minutes', description: 'What would have been blocked without Passive Mode.' },
       dns_block_rate_pct:     { name: 'DNS block rate, last 5 minutes', units: '%', float: true },
       dns_cache_hit_pct:      { name: 'DNS cache hit rate, last 5 minutes', units: '%', float: true },
       dns_engine_up: {
@@ -77,7 +77,7 @@ const SECTIONS = [
       dns_blocked_24h:       { name: 'DNS queries blocked, last 24 hours' },
       dns_would_block_24h:   { name: 'DNS queries recorded but not blocked, last 24 hours' },
       dns_blocked_sites_24h: { name: 'Different sites blocked, last 24 hours' },
-      dns_would_block_sites_24h: { name: 'Different sites recorded but not blocked, last 24 hours', description: 'What would have been blocked without Dry Run or Passive Mode.' },
+      dns_would_block_sites_24h: { name: 'Different sites recorded but not blocked, last 24 hours', description: 'What would have been blocked without Passive Mode.' },
     },
     async collect() {
       const [d, sites] = await Promise.all([
@@ -102,10 +102,6 @@ const SECTIONS = [
       unblock_requests_pending: { name: 'Unblock requests waiting' },
       site_reviews_waiting:     { name: 'Sites waiting in Site Review' },
       sites_auto_blocked:       { name: 'Sites blocked automatically by Site Review' },
-      dry_run_on: {
-        name: 'Dry Run Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.',
-        trigger: { expression: 'last({item})=1', name: 'Dry Run Mode is on, so policies block nothing', priority: PAGE.info },
-      },
       // No alert: a school can run it for months on purpose.
       passive_mode_on: { name: 'Passive Mode', states: ['Off', 'On'], description: 'Policies block nothing while it is on.' },
     },
@@ -120,7 +116,7 @@ const SECTIONS = [
                     (SELECT COUNT(*) FROM site_reviews WHERE status = 'blocked' AND decided_by IS NULL)::int AS sites_auto_blocked`),
         currentState(),
       ]);
-      return { ...r, dry_run_on: flag(state && !state.passive), passive_mode_on: flag(state?.passive) };
+      return { ...r, passive_mode_on: flag(state) };
     },
   },
   {
@@ -354,6 +350,10 @@ const SECTIONS = [
         name: 'Backups and restores that failed, last 24 hours', description: 'Restore points made by hand, and going back to one. A failed copy before an update counts as a failed update.',
         trigger: { expression: 'last({item})>0', name: 'Making a restore point or going back to one failed', priority: PAGE.average },
       },
+      restore_point_servers_behind: {
+        name: 'Servers without the newest restore point', description: 'Every standby server keeps a copy. Counted from two hours after it was made, and only on the primary server.',
+        trigger: { expression: 'min({item},15m)>0', name: 'The newest restore point has not been copied to every server', priority: PAGE.warning },
+      },
       updates_failed_24h: {
         name: 'ClassGuard updates that failed, last 24 hours',
         trigger: { expression: 'last({item})>0', name: 'A ClassGuard update failed', priority: PAGE.average },
@@ -385,6 +385,7 @@ const SECTIONS = [
         restore_points:    points && points.length,
         restore_point_age: ageSeconds(points?.[0]?.created_at),
         restore_points_failed_24h: r.restore_failed,
+        restore_point_servers_behind: points && await restorePoints.serversBehind(),
         updates_failed_24h: r.failed,
         security_findings_critical: r.critical,
       };
@@ -458,6 +459,7 @@ async function collectSyncs() {
   const [{ rows: settings }, { rows: controllers }, { rows: rosters }, { rows: blocklists }, { rows: categories }] = await Promise.all([
     query(`SELECT key, value FROM settings WHERE value <> '' AND key IN (
              'last_google_devices_sync', 'last_google_devices_error', 'last_mosyle_sync', 'last_mosyle_error', 'last_snipeit_sync', 'last_snipeit_error',
+             'last_google_sync', 'last_google_error', 'last_classroom_sync', 'last_classroom_error',
              'google_superadmin_email', 'mosyle_access_token', 'snipeit_url')`),
     query('SELECT id, name, last_sync, last_error FROM network_controllers WHERE is_active ORDER BY created_at'),
     query('SELECT id, name, last_sync, last_error FROM oneroster_sources WHERE is_active ORDER BY created_at'),
@@ -471,10 +473,13 @@ async function collectSyncs() {
     out.push({ id, name, age, failed: error === undefined ? null : flag(error), overdue: maxHours && age != null ? flag(age > maxHours * HOUR) : null });
   };
   if (s.google_superadmin_email || process.env.SUPERADMIN_EMAIL) add('google_devices', 'Google devices', s.last_google_devices_sync, s.last_google_devices_error || '', 36);
+  // These join the nightly run after the first sync by hand.
+  if (s.last_google_sync)    add('google', 'Google users and groups', s.last_google_sync, s.last_google_error || '', 36);
+  if (s.last_classroom_sync) add('classroom', 'Google Classroom', s.last_classroom_sync, s.last_classroom_error || '', 36);
   if (s.mosyle_access_token) add('mosyle', 'Mosyle', s.last_mosyle_sync, s.last_mosyle_error || '', 36);
   if (s.snipeit_url)         add('snipeit', 'Snipe-IT', s.last_snipeit_sync, s.last_snipeit_error || '', 36);
   for (const c of controllers) add(`network-${c.id}`, c.name, c.last_sync, c.last_error, 1);
-  for (const r of rosters)     add(`oneroster-${r.id}`, r.name, r.last_sync, r.last_error);
+  for (const r of rosters)     add(`oneroster-${r.id}`, r.name, r.last_sync, r.last_error, 36);
   // One each, so an alert says which list. A list that was added long ago and
   // never downloaded is overdue too.
   const addList = (id, name, l, maxHours) => out.push({

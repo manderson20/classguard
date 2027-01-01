@@ -70,7 +70,7 @@ router.post('/restore', authenticate, requireSuperadmin, upload.single('file'), 
 });
 
 // --- Restore points ----------------------------------------------------------
-// Full copies on the primary server for going back after an update. Making and
+// Full copies on the primary server, and from there on every standby, for going back after an update. Making and
 // deleting them can be given to a role. Going back is superadmin-only: it also
 // brings back the roles, accounts and passwords of that time. There is no
 // download, because a copy holds all student activity unencrypted.
@@ -100,13 +100,20 @@ const onPrimary = (handler) => async (req, res) => {
 // Another ClassGuard server passes on who asked.
 const requester = (req) => req.user.userId || req.body?.requested_by || null;
 
-router.get('/restore-points', authenticate, requirePermission('restore_points'), onPrimary(async (req, res) => {
+const listPoints = onPrimary(async (req, res) => {
   res.json({
     points: restorePoints.list(),
+    copies: await restorePoints.copies(),
     task: await restorePoints.currentTask(),
     current_version: config.version,
   });
-}));
+});
+router.get('/restore-points', authenticate, requirePermission('restore_points'), listPoints);
+
+// What this server itself holds, for when the primary is lost.
+router.get('/restore-points/local', authenticate, requirePermission('restore_points'), (req, res) => {
+  res.json({ server: config.node.id, role: config.node.role, points: restorePoints.list() });
+});
 
 router.post('/restore-points', authenticate, requirePermission('restore_points'), onPrimary(async (req, res) => {
   const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 200) : '';
@@ -119,7 +126,11 @@ const checkId = (req, res, next) =>
   (restorePoints.isId(req.params.id) ? next() : res.status(404).json({ error: 'No such restore point' }));
 
 const withPoint = (kind) => onPrimary(async (req, res) => {
-  const point = restorePoints.find(req.params.id);
+  let point = restorePoints.find(req.params.id);
+  // One that only a standby still has can be deleted from here too.
+  if (!point && kind === 'delete') {
+    point = (await restorePoints.copies()).flatMap(s => s.points).find(p => p.id === req.params.id);
+  }
   if (!point) return res.status(404).json({ error: 'This restore point no longer exists' });
   if (kind === 'restore') {
     if (req.body?.confirm !== 'RESTORE') return res.status(400).json({ error: 'Type RESTORE to confirm' });

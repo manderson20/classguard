@@ -64,6 +64,8 @@ Every update first saves a **restore point** on the primary: the installed versi
 
 The older version is built and its database loaded next to the current one before anything is switched, and a failed or interrupted restore puts back what was there. A standby gets the database through replication and switches to the same version by itself. Data recorded after the restore point is left out, but it stays in the restore point made just before going back.
 
+Every standby fetches its own copy of each restore point through the primary's database connection, encrypted, and checks it against the original. The copy runs apart from updates at low priority, and continues where it stopped after an interruption. Deleting a restore point deletes the copies, but losing the primary's files doesn't. After a standby is promoted, its copies can be restored like any other restore point.
+
 ## Backups
 
 Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node. Restoring such a file targets a fresh node; over a populated database it is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).

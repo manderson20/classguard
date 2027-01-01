@@ -11,7 +11,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$(dirname "$HERE")")"
 IMAGE=$(sed -nE 's/.*image: *(timescale[^[:space:]]*).*/\1/p' "$ROOT/docker-compose.yml")
 W=$(mktemp -d /tmp/cg-restore-test.XXXXXX)
-export CLASSGUARD_API_TRIES=5
+export CLASSGUARD_API_TRIES=5 CLASSGUARD_COPY_INLINE=1
 trap cleanup EXIT
 
 cleanup() {
@@ -39,6 +39,14 @@ newest()  { ls "$W/one/points" | grep 'json$' | sort | tail -1 | cut -d. -f1; }
 ask()     { db one "INSERT INTO restore_point_tasks (kind, point_id, note) VALUES ('$1', NULLIF('$2', ''), 'it''s \"quoted\"')"; }
 task()    { db one "SELECT kind || ' ' || status FROM restore_point_tasks ORDER BY created_at DESC LIMIT 1"; }
 tick()    { local code=0; script "$1" tick || code=$?; echo "$code"; }
+caught_up() { # the standby is connected and has everything; a restore may restart the primary's database
+  local at
+  for _ in $(seq 60); do
+    at=$(db one "SELECT pg_current_wal_lsn()" 2>/dev/null) && [[ "$(db two "SELECT pg_last_wal_replay_lsn() >= '$at' FROM pg_stat_wal_receiver WHERE status = 'streaming'")" == t ]] && return 0
+    sleep 1
+  done
+  die "the standby didn't catch up"
+}
 release() { # version [health]: commit a version in server one's repository
   cd "$W/one/repo"
   echo "{\"version\":\"$1\"}" > backend/package.json
@@ -55,7 +63,7 @@ cp -R "$HERE" infrastructure/
 echo 'ARG KEA_VERSION=1' > infrastructure/kea/Dockerfile
 sed '/^hostssl replication/d' "$ROOT/infrastructure/postgres/pg_hba.conf" > infrastructure/postgres/pg_hba.conf
 echo '.env' > .gitignore
-printf 'NODE_ID=one\nS=one\n' > .env
+printf 'NODE_ID=one\nS=one\nDB_PASSWORD=test\nPOINTS=%s\n' "$W/one/points" > .env
 printf 'FROM node:26.15.1-alpine\nWORKDIR /app\nCOPY . .\nCMD ["node","server.js"]\n' > backend/Dockerfile
 cat > docker-compose.yml <<YML
 name: rp-\${S}
@@ -89,9 +97,17 @@ db one "INSERT INTO nodes (node_id, hostname, ip, ha_role) VALUES ('one','one','
 # The copy is made while the update is running, as in real life.
 db one "INSERT INTO update_schedule (node_id, target_version, scheduled_at, status) VALUES ('one', '2.0.0', NOW(), 'in_progress')"
 
+# Encrypted connections, as install.sh sets up.
+openssl req -new -x509 -days 2 -nodes -subj '/CN=test' -keyout "$W/server.key" -out "$W/server.crt" 2>/dev/null
+for f in key crt; do docker cp -q "$W/server.$f" "rp-one-postgres:/var/lib/postgresql/data/server.$f"; done
+docker exec rp-one-postgres sh -c 'chown postgres $PGDATA/server.*; chmod 600 $PGDATA/server.key'
+db one "ALTER SYSTEM SET ssl = on"; db one "SELECT pg_reload_conf()" >/dev/null
+
 PASSIVE='{"passive":true,"enabledBy":"O'"'"'Neil"}'
 
 # --- Update to version 2 ---------------------------------------------------------
+# From here on Postgres can read the restore points, as after the update that brings the copies.
+sed -i 's|^    volumes: \[ "data:/var/lib/postgresql/data" \]|    volumes: [ "data:/var/lib/postgresql/data", "${POINTS}:/restore-points:ro" ]|' docker-compose.yml
 release 2.0.0
 script one before-update || die "restore point before an update"
 V1=$(newest)
@@ -103,6 +119,7 @@ db one "CREATE TABLE new_in_two (x int); INSERT INTO schema_migrations (filename
         UPDATE settings SET value = 'new' WHERE key = 'probe'; INSERT INTO settings (key, value) VALUES ('dry_run_state', '${PASSIVE//\'/\'\'}'), ('update_channel', 'development'); UPDATE update_schedule SET status = 'completed'"
 sleep 1; script one before-update; equal "a retry after the database changed keeps the good copy" "$(newest)" "$V1"
 up one; git rev-parse HEAD > "$W/one/state/installed-commit"
+for _ in $(seq 30); do docker exec rp-one-postgres pg_isready -q -U classguard && break; sleep 1; done
 equal "running version 2" "$(version one)" 2.0.0
 script one before-update; equal "no copy when nothing would change" "$(points)" 1
 
@@ -111,7 +128,7 @@ db one "CREATE ROLE replicator REPLICATION LOGIN PASSWORD 'rep'"
 docker exec rp-one-postgres sh -c 'echo "host replication replicator all scram-sha-256" >> $PGDATA/pg_hba.conf'
 db one "SELECT pg_reload_conf(); INSERT INTO nodes (node_id, hostname, ip, ha_role) VALUES ('two','two','10.0.0.2','standby')" >/dev/null
 mkdir -p "$W/two"; git clone -q "$W/one/repo" "$W/two/repo"
-printf 'NODE_ID=two\nS=two\n' > "$W/two/repo/.env"
+printf 'NODE_ID=two\nS=two\nDB_PASSWORD=test\nPOINTS=%s\n' "$W/two/points" > "$W/two/repo/.env"
 docker run --rm --network rp-net -e PGPASSWORD=rep -v rp-two_data:/d --user root "$IMAGE" \
   sh -c 'chown postgres /d; exec su-exec postgres pg_basebackup -h rp-one-postgres -U replicator -D /d -c fast -Xs -R' >>"$W/log" 2>&1 || die "basebackup"
 up two
@@ -145,7 +162,7 @@ equal "nothing is left behind" "$(docker exec rp-one-postgres psql -qtAU classgu
 SAFETY=$(newest)
 equal "the state before the restore was saved" "$(jq -r '.reason + " " + .version' "$W/one/points/$SAFETY.json")" "restore 2.0.0"
 
-sleep 2
+caught_up
 equal "the standby has the older database" "$(db two "SELECT value FROM settings WHERE key = 'probe'")" old
 equal "and switches to version 1" "$(tick two) $(version two)" "10 1.0.0"
 equal "once" "$(tick two)" 0
@@ -153,6 +170,7 @@ equal "once" "$(tick two)" 0
 # --- Undo that restore --------------------------------------------------------------
 ask restore "$SAFETY"
 equal "restoring the saved state" "$(tick one) $(version one) $(db one "SELECT value FROM settings WHERE key = 'probe'")" "10 2.0.0 new"
+caught_up
 equal "the standby follows again" "$(tick two) $(version two)" "10 2.0.0"
 
 # --- Restores that fail ----------------------------------------------------------------
@@ -185,6 +203,45 @@ grep -q 'changed by hand' "$W/log" && ok "refuses when files were changed by han
 git checkout -q backend/server.js
 
 ask delete "$MANUAL"
-equal "delete" "$(tick one) $(task) $(ls "$W/one/points" | grep -c "$MANUAL" || true)" "0 delete completed 0"
+equal "delete" "$(tick one) $(task) $(ls "$W/one/points" | grep -c "$MANUAL.[dj][us]" || true)" "0 delete completed 0"
 equal "keeps three automatic ones" "$(points)" 3
+
+# --- Copies on the standby ----------------------------------------------------------------
+held()   { ls "$W/$1/points" | grep 'json$' | sort | tr '\n' ' '; }
+copied() { db one "SELECT state || ' ' || jsonb_array_length(points) FROM restore_point_copies WHERE node_id = 'two'"; }
+caught_up; tick one >/dev/null; tick two >/dev/null
+equal "the standby has every restore point" "$(held two)" "$(held one)"
+equal "which the page can show" "$(copied)" "ok 3"
+equal "the deleted one is gone there too" "$(ls "$W/two/points" | grep -c "$MANUAL.[dj][us]" || true)" 0
+LAST=$(newest)
+equal "the same bytes, for root only" "$(sha256sum < "$W/two/points/$LAST.dump") $(stat -c %a "$W/two/points/$LAST.dump")" "$(sha256sum < "$W/one/points/$LAST.dump") 600"
+
+again() { rm -f "$W/two/points/$LAST".*; }
+again; head -c 1000 "$W/one/points/$LAST.dump" > "$W/two/points/$LAST.dump.copying"
+CLASSGUARD_COPY_CHUNK=$(( $(stat -c %s "$W/one/points/$LAST.dump") / 3 )) tick two >/dev/null; equal "an interrupted copy is finished" "$(copied) $(held two)" "ok 3 $(held one)"
+if [[ -d /run/systemd/system ]]; then
+  again; CLASSGUARD_COPY_INLINE="" tick two >/dev/null
+  for _ in $(seq 30); do [[ -f "$W/two/points/$LAST.json" ]] && ! systemctl is-active -q classguard-restore-point-copy && break; sleep 1; done
+  equal "also apart from the tick, as a systemd unit" "$(copied) $(held two)" "ok 3 $(held one)"
+fi
+again; head -c 1000 /dev/zero > "$W/two/points/$LAST.dump.copying"
+equal "a copy that doesn't match is refused, without failing the tick" "$(tick two) $(copied) $(ls "$W/two/points" | grep -c "$LAST" || true)" "0 failed 2 0"
+rm "$W/two/state/copy-mismatch"
+docker stop -t 2 rp-one-postgres >/dev/null
+equal "the primary being off doesn't fail the tick" "$(tick two)" 0
+docker start rp-one-postgres >/dev/null
+caught_up
+mv "$W/one/points" "$W/one/away"; mkdir "$W/one/points"; docker restart -t 2 rp-one-postgres >/dev/null
+caught_up
+tick two >/dev/null; equal "copies stay when the primary loses its files" "$(held two | wc -w)" 2
+rm -rf "$W/one/points"; mv "$W/one/away" "$W/one/points"; docker restart -t 2 rp-one-postgres >/dev/null
+caught_up
+tick two >/dev/null; equal "and it catches up" "$(copied)" "ok 3"
+
+# --- The primary is lost: promote the standby and go back to one of its copies ---------------
+docker rm -f rp-one-postgres rp-one-api >/dev/null
+db two "SELECT pg_promote()" >/dev/null
+cd "$W/two/repo"
+db two "UPDATE settings SET value = 'after' WHERE key = 'probe'; INSERT INTO restore_point_tasks (kind, point_id) VALUES ('restore', '$V1')"
+equal "the promoted server goes back to a copy" "$(tick two) $(version two) $(db two "SELECT value FROM settings WHERE key = 'probe'")" "10 1.0.0 old"
 echo "All passed."

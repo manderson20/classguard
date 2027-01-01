@@ -58,7 +58,6 @@ import {
   mdiCalendarClock,
   mdiMonitor,
   mdiShieldCheckOutline,
-  mdiFlaskOutline,
   mdiPresentationPlay,
   mdiBookOpenOutline,
   mdiChevronRight,
@@ -501,7 +500,6 @@ const ADMIN_SECTIONS = [
       { to: '/admin/lost-mode', icon: mdiLaptopOff, label: 'Lost Mode' },
       { to: '/admin/settings',     icon: mdiCogOutline,         label: 'Settings' },
       { to: '/admin/custom-roles', icon: mdiAccountKeyOutline,  label: 'Roles & Permissions' },
-      { to: '/admin/dry-run',      icon: mdiFlaskOutline,        label: 'Dry Run Mode' },
     ],
   },
 ];
@@ -724,73 +722,25 @@ function FlyoutPanel({ section, onClose }) {
 }
 
 // ---------------------------------------------------------------------------
-// DryRunBanner — visible to all admins while dry run or passive mode is on.
-// Polls the API every 30s so the countdown and expiry reflect live state.
+// PassiveModeBanner — visible to all admins while passive mode is on. It can
+// stay on for months, so it's calm, and has no button that would start blocking.
 // ---------------------------------------------------------------------------
-function DryRunBanner({ isSuperAdmin, navigate, can }) {
-  const { data, refetch } = useQuery({
-    queryKey: ['dry-run-state'],
-    queryFn:  () => api.get('/dry-run'),
+function PassiveModeBanner({ navigate, can }) {
+  const { data } = useQuery({
+    queryKey: ['passive-mode', 'status'],
+    queryFn:  () => api.get('/passive-mode/status'),
     refetchInterval: 30_000,
   });
-
-  const [disabling, setDisabling] = useState(false);
-
-  if (!data?.active) return null;
-
-  // Passive mode can stay on for months, so it gets a calmer bar, without a
-  // button that would start blocking.
-  if (data.passive) {
-    return (
-      <div className="bg-sky-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-        <MdiIcon path={mdiEyeOutline} size="1.1em" />
-        <span className="font-semibold text-sm">Passive Mode is on: ClassGuard isn’t blocking websites{data.test_classes > 0 && `, except for ${data.test_classes} test class${data.test_classes === 1 ? '' : 'es'}`}</span>
-        {can('passive_results.view') && (
-          <button className="ml-auto text-white text-xs underline" onClick={() => navigate('/admin/passive-mode')}>Results</button>
-        )}
-      </div>
-    );
-  }
-
-  const expiresAt  = data.expiresAt ? new Date(data.expiresAt) : null;
-  const timeLeft   = expiresAt ? expiresAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null;
-
-  const handleDisable = async () => {
-    setDisabling(true);
-    try {
-      await api.delete('/dry-run');
-      refetch();
-    } catch {
-      // ignore — refetch will clear if Redis TTL fires
-    } finally {
-      setDisabling(false);
-    }
-  };
+  if (!data?.on) return null;
 
   return (
-    <div className="bg-orange-500 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
-      <MdiIcon path={mdiFlaskOutline} size="1.1em" />
-      <span className="font-semibold text-sm">Dry Run Mode is on: sites aren’t being blocked</span>
-      {timeLeft && (
-        <span className="text-sm text-white/80">Expires at {timeLeft}</span>
+    <div className="bg-sky-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap">
+      <MdiIcon path={mdiEyeOutline} size="1.1em" />
+      <span className="font-semibold text-sm">Passive Mode is on: ClassGuard isn’t blocking websites{data.test_classes > 0 && `, except for ${data.test_classes} test class${data.test_classes === 1 ? '' : 'es'}`}</span>
+      {data.ends_at && <span className="text-sm">Ends at {new Date(data.ends_at).toLocaleTimeString([], { timeStyle: 'short' })}</span>}
+      {can('passive_results.view') && (
+        <button className="ml-auto text-white text-xs underline" onClick={() => navigate('/admin/passive-mode')}>Details</button>
       )}
-      <div className="ml-auto flex items-center gap-2">
-        <button
-          className="text-white/80 hover:text-white text-xs underline"
-          onClick={() => navigate('/admin/dry-run')}
-        >
-          Details
-        </button>
-        {isSuperAdmin && (
-          <button
-            className="bg-white text-orange-700 text-xs font-semibold px-3 py-1 rounded hover:bg-orange-50 disabled:opacity-60"
-            onClick={handleDisable}
-            disabled={disabling}
-          >
-            {disabling ? 'Disabling…' : 'Disable Now'}
-          </button>
-        )}
-      </div>
     </div>
   );
 }
@@ -1018,7 +968,7 @@ export default function Layout() {
         <FilterBypassBanner socket={socket} navigate={navigate} />
         <InternetHealthBanner socket={socket} navigate={navigate} />
         {isSuperAdmin && <HaAutoPromoteBanner socket={socket} navigate={navigate} />}
-        {can('dry_run.view') && <DryRunBanner isSuperAdmin={isSuperAdmin} navigate={navigate} can={can} />}
+        {can('dry_run.view') && <PassiveModeBanner navigate={navigate} can={can} />}
         <main className="flex-1 overflow-auto bg-slate-100 pb-20">
           <PageAccess user={user} />
         </main>

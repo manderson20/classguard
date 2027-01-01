@@ -136,7 +136,7 @@ zabbix_export:
           type: "DEPENDENT"
           key: "classguard.system[dns_would_block_5m]"
           delay: "0"
-          description: "What would have been blocked without Dry Run or Passive Mode."
+          description: "What would have been blocked without Passive Mode."
           preprocessing:
             - type: "JSONPATH"
               parameters:
@@ -269,7 +269,7 @@ zabbix_export:
           type: "DEPENDENT"
           key: "classguard.system[dns_would_block_sites_24h]"
           delay: "0"
-          description: "What would have been blocked without Dry Run or Passive Mode."
+          description: "What would have been blocked without Passive Mode."
           preprocessing:
             - type: "JSONPATH"
               parameters:
@@ -386,29 +386,6 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Filter rules"
-        - uuid: "a2a05ba2c4394a31982e84f67491fa3f"
-          name: "ClassGuard: Dry Run Mode"
-          type: "DEPENDENT"
-          key: "classguard.system[dry_run_on]"
-          delay: "0"
-          description: "Policies block nothing while it is on."
-          valuemap:
-            name: "Off / On"
-          preprocessing:
-            - type: "JSONPATH"
-              parameters:
-                - "$.dry_run_on"
-              error_handler: "DISCARD_VALUE"
-          master_item:
-            key: "classguard.system.raw"
-          tags:
-            - tag: "component"
-              value: "Filter rules"
-          triggers:
-            - uuid: "fee76239ef7b4d949825214941c11462"
-              expression: "last(/ClassGuard system by HTTP/classguard.system[dry_run_on])=1"
-              name: "ClassGuard: Dry Run Mode is on, so policies block nothing"
-              priority: "INFO"
         - uuid: "c66ef809ed4a412fb1d0c2b492d36b75"
           name: "ClassGuard: Passive Mode"
           type: "DEPENDENT"
@@ -1262,6 +1239,27 @@ zabbix_export:
               expression: "last(/ClassGuard system by HTTP/classguard.system[restore_points_failed_24h])>0"
               name: "ClassGuard: Making a restore point or going back to one failed"
               priority: "AVERAGE"
+        - uuid: "0ff005494d2b4893b1f5aa273585883e"
+          name: "ClassGuard: Servers without the newest restore point"
+          type: "DEPENDENT"
+          key: "classguard.system[restore_point_servers_behind]"
+          delay: "0"
+          description: "Every standby server keeps a copy. Counted from two hours after it was made, and only on the primary server."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.restore_point_servers_behind"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Backups, updates and security"
+          triggers:
+            - uuid: "ff57f9dda6204bab842a504010094b76"
+              expression: "min(/ClassGuard system by HTTP/classguard.system[restore_point_servers_behind],15m)>0"
+              name: "ClassGuard: The newest restore point has not been copied to every server"
+              priority: "WARNING"
         - uuid: "5fee935c5e844d47bd6e6703bf5d06c6"
           name: "ClassGuard: ClassGuard updates that failed, last 24 hours"
           type: "DEPENDENT"

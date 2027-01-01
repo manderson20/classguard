@@ -138,7 +138,7 @@ test('blocks, reviews, and keeps a person’s decision', { skip: !HAS_DB }, asyn
     assert.equal(await getCategoryForDomain(unsure), 'gambling');
     assert.deepEqual((await visit(unsure)).block, { host: unsure });
 
-    // Dry run mode blocks nothing
+    // Passive mode blocks nothing
     await redis.set('classguard:dry-run', '{}', 'EX', 30);
     assert.deepEqual(await visit(unsure), {});
     await redis.del('classguard:dry-run');
@@ -214,7 +214,7 @@ test('a site with a blurred picture goes to a person', { skip: !HAS_DB }, async 
     await siteReview.review(row.id, { action: 'block', category: 'adult', userId: studentId });
     assert.equal((await rowOf(fine, 'blocked')).blur_images, true);
 
-    // Dry run mode blurs nothing and lists nothing
+    // Passive mode blurs nothing and lists nothing
     await redis.set('classguard:dry-run', '{}', 'EX', 30);
     assert.equal(await siteReview.imageCheckFor(await resolvePolicy(studentId)), null);
     assert.deepEqual(await hit(`dry-${tag}.example`), { recorded: false });

@@ -37,6 +37,86 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.52.0] - 2027-01-01
+
+### Changed
+
+- **Passive Mode and Dry Run Mode are now one thing: Passive Mode.** When you turn it on, choose how long: 30 minutes, 1, 2 or 4 hours, or until you turn it off. With a time, blocking starts again by itself. While it's on, **Change end time** gives it a new end, or none, without blocking anything in between.
+- It always works the same way, so a short Passive Mode also turns off safe search, YouTube limits and the limit to school Google accounts in Chrome, and your test classes still get blocking. Dry Run Mode left those settings on and had no test classes.
+- The bar at the top shows when Passive Mode ends.
+- The "Dry Run status" permission is now called "Passive Mode status". It lets someone see that bar, and every role keeps it as it was.
+
+### Removed
+
+- The **System ▸ Dry Run Mode** page and its `/api/v1/dry-run` address. Old links to the page open Passive Mode.
+- The Dry Run Mode item and its alert in the Zabbix system template. Passive Mode is still there.
+
+### Upgrade notes
+
+- If Dry Run Mode is on while you update, it becomes Passive Mode and still ends at the time you chose.
+- If you use the Zabbix system template, import the new one from **Integrations ▸ Zabbix** with **Delete missing** ticked. With the old one, an alert about Dry Run Mode that is open during the update stays open.
+- One migration, for the help articles.
+
+---
+
+## [0.51.0] - 2027-01-01
+
+### Added
+
+- **Open now**, on the Unblock Requests page: every site that is open because a request was approved, with a button to close it early.
+
+### Changed
+
+- **Approving an unblock request opens the site.** You choose who can open it (the student, their class, or another class, group or student) and for how long, from 1 hour to until someone closes it. Before, approving only marked the request. Penalty Box requests work as before.
+- Sites approved this way stay closed during a Focus lesson, the Penalty Box or a lockdown test. Categories schools must block by law (CIPA) can't be opened.
+
+### Fixed
+
+- An override code is also refused for a page under a site in a category schools must block by law, and allowed once someone has corrected the category by hand.
+
+---
+
+## [0.50.0] - 2027-01-01
+
+### Added
+
+- **Google users, groups and class rosters update every night** at 1:00 in the school's time zone. A source joins once someone has synced it by hand.
+- If more than a quarter of the Google accounts seem to be gone, the nightly sync turns nobody off and says so on the Integrations page.
+- The Zabbix template alerts when one of these syncs fails or hasn't worked for 36 hours. It finds them by itself, so there is no new template to import.
+
+### Changed
+
+- People who left a Google group, and students who dropped a class in Google Classroom or OneRoster, are now removed in ClassGuard too. Before, a sync only added people. Students a teacher added by hand stay.
+- Google Classroom uses the service account from Integrations > Google Workspace. Before, it needed a key file on the server.
+
+### Fixed
+
+- A Google Classroom sync that fails now shows why on the Roster Sync page.
+- New people are put in their Google groups in the first sync, not the second.
+
+---
+
+## [0.49.0] - 2027-01-01
+
+### Added
+
+- **Restore points are copied to every standby server**, so they also survive losing the primary. Each copy is checked against the original. Backup & Restore shows which server has which ones, and whether the last copy worked.
+- If the primary is lost, a standby that is made the primary can go back to its copies. Until then, Backup & Restore on the standby lists what it has.
+- The Zabbix template warns when the newest restore point hasn't reached every server after two hours. Download and import the template again to get this.
+
+### Changed
+
+- Deleting a restore point deletes it on every server.
+
+### Upgrade notes
+
+- Update when few people are online. Both servers update at about the same time, as with every update, and ClassGuard restarts on each of them. Pages stop answering for a minute or two, and DNS lookups can fail for a moment.
+- This update also restarts the database once on each server, to let it read the restore point folder. That usually adds a few seconds, longer on a busy server. Nothing has to be done by hand.
+- Copying starts once both servers have this version. Standby servers then also hold student data unencrypted, in `/var/backups/classguard/restore-points`, readable by root only.
+- If you use the Zabbix template, download and import it again.
+
+---
+
 ## [0.48.0] - 2027-01-01
 
 ### Added

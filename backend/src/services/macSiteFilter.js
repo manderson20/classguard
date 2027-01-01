@@ -101,7 +101,7 @@ function contextOf(serial) {
   return value;
 }
 
-// Blocks show up with the DNS filter's, in the same reports. During dry run and
+// Blocks show up with the DNS filter's, in the same reports. During
 // passive mode, so does what would have been blocked.
 async function record({ serial, host, reason, ip, studentId, policy, dryRun }) {
   if (!(await redis.set(`classguard:mac-site-block:${serial}:${host}`, 1, 'EX', LOG_EVERY_S, 'NX'))) return;

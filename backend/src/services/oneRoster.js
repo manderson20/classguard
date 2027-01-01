@@ -16,6 +16,7 @@
  */
 
 const { pool } = require('../db');
+const { dropMissingStudents } = require('./rosterSync');
 
 // ---------------------------------------------------------------------------
 // OAuth2 client credentials token fetch
@@ -296,6 +297,7 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
   onProgress(`Found ${enrollments.length} enrollments`);
 
   let enrollCount = 0;
+  const enrolled = new Map(); // class id → the students OneRoster has in it
   for (const e of enrollments) {
     if (e.status && e.status !== 'active') continue;
 
@@ -319,9 +321,13 @@ async function syncOneRoster(sourceId, onProgress = () => {}) {
          ON CONFLICT (class_id, student_id) DO UPDATE SET sync_source = 'oneroster'`,
         [classId, userId]
       );
+      enrolled.set(classId, [...(enrolled.get(classId) || []), userId]);
       enrollCount++;
     }
   }
+  // A class without any students in the answer is left as it is: more likely a
+  // gap in the data than everyone leaving.
+  for (const [classId, studentIds] of enrolled) await dropMissingStudents(classId, 'oneroster', studentIds);
   onProgress(`Enrolled ${enrollCount} students`);
 
   // 4. Deactivate classes from this source that no longer appear in the SIS

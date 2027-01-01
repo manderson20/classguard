@@ -84,7 +84,7 @@ const TABLES = [
   'phone_parking_lots', 'phone_ring_groups', 'phone_changes', 'phone_change_tasks',
   'apple_os_reference', 'chromebook_aup_reference', 'tech_lab_classes',
   'oneroster_sources', 'youtube_video_rules',
-  'unblock_requests', 'picture_exceptions', 'penalty_box', 'lesson_sessions', 'lockdown_sessions',
+  'unblock_requests', 'picture_exceptions', 'site_access', 'penalty_box', 'lesson_sessions', 'lockdown_sessions',
   'teacher_scenes', 'passive_test_classes',
   // Lessons without their imported slide pictures, which are files on disk.
   'classpulse_lessons', 'classpulse_lesson_shares', 'classpulse_pages',
@@ -106,7 +106,7 @@ const NOT_BACKED_UP = [
   'infoseciq_learners', 'integration_devices', 'mac_app_devices', 'mac_locations', 'network_clients', 'ntp_clients',
   'ntp_peer_status', 'zammad_tickets',
   // This server and cluster only
-  'ha_invite_tokens', 'nodes', 'restore_point_tasks', 'schema_migrations', 'update_schedule',
+  'ha_invite_tokens', 'nodes', 'restore_point_copies', 'restore_point_tasks', 'schema_migrations', 'update_schedule',
   // An older backup would replace a newer release's help. A school's own edits
   // to articles have to be copied by hand.
   'kb_articles',

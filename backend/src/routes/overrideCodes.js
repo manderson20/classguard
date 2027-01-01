@@ -6,15 +6,9 @@ const redis    = require('../redis');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { grantApprovedPenaltyRequest } = require('../services/penaltyGrants');
+const { mustStayBlocked } = require('../services/siteAccess');
 
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
-
-// Category slugs where is_blocked_default = TRUE — override codes are forbidden for these.
-// Mirrors the seeded rows in migration 018.
-const CIPA_SLUGS = new Set([
-  'adult', 'violence', 'weapons', 'gambling',
-  'drugs_alcohol', 'hate_speech', 'phishing', 'malware',
-]);
 
 // Generates a human-readable 8-char alphanumeric code (no confusable chars 0/O/1/I/L).
 function generateCode() {
@@ -36,14 +30,7 @@ router.post('/', ...adminAuth, async (req, res) => {
 
   // CIPA check: refuse to generate codes for CIPA-floor categories
   try {
-    const { rows } = await pool.query(
-      `SELECT 1 FROM domain_categories dc
-       JOIN website_categories wc ON wc.id = dc.category_id
-       WHERE dc.domain = $1 AND wc.slug = ANY($2::text[])
-       LIMIT 1`,
-      [domain.toLowerCase(), [...CIPA_SLUGS]]
-    );
-    if (rows.length > 0) {
+    if (await mustStayBlocked(domain)) {
       return res.status(403).json({
         error: 'Override codes cannot be generated for CIPA-protected content. ' +
                'This domain must be reviewed and explicitly allowed by IT administration.',

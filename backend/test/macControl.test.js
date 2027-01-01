@@ -137,7 +137,7 @@ test('Chrome only is for students\' Macs', options, async () => {
   const changed = await live('KID', saved.chrome_only ? undefined : rev);
   assert.equal(changed.chrome_only, true);
   assert.equal((await live('STAFF')).chrome_only, false);
-  // Dry run and passive mode turn it off, except for students in a test class.
+  // Passive mode turns it off, except for students in a test class.
   const redis = require('../src/redis');
   const get = redis.get;
   redis.get = async (key) => (key === 'classguard:dry-run' ? '{"active":true,"passive":true}' : get.call(redis, key));

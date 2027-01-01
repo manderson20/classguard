@@ -10,7 +10,7 @@
  *   - Google service account with domain-wide delegation
  *   - Scopes: classroom.courses.readonly, classroom.rosters.readonly,
  *             classroom.profile.emails, admin.directory.user.readonly
- *   - SUPERADMIN_EMAIL env var (the account the service account impersonates)
+ *     (the one under Integrations > Google Workspace > Device & Directory Sync)
  *
  * Matching strategy:
  *   - Users matched by email first, then google_id.
@@ -19,23 +19,16 @@
  */
 
 const { pool } = require('../db');
+const { getServiceAccountAuth } = require('./google');
+const { dropMissingStudents } = require('./rosterSync');
 
 async function getAuth() {
-  const keyPath    = process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH;
-  const superadmin = process.env.SUPERADMIN_EMAIL;
-  if (!keyPath || !superadmin) throw new Error('GOOGLE_SERVICE_ACCOUNT_KEY_PATH and SUPERADMIN_EMAIL required');
-
-  const { google } = require('googleapis');
-  return new google.auth.GoogleAuth({
-    keyFile: keyPath,
-    scopes: [
-      'https://www.googleapis.com/auth/classroom.courses.readonly',
-      'https://www.googleapis.com/auth/classroom.rosters.readonly',
-      'https://www.googleapis.com/auth/classroom.profile.emails',
-      'https://www.googleapis.com/auth/admin.directory.user.readonly',
-    ],
-    clientOptions: { subject: superadmin },
-  });
+  return getServiceAccountAuth([
+    'https://www.googleapis.com/auth/classroom.courses.readonly',
+    'https://www.googleapis.com/auth/classroom.rosters.readonly',
+    'https://www.googleapis.com/auth/classroom.profile.emails',
+    'https://www.googleapis.com/auth/admin.directory.user.readonly',
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -149,9 +142,10 @@ async function syncClassroom(actorId, onProgress = () => {}) {
     const students = await pageAll(
       pt => classroom.courses.students.list({ courseId, pageSize: 100, pageToken: pt }),
       'students'
-    ).catch(() => []);
+    ).catch(() => null);
 
-    for (const s of students) {
+    const enrolled = [];
+    for (const s of students || []) {
       const uid = await upsertUser(s.profile, 'student');
       if (uid) {
         await pool.query(
@@ -160,12 +154,14 @@ async function syncClassroom(actorId, onProgress = () => {}) {
            ON CONFLICT (class_id, student_id) DO UPDATE SET sync_source = 'google_classroom'`,
           [classId, uid]
         );
+        enrolled.push(uid);
         studentsSynced++;
       }
     }
+    if (students) await dropMissingStudents(classId, 'google_classroom', enrolled);
 
     classesSynced++;
-    onProgress(`Synced class: ${courseName} (${students.length} students)`);
+    onProgress(`Synced class: ${courseName} (${enrolled.length} students)`);
   }
 
   // Save last sync timestamp

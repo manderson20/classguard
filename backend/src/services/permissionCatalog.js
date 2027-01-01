@@ -24,7 +24,7 @@
 // take over a server: assigning roles, creating accounts and setting
 // passwords, HA promote/VRRP/update scheduling, VPN CA and keys, TLS
 // issuance, RADIUS HA/LDAP setup, NTP server config, backup restore, and
-// turning dry run or passive mode on. Those stay superadmin-only at the route.
+// turning passive mode on. Those stay superadmin-only at the route.
 const VIEW = ['view'];
 const VIEW_EDIT = ['view', 'edit'];
 const ALL = ['view', 'edit', 'delete'];
@@ -71,7 +71,7 @@ const PERMISSION_CATALOG = [
   { key: 'ai_chats',          label: 'AI chats: students',   section: 'Policies & Safety', actions: ALL, sensitive: true, hint: 'Read what students type into AI websites. Edit reviews flagged chats. Every chat opened is recorded in the Device View Audit.' },
   { key: 'ai_chats_staff',    label: 'AI chats: staff',      section: 'Policies & Safety', actions: ALL, sensitive: true, hint: 'The same for staff chats. Nobody can open their own.' },
   { key: 'ai_chat_settings',  label: 'AI chat recording',    section: 'Policies & Safety', actions: VIEW_EDIT, sensitive: true, hint: 'Turn recording on or off, choose who gets alerts, and set how long chats are kept. Doesn\'t show any chats.' },
-  { key: 'unblock_requests',  label: 'Unblock Requests',     section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Includes override codes.' },
+  { key: 'unblock_requests',  label: 'Unblock Requests',     section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Edit opens blocked sites for people, and makes override codes.' },
   { key: 'safety_alerts',     label: 'Safety Alerts',        section: 'Policies & Safety', actions: ALL, hint: 'Keywords, alert recipients and filter bypass alerts.' },
   { key: 'infoseciq',         label: 'Infosec IQ',           section: 'Policies & Safety', actions: VIEW_EDIT },
   { key: 'classpulse',        label: 'ClassPulse settings',  section: 'Policies & Safety', actions: VIEW_EDIT },
@@ -112,8 +112,9 @@ const PERMISSION_CATALOG = [
   { key: 'backup_export',     label: 'Backup Export',        section: 'System', actions: ['edit'], sensitive: true, hint: 'Downloads the whole configuration. Restore stays with super admins.' },
   { key: 'restore_points',    label: 'Restore points',       section: 'System', actions: ALL, hint: 'Edit makes a new one. Going back to one stays with super admins.' },
   { key: 'passive_results',   label: 'Passive Mode results', section: 'Policies & Safety', actions: ['view', 'delete'], hint: 'What ClassGuard would have blocked, without student names, and the comparison with another filter\'s list. Delete clears the results. Turning passive mode on or off stays with super admins.' },
+  // The key is from when this was Dry Run Mode, so roles keep what they had.
+  { key: 'dry_run',           label: 'Passive Mode status',  section: 'Policies & Safety', actions: VIEW, hint: 'The bar at the top of every page while Passive Mode is on.' },
   { key: 'passive_classes',   label: 'Passive Mode test classes', section: 'Policies & Safety', actions: ['edit'], sensitive: true, hint: 'Choose classes that get real blocking while the rest of the school stays passive. Also needs Passive Mode results View.' },
-  { key: 'dry_run',           label: 'Dry Run status',       section: 'System', actions: VIEW },
 ];
 
 const AREAS = new Map(PERMISSION_CATALOG.map(p => [p.key, p]));

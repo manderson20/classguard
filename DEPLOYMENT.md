@@ -389,7 +389,16 @@ new restore point first. If a step fails, everything is put back as it was. A
 standby server switches to the same version by itself within a few minutes.
 
 - The files are in `/var/backups/classguard/restore-points` and hold student data
-  unencrypted, readable by root only. The last three automatic ones are kept.
+  unencrypted, readable only by root and the database server. The last three
+  automatic ones are kept.
+- Every standby keeps checked copies in the same folder. It fetches them through
+  the primary's database port, which is open to the standbys only, always
+  encrypted, at about 10 MB per second and the lowest priority. It keeps a tenth
+  of its disk free. Nothing has to be set up. To see what it's doing:
+  `journalctl -u classguard-restore-point-copy`.
+- If the primary is lost, promote a standby under **High Availability**. After a
+  few minutes its copies can be restored there, on the page or with the commands
+  above. Never do this while the old primary still runs.
 - `.env`, DHCP leases, screenshots and chat files aren't part of it and stay as
   they are.
 - An update stops if its restore point can't be made. To update without one:
