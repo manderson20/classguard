@@ -6,7 +6,7 @@ process.env.DB_WATCHDOG = 'off';
 const path = require('node:path');
 const fs = require('node:fs');
 const tag = `peers${Date.now().toString(36)}`;
-const hba = process.env.PG_HBA_FILE = path.join(require('node:os').tmpdir(), tag);
+const hba = process.env.PG_HBA_FILE = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'peers-')), 'pg_hba.conf');
 process.env.NODE_ID = `${tag}-one`;
 process.env.APP_URL = 'https://192.0.2.1';
 
@@ -44,7 +44,7 @@ test('the other servers of a cluster may reach the database', { skip: !HAS_DB },
     assert.equal(await hosts(), null);
   } finally {
     server.close();
-    fs.rmSync(hba, { force: true });
+    fs.rmSync(path.dirname(hba), { recursive: true });
     await query('DELETE FROM nodes WHERE node_id LIKE $1', [`${tag}-%`]);
   }
 });

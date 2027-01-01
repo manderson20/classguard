@@ -94,8 +94,10 @@ domainReady.then(() => {
   el.style.display = 'inline-block';
 });
 
-if (reason === 'wait') {
-  domainReady.then(() => setTimeout(() => { if (/^https?:/.test(address)) window.location.replace(address); }, 12_000));
+// The service worker opens the address it noted itself. The one in this page's
+// own address could come from any website.
+if (reason === 'wait' && window.top === window) {
+  setTimeout(() => chrome.runtime.sendMessage({ type: 'CG_OPEN_AGAIN' }).catch(() => {}), 12_000);
 }
 
 // The answer to a request, when this is the page the student is looking at.
