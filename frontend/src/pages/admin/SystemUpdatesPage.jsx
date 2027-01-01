@@ -55,7 +55,7 @@ export default function SystemUpdatesPage() {
         ok: true,
         message: now
           ? 'Starting within about a minute. You can keep using ClassGuard: the progress shows at the top of every page, also while the site restarts.'
-          : `Scheduled on ${data.scheduled.length} node(s).`,
+          : `Scheduled on ${data.scheduled.length} ${data.scheduled.length === 1 ? 'server' : 'servers'}.`,
       });
       qc.invalidateQueries({ queryKey: ['ha-update-progress'] });
     },
@@ -72,6 +72,7 @@ export default function SystemUpdatesPage() {
     onError: err => setResult({ ok: false, message: err.message || 'Failed to cancel' }),
   });
 
+  const several = check?.server_count > 1;
   const activeSchedule = run.nodes.filter(s => s.status === 'pending' || s.status === 'in_progress');
   const hasActive = activeSchedule.length > 0;
 
@@ -169,9 +170,11 @@ export default function SystemUpdatesPage() {
                   </button>
                 </div>
                 <p className="text-xs text-blue-700 mt-2">
-                  Applies to every active node in the cluster at the time you pick — each node briefly restarts its
-                  containers (DNS resolution is interrupted for a few seconds per node). A restore point is made
-                  first, so you can go back under <Link to="/admin/backup" className="underline">Backup &amp; Restore</Link>.
+                  {several
+                    ? 'The servers update one after the other, so the others keep answering DNS. If one fails, the rest stay as they are. '
+                    : 'DNS and this site stop responding for a short time while the server restarts. '}
+                  A restore point is made first, so you can go back
+                  under <Link to="/admin/backup" className="underline">Backup &amp; Restore</Link>.
                 </p>
               </>
             )}
@@ -184,8 +187,9 @@ export default function SystemUpdatesPage() {
                 ) : (
                   <>
                     <p className="text-sm text-blue-900 mb-3">
-                      Install {check.latest_version} now? Every active node restarts, so DNS and this site stop
-                      responding for a short time.
+                      Install {check.latest_version} now? {several
+                        ? 'The servers update one after the other, the primary first. This site stops responding for a short time.'
+                        : 'The server restarts, so DNS and this site stop responding for a short time.'}
                     </p>
                     <div className="flex items-center gap-3">
                       <button onClick={() => scheduleUpdate.mutate({ now: true })} disabled={scheduleUpdate.isPending}
@@ -200,6 +204,18 @@ export default function SystemUpdatesPage() {
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {check?.behind.length > 0 && !hasActive && (
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-4 text-sm text-amber-900">
+            <p className="mb-3">
+              {check.behind.map(s => `${s.hostname} still has ${s.version}`).join(', ')}. If its last update failed, the reason is under Update history.
+            </p>
+            <button onClick={() => { setResult(null); scheduleUpdate.mutate({ now: true }); }} disabled={scheduleUpdate.isPending}
+              className="btn-secondary text-sm">
+              {scheduleUpdate.isPending ? 'Starting…' : `Update ${check.behind.length === 1 ? check.behind[0].hostname : 'these servers'} now`}
+            </button>
           </div>
         )}
 

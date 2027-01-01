@@ -298,7 +298,7 @@ async function maybeAutoPromote() {
   ).catch(() => ({ rows: [] }));
   if (selfRow?.vrrp_state !== 'MASTER') { autoPromoteCandidateSince = null; return; }
 
-  const primaryLooksUp = await isPrimaryReachableByQuorum();
+  const primaryLooksUp = await isPrimaryReachableByQuorum() || await updateRun.primaryIsUpdating().catch(() => false);
   if (primaryLooksUp) { autoPromoteCandidateSince = null; return; }
 
   if (!autoPromoteCandidateSince) autoPromoteCandidateSince = Date.now();
@@ -1254,8 +1254,14 @@ router.get('/check-update', ...auth, async (req, res) => {
       } catch { /* changelog is a nice-to-have, not fatal if GitHub rate-limits this second call */ }
     }
 
+    const { rows: servers } = await pool.query(
+      `SELECT hostname, version FROM nodes WHERE is_active AND node_id IS NOT NULL ORDER BY hostname`);
+
     res.json({
       channel,
+      server_count: servers.length,
+      // Only when this server is up to date itself; otherwise it's offered an update anyway.
+      behind: config.version === latestVersion ? servers.filter(s => s.version && updateChannel.isNewer(latestVersion, s.version)) : [],
       current_version: config.version,
       latest_version: latestVersion,
       update_available: available,
@@ -1324,7 +1330,11 @@ async function doScheduleUpdate(scheduledAt, targetVersion, requestedBy) {
   if (await restorePoints.isRestoring()) {
     throw new Error('ClassGuard is being restored to an earlier version. Try again when that has finished.');
   }
-  const { rows: nodeRows } = await pool.query(`SELECT node_id FROM nodes WHERE is_active = true`);
+  // Without the servers that have this version, such as after a failed update
+  // on one of them.
+  const { rows: nodeRows } = await pool.query(
+    `SELECT node_id FROM nodes WHERE is_active = true AND version IS DISTINCT FROM $1`, [targetVersion]);
+  if (!nodeRows.length) throw new Error(`Every server already has version ${targetVersion}.`);
   const results = [];
   for (const { node_id } of nodeRows) {
     const { rows } = await pool.query(
@@ -1478,7 +1488,7 @@ router.get('/update-schedule', ...auth, async (req, res) => {
 // GET /api/v1/ha/update-status — called by THIS node's own host-level
 // update-watcher (see infrastructure/update-watcher), no auth needed
 // (localhost-only trust boundary, same as /vrrp-local and the keepalived
-// health check). Returns this node's own pending update, if any —
+// health check). Returns this node's own update once it's its turn —
 // relayed through the primary if this node is a standby, since
 // update_schedule only exists on the primary's writable DB.
 // ---------------------------------------------------------------------------
@@ -1486,12 +1496,7 @@ router.get('/update-status', localOnly, async (req, res) => {
   const nodeId = config.node.id;
   try {
     if (config.node.role === 'primary') {
-      const { rows } = await pool.query(
-        `SELECT * FROM update_schedule WHERE node_id = $1 AND status IN ('pending','in_progress')
-         ORDER BY scheduled_at LIMIT 1`,
-        [nodeId]
-      );
-      return res.json({ pending: rows[0] || null });
+      return res.json({ pending: await updateRun.taskFor(nodeId) });
     }
 
     const primary = await findPrimary();
@@ -1510,12 +1515,7 @@ router.get('/update-status', localOnly, async (req, res) => {
 // target of the relay above
 router.get('/update-status-for/:nodeId', authenticate, requireSuperadmin, async (req, res) => {
   try {
-    const { rows } = await pool.query(
-      `SELECT * FROM update_schedule WHERE node_id = $1 AND status IN ('pending','in_progress')
-       ORDER BY scheduled_at LIMIT 1`,
-      [req.params.nodeId]
-    );
-    res.json({ pending: rows[0] || null });
+    res.json({ pending: await updateRun.taskFor(req.params.nodeId) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

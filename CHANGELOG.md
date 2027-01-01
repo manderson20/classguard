@@ -12,6 +12,24 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.57.9] - 2027-01-01
+
+Servers update one at a time, so DNS and Wi-Fi sign-in keep working during an update.
+
+### Changed
+
+- **With more than one server, updates go one server at a time**, the primary first. The next server starts when the one before it has finished and answers DNS again. Before, all servers restarted at about the same moment.
+- **If the update fails on one server, the rest don't start** and keep their version. System Updates then shows which servers are behind, with a button to update just those.
+- An update only counts as successful when DNS works on that server again.
+- Automatic Database Promotion waits for a primary that is being updated, for up to 20 minutes.
+
+### Upgrade notes
+
+- Migration 197. No new permissions.
+- The update to this version still runs on all servers at once. It works one at a time from the next version on.
+
+---
+
 ## [0.57.0] - 2027-01-01
 
 Repairs for DHCP and DNS, found while trying them out for a school that wants ClassGuard to take over from Windows Server.
