@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { SaveRow } from './computerApp';
 
 // When Macs record which apps are used. Each school decides.
-export default function MacAppUseMode({ info }) {
+export default function MacAppUseMode({ info, mayEdit }) {
   const qc = useQueryClient();
   const [mode, setMode] = useState(info.app_use_mode);
   const save = useMutation({
@@ -14,7 +15,7 @@ export default function MacAppUseMode({ info }) {
 
   const option = (value, title, text) => (
     <label className="flex items-start gap-3">
-      <input type="radio" name="app-use-mode" className="mt-1" checked={mode === value} onChange={() => { save.reset(); setMode(value); }} />
+      <input type="radio" name="app-use-mode" className="mt-1" checked={mode === value} disabled={!mayEdit} onChange={() => { save.reset(); setMode(value); }} />
       <span>
         <span className="block text-sm font-medium text-slate-800">{title}</span>
         <span className="block text-sm text-slate-500">{text}</span>
@@ -38,7 +39,7 @@ export default function MacAppUseMode({ info }) {
         {option('off', 'Off', 'Nothing is recorded. What was already saved stays as long as Settings > Screen Time & Retention says.')}
       </fieldset>
       {mode === 'school_hours' && !info.has_school_hours && (
-        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">
+        <p className="text-sm text-amber-800 bg-amber-50 rounded p-3">
           The default bell schedule has no periods, so nothing would be recorded for students who follow it. Add them
           under System &gt; Bell Schedule.
         </p>
@@ -49,8 +50,7 @@ export default function MacAppUseMode({ info }) {
           your Macs have version 0.5.0, unless you choose Off.
         </p>
       )}
-      {save.isError && <p className="text-sm text-red-600" role="alert">{save.error.message}</p>}
-      <button className="btn-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>
+      {mayEdit && <SaveRow save={save} disabled={!changed} />}
     </form>
   );
 }
