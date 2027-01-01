@@ -22,7 +22,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **Policies are worked out once instead of dozens of times.** When a page opened, each of its DNS lookups could ask the database for the same student's policy. With 1,000 students that made answers take 10 seconds or more.
 - **A whole school can sign in from one public address.** Only failed sign-ins count toward the limit now: 20 for one account, 100 for one address in 15 minutes.
 - **Students marked as deleted in OneRoster are turned off.** As with the Google sync, nobody is turned off when it would be a big part of the school. Staff, students with a Google account and students someone added to a class by hand are left alone. An administrator listed on a class is no longer added as one of its students.
-- **The next free IP address is really free.** In IP Address Management, "next free" always offered the first address of a network, even when it was taken. It now skips addresses in use, the gateway and the range DHCP gives out. An address outside the network can't be added to it any more.
+- **The next free IP address is really free.** In IP Address Management, "next free" always offered the first address of a network, even when it was taken. It now skips addresses in use, the gateway and the range DHCP gives out. An address outside the network can't be added to it any more, and one left over from a deleted network can be added again.
 - A wrong address, date or number gets a clear message instead of "Internal server error".
 - Spreadsheets made from IP addresses, DHCP leases and the Device Fleet show a hostname that starts with "=" as text.
 

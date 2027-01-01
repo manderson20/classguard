@@ -33,6 +33,11 @@ test('the next free address skips the gateway and the addresses DHCP gives out',
     const wrong = await add('192.168.5.5');
     assert.deepEqual([wrong.code, wrong.data.error], [400, "192.168.5.5 isn't in 10.213.7.0/24"]);
     assert.match((await call('get', '/export/addresses', { id })).data, /,'=1\+1,/); // a spreadsheet must not run it
+    assert.equal((await add('10.213.7.201')).code, 409);
+    // Left over from a deleted network: it can be added again.
+    await query('UPDATE ip_addresses SET ipam_subnet_id = NULL WHERE ip = $1', ['10.213.7.201']);
+    const again = await add('10.213.7.201', 'new');
+    assert.deepEqual([again.code, again.data.hostname, await next()], [201, 'new', '10.213.7.1']);
   } finally {
     await query('DELETE FROM ip_addresses WHERE ipam_subnet_id = $1', [id]);
     await query('DELETE FROM ipam_subnets WHERE id = $1', [id]);
