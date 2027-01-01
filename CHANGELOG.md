@@ -30,6 +30,20 @@ Removing a server from the cluster also ends its copy of the database, and the p
 
 ---
 
+## [0.68.3] - 2027-01-01
+
+The choice between Stable and Development sits at the top of System Updates.
+
+### Changed
+
+- **Versions this server gets** is now a small switch beside the page title. What each choice means shows when you point at it, and again before you confirm a change.
+
+### Upgrade notes
+
+- No migration, no new permissions, and no change to the Zabbix template.
+
+---
+
 ## [0.68.2] - 2027-01-01
 
 Servers of a cluster are allowed to copy the database by name or address, kept up to date by ClassGuard.
