@@ -11,7 +11,7 @@ async function getSmtpSettings() {
   return Object.fromEntries(rows.map(r => [r.key, r.value]));
 }
 
-async function sendMail({ to, subject, text, html }) {
+async function sendMail({ to, subject, text, html, attachments }) {
   const cfg = await getSmtpSettings();
   if (!cfg.smtp_host) return { sent: false, reason: 'SMTP not configured' };
 
@@ -28,6 +28,7 @@ async function sendMail({ to, subject, text, html }) {
     subject,
     text,
     html,
+    attachments,
   });
   return { sent: true };
 }

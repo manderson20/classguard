@@ -42,6 +42,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.57.4] - 2027-01-01
+
+### Added
+
+- **Monthly filtering report by email.** Enter addresses under **Reports** and ClassGuard sends last month's filtering report early on the 1st, as proof for E-Rate audits that the filter was working. It holds no student names. **Send Last Month's Now** sends it right away.
+- **Every monthly report is kept.** ClassGuard never deletes one. They are in the scheduled backups and restore points, and on every standby server. Restoring a backup file adds the ones that are missing and leaves the rest.
+- **A failed email doesn't go unnoticed.** The reason shows next to the report, ClassGuard tries again every morning, and Zabbix warns about it.
+
+### Changed
+
+- The **DNS Filtering Report** also shows on how many days the filter was used, which blocklists and categories were on, and how much Passive Mode let through.
+
+### Fixed
+
+- Tables in PDF reports had their headings on different lines, and the part after a table moved to the right.
+
+### Upgrade notes
+
+- The monthly report is off until someone enters an address. Email has to be set up under **Settings**.
+- Going back to a restore point also goes back to the monthly reports it held. Keep the emailed copies too.
+- Re-import the Zabbix template to get the new warning.
+- Migration 203 adds a table and updates the help article. No new permissions: **Reports** covers this. View shows the reports, and Edit changes the addresses and sends them.
+
+---
+
 ## [0.57.3] - 2027-01-01
 
 ### Fixed
