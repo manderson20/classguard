@@ -29,6 +29,19 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.54.1] - 2027-01-01
+
+### Fixed
+
+- **Clearing a test account** with `clear-test-account.js` now also deletes its AI chats, and takes the student's name off sites in Site Review.
+- The Roadmap page in the wiki listed Mac app features as planned that came with 0.47.0. It also matches the current plan for the servers.
+
+### Upgrade notes
+
+- No migration, and no new permissions.
+
+---
+
 ## [0.54.0] - 2027-01-01
 
 ### Changed
