@@ -94,12 +94,26 @@ function OverrideCodeModal({ request, onClose }) {
   );
 }
 
+// What the person who asked reads with the answer.
+function AnswerMessage({ value, onChange }) {
+  return (
+    <>
+      <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="answer-message">
+        Message to the person who asked <span className="text-slate-500 font-normal">(optional)</span>
+      </label>
+      <textarea id="answer-message" className="input text-sm resize-none" rows={2} maxLength={500}
+        placeholder="They see this with your answer" value={value} onChange={e => onChange(e.target.value)} />
+    </>
+  );
+}
+
 function DenyModal({ request, onClose }) {
   const qc = useQueryClient();
   const [note, setNote] = useState('');
+  const [message, setMessage] = useState('');
 
   const deny = useMutation({
-    mutationFn: () => api.patch(`/unblock-requests/${request.id}`, { status: 'denied', review_note: note }),
+    mutationFn: () => api.patch(`/unblock-requests/${request.id}`, { status: 'denied', review_note: note, message }),
     onSuccess:  () => { qc.invalidateQueries(['unblock-requests']); onClose(); },
   });
 
@@ -111,10 +125,12 @@ function DenyModal({ request, onClose }) {
           Deny access to <span className="font-mono font-semibold text-slate-700">{request.domain}</span>
           {request.student_name ? ` for ${request.student_name}` : ''}.
         </p>
-        <label className="block text-sm font-medium text-slate-700 mb-1">Note <span className="text-slate-400 font-normal">(optional)</span></label>
-        <textarea className="input text-sm resize-none" rows={3}
-          placeholder="Reason for denial (not shown to student)"
+        <AnswerMessage value={message} onChange={setMessage} />
+        <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="deny-note">Note for staff <span className="text-slate-500 font-normal">(optional)</span></label>
+        <textarea id="deny-note" className="input text-sm resize-none" rows={2}
+          placeholder="Not shown to the person who asked"
           value={note} onChange={e => setNote(e.target.value)} />
+        {deny.error && <p role="alert" className="text-red-600 text-sm mt-3">{deny.error.message}</p>}
         <div className="flex gap-3 mt-4">
           <button className="flex-1 px-3 py-2 rounded-lg text-sm font-medium bg-red-600 text-white hover:bg-red-700 disabled:opacity-40"
             onClick={() => deny.mutate()} disabled={deny.isPending}>
@@ -229,11 +245,12 @@ function OpenSiteModal({ request, onClose }) {
   const [duration, setDuration] = useState('4h');
   const [policies, setPolicies] = useState([]);
   const [reason, setReason]     = useState('');
+  const [message, setMessage]   = useState('');
   const wide   = ['policy', 'district'].includes(who.choice);
   const target = wide ? who.choice : who.picked?.target;
   const ids    = who.choice === 'policy' ? policies : who.choice === 'district' || !who.picked ? [] : [who.picked.id];
   const ready  = (who.choice === 'district' || ids.length > 0) && (!wide || reason.trim());
-  const approve = useApprove(request, { target, target_ids: ids, duration, reason }, onClose);
+  const approve = useApprove(request, { target, target_ids: ids, duration, reason, message }, onClose);
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
@@ -263,7 +280,8 @@ function OpenSiteModal({ request, onClose }) {
         <label className="block text-sm font-medium text-slate-700 mb-1 mt-4" htmlFor="open-reason">
           Why {!wide && <span className="text-slate-500 font-normal">(optional)</span>}
         </label>
-        <input id="open-reason" className="input text-sm" maxLength={500} placeholder="Kept with the request" value={reason} onChange={e => setReason(e.target.value)} />
+        <input id="open-reason" className="input text-sm" maxLength={500} placeholder="For staff, kept with the request" value={reason} onChange={e => setReason(e.target.value)} />
+        <AnswerMessage value={message} onChange={setMessage} />
         {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
         <div className="flex gap-3 mt-5">
           <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!ready || approve.isPending}>
@@ -280,7 +298,8 @@ function OpenSiteModal({ request, onClose }) {
 function PicturesModal({ request, onClose }) {
   const who = useWho(request);
   const [everywhere, setEverywhere] = useState(false);
-  const approve = useApprove(request, { target: who.picked?.target, target_id: who.picked?.id, everywhere }, onClose);
+  const [message, setMessage] = useState('');
+  const approve = useApprove(request, { target: who.picked?.target, target_id: who.picked?.id, everywhere, message }, onClose);
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
@@ -296,6 +315,7 @@ function PicturesModal({ request, onClose }) {
           <input type="checkbox" className="mt-0.5" checked={everywhere} onChange={e => setEverywhere(e.target.checked)} />
           <span>On every site, not only this one. They then have no blurring at all.</span>
         </label>
+        <AnswerMessage value={message} onChange={setMessage} />
         {approve.error && <p role="alert" className="text-red-600 text-sm mt-3">{approve.error.message}</p>}
         <div className="flex gap-3 mt-5">
           <button className="btn-primary flex-1 justify-center disabled:opacity-50" onClick={() => approve.mutate()} disabled={!who.picked || approve.isPending}>
@@ -304,6 +324,47 @@ function PicturesModal({ request, onClose }) {
           <button className="btn-secondary" onClick={onClose}>Cancel</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+// Who gets an email when a request comes in.
+function EmailAlerts() {
+  const { can } = useAuth();
+  const qc = useQueryClient();
+  const [typed, setTyped] = useState(null); // null: closed
+  const { data, error } = useQuery({ queryKey: ['unblock-notices'], queryFn: () => api.get('/unblock-requests/notices') });
+  const save = useMutation({
+    mutationFn: () => api.put('/unblock-requests/notices', { emails: typed.split(',').map(e => e.trim()).filter(Boolean) }),
+    onSuccess:  saved => { qc.setQueryData(['unblock-notices'], saved); setTyped(null); },
+  });
+  if (error) return <p role="alert" className="text-sm text-red-600">Email alerts couldn’t be loaded: {error.message}</p>;
+  if (!data) return null;
+  const { emails } = data;
+  return (
+    <div className="text-sm sm:text-right">
+      <button className="btn-secondary text-sm" disabled={!can('unblock_requests.edit')} onClick={() => { save.reset(); setTyped(emails.join(', ')); }}>Email Alerts</button>
+      <p className="text-xs text-slate-500 mt-1">{emails.length ? `New requests go to ${emails.length === 1 ? emails[0] : `${emails.length} addresses`}` : 'Nobody is emailed about new requests'}</p>
+      {data.error && <p role="alert" className="text-xs text-red-600 mt-1">The last email couldn’t be sent: {data.error}</p>}
+      {typed !== null && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 text-left">
+          <form role="dialog" aria-modal="true" aria-labelledby="alerts-title" className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6"
+            onSubmit={e => { e.preventDefault(); save.mutate(); }}>
+            <h2 id="alerts-title" className="text-lg font-bold text-slate-900 mb-1">Email Alerts</h2>
+            <p className="text-sm text-slate-500 mb-4">
+              ClassGuard emails new requests within about a minute. When more follow, it collects them for 10 minutes and sends
+              one email. It names the person who asked, so only add people who may know that.
+            </p>
+            <label className="block text-sm font-medium text-slate-700 mb-1" htmlFor="alert-emails">Send to (separate addresses with commas)</label>
+            <input id="alert-emails" autoFocus className="input text-sm" placeholder="Nobody: email alerts are off" value={typed} onChange={e => setTyped(e.target.value)} />
+            {save.error && <p role="alert" className="text-red-600 text-sm mt-3">{save.error.message}</p>}
+            <div className="flex gap-3 mt-5">
+              <button className="btn-primary flex-1 justify-center" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>
+              <button type="button" className="btn-secondary" onClick={() => setTyped(null)}>Cancel</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
@@ -383,11 +444,14 @@ export default function UnblockRequestsPage() {
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">Unblock Requests</h1>
-        <p className="text-slate-500 text-sm mt-0.5">
-          Requests from the block page for blocked sites, and requests to show pictures ClassGuard blurred.
-        </p>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Unblock Requests</h1>
+          <p className="text-slate-500 text-sm mt-0.5">
+            Requests from the block page for blocked sites, and requests to show pictures ClassGuard blurred.
+          </p>
+        </div>
+        <EmailAlerts />
       </div>
 
       {/* Filter tabs */}
@@ -477,7 +541,10 @@ export default function UnblockRequestsPage() {
                       {r.status}
                     </span>
                     {r.review_note && (
-                      <div className="text-xs text-slate-400 mt-0.5 max-w-xs">{r.review_note}</div>
+                      <div className="text-xs text-slate-500 mt-0.5 max-w-xs">{r.review_note}</div>
+                    )}
+                    {r.answer_message && (
+                      <div className="text-xs text-slate-500 mt-0.5 max-w-xs break-words">Told them: “{r.answer_message}”</div>
                     )}
                   </td>
                   {statusFilter === 'pending' && (

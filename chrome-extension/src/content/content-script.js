@@ -3,6 +3,7 @@
 
 import { lockText } from '../lib/lockText.js';
 import { screenCover } from '../lib/screenCover.js';
+import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
 
 (function () {
   if (window.__classguardInjected) return;
@@ -123,9 +124,14 @@ import { screenCover } from '../lib/screenCover.js';
   // ---------------------------------------------------------------------------
   // Messages from service worker
   // ---------------------------------------------------------------------------
-  chrome.runtime.onMessage.addListener((msg) => {
+  chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (msg.type === 'CG_SHOW_NOTICE') {
       showNotice(msg.text, msg.level);
+    } else if (msg.type === 'CG_UNBLOCK_ANSWERS') {
+      // Under a cover nobody would see it. The block page in front shows it, or it comes again later.
+      if (pageCover.isOn() || lockCover.isOn()) return;
+      drawUnblockAnswers(msg.answers);
+      respond({ shown: true });
     } else if (msg.type === 'CG_KEYWORDS_UPDATED') {
       loadKeywords(msg.keywords);
       // Re-scan with new keyword list

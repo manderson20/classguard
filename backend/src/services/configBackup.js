@@ -51,7 +51,7 @@ const TABLES = [
   'custom_roles', 'custom_role_permissions', 'permission_keys_seen',
   'account_types', 'users', 'user_roles',
   'api_tokens',
-  'schools', 'user_schools',
+  'schools', 'user_schools', 'school_alert_people',
   'groups', 'group_members',
   'classes', 'class_members', 'class_teachers', 'class_groups', 'class_group_members', 'classroom_course_map',
   'policies', 'policy_assignments', 'policy_blocklists',
@@ -102,11 +102,11 @@ const NOT_BACKED_UP = [
   'category_imports', 'category_import_items', 'site_reviews',
   'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events', 'app_use', 'mac_screen_locks', 'mac_app_blocks', 'staff_override_log', 'screen_lock_history', 'passive_results',
   'node_metrics_history', 'zabbix_hosts', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
-  'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots',
+  'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots', 'screenshot_copies', 'screenshot_deletions', 'safety_alerts_waiting',
   'security_scan_findings', 'security_scans', 'teacher_actions', 'teacher_period_utilization',
   // Comes back by itself from a sync, a check-in or a lookup
   'domain_categories', 'domain_classifications', 'infoseciq_campaign_results', 'infoseciq_campaigns',
-  'infoseciq_learners', 'integration_devices', 'mac_app_devices', 'mac_locations', 'network_clients', 'ntp_clients',
+  'infoseciq_learners', 'integration_devices', 'mac_app_devices', 'chrome_devices', 'mac_locations', 'network_clients', 'ntp_clients',
   'ntp_peer_status', 'zammad_tickets',
   // This server and cluster only
   'ha_invite_tokens', 'nodes', 'restore_point_copies', 'restore_point_tasks', 'schema_migrations', 'update_schedule',

@@ -173,7 +173,7 @@ async function openWithCode(studentId, { host, until, userId, requestId }) {
 
 // Approves a request for a blocked site and opens it. Several policies can be
 // chosen at once. reason is for the record, and required for a wide choice.
-async function approve(requestId, { target, targetIds, duration, reason, userId }) {
+async function approve(requestId, { target, targetIds, duration, reason, message = null, userId }) {
   const ids = target === 'district' ? [null] : checkIds(targetIds);
   if (target !== 'district' && !Object.hasOwn(TARGETS, target)) throw fail(400, 'Choose who the site is opened for');
   if (target !== 'policy' && ids.length > 1) throw fail(400, 'Choose one class, group or person');
@@ -190,8 +190,8 @@ async function approve(requestId, { target, targetIds, duration, reason, userId 
   const { request, opened, host } = await withTransaction(async (client) => {
     const note = `Open for ${names.join(', ')}${until ? ` until ${schoolTime.formatDateTime(until)}` : ''}${why ? `. Why: ${why}` : ''}`;
     const { rows: [found] } = await client.query(
-      `UPDATE unblock_requests SET status = 'approved', reviewed_by = $2, reviewed_at = NOW(), review_note = $3
-       WHERE id = $1 AND kind = 'site' AND status = 'pending' RETURNING *`, [requestId, userId, note]);
+      `UPDATE unblock_requests SET status = 'approved', reviewed_by = $2, reviewed_at = NOW(), review_note = $3, answer_message = $4
+       WHERE id = $1 AND kind = 'site' AND status = 'pending' RETURNING *`, [requestId, userId, note, message]);
     if (!found) throw fail(409, 'Someone already answered this request');
     const host = siteOf(found.domain);
     if (await mustStayBlocked(host)) {

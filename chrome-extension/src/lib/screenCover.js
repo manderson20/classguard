@@ -53,6 +53,7 @@ export function screenCover(id, { title }) {
   };
 
   return {
+    isOn: () => !!box,
     // While another cover is above this one, so that they don't fight for the top.
     pause(on) { paused = on; if (!on) onTop(); },
     show(page, words) {

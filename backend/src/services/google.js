@@ -485,6 +485,7 @@ async function syncDevices(actorId) {
     const res = await admin.chromeosdevices.list({
       customerId:  customerSetting?.value || process.env.GOOGLE_CUSTOMER_ID || 'my_customer',
       maxResults:  200,
+      projection:  'FULL', // recent users and days of use, for deviceProtection.js
       ...(pageToken ? { pageToken } : {}),
     });
     devices.push(...(res.data.chromeosdevices || []));

@@ -6,28 +6,17 @@ const { query } = require('../db');
 const { runReport } = require('./reports');
 const { sendMail } = require('./mailer');
 const schoolTime = require('./schoolTime');
+const emailList = require('./emailList');
 
 const KEY   = 'filtering_report_emails';
-const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const MAX_EMAILS = 20;
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
-async function getEmails() {
-  const { rows } = await query('SELECT value FROM settings WHERE key = $1', [KEY]);
-  return (rows[0]?.value || '').split(',').filter(Boolean);
-}
+const getEmails = () => emailList.get(KEY);
 
 // An empty list turns the monthly report off.
 async function setEmails(emails) {
-  if (!Array.isArray(emails)) throw fail(400, 'emails must be a list');
-  const clean = [...new Set(emails.map(e => String(e).trim()).filter(Boolean))];
-  const wrong = clean.find(e => !EMAIL.test(e));
-  if (wrong) throw fail(400, `"${wrong.slice(0, 100)}" isn't an email address`);
-  if (clean.length > MAX_EMAILS) throw fail(400, `At most ${MAX_EMAILS} addresses`);
-  await query(
-    `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, NOW())
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [KEY, clean.join(',')]);
+  const clean = await emailList.set(KEY, emails);
   // Off means nothing is waiting to be sent, so Zabbix has nothing to warn about.
   if (!clean.length) await query('UPDATE filtering_reports SET email_error = NULL');
   return clean;

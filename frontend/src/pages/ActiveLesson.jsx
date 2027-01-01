@@ -98,7 +98,7 @@ export default function ActiveLesson() {
       'chat:message': () => qc.invalidateQueries({ queryKey: ['class-chats', classId] }),
       'unblock:answered': (r) => {
         if (r.classId !== classId) return;
-        setMessage({ text: r.status === 'approved' ? `${r.domain} was approved and added to this class. Students can try it again.` : `${r.domain} was not approved.${r.note ? ` ${r.note}` : ''}` });
+        setMessage({ text: r.status === 'approved' ? `${r.domain} was approved and added to this class. Students can try it again.${r.message ? ` ${r.message}` : ''}` : `${r.domain} was not approved.${r.message ? ` ${r.message}` : ''}` });
         qc.invalidateQueries({ queryKey: ['class-live', classId] });
       },
     };

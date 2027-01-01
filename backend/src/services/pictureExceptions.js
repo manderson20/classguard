@@ -83,11 +83,11 @@ async function remove(id) {
 
 // Approves a request for blurred pictures. The person approving chooses who
 // gets it, and whether it is for the requested site or every site.
-async function approve(requestId, { target, targetId, everywhere = false, userId }) {
+async function approve(requestId, { target, targetId, everywhere = false, message = null, userId }) {
   return withTransaction(async (client) => {
     const { rows: [request] } = await client.query(
-      `UPDATE unblock_requests SET status = 'approved', reviewed_by = $2, reviewed_at = NOW()
-       WHERE id = $1 AND kind = 'pictures' AND status = 'pending' RETURNING *`, [requestId, userId]);
+      `UPDATE unblock_requests SET status = 'approved', reviewed_by = $2, reviewed_at = NOW(), answer_message = $3
+       WHERE id = $1 AND kind = 'pictures' AND status = 'pending' RETURNING *`, [requestId, userId, message]);
     if (!request) throw fail(409, 'Someone already answered this request');
     await add({ target, targetId, site: everywhere === true ? null : request.domain, reason: request.reason, userId }, client);
     return request;

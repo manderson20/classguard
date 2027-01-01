@@ -14,6 +14,8 @@ const { requireSuperadmin }  = require('../middleware/roles');
 const { can } = require('../services/permissions');
 const { Allowance, roomOnDisk, firstAlert, forgetAlert } = require('../services/fairUse');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const deviceProtection = require('../services/deviceProtection');
+const unblockNotices = require('../services/unblockNotices');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const liveClass = require('../services/liveClass');
@@ -197,7 +199,7 @@ router.post('/register', authenticate, async (req, res) => {
 // POST /api/v1/extension/heartbeat
 // Periodic liveness signal from the extension (~every 30 s).
 // Also re-registers the IP → student mapping so it doesn't expire.
-// Body: { url?, title?, socket?, screen_time? }
+// Body: { url?, title?, socket?, screen_time?, device_id?, extension_version? }
 // ---------------------------------------------------------------------------
 router.post('/heartbeat', authenticate, async (req, res) => {
   const studentId  = req.user.userId;
@@ -208,6 +210,9 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   liveClass.online(studentId).catch(() => {});
   // Refresh IP → student mapping
   await redis.set(`device:${ip}`, JSON.stringify({ studentId, deviceId, at: Date.now() }), 'EX', 8 * 60 * 60);
+
+  deviceProtection.sawChromebook({ deviceId: req.body.device_id, version: req.body.extension_version, userId: studentId })
+    .catch(err => console.error('[device-protection]', err.message));
 
   if (idleState) {
     recordScreenTimeHeartbeat(studentId, deviceId, idleState).catch(
@@ -226,6 +231,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   const recordAiChats = await aiChats.isRecording(req.user.role).catch(() => false);
   res.json({
     ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime,
+    unblock_answers: await unblockNotices.answersFor(studentId).catch(() => []),
     // Left out when it couldn't be read: Chrome goes on with what it had.
     screen_time_idle_minutes: await screenTimeIdle.getIdleMinutes().catch(() => undefined),
   });
@@ -907,7 +913,7 @@ router.post('/screenshot', authenticate, async (req, res) => {
       const studentName = u[0]?.full_name || 'Unknown student';
       const studentEmail = u[0]?.email || '';
       sendSafetyAlert({
-        studentName, category: riskCategory, riskScore, url, screenshotId: screenshot.id,
+        studentId: req.user.userId, studentName, category: riskCategory, riskScore, url, screenshotId: screenshot.id,
       }).catch(err => console.error('[safety-alert/email]', err.message));
       zammad.createTicketForEvent('safety_alert', {
         title: `Safety Alert — ${riskCategory} (Score: ${riskScore}) — ${studentName}`,
