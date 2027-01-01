@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 import FailoverPriorityList from '../../components/FailoverPriorityList';
 import SharedAddressStatus from '../../components/SharedAddressStatus';
 
@@ -749,7 +750,7 @@ function AddServerModal({ onClose, qc }) {
         ) : (
           <>
             <div className="bg-green-50 border border-green-200 rounded-lg px-4 py-3 mb-4 text-sm text-green-800">
-              Invite token generated — valid for <strong>7 days</strong>, single-use.
+              Invite token generated — valid for <strong>7 days</strong>, single-use. Copy it now: it isn't shown again. It gives full access to this cluster, so only share it with whoever sets up the new server.
             </div>
 
             <p className="text-sm text-slate-600 mb-3">
@@ -945,6 +946,7 @@ function FirewallSection() {
 // ---------------------------------------------------------------------------
 export default function HaPage() {
   const qc = useQueryClient();
+  const isSuperAdmin = useAuth().user?.role === 'superadmin';
   const [showAdd, setShowAdd]       = useState(false);
   const [roleModal, setRoleModal]   = useState(null);
 
@@ -963,6 +965,7 @@ export default function HaPage() {
   const { data: invites = [] } = useQuery({
     queryKey: ['ha-invites'],
     queryFn:  () => api.get('/ha/invites'),
+    enabled:  isSuperAdmin,
     refetchInterval: 30_000,
   });
 
@@ -987,9 +990,11 @@ export default function HaPage() {
           <h1 className="text-2xl font-bold text-slate-900">High Availability</h1>
           <p className="text-slate-500 text-sm mt-0.5">Multi-server cluster management and health monitoring</p>
         </div>
-        <button onClick={() => setShowAdd(true)} className="btn-primary text-sm">
-          + Add Server
-        </button>
+        {isSuperAdmin && (
+          <button onClick={() => setShowAdd(true)} className="btn-primary text-sm">
+            + Add Server
+          </button>
+        )}
       </div>
 
       <PromoteSection />
@@ -1049,7 +1054,7 @@ export default function HaPage() {
                   </div>
                 )}
               </div>
-              <div className="flex flex-col gap-1 items-end flex-shrink-0">
+              {isSuperAdmin && <div className="flex flex-col gap-1 items-end flex-shrink-0">
                 <button
                   onClick={() => setRoleModal(n)}
                   className="text-xs text-primary-600 hover:underline"
@@ -1062,7 +1067,7 @@ export default function HaPage() {
                 >
                   Remove
                 </button>
-              </div>
+              </div>}
             </div>
           </div>
         ))}
@@ -1070,7 +1075,7 @@ export default function HaPage() {
         {!isLoading && nodes.length === 0 && (
           <div className="text-center py-12 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl">
             No nodes registered yet.{' '}
-            <button onClick={() => setShowAdd(true)} className="text-primary-600 hover:underline">Add the first server →</button>
+            {isSuperAdmin && <button onClick={() => setShowAdd(true)} className="text-primary-600 hover:underline">Add the first server →</button>}
           </div>
         )}
       </div>
@@ -1086,9 +1091,6 @@ export default function HaPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-slate-800 text-sm">{inv.label || 'Unnamed invite'}</span>
                     <RoleBadge role={inv.ha_role} />
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5 font-mono truncate">
-                    Token: {inv.token.slice(0, 16)}…
                   </div>
                   <div className="text-xs text-slate-400 mt-0.5">
                     Created by {inv.created_by_name || 'admin'} · expires {new Date(inv.expires_at).toLocaleDateString()}
