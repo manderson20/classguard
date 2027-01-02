@@ -52,6 +52,32 @@ ClassPulse lessons are interactive slideshows now: students draw, drag and answe
 - **Drawing** under **Policies & Safety > ClassPulse** is on after the update. Turn it off there if your school doesn't want it.
 - No new permissions: **ClassPulse lessons** covers all of this, and the Zabbix template stays the same.
 
+## [0.80.2] - 2027-01-01
+
+Administrators of one school can also use Classes, the Dashboard, Reports, Chat Audit and App Use.
+
+### Added
+
+- These pages work for a role that is limited to some schools or Google OUs, and only show those people: **Classes** and the live class, **Dashboard**, **Reports**, **Chat Audit** and **App Use**.
+- With **Classroom Tools for Any Class**, a limited administrator can act in every class of their schools: start and end a class, lock screens, chat, lockdown tests and the rest. Creating classes and changing who is in them stays with the whole district.
+- The **DNS Filtering Report** can be made for one school. Its first page says which one.
+
+### Changed
+
+- After signing in, an administrator of one school starts on **Classes**, like other administrators.
+- The links on the **Dashboard** only show for pages someone may open.
+
+### Fixed
+
+- The **All Schools** menu on **Users** listed every school for an administrator of one school. It now has only theirs.
+- **Edit Roles** said for a moment that there were no extra roles while it was still loading them.
+- Opening a page about someone who can't be found says so right away, instead of after a few seconds of loading.
+
+### Upgrade notes
+
+- Roles that are limited already reach these pages after the update, if the role has their permissions. Check what the role allows under **Roles & Permissions**.
+- One migration (357), which updates help articles. No new permissions, and the Zabbix template stays the same.
+
 ## [0.80.1] - 2027-01-01
 
 See how staff use ClassGuard, and who changed what.

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 import PageHeader from '../../components/page/PageHeader';
 import MonthlyFilteringReport from '../../components/MonthlyFilteringReport';
 
@@ -14,6 +15,7 @@ function downloadBlob(blob, filename) {
 }
 
 export default function ReportsPage() {
+  const { can } = useAuth();
   const qc = useQueryClient();
   const [selectedType, setSelectedType] = useState(null);
   const [from, setFrom] = useState(() => new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10));
@@ -103,7 +105,7 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <MonthlyFilteringReport />
+      {can('reports.view') && <MonthlyFilteringReport />}
 
       <h2 className="font-semibold text-slate-900 mb-3">Recent Reports</h2>
       <div className="table-card">

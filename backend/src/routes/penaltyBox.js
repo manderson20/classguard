@@ -3,7 +3,7 @@ const { query } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { invalidatePolicy } = require('../services/policyResolver');
-const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { reachesStudents } = require('../services/classReach');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const events = require('../events');
 const unblockNotices = require('../services/unblockNotices');
@@ -40,7 +40,7 @@ const notEveryone = (req, permission) => ownClassesOnly(req) || !!req.user.limit
 async function forbidUnlessOwnStudent(req, res, studentId, permission) {
   if (!notEveryone(req, permission)) return false;
   if (await places.covers(req.user, studentId, permission)) return false;
-  if (await teacherOwnsStudent(req.user.userId, studentId)) return false;
+  if (await reachesStudents(req, [studentId])) return false;
   res.status(403).json({ error: 'Student is not in your class' });
   return true;
 }

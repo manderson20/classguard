@@ -26,7 +26,7 @@ async function loadUser(claims) {
   if (claims.impersonatedBy && access.role !== 'teacher') return null;
   const signedIn = claims.impersonatedBy ? await getAccess(claims.impersonatedBy.id) : access;
   if (!signedIn?.active || isOver(claims, signedIn.since)) return null;
-  return { ...claims, role: access.role, permissions: new Set(access.permissions), limits: access.limits || {}, ownClasses: new Set(access.ownClasses) };
+  return { ...claims, role: access.role, permissions: new Set(access.permissions), limits: access.limits || {}, classPlaces: access.classPlaces || {} };
 }
 
 const authenticate = async (req, res, next) => {

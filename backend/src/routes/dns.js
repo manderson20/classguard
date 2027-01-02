@@ -6,6 +6,7 @@ const { authenticate } = require('../middleware/auth');
 const { requireSuperadmin } = require('../middleware/roles');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
+const { limitsOf, peopleIn } = require('../services/places');
 const { insertDnsLogBatch } = require('../services/scheduler');
 
 const router = Router();
@@ -313,14 +314,41 @@ router.get('/stats', authenticate, requirePermission('dns_logs.view', 'class_act
   res.json(rows);
 });
 
+async function summaryIn(places, hours, from) {
+  const values = [from];
+  const where = `dl.queried_at >= $1 AND dl.user_id IN ${peopleIn(places, values)}`;
+  const [{ rows: hourly }, { rows: domains }, { rows: students }] = await Promise.all([
+    query(`SELECT time_bucket('1 hour', dl.queried_at) AS bucket, dl.action, COUNT(*)::int AS count
+           FROM dns_logs dl WHERE ${where} GROUP BY 1, 2 ORDER BY 1`, values),
+    query(`SELECT dl.domain, COUNT(*) AS count FROM dns_logs dl WHERE ${where} AND dl.action = 'blocked'
+           GROUP BY 1 ORDER BY 2 DESC LIMIT 10`, values),
+    query(`SELECT dl.user_id, u.full_name AS student_name, COUNT(*) AS count
+           FROM dns_logs dl JOIN users u ON u.id = dl.user_id WHERE ${where} GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 10`, values),
+  ]);
+  const of = action => hourly.reduce((n, r) => n + (!action || r.action === action ? r.count : 0), 0);
+  const [total, blocked] = [of(), of('blocked')];
+  return {
+    period_hours: hours, no_policies_since: null,
+    total, blocked, allowed: of('allowed'), unknown: of('unknown'),
+    block_rate: total ? Math.round((blocked / total) * 1000) / 10 : 0,
+    top_blocked_domains: domains, top_active_students: students, hourly_trend: hourly,
+    cache_hits: 0, cache_misses: 0, cache_hit_rate: null,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // GET /api/v1/dns/summary  (admin only)
 // Quick-read dashboard card: totals, block rate, top domains, top students
 // All queries use the TimescaleDB continuous aggregate or indexed columns.
 // ---------------------------------------------------------------------------
-router.get('/summary', authenticate, requirePermission('dns_logs.view', 'dashboard.view'), async (req, res) => {
+router.get('/summary', authenticate, requirePermission('dns_logs.view', 'dashboard.view', { places: true }), async (req, res) => {
   const hours = Math.min(parseInt(req.query.hours, 10) || 24, 168);
   const from  = new Date(Date.now() - hours * 3600_000);
+  // A role limited to some places counts the lookups of the people there. Lookups
+  // from devices where nobody is signed in belong to nobody, so they're left out.
+  if (!can(req.user, 'dns_logs.view') && !can(req.user, 'dashboard.view')) {
+    return res.json(await summaryIn(limitsOf(req.user, 'dashboard.view'), hours, from));
+  }
 
   // The continuous aggregate lags real time by its refresh window — union in
   // a live tail from raw dns_logs for anything it hasn't caught up to yet,

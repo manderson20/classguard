@@ -173,10 +173,15 @@ export function can(user, permission) {
   return user.role === 'superadmin' || !!user.permissions?.includes(permission);
 }
 
-// A Classroom permission in a class that isn't theirs. One that only comes from a role
-// limited to some places stays with their own classes (own_classes from /auth/me).
+// A Classroom permission in any class. One that only comes from a role limited to some
+// places doesn't count (own_classes from /auth/me). For one class, use its may_teach.
 export const canInAnyClass = (user, permission) =>
   can(user, 'any_class.edit') && can(user, permission) && !user?.own_classes?.includes(permission);
+
+// ClassPulse works for the teachers of a class, and for roles without a limit. A role
+// for some places only doesn't see the lessons of other teachers' classes.
+export const pulseIn = (user, cls, permission) => can(user, permission) && (!!cls?.teachers?.some(t => t.id === user.id)
+  || (permission === 'lessons.view' ? can(user, 'classes.view') && !user.own_classes?.includes(permission) : canInAnyClass(user, permission)));
 
 // Pages that also work for a role limited to some schools or Google OUs. They only
 // show those people. Anything on them for the whole district uses can(), and the
@@ -184,6 +189,7 @@ export const canInAnyClass = (user, permission) =>
 export const PAGES_IN_PLACES = new Set([
   '/penalty-box', '/admin/users', '/admin/users/:userId', '/admin/unblock-requests', '/admin/screenshots',
   '/admin/filter-bypass', '/admin/ai-chats', '/admin/ai-chats/:id', '/admin/browser-history', '/admin/screen-time',
+  '/classes', '/classes/:classId', '/classes/:classId/lesson', '/admin', '/admin/chat', '/fleet/mac-app-use', '/admin/reports',
   '/admin/usage',
 ]);
 

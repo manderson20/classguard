@@ -4,7 +4,7 @@ import { Icon } from '@mdi/react';
 import { mdiAccountGroupOutline, mdiChartBar, mdiLanConnect, mdiShieldOutline } from '@mdi/js';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import api from '../../lib/api';
-import { PAGE_ACCESS, hasAccess } from '../../lib/access';
+import { mayOpen } from '../../lib/access';
 import { useAuth } from '../../contexts/AuthContext';
 import Avatar from '../../components/Avatar';
 import Numbers from '../../components/page/Numbers';
@@ -113,6 +113,7 @@ export default function AdminDashboard() {
     onSuccess:  () => queryClient.invalidateQueries({ queryKey: ['internet-health'] }),
   });
 
+  const logs = mayOpen(user, '/admin/dns/logs');
   const trend = dns ? transformTrend(dns.hourly_trend || []) : [];
   const blocked = dns?.top_blocked_domains || [];
   const students = (dns?.top_active_students || []).slice(0, 10);
@@ -179,7 +180,7 @@ export default function AdminDashboard() {
           </Box>
 
           {students.length > 0 && (
-            <Box title="Most Active Students (24h)" action={<Link to="/admin/dns/logs" className={LINK}>View Logs</Link>}>
+            <Box title="Most Active Students (24h)" action={logs && <Link to="/admin/dns/logs" className={LINK}>View Logs</Link>}>
               <ul className="grid sm:grid-cols-2 gap-x-4 gap-y-1">
                 {students.map(s => (
                   <li key={s.user_id}>
@@ -202,7 +203,7 @@ export default function AdminDashboard() {
             <InternetHealthCard data={internet} onCheckNow={() => checkInternetNow.mutate()} checking={checkInternetNow.isPending} />
           )}
 
-          <Box title="Top Blocked Domains" action={<Link to="/admin/dns/logs?action=blocked" className={LINK}>View All</Link>}>
+          <Box title="Top Blocked Domains" action={logs && <Link to="/admin/dns/logs?action=blocked" className={LINK}>View All</Link>}>
             {blocked.length === 0 ? <p className="text-slate-500 text-sm py-4 text-center">No blocked queries</p> : (
               <ol className="divide-y divide-slate-100 -my-2 text-sm">
                 {blocked.map(d => (
@@ -223,7 +224,7 @@ export default function AdminDashboard() {
           { to: '/admin/users',      icon: mdiAccountGroupOutline, label: 'Manage Users' },
           { to: '/admin/blocklists', icon: mdiShieldOutline,       label: 'Blocklists' },
           { to: '/admin/ipam',       icon: mdiLanConnect,          label: 'IP Management' },
-        ].filter(item => hasAccess(user, PAGE_ACCESS[item.to])).map(item => (
+        ].filter(item => mayOpen(user, item.to)).map(item => (
           <Link key={item.to} to={item.to} className="card p-4 flex items-center gap-3 text-sm font-medium text-slate-800 hover:bg-slate-50">
             <Icon path={item.icon} size={0.9} className="text-primary-600 flex-shrink-0" />{item.label}
           </Link>

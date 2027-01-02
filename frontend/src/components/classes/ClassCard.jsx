@@ -3,16 +3,15 @@ import { Icon } from '@mdi/react';
 import { mdiApple, mdiFilterOutline, mdiLaptop } from '@mdi/js';
 import { useAuth } from '../../contexts/AuthContext';
 import { DEVICES, classTitle, endsText, periodName } from '../../lib/classes';
-import { canInAnyClass } from '../../lib/access';
 import { lessonSummary, many } from '../../lib/filters';
 import { EndsSelect, FilterSelect, StartButton, useStartClass } from './StartFields';
 
 export default function ClassCard({ cls, color, now, onEnd, ending }) {
-  const { user, can } = useAuth();
+  const { can } = useAuth();
   const state = useStartClass(cls);
   const lesson = cls.active_lesson;
   const title = classTitle(cls);
-  const mayTeach = can('my_classes.edit') && (cls.mine || canInAnyClass(user, 'my_classes.edit'));
+  const mayTeach = can('my_classes.edit') && cls.may_teach;
   const others = !cls.mine || cls.co_teachers?.length ? [cls.teacher_name, ...(cls.co_teachers || [])].filter(Boolean) : [];
   return (
     <article aria-label={title} className={`card overflow-hidden flex flex-col ${lesson ? 'ring-2 ring-emerald-500' : ''}`}>

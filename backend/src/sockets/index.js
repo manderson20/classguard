@@ -14,6 +14,7 @@ const places = require('../services/places');
 const { includesNeverLocked } = require('../services/neverLocked');
 const { recordScreenLock, wasUnlocked } = require('../services/screenLock');
 const lockHistory = require('../services/lockHistory');
+const { maySeeClass, seesInClass } = require('../services/classReach'); // the same as routes/classes.js
 const { Allowance } = require('../services/fairUse');
 
 // What one person's browsers may send. A class page joins one room per student
@@ -36,14 +37,9 @@ const NOTICES = {
 const noticeRooms = (user) => Object.entries(NOTICES).flatMap(([room, permission]) =>
   (can(user, permission) ? [room] : places.limitsOf(user, permission) ? [`${room}:places`] : []));
 
-// Same rule as opening the class page (routes/classes.js).
-async function mayWatchClass(user, classId) {
-  if (can(user, 'classes.view')) return true;
-  if (!can(user, 'my_classes.view')) return false;
-  return (await query('SELECT 1 FROM class_staff WHERE class_id = $1 AND user_id = $2', [classId, user.userId])).rows.length > 0;
-}
 // The same as routes/liveView.js.
 const mayWatchStudent = async (user, studentId) => await places.reaches(user, studentId, 'live_view.view')
+  || await seesInClass(user, studentId, 'live_view.view')
   || (can(user, 'class_screens.view') && await teacherOwnsStudent(user.userId, studentId));
 
 const setupSockets = (io) => {
@@ -112,7 +108,7 @@ const setupSockets = (io) => {
 
     // Teachers and admins join class rooms on demand (called by the dashboard)
     on('join:class', async (classId) => {
-      if (await mayWatchClass(await currentUser(), classId)) socket.join(`class:${classId}`);
+      if (await maySeeClass(await currentUser(), classId)) socket.join(`class:${classId}`);
     });
 
     on('leave:class', (classId) => {
@@ -140,7 +136,7 @@ const setupSockets = (io) => {
         if (!can(user, 'lessons.view')) return;
         const { rows: [session] } = await query(
           `SELECT 1 FROM classpulse_sessions WHERE id = $1 AND (teacher_id = $2 OR $3 OR class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
-          [sessionId, userId, can(user, 'classes.view') && !user.ownClasses.has('lessons.view')]
+          [sessionId, userId, can(user, 'classes.view') && !user.classPlaces['lessons.view']]
         );
         if (session) socket.join(`classpulse:dashboard:${sessionId}`);
       } catch {}
@@ -235,7 +231,7 @@ const setupSockets = (io) => {
       if (now.length) s.join(now);
       for (const room of s.rooms) {
         const [, kind, id] = /^(class|liveview):(.+)$/.exec(room) || [];
-        const gone = kind === 'class' ? !await mayWatchClass(user, id)
+        const gone = kind === 'class' ? !await maySeeClass(user, id)
           : kind === 'liveview' ? !await mayWatchStudent(user, id)
             : room.replace(/:places$/, '') in NOTICES && !now.includes(room);
         if (gone) s.leave(room);

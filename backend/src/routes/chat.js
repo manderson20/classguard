@@ -5,8 +5,9 @@ const multer              = require('multer');
 const crypto              = require('crypto');
 const { query }           = require('../db');
 const { authenticate }    = require('../middleware/auth');
-const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
-const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { requirePermission } = require('../middleware/permissions');
+const { reachesStudents } = require('../services/classReach');
+const { limitsOf, personIn } = require('../services/places');
 const { can }             = require('../services/permissions');
 const { roomOnDisk }      = require('../services/fairUse');
 const events              = require('../events');
@@ -28,6 +29,22 @@ const CHAT_FILES_DIR = process.env.CHAT_FILES_DIR || path.join(__dirname, '../..
 fs.mkdirSync(CHAT_FILES_DIR, { recursive: true });
 const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MB
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_ATTACHMENT_BYTES } });
+
+// SQL: conversations that this permission covers. A role limited to some places reads
+// those where every student is in them.
+function audited(user, permission, thread, values) {
+  if (can(user, permission)) return 'true';
+  const at = limitsOf(user, permission);
+  if (!at) return 'false';
+  const students = `FROM chat_thread_members am WHERE am.thread_id = ${thread} AND am.role = 'student'`;
+  return `(EXISTS (SELECT 1 ${students}) AND NOT EXISTS (SELECT 1 ${students} AND NOT ${personIn(at, 'am.user_id', values)}))`;
+}
+async function mayAudit(user, permission, threadId) {
+  if (can(user, permission)) return true;
+  if (!limitsOf(user, permission)) return false;
+  const values = [threadId];
+  return (await query(`SELECT ${audited(user, permission, '$1::uuid', values)} AS yes`, values)).rows[0].yes;
+}
 
 async function isThreadMember(threadId, userId) {
   const { rows } = await query(
@@ -143,12 +160,8 @@ router.post('/threads', requirePermission('class_chat.edit'), async (req, res) =
   }
 
   const teacherId = req.user.userId;
-  if (ownClassesOnly(req)) {
-    for (const sid of student_ids) {
-      if (!(await teacherOwnsStudent(teacherId, sid))) {
-        return res.status(403).json({ error: `Student ${sid} is not on one of your rosters` });
-      }
-    }
+  if (!(await reachesStudents(req, student_ids))) {
+    return res.status(403).json({ error: 'One or more students are not on one of your rosters' });
   }
 
   if (type === 'direct') {
@@ -189,12 +202,8 @@ router.post('/broadcast', requirePermission('class_chat.edit'), async (req, res)
   if (body.length > MAX_BODY_LENGTH) return res.status(400).json({ error: 'message too long' });
 
   const teacherId = req.user.userId;
-  if (ownClassesOnly(req)) {
-    for (const sid of student_ids) {
-      if (!(await teacherOwnsStudent(teacherId, sid))) {
-        return res.status(403).json({ error: `Student ${sid} is not on one of your rosters` });
-      }
-    }
+  if (!(await reachesStudents(req, student_ids))) {
+    return res.status(403).json({ error: 'One or more students are not on one of your rosters' });
   }
 
   const threadIds = [];
@@ -336,7 +345,7 @@ router.get('/messages/:id/attachment', async (req, res) => {
   const message = rows[0];
   if (!message || !message.attachment_path) return res.status(404).json({ error: 'No attachment' });
 
-  const isAuditor = can(req.user, 'chat_audit.view');
+  const isAuditor = await mayAudit(req.user, 'chat_audit.view', message.thread_id);
   if (!isAuditor) {
     if (message.deleted_at) return res.status(404).json({ error: 'Message deleted' });
     if (!(await isThreadMember(message.thread_id, req.user.userId))) {
@@ -383,7 +392,7 @@ router.delete('/messages/:id', async (req, res) => {
   const message = rows[0];
   if (!message) return res.status(404).json({ error: 'Message not found' });
 
-  const isAuditor = can(req.user, 'chat_audit.delete');
+  const isAuditor = await mayAudit(req.user, 'chat_audit.delete', message.thread_id);
   const isSender = message.sender_id === req.user.userId;
   const isTeacherInThread = message.caller_role_in_thread === 'teacher';
   if (!isAuditor && !isSender && !isTeacherInThread) {
@@ -402,10 +411,11 @@ router.delete('/messages/:id', async (req, res) => {
 // soft-deleted messages with their original body intact. Admin/superadmin
 // only — this is the accountability backstop, not a moderation UI.
 // ---------------------------------------------------------------------------
-router.get('/admin/messages', requirePermission('chat_audit.view'), async (req, res) => {
+router.get('/admin/messages', requirePermission('chat_audit.view', { places: true }), async (req, res) => {
   const { student_id, teacher_id, student, teacher, from, to } = req.query;
   const conditions = [];
   const params = [];
+  if (!can(req.user, 'chat_audit.view')) conditions.push(audited(req.user, 'chat_audit.view', 'm.thread_id', params));
 
   if (student_id) {
     params.push(student_id);

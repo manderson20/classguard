@@ -9,6 +9,7 @@ import {
 import api from '../lib/api';
 import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
+import { pulseIn } from '../lib/access';
 import { classTitle, clockTime, inWords, minutesUntil } from '../lib/classes';
 import { lessonSummary, many } from '../lib/filters';
 import { SHOW, SIZES, SORTS, inPenaltyBox, nameOf, penaltyNote, readStudent, remember, remembered } from '../lib/live';
@@ -50,7 +51,7 @@ export default function ActiveLesson() {
   const qc = useQueryClient();
   const now = useNow();
   const { socket } = useSocket();
-  const { user, can } = useAuth();
+  const { user, can, canHere } = useAuth();
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState(new Set());
   const [show, setShow] = useState('all');
@@ -69,13 +70,13 @@ export default function ActiveLesson() {
 
   const { data: cls, error } = useQuery({ queryKey: ['class', classId], queryFn: () => api.get(`/classes/${classId}`), refetchInterval: 15_000 });
   // Someone who can see every class may not be allowed to act in this one.
-  const acts = permission => can(permission) && !!cls?.may_teach;
+  const acts = permission => canHere(permission) && !!cls?.may_teach;
   // Screens of other teachers' students need Live View or Screenshots.
   const ownScreens = can('class_screens.view') && !!cls?.teachers.some(t => t.id === user?.id);
   const may = {
-    teach: acts('my_classes.edit'), control: acts('class_control.edit'), screens: can('live_view.view') || ownScreens, shots: can('screenshots.view') || ownScreens, chat: acts('class_chat.edit'),
+    teach: acts('my_classes.edit'), control: acts('class_control.edit'), screens: canHere('live_view.view') || ownScreens, shots: canHere('screenshots.view') || ownScreens, chat: acts('class_chat.edit'),
     activity: can('class_activity.view'), request: acts('class_unblock.edit'), place: acts('penalty_box_place.edit'), askPenalty: acts('penalty_box_ask.edit'), release: acts('penalty_box_release.edit'),
-    test: acts('lockdown_tests.edit'), endTest: acts('lockdown_tests.edit'), lessons: can('lessons.view'),
+    test: acts('lockdown_tests.edit'), endTest: acts('lockdown_tests.edit'), lessons: pulseIn(user, cls, 'lessons.view'),
   };
   const { data: live } = useQuery({ queryKey: liveKey, queryFn: () => api.get(`/classes/${classId}/live`), refetchInterval: 15_000 });
   const { data: tests = [] } = useQuery({
@@ -131,7 +132,12 @@ export default function ActiveLesson() {
     onError: e => setMessage({ text: e.message, bad: true }), onSettled: refresh,
   });
   const penalty = useMutation(act(({ ids, on }) => Promise.all(ids.map(id => (on ? api.post('/penalty-box', { student_id: id }) : api.delete(`/penalty-box/${id}`))))));
-  const shoot = useMutation(act(ids => Promise.all(ids.map(id => api.post('/extension/request-screenshot', { student_id: id }))), (_, ids) => setMessage({ text: `Taking ${ids.length === 1 ? 'a screenshot' : 'screenshots'}. Find ${ids.length === 1 ? 'it' : 'them'} under Screenshots in a moment.` })));
+  const shoot = useMutation(act(async ids => {
+    const asked = await Promise.allSettled(ids.map(id => api.post('/extension/request-screenshot', { student_id: id })));
+    const refused = asked.filter(r => r.status === 'rejected');
+    if (refused.length === ids.length) throw refused[0].reason;
+    return refused.length;
+  }, (refused, ids) => setMessage({ text: `Taking ${ids.length === 1 ? 'a screenshot' : 'screenshots'}. Find ${ids.length === 1 ? 'it' : 'them'} under Screenshots in a moment.${refused ? ` ${refused} couldn’t be taken, because the student belongs to another school or can’t be reached.` : ''}` })));
   const openTab = useMutation({ mutationFn: url => api.post('/extension/open-tab-request', { student_ids: open.ids, url, class_id: classId }) });
   const closeTab = useMutation(act(ids => api.post('/extension/close-tab-request', { student_ids: ids, class_id: classId })));
   const chat = useMutation(act(id => api.post('/chat/threads', { student_ids: [id], type: 'direct', class_id: classId }), thread => setOpen({ kind: 'chat', id: thread.id })));
@@ -308,7 +314,7 @@ export default function ActiveLesson() {
       {tab === 'timelines' && <TimelinesTab classId={classId} members={members} onHistory={student => setOpen({ kind: 'history', student })} />}
       {tab === 'screenshots' && <ScreenshotsTab classId={classId} lesson={lesson} />}
       {tab === 'chat' && <ChatTab classId={classId} chatOn={cls.student_chat} socket={socket} selfId={user?.id} />}
-      {tab === 'classpulse' && <PulseTab classId={classId} launching={launch.isPending} mayLaunch={can('lessons.edit')} onLaunch={id => launch.mutate(id)} />}
+      {tab === 'classpulse' && <PulseTab classId={classId} launching={launch.isPending} mayLaunch={pulseIn(user, cls, 'lessons.edit')} onLaunch={id => launch.mutate(id)} />}
 
       {open?.kind === 'time' && <ChangeTimeModal cls={cls} classId={classId} lesson={lesson} onClose={close} onDone={() => { close(); refresh(); }} />}
       {open?.kind === 'end' && <ConfirmModal title="End This Class?" text="Students go back to the school’s filtering, and locked screens open again." label="End Class" run={end} onClose={close} />}

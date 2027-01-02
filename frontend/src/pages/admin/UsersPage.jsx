@@ -39,8 +39,8 @@ export default function UsersPage() {
   const handleOffFilter = (v) => { setOffFilter(v); setPage(0); };
 
   const { data: schools = [] } = useQuery({
-    queryKey: ['schools'],
-    queryFn:  () => api.get('/schools'),
+    queryKey: ['schools', 'users'],
+    queryFn:  () => api.get('/schools?for=users.view'),
     staleTime: 60_000,
   });
 

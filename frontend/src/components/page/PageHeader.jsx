@@ -19,7 +19,7 @@ export function HelpLink() {
 }
 
 // Which schools or OUs this page is about, for someone whose role is limited to them.
-function Covers() {
+export function Covers() {
   const { pathname } = useLocation();
   const { user } = useAuth();
   const page = [...PAGES_IN_PLACES].find(p => matchPath(p, pathname));

@@ -185,7 +185,7 @@ function Table({ title, note, tools, columns, sorted = [], children }) {
 
 // Which apps are used on Macs and on Windows and Linux computers. Teachers get the same page for their own students.
 export default function MacAppUse() {
-  const { can } = useAuth();
+  const { can, canHere } = useAuth();
   const [range, setRange]   = useState({ from: localDate(6), to: localDate() });
   const [school, setSchool] = useState('');
   const [classId, setClass] = useState('');
@@ -193,10 +193,10 @@ export default function MacAppUse() {
   const [day, setDay]       = useState(null);
   const choose = p => { setPerson(p); setDay(null); };
 
-  const everyone = can('mac_app_use.view');
-  const { data: schools = [] } = useQuery({ queryKey: ['schools'], queryFn: () => api.get('/schools'), enabled: everyone });
+  const everyone = canHere('mac_app_use.view');
+  const { data: schools = [] } = useQuery({ queryKey: ['schools', 'app-use'], queryFn: () => api.get('/schools?for=mac_app_use.view'), enabled: everyone });
   const { data: classes = [] } = useQuery({
-    queryKey: ['classes'], queryFn: () => api.get('/classes'), enabled: can('classes.view') || can('my_classes.view'),
+    queryKey: ['classes'], queryFn: () => api.get('/classes'), enabled: canHere('classes.view') || can('my_classes.view'),
   });
 
   const params = new URLSearchParams(range);

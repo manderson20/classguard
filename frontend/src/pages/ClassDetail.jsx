@@ -5,6 +5,7 @@ import api from '../lib/api';
 import { blockReason } from '../lib/blockReason';
 import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
+import { pulseIn } from '../lib/access';
 import { filterInWords, lessonSummary, many } from '../lib/filters';
 import { DEVICES, classTitle, clockTime, endChoices, endsText, periodName } from '../lib/classes';
 import { inPenaltyBox, penaltyNote } from '../lib/live';
@@ -352,14 +353,14 @@ function PulseSessions({ classId }) {
 export default function ClassDetail() {
   const { classId } = useParams();
   const [params, setParams] = useSearchParams();
-  const { can } = useAuth();
-  const tabs = can('lessons.view') ? TABS.toSpliced(1, 0, PULSE) : TABS;
-  const tab = tabs.some(([key]) => key === params.get('tab')) ? params.get('tab') : 'sessions';
+  const { user } = useAuth();
   const { data: cls, isLoading, error } = useQuery({
     queryKey: ['class', classId],
     queryFn:  () => api.get(`/classes/${classId}`),
     refetchInterval: 60_000,
   });
+  const tabs = pulseIn(user, cls, 'lessons.view') ? TABS.toSpliced(1, 0, PULSE) : TABS;
+  const tab = tabs.some(([key]) => key === params.get('tab')) ? params.get('tab') : 'sessions';
 
   if (isLoading) return <p className="p-6 text-slate-500">Loading…</p>;
   if (!cls) return <p role="alert" className="p-6 text-red-700">{error?.message || 'Class not found'}</p>;

@@ -7,6 +7,7 @@ import api from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { classColors, classTitle } from '../lib/classes';
 import { many } from '../lib/filters';
+import { Covers } from '../components/page/PageHeader';
 import NewClassModal from '../components/NewClassModal';
 import ClassCard from '../components/classes/ClassCard';
 import CheckWebsiteModal from '../components/classes/CheckWebsiteModal';
@@ -40,7 +41,7 @@ function Archived({ classes, onRestore, busy }) {
             </p>
           </div>
           {c.merged_into ? <Link to={`/classes/${c.merged_into}?tab=settings`} className="ml-auto text-primary-700 font-semibold hover:underline">Separate</Link>
-            : c.archived_at && can('my_classes.edit') && (
+            : c.archived_at && can('my_classes.edit') && c.may_teach && (
               <button className="btn-secondary ml-auto" disabled={busy} onClick={() => onRestore(c)} aria-label={`Bring back ${classTitle(c)}`}>Bring Back</button>
             )}
         </li>
@@ -50,7 +51,7 @@ function Archived({ classes, onRestore, busy }) {
 }
 
 export default function Classes() {
-  const { can } = useAuth();
+  const { can, canHere } = useAuth();
   const qc = useQueryClient();
   const now = useNow();
   const [open, setOpen] = useState(null); // 'new', 'check' or 'import'
@@ -63,8 +64,8 @@ export default function Classes() {
   });
   // Who can see every class starts with their own, like any teacher.
   const teaches = all.some(c => c.mine);
-  const choose  = can('classes.view') && teaches;
-  const mine    = !can('classes.view') || (choose && whose === 'mine');
+  const choose  = canHere('classes.view') && teaches;
+  const mine    = !canHere('classes.view') || (choose && whose === 'mine');
   const term    = mine ? '' : search.trim().toLowerCase();
   const listed  = all.filter(c => (!mine || c.mine) && (!term || [c.name, c.period, c.teacher_name, ...(c.co_teachers || [])].some(v => v?.toLowerCase().includes(term))));
   const active = listed.filter(c => !put(c)).sort(SORTS[sort][1]);
@@ -80,7 +81,8 @@ export default function Classes() {
     <div className="p-6 max-w-7xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <h1 className="text-2xl font-bold text-slate-900">{mine ? 'My Classes' : 'All Classes'}</h1>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {!mine && <Covers />}
           {active.length > 0 && <button className="btn-secondary" onClick={() => setOpen('check')}><Icon path={mdiWeb} size={0.75} />Check a Website</button>}
           {can('classroom_import.edit') && <button className="btn-secondary" onClick={() => setOpen('import')}><Icon path={mdiImport} size={0.75} />Import from Google Classroom</button>}
           {can('classes.edit') && <button className="btn-primary" onClick={() => setOpen('new')}><Icon path={mdiPlus} size={0.75} />New Class</button>}

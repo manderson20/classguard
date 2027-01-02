@@ -1,5 +1,6 @@
 const { can, deniedMessage } = require('../services/permissions');
 const { limitsOf } = require('../services/places');
+const { everywhere, waysOf } = require('../services/classReach');
 
 const METHOD_ACTION = { GET: 'view', HEAD: 'view', DELETE: 'delete' };
 
@@ -29,14 +30,9 @@ const requirePermission = (...args) => {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
     const needed = resolve(req.method, req.path);
     const held = needed.filter(p => can(req.user, p));
-    if (held.length) {
-      // For ownClassesOnly: what lets them in comes from a limited role alone.
-      if (held.every(p => req.user.ownClasses?.has(p))) req.ownClasses = true;
-      req.allowedBy = held[0]; // for changeRecorder.js
-      return next();
-    }
-    if (options.places && limitsOf(req.user, ...needed)) {
-      req.allowedBy = needed.find(p => limitsOf(req.user, p));
+    const inPlaces = options.places ? needed.filter(p => limitsOf(req.user, p)) : [];
+    if (held.length || inPlaces.length) {
+      req.allowedBy = [...new Set([...held, ...inPlaces])]; // for services/classReach.js and changeRecorder.js
       return next();
     }
     res.status(403).json({ error: deniedMessage(needed[0]), permission: needed[0] });
@@ -58,10 +54,9 @@ requireStaff.access = { staff: true };
 
 // Should this request be limited to the person's own classes and students?
 // Seeing every class needs classes.view, acting on them needs any_class.edit.
-// A Classroom permission from a role limited to some places never reaches past the
-// person's own classes, whatever their other roles give.
-const ownClassesOnly = (req) => !!req.ownClasses ||
-  !can(req.user, req.method === 'GET' ? 'classes.view' : 'any_class.edit');
+// A role limited to some places doesn't count as every class. Where a limited role
+// should reach the classes of its schools, use services/classReach.js instead.
+const ownClassesOnly = (req) => !everywhere(waysOf(req));
 
 // Endpoints for scripts on the server itself, which call the API directly on
 // 127.0.0.1:3001 and have no account. nginx forwards all of /api/ and always

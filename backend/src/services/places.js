@@ -36,6 +36,10 @@ function personIn(places, id, values) {
                WHERE ps.user_id = pu.id AND ps.school_id = ANY(${schools}))))`;
 }
 
+// SQL: everyone in the places, for "user_id IN ...". Much faster than personIn() when
+// it filters a table with a row for every visit or lookup.
+const peopleIn = (places, values) => `(SELECT pi.id FROM users pi WHERE ${personIn(places, 'pi.id', values)})`;
+
 // SQL: a class is in the places when it is a class of a chosen school, or when all
 // of its students are in them. Otherwise, changing something for the class would
 // reach students of another building.
@@ -168,6 +172,21 @@ async function choices() {
   return { schools, ous: [...all].sort((a, b) => a.localeCompare(b)).map(path => ({ path, students: students.get(path) || 0 })) };
 }
 
+// The schools with someone in the places: the chosen ones, and those of people in the OUs.
+async function schoolsIn(places) {
+  const values = [];
+  const { rows } = await query(
+    `SELECT s.id FROM schools s WHERE s.is_active AND (s.id = ANY($3::uuid[])
+       OR EXISTS (SELECT 1 FROM user_schools us WHERE us.school_id = s.id AND us.user_id IN ${peopleIn(places, values)}))`, [...values, places.schools]);
+  return rows.map(r => r.id);
+}
+
+// The names of some places, for a report. Schools that are gone are left out.
+async function namesOf({ schools, ous }) {
+  const { rows } = await query('SELECT name FROM schools WHERE id = ANY($1::uuid[]) AND is_active ORDER BY name', [schools]);
+  return [...rows.map(r => r.name), ...[...ous].sort()];
+}
+
 // The names of everything a person's limited roles cover, for the top of a page.
 async function namesFor(userId) {
   const roles = (await limitsFor([userId]))[userId] || {};
@@ -175,5 +194,5 @@ async function namesFor(userId) {
 }
 
 module.exports = {
-  limitsOf, personIn, classIn, requestIn, covers, coversClass, coversRequest, reaches, andReach, read, save, limitsFor, lost, choices, namesFor,
+  limitsOf, personIn, peopleIn, classIn, requestIn, covers, coversClass, coversRequest, reaches, andReach, read, save, limitsFor, lost, choices, namesOf, schoolsIn, namesFor,
 };
