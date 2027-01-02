@@ -18,7 +18,7 @@ const MAX_OPTIONS = 8, MAX_MARKERS = 10;
 let rows = 0;
 const option = (text = '', is_correct = false) => ({ key: `new-${++rows}`, text, is_correct });
 const keyOf = o => o.key || o.id;
-const firstOptions = (kind, old = []) => {
+export const firstOptions = (kind, old = []) => {
   if (kind === 'true_false') return [option('True'), option('False')];
   if (!WITH_OPTIONS.includes(kind)) return [];
   return old.length ? old.map(o => ({ ...o, is_correct: kind !== 'poll' && o.is_correct })) : [option(), option()];
@@ -32,7 +32,7 @@ function Remove({ label, onClick }) {
   );
 }
 
-function Options({ kind, options, several, onChange }) {
+export function Options({ kind, options, several, onChange }) {
   const set = (i, patch) => onChange(options.map((o, n) => n === i ? { ...o, ...patch } : o));
   const marked = kind !== 'poll', fixed = kind === 'true_false';
   return (

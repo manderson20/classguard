@@ -1,4 +1,4 @@
-// The files of ClassPulse lessons: slide pictures and uploaded videos. They are in
+// The files of ClassPulse lessons: slide pictures, sounds and uploaded videos. They are in
 // the screenshots volume, and only the server that took an upload has them at first.
 // Like the screenshots (screenshotCopies.js), every server looks each minute for what
 // it doesn't have and gets it from another one, so lessons work after a switch too.
@@ -12,9 +12,10 @@ const files = require('./screenshotFiles');
 const { sources } = require('./screenshotCopies');
 const { NotReady } = require('./clusterLink');
 
-const SLIDES = 'classpulse-slides', VIDEOS = 'classpulse-videos';
-const OURS = /^classpulse-(slides\/[\w-]+\/[\w-]+\.(png|jpg)|videos\/[\da-f]{64}\.(mp4|webm))$/;
+const SLIDES = 'classpulse-slides', VIDEOS = 'classpulse-videos', SOUNDS = 'classpulse-audio';
+const OURS = /^classpulse-(slides\/[\w-]+\/[\w-]+\.(png|jpg)|videos\/[\da-f]{64}\.(mp4|webm)|audio\/[\da-f]{64}\.(mp3|m4a|wav))$/;
 const isVideo = name => name.startsWith(`${VIDEOS}/`);
+const byContent = name => !name.startsWith(`${SLIDES}/`); // named after what is in it
 const RUN_MS = 45_000; // it starts again every minute; a large video may take longer
 const MAX_WAIT_MIN = 24 * 60;
 const DAY = 86_400_000;
@@ -25,6 +26,8 @@ async function used() {
   const { rows } = await query(
     `SELECT image_url AS name FROM classpulse_pages WHERE image_url IS NOT NULL
      UNION SELECT '${VIDEOS}/' || (video->>'file') FROM classpulse_pages WHERE video->>'kind' = 'file'
+     UNION SELECT '${SOUNDS}/' || (audio->>'file') FROM classpulse_pages WHERE audio IS NOT NULL
+     UNION SELECT image_url FROM classpulse_ready_slides WHERE image_url IS NOT NULL
      UNION SELECT page->>'image_url' FROM classpulse_sessions, jsonb_array_elements(taught->'pages') page WHERE page->>'image_url' IS NOT NULL`);
   return rows.map(r => r.name).filter(name => OURS.test(name));
 }
@@ -54,8 +57,7 @@ async function fetchFrom(source, name, dir) {
   try {
     await pipeline(res.data, new Transform({ transform(chunk, _, done) { got += chunk.length; hash.update(chunk); done(null, chunk); } }),
       fs.createWriteStream(`${full}.part`), { signal: AbortSignal.timeout(30 * 60_000) });
-    // A video is named after what is in it
-    if (got !== size || (isVideo(name) && hash.digest('hex') !== path.parse(name).name)) throw new Error('A lesson file arrived incomplete');
+    if (got !== size || (byContent(name) && hash.digest('hex') !== path.parse(name).name)) throw new Error('A lesson file arrived incomplete');
     await fs.promises.rename(`${full}.part`, full);
   } catch (err) {
     await fs.promises.rm(`${full}.part`, { force: true });
@@ -119,7 +121,7 @@ async function sweep(dir = files.SCREENSHOT_DIR) {
   const keep = new Set(await used());
   const found = async (top, deep) => (await fs.promises.readdir(path.join(dir, top), { recursive: deep }).catch(() => [])).map(f => `${top}/${f}`);
   let gone = 0;
-  for (const name of [...await found(SLIDES, true), ...await found(VIDEOS, false)].filter(f => !keep.has(f))) {
+  for (const name of [...await found(SLIDES, true), ...await found(VIDEOS, false), ...await found(SOUNDS, false)].filter(f => !keep.has(f))) {
     const full = files.fullPath(name, dir);
     const stat = await fs.promises.stat(full).catch(() => null);
     if (stat?.isFile() && Date.now() - stat.mtimeMs > DAY) { await fs.promises.unlink(full).catch(() => {}); gone += 1; }

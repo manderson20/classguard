@@ -15,6 +15,10 @@ const events = require('../events');
 const fs = require('fs');
 const multer = require('multer');
 const googleSlides = require('../services/googleSlides');
+const sounds = require('../services/lessonSounds');
+const ready = require('../services/readySlides');
+const { CLASS } = require('../services/gradebook');
+const { can } = require('../services/permissions');
 
 const MAX_PAGE_IMAGE_BYTES = 10 * 1024 * 1024;
 const pageImageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PAGE_IMAGE_BYTES } });
@@ -37,7 +41,7 @@ const router = Router();
 async function studentPage(pageId, session, whole) {
   const sessionId = session.id;
   const { rows: [page] } = await query(
-    `SELECT id, position, content_type, title, body, student_instructions, image_url, video
+    `SELECT id, position, content_type, title, body, student_instructions, image_url, video, website, audio
      FROM classpulse_pages WHERE id = $1`,
     [pageId]
   );
@@ -66,6 +70,7 @@ async function studentPage(pageId, session, whole) {
   const drawing = questions.some(q => q.question_type === 'draw') ? await drawingAllowed() : true;
   return {
     ...page,
+    audio: sounds.forPage(page.audio),
     ...(page.video && { video: { together: open !== undefined, kind: page.video.kind, number: all.findIndex(q => q.id === open) + 1, of: all.length } }),
     ink,
     run: now,
@@ -412,6 +417,14 @@ router.get('/slide-image/:pageId', authenticate, async (req, res) => {
   fs.createReadStream(abs).pipe(res);
 });
 
+// Like a picture: pages load all of it, so it needs no address of its own
+router.get('/slide-audio/:pageId', authenticate, async (req, res) => {
+  const { rows: [page] } = await query('SELECT audio FROM classpulse_pages WHERE id::text = $1', [req.params.pageId]);
+  const sound = sounds.find(page?.audio);
+  if (!sound || !fs.existsSync(sound.path)) return res.status(404).json({ error: 'Sound not found' });
+  res.sendFile(sound.path, { headers: { 'Content-Type': sound.type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' } }, err => { if (err && !res.headersSent) res.status(404).end(); });
+});
+
 // An uploaded video, in parts as the player asks for them
 router.get('/slide-video/:pageId', async (req, res) => {
   if (!video.mayWatch(req.params.pageId, req.query.key)) return res.status(403).json({ error: 'This video can’t be opened' });
@@ -424,7 +437,7 @@ router.get('/slide-video/:pageId', async (req, res) => {
 // Taking one page, question, share or flag off a lesson is an edit; only
 // removing the lesson itself is a delete.
 router.use(authenticate, requirePermission('lessons', { editPaths: [
-  /^\/lessons\/[^/]+\/./, /^\/(pages|questions|responses)\//,
+  /^\/lessons\/[^/]+\/./, /^\/(pages|questions|responses|ready-slides)\//,
 ] }));
 
 // ---------------------------------------------------------------------------
@@ -498,7 +511,7 @@ async function getLessonDetail(lessonId) {
     ...(lesson.kind === 'cards' && { cards: await cards.cardsOf(lessonId), last_time: await cards.lastTime(lessonId) }),
     drawing_allowed: await drawingAllowed(),
     videos_allowed: await video.allowed(),
-    pages: await Promise.all(pages.map(async p => ({ ...p, ...(p.video && { video: await video.forPlayer(p) }), questions: qsByPage[p.id] || [] }))),
+    pages: await Promise.all(pages.map(async p => ({ ...p, audio: sounds.forPage(p.audio), ...(p.video && { video: await video.forPlayer(p) }), questions: qsByPage[p.id] || [] }))),
   };
 }
 
@@ -537,6 +550,7 @@ router.get('/lessons', async (req, res) => {
        ))
        OR $2
      )
+     AND NOT l.quick
      AND ($3::text IS NULL OR l.title ILIKE '%' || $3 || '%' OR l.description ILIKE '%' || $3 || '%')
      AND ($4::text IS NULL OR $4 = ANY(l.tags))
      AND ($5::text IS NULL OR l.folder = $5)
@@ -751,8 +765,8 @@ router.post('/lessons/:lessonId/duplicate', async (req, res) => {
     for (const page of original.pages) {
       const { rows: [newPage] } = await client.query(
         `INSERT INTO classpulse_pages
-           (lesson_id, position, content_type, title, body, teacher_notes, student_instructions, image_url, google_presentation_id, google_slide_id, video)
-         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10, (SELECT video FROM classpulse_pages WHERE id = $11)
+           (lesson_id, position, content_type, title, body, teacher_notes, student_instructions, image_url, google_presentation_id, google_slide_id, video, website, audio)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10, video, website, audio FROM classpulse_pages WHERE id = $11
          RETURNING id`,
         [lesson.id, page.position, page.content_type, page.title,
          page.body, page.teacher_notes, page.student_instructions,
@@ -986,6 +1000,87 @@ router.delete('/pages/:pageId/video', ownPage, async (req, res) => {
   await query('UPDATE classpulse_pages SET video = NULL WHERE id = $1', [req.page.id]);
   await query('UPDATE classpulse_questions SET at_seconds = NULL WHERE page_id = $1', [req.page.id]);
   res.status(204).end();
+});
+
+// A website that a button on the slide opens: { url, label }, or null for none
+router.put('/pages/:pageId/website', ownPage, async (req, res) => {
+  const link = String(req.body.url || '').trim();
+  let website = null;
+  if (link) {
+    const url = /^[a-z][a-z\d+.-]*:/i.test(link) ? link : `https://${link}`;
+    if (!URL.canParse(url) || !['http:', 'https:'].includes(new URL(url).protocol) || !new URL(url).hostname.includes('.')) return res.status(400).json({ error: 'Paste the address of a website' });
+    website = { url: new URL(url).href.slice(0, 2000), label: String(req.body.label || '').trim().slice(0, 60) };
+  }
+  await query('UPDATE classpulse_pages SET website = $2 WHERE id = $1', [req.page.id, website]);
+  res.json({ website });
+});
+
+const soundUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: sounds.MAX_BYTES } });
+router.post('/pages/:pageId/audio', ownPage, soundUpload.single('file'), async (req, res) => {
+  const audio = req.file && await sounds.keep(req.file.buffer, req.file.originalname);
+  if (!audio) return res.status(400).json({ error: 'Choose an MP3, M4A or WAV file' });
+  await query('UPDATE classpulse_pages SET audio = $2 WHERE id = $1', [req.page.id, audio]);
+  res.status(201).json({ audio: sounds.forPage(audio) });
+});
+router.delete('/pages/:pageId/audio', ownPage, async (req, res) => {
+  await query('UPDATE classpulse_pages SET audio = NULL WHERE id = $1', [req.page.id]);
+  res.status(204).end();
+});
+
+// --- Ready-made slides ---
+router.get('/ready-slides', async (req, res) => res.json(await ready.list(req.user.userId)));
+
+router.get('/ready-slides/:id/image', async (req, res) => {
+  const slide = await ready.find(req.params.id);
+  const file = slide?.picture ? ready.pictureFile(slide.picture) : slide?.image_url && googleSlides.resolveSlideImagePath(slide.image_url);
+  if (!file || !fs.existsSync(file)) return res.status(404).json({ error: 'No picture' });
+  res.sendFile(file, { headers: { 'Cache-Control': 'private, max-age=86400' } });
+});
+
+router.post('/lessons/:lessonId/ready-slides', async (req, res) => {
+  const { lessonId } = req.params;
+  if (!await ownsLesson(lessonId, req.user.userId, !ownClassesOnly(req))) return res.status(403).json({ error: 'Forbidden' });
+  const ids = Array.isArray(req.body.ids) ? [...new Set(req.body.ids.map(String))].slice(0, 40) : [];
+  const added = await withTransaction(client => ready.add(client, lessonId, ids));
+  if (!added.length) return res.status(400).json({ error: 'Choose a slide' });
+  res.status(201).json({ pages: (await getLessonDetail(lessonId)).pages.filter(p => added.includes(p.id)) });
+});
+
+// Save a slide for all staff
+router.post('/pages/:pageId/ready-slide', requirePermission('ready_slides.edit'), ownPage, async (req, res) => {
+  const { part } = req.body;
+  if (!ready.PARTS.includes(part)) return res.status(400).json({ error: 'Choose a part of the lesson' });
+  const page = (await getLessonDetail(req.page.lesson_id)).pages.find(p => p.id === req.page.id);
+  if (page.video) return res.status(400).json({ error: 'A slide with a video can’t be a ready-made slide' });
+  if (!page.title && !page.body && !page.image_url && !page.questions.length) return res.status(400).json({ error: 'This slide is empty' });
+  await ready.save(page, { part, subjects: ready.SUBJECTS.filter(s => req.body.subjects?.includes?.(s)) }, req.user.userId);
+  res.status(204).end();
+});
+
+router.delete('/ready-slides/:id', async (req, res) => {
+  const { rows } = await query(
+    'DELETE FROM classpulse_ready_slides WHERE id::text = $1 AND ((created_by = $2 AND $3) OR $4) RETURNING 1',
+    [req.params.id, req.user.userId, can(req.user, 'ready_slides.edit'), can(req.user, 'ready_slides_all.delete')]);
+  if (!rows.length) return res.status(404).json({ error: 'This slide can’t be removed by you' });
+  res.status(204).end();
+});
+
+// Ask One Question: a lesson of one slide that isn't in the library
+router.post('/quick-question', async (req, res) => {
+  const { question_type: kind, prompt } = req.body;
+  if (!Object.hasOwn(KINDS, kind)) return res.status(400).json({ error: 'Unknown question type' });
+  if (!prompt?.trim?.()) return res.status(400).json({ error: 'Write your question first' });
+  if (kind === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in ClassPulse Admin' });
+  const options = cleanOptions(kind, req.body.options) || [];
+  if (['multiple_choice', 'poll'].includes(kind) && options.length < 2) return res.status(400).json({ error: 'Write at least two choices' });
+  const question = { question_type: kind, prompt: prompt.trim(), settings: cleanSettings(kind, req.body.settings), options };
+  const id = await withTransaction(async (client) => {
+    const { rows: [lesson] } = await client.query(
+      "INSERT INTO classpulse_lessons (teacher_id, title, kind, quick) VALUES ($1, $2, 'slides', true) RETURNING id", [req.user.userId, prompt.trim().replace(/\s+/g, ' ').slice(0, 120)]);
+    await ready.addPage(client, lesson.id, 1, { title: 'Quick Question', questions: [question] }, null);
+    return lesson.id;
+  });
+  res.status(201).json({ id });
 });
 
 // DELETE /classpulse/pages/:pageId/image — remove the image from a page
@@ -1341,6 +1436,7 @@ router.get('/admin/lessons', requirePermission('classpulse'), async (req, res) =
      FROM classpulse_lessons l
      JOIN users u ON u.id = l.teacher_id
      LEFT JOIN classpulse_pages p ON p.lesson_id = l.id
+     WHERE NOT l.quick
      GROUP BY l.id, u.full_name
      ORDER BY l.updated_at DESC`
   );
@@ -1462,7 +1558,7 @@ router.get('/sessions', async (req, res) => {
 
   const { rows } = await query(
     `SELECT s.id, s.join_code, s.mode, s.due_at, s.status, s.started_at, s.ended_at, s.class_id,
-            COALESCE(s.taught->>'title', l.title) AS lesson_title, l.kind, c.name AS class_name,
+            COALESCE(s.taught->>'title', l.title) AS lesson_title, l.kind, l.quick, ${CLASS} AS class_name, s.archived_at,
             (SELECT COUNT(*)::int FROM classpulse_session_students
              WHERE session_id = s.id) AS student_count,
             (SELECT COUNT(*)::int FROM classpulse_responses
@@ -1471,13 +1567,24 @@ router.get('/sessions', async (req, res) => {
      FROM classpulse_sessions s
      LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
      LEFT JOIN classes c ON c.id = s.class_id
-     WHERE NOT s.is_practice AND (s.teacher_id = $1 OR $2 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $1))
+     WHERE NOT s.is_practice AND (s.archived_at IS NOT NULL) = $6 AND ($7 = '' OR concat_ws(' ', COALESCE(s.taught->>'title', l.title), ${CLASS}) ILIKE '%' || $7 || '%')
+       AND (s.teacher_id = $1 OR $2 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $1))
        AND ($5::uuid IS NULL OR s.class_id = $5)
      ORDER BY s.started_at DESC
      LIMIT $3 OFFSET $4`,
-    [userId, anyClass, limit, offset, req.query.class_id || null]
+    [userId, anyClass, limit, offset, req.query.class_id || null, req.query.archived === 'true', String(req.query.search || '').trim().slice(0, 100).replace(/[\\%_]/g, '\\$&')]
   );
   res.json(rows);
+});
+
+// Out of the way, and back. Results and scores stay.
+router.put('/sessions/:id/archive', async (req, res) => {
+  const { rows } = await query(
+    `UPDATE classpulse_sessions s SET archived_at = CASE WHEN $4 THEN now() END
+     WHERE s.id::text = $1 AND s.status = 'ended' AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2)) RETURNING 1`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req), req.body.archived !== false]);
+  if (!rows.length) return res.status(404).json({ error: 'Only a lesson that is over can be archived' });
+  res.status(204).end();
 });
 
 router.get('/sessions/:id', async (req, res) => {
@@ -1526,7 +1633,7 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
       [sessionId]
     ),
     query(
-      `SELECT p.id, p.position, p.title, p.content_type, p.body, p.teacher_notes, p.image_url, p.video,
+      `SELECT p.id, p.position, p.title, p.content_type, p.body, p.teacher_notes, p.image_url, p.video, p.website, p.audio,
               COUNT(DISTINCT q.id)::int AS question_count
        FROM classpulse_pages p
        LEFT JOIN classpulse_questions q ON q.page_id = p.id
@@ -1564,7 +1671,7 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
     students,
     ...(openVideo && { video: await video.forPlayer(openVideo), video_run: await video.runOf(sessionId, openVideo.id) }),
     ...(session.class_id && session.status === 'active' ? await pulseClass.whereabouts(session) : { absent: [], elsewhere: {} }),
-    pages: pages.map(p => ({ ...p, video: p.video ? { kind: p.video.kind } : null })),
+    pages: pages.map(p => ({ ...p, audio: sounds.forPage(p.audio), video: p.video ? { kind: p.video.kind } : null })),
     ink: session.current_page_id ? await inkOn(sessionId, session.current_page_id) : null,
     ...(session.kind === 'cards' && { cards: await cards.forTeacher(session) }),
     questionAggregates,

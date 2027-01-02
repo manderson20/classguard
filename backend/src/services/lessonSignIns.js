@@ -17,7 +17,7 @@ const ALLOWED = [
   /^GET \/v1\/classpulse\/sessions\/[^/]+\/(current|cards)$/,
   /^POST \/v1\/classpulse\/sessions\/[^/]+\/(response|check|my-slide|my-video|cards\/[^/]+)$/,
   /^PUT \/v1\/classpulse\/sessions\/[^/]+\/cards\/[^/]+\/example$/,
-  /^GET \/v1\/classpulse\/slide-image\/[^/]+$/,
+  /^GET \/v1\/classpulse\/slide-(image|audio)\/[^/]+$/,
   /^GET \/v1\/lesson-notes\/[^/]+(\/pdf|\/slide\/[^/]+)?$/,
 ];
 const mayAsk = (claims, method, path) => !claims?.lessonSignIn || ALLOWED.some(rule => rule.test(`${method} ${path}`));

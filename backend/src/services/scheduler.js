@@ -803,6 +803,8 @@ function startScheduler() {
       await query("DELETE FROM classpulse_sessions WHERE is_practice AND started_at < NOW() - INTERVAL '12 hours'");
       const days = parseInt(rows[0]?.value, 10);
       await keepEnded();
+      // Questions without a lesson, once nothing is left of them
+      await query("DELETE FROM classpulse_lessons l WHERE quick AND created_at < NOW() - INTERVAL '1 day' AND NOT EXISTS (SELECT 1 FROM classpulse_sessions s WHERE s.lesson_id = l.id)");
       if (!days || days <= 0) return;
       for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples', 'classpulse_checks', 'classpulse_video_progress', 'classpulse_video_runs', 'classpulse_scores', 'classpulse_notes', 'classpulse_ink']) await query(
         `DELETE FROM ${table}

@@ -12,6 +12,28 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.88.0] - 2027-01-02
+
+Ready-Made Slides, and a new start page for ClassPulse.
+
+### Added
+
+- **Ready-Made Slides**: 34 slides for the beginning, middle and end of a lesson, also by subject. Check several and add them at once, then change any word.
+- **Save as a Ready-Made Slide** shares one of your own slides with all staff.
+- **Use a PDF**: each page becomes a slide.
+- **Ask One Question** during class, without making a lesson first.
+- A website on a slide, which opens in a new tab, and a sound.
+- Search old sessions by lesson or class, and **Archive** the ones you're done with.
+
+### Changed
+
+- The ClassPulse start page begins with four ways to make a lesson. The published lessons and the numbers that were there are in the **Lesson Library**.
+
+### Upgrade notes
+
+- One migration (369), which also updates the help article.
+- New permissions **Share Ready-Made Slides**, which the built-in teacher role gets, and **Remove Shared Ready-Made Slides**. Adding them to a lesson only needs **ClassPulse lessons**.
+
 ## [0.87.0] - 2027-01-02
 
 A gradebook for ClassPulse, sections side by side, and slides to look back at.
