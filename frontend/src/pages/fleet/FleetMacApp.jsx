@@ -55,7 +55,8 @@ function SettingsCard({ info, mayEdit }) {
           Closes Safari, Firefox and other browsers on student Macs that have Chrome. Needs version 0.5.0 of the app.
         </Check>
         <Check title="Filter Websites in Every App" disabled={!mayEdit} checked={form.site_filter} onChange={e => set('site_filter', e.target.checked)}>
-          Blocks whole sites in every app on student Macs, on and off campus. After turning it on, download the profile
+          Blocks whole sites in every app on student Macs, on and off campus, and on the Macs of staff who have a{' '}
+          <Link to="/help/staff-policies" className="text-primary-700 hover:underline">policy for staff</Link>. After turning it on, download the profile
           again and push it with your MDM.
         </Check>
         <Check title="Keep the App Up to Date" disabled={!mayEdit} checked={form.auto_update} onChange={e => set('auto_update', e.target.checked)}>

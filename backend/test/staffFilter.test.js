@@ -219,3 +219,57 @@ test('the files that mark a school computer', { skip }, async () => {
     if (before) await query(`INSERT INTO settings (key, value) VALUES ('extension_key_id', $1)`, [before.value]);
   }
 });
+
+test('a policy for staff works in every app on their Mac, and no site is written down', { skip }, async () => {
+  const { answer } = require('../src/services/macSiteFilter');
+  const redis = require('../src/redis');
+  const config = { site_filter: true, gate_administrators: false, server_url: null };
+  const user = (await query(`INSERT INTO users (email, full_name, role, google_ou) VALUES ($1, $1, 'staff', $2) RETURNING id, email`, [`${tag}.mac@example.org`, `${OU}/Mac`])).rows[0];
+  people.mac = user.id;
+  const games = `${tag}games.example`;
+  let n = 0;
+  // A new serial number each time, because a Mac's rules are remembered for 5 seconds.
+  const serials = [];
+  const ask = async (host, appId = 'com.apple.Safari', serial = null) => {
+    const own = serial || `${tag}-${n += 1}`.toUpperCase();
+    if (!serial) {
+      serials.push(own);
+      await query(`INSERT INTO integration_devices (source, external_id, serial_number, assigned_email) VALUES ('mosyle', $1, $1, $2)`, [own, user.email]);
+    }
+    return { serial: own, ...await answer({ serial: own, host, app: appId, ip: AWAY, config }) };
+  };
+  const counted = async () => (await query('SELECT COALESCE(SUM(blocked), 0)::int AS n FROM staff_filter_days')).rows[0].n;
+  try {
+    await make('mac students');
+    await rule('mac students', games, 'deny');
+    await apply('mac students', `${OU}/Mac`);
+    await admin('DELETE', `/policies/${policies.staff}`);
+    assert.equal((await ask(games)).on, false, 'a policy for students doesn\'t reach their Mac');
+
+    await make('mac staff', { for_staff: true });
+    await rule('mac staff', games, 'deny');
+    await apply('mac staff', `${OU}/Mac`);
+    const before = await counted();
+    const first = await ask(games);
+    assert.deepEqual([first.on, first.blocked, first.administrators], [true, true, true]);
+    await ask(games, 'com.apple.Safari', first.serial);
+    assert.equal((await ask(`cdn.${games}`, 'com.apple.Safari', first.serial)).blocked, true);
+    for (const other of ['com.google.Chrome.helper', 'com.microsoft.Word']) assert.equal((await ask(games, other, first.serial)).blocked, true, other);
+    await new Promise(done => { setTimeout(done, 150); });
+    assert.equal(await counted(), before + 1, 'once, not for parts of a page, other apps or Chrome');
+    assert.equal((await ask(free, 'com.apple.Safari', first.serial)).blocked, false);
+    assert.equal((await ask(adult)).blocked, true);
+
+    const log = await redis.xrevrange('classguard:dns-log', '+', '-', 'COUNT', 500);
+    assert.ok(!JSON.stringify(log).includes(tag), 'not in the DNS log');
+    assert.deepEqual(await redis.keys(`*${first.serial}*`), []);
+
+    await query(`INSERT INTO staff_site_requests (user_id, host, status, open_until) VALUES ($1, $2, 'approved', NOW() + INTERVAL '1 hour')`, [user.id, games]);
+    const opened = await ask(games);
+    assert.equal(opened.blocked, false, 'opened for this person');
+    assert.notEqual(opened.rev, first.rev, 'so the Mac asks again');
+    assert.equal((await answer({ serial: first.serial, host: games, app: null, ip: AWAY, config: { ...config, site_filter: false } })).on, false);
+  } finally {
+    await query('DELETE FROM integration_devices WHERE external_id = ANY($1)', [serials]);
+  }
+});

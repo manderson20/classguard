@@ -205,7 +205,7 @@ test('in passive mode nothing is blocked, and what would have been is logged', o
   assert.ok(entry.includes('dry_run_blocked') && entry.includes('mac'));
 });
 
-test('never for staff, an unassigned Mac, or a Mac without its own key', options, async () => {
+test('never for staff without a policy, an unassigned Mac, or a Mac without its own key', options, async () => {
   const site = `${tag.toLowerCase()}.test`;
   assert.deepEqual(await ask('STAFF', site), { on: false });
   assert.deepEqual(await ask('NOBODY', site), { on: false });

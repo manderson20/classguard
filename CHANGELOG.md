@@ -12,6 +12,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.101.0] - 2027-01-02
+
+Policies for staff also work on **Macs, in every app**, with the ClassHawk Mac app.
+
+### Added
+
+- A policy for staff now also filters Safari, Firefox and every other app on a Mac assigned to that staff member. It uses **Filter Websites in Every App** under **Device Fleet > Mac App**, the same switch and profile as for students. No new version of the app is needed.
+- Sites someone opened for a staff member are open in every app on their Mac too.
+- When a site is blocked in a browser other than Chrome, a short message says so, and that they can ask for it in Chrome.
+- As in Chrome, nothing is locked, and what is blocked is only counted per day, without names or sites.
+
+### Upgrade notes
+
+- One migration (443): help articles.
+- A staff Mac is only filtered when its person has a policy for staff, the Mac is assigned to them in your device management or inventory, and it has the app and its profile with the website filter. If all of that is already true, filtering starts right after the update. Tell staff before you set it up.
+- Administrators of a staff Mac are filtered too.
+- If you keep the location of Macs all the time, staff Macs with the app are included, as before.
+- Not tried yet on a real staff Mac.
+
 ## [0.100.0] - 2027-01-02
 
 **Policies for staff**: a policy now applies to students or to staff. One for staff filters Chrome on the school's computers, such as when a staff member takes one home.

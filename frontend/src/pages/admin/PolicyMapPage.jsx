@@ -97,7 +97,7 @@ function Panel({ node, map }) {
         <div className="min-w-0">
           {!isDistrict && <p className="text-xs text-slate-600 break-words">{[map.district?.name, ...(network ? [node.subnet && 'All School Networks', node.subnet] : node.path.split('/'))].filter(Boolean).join(' › ')}</p>}
           <h2 className="text-lg font-bold text-slate-900 mt-0.5">{node.name}</h2>
-          <p className="text-sm text-slate-600">{network ? 'Every device, staff and guests included' : isDistrict ? `Every network, ${count(map.students, 'student')}` : staff ? `${node.staff.toLocaleString()} staff, in Chrome on school computers` : count(node.students, 'student')}</p>
+          <p className="text-sm text-slate-600">{network ? 'Every device, staff and guests included' : isDistrict ? `Every network, ${count(map.students, 'student')}` : staff ? `${node.staff.toLocaleString()} staff, on school computers` : count(node.students, 'student')}</p>
         </div>
         <span className="flex flex-col gap-1.5 items-end">
           {[...new Map(policies.map(p => [p.id, p])).values()].map(p => (
@@ -117,7 +117,7 @@ function Panel({ node, map }) {
       </div>
       <div className="px-4"><ErrorNote error={error} /></div>
       {isLoading && <p className="px-4 pb-4 text-sm text-slate-600">Loading…</p>}
-      {data?.unfiltered && <p className="px-4 pb-4 text-sm text-slate-600">No staff policy applies here, so nothing is filtered for staff in Chrome.</p>}
+      {data?.unfiltered && <p className="px-4 pb-4 text-sm text-slate-600">No staff policy applies here, so nothing is filtered for staff outside the school network.</p>}
       {data && !data.unfiltered && <Result data={data} onlyHere={onlyHere && !isDistrict} onMove={isDistrict && can('policies.edit') ? setMoving : undefined} />}
       {moving && <MoveDialog item={moving} policies={targets} onClose={() => setMoving(null)} />}
     </section>

@@ -1,4 +1,5 @@
-// Staff policies in Chrome, and what staff ask to have opened.
+// Staff policies, and what staff ask to have opened. Used by Chrome, and by the Mac app
+// for every other app (macSiteFilter.js).
 //
 // A policy that applies to staff is given to a Google OU like any other, and reaches
 // everyone there who isn't a student. Student policies never reach staff. Nothing is
@@ -58,15 +59,18 @@ async function mayOpen(userId, address, ip) {
   return { blocked, seconds: blocked ? 0 : 300 };
 }
 
-// The block page was shown. Only adds one to the day.
+// All that is kept of a block.
+async function addToDay() {
+  const { date } = schoolTime.clock(new Date(), await schoolTime.getTimeZone());
+  await query(
+    `INSERT INTO staff_filter_days (day, blocked) VALUES ($1, 1)
+     ON CONFLICT (day) DO UPDATE SET blocked = staff_filter_days.blocked + 1`, [date]);
+}
+
+// The block page was shown.
 async function countBlock(userId, address, ip) {
   const stillBlocked = await blocks(userId, address, ip);
-  if (stillBlocked) {
-    const { date } = schoolTime.clock(new Date(), await schoolTime.getTimeZone());
-    await query(
-      `INSERT INTO staff_filter_days (day, blocked) VALUES ($1, 1)
-       ON CONFLICT (day) DO UPDATE SET blocked = staff_filter_days.blocked + 1`, [date]);
-  }
+  if (stillBlocked) await addToDay();
   return { stillBlocked };
 }
 
@@ -208,6 +212,6 @@ async function mark(system) {
 }
 
 module.exports = {
-  policyFor, mayOpen, countBlock, ask, requests, waitingCount, answer, close,
+  policyFor, mayOpen, countBlock, addToDay, ask, requests, waitingCount, answer, close,
   answersFor, markSeen, emailNew: emails.emailNew, emailSettings: emails.getSettings, setEmails: emails.setEmails, mark,
 };
