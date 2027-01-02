@@ -81,7 +81,7 @@ as_student firefox >/dev/null 2>&1 &
 wait_for 40 'another browser opens' pgrep -u "$student" -x 'firefox|firefox-bin'
 # Without its sandbox, which needs the same rights in /opt.
 profile=$(as_student mktemp -d)
-as_student env HOME="$(getent passwd "$student" | cut -d: -f6)" google-chrome --no-sandbox --no-first-run --user-data-dir="$profile" about:blank >/tmp/chrome.log 2>&1 & sleep 8
+as_student env -u XDG_CONFIG_HOME -u XDG_RUNTIME_DIR HOME="$(getent passwd "$student" | cut -d: -f6)" google-chrome --no-sandbox --no-first-run --user-data-dir="$profile" about:blank >/tmp/chrome.log 2>&1 & sleep 8
 pgrep -u "$student" -x chrome >/dev/null || tail -5 /tmp/chrome.log
 wait_for 10 'and so does Chrome' pgrep -u "$student" -x chrome
 tell '{"control":{"chrome_only":true}}'
