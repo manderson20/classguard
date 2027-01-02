@@ -160,7 +160,7 @@ function ClassroomTab() {
       {status.last_error && <p className="text-sm text-red-600">Problem in the last sync: {status.last_error}</p>}
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <StatCard label="Classes Synced"   value={status.counts?.classes||0}/>
         <StatCard label="Enrollments"      value={status.counts?.enrollments||0}/>
         <StatCard label="Teachers/Students" value={status.counts?.users||0}/>
@@ -168,7 +168,7 @@ function ClassroomTab() {
 
       {/* Course map */}
       {mapped.length > 0 && (
-        <div className="table-card">
+        <div className="table-card table-stack">
           <table>
             <thead>
               <tr>{['Classroom Course','ClassGuard Class','Teacher','Last Sync'].map(h=><th key={h}>{h}</th>)}</tr>
@@ -177,9 +177,9 @@ function ClassroomTab() {
               {mapped.map(m=>(
                 <tr key={m.classroom_course_id}>
                   <td className="text-xs font-mono text-slate-500">{m.classroom_course_id}</td>
-                  <td className="font-medium text-slate-800">{m.class_name||'—'}</td>
-                  <td className="text-slate-500">{m.teacher_email||'—'}</td>
-                  <td className="text-slate-500">{m.last_sync?new Date(m.last_sync).toLocaleString():'—'}</td>
+                  <td data-label="ClassGuard Class" className="font-medium text-slate-800">{m.class_name||'—'}</td>
+                  <td data-label="Teacher" className="text-slate-500">{m.teacher_email||'—'}</td>
+                  <td data-label="Last Sync" className="text-slate-500">{m.last_sync?new Date(m.last_sync).toLocaleString():'—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -292,7 +292,7 @@ function OneRosterTab() {
         <button onClick={()=>{setForm(EMPTY_SOURCE);setModal('add')}} className="btn-primary">Add SIS Source</button>
       </PageActions>
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['Source','School Year','Last Sync','Status',''].map(h=><th key={h}>{h}</th>)}</tr>
@@ -313,9 +313,9 @@ function OneRosterTab() {
                     <div className="font-semibold text-slate-900">{s.name}</div>
                     <div className="text-xs text-slate-500 font-mono break-all">{s.base_url}</div>
                   </td>
-                  <td>{s.school_year || '—'}</td>
-                  <td className="whitespace-nowrap">{s.last_sync ? new Date(s.last_sync).toLocaleString() : 'Never'}</td>
-                  <td>
+                  <td data-label="School Year">{s.school_year || '—'}</td>
+                  <td data-label="Last Sync" className="whitespace-nowrap">{s.last_sync ? new Date(s.last_sync).toLocaleString() : 'Never'}</td>
+                  <td data-label="Status">
                     <Status kind={kind}>{word}</Status>
                     {detail && <div className="text-xs text-slate-500 max-w-xs break-words">{detail}</div>}
                   </td>
@@ -433,7 +433,7 @@ function SchoolsTab() {
         </div>
       )}
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -456,12 +456,12 @@ function SchoolsTab() {
                   {s.name}
                   {s.oneroster_sourced_id && <span className="ml-2 text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">OneRoster</span>}
                 </td>
-                <td className="font-mono text-xs">
+                <td data-label="Google OU Prefixes" className="font-mono text-xs">
                   {(s.ou_prefixes || []).length ? s.ou_prefixes.map(p => <div key={p}>{p}</div>) : <span className="text-slate-500">—</span>}
                 </td>
-                <td className="text-right">{s.student_count}</td>
-                <td className="text-right">{s.staff_count}</td>
-                <td className="text-right">{s.class_count}</td>
+                <td data-label="Students" className="text-right">{s.student_count}</td>
+                <td data-label="Staff" className="text-right">{s.staff_count}</td>
+                <td data-label="Classes" className="text-right">{s.class_count}</td>
                 <td className="text-right whitespace-nowrap">
                   <RowMenu label={s.name} items={[
                     { label: 'Edit', onClick: () => { setError(null); setModal({ mode: 'edit', school: s }); } },

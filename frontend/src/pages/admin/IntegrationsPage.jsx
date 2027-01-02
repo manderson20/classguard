@@ -316,7 +316,7 @@ function ZammadSection({ status }) {
           )}
 
           {configured && (
-            <div className="table-card">
+            <div className="table-card table-stack">
               <table>
                 <thead>
                   <tr>
@@ -331,11 +331,11 @@ function ZammadSection({ status }) {
                   {agentStats.map((a, i) => (
                     <tr key={i}>
                       <td className="font-medium text-slate-900">{a.name}</td>
-                      <td>{a.open}</td>
-                      <td>{a.pending}</td>
-                      <td>{a.closed}</td>
-                      <td>{a.total}</td>
-                      <td>{fmtMins(a.minutes)}</td>
+                      <td data-label="Open">{a.open}</td>
+                      <td data-label="Pending">{a.pending}</td>
+                      <td data-label="Closed">{a.closed}</td>
+                      <td data-label="Total">{a.total}</td>
+                      <td data-label="Time Logged">{fmtMins(a.minutes)}</td>
                     </tr>
                   ))}
                   {!statsFetching && !agentStats.length && (
@@ -528,7 +528,7 @@ function DeviceDetailModal({ device, onClose, snipeitMacFields = [] }) {
           {infoRows.map(([label, value, mono]) => (
             <div key={label}>
               <div className="text-xs text-slate-500 font-medium mb-0.5">{label}</div>
-              <div className={mono ? 'font-mono text-xs text-slate-700' : 'text-slate-800'}>{value}</div>
+              <div className={`wrap-anywhere ${mono ? 'font-mono text-xs text-slate-700' : 'text-slate-800'}`}>{value}</div>
             </div>
           ))}
         </div>
@@ -614,7 +614,7 @@ function DevicesTable({ source, search, snipeitMacFields = [] }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['Device','Model','OS','Serial','Asset Tag','Assigned To','Sources','On Network','Status','Last Synced'].map(h=><th key={h}>{h}</th>)}</tr>
@@ -625,17 +625,17 @@ function DevicesTable({ source, search, snipeitMacFields = [] }) {
                 <td>
                   <button type="button" className="font-medium text-primary-700 hover:underline text-left">{d.deviceName||'No Name'}</button>
                 </td>
-                <td>{d.deviceModel||'—'}</td>
-                <td>{OS_LABEL[d.osType]||d.osType||'—'}</td>
-                <td className="font-mono text-xs">{d.serialNumber||'—'}</td>
-                <td className="font-mono text-xs">{d.assetTag||'—'}</td>
-                <td>{d.assignedEmail||d.assignedUser||'—'}</td>
-                <td className="whitespace-nowrap">{d.sources.map(s => SOURCE_LABEL_MAP[s.source] || s.source).join(', ')}</td>
-                <td title={d.network?.apName ? `via ${d.network.apName}` : undefined}>
+                <td data-label="Model">{d.deviceModel||'—'}</td>
+                <td data-label="OS">{OS_LABEL[d.osType]||d.osType||'—'}</td>
+                <td data-label="Serial" className="font-mono text-xs">{d.serialNumber||'—'}</td>
+                <td data-label="Asset Tag" className="font-mono text-xs">{d.assetTag||'—'}</td>
+                <td data-label="Assigned To">{d.assignedEmail||d.assignedUser||'—'}</td>
+                <td data-label="Sources" className="whitespace-nowrap">{d.sources.map(s => SOURCE_LABEL_MAP[s.source] || s.source).join(', ')}</td>
+                <td data-label="On Network" title={d.network?.apName ? `via ${d.network.apName}` : undefined}>
                   {d.network ? <Status kind="good">{d.network.ip || 'Online'}</Status> : '—'}
                 </td>
-                <td>{d.status==='active'||d.status==='Deployed' ? <Status kind="good">{d.status==='active'?'Active':d.status}</Status> : d.status||'—'}</td>
-                <td>{d.lastSynced ? new Date(d.lastSynced).toLocaleDateString() : '—'}</td>
+                <td data-label="Status">{d.status==='active'||d.status==='Deployed' ? <Status kind="good">{d.status==='active'?'Active':d.status}</Status> : d.status||'—'}</td>
+                <td data-label="Last Synced">{d.lastSynced ? new Date(d.lastSynced).toLocaleDateString() : '—'}</td>
               </tr>
             ))}
             {!devices.length && <tr><td colSpan={10} className="text-center text-slate-500 py-6">No devices found</td></tr>}
@@ -1147,7 +1147,7 @@ function ExtensionIdentity({ serverUrl, onExtensionId }) {
         <div className="text-xs font-medium text-slate-500 mb-1">Extension ID</div>
         <div className="flex items-center gap-1.5">
           <code className="bg-slate-100 rounded px-2 py-1 text-xs font-mono flex-1 truncate">{extensionId}</code>
-          <button onClick={() => copy('id', extensionId)} className="text-xs bg-slate-600 hover:bg-slate-500 text-white px-2 py-1 rounded flex-shrink-0">
+          <button onClick={() => copy('id', extensionId)} className="text-xs bg-slate-600 hover:bg-slate-500 text-white px-2 py-1 pointer-coarse:px-3 pointer-coarse:min-h-11 rounded flex-shrink-0">
             {copied === 'id' ? 'Copied!' : 'Copy'}
           </button>
         </div>
@@ -1156,7 +1156,7 @@ function ExtensionIdentity({ serverUrl, onExtensionId }) {
         <div className="text-xs font-medium text-slate-500 mb-1">Update URL</div>
         <div className="flex items-center gap-1.5">
           <code className="bg-slate-100 rounded px-2 py-1 text-xs font-mono flex-1 truncate">{updateUrl}</code>
-          <button onClick={() => copy('update', updateUrl)} className="text-xs bg-slate-600 hover:bg-slate-500 text-white px-2 py-1 rounded flex-shrink-0">
+          <button onClick={() => copy('update', updateUrl)} className="text-xs bg-slate-600 hover:bg-slate-500 text-white px-2 py-1 pointer-coarse:px-3 pointer-coarse:min-h-11 rounded flex-shrink-0">
             {copied === 'update' ? 'Copied!' : 'Copy'}
           </button>
         </div>
@@ -1299,7 +1299,7 @@ function ExtensionSection() {
               <pre className="bg-slate-800 text-green-300 text-xs rounded p-3 overflow-auto leading-5">{policy}</pre>
               <button
                 onClick={() => copy('policy', policy)}
-                className="absolute top-2 right-2 text-xs bg-slate-600 hover:bg-slate-500 text-white px-2 py-1 rounded"
+                className="absolute top-2 right-2 text-xs bg-slate-600 hover:bg-slate-500 text-white px-2 py-1 pointer-coarse:px-3 pointer-coarse:min-h-11 rounded"
               >
                 {copied === 'policy' ? 'Copied!' : 'Copy'}
               </button>
@@ -1525,7 +1525,7 @@ function SnipeitSection({ status }) {
           <button
             onClick={discoverFields}
             disabled={loadingFields}
-            className="text-xs text-primary-600 hover:text-primary-800 underline disabled:opacity-50"
+            className="tap text-xs text-primary-600 hover:text-primary-800 underline disabled:opacity-50"
           >
             {loadingFields ? 'Loading…' : discoveredFields.length > 0 ? 'Reload Fields' : 'Discover Custom Fields'}
           </button>
@@ -1949,7 +1949,7 @@ function ApiTokensSection() {
       <SectionHeader title="API Tokens"/>
       <p className="text-sm text-slate-500 max-w-3xl">Tokens for other programs that read from ClassGuard. Replace a token that may have leaked, or turn it off. <InstructionsLink to="integrations" /></p>
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead><tr><th>Name</th><th>Status</th><th>Token</th><th>Last Used</th><th>Created</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
@@ -1960,8 +1960,8 @@ function ApiTokensSection() {
                   <code className="text-xs text-slate-500 font-mono">{t.name}</code>
                   {t.description && <div className="text-xs text-slate-500 mt-0.5">{t.description}</div>}
                 </td>
-                <td><Status kind={t.is_active ? 'good' : 'off'}>{t.is_active ? 'Active' : 'Off'}</Status></td>
-                <td>
+                <td data-label="Status"><Status kind={t.is_active ? 'good' : 'off'}>{t.is_active ? 'Active' : 'Off'}</Status></td>
+                <td data-label="Token">
                   <div className="flex items-center gap-2">
                     <code title={t.token} className="font-mono text-xs w-32 truncate">{t.token}</code>
                     {t.token && (
@@ -1971,8 +1971,8 @@ function ApiTokensSection() {
                     )}
                   </div>
                 </td>
-                <td className="whitespace-nowrap">{t.last_used_at ? new Date(t.last_used_at).toLocaleString() : 'Never'}</td>
-                <td className="whitespace-nowrap">{new Date(t.created_at).toLocaleDateString()}</td>
+                <td data-label="Last Used" className="whitespace-nowrap">{t.last_used_at ? new Date(t.last_used_at).toLocaleString() : 'Never'}</td>
+                <td data-label="Created" className="whitespace-nowrap">{new Date(t.created_at).toLocaleDateString()}</td>
                 <td className="text-right">
                   <RowMenu label={t.label} items={[
                     { label: 'Regenerate', onClick: async () => {
@@ -2205,7 +2205,7 @@ function ZabbixSection() {
         </ol>
 
         <details className="mt-5 border-t border-slate-100 pt-3">
-          <summary className="cursor-pointer text-sm font-medium text-slate-700">Optional: More Detail from Each Server</summary>
+          <summary className="cursor-pointer text-sm font-medium text-slate-700 pointer-coarse:py-3">Optional: More Detail from Each Server</summary>
           <div className="mt-2 flex flex-col gap-2">
             <p className="text-sm text-slate-600">Installs the Zabbix agent on every ClassGuard server. Clearing it leaves the agent installed. <InstructionsLink to="integrations" /></p>
             <Field label="Zabbix Server Address">
@@ -2292,7 +2292,7 @@ function Overview({ status, googlePage }) {
   return (
     <div className="flex flex-col gap-4">
       <SectionHeader title="Overview">The systems ClassGuard can sync with, and when each one last did.</SectionHeader>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead><tr><th>System</th><th>Status</th><th>Devices</th><th>Last Sync</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
@@ -2302,14 +2302,14 @@ function Overview({ status, googlePage }) {
                   <Link to={to} className="font-medium text-primary-700 hover:underline">{name}</Link>
                   <div className="text-xs text-slate-500">{what}</div>
                 </td>
-                <td>
+                <td data-label="Status">
                   {!s.configured ? <Status kind="off">Not connected</Status>
                     : s.lastError ? <Status kind="bad">Sync failing</Status>
                       : <Status kind="good">Connected</Status>}
                   {s.lastError && <div className="text-xs text-red-700 mt-0.5 max-w-sm break-words">{s.lastError}</div>}
                 </td>
-                <td>{s.deviceCount === undefined ? '—' : s.deviceCount.toLocaleString()}</td>
-                <td className="whitespace-nowrap">{s.lastSync ? new Date(s.lastSync).toLocaleString() : s.configured ? 'Never' : '—'}</td>
+                <td data-label="Devices">{s.deviceCount === undefined ? '—' : s.deviceCount.toLocaleString()}</td>
+                <td data-label="Last Sync" className="whitespace-nowrap">{s.lastSync ? new Date(s.lastSync).toLocaleString() : s.configured ? 'Never' : '—'}</td>
                 <td className="text-right whitespace-nowrap">
                   <Link to={to} className="text-sm font-medium text-primary-700 hover:underline">{s.configured ? 'Open' : 'Set Up'}</Link>
                 </td>
@@ -2344,7 +2344,7 @@ export default function IntegrationsPage({ page = '', google }) {
   if (google) {
     return (
       <div className="p-6 max-w-7xl mx-auto">
-        <Link to={BASE} className="inline-flex items-center gap-1 mb-2 text-sm font-medium text-primary-700 hover:underline">
+        <Link to={BASE} className="tap inline-flex items-center gap-1 mb-2 text-sm font-medium text-primary-700 hover:underline">
           <Icon path={mdiArrowLeft} size={0.65}/>All Integrations
         </Link>
         <PageHeader title="Google Workspace">Accounts, Chromebooks, sign-in and the Chrome extension.</PageHeader>

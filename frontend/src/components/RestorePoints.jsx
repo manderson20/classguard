@@ -169,7 +169,7 @@ function CopiesOnOtherServers({ data, points, copies }) {
         <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">Restore points and screenshots are only on this server. Add a standby server under High Availability to keep a second copy.</p>
       )}
       {copies.length > 0 && (
-        <div className="table-card">
+        <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -187,14 +187,14 @@ function CopiesOnOtherServers({ data, points, copies }) {
               return (
                 <tr key={s.node_id} className="align-top">
                   <td className="font-medium whitespace-nowrap">{s.name}</td>
-                  <td>
+                  <td data-label="Status">
                     <Status kind={TONES[tone]}>{label}</Status>
                     <p className={`mt-1 break-words ${tone === 'bad' ? 'text-amber-900' : 'text-slate-500'}`}>{text}</p>
                   </td>
-                  <td className="whitespace-nowrap">{points.filter(p => holds(s, p.id)).length} of {points.length}</td>
-                  <td><FileCopies shots={s.screenshots} /></td>
-                  <td><FileCopies shots={s.lesson_files} /></td>
-                  <td className="whitespace-nowrap">{s.updated_at ? time(s.updated_at) : 'Never'}</td>
+                  <td data-label="Restore Points Copied" className="whitespace-nowrap">{points.filter(p => holds(s, p.id)).length} of {points.length}</td>
+                  <td data-label="Screenshots"><FileCopies shots={s.screenshots} /></td>
+                  <td data-label="Lesson Files"><FileCopies shots={s.lesson_files} /></td>
+                  <td data-label="Last Checked" className="whitespace-nowrap">{s.updated_at ? time(s.updated_at) : 'Never'}</td>
                 </tr>
               );
             })}
@@ -302,7 +302,7 @@ export default function RestorePoints() {
       )}
 
       {points.length > 0 ? (
-        <div className="table-card">
+        <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -318,10 +318,10 @@ export default function RestorePoints() {
             {points.map(p => (
               <tr key={p.id}>
                 <td className="whitespace-nowrap">{new Date(p.created_at).toLocaleString()}</td>
-                <td>{p.version}</td>
-                <td>{madeFor(p)}</td>
-                <td className="whitespace-nowrap">{fmtSize(p.size)}</td>
-                {copies.length > 0 && <td><OtherServers point={p} copies={copies} /></td>}
+                <td data-label="Version">{p.version}</td>
+                <td data-label="Why">{madeFor(p)}</td>
+                <td data-label="Size" className="whitespace-nowrap">{fmtSize(p.size)}</td>
+                {copies.length > 0 && <td data-label="Copied To"><OtherServers point={p} copies={copies} /></td>}
                 <td className="text-right whitespace-nowrap">
                   {user?.role === 'superadmin' && !p.restorable && <span className="mr-2" title="See section 8 of DEPLOYMENT.md">Only by hand</span>}
                   <RowMenu label={`the restore point of ${time(p.created_at)}`} items={[

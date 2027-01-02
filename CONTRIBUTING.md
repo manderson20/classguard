@@ -26,7 +26,8 @@ that couldn't otherwise afford this kind of tooling.
    article too. See `scripts/wiki/README.md`.
 
 One of the GitHub checks, `tests/server/run.sh`, installs the stable version on
-a fresh machine, updates it to your code and opens every page in `App.jsx`, so a
+a fresh machine, updates it to your code and opens every page in `App.jsx`, also
+at the sizes of an iPhone and an iPad in Safari's engine, so a
 new page is included by itself. A page about one thing, with an id in its
 address, needs an example in `tests/server/seed.js`.
 

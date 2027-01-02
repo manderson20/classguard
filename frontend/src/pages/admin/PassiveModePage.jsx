@@ -113,7 +113,7 @@ function Status({ state, canSwitch }) {
           : <p className="text-sm text-slate-500">Only super admins can change this.</p>}
       </div>
       <details className="mt-3 text-sm text-slate-700">
-        <summary className="cursor-pointer font-medium text-primary-700">What Changes While It’s On</summary>
+        <summary className="cursor-pointer font-medium text-primary-700 pointer-coarse:py-3">What Changes While It’s On</summary>
         <div className="grid md:grid-cols-2 gap-x-8 gap-y-3 mt-3">
           <div>
             <h3 className="font-medium text-slate-900">Off</h3>
@@ -203,7 +203,7 @@ function TestClasses({ state, canEdit }) {
       )}
       <div className="mt-3"><ErrorNote error={error || change.error} /></div>
       <details className="mt-3 text-sm text-slate-700">
-        <summary className="cursor-pointer font-medium text-primary-700">What follows the class, and what doesn’t</summary>
+        <summary className="cursor-pointer font-medium text-primary-700 pointer-coarse:py-3">What follows the class, and what doesn’t</summary>
         <ul className="list-disc pl-5 mt-2 space-y-1 max-w-3xl">
           <li><strong className="font-medium">In Chrome:</strong> everything in the student’s policy, at school and at home.</li>
           <li><strong className="font-medium">On the network:</strong> only while the student is signed in to Chrome on that device.</li>

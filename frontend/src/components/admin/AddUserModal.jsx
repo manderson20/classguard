@@ -31,10 +31,10 @@ export default function AddUserModal({ onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-full overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-label="Add Local User" className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-full overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <h2 className="font-semibold text-slate-900 text-lg">Add Local User</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
+          <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
         </div>
 
         <div className="px-6 py-5 space-y-4">

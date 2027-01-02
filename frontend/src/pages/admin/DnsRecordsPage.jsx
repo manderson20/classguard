@@ -307,7 +307,12 @@ function RecordsPanel({ zone, onEdit, onDelete }) {
         )}
       </div>
 
-      <div className="table-card">
+      {filtered.length > 0 && (
+        <label className="md:hidden flex items-center gap-2 mb-2 pointer-coarse:min-h-11 text-sm text-slate-700">
+          <input type="checkbox" checked={allFilteredSelected} onChange={toggleAll} />Select All ({filtered.length})
+        </label>
+      )}
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -326,11 +331,11 @@ function RecordsPanel({ zone, onEdit, onDelete }) {
                     className="w-4 h-4 rounded cursor-pointer align-middle" />
                 </td>
                 <td className="font-mono text-slate-800 max-w-[180px] truncate" title={r.name}>{r.name}</td>
-                <td className="font-mono">{r.type}</td>
-                <td className="font-mono text-xs max-w-[220px] truncate" title={r.value}>{r.value}</td>
-                <td className="tabular-nums">{r.ttl}</td>
-                <td className="tabular-nums">{r.priority ?? '—'}</td>
-                <td>{r.is_active ? <Status kind="good">On</Status> : <Status kind="off">Off</Status>}</td>
+                <td data-label="Type" className="font-mono">{r.type}</td>
+                <td data-label="Value" className="font-mono text-xs max-w-[220px] truncate" title={r.value}>{r.value}</td>
+                <td data-label="TTL" className="tabular-nums">{r.ttl}</td>
+                <td data-label="Priority" className="tabular-nums">{r.priority ?? '—'}</td>
+                <td data-label="Status">{r.is_active ? <Status kind="good">On</Status> : <Status kind="off">Off</Status>}</td>
                 <td className="text-right">
                   <RowMenu label={`${r.type} record ${r.name}`} items={[
                     { label: 'Edit', onClick: () => setEditRecord(r) },

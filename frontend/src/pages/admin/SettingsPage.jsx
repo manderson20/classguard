@@ -180,16 +180,16 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
                 <div className="flex flex-wrap gap-2 mb-2">
                   {PRESET_COLORS.map(p => (
                     <button key={p.value} title={p.label}
-                      className={`w-7 h-7 rounded-full border-2 transition-transform hover:scale-110 ${color === p.value ? 'border-slate-700 scale-110' : 'border-transparent'}`}
+                      className={`w-7 h-7 pointer-coarse:w-10 pointer-coarse:h-10 rounded-full border-2 transition-transform hover:scale-110 ${color === p.value ? 'border-slate-700 scale-110' : 'border-transparent'}`}
                       style={{ background: p.value }}
                       onClick={() => setBranding(b => ({ ...b, blockpage_primary_color: p.value }))}
                     />
                   ))}
-                  <div className="relative w-7 h-7">
+                  <div className="relative w-7 h-7 pointer-coarse:w-10 pointer-coarse:h-10">
                     <input type="color" value={color}
                       className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                       onChange={e => setBranding(b => ({ ...b, blockpage_primary_color: e.target.value }))} />
-                    <div className="w-7 h-7 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-500 text-xs">+</div>
+                    <div className="w-7 h-7 pointer-coarse:w-10 pointer-coarse:h-10 rounded-full border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-500 text-xs">+</div>
                   </div>
                 </div>
               </div>

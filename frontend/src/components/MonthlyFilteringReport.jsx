@@ -62,6 +62,7 @@ export default function MonthlyFilteringReport() {
         {error && <p role="alert" className="text-xs text-red-600">{error.message}</p>}
 
         {reports.length > 0 && (
+          <div className="table-stack">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs font-semibold text-slate-500 uppercase border-b border-slate-100">
@@ -72,8 +73,8 @@ export default function MonthlyFilteringReport() {
               {reports.map(r => (
                 <tr key={r.month}>
                   <td className="py-2 pr-4 text-slate-700 whitespace-nowrap">{r.title}</td>
-                  <td className="py-2 pr-4 text-xs text-slate-500">{r.summary?.active_days} of {r.summary?.days} days</td>
-                  <td className="py-2 pr-4 text-xs">
+                  <td data-label="Filter Activity" className="py-2 pr-4 text-xs text-slate-500">{r.summary?.active_days} of {r.summary?.days} days</td>
+                  <td data-label="Email" className="py-2 pr-4 text-xs">
                     {r.emailed_at && <div className="text-slate-500">Sent {when(r.emailed_at)} to {r.emailed_to}</div>}
                     {r.email_error && (
                       <div className="text-red-600">
@@ -90,6 +91,7 @@ export default function MonthlyFilteringReport() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </section>

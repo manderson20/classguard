@@ -33,7 +33,8 @@ export default function Login() {
     if (user) {
       const next = sessionStorage.getItem('cg_login_next');
       sessionStorage.removeItem('cg_login_next');
-      navigate(next || '/', { replace: true });
+      // The rest of the site is for staff and sends a student back here.
+      navigate(next || (user.role === 'student' ? '/my-lesson' : '/'), { replace: true });
     }
   }, [user, navigate]);
 

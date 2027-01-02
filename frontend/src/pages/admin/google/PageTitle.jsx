@@ -12,7 +12,7 @@ export default function PageTitle({ title, guide, children }) {
         <p className="text-sm text-slate-500 mt-0.5">{children}</p>
       </div>
       {guide && (
-        <Link to="/help/google-workspace-setup" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline whitespace-nowrap">
+        <Link to="/help/google-workspace-setup" className="tap inline-flex items-center gap-1.5 text-sm font-medium text-primary-700 hover:underline whitespace-nowrap">
           <Icon path={mdiBookOpenOutline} size={0.7}/>Setup Guide
         </Link>
       )}

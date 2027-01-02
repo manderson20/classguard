@@ -84,7 +84,7 @@ function FlaggedKeywordsTab() {
       )}
       {problem && <p role="alert" className="text-sm text-red-600 mb-3">{problem.message}</p>}
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead><tr><th>Keyword</th><th>Category</th><th>Status</th><th /></tr></thead>
           <tbody>
@@ -94,8 +94,8 @@ function FlaggedKeywordsTab() {
             {keywords.map(k => (
               <tr key={k.id}>
                 <td className="font-semibold text-slate-900 break-words">{k.keyword}</td>
-                <td>{keywordLabel(k.category)}</td>
-                <td>{k.is_active ? <Status kind="good">Enabled</Status> : <Status kind="off">Disabled</Status>}</td>
+                <td data-label="Category">{keywordLabel(k.category)}</td>
+                <td data-label="Status">{k.is_active ? <Status kind="good">Enabled</Status> : <Status kind="off">Disabled</Status>}</td>
                 <td className="text-right">
                   {mayEdit && <RowMenu label={k.keyword} items={[
                     { label: k.is_active ? 'Disable' : 'Enable', onClick: () => toggle.mutate({ id: k.id, is_active: !k.is_active }) },

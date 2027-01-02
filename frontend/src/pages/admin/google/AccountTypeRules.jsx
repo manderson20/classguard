@@ -9,8 +9,9 @@ import PageTitle from './PageTitle';
 
 const OU_ROLES = ACCOUNT_TYPES.filter(t => t.value !== 'superadmin');
 
-const COLUMNS = 'grid grid-cols-[minmax(8rem,1fr)_minmax(7rem,13rem)_minmax(5rem,10rem)_1.5rem] gap-3 items-center';
-const ADD = 'text-sm font-medium text-primary-700 hover:underline inline-flex items-center gap-1 whitespace-nowrap';
+// On a phone: the unit, and under it the other two side by side.
+const COLUMNS = 'grid max-sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.75rem] max-sm:items-end sm:grid-cols-[minmax(8rem,1fr)_minmax(7rem,13rem)_minmax(5rem,10rem)_1.5rem] gap-3 items-center';
+const ADD = 'tap text-sm font-medium text-primary-700 hover:underline inline-flex items-center gap-1 whitespace-nowrap';
 
 // Which account type people from Google get, by organizational unit. Every sync
 // applies it, the longest matching unit wins, and a type set by hand on the Users
@@ -106,23 +107,29 @@ export default function AccountTypeRules() {
     <div>
       <PageTitle title="Account Type Rules" guide>People from Google get the account type of their organizational unit.</PageTitle>
       <div className="card p-5">
-        <div className={`${COLUMNS} text-xs font-semibold text-slate-500 mb-2`}>
+        <div className={`${COLUMNS} text-xs font-semibold text-slate-500 mb-2 max-sm:hidden`}>
           <span>Organizational Unit</span><span>Account Type</span><span>Lock Screens</span>
         </div>
         {rules.map((r, i) => (
-          <div key={i} className={`${COLUMNS} mb-2`}>
-            <input className="input" list="ou-role-datalist" placeholder="/Employees" aria-label="Organizational unit"
+          <div key={i} className={`${COLUMNS} mb-2 max-sm:mb-5`}>
+            <input className="input max-sm:col-span-3" list="ou-role-datalist" placeholder="/Employees" aria-label="Organizational unit"
               value={r.ouPrefix} onChange={e => updateRule(i, 'ouPrefix', e.target.value)}/>
+            <div>
+            <span className="sm:hidden block text-xs font-semibold text-slate-500 mb-1">Account Type</span>
             <select className="input" aria-label="Account type" value={toValue(r.role, typeIdOf(r))} onChange={e => updateType(i, e.target.value)}>
               <AccountTypeOptions builtin={OU_ROLES} types={accountTypes} />
             </select>
+            </div>
+            <div>
+            <span className="sm:hidden block text-xs font-semibold text-slate-500 mb-1">Lock Screens</span>
             <select className="input disabled:bg-slate-100 disabled:text-slate-500" aria-label="Lock screens" disabled={r.role !== 'student'}
               value={r.role === 'student' && r.canLock !== false ? 'yes' : 'no'}
               onChange={e => updateRule(i, 'canLock', e.target.value === 'yes')}>
               <option value="yes">Yes</option>
               <option value="no">Never</option>
             </select>
-            <button onClick={() => removeRule(i)} aria-label="Remove rule" title="Remove Rule" className="text-slate-400 hover:text-red-600">
+            </div>
+            <button onClick={() => removeRule(i)} aria-label="Remove rule" title="Remove Rule" className="tap justify-center pointer-coarse:min-w-11 text-slate-400 hover:text-red-600">
               <Icon path={mdiClose} size={0.75}/>
             </button>
           </div>

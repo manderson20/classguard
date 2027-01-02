@@ -122,7 +122,7 @@ function SubnetsTab() {
         <button className="btn-primary" onClick={() => { setForm(EMPTY_SUBNET); setModal('add'); }}>Add Subnet</button>
       </PageActions>
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -138,11 +138,11 @@ function SubnetsTab() {
                   <div className="font-medium text-slate-900">{s.label || s.subnet}</div>
                   {s.label && <div className="font-mono text-xs text-slate-500">{s.subnet}</div>}
                 </td>
-                <td className="font-mono text-xs">{s.pool_start} – {s.pool_end}</td>
-                <td>{Array.isArray(s.dns_servers) ? s.dns_servers.join(', ') : (s.dns_servers || '—')}</td>
-                <td><Duration seconds={s.preferred_lifetime_seconds} /> / <Duration seconds={s.valid_lifetime_seconds} /></td>
-                <td><InUse stats={s.kea_stats} /></td>
-                <td><SubnetStatus off={s.is_active === false} stats={s.kea_stats} /></td>
+                <td data-label="Addresses Handed Out" className="font-mono text-xs">{s.pool_start} – {s.pool_end}</td>
+                <td data-label="DNS Servers">{Array.isArray(s.dns_servers) ? s.dns_servers.join(', ') : (s.dns_servers || '—')}</td>
+                <td data-label="Preferred / Valid Lifetime"><Duration seconds={s.preferred_lifetime_seconds} /> / <Duration seconds={s.valid_lifetime_seconds} /></td>
+                <td data-label="In Use"><InUse stats={s.kea_stats} /></td>
+                <td data-label="Status"><SubnetStatus off={s.is_active === false} stats={s.kea_stats} /></td>
                 <td className="text-right">
                   <RowMenu label={s.label || s.subnet} items={[
                     { label: 'Edit', onClick: () => openEdit(s) },
@@ -253,7 +253,7 @@ function ReservationsTab({ subnets }) {
         </p>
       </div>
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -266,10 +266,10 @@ function ReservationsTab({ subnets }) {
             {filtered.map(r => (
               <tr key={r.id}>
                 <td className="font-mono text-xs text-slate-700">{r.duid}</td>
-                <td className="font-mono text-slate-700">{r.ip_address}</td>
-                <td>{r.hostname || '—'}</td>
-                <td>{r.subnet_label || r.subnet_cidr}</td>
-                <td>{r.student_name || '—'}</td>
+                <td data-label="IP Address" className="font-mono text-slate-700">{r.ip_address}</td>
+                <td data-label="Hostname">{r.hostname || '—'}</td>
+                <td data-label="Subnet">{r.subnet_label || r.subnet_cidr}</td>
+                <td data-label="Student">{r.student_name || '—'}</td>
                 <td className="text-right">
                   <button className="font-medium text-red-700 hover:underline" onClick={async () => {
                     if (await ask({ title: `Remove the reservation for ${r.ip_address}?`, action: 'Remove' })) del.mutate(r.id);
@@ -351,7 +351,7 @@ function LeasesTab() {
         </span>
       </div>
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -364,12 +364,12 @@ function LeasesTab() {
             {leases.map(l => (
               <tr key={l['ip-address']}>
                 <td className="font-mono text-slate-800">{l['ip-address']}</td>
-                <td className="font-mono text-xs">{l.duid || '—'}</td>
-                <td className="text-slate-500">
+                <td data-label="DUID" className="font-mono text-xs">{l.duid || '—'}</td>
+                <td data-label="Type" className="text-slate-500">
                   {l.type === 0 ? 'IA_NA' : l.type === 2 ? 'IA_PD' : l.type ?? '—'}
                 </td>
-                <td>{l.hostname || '—'}</td>
-                <td><TimeLeft until={l.expire} /></td>
+                <td data-label="Hostname">{l.hostname || '—'}</td>
+                <td data-label="Expires"><TimeLeft until={l.expire} /></td>
                 <td>
                   <button className="font-medium text-red-700 hover:underline whitespace-nowrap" onClick={async () => {
                     if (await ask({ title: `Force-expire the lease for ${l['ip-address']}?`, action: 'Force Expire' })) expire.mutate(l['ip-address']);

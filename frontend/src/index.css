@@ -35,6 +35,16 @@
          transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2;
 }
 
+/* A button or link that looks like text: as tall as a finger needs on a phone or
+   iPad, and unchanged with a mouse. */
+@utility tap {
+  @media (pointer: coarse) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+}
+
 @utility badge {
   @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold;
 }
@@ -155,17 +165,60 @@
     white-space: normal;
   }
   .table-stack td:empty { display: none; }
-  .table-stack td[data-label]::before { content: attr(data-label) ': '; color: var(--color-slate-500); }
+  /* The row's ⋯ menu goes to the top right corner, and a checkbox beside the name. */
+  .table-stack > table > tbody > tr { position: relative; }
+  .table-stack > table > tbody > tr > td:last-child:not(:first-child):has(> [popovertarget]:first-child) {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.5rem;
+  }
+  .table-stack > table > tbody > tr:has(> td:last-child > [popovertarget]:first-child) > td:nth-child(-n+2):not(:last-child) {
+    padding-right: 2.75rem;
+  }
+  .table-stack > table > tbody > tr > td:first-child:has(> input[type='checkbox']:only-child) {
+    float: left;
+    padding-right: 0.75rem;
+  }
+  .table-stack td { overflow-wrap: anywhere; }
+  .table-stack td[data-label]::before { content: attr(data-label) ': '; color: var(--color-slate-500); font-family: var(--font-sans, sans-serif); font-weight: 400; }
 }
 
-/* A wide table scrolls sideways on a phone. The column with the row's buttons
-   stays in view. */
+/* A wide table scrolls sideways on a phone or an iPad. The column with the
+   row's buttons stays in view, with a shadow while there is more to scroll to. */
 @media (width < 48rem) {
   .table-card:not(.table-stack) tr > td:last-child:has(button) {
     position: sticky;
     right: 0;
     background: white;
     box-shadow: -6px 0 6px -6px rgb(15 23 42 / 0.25);
+  }
+}
+@media (width >= 48rem) and (pointer: coarse) {
+  .table-card > table > tbody > tr > td:last-child:not(:first-child):has(button) {
+    position: sticky;
+    right: 0;
+    background: white;
+    animation: more-to-scroll linear;
+    animation-timeline: scroll(nearest inline);
+  }
+}
+@keyframes more-to-scroll {
+  from, 98% { box-shadow: -6px 0 6px -6px rgb(15 23 42 / 0.25); }
+}
+
+/* A date with a time needs the whole width of a phone. Safari on an iPhone
+   otherwise makes date fields wider than their place. */
+@media (width < 40rem) {
+  input:is([type='date'], [type='time'], [type='datetime-local']) { min-width: 0; max-width: 100%; }
+  .grid > :has(> input[type='datetime-local']) { grid-column: 1 / -1; }
+}
+
+/* Safari's own look for a list can be light, which hides white text on it. */
+@media (pointer: coarse) {
+  .dark-select {
+    appearance: none;
+    padding-right: 1.75rem;
+    background: var(--color-slate-800) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E") no-repeat right 0.375rem center / 1.25rem;
   }
 }
 

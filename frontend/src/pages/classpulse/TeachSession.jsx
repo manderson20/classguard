@@ -484,6 +484,17 @@ export default function TeachSession({ sessionId: given, practice }) {
     setNavigating(false);
   }, [navigating, sessionId, fetchDashboard]);
 
+  const goTo = async (pageId) => {
+    if (pageId === session?.current_page_id || navigating) return;
+    setNavigating(true);
+    try {
+      await api.post(`/classpulse/sessions/${sessionId}/goto`, { page_id: pageId });
+      setLiveResponses({});
+      await fetchDashboard();
+    } catch {}
+    setNavigating(false);
+  };
+
   const endSession = useCallback(async () => {
     if (!await ask({ title: 'End this lesson?', text: 'Students can’t answer any more. You can see the results afterwards.', action: 'End Lesson' })) return;
     setEnding(true);
@@ -892,29 +903,31 @@ export default function TeachSession({ sessionId: given, practice }) {
 
         <div className="flex-1 text-center">
           {currentPage ? (
-            <div className="flex flex-wrap items-center justify-center">
+            <>
+            <select
+              className="input w-full sm:hidden"
+              aria-label="Go to slide"
+              value={session?.current_page_id || ''}
+              disabled={navigating}
+              onChange={e => goTo(e.target.value)}
+            >
+              {pages?.map((p, idx) => <option key={p.id} value={p.id}>Slide {idx + 1} of {pages.length}</option>)}
+            </select>
+            <div className="hidden flex-wrap items-center justify-center sm:flex">
               {pages?.map((p, idx) => (
                 <button
                   key={p.id}
-                  onClick={async () => {
-                    if (p.id === session?.current_page_id || navigating) return;
-                    setNavigating(true);
-                    try {
-                      await api.post(`/classpulse/sessions/${sessionId}/goto`, { page_id: p.id });
-                      setLiveResponses({});
-                      await fetchDashboard();
-                    } catch {}
-                    setNavigating(false);
-                  }}
+                  onClick={() => goTo(p.id)}
                   title={p.title || `Slide ${idx + 1}`}
                   aria-label={`Slide ${idx + 1}`}
                   aria-current={p.id === session?.current_page_id || undefined}
-                  className="p-1.5 pointer-coarse:py-4"
+                  className="p-1.5 pointer-coarse:px-3 pointer-coarse:py-4"
                 >
                   <span className={`block w-2.5 h-2.5 rounded-full ${p.id === session?.current_page_id ? 'bg-primary-600 scale-125' : 'bg-slate-300 hover:bg-slate-400'}`} />
                 </button>
               ))}
             </div>
+            </>
           ) : (
             <span className="text-xs text-slate-400">
               {pages?.length ? `${pages.length} slide${pages.length !== 1 ? 's' : ''} in this lesson` : ''}

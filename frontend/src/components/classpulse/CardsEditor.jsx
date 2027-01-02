@@ -31,9 +31,9 @@ function PasteList({ room, onAdd, onClose }) {
       {cards.length > room && <p role="alert" className="text-sm text-red-700 mt-2">A set can have {MAX} cards. There is room for {room} more.</p>}
       {without > 0 && <p className="text-sm text-amber-800 mt-2">{without} {without === 1 ? 'line has' : 'lines have'} no meaning. You can add it afterwards.</p>}
       {cards.length > 0 && (
-        <div className="table-card mt-4 max-h-60 overflow-y-auto">
+        <div className="table-card table-stack mt-4 max-h-60 overflow-y-auto">
           <table><thead><tr><th>Term</th><th>Meaning</th></tr></thead>
-            <tbody>{cards.slice(0, 50).map((c, i) => <tr key={i}><td className="font-medium text-slate-900">{c.term}</td><td>{c.meaning || '—'}</td></tr>)}</tbody></table>
+            <tbody>{cards.slice(0, 50).map((c, i) => <tr key={i}><td className="font-medium text-slate-900">{c.term}</td><td data-label="Meaning">{c.meaning || '—'}</td></tr>)}</tbody></table>
         </div>
       )}
     </Modal>

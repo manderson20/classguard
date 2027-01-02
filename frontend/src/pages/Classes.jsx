@@ -96,8 +96,8 @@ export default function Classes() {
               className={`pb-2.5 text-sm font-semibold -mb-px border-b-2 ${tab === key ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{label}</button>
           ))}
         </div>
-        <div className="flex flex-wrap items-center gap-4">
-        {!mine && <input type="search" className="input !w-60" placeholder="Search classes or teachers" aria-label="Search classes or teachers" value={search} onChange={e => setSearch(e.target.value)} />}
+        <div className="flex flex-wrap items-center gap-4 max-sm:w-full">
+        {!mine && <input type="search" className="input sm:!w-60" placeholder="Search classes or teachers" aria-label="Search classes or teachers" value={search} onChange={e => setSearch(e.target.value)} />}
         {choose && (
           <label className="flex items-center gap-2 text-sm text-slate-500 whitespace-nowrap">Show
             <select className="input !w-36" value={whose} onChange={(e) => { setWhose(e.target.value); save(WHOSE, e.target.value); }}>

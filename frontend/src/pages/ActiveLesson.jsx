@@ -154,8 +154,8 @@ export default function ActiveLesson() {
 
   const title = (
     <h1 className="text-xl font-bold text-slate-900">
-      <Link to="/classes" className="text-primary-700 font-semibold hover:underline">My Classes</Link><span className="text-slate-400 mx-2" aria-hidden="true">/</span>
-      <Link to={`/classes/${classId}`} className="hover:underline">{classTitle(cls)}</Link>
+      <Link to="/classes" className="tap text-primary-700 font-semibold hover:underline">My Classes</Link><span className="text-slate-400 mx-2" aria-hidden="true">/</span>
+      <Link to={`/classes/${classId}`} className="tap hover:underline">{classTitle(cls)}</Link>
     </h1>
   );
   if (!lesson) {

@@ -99,4 +99,10 @@ step "Check $NEW_VERSION after the update"
 node "$HERE/check.js" after "$NEW_VERSION" "$EXTENSION_VERSION" || failed=1
 step "Open every page as an admin and as a teacher"
 node "$HERE/pages.js" || failed=1
+step "Open every page at the sizes of an iPhone and an iPad, in Safari's engine"
+# Playwright's own image has that engine with everything it needs.
+PLAYWRIGHT="mcr.microsoft.com/playwright:v$(node -p "require('$HERE/package.json').dependencies['playwright-core']")"
+docker pull -q "$PLAYWRIGHT" &&
+  docker run --rm --init --ipc=host --network host -e BASE -e DNS_IP -e EXAMPLES -v "$ROOT:/code:ro" \
+    "$PLAYWRIGHT" node /code/tests/server/phones.js || failed=1
 exit "$failed"

@@ -399,7 +399,7 @@ export default function UnblockRequestsPage() {
               <tbody>
                 {requests.map(r => (
                   <tr key={r.id}>
-                    <td>
+                    <td className="pointer-coarse:md:min-w-44">
                       <div className="font-semibold text-slate-900 break-all">{r.domain}</div>
                       {r.kind === 'pictures' && <Small>Blurred pictures{r.class_name && ` for ${r.class_name}`}</Small>}
                       {r.penalty_box_id && <Small title="Requested by a teacher from Penalty Box. Approving it lets this student reach this site until they're released.">From the Penalty Box</Small>}

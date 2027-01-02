@@ -77,7 +77,7 @@ function Script() {
         <button className="btn-secondary text-sm" onClick={download}>Download Script</button>
       </div>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-primary-700">Show Script</summary>
+        <summary className="cursor-pointer text-primary-700 pointer-coarse:py-3">Show Script</summary>
         <pre className="mt-2 max-h-72 overflow-auto bg-slate-900 text-slate-100 rounded-lg p-3 text-xs">{script}</pre>
       </details>
     </section>
@@ -102,7 +102,7 @@ function Item({ item, lines, checked, onToggle, canEdit }) {
       </label>
       {item.notes?.length > 0 && (
         <details className="ml-7 mt-1 text-sm">
-          <summary className="cursor-pointer text-amber-700">{count(item.notes.length, 'thing')} to know</summary>
+          <summary className="cursor-pointer text-amber-700 pointer-coarse:py-3">{count(item.notes.length, 'thing')} to know</summary>
           <ul className="list-disc ml-5 mt-1 space-y-0.5 text-slate-600">{item.notes.map(n => <li key={n}>{n}</li>)}</ul>
         </details>
       )}

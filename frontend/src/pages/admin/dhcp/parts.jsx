@@ -107,7 +107,7 @@ function OptionsSection({ common, title, note, fetchFn, queryKey, createFn, upda
         ))}
       </div>
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -120,10 +120,10 @@ function OptionsSection({ common, title, note, fetchFn, queryKey, createFn, upda
             {options.map(o => (
               <tr key={o.id}>
                 <td className="font-mono text-xs text-slate-500">{o.option_code ?? '—'}</td>
-                <td className="font-mono text-xs text-slate-700">{o.option_name}</td>
-                <td>{o.option_label || '—'}</td>
-                <td className="font-mono text-xs text-slate-800 max-w-xs truncate" title={o.option_data}>{o.option_data}</td>
-                <td>
+                <td data-label="Option Name" className="font-mono text-xs text-slate-700">{o.option_name}</td>
+                <td data-label="Label">{o.option_label || '—'}</td>
+                <td data-label="Value" className="font-mono text-xs text-slate-800 max-w-xs truncate" title={o.option_data}>{o.option_data}</td>
+                <td data-label="Active">
                   {o.is_active ? <Status kind="good">Active</Status> : <Status kind="off">Disabled</Status>}
                 </td>
                 <td className="text-right">
