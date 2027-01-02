@@ -198,6 +198,7 @@ app.use('/api/v1/vpn',           require('./routes/vpn'));
 app.use('/api/v1/backup',        require('./routes/backup'));
 app.use('/api/v1/security',      require('./routes/security'));
 app.use('/api/v1/parent-report', require('./routes/parentReport'));
+app.use('/api/v1/student-history', require('./routes/studentHistory'));
 app.use('/api/v1/reports',       require('./routes/reports'));
 app.use('/api/v1/classpulse',    require('./routes/classpulse'));
 app.use('/api/v1/lesson-notes',  require('./routes/lessonNotes'));

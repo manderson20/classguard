@@ -81,6 +81,7 @@ const PERMISSION_CATALOG = [
   { key: 'screenshots',       label: 'Screenshots',          section: 'Policies & Safety', actions: VIEW_EDIT, places: VIEW_EDIT, sensitive: true, hint: 'Every student.' },
   { key: 'live_view',         label: 'Live View of Any Student', section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Every use is recorded in the Device View Audit.' },
   { key: 'browser_history',   label: 'Browser History',      section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Every student.' },
+  { key: 'history_export',    label: 'Export Student History', section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Save one student\'s browsing history as a file, from their page. Every export is recorded in the Device View Audit. Also needs Users (View).' },
   { key: 'chat_audit',        label: 'Chat Audit',           section: 'Policies & Safety', actions: ['view', 'delete'], places: ['view', 'delete'], sensitive: true, hint: 'Read every conversation. Delete hides any message.' },
   { key: 'device_view_audit', label: 'Device View Audit',    section: 'Policies & Safety', actions: VIEW },
   { key: 'lock_history',      label: 'Lock and Override History', section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Every time a student\'s screen was locked, by whom and how it ended, and every override code that was typed. On a student\'s page and on Staff Override Codes.' },
