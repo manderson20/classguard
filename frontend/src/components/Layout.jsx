@@ -553,6 +553,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin/passive-mode', group: 'Policies & Groups', icon: mdiEyeOutline, label: 'Passive Mode' },
       { to: '/admin/screenshots', group: 'Student Activity', icon: mdiCameraOutline, label: 'Screenshots' },
       { to: '/admin/browser-history', group: 'Student Activity', icon: mdiHistory, label: 'Browser History' },
+      { to: '/admin/web-activity', group: 'Student Activity', icon: mdiChartBar, label: 'Web Activity' },
       { to: '/admin/chat', group: 'Audits', icon: mdiChatOutline, label: 'Chat Audit' },
       { to: '/admin/ai-chats', group: 'Student Activity', icon: mdiForumOutline, label: 'AI Chats', badge: 'aiChats' },
       { to: '/admin/device-view-audit', group: 'Audits', icon: mdiEyeOutline, label: 'Device View Audit' },

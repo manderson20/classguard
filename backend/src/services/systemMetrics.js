@@ -611,7 +611,7 @@ const NOT_MONITORED = {
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',
   passive_classes: 'setup only', lockdown_apps: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
-  device_view_audit: 'an audit trail', history_export: 'about people, recorded in the device view audit', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
+  device_view_audit: 'an audit trail', web_activity: 'a list to read, the pages themselves count under browser_history', history_export: 'about people, recorded in the device view audit', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
   infoseciq: 'another service', dns_records: 'setup only', site_address: 'done once, the certificate is under high availability', radius_secrets: 'access only', network_tools: 'run by hand',
   lost_mode: 'an action', mac_location_mode: 'a setting', bell_schedule: 'setup only', api_tokens: 'setup only',
   knowledge_base: 'help text',

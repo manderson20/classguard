@@ -81,6 +81,7 @@ const PERMISSION_CATALOG = [
   { key: 'screenshots',       label: 'Screenshots',          section: 'Policies & Safety', actions: VIEW_EDIT, places: VIEW_EDIT, sensitive: true, hint: 'Every student. With Self-Harm Detection on, also what they typed or searched for, and the history of each alert.' },
   { key: 'live_view',         label: 'Live View of Any Student', section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Every use is recorded in the Device View Audit.' },
   { key: 'browser_history',   label: 'Browser History',      section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Every student.' },
+  { key: 'web_activity',      label: 'Web Activity',         section: 'Policies & Safety', actions: VIEW, places: VIEW, hint: 'The sites, searches and videos that most students used, by school. No names, and nothing that fewer than five students used.' },
   { key: 'history_export',    label: 'Export Student History', section: 'Policies & Safety', actions: VIEW, places: VIEW, sensitive: true, hint: 'Save one student\'s browsing history as a file, from their page. Every export is recorded in the Device View Audit. Also needs Users (View).' },
   { key: 'chat_audit',        label: 'Chat Audit',           section: 'Policies & Safety', actions: ['view', 'delete'], places: ['view', 'delete'], sensitive: true, hint: 'Read every conversation. Delete hides any message.' },
   { key: 'device_view_audit', label: 'Device View Audit',    section: 'Policies & Safety', actions: VIEW },
