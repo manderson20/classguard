@@ -32,6 +32,8 @@ export const PAGE_ACCESS = {
   '/classpulse/sessions/:id/teach':   'lessons.edit',
   '/classpulse/sessions/:id/present': 'lessons.view',
   '/classpulse/sessions/:id/results': 'lessons.view',
+  '/classpulse/gradebook':            'gradebook.view',
+  '/classpulse/sessions/:id/grade':   'gradebook.edit',
 
   // Overview
   '/admin':                 'dashboard.view',

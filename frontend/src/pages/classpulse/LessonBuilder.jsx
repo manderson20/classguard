@@ -4,6 +4,7 @@ import api from '../../lib/api';
 import { tell } from '../../lib/ask';
 import LessonStatus from '../../components/classpulse/LessonStatus';
 import Modal from '../../components/Modal';
+import LessonSections from '../../components/gradebook/LessonSections';
 import PageHeader from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
 import CardsEditor from '../../components/classpulse/CardsEditor';
@@ -135,7 +136,8 @@ function LessonHeader({ lesson, onSaved, canPresent, children }) {
         </span>
       </PageHeader>
 
-      {presenting && <StartSessionModal lesson={lesson} onClose={() => setPresenting(false)} />}
+      {canPresent && <LessonSections lessonId={lesson.id} onStart={setPresenting} />}
+      {presenting && <StartSessionModal lesson={lesson} classId={typeof presenting === 'string' ? presenting : null} onClose={() => setPresenting(false)} />}
 
       {open && (
         <Modal title="Lesson Details" wide onClose={() => setOpen(false)} footer={(

@@ -2,20 +2,20 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
-import { startDefaults } from '../lib/classes';
+import { classTitle, startDefaults } from '../lib/classes';
 import { shown, toSend } from '../lib/lessonAccess';
 import LessonAccess from './classpulse/LessonAccess';
 import { useFilters } from './classes/StartFields';
 import Modal from './Modal';
 import { PaceFields, paceBody, paceOf } from './classpulse/RunControls';
 
-// Starts a ClassPulse lesson. With `inClass`, from the live page of that class, which is
+// Starts a ClassPulse lesson. `classId` is picked already. With `inClass`, from the live page of that class, which is
 // in session. Otherwise the teacher picks a class, and one that isn't in session starts too.
-export default function StartPulseSessionModal({ lesson, inClass = null, onClose }) {
+export default function StartPulseSessionModal({ lesson, inClass = null, classId: wanted = null, onClose }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const filters = useFilters();
-  const [picked, setPicked]     = useState(null);
+  const [picked, setPicked]     = useState(wanted);
   const [changed, setChanged]   = useState(null);
   const [starting, setStarting] = useState(false);
   const [error, setError]       = useState(null);
@@ -63,7 +63,7 @@ export default function StartPulseSessionModal({ lesson, inClass = null, onClose
           <span className="label">Class</span>
           <select value={classId} onChange={e => setPicked(e.target.value)} className="input">
             <option value="">No Class</option>
-            {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.active_lesson ? ' (In Session)' : ''}</option>)}
+            {classes.map(c => <option key={c.id} value={c.id}>{classTitle(c)}{c.active_lesson ? ' (In Session)' : ''}</option>)}
           </select>
         </label>
       )}

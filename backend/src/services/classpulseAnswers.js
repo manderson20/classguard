@@ -8,7 +8,9 @@ const KINDS = {
 };
 const WITH_OPTIONS = ['multiple_choice', 'poll', 'true_false'];
 const NOT_GRADED = ['poll', 'exit_ticket'];
-const KEPT_FROM_STUDENTS = ['answer', 'margin', 'accept'];
+const KEPT_FROM_STUDENTS = ['answer', 'margin', 'accept', 'rubric', 'partial', 'case_sensitive'];
+const BY_HAND = ['short_answer', 'draw', 'drag']; // where a teacher may use a rubric
+const MAX_RUBRIC = 10;
 
 // Positions are thousandths of the picture's width, down as well as across, so a
 // drawing fits the slide at any size.
@@ -25,13 +27,32 @@ const decimal = value => {
   return Number.isFinite(n) && Math.abs(n) <= 1e12 ? n : null;
 };
 
+const readRubric = lines => (Array.isArray(lines) ? lines : []).slice(0, MAX_RUBRIC)
+  .map(l => ({ text: line(l?.text, 100), points: Math.min(100, Math.round((decimal(l?.points) || 0) * 100) / 100) })).filter(l => l.text && l.points > 0);
+
+// What any question can have, and only what is turned on
+function shared(kind, s) {
+  if (kind === 'poll' || kind === 'exit_ticket') return s.required === true ? { required: true } : {};
+  const rubric = BY_HAND.includes(kind) ? readRubric(s.rubric) : [];
+  return {
+    ...(s.required === true && { required: true }),
+    ...(s.extra === true && { extra: true }),
+    ...(s.show_work === true && kind !== 'draw' && { show_work: true }),
+    ...(rubric.length && { rubric }),
+  };
+}
+
 // The settings of a question, as the teacher sent them. Only what its kind uses.
 function cleanSettings(kind, settings) {
-  const s = settings && typeof settings === 'object' ? settings : {};
+  const { required: _r, extra: _e, show_work: _w, rubric: _u, ...s } = settings && typeof settings === 'object' ? settings : {};
+  return { ...ownSettings(kind, s), ...shared(kind, settings || {}) };
+}
+
+function ownSettings(kind, s) {
   if (kind === 'short_answer') {
     const accept = (Array.isArray(s.accept) ? s.accept : []).map(a => line(a, 200)).filter(Boolean).slice(0, 20);
-    const { accept: _old, ...rest } = s;
-    return { ...rest, max_chars: int(s.max_chars || 500, 50, 2000), ...(accept.length && { accept }) };
+    const { accept: _old, case_sensitive: _case, ...rest } = s;
+    return { ...rest, max_chars: int(s.max_chars || 500, 50, 2000), ...(accept.length && { accept, ...(s.case_sensitive === true && { case_sensitive: true }) }) };
   }
   if (kind === 'poll') return { multiple: s.multiple === true };
   if (kind === 'number') {
@@ -42,12 +63,13 @@ function cleanSettings(kind, settings) {
     const markers = (Array.isArray(s.markers) ? s.markers : []).slice(0, MAX_MARKERS).map(m => line(m, 40));
     return { markers: markers.length ? markers : [''] };
   }
+  if (kind === 'multiple_choice') return s.pick_all === true ? { pick_all: true, ...(s.partial === true && { partial: true }) } : {};
   return s;
 }
 
-// What a question counts for, or null when it isn't graded
-function cleanPoints(kind, points) {
-  const n = decimal(points);
+// What a question counts for, or null when it isn't graded. With a rubric, its sum.
+function cleanPoints(kind, points, settings) {
+  const n = settings?.rubric ? settings.rubric.reduce((sum, l) => sum + l.points, 0) : decimal(points);
   return NOT_GRADED.includes(kind) || !(n > 0) ? null : Math.min(1000, Math.round(n * 100) / 100) || null;
 }
 
@@ -73,7 +95,16 @@ function worth({ points, off_per_try: off, lowest_score: lowest }, nth = 1) {
 // The score of an answer, or null when it isn't graded or a person has to look at it
 function scoreOf(question, answer) {
   const right = isRight(question, answer);
-  return right === null || !question.points ? null : right ? worth(question, answer.tries) : 0;
+  if (right === null || !question.points) return null;
+  const share = right ? 1 : question.settings?.partial ? partOf(question, answer) : 0;
+  return Math.round(worth(question, answer.tries) * share * 100) / 100;
+}
+
+// How much of a question with several right choices is right: each wrong choice takes
+// one right choice away, so choosing everything earns nothing.
+function partOf({ right_ids: rightIds = [] }, { option_ids: picked = [] }) {
+  const right = picked.filter(id => rightIds.includes(id)).length;
+  return rightIds.length ? Math.max(0, right * 2 - picked.length) / rightIds.length : 0;
 }
 
 const forStudents = settings => Object.fromEntries(
@@ -89,10 +120,12 @@ function isRight(question, answer) {
     return Math.abs(Number(answer.numeric_value) - settings.answer) <= (settings.margin || 0) + 1e-9 * Math.max(1, Math.abs(settings.answer));
   }
   if (kind === 'multiple_choice' || kind === 'true_false') {
-    return rightIds?.length ? (answer.option_ids || []).some(id => rightIds.includes(id)) : null;
+    if (!rightIds?.length) return null;
+    const picked = answer.option_ids || [];
+    return settings?.pick_all ? picked.length === rightIds.length && picked.every(id => rightIds.includes(id)) : picked.some(id => rightIds.includes(id));
   }
   if (kind === 'short_answer' && settings?.accept?.length) {
-    const plain = text => line(text, 2000).toLowerCase().replace(/[.!?]+$/, '');
+    const plain = text => { const t = line(text, 2000).replace(/[.!?]+$/, ''); return settings.case_sensitive ? t : t.toLowerCase(); };
     return settings.accept.some(a => plain(a) === plain(answer.text_value));
   }
   return null;
@@ -137,6 +170,14 @@ function readPlaces(data, settings) {
   return places.length ? { places } : null;
 }
 
+// How a student got to the answer: { note, drawing }, or null
+function readWork(settings, work) {
+  if (!settings?.show_work) return null;
+  const note = typeof work?.note === 'string' ? work.note.trim().slice(0, 1000) : '';
+  const drawing = readDrawing(work?.drawing);
+  return note || drawing ? { ...(note && { note }), ...(drawing && { drawing }) } : null;
+}
+
 // question: { question_type, settings, option_ids }. Gives the columns to store,
 // or { error }.
 function readAnswer(question, body) {
@@ -156,7 +197,7 @@ function readAnswer(question, body) {
   if (WITH_OPTIONS.includes(kind)) {
     const picked = [...new Set(Array.isArray(body.option_ids) ? body.option_ids : [])].filter(id => question.option_ids.includes(id));
     if (!picked.length) return { error: 'Choose an answer' };
-    return { ...answer, option_ids: kind === 'poll' && settings?.multiple ? picked : picked.slice(0, 1) };
+    return { ...answer, option_ids: (kind === 'poll' && settings?.multiple) || settings?.pick_all ? picked : picked.slice(0, 1) };
   }
   const text = typeof body.text_value === 'string' ? body.text_value.trim() : '';
   if (kind === 'exit_ticket') {
@@ -193,4 +234,4 @@ function resultOf(question, answer, maxTries, told) {
   };
 }
 
-module.exports = { resultOf, addInk, KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, cleanTries, triesOf, worth, scoreOf, forStudents, isRight, rightAnswer, readAnswer, parseDrawing };
+module.exports = { readWork, NOT_GRADED, resultOf, addInk, KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, cleanTries, triesOf, worth, scoreOf, forStudents, isRight, rightAnswer, readAnswer, parseDrawing };

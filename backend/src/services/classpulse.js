@@ -1,7 +1,8 @@
 const { randomInt } = require('crypto');
 const { query } = require('../db');
 const { forTeacher } = require('./classpulseCards');
-const { skipped, openQuestion } = require('./classpulseVideo');
+const { openQuestion } = require('./classpulseVideo');
+const { taughtOf, questionsOf } = require('./classpulseTaught');
 const { isRight, rightAnswer, parseDrawing, scoreOf } = require('./classpulseAnswers');
 
 // ---------------------------------------------------------------------------
@@ -220,7 +221,7 @@ async function aggregateResponses(sessionId, questionId) {
 // ---------------------------------------------------------------------------
 
 async function buildSessionReport(sessionId) {
-  const [{ rows: [session] }, { rows: students }, { rows: allResponses }] = await Promise.all([
+  const [{ rows: [session] }, { rows: students }, { rows }] = await Promise.all([
     query(
       `SELECT s.*, u.full_name AS teacher_name,
               l.title AS lesson_title, l.kind, c.name AS class_name
@@ -240,42 +241,13 @@ async function buildSessionReport(sessionId) {
        ORDER BY u.full_name`,
       [sessionId]
     ),
-    query(
-      `SELECT r.*, q.prompt, q.question_type, q.settings, q.points, q.off_per_try, q.lowest_score, q.at_seconds::float AS at_seconds, p.title AS page_title, p.position,
-              p.id AS page_id, p.image_url
-       FROM classpulse_responses r
-       JOIN classpulse_questions q ON q.id = r.question_id
-       JOIN classpulse_pages p ON p.id = q.page_id
-       WHERE r.session_id = $1
-       ORDER BY p.position, q.at_seconds NULLS LAST, q.position, r.submitted_at`,
-      [sessionId]
-    ),
+    query('SELECT * FROM classpulse_responses WHERE session_id = $1 ORDER BY submitted_at', [sessionId]),
   ]);
 
   if (!session) return null;
-
-  // Option text/correctness for every answered question — without this a
-  // report consumer only has bare option UUIDs and can't render MC answers.
-  // Who went past a question in a video without an answer
-  const missed = await skipped(sessionId);
-  const { rows: unanswered } = missed.length ? await query(
-    `SELECT q.id AS question_id, q.prompt, q.question_type, q.settings, q.points, q.at_seconds::float AS at_seconds, q.position AS place, p.title AS page_title, p.position, p.id AS page_id, p.image_url
-     FROM classpulse_questions q JOIN classpulse_pages p ON p.id = q.page_id WHERE q.id = ANY($1)`, [[...new Set(missed.map(m => m.question_id))]]) : { rows: [] };
-
-  const answeredQuestionIds = [...new Set([...allResponses, ...unanswered].map(r => r.question_id))];
-  const { rows: allOptions } = answeredQuestionIds.length
-    ? await query(
-        `SELECT id, question_id, text, is_correct, position
-         FROM classpulse_question_options
-         WHERE question_id = ANY($1)
-         ORDER BY position`,
-        [answeredQuestionIds]
-      )
-    : { rows: [] };
-  const optionsByQuestion = {};
-  for (const o of allOptions) {
-    (optionsByQuestion[o.question_id] ||= []).push(o);
-  }
+  const taught = await taughtOf(session);
+  const asked = questionsOf(taught);
+  const allResponses = rows.filter(r => asked.some(q => q.id === r.question_id));
 
   const durationMs = session.ended_at
     ? new Date(session.ended_at) - new Date(session.started_at)
@@ -290,41 +262,38 @@ async function buildSessionReport(sessionId) {
     ? Math.round((respondingStudents / students.length) * 100)
     : 0;
 
-  // Group responses by question
-  const byQuestion = {};
-  for (const r of [...allResponses, ...unanswered]) {
-    if (!byQuestion[r.question_id]) {
-      byQuestion[r.question_id] = {
-        question_id:   r.question_id,
-        prompt:        r.prompt,
-        question_type: r.question_type,
-        page_title:    r.page_title,
-        page_position: r.position,
-        page_id:       r.page_id,
-        image_url:     r.image_url,
-        settings:      r.settings,
-        points:        r.points === null ? null : Number(r.points),
-        at_seconds:    r.at_seconds,
-        skipped:       missed.filter(m => m.question_id === r.question_id).map(m => m.student_id),
-        options:       optionsByQuestion[r.question_id] || [],
-        responses:     [],
-      };
-    }
-    if (!r.id) continue;
-    const marked = { ...r, right_ids: byQuestion[r.question_id].options.filter(o => o.is_correct).map(o => o.id) };
-    byQuestion[r.question_id].responses.push({
-      student_id:    r.student_id,
-      text_value:    r.text_value,
-      numeric_value: r.numeric_value === null ? null : Number(r.numeric_value),
-      option_ids:    r.option_ids,
-      drawing:       parseDrawing(r.drawing_data),
-      is_right:      isRight(marked, r),
-      tries:         r.tries,
-      score:         scoreOf(marked, r),
-      submitted_at:  r.submitted_at,
-      is_flagged:    r.is_flagged,
-    });
-  }
+  // The questions that somebody answered, or went past in a video
+  const questions = asked.map((q) => {
+    const skipped = taught.skipped.filter(m => m.question_id === q.id).map(m => m.student_id);
+    const answers = allResponses.filter(r => r.question_id === q.id);
+    return (answers.length || skipped.length) && {
+      question_id:   q.id,
+      prompt:        q.prompt,
+      question_type: q.question_type,
+      page_title:    q.page.title,
+      page_position: q.page.position,
+      page_id:       q.page.id,
+      image_url:     q.page.image_url,
+      settings:      q.settings,
+      points:        q.points,
+      at_seconds:    q.at_seconds,
+      skipped,
+      options:       q.options,
+      responses:     answers.map(r => ({
+        student_id:    r.student_id,
+        text_value:    r.text_value,
+        numeric_value: r.numeric_value === null ? null : Number(r.numeric_value),
+        option_ids:    r.option_ids,
+        drawing:       parseDrawing(r.drawing_data),
+        work:          r.work,
+        is_right:      isRight(q, r),
+        tries:         r.tries,
+        score:         scoreOf(q, r),
+        submitted_at:  r.submitted_at,
+        is_flagged:    r.is_flagged,
+      })),
+    };
+  }).filter(Boolean);
 
   return {
     ...(flashcards && { cards: flashcards }),
@@ -334,7 +303,7 @@ async function buildSessionReport(sessionId) {
       mode:             session.mode,
       status:           session.status,
       teacher_name:     session.teacher_name,
-      lesson_title:     session.lesson_title,
+      lesson_title:     taught.title || session.lesson_title,
       class_name:       session.class_name,
       started_at:       session.started_at,
       ended_at:         session.ended_at,
@@ -347,7 +316,7 @@ async function buildSessionReport(sessionId) {
       participation_pct:  participationPct,
     },
     students,
-    questions: Object.values(byQuestion).sort((a, b) => a.page_position - b.page_position || (a.at_seconds ?? Infinity) - (b.at_seconds ?? Infinity) || 0),
+    questions,
     total_responses: allResponses.length + marked.reduce((n, m) => n + m.cards, 0),
     flagged_count:   allResponses.filter(r => r.is_flagged).length,
   };

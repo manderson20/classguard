@@ -3,7 +3,7 @@ const { query, withTransaction } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { generateUniqueJoinCode, calcPulseScore, aggregateResponses, buildSessionReport } = require('../services/classpulse');
-const { KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, cleanTries, triesOf, worth, resultOf, forStudents, readAnswer, parseDrawing, addInk, isRight, rightAnswer } = require('../services/classpulseAnswers');
+const { readWork, KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, cleanTries, triesOf, worth, resultOf, forStudents, readAnswer, parseDrawing, addInk, isRight, rightAnswer } = require('../services/classpulseAnswers');
 const cards = require('../services/classpulseCards');
 const pulseClass = require('../services/classpulseClass');
 const run = require('../services/classpulseRun');
@@ -204,7 +204,7 @@ async function forStudent(session, userId) {
 
   // What this student answered before, so that they can come back and change it
   const { rows: mine } = await query(
-    `SELECT r.question_id, r.text_value, r.numeric_value, r.option_ids, r.drawing_data, r.tries, r.tried
+    `SELECT r.question_id, r.text_value, r.numeric_value, r.option_ids, r.drawing_data, r.tries, r.tried, r.work
      FROM classpulse_responses r JOIN classpulse_questions q ON q.id = r.question_id
      WHERE r.session_id = $1 AND r.student_id = $2 AND q.page_id = $3`, [session.id, userId, page.id]);
   // On a video of their own, students hear what is right when the teacher wants them to
@@ -223,7 +223,7 @@ async function forStudent(session, userId) {
         return {
           ...q,
           already_responded: !!r,
-          my_answer: r ? { text_value: r.text_value, numeric_value: r.numeric_value, option_ids: r.option_ids, drawing: parseDrawing(r.drawing_data) } : null,
+          my_answer: r ? { text_value: r.text_value, numeric_value: r.numeric_value, option_ids: r.option_ids, drawing: parseDrawing(r.drawing_data), work: r.work } : null,
           ...(r && page.run.revealed && { mine_right: isRight(all, r) }),
           ...(result && { result }),
           ...(result?.done && showRight && { right: rightAnswer(all, all.options) }),
@@ -334,8 +334,8 @@ router.post('/sessions/:id/response', authenticate, async (req, res) => {
 
   const { rows: [saved] } = await query(
     `INSERT INTO classpulse_responses
-       (session_id, question_id, student_id, response_type, text_value, option_ids, numeric_value, drawing_data, tries, tried)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       (session_id, question_id, student_id, response_type, text_value, option_ids, numeric_value, drawing_data, tries, tried, work)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$12)
      ON CONFLICT (session_id, question_id, student_id)
      DO UPDATE SET
        text_value    = EXCLUDED.text_value,
@@ -344,11 +344,12 @@ router.post('/sessions/:id/response', authenticate, async (req, res) => {
        drawing_data  = EXCLUDED.drawing_data,
        tries         = EXCLUDED.tries,
        tried         = EXCLUDED.tried,
+       work          = EXCLUDED.work,
        submitted_at  = now()
      WHERE $11::int IS NULL OR classpulse_responses.tries = $9 - 1
      RETURNING is_hidden`,
     [sessionId, question_id, userId, answer.response_type,
-     answer.text_value, answer.option_ids, answer.numeric_value, answer.drawing_data, tries, JSON.stringify(tried), maxTries]
+     answer.text_value, answer.option_ids, answer.numeric_value, answer.drawing_data, tries, JSON.stringify(tried), maxTries, readWork(question.settings, req.body.work)]
   );
   if (!saved) return res.status(409).json({ error: 'This try was handed in already' }); // two taps at once
   const { is_hidden: isHidden } = saved;
@@ -915,7 +916,6 @@ router.post('/pages/:pageId/image', pageImageUpload.single('file'), async (req, 
   if (!ext) return res.status(400).json({ error: 'Only PNG or JPEG images are supported' });
 
   const relPath = googleSlides.saveLessonImage(page.lesson_id, buf, ext);
-  if (page.image_url) googleSlides.deleteLessonImage(page.image_url);
   const { rows: [updated] } = await query(
     `UPDATE classpulse_pages SET image_url = $2 WHERE id = $1 RETURNING *`,
     [page.id, relPath]
@@ -1000,7 +1000,6 @@ router.delete('/pages/:pageId/image', async (req, res) => {
   if (!await ownsLesson(page.lesson_id, userId, anyClass)) {
     return res.status(403).json({ error: 'Forbidden' });
   }
-  if (page.image_url) googleSlides.deleteLessonImage(page.image_url);
   await query(`UPDATE classpulse_pages SET image_url = NULL WHERE id = $1`, [page.id]);
   res.status(204).end();
 });
@@ -1189,9 +1188,9 @@ router.post('/pages/:pageId/questions', async (req, res) => {
   if (!prompt?.trim()) return res.status(400).json({ error: 'prompt is required' });
   if (question_type === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in ClassPulse Admin' });
   if (page.video && question_type === 'drag') return res.status(400).json({ error: 'Markers can’t be put on a video' });
-  const points = cleanPoints(question_type, req.body.points);
-  const { tries, off_per_try, lowest_score } = cleanTries(req.body, points);
   const settings = cleanSettings(question_type, req.body.settings);
+  const points = cleanPoints(question_type, req.body.points, settings);
+  const { tries, off_per_try, lowest_score } = cleanTries(req.body, points);
   const options  = cleanOptions(question_type, req.body.options) || [];
 
   const { rows: [{ max_pos }] } = await query(
@@ -1255,9 +1254,9 @@ router.put('/questions/:questionId', async (req, res) => {
     const { rows } = await query(`SELECT 1 FROM classpulse_responses WHERE question_id = $1 LIMIT 1`, [questionId]);
     if (rows.length) return res.status(409).json({ error: 'Students have already answered this question. Add another slide for the new one.' });
   }
-  const points = cleanPoints(kind, sent('points'));
-  const { tries, off_per_try, lowest_score } = cleanTries({ tries: sent('tries'), off_per_try: sent('off_per_try'), lowest_score: sent('lowest_score') }, points);
   const settings = req.body.settings || changed ? cleanSettings(kind, req.body.settings) : null;
+  const points = cleanPoints(kind, sent('points'), settings || q.settings);
+  const { tries, off_per_try, lowest_score } = cleanTries({ tries: sent('tries'), off_per_try: sent('off_per_try'), lowest_score: sent('lowest_score') }, points);
   const options  = cleanOptions(kind, req.body.options) || (WITH_OPTIONS.includes(kind) ? null : []);
 
   await withTransaction(async client => {
@@ -1463,7 +1462,7 @@ router.get('/sessions', async (req, res) => {
 
   const { rows } = await query(
     `SELECT s.id, s.join_code, s.mode, s.due_at, s.status, s.started_at, s.ended_at, s.class_id,
-            l.title AS lesson_title, l.kind, c.name AS class_name,
+            COALESCE(s.taught->>'title', l.title) AS lesson_title, l.kind, c.name AS class_name,
             (SELECT COUNT(*)::int FROM classpulse_session_students
              WHERE session_id = s.id) AS student_count,
             (SELECT COUNT(*)::int FROM classpulse_responses
@@ -1487,7 +1486,7 @@ router.get('/sessions/:id', async (req, res) => {
   const { id } = req.params;
 
   const { rows: [session] } = await query(
-    `SELECT s.*, l.title AS lesson_title, c.name AS class_name,
+    `SELECT to_jsonb(s) - 'taught' AS session, l.title AS lesson_title, c.name AS class_name,
             (SELECT COUNT(*)::int FROM classpulse_session_students
              WHERE session_id = s.id AND status = 'active') AS student_count
      FROM classpulse_sessions s
@@ -1497,7 +1496,8 @@ router.get('/sessions/:id', async (req, res) => {
     [id, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
-  res.json(session);
+  const { session: own, ...names } = session;
+  res.json({ ...own, ...names });
 });
 
 router.get('/sessions/:id/dashboard', async (req, res) => {

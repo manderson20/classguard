@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../lib/api';
+import LookBack from '../../components/classpulse/LookBack';
 import { dueText } from '../../components/classpulse/RunControls';
 
 // /pulse: for who has a code but no link, such as a visitor or a borrowed device, and
@@ -39,6 +40,7 @@ export default function JoinWithCode() {
             </div>
           </section>
         )}
+        {me && <LookBack me={me} />}
         {!loading && !user && (
           <p className="text-center text-sm text-slate-600"><Link to="/login?next=/pulse" className="inline-flex items-center min-h-11 font-medium text-primary-700 hover:underline">Sign in to see your lessons</Link></p>
         )}
