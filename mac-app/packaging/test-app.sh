@@ -107,7 +107,7 @@ echo "== Stand-in server"
 settings "$setup_off"
 live "{\"rev\":\"0\",$quiet}"
 cat > "$work/server.py" <<'PY'
-import http.server, json, sys, time
+import http.server, json, socketserver, sys, time
 import hashlib
 # Like backend/src/services/staffCodes.js, for one code: setup-test-code.
 def staff_codes(serial):
@@ -149,7 +149,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try: self.wfile.write(data)
         except OSError: pass
     def log_message(self, *args): pass
-server = http.server.ThreadingHTTPServer(('127.0.0.1', 8444), Handler)
+# Without looking up this Mac's name, for which macOS asks a question in front of
+# the app under test.
+class Server(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+server = Server(('127.0.0.1', 8444), Handler)
 server.serve_forever()
 PY
 python3 "$work/server.py" "$work" &
