@@ -32,6 +32,7 @@ test('our own slides are complete, and none of them has points', () => {
 test('ready-made slides and the rest', { skip: !HAS_DB && 'needs a database' }, async (t) => {
   const { query } = require('../src/db');
   const { used } = require('../src/services/lessonFiles');
+  const { SOUND_DIR } = require('../src/services/lessonSounds');
   const { blockedSites } = require('../src/services/classpulseClass');
   const app = express();
   app.use(express.json());
@@ -97,6 +98,9 @@ test('ready-made slides and the rest', { skip: !HAS_DB && 'needs a database' }, 
     await blockedSites(lesson.id, ann.id); // reads it too
     const upload = (bytes, name) => { const f = new FormData(); f.append('file', new Blob([bytes]), name); return call(ann, 'POST', `/pages/${page.id}/audio`, f); };
     assert.equal((await upload('hello', 'a.mp3')).status, 400);
+    assert.equal((await upload(Buffer.alloc(20 * 1024 * 1024 + 1), 'long.mp3')).status >= 400, true);
+    await new Promise(r => setTimeout(r, 100));
+    assert.deepEqual(fs.readdirSync(SOUND_DIR).filter(f => f.startsWith('upload-')), [], 'nothing stays behind');
     const { status, body } = await upload('ID3 pretend sound', 'The word.mp3');
     assert.deepEqual([status, body.audio.title], [201, 'The word']);
     const s = (await call(ann, 'POST', '/sessions/start', { lesson_id: lesson.id })).body;

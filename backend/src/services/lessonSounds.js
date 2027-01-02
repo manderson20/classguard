@@ -18,13 +18,13 @@ function kindOf(buffer) {
   return null;
 }
 
-// { file, title }, or null for something else than a sound
-async function keep(buffer, original) {
+// Gives an uploaded file its own name. { file, title }, or null for something else than a sound
+async function keep(upload, original) {
+  const buffer = await fs.promises.readFile(upload);
   const kind = kindOf(buffer);
   if (!kind) return null;
   const file = `${crypto.createHash('sha256').update(buffer).digest('hex')}.${kind}`;
-  await fs.promises.mkdir(SOUND_DIR, { recursive: true });
-  await fs.promises.writeFile(path.join(SOUND_DIR, file), buffer);
+  await fs.promises.rename(upload, path.join(SOUND_DIR, file));
   return { file, title: String(original || 'Sound').replace(/\.\w{2,5}$/, '').slice(0, 200) };
 }
 
@@ -37,4 +37,4 @@ function find(audio) {
 // As pages see it. The start of the name makes a new address for a new sound.
 const forPage = audio => (audio ? { title: audio.title, version: audio.file.slice(0, 12) } : null);
 
-module.exports = { MAX_BYTES, keep, find, forPage };
+module.exports = { SOUND_DIR, MAX_BYTES, keep, find, forPage };

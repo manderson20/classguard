@@ -12,6 +12,7 @@ const { snapshot } = require('../services/liveClass');
 const { answerError } = require('../services/teacherFilters');
 const { resolvePolicy } = require('../services/policyResolver');
 const events = require('../events');
+const crypto = require('crypto');
 const fs = require('fs');
 const multer = require('multer');
 const googleSlides = require('../services/googleSlides');
@@ -968,15 +969,21 @@ router.put('/pages/:pageId/video', ownPage, async (req, res) => {
   await saveVideo(req, res, checked);
 });
 
-const videoUpload = multer({ storage: multer.diskStorage({
-  destination: video.VIDEO_DIR,
+const intoFolder = folder => multer.diskStorage({
+  destination: folder,
   // Named here. Nothing of it comes from the upload.
   filename: (req, file, done) => {
-    const name = `upload-${process.pid}-${Date.now()}.tmp`;
-    req.uploadedTo = `${video.VIDEO_DIR}/${name}`;
+    const name = `upload-${crypto.randomUUID()}.tmp`;
+    req.uploadedTo = `${folder}/${name}`;
     done(null, name);
   },
-}) });
+});
+// An upload that broke off leaves nothing behind
+const dropUpload = (err, req, res, next) => {
+  if (req.uploadedTo) fs.unlink(req.uploadedTo, () => {});
+  next(err);
+};
+const videoUpload = multer({ storage: intoFolder(video.VIDEO_DIR) });
 router.post('/pages/:pageId/video-file', ownPage, async (req, res, next) => {
   const { max_mb: most } = await video.allowed();
   if (!most) return res.status(403).json({ error: 'Your school has turned off uploading videos' });
@@ -991,10 +998,7 @@ router.post('/pages/:pageId/video-file', ownPage, async (req, res, next) => {
     return res.status(400).json({ error: made.error });
   }
   await saveVideo(req, res, made);
-}, (err, req, res, next) => { // an upload that broke off
-  if (req.uploadedTo) fs.unlink(req.uploadedTo, () => {});
-  next(err);
-});
+}, dropUpload);
 
 router.delete('/pages/:pageId/video', ownPage, async (req, res) => {
   await query('UPDATE classpulse_pages SET video = NULL WHERE id = $1', [req.page.id]);
@@ -1015,13 +1019,16 @@ router.put('/pages/:pageId/website', ownPage, async (req, res) => {
   res.json({ website });
 });
 
-const soundUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: sounds.MAX_BYTES } });
+const soundUpload = multer({ storage: intoFolder(sounds.SOUND_DIR), limits: { fileSize: sounds.MAX_BYTES } });
 router.post('/pages/:pageId/audio', ownPage, soundUpload.single('file'), async (req, res) => {
-  const audio = req.file && await sounds.keep(req.file.buffer, req.file.originalname);
-  if (!audio) return res.status(400).json({ error: 'Choose an MP3, M4A or WAV file' });
+  const audio = req.file && await sounds.keep(req.uploadedTo, req.file.originalname);
+  if (!audio) {
+    if (req.file) fs.unlink(req.uploadedTo, () => {});
+    return res.status(400).json({ error: 'Choose an MP3, M4A or WAV file' });
+  }
   await query('UPDATE classpulse_pages SET audio = $2 WHERE id = $1', [req.page.id, audio]);
   res.status(201).json({ audio: sounds.forPage(audio) });
-});
+}, dropUpload);
 router.delete('/pages/:pageId/audio', ownPage, async (req, res) => {
   await query('UPDATE classpulse_pages SET audio = NULL WHERE id = $1', [req.page.id]);
   res.status(204).end();
