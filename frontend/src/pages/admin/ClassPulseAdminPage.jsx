@@ -6,7 +6,7 @@ import Status from '../../components/page/Status';
 const DEFAULTS = {
   classpulse_response_retention_days: '90',
   classpulse_lesson_sharing: 'school_wide',
-  classpulse_drawing_enabled: 'false',
+  classpulse_drawing_enabled: 'true',
 };
 
 export default function ClassPulseAdminPage() {
@@ -94,16 +94,13 @@ export default function ClassPulseAdminPage() {
         </fieldset>
 
         <section className="card p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-semibold text-slate-900">Drawing Canvas</h2>
-            <span className="text-sm"><Status kind="wait">Planned</Status></span>
-          </div>
+          <h2 className="font-semibold text-slate-900">Drawing</h2>
           <p className="text-sm text-slate-500 mt-0.5 mb-3">
-            Allow students to respond with freehand drawings. Coming in a future update.
+            Students can answer with a drawing on a slide. Drawings reach the class screen only when the teacher shows them.
           </p>
-          <label className="flex items-center gap-3 cursor-not-allowed text-sm text-slate-500">
-            <input type="checkbox" disabled checked={settings.classpulse_drawing_enabled === 'true'} className="w-4 h-4" />
-            Enable Drawing Responses District-Wide
+          <label className="flex items-center gap-3 cursor-pointer text-sm text-slate-800">
+            <input type="checkbox" checked={settings.classpulse_drawing_enabled !== 'false'} onChange={e => set('classpulse_drawing_enabled', String(e.target.checked))} className="w-4 h-4 accent-primary-600" />
+            Allow Drawing in the Whole District
           </label>
         </section>
 

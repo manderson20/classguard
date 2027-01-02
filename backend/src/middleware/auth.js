@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { getAccess } = require('../services/permissions');
 const { isOver } = require('../services/signIns');
+const lessonSignIns = require('../services/lessonSignIns');
 const { whoCalls } = require('../services/clusterLink');
 
 // Internal services (dns-engine) call a handful of routes server-to-server
@@ -16,8 +17,10 @@ const isInternalRequest = (req) => whoCalls(req).catch(() => null);
 // The token's own role is only a snapshot from sign-in, so taking a role away
 // has to be looked up here rather than waiting for the token to expire.
 // Returns null when the account is gone, turned off or signed out. Student tokens skip
-// the lookup: they grant nothing, and every student device polls the API.
+// the lookup: they grant nothing, and every student device polls the API. Only a
+// sign-in with a printed card is looked up (services/lessonSignIns.js).
 async function loadUser(claims) {
+  if (claims.lessonSignIn && !await lessonSignIns.isOpen(claims)) return null;
   if (claims.role === 'student') return { ...claims, permissions: new Set() };
   const access = await getAccess(claims.userId);
   if (!access || !access.active) return null;

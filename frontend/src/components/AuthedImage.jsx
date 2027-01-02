@@ -1,17 +1,15 @@
 import { useState, useEffect } from 'react';
 
-// <img> for API endpoints behind Bearer auth — a plain <img src> can't send
-// the Authorization header, so this fetches the bytes and renders a blob URL.
-// Used for ClassPulse slide images and the safety-screenshot viewer.
-export default function AuthedImage({ src, alt = '', className = '', style }) {
-  const [blobUrl, setBlobUrl] = useState(null);
-  const [failed,  setFailed]  = useState(false);
+// An image from an API endpoint behind Bearer auth, as a blob URL — a plain
+// <img src> can't send the Authorization header. Without src it loads nothing.
+export function useAuthedImage(src) {
+  const [image, setImage] = useState({});
 
   useEffect(() => {
-    let revoked = null;
+    let url = null;
     let cancelled = false;
-    setBlobUrl(null);
-    setFailed(false);
+    setImage({});
+    if (!src) return;
 
     const token = localStorage.getItem('cg_token');
     fetch(src, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
@@ -21,16 +19,23 @@ export default function AuthedImage({ src, alt = '', className = '', style }) {
       })
       .then(blob => {
         if (cancelled) return;
-        revoked = URL.createObjectURL(blob);
-        setBlobUrl(revoked);
+        url = URL.createObjectURL(blob);
+        setImage({ url });
       })
-      .catch(() => { if (!cancelled) setFailed(true); });
+      .catch(() => { if (!cancelled) setImage({ failed: true }); });
 
     return () => {
       cancelled = true;
-      if (revoked) URL.revokeObjectURL(revoked);
+      if (url) URL.revokeObjectURL(url);
     };
   }, [src]);
+
+  return image;
+}
+
+// Used for ClassPulse slide images and the safety-screenshot viewer.
+export default function AuthedImage({ src, alt = '', className = '', style }) {
+  const { url, failed } = useAuthedImage(src);
 
   if (failed) {
     return (
@@ -39,8 +44,8 @@ export default function AuthedImage({ src, alt = '', className = '', style }) {
       </div>
     );
   }
-  if (!blobUrl) {
+  if (!url) {
     return <div className={`animate-pulse bg-slate-100 ${className}`} style={style} />;
   }
-  return <img src={blobUrl} alt={alt} className={className} style={style} />;
+  return <img src={url} alt={alt} className={className} style={style} />;
 }

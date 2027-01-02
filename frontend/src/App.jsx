@@ -92,10 +92,13 @@ import LessonLibrary      from './pages/classpulse/LessonLibrary';
 import LessonBuilder      from './pages/classpulse/LessonBuilder';
 import TeachSession       from './pages/classpulse/TeachSession';
 import SessionResults     from './pages/classpulse/SessionResults';
-import LessonPreview      from './pages/classpulse/LessonPreview';
+import PracticeSession    from './pages/classpulse/PracticeSession';
+import JoinWithCode       from './pages/classpulse/JoinWithCode';
 import PresentSession     from './pages/classpulse/PresentSession';
+import MyLesson           from './pages/classpulse/MyLesson';
 import StudentJoin        from './pages/classpulse/StudentJoin';
 import ClassPulseAdminPage from './pages/admin/ClassPulseAdminPage';
+import StudentCardsPage from './pages/admin/StudentCardsPage';
 
 // Fleet pages
 import FleetOverview    from './pages/fleet/FleetOverview';
@@ -158,9 +161,8 @@ export default function App() {
       {/* First-time setup wizard — requires auth but bypasses Layout */}
       <Route path="/wizard" element={<RequireAuth><PassiveModeBanner /><SetupWizard /></RequireAuth>} />
 
-      {/* Lesson preview — teacher-authed but OUTSIDE Layout, so the tab shows
-          the same chrome-free shell students get at /pulse/:code */}
-      <Route path="/classpulse/lessons/:id/preview" element={<RequireAuth path="/classpulse/lessons/:id/preview"><PassiveModeBanner /><LessonPreview /></RequireAuth>} />
+      {/* Practice run: the teacher's and a student's page side by side, without the menu */}
+      <Route path="/classpulse/lessons/:id/practice" element={<RequireAuth path="/classpulse/lessons/:id/practice"><PracticeSession /></RequireAuth>} />
 
       {/* Projector view — chrome-free like the preview; goes on the board */}
       <Route path="/classpulse/sessions/:id/present" element={<RequireAuth path="/classpulse/sessions/:id/present"><PresentSession /></RequireAuth>} />
@@ -280,6 +282,7 @@ export default function App() {
         <Route path="/admin/backup"                 element={<BackupPage />} />
         <Route path="/admin/security-scan"          element={<SecurityScanPage />} />
         <Route path="/admin/classpulse"             element={<ClassPulseAdminPage />} />
+        <Route path="/admin/student-cards"          element={<StudentCardsPage />} />
         <Route path="/admin/reports"                element={<ReportsPage />} />
         <Route path="/admin/lost-mode"               element={<LostModePage />} />
         <Route path="/admin/filter-bypass"           element={<FilterBypassPage />} />
@@ -320,6 +323,8 @@ export default function App() {
       </Route>
 
       {/* Public student join page — outside RequireAuth, works on any Chromebook */}
+      <Route path="/my-lesson" element={<MyLesson />} />
+      <Route path="/pulse" element={<JoinWithCode />} />
       <Route path="/pulse/:code" element={<StudentJoin />} />
 
       <Route path="/admin/ipam/subnets/*" element={<Navigate to="/admin/dhcp" replace />} />

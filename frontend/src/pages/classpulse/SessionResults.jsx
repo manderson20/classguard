@@ -6,12 +6,15 @@ import api from '../../lib/api';
 import Numbers from '../../components/page/Numbers';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
+import { DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
+import { CardExample } from '../../components/classpulse/CardParts';
+import { CardsTable } from '../../components/classpulse/CardsBoard';
+import { useSlidePicture } from '../../components/classpulse/SlideBox';
+import { kindLabel } from '../../lib/pulseKinds';
 
 // Post-session results view — the stored answers from a ClassPulse session,
 // readable after the fact. Reached from the session-ended screen, the Hub's
 // recent-sessions list, or a bookmarked URL.
-
-const QUESTION_NAMES = { multiple_choice: 'Multiple Choice', true_false: 'True / False', exit_ticket: 'Exit Ticket' };
 
 function fmtDate(ts) {
   if (!ts) return '—';
@@ -25,6 +28,7 @@ function McResults({ question, studentsById }) {
     for (const oid of (r.option_ids || [])) counts[oid] = (counts[oid] || 0) + 1;
   }
   const max = Math.max(...question.options.map(o => counts[o.id] || 0), 1);
+  const graded = question.options.some(o => o.is_correct);
 
   return (
     <div className="space-y-4">
@@ -60,9 +64,11 @@ function McResults({ question, studentsById }) {
             return (
               <div key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <span className="text-slate-700">{studentsById[r.student_id]?.full_name || 'Unknown student'}</span>
-                <Status kind={correct ? 'good' : 'off'} title={correct ? 'Correct' : 'Not correct'}>
-                  {picked.map(o => o.text).join(', ') || '—'}
-                </Status>
+                {graded ? (
+                  <Status kind={correct ? 'good' : 'off'} title={correct ? 'Correct' : 'Not correct'}>
+                    {picked.map(o => o.text).join(', ') || '—'}
+                  </Status>
+                ) : <span className="text-slate-900">{picked.map(o => o.text).join(', ') || '—'}</span>}
               </div>
             );
           })}
@@ -90,6 +96,37 @@ function TextResults({ question, studentsById }) {
   );
 }
 
+function NumberResults({ question, studentsById }) {
+  return (
+    <div className="space-y-4">
+      <NumberBars answers={question.responses} showRight />
+      <details>
+        <summary className="text-sm font-medium text-primary-700 cursor-pointer select-none pointer-coarse:py-3">Show Each Student's Answer ({question.responses.length})</summary>
+        <div className="mt-2 divide-y divide-slate-100 border border-slate-100 rounded-lg">
+          {question.responses.map(r => (
+            <div key={r.student_id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+              <span className="text-slate-700">{studentsById[r.student_id]?.full_name || 'Unknown student'}</span>
+              {r.is_right === null ? <span className="text-slate-900">{r.numeric_value}</span>
+                : <Status kind={r.is_right ? 'good' : 'off'} title={r.is_right ? 'Correct' : 'Not correct'}>{r.numeric_value}</Status>}
+            </div>
+          ))}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function SlideResults({ question, studentsById }) {
+  const picture = useSlidePicture(question.image_url ? { id: question.page_id, image_url: question.image_url } : null);
+  const shown = question.image_url ? picture : null;
+  const nameOf = r => studentsById[r.student_id]?.full_name || 'Unknown student';
+  return question.question_type === 'draw'
+    ? <DrawingGrid answers={question.responses} picture={shown} nameOf={nameOf} />
+    : <MarkersOnSlide answers={question.responses} picture={shown} markers={question.settings?.markers} nameOf={nameOf} />;
+}
+
+const RESULTS = { multiple_choice: McResults, true_false: McResults, poll: McResults, number: NumberResults, draw: SlideResults, drag: SlideResults };
+
 export default function SessionResults() {
   const { id: sessionId } = useParams();
 
@@ -110,7 +147,7 @@ export default function SessionResults() {
     );
   }
 
-  const { session, participation, students, questions } = report;
+  const { session, participation, students, questions, cards } = report;
   const studentsById = Object.fromEntries(students.map(s => [s.student_id, s]));
 
   return (
@@ -130,23 +167,48 @@ export default function SessionResults() {
         ['Participation', `${participation.participation_pct}%`],
       ]} />
 
-      {questions.length === 0 && (
+      {cards && (
+        <div className="space-y-6">
+          <CardsTable cards={cards.list} of={participation.total_joined} />
+          <section>
+            <h2 className="text-lg font-bold text-slate-900 mb-3">Cards Each Student Knows</h2>
+            <ul className="card divide-y divide-slate-100">
+              {students.map(s => <li key={s.student_id} className="flex justify-between gap-4 px-4 py-2.5 text-sm"><span className="text-slate-900">{s.full_name}</span><span className="text-slate-700">{cards.known_by[s.student_id] || 0} of {cards.list.length}</span></li>)}
+            </ul>
+          </section>
+          {cards.list.some(c => c.examples.length) && (
+            <section>
+              <h2 className="text-lg font-bold text-slate-900 mb-3">Examples</h2>
+              <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))]">
+                {cards.list.flatMap(c => c.examples.map(e => (
+                  <figure key={e.id} className="card overflow-hidden flex flex-col">
+                    <div className="flex-1"><CardExample example={e} /></div>
+                    <figcaption className="border-t border-slate-200 px-3 py-2 text-sm text-slate-700"><strong className="block text-slate-900">{c.term}</strong>{e.name}</figcaption>
+                  </figure>
+                )))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+      {questions.length === 0 && !cards && (
         <p className="card p-8 text-center text-sm text-slate-500">No responses were recorded in this session.</p>
       )}
       <div className="grid lg:grid-cols-2 gap-5 items-start">
-      {questions.map(q => (
-        <section key={q.question_id} className="card p-5 space-y-3">
+      {questions.map(q => {
+        const Results = RESULTS[q.question_type] || TextResults;
+        return (
+        <section key={q.question_id} className={`card p-5 space-y-3 ${q.question_type === 'draw' ? 'lg:col-span-2' : ''}`}>
           <div>
             <p className="text-sm text-slate-500">
-              {q.page_title || `Slide ${q.page_position}`} · {QUESTION_NAMES[q.question_type] || 'Short Answer'}
+              {q.page_title || `Slide ${q.page_position}`} · {kindLabel(q.question_type)}
             </p>
             <h2 className="text-base font-semibold text-slate-900 mt-0.5">{q.prompt}</h2>
           </div>
-          {['multiple_choice', 'true_false'].includes(q.question_type)
-            ? <McResults question={q} studentsById={studentsById} />
-            : <TextResults question={q} studentsById={studentsById} />}
+          <Results question={q} studentsById={studentsById} />
         </section>
-      ))}
+        );
+      })}
       </div>
     </div>
   );

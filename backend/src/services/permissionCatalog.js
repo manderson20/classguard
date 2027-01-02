@@ -51,6 +51,7 @@ const PERMISSION_CATALOG = [
   { key: 'penalty_box_place', label: 'Put in Penalty Box', section: 'Classroom', actions: ['edit'], places: ['edit'], hint: 'Put their own students in without asking.' },
   { key: 'lockdown_tests', label: 'Lockdown Tests',   section: 'Classroom', actions: VIEW_EDIT, teacher: true },
   { key: 'lessons',        label: 'ClassPulse Lessons', section: 'Classroom', actions: ALL,     teacher: true, hint: 'Build lessons and teach them live.' },
+  { key: 'class_cards',    label: 'Student Cards of Their Classes', section: 'Classroom', actions: ['edit'], teacher: true, hint: 'Print and replace the cards that their own students sign in with on iPads. A card only opens ClassPulse lessons.' },
   { key: 'phone_directory', label: 'Phone Directory', section: 'Classroom', actions: VIEW,      teacher: true },
 
   { key: 'dashboard',         label: 'Dashboard',            section: 'Overview', actions: VIEW, places: VIEW },
@@ -90,6 +91,7 @@ const PERMISSION_CATALOG = [
   { key: 'safety_alerts',     label: 'Safety Alerts',        section: 'Policies & Safety', actions: ALL, places: VIEW_EDIT, hint: 'Keywords, who gets alert emails (by school and for the district), and filter bypass alerts.' },
   { key: 'infoseciq',         label: 'Infosec IQ',           section: 'Policies & Safety', actions: VIEW_EDIT },
   { key: 'classpulse',        label: 'ClassPulse Settings',  section: 'Policies & Safety', actions: VIEW_EDIT },
+  { key: 'student_cards',     label: 'Student Cards',        section: 'Policies & Safety', actions: VIEW_EDIT, hint: 'Every student. View shows who signed in on iPads, when and where. Edit prints and replaces cards, and sets the day they stop working.' },
 
   { key: 'dns_logs',          label: 'DNS Logs & Statistics',     section: 'DNS & Network', actions: VIEW },
   { key: 'dns_records',       label: 'DNS Records',          section: 'DNS & Network', actions: ALL },

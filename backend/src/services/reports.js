@@ -477,19 +477,25 @@ async function generateClasspulseSession({ session_id }) {
   );
   doc.moveDown(0.8);
 
+  if (data.cards) {
+    doc.fontSize(10).font('Helvetica-Bold').text('Flashcards').font('Helvetica').fontSize(9);
+    for (const card of data.cards.list) doc.text(`${card.term}: ${card.known} of ${participation.responded} students know it`);
+    doc.moveDown(0.8);
+  }
+
   // Questions
   doc.fontSize(10).font('Helvetica-Bold').text('Questions & Responses').font('Helvetica');
   doc.moveDown(0.3);
 
   for (const q of questions) {
     if (doc.y > 700) doc.addPage();
-    const typeLabel = { multiple_choice: 'MC', true_false: 'T/F', short_answer: 'SA', exit_ticket: 'Exit Ticket' }[q.question_type] || q.question_type;
+    const typeLabel = { multiple_choice: 'MC', true_false: 'T/F', short_answer: 'SA', exit_ticket: 'Exit Ticket', draw: 'Draw', drag: 'Drag', number: 'Number', poll: 'Poll' }[q.question_type] || q.question_type;
     doc.fontSize(9).font('Helvetica-Bold').text(`[${typeLabel}] ${q.prompt}`, { continued: false });
     doc.font('Helvetica').fillColor('#555').text(`Page: ${q.page_title || '—'}  |  ${q.responses.length} response(s)`).fillColor('#000');
     doc.moveDown(0.3);
 
     const options = optionsByQ[q.question_id] || [];
-    if ((q.question_type === 'multiple_choice' || q.question_type === 'true_false') && options.length > 0) {
+    if (['multiple_choice', 'true_false', 'poll'].includes(q.question_type) && options.length > 0) {
       const total = q.responses.length;
       for (const opt of options) {
         const count = q.responses.filter(r => (r.option_ids || []).includes(opt.id)).length;
@@ -497,12 +503,14 @@ async function generateClasspulseSession({ session_id }) {
         const marker = opt.is_correct ? '✓ ' : '   ';
         doc.fontSize(8).text(`  ${marker}${opt.text}: ${count} (${pct}%)`, { indent: 10 });
       }
+    } else if (q.question_type === 'draw' || q.question_type === 'drag') {
+      doc.fontSize(8).text('  Open the results of this session in ClassGuard to see the slides.', { indent: 10 });
     } else {
-      // Short answer / exit ticket — list up to 15 responses
+      // Short answer, number and exit ticket — list up to 15 responses
       const shown = q.responses.slice(0, 15);
       for (const r of shown) {
         const flag = r.is_flagged ? ' [FLAGGED]' : '';
-        doc.fontSize(8).text(`  • ${(r.text_value || '').trim()}${flag}`, { indent: 10 });
+        doc.fontSize(8).text(`  • ${(r.text_value ?? r.numeric_value ?? '').toString().trim()}${r.is_right ? ' (right)' : ''}${flag}`, { indent: 10 });
       }
       if (q.responses.length > 15) {
         doc.fontSize(8).fillColor('#888').text(`  … and ${q.responses.length - 15} more`, { indent: 10 }).fillColor('#000');

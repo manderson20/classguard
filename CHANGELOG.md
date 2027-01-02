@@ -12,6 +12,113 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.84.0] - 2027-01-02
+
+Young students join ClassPulse lessons on an iPad without typing.
+
+### Added
+
+- **My Lesson**: a page for an icon on students' iPads. A student signs in with Google or a printed card, and the class's lesson opens by itself. The child's first name is large at the top of it.
+- A student's own iPad stays signed in all school year. A shared iPad signs out when the lesson ends, or after 10 minutes without a touch.
+- **Student Cards** in a class prints a card for each student, eight on a page. The student holds it up to the camera. A card only opens ClassPulse lessons.
+- A card stays the same until the end of the school year, on a day you choose. **Replace Card** makes a new one at any time: the old one stops right away, and iPads that are signed in with it are signed out.
+- **Policies & Safety > Student Cards**: every sign-in on an iPad, every try with an old or replaced card, and a download of the list. Entries are kept for a year.
+- Zabbix: counts of sign-ins with cards and of tries with old cards, and a warning above 20 such tries in an hour. Change that with `{$CLASSGUARD.OLD.CARDS}`.
+
+### Upgrade notes
+
+- One migration (365), which also adds a help article, **Student Cards and iPads**, with the steps for the icon.
+- Two new permissions. **Student cards of their classes** is on for teachers. **Student Cards** covers every student, the school year and the list of sign-ins.
+- Import the Zabbix template again to get the new counts.
+- If you run your own nginx from `infrastructure/nginx/classguard.conf`, its `Permissions-Policy` line has to allow the camera: `camera=(self)`.
+
+## [0.83.0] - 2027-01-02
+
+Flashcards in ClassPulse: make a set, practice it with your class, and see who knows which card.
+
+### Added
+
+- **New Flashcards** in the Lesson Library. A set is in the same library as your lessons, and you start it, practice it, share it and copy it the same way. It opens by itself in a class too.
+- **Paste a List** makes a card from each line, from two columns in a Google Sheet or a list such as **Rain: water that falls**.
+- Students turn the cards over and mark **I Know It** or **Still Learning**. Cards they miss come back until they know them.
+- **Write Examples**: students write or draw an example for a card. You choose which ones the class sees on the back of it, without names.
+- **Students Who Know It** for each card, while the class practices, in the results, and in the set the next time.
+- **Make a Quiz** turns a set into a lesson with a multiple choice question for each card. The wrong choices come from the other cards.
+- A speaker button reads a card aloud, in the language you choose for terms and for meanings. It only uses voices that are on the device, so nothing is sent anywhere, and it is hidden when the device has no voice for the language.
+
+### Upgrade notes
+
+- One migration (364), which also adds flashcards to the help article.
+- No new permissions: **ClassPulse lessons** covers flashcards, and the Zabbix template stays the same. What students marked and wrote is deleted after the same number of days as other ClassPulse answers.
+
+## [0.82.0] - 2027-01-02
+
+A ClassPulse lesson can follow its Google Slides presentation after you change it.
+
+### Added
+
+- **Update from Google Slides** under **Add Slide** in the lesson builder. Every slide gets its new picture and keeps its questions, and new slides come in at the same place as in the presentation. Slides you deleted in Google Slides stay in the lesson, and ClassGuard names them so that you can delete them.
+
+### Changed
+
+- Imported slides no longer get a title such as **Slide 3**, which was also on the class screen.
+
+### Fixed
+
+- After you changed the picture of a slide, browsers could show the old one for a day.
+
+### Upgrade notes
+
+- One migration (363), which also updates the help article. Lessons you imported before can be updated too, as long as the presentation still has as many slides as the lesson.
+- It uses the same access to Google Slides as importing does, so nothing changes in Google Admin. No new permissions, and the Zabbix template stays the same.
+
+## [0.81.0] - 2027-01-02
+
+ClassPulse lessons are interactive slideshows now: students draw, drag and answer on the slide, and a lesson opens by itself on your class's devices.
+
+### Added
+
+- New ways to answer, on any slide: **Draw** on it, **Drag** markers onto it, type a **Number**, or vote in a **Poll**.
+- Right answers and points for a question. A number can have a margin, and a short answer can have several spellings that count.
+- Start a lesson from **ClassPulse** on the live class page, and it opens on every student's device without a code. It opens when your filter allows only a few websites too, and for students who arrive late. Students in the Penalty Box or in a lockdown test don't get it.
+- At **Start**, choose what students can use: **Lesson Only** locks everything else in Chrome, **Lesson and These Websites** also opens the ones you pick, such as a textbook or Google Docs, and **Open as a Tab** leaves other tabs open. Change it any time during the lesson. It's remembered for the next one, counts for students who arrive late, and ends with the lesson.
+- See who is on another tab or not in the lesson, and bring a student back with one click.
+- **Practice** in the lesson builder and library: your page and a student's page side by side, with a few made-up students who answer. Nothing is saved, and no student's device opens anything. It warns you about websites on your slides that are blocked for your students.
+- Each class has a **ClassPulse** tab with its lessons and results. Co-teachers see and teach them too.
+- **Show on the Class Screen** puts the drawings on the class screen, without names. Until then only the teacher sees them.
+- **Write on the Slide** while you teach, with a mouse, a finger or an Apple Pencil. Students and the class screen see every line right away.
+- ClassPulse works on an iPad for teachers and students, at every size, both ways up and with two apps side by side. A hand that rests on the screen doesn't draw once the Pencil is used.
+- A page to type a code, **/pulse** on your ClassGuard address, for lessons without a class. In a class the code only shows after **Let Someone Else Join**, for an iPad or a device without ClassGuard.
+
+### Changed
+
+- The lesson builder shows your slides in a row with the one you work on beside it, and saves by itself. **Add Slide** also brings in Google Slides.
+- There is one kind of slide. **Content**, **Question** and **Exit Ticket** slides are all just slides now, and existing lessons keep working.
+- Students click **Hand In**, and can change their answer while the slide is open.
+- **Practice** takes the place of **Preview**.
+- Starting a lesson for a class that isn't in session starts the class too.
+- In a lesson where students may use other tabs, only websites that count as off task in the class lower the Pulse Score and show under **Off-Task**.
+- A lesson that was started in a class ends with the class, and one class has one lesson at a time.
+- Duplicating a lesson copies its pictures too.
+
+### Fixed
+
+- A student's or teacher's page that lost its connection, such as an iPad that went to sleep, gets new slides right away again.
+- Leaving the title or text of a slide empty didn't save.
+- A short answer with more than the allowed length, or an answer of the wrong kind, is refused by the server too.
+- Locking students to a lesson leaves out the ones in a lockdown test, in the Penalty Box, in another class or already locked by another teacher. The lock covered what they were doing before. Unlocking no longer ends a lock that another teacher set.
+- A Chromebook that was off or asleep when students were locked to a lesson is locked when it's back.
+- A student you unlocked during a locked lesson, or with an override code, stays unlocked after their device reconnects or the page reloads. Locking the lesson again locks them too.
+- The deployment guide had two versions of the Chrome extension steps. It now points to the **Chromebook Setup** guide.
+
+### Upgrade notes
+
+- Three migrations (360 to 362), which also update the help article. Chrome extension 0.0.49.
+- **Drawing** under **Policies & Safety > ClassPulse** is on after the update. Turn it off there if your school doesn't want it.
+- No new permissions: **ClassPulse lessons** covers all of this, and the Zabbix template stays the same.
+
+---
+
 ## [0.80.4] - 2027-01-02
 
 Lockdown tests work with more kinds of tests, and the same way on Chromebooks, Macs, Windows and Linux.

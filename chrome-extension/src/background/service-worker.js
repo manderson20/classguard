@@ -17,7 +17,7 @@ import { connectSocket, isConnected } from '../lib/socket.js';
 import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
 import { deviceId } from '../lib/deviceId.js';
 import { showUnblockAnswers } from '../lib/unblockAnswers.js';
-import { limitTabs, openClassPages, openTab as createTab } from '../lib/classTools.js';
+import { limitTabs, openClassPages, openTab as createTab, showTab } from '../lib/classTools.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
@@ -556,8 +556,11 @@ async function onTabRemoved(tabId) {
 // ---------------------------------------------------------------------------
 async function lockScreen(data) {
   // Back-compat: pre-focus-lock callers passed a bare message string.
-  const { message = null, lockedBy = null, targetPath = null, allowPulse = false } =
+  const { message = null, lockedBy = null, targetPath = null, allowPulse = false, again = false } =
     typeof data === 'string' ? { message: data } : (data || {});
+
+  // Sent once more in case this device missed it
+  if (again && (await chrome.storage.local.get('cg_locked')).cg_locked?.allowPulse) return;
 
   // ClassPulse focus lock: exemptOrigin lets the content script leave the
   // session page (/pulse/<code>) usable while every other tab gets the
@@ -568,16 +571,12 @@ async function lockScreen(data) {
   const lockState = { id: crypto.randomUUID(), message, lockedBy, allowPulse, exemptOrigin };
   await chrome.storage.local.set({ cg_locked: lockState });
 
-  // Put the student on the session page before locking: focus an existing
-  // tab if one is already there, otherwise open it.
+  // Put the student on the session page before locking. The policy comes first:
+  // without it a class that allows only some websites blocks the page, and a
+  // lesson that starts locked would open twice.
   if (targetPath && serverUrl) {
-    const targetUrl = serverUrl.replace(/\/$/, '') + targetPath;
-    const existing = await chrome.tabs.query({ url: targetUrl + '*' });
-    if (existing.length) {
-      await chrome.tabs.update(existing[0].id, { active: true }).catch(() => {});
-    } else {
-      await chrome.tabs.create({ url: targetUrl }).catch(() => {});
-    }
+    await syncPolicy();
+    await showTab(serverUrl.replace(/\/$/, '') + targetPath);
   }
 
   const tabs = await chrome.tabs.query({});
@@ -622,6 +621,8 @@ async function teacherOverride(code) {
 }
 
 async function openTab(url) {
+  // A student who is brought back to a ClassPulse lesson has it open already
+  if (url && new URL(url).pathname.startsWith('/pulse/')) return showTab(url);
   await createTab(url ? { url } : {});
 }
 

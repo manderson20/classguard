@@ -2,16 +2,15 @@
 // deck via domain-wide delegation (subject = teacher email; scopes
 // presentations.readonly + drive.readonly, see google.js's setup header) and
 // converts each slide to a PNG stored on the screenshots volume. Slides
-// become image content-pages; teachers interleave question pages in the
-// builder. Same approach Formative uses — the deck stays the creative
-// source of truth in Google Slides.
+// become pictures, and teachers add questions to them. Each page remembers its
+// slide, so that the lesson can be updated after the deck changes.
 
 const fs   = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { google } = require('googleapis');
 const { getImpersonatedAuth } = require('./google');
-const { withTransaction } = require('../db');
+const { query, withTransaction } = require('../db');
 
 const SLIDES_SCOPES = ['https://www.googleapis.com/auth/presentations.readonly'];
 const DRIVE_SCOPES  = ['https://www.googleapis.com/auth/drive.readonly'];
@@ -25,7 +24,7 @@ const SLIDE_IMAGE_DIR = path.join(
 );
 fs.mkdirSync(SLIDE_IMAGE_DIR, { recursive: true });
 
-// Matches Formative's own cap; keeps a single import bounded (one thumbnail
+// Keeps a single import bounded (one thumbnail
 // API call + one image download per slide).
 const MAX_SLIDES = 75;
 
@@ -50,9 +49,6 @@ async function listPresentations(teacherEmail, search = '') {
   return res.data.files || [];
 }
 
-// Import a deck into a lesson: one image content-page per slide, appended
-// after the lesson's existing pages (so a re-import or second deck never
-// clobbers question pages the teacher already built).
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Resolve a lesson's image directory with an explicit containment check —
@@ -69,72 +65,119 @@ function resolveLessonDir(lessonId) {
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
-async function importPresentation(teacherEmail, presentationId, lessonId) {
-  // lessonId comes from a request param — it has already passed an ownership
-  // check against the DB, but validate the shape explicitly before it ever
-  // touches a filesystem path.
-  if (!UUID_RE.test(String(lessonId))) throw new Error('Invalid lesson id');
+async function slidesFor(teacherEmail) {
+  return google.slides({ version: 'v1', auth: await getImpersonatedAuth(SLIDES_SCOPES, teacherEmail) });
+}
 
-  const auth   = await getImpersonatedAuth(SLIDES_SCOPES, teacherEmail);
-  const slides = google.slides({ version: 'v1', auth });
+async function readDeck(slides, presentationId) {
+  const { data } = await slides.presentations.get({ presentationId, fields: 'title,slides(objectId)' });
+  const ids = (data.slides || []).map(s => s.objectId);
+  if (!ids.length) throw new Error('That presentation has no slides');
+  if (ids.length > MAX_SLIDES) throw new Error(`This presentation has ${ids.length} slides, and ${MAX_SLIDES} is the most. Split it into parts.`);
+  return { title: data.title, ids };
+}
 
-  const pres = await slides.presentations.get({
-    presentationId,
-    fields: 'title,slides(objectId)',
+async function slidePicture(slides, presentationId, pageObjectId) {
+  const thumb = await slides.presentations.pages.getThumbnail({
+    presentationId, pageObjectId, 'thumbnailProperties.thumbnailSize': 'LARGE', // 1600px wide
   });
-  const slideIds = (pres.data.slides || []).map(s => s.objectId);
-  if (!slideIds.length) throw new Error('That presentation has no slides');
-  if (slideIds.length > MAX_SLIDES) {
-    throw new Error(`Presentation has ${slideIds.length} slides — the import limit is ${MAX_SLIDES}. Split the deck and import in parts.`);
-  }
+  const resp = await fetch(thumb.data.contentUrl);
+  if (!resp.ok) throw new Error(`Slide image download failed (HTTP ${resp.status})`);
+  const picture = Buffer.from(await resp.arrayBuffer());
+  if (picture.length > MAX_IMAGE_BYTES) throw new Error('A slide image is too large');
+  if (!picture.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error('Google sent something else than a slide image');
+  return picture;
+}
 
-  const lessonDir = resolveLessonDir(lessonId);
-  fs.mkdirSync(lessonDir, { recursive: true });
+const addPage = async (client, lessonId, position, presentationId, slideId, picture) => (await client.query(
+  `INSERT INTO classpulse_pages (lesson_id, position, content_type, image_url, google_presentation_id, google_slide_id)
+   VALUES ($1, $2, 'content', $3, $4, $5) RETURNING *`,
+  [lessonId, position, saveLessonImage(lessonId, picture, 'png'), presentationId, slideId])).rows[0];
 
-  // Download every slide's PNG before touching the DB — a mid-deck Google
-  // failure aborts cleanly instead of leaving a half-imported lesson.
-  const files = [];
-  for (const objectId of slideIds) {
-    const thumb = await slides.presentations.pages.getThumbnail({
-      presentationId,
-      pageObjectId: objectId,
-      'thumbnailProperties.thumbnailSize': 'LARGE', // 1600px wide
-    });
-    const resp = await fetch(thumb.data.contentUrl);
-    if (!resp.ok) throw new Error(`Slide image download failed (HTTP ${resp.status})`);
-    const buf = Buffer.from(await resp.arrayBuffer());
-    if (buf.length > MAX_IMAGE_BYTES) throw new Error('Slide image unexpectedly large — aborting import');
-    if (!buf.subarray(0, 8).equals(PNG_SIGNATURE)) {
-      throw new Error('Slide image response was not a PNG — aborting import');
-    }
-    const fileName = `${crypto.randomUUID()}.png`;
-    fs.writeFileSync(path.join(lessonDir, fileName), buf);
-    files.push(path.join('classpulse-slides', lessonId, fileName));
-  }
+// Every picture is downloaded before anything is saved: if Google fails halfway,
+// the lesson stays as it was.
+async function importPresentation(teacherEmail, presentationId, lessonId, slides) {
+  slides ||= await slidesFor(teacherEmail);
+  const { title, ids } = await readDeck(slides, presentationId);
+  const pictures = [];
+  for (const id of ids) pictures.push(await slidePicture(slides, presentationId, id));
 
   const pages = await withTransaction(async (client) => {
-    const { rows: [{ max }] } = await client.query(
-      `SELECT COALESCE(MAX(position), 0) AS max FROM classpulse_pages WHERE lesson_id = $1`,
-      [lessonId]
-    );
+    const { rows: [{ last }] } = await client.query(
+      'SELECT COALESCE(MAX(position), 0)::int AS last FROM classpulse_pages WHERE lesson_id = $1', [lessonId]);
     const created = [];
-    for (let i = 0; i < files.length; i++) {
-      const { rows: [page] } = await client.query(
-        `INSERT INTO classpulse_pages (lesson_id, position, content_type, title, image_url)
-         VALUES ($1, $2, 'content', $3, $4)
-         RETURNING *`,
-        [lessonId, Number(max) + i + 1, `Slide ${i + 1}`, files[i]]
-      );
-      created.push(page);
-    }
+    for (const [i, id] of ids.entries()) created.push(await addPage(client, lessonId, last + i + 1, presentationId, id, pictures[i]));
     await client.query(
-      `UPDATE classpulse_lessons SET google_presentation_id = $2, updated_at = now() WHERE id = $1`,
-      [lessonId, presentationId]
-    );
+      'UPDATE classpulse_lessons SET google_presentation_id = $2, updated_at = now() WHERE id = $1', [lessonId, presentationId]);
     return created;
   });
+  return { title, imported: pages.length, pages };
+}
 
-  return { title: pres.data.title, imported: pages.length, pages };
+// Brings a lesson up to date with the presentations it came from. Each slide gets
+// its new picture and keeps its questions, and a new slide comes after the one it
+// follows in Google Slides. Slides that are gone there stay in the lesson, because
+// they may have questions: they are returned, for the teacher to decide.
+async function updateFromGoogle(teacherEmail, lessonId, slides) {
+  const { rows: pages } = await query('SELECT * FROM classpulse_pages WHERE lesson_id = $1 ORDER BY position', [lessonId]);
+  const { rows: [lesson] } = await query('SELECT google_presentation_id AS deck FROM classpulse_lessons WHERE id = $1', [lessonId]);
+  const decks = [...new Set(pages.map(p => p.google_presentation_id).filter(Boolean))];
+  // Before 0.82.0 a lesson only remembered its last presentation, not which slide is which.
+  const old = decks.length ? [] : pages.filter(p => p.image_url);
+  if (!decks.length && lesson?.deck && old.length) decks.push(lesson.deck);
+  if (!decks.length) throw Object.assign(new Error('This lesson has no slides from Google Slides'), { status: 409 });
+
+  slides ||= await slidesFor(teacherEmail);
+  const work = [];
+  for (const deck of decks) {
+    const { ids } = await readDeck(slides, deck);
+    if (old.length) {
+      if (old.length !== ids.length) {
+        throw Object.assign(new Error('This lesson came from an older version of ClassGuard, and its slides no longer match the presentation one to one. Add the presentation again under Add Slide.'), { status: 409 });
+      }
+      old.forEach((p, i) => Object.assign(p, { google_presentation_id: deck, google_slide_id: ids[i] }));
+    }
+    for (const id of ids) work.push({ deck, id, picture: await slidePicture(slides, deck, id) });
+  }
+
+  const same = page => {
+    const abs = page.image_url && resolveSlideImagePath(page.image_url);
+    return abs && fs.existsSync(abs) ? fs.readFileSync(abs) : null;
+  };
+  const order = [...pages];
+  const replaced = [];
+  let changed = 0, added = 0;
+  await withTransaction(async (client) => {
+    let before = null; // the slide before this one in the presentation
+    for (const { deck, id, picture } of work) {
+      if (before?.google_presentation_id !== deck) before = null;
+      let page = order.find(p => p.google_presentation_id === deck && p.google_slide_id === id);
+      if (page) {
+        const now = !same(page)?.equals(picture);
+        const file = now ? saveLessonImage(lessonId, picture, 'png') : page.image_url;
+        await client.query('UPDATE classpulse_pages SET image_url = $2, google_presentation_id = $3, google_slide_id = $4 WHERE id = $1', [page.id, file, deck, id]);
+        if (now) { changed += 1; if (page.image_url) replaced.push(page.image_url); }
+      } else {
+        // At a place nobody has yet; the order is saved below
+        page = await addPage(client, lessonId, -1 - added, deck, id, picture);
+        added += 1;
+        const first = order.findIndex(p => p.google_presentation_id === deck);
+        order.splice(before ? order.indexOf(before) + 1 : Math.max(first, 0), 0, page);
+      }
+      before = page;
+    }
+    if (added) {
+      const ids = order.map(p => p.id);
+      const place = offset => client.query(
+        `UPDATE classpulse_pages p SET position = $2 + o.nth FROM unnest($1::uuid[]) WITH ORDINALITY AS o(id, nth) WHERE p.id = o.id`, [ids, offset]);
+      await place(1_000_000); // out of the way first: two pages can't share a place
+      await place(0);
+    }
+    await client.query('UPDATE classpulse_lessons SET updated_at = now() WHERE id = $1', [lessonId]);
+  });
+  replaced.forEach(deleteLessonImage);
+  const gone = pages.filter(p => p.google_slide_id && !work.some(w => w.deck === p.google_presentation_id && w.id === p.google_slide_id));
+  return { changed, added, gone: gone.map(p => ({ id: p.id, number: order.indexOf(p) + 1 })) };
 }
 
 // Absolute path for serving a stored slide image; null if the stored value
@@ -157,9 +200,16 @@ function saveLessonImage(lessonId, buffer, ext) {
   return path.join('classpulse-slides', lessonId, fileName);
 }
 
+// For a copied lesson. Null if the picture is gone.
+function copyLessonImage(relPath, lessonId) {
+  const abs = resolveSlideImagePath(relPath);
+  if (!abs || !fs.existsSync(abs)) return null;
+  return saveLessonImage(lessonId, fs.readFileSync(abs), abs.endsWith('.jpg') ? 'jpg' : 'png');
+}
+
 function deleteLessonImage(relPath) {
   const abs = resolveSlideImagePath(relPath);
   if (abs && fs.existsSync(abs)) fs.unlinkSync(abs);
 }
 
-module.exports = { listPresentations, importPresentation, resolveSlideImagePath, saveLessonImage, deleteLessonImage };
+module.exports = { listPresentations, importPresentation, updateFromGoogle, resolveSlideImagePath, saveLessonImage, copyLessonImage, deleteLessonImage };

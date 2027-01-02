@@ -3,8 +3,13 @@ const { query, withTransaction } = require('../db');
 const { authenticate } = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { generateUniqueJoinCode, calcPulseScore, aggregateResponses, buildSessionReport } = require('../services/classpulse');
+const { KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, readAnswer, parseDrawing, addInk } = require('../services/classpulseAnswers');
+const cards = require('../services/classpulseCards');
+const pulseClass = require('../services/classpulseClass');
+const { snapshot } = require('../services/liveClass');
+const { answerError } = require('../services/teacherFilters');
+const { resolvePolicy } = require('../services/policyResolver');
 const events = require('../events');
-const { lockerName } = require('../services/screenLock');
 const fs = require('fs');
 const multer = require('multer');
 const googleSlides = require('../services/googleSlides');
@@ -15,11 +20,60 @@ const PNG_SIG  = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const JPEG_SIG = Buffer.from([0xff, 0xd8, 0xff]);
 const redis  = require('../redis');
 
+const by = req => ({ staffId: req.user.userId, adminId: req.user.impersonatedBy?.id });
+
 // Hard cap on options per question — prevents loop-bound injection from
 // unbounded user-supplied arrays and keeps the DB sane.
 const MAX_OPTIONS = 26;
 
 const router = Router();
+
+// A page with its questions as students may see them: never what the right answer is.
+// sessionId: for what the teacher wrote on it
+async function studentPage(pageId, sessionId) {
+  const { rows: [page] } = await query(
+    `SELECT id, position, content_type, title, body, student_instructions, image_url
+     FROM classpulse_pages WHERE id = $1`,
+    [pageId]
+  );
+  if (!page) return null;
+  const [ink, { rows: questions }, { rows: options }] = await Promise.all([
+    inkOn(sessionId, pageId),
+    query(
+      `SELECT id, question_type, prompt, settings, position
+       FROM classpulse_questions WHERE page_id = $1 ORDER BY position`,
+      [pageId]
+    ),
+    query(
+      `SELECT o.id, o.text, o.position, o.question_id
+       FROM classpulse_question_options o
+       JOIN classpulse_questions q ON q.id = o.question_id
+       WHERE q.page_id = $1 ORDER BY o.position`,
+      [pageId]
+    ),
+  ]);
+  const drawing = questions.some(q => q.question_type === 'draw') ? await drawingAllowed() : true;
+  return {
+    ...page,
+    ink,
+    questions: questions.map(q => ({
+      ...q,
+      settings: forStudents(q.settings),
+      ...(q.question_type === 'draw' && !drawing && { turned_off: true }),
+      options: options.filter(o => o.question_id === q.id).map(({ id, text, position }) => ({ id, text, position })),
+    })),
+  };
+}
+
+async function inkOn(sessionId, pageId) {
+  const { rows: [ink] } = await query(`SELECT version, items FROM classpulse_ink WHERE session_id = $1 AND page_id = $2`, [sessionId, pageId]);
+  return ink || { version: 0, items: [] };
+}
+
+async function drawingAllowed() {
+  const { rows: [row] } = await query(`SELECT value FROM settings WHERE key = 'classpulse_drawing_enabled'`);
+  return row?.value !== 'false';
+}
 
 // ---------------------------------------------------------------------------
 // Public / student-accessible routes (BEFORE the teacher-auth gate)
@@ -31,7 +85,7 @@ router.get('/join/:code', async (req, res) => {
   const { code } = req.params;
   const { rows: [session] } = await query(
     `SELECT s.id, s.mode, s.status, s.join_code, s.current_page_id,
-            l.title AS lesson_title,
+            l.title AS lesson_title, l.kind,
             u.full_name AS teacher_name,
             c.name AS class_name
      FROM classpulse_sessions s
@@ -43,39 +97,7 @@ router.get('/join/:code', async (req, res) => {
   );
   if (!session) return res.status(404).json({ error: 'Session not found or has ended' });
 
-  // Current page (without correct-answer data)
-  let currentPage = null;
-  if (session.current_page_id) {
-    const { rows: [page] } = await query(
-      `SELECT id, position, content_type, title, body, student_instructions, image_url
-       FROM classpulse_pages WHERE id = $1`,
-      [session.current_page_id]
-    );
-    if (page) {
-      const { rows: questions } = await query(
-        `SELECT q.id, q.question_type, q.prompt, q.settings, q.position
-         FROM classpulse_questions q WHERE q.page_id = $1 ORDER BY q.position`,
-        [page.id]
-      );
-      const { rows: options } = await query(
-        `SELECT o.id, o.text, o.position, o.question_id
-         FROM classpulse_question_options o
-         WHERE o.question_id = ANY($1::uuid[])
-         ORDER BY o.question_id, o.position`,
-        [questions.map(q => q.id)]
-      );
-      const optsByQ = {};
-      for (const o of options) {
-        if (!optsByQ[o.question_id]) optsByQ[o.question_id] = [];
-        optsByQ[o.question_id].push(o);
-      }
-      currentPage = {
-        ...page,
-        questions: questions.map(q => ({ ...q, options: optsByQ[q.id] || [] })),
-      };
-    }
-  }
-
+  const currentPage = session.current_page_id ? await studentPage(session.current_page_id, session.id) : null;
   res.json({ session, currentPage });
 });
 
@@ -85,10 +107,10 @@ router.post('/join/:code', authenticate, async (req, res) => {
   const { userId } = req.user;
 
   const { rows: [session] } = await query(
-    `SELECT id, teacher_id, class_id, current_page_id, join_code, classroom_lock_enabled
+    `SELECT id, teacher_id, class_id, lesson_session_id, current_page_id, join_code, classroom_lock_enabled
      FROM classpulse_sessions
-     WHERE join_code = $1 AND status = 'active'`,
-    [code.toUpperCase()]
+     WHERE join_code = $1 AND status = 'active' AND (NOT is_practice OR teacher_id = $2)`,
+    [code.toUpperCase(), userId]
   );
   if (!session) return res.status(404).json({ error: 'Session not found or has ended' });
 
@@ -115,18 +137,40 @@ router.post('/join/:code', authenticate, async (req, res) => {
   // joiner too, or only students who were present when the teacher clicked
   // Lock would ever be locked.
   if (session.classroom_lock_enabled) {
-    events.emit('teacher:lock_request', {
-      studentId:  userId,
-      lockedBy:   await lockerName(session.teacher_id),
-      staffId:    session.teacher_id,
-      classId:    session.class_id,
-      message:    `ClassPulse session in progress — code: ${session.join_code}`,
-      targetPath: `/pulse/${session.join_code}`,
-      allowPulse: true,
-    });
+    await pulseClass.lockLate(session, userId);
   }
 
   res.json({ session_id: session.id, current_page_id: session.current_page_id });
+});
+
+// Flashcards: a student who joined sees the cards, marks them, and writes examples.
+const joinedCards = async (req, res, next) => {
+  const { rows: [session] } = await query(
+    `SELECT s.id, s.status, s.lesson_id, s.cards_step FROM classpulse_sessions s
+     JOIN classpulse_lessons l ON l.id = s.lesson_id AND l.kind = 'cards'
+     JOIN classpulse_session_students ss ON ss.session_id = s.id AND ss.student_id = $2
+     WHERE s.id::text = $1`, [req.params.id, req.user.userId]);
+  if (!session) return res.status(404).json({ error: 'Flashcards not found' });
+  if (session.status !== 'active') return req.method === 'GET' ? res.json({ ended: true }) : res.status(409).json({ error: 'The lesson is over' });
+  req.cardSession = session;
+  next();
+};
+
+router.get('/sessions/:id/cards', authenticate, joinedCards, async (req, res) => {
+  res.json({ ...await cards.forStudent(req.cardSession, req.user.userId), drawing_allowed: await drawingAllowed() });
+});
+
+router.post('/sessions/:id/cards/:cardId', authenticate, joinedCards, async (req, res) => {
+  const ok = await cards.mark(req.cardSession, req.params.cardId, req.user.userId, req.body.known === true);
+  if (!ok) return res.status(404).json({ error: 'Card not found' });
+  res.status(204).end();
+});
+
+router.put('/sessions/:id/cards/:cardId/example', authenticate, joinedCards, async (req, res) => {
+  if (req.body.drawing && !await drawingAllowed()) return res.status(403).json({ error: 'Your school has turned off drawing' });
+  const { error } = await cards.writeExample(req.cardSession, req.params.cardId, req.user.userId, req.body);
+  if (error) return res.status(400).json({ error });
+  res.status(204).end();
 });
 
 // GET /classpulse/sessions/:id/current — current page for a joined student
@@ -143,46 +187,25 @@ router.get('/sessions/:id/current', authenticate, async (req, res) => {
 
   if (!session.current_page_id) return res.json({ page: null });
 
-  const { rows: [page] } = await query(
-    `SELECT id, position, content_type, title, body, student_instructions, image_url
-     FROM classpulse_pages WHERE id = $1`,
-    [session.current_page_id]
-  );
+  const page = await studentPage(session.current_page_id, sessionId);
   if (!page) return res.json({ page: null });
 
-  const { rows: questions } = await query(
-    `SELECT id, question_type, prompt, settings, position
-     FROM classpulse_questions WHERE page_id = $1 ORDER BY position`,
-    [page.id]
-  );
-  const { rows: options } = await query(
-    `SELECT o.id, o.text, o.position, o.question_id
-     FROM classpulse_question_options o
-     WHERE o.question_id = ANY($1::uuid[]) ORDER BY o.question_id, o.position`,
-    [questions.map(q => q.id)]
-  );
-  const optsByQ = {};
-  for (const o of options) {
-    if (!optsByQ[o.question_id]) optsByQ[o.question_id] = [];
-    optsByQ[o.question_id].push({ id: o.id, text: o.text, position: o.position });
-  }
-
-  // Has this student already responded to each question?
-  const { rows: myResponses } = await query(
-    `SELECT question_id FROM classpulse_responses
+  // What this student answered before, so that they can come back and change it
+  const { rows: mine } = await query(
+    `SELECT question_id, text_value, numeric_value, option_ids, drawing_data FROM classpulse_responses
      WHERE session_id = $1 AND student_id = $2
        AND question_id = ANY($3::uuid[])`,
-    [sessionId, userId, questions.map(q => q.id)]
+    [sessionId, userId, page.questions.map(q => q.id)]
   );
-  const responded = new Set(myResponses.map(r => r.question_id));
+  const answers = new Map(mine.map(({ question_id, drawing_data, ...r }) => [question_id, { ...r, drawing: parseDrawing(drawing_data) }]));
 
   res.json({
     page: {
       ...page,
-      questions: questions.map(q => ({
+      questions: page.questions.map(q => ({
         ...q,
-        options: optsByQ[q.id] || [],
-        already_responded: responded.has(q.id),
+        already_responded: answers.has(q.id),
+        my_answer:         answers.get(q.id) || null,
       })),
     },
   });
@@ -192,10 +215,9 @@ router.get('/sessions/:id/current', authenticate, async (req, res) => {
 router.post('/sessions/:id/response', authenticate, async (req, res) => {
   const { id: sessionId } = req.params;
   const { userId } = req.user;
-  const { question_id, response_type, text_value, option_ids, numeric_value } = req.body;
+  const { question_id } = req.body;
 
   if (!question_id) return res.status(400).json({ error: 'question_id is required' });
-  if (!response_type) return res.status(400).json({ error: 'response_type is required' });
 
   // Verify session is active and student is joined
   const { rows: [session] } = await query(
@@ -207,26 +229,36 @@ router.post('/sessions/:id/response', authenticate, async (req, res) => {
   if (!session) return res.status(403).json({ error: 'Not joined to this session or session ended' });
 
   // Verify the question belongs to this session's lesson
-  const { rows: [questionCheck] } = await query(
-    `SELECT 1 FROM classpulse_questions q
+  const { rows: [question] } = await query(
+    `SELECT q.question_type, q.settings,
+            ARRAY(SELECT o.id::text FROM classpulse_question_options o WHERE o.question_id = q.id) AS option_ids
+     FROM classpulse_questions q
      JOIN classpulse_pages p ON p.id = q.page_id
      WHERE q.id = $1 AND p.lesson_id = $2`,
     [question_id, session.lesson_id]
   );
-  if (!questionCheck) return res.status(400).json({ error: 'Question does not belong to this session' });
+  if (!question) return res.status(400).json({ error: 'Question does not belong to this session' });
+  if (question.question_type === 'draw' && !await drawingAllowed()) {
+    return res.status(403).json({ error: 'Your school has turned off drawing' });
+  }
 
-  await query(
+  const answer = readAnswer(question, req.body);
+  if (answer.error) return res.status(400).json({ error: answer.error });
+
+  const { rows: [{ is_hidden: isHidden }] } = await query(
     `INSERT INTO classpulse_responses
-       (session_id, question_id, student_id, response_type, text_value, option_ids, numeric_value)
-     VALUES ($1,$2,$3,$4,$5,$6,$7)
+       (session_id, question_id, student_id, response_type, text_value, option_ids, numeric_value, drawing_data)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
      ON CONFLICT (session_id, question_id, student_id)
      DO UPDATE SET
        text_value    = EXCLUDED.text_value,
        option_ids    = EXCLUDED.option_ids,
        numeric_value = EXCLUDED.numeric_value,
-       submitted_at  = now()`,
-    [sessionId, question_id, userId, response_type,
-     text_value || null, option_ids || [], numeric_value || null]
+       drawing_data  = EXCLUDED.drawing_data,
+       submitted_at  = now()
+     RETURNING is_hidden`,
+    [sessionId, question_id, userId, answer.response_type,
+     answer.text_value, answer.option_ids, answer.numeric_value, answer.drawing_data]
   );
 
   // Update heartbeat
@@ -253,9 +285,10 @@ router.post('/sessions/:id/response', authenticate, async (req, res) => {
     questionId:   question_id,
     studentId:    userId,
     studentName:  student?.full_name || 'Student',
-    responseType: response_type,
-    textValue:    text_value || null,
-    optionIds:    option_ids || [],
+    responseType: answer.response_type,
+    textValue:    answer.text_value,
+    optionIds:    answer.option_ids,
+    isHidden,
     responseCount: count,
     classId:      session.class_id,
   });
@@ -293,6 +326,15 @@ router.use(authenticate, requirePermission('lessons', { editPaths: [
 // Helpers
 // ---------------------------------------------------------------------------
 
+// Their own lessons and ones shared with them. People who can act on any class: all.
+async function mayOpenLesson(lessonId, req) {
+  const { rows } = await query(
+    `SELECT 1 FROM classpulse_lessons l WHERE l.id::text = $1 AND ($3 OR l.teacher_id = $2 OR EXISTS (
+       SELECT 1 FROM classpulse_lesson_shares s WHERE s.lesson_id = l.id AND (s.shared_with = $2 OR s.shared_with IS NULL)))`,
+    [String(lessonId), req.user.userId, !ownClassesOnly(req)]);
+  return rows.length > 0;
+}
+
 // Verify the calling teacher owns the lesson (or may act on any class).
 async function ownsLesson(lessonId, userId, anyClass) {
   if (anyClass) return true;
@@ -313,7 +355,7 @@ async function getLessonDetail(lessonId) {
         [lessonId]
       ),
       query(
-        `SELECT q.* FROM classpulse_questions q
+        `SELECT q.*, q.points::float AS points FROM classpulse_questions q
          JOIN classpulse_pages p ON p.id = q.page_id
          WHERE p.lesson_id = $1
          ORDER BY p.position, q.position`,
@@ -345,6 +387,8 @@ async function getLessonDetail(lessonId) {
 
   return {
     ...lesson,
+    ...(lesson.kind === 'cards' && { cards: await cards.cardsOf(lessonId), last_time: await cards.lastTime(lessonId) }),
+    drawing_allowed: await drawingAllowed(),
     pages: pages.map(p => ({ ...p, questions: qsByPage[p.id] || [] })),
   };
 }
@@ -366,6 +410,7 @@ router.get('/lessons', async (req, res) => {
     `SELECT l.*,
             u.full_name AS teacher_name,
             COUNT(DISTINCT p.id)::int AS page_count,
+            (SELECT COUNT(*)::int FROM classpulse_cards c WHERE c.lesson_id = l.id) AS card_count,
             COUNT(DISTINCT q.id)::int AS question_count,
             (l.teacher_id != $1 AND NOT $7 AND EXISTS (
               SELECT 1 FROM classpulse_lesson_shares s
@@ -406,11 +451,11 @@ router.post('/lessons', async (req, res) => {
 
   const { rows: [lesson] } = await query(
     `INSERT INTO classpulse_lessons
-       (teacher_id, title, description, subject, grade_level, class_id, estimated_minutes, tags, folder)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       (teacher_id, title, description, subject, grade_level, class_id, estimated_minutes, tags, folder, kind)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING *`,
     [userId, title.trim(), description || null, subject || null, grade_level || null,
-     class_id || null, estimated_minutes || null, tags || [], folder || null]
+     class_id || null, estimated_minutes || null, tags || [], folder || null, req.body.kind === 'cards' ? 'cards' : 'slides']
   );
   res.status(201).json(lesson);
 });
@@ -420,22 +465,12 @@ router.post('/lessons', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 router.get('/lessons/:lessonId', async (req, res) => {
-  const { userId } = req.user;
-  const anyClass = !ownClassesOnly(req);
   const { lessonId } = req.params;
 
   const lesson = await getLessonDetail(lessonId);
   if (!lesson) return res.status(404).json({ error: 'Lesson not found' });
 
-  // Teachers can see own lessons or ones shared with them; admin+ sees all
-  if (!anyClass && lesson.teacher_id !== userId) {
-    const { rows } = await query(
-      `SELECT 1 FROM classpulse_lesson_shares
-       WHERE lesson_id = $1 AND (shared_with = $2 OR shared_with IS NULL)`,
-      [lessonId, userId]
-    );
-    if (!rows.length) return res.status(403).json({ error: 'Forbidden' });
-  }
+  if (!await mayOpenLesson(lessonId, req)) return res.status(403).json({ error: 'Forbidden' });
 
   res.json(lesson);
 });
@@ -483,6 +518,21 @@ router.post('/lessons/:lessonId/import-slides', ownGoogleFiles, async (req, res)
   }
 });
 
+// Newer pictures and new slides from the presentations this lesson came from.
+router.post('/lessons/:lessonId/update-slides', ownGoogleFiles, async (req, res) => {
+  const { lessonId } = req.params;
+  if (!await ownsLesson(lessonId, req.user.userId, !ownClassesOnly(req))) return res.status(403).json({ error: 'Forbidden' });
+  const { rows: [live] } = await query(
+    "SELECT 1 FROM classpulse_sessions WHERE lesson_id = $1 AND status = 'active' AND NOT is_practice LIMIT 1", [lessonId]);
+  if (live) return res.status(409).json({ error: 'Students are in this lesson right now. End it first, then update the slides.' });
+  try {
+    const result = await googleSlides.updateFromGoogle(req.user.email, lessonId);
+    res.json({ ...result, pages: (await getLessonDetail(lessonId)).pages });
+  } catch (err) {
+    res.status(err.status || 502).json({ error: err.status ? err.message : `Google Slides didn’t answer as expected: ${err.message}` });
+  }
+});
+
 router.put('/lessons/:lessonId', async (req, res) => {
   const { userId } = req.user;
   const anyClass = !ownClassesOnly(req);
@@ -504,11 +554,14 @@ router.put('/lessons/:lessonId', async (req, res) => {
        estimated_minutes = COALESCE($7, estimated_minutes),
        tags              = COALESCE($8, tags),
        folder            = CASE WHEN $9::text IS NULL THEN folder WHEN $9 = '' THEN NULL ELSE $9 END,
-       status            = COALESCE($10, status)
+       status            = COALESCE($10, status),
+       term_language     = COALESCE($11, term_language),
+       meaning_language  = COALESCE($12, meaning_language)
      WHERE id = $1
      RETURNING *`,
     [lessonId, title || null, description || null, subject || null, grade_level || null,
-     class_id || null, estimated_minutes || null, tags || null, folder || null, status || null]
+     class_id || null, estimated_minutes || null, tags || null, folder || null, status || null,
+     cards.language(req.body.term_language), cards.language(req.body.meaning_language)]
   );
   res.json(lesson);
 });
@@ -575,29 +628,34 @@ router.post('/lessons/:lessonId/duplicate', async (req, res) => {
   const newLesson = await withTransaction(async client => {
     const { rows: [lesson] } = await client.query(
       `INSERT INTO classpulse_lessons
-         (teacher_id, title, description, subject, grade_level, class_id, estimated_minutes, tags, folder, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft')
+         (teacher_id, title, description, subject, grade_level, class_id, estimated_minutes, tags, folder, kind, term_language, meaning_language, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'draft')
        RETURNING *`,
       [userId, `${original.title} (copy)`, original.description, original.subject,
        original.grade_level, original.class_id, original.estimated_minutes,
-       original.tags, original.folder]
+       original.tags, original.folder, original.kind, original.term_language, original.meaning_language]
     );
+    await client.query(
+      `INSERT INTO classpulse_cards (lesson_id, position, term, meaning)
+       SELECT $2, position, term, meaning FROM classpulse_cards WHERE lesson_id = $1`, [lessonId, lesson.id]);
 
     for (const page of original.pages) {
       const { rows: [newPage] } = await client.query(
         `INSERT INTO classpulse_pages
-           (lesson_id, position, content_type, title, body, teacher_notes, student_instructions)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)
+           (lesson_id, position, content_type, title, body, teacher_notes, student_instructions, image_url, google_presentation_id, google_slide_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
          RETURNING id`,
         [lesson.id, page.position, page.content_type, page.title,
-         page.body, page.teacher_notes, page.student_instructions]
+         page.body, page.teacher_notes, page.student_instructions,
+         page.image_url && googleSlides.copyLessonImage(page.image_url, lesson.id),
+         page.google_presentation_id, page.google_slide_id]
       );
 
       for (const q of page.questions) {
         const { rows: [newQ] } = await client.query(
-          `INSERT INTO classpulse_questions (page_id, question_type, prompt, settings, position)
-           VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-          [newPage.id, q.question_type, q.prompt, q.settings, q.position]
+          `INSERT INTO classpulse_questions (page_id, question_type, prompt, settings, position, points)
+           VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+          [newPage.id, q.question_type, q.prompt, q.settings, q.position, q.points]
         );
 
         for (const o of q.options) {
@@ -614,6 +672,52 @@ router.post('/lessons/:lessonId/duplicate', async (req, res) => {
   });
 
   res.status(201).json(await getLessonDetail(newLesson.id));
+});
+
+// ---------------------------------------------------------------------------
+// Flashcards
+// ---------------------------------------------------------------------------
+
+// Every card of the set at once, in its order.
+router.put('/lessons/:lessonId/cards', async (req, res) => {
+  const { lessonId } = req.params;
+  if (!await ownsLesson(lessonId, req.user.userId, !ownClassesOnly(req))) return res.status(403).json({ error: 'Forbidden' });
+  const { rows: [set] } = await query("SELECT 1 FROM classpulse_lessons WHERE id = $1 AND kind = 'cards'", [lessonId]);
+  if (!set) return res.status(404).json({ error: 'Flashcards not found' });
+  res.json(await cards.saveCards(lessonId, req.body.cards));
+});
+
+// A new lesson with a multiple choice question for each card.
+router.post('/lessons/:lessonId/quiz', async (req, res) => {
+  const { lessonId } = req.params;
+  if (!await mayOpenLesson(lessonId, req)) return res.status(403).json({ error: 'Forbidden' });
+  const { rows: [lesson] } = await query("SELECT * FROM classpulse_lessons WHERE id = $1 AND kind = 'cards'", [lessonId]);
+  if (!lesson) return res.status(404).json({ error: 'Flashcards not found' });
+  const id = await cards.makeQuiz(lesson, req.user.userId);
+  if (!id) return res.status(400).json({ error: 'A quiz needs at least two cards with different meanings.' });
+  res.status(201).json({ id });
+});
+
+// Write examples, or practice the cards.
+router.post('/sessions/:id/cards-step', async (req, res) => {
+  const step = req.body.step === 'examples' ? 'examples' : 'practice';
+  const { rows: [session] } = await query(
+    `UPDATE classpulse_sessions s SET cards_step = $4 WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2)) RETURNING s.id`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req), step]);
+  if (!session) return res.status(404).json({ error: 'Session not found' });
+  events.emit('classpulse:cards_step', { sessionId: session.id, step });
+  res.json({ step });
+});
+
+// Put a student's example on the card for everyone, without the name, or take it off.
+router.post('/sessions/:id/examples/:exampleId', async (req, res) => {
+  const { rows: [example] } = await query(
+    `UPDATE classpulse_card_examples e SET shown = $4 FROM classpulse_sessions s
+     WHERE e.id::text = $5 AND s.id = $1 AND e.session_id = s.id AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2)) RETURNING e.session_id`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req), req.body.shown === true, req.params.exampleId]);
+  if (!example) return res.status(404).json({ error: 'Example not found' });
+  events.emit('classpulse:cards_step', { sessionId: req.params.id });
+  res.json({ shown: req.body.shown === true });
 });
 
 // ---------------------------------------------------------------------------
@@ -831,19 +935,19 @@ router.put('/lessons/:lessonId/pages/:pageId', async (req, res) => {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
-  const { content_type, title, body, teacher_notes, student_instructions } = req.body;
-
+  // Only what was sent changes. An empty text clears it.
+  const { content_type: contentType, title, body, teacher_notes: notes, student_instructions: instructions } = req.body;
   const { rows: [page] } = await query(
     `UPDATE classpulse_pages SET
        content_type         = COALESCE($3, content_type),
-       title                = COALESCE($4, title),
-       body                 = COALESCE($5, body),
-       teacher_notes        = COALESCE($6, teacher_notes),
-       student_instructions = COALESCE($7, student_instructions)
+       title                = CASE WHEN $8  THEN $4 ELSE title END,
+       body                 = CASE WHEN $9  THEN $5 ELSE body END,
+       teacher_notes        = CASE WHEN $10 THEN $6 ELSE teacher_notes END,
+       student_instructions = CASE WHEN $11 THEN $7 ELSE student_instructions END
      WHERE id = $1 AND lesson_id = $2
      RETURNING *`,
-    [pageId, lessonId, content_type || null, title || null, body || null,
-     teacher_notes || null, student_instructions || null]
+    [pageId, lessonId, contentType || null, title || null, body || null, notes || null, instructions || null,
+     title !== undefined, body !== undefined, notes !== undefined, instructions !== undefined]
   );
   if (!page) return res.status(404).json({ error: 'Page not found' });
   res.json(page);
@@ -880,6 +984,14 @@ router.delete('/lessons/:lessonId/pages/:pageId', async (req, res) => {
 });
 
 
+// The options a teacher sent, or null when there are none to change. A poll has no right answer.
+function cleanOptions(kind, options) {
+  if (!Array.isArray(options)) return null;
+  if (!WITH_OPTIONS.includes(kind)) return [];
+  return options.filter(o => typeof o?.text === 'string' && o.text.trim()).slice(0, MAX_OPTIONS)
+    .map(o => ({ id: o.id, text: o.text.trim().slice(0, 300), is_correct: kind !== 'poll' && o.is_correct === true }));
+}
+
 // ---------------------------------------------------------------------------
 // Questions — Create
 // ---------------------------------------------------------------------------
@@ -898,10 +1010,13 @@ router.post('/pages/:pageId/questions', async (req, res) => {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
-  const { question_type, prompt, settings = {} } = req.body;
-  const options = (req.body.options || []).slice(0, MAX_OPTIONS);
+  const { question_type, prompt } = req.body;
   if (!question_type) return res.status(400).json({ error: 'question_type is required' });
+  if (!Object.hasOwn(KINDS, question_type)) return res.status(400).json({ error: 'Unknown question type' });
   if (!prompt?.trim()) return res.status(400).json({ error: 'prompt is required' });
+  if (question_type === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in ClassPulse Admin' });
+  const settings = cleanSettings(question_type, req.body.settings);
+  const options  = cleanOptions(question_type, req.body.options) || [];
 
   const { rows: [{ max_pos }] } = await query(
     `SELECT COALESCE(MAX(position), 0) AS max_pos FROM classpulse_questions WHERE page_id = $1`,
@@ -910,9 +1025,9 @@ router.post('/pages/:pageId/questions', async (req, res) => {
 
   const question = await withTransaction(async client => {
     const { rows: [q] } = await client.query(
-      `INSERT INTO classpulse_questions (page_id, question_type, prompt, settings, position)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [pageId, question_type, prompt.trim(), settings, max_pos + 1]
+      `INSERT INTO classpulse_questions (page_id, question_type, prompt, settings, position, points)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *, points::float AS points`,
+      [pageId, question_type, prompt.trim(), settings, max_pos + 1, cleanPoints(question_type, req.body.points)]
     );
 
     const insertedOptions = [];
@@ -952,32 +1067,54 @@ router.put('/questions/:questionId', async (req, res) => {
     return res.status(403).json({ error: 'Forbidden' });
   }
 
-  const { prompt, settings } = req.body;
-  const options = Array.isArray(req.body.options) ? req.body.options.slice(0, MAX_OPTIONS) : null;
+  const { prompt } = req.body;
+  const kind = req.body.question_type || q.question_type;
+  const changed = kind !== q.question_type;
+  if (!Object.hasOwn(KINDS, kind)) return res.status(400).json({ error: 'Unknown question type' });
+  if (changed) {
+    if (kind === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in ClassPulse Admin' });
+    const { rows } = await query(`SELECT 1 FROM classpulse_responses WHERE question_id = $1 LIMIT 1`, [questionId]);
+    if (rows.length) return res.status(409).json({ error: 'Students have already answered this question. Add another slide for the new one.' });
+  }
+  const settings = req.body.settings || changed ? cleanSettings(kind, req.body.settings) : null;
+  const options  = cleanOptions(kind, req.body.options) || (WITH_OPTIONS.includes(kind) ? null : []);
 
   await withTransaction(async client => {
     await client.query(
       `UPDATE classpulse_questions SET
-         prompt   = COALESCE($2, prompt),
-         settings = COALESCE($3, settings)
+         prompt        = COALESCE($2, prompt),
+         settings      = COALESCE($3, settings),
+         question_type = $4,
+         points        = $5
        WHERE id = $1`,
-      [questionId, prompt || null, settings || null]
+      [questionId, prompt?.trim() || null, settings, kind, cleanPoints(kind, req.body.points === undefined ? q.points : req.body.points)]
     );
 
     if (options !== null) {
-      await client.query(`DELETE FROM classpulse_question_options WHERE question_id = $1`, [questionId]);
-      for (let i = 0; i < options.length; i++) {
-        const o = options[i];
-        await client.query(
-          `INSERT INTO classpulse_question_options (question_id, text, is_correct, position)
-           VALUES ($1,$2,$3,$4)`,
-          [questionId, o.text, o.is_correct || false, i + 1]
-        );
+      // An option keeps its id, so that answers already given still point to it.
+      // The positions move out of the way first, because each may be used once.
+      const { rows: old } = await client.query(
+        `UPDATE classpulse_question_options SET position = -position - 1 WHERE question_id = $1 RETURNING id`, [questionId]);
+      const left = new Set(old.map(o => o.id));
+      for (const [i, o] of options.entries()) {
+        if (left.delete(o.id)) {
+          await client.query(
+            `UPDATE classpulse_question_options SET text = $2, is_correct = $3, position = $4 WHERE id = $1`,
+            [o.id, o.text, o.is_correct, i + 1]
+          );
+        } else {
+          await client.query(
+            `INSERT INTO classpulse_question_options (question_id, text, is_correct, position)
+             VALUES ($1,$2,$3,$4)`,
+            [questionId, o.text, o.is_correct, i + 1]
+          );
+        }
       }
+      await client.query(`DELETE FROM classpulse_question_options WHERE question_id = $1 AND position < 0`, [questionId]);
     }
   });
 
-  const { rows: [updated] } = await query(`SELECT * FROM classpulse_questions WHERE id = $1`, [questionId]);
+  const { rows: [updated] } = await query(`SELECT *, points::float AS points FROM classpulse_questions WHERE id = $1`, [questionId]);
   const { rows: updatedOptions } = await query(
     `SELECT * FROM classpulse_question_options WHERE question_id = $1 ORDER BY position`, [questionId]
   );
@@ -1032,12 +1169,14 @@ router.get('/admin/lessons', requirePermission('classpulse'), async (req, res) =
 router.post('/sessions/start', async (req, res) => {
   const { userId } = req.user;
   const anyClass = !ownClassesOnly(req);
-  const { lesson_id, class_id, mode = 'teacher_paced', classroom_lock_enabled = false } = req.body;
+  const { lesson_id, mode = 'teacher_paced' } = req.body;
+  const practice = req.body.practice === true;
+  const class_id = practice ? null : req.body.class_id || null;
 
   if (!lesson_id) return res.status(400).json({ error: 'lesson_id is required' });
 
   // Verify the teacher owns this lesson (or has admin access)
-  if (!await ownsLesson(lesson_id, userId, anyClass)) {
+  if (practice ? !await mayOpenLesson(lesson_id, req) : !await ownsLesson(lesson_id, userId, anyClass)) {
     return res.status(403).json({ error: 'You do not own this lesson' });
   }
 
@@ -1056,23 +1195,69 @@ router.post('/sessions/start', async (req, res) => {
     [lesson_id]
   );
 
+  const running = class_id ? await pulseClass.runningClass(class_id) : null;
+  const access = await pulseClass.readAccess(userId, practice ? {} : req.body, !!running);
   const joinCode = await generateUniqueJoinCode();
+  // One lesson at a time in a class
+  if (class_id) await pulseClass.endForClass(class_id, by(req));
 
   const { rows: [session] } = await query(
     `INSERT INTO classpulse_sessions
-       (lesson_id, teacher_id, class_id, join_code, mode, classroom_lock_enabled, current_page_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7)
+       (lesson_id, teacher_id, class_id, join_code, mode, classroom_lock_enabled, current_page_id, lesson_session_id, is_practice, websites)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING *`,
-    [lesson_id, userId, class_id || null, joinCode, mode, classroom_lock_enabled, firstPage?.id || null]
+    [lesson_id, userId, class_id, joinCode, mode, access.locked, firstPage?.id || null, running, practice,
+      access.websites && JSON.stringify(access.websites)]
   );
 
-  // Track active session for this class in Redis so the socket handler can
-  // bridge off-task activity events to the ClassPulse dashboard
-  if (class_id) {
-    await redis.set(`classpulse:class:${class_id}:session`, session.id, 'EX', 28800);
+  if (practice) await pulseClass.startPractice(session.id, userId);
+  if (session.class_id) {
+    // For sockets/index.js, which tells the teacher who left the lesson
+    await redis.set(pulseClass.classKey(session.class_id), session.id, 'EX', 28800);
+    if (session.lesson_session_id) await pulseClass.tellClass(session.class_id);
   }
+  // Students who come later are locked when they join
+  if (access.locked) await pulseClass.lock(session, by(req));
 
   res.status(201).json(session);
+});
+
+// The next made-up student of a practice run answers the open slide.
+router.post('/sessions/:id/practice-answer', async (req, res) => {
+  const { rows: [session] } = await query(
+    "SELECT s.id, s.current_page_id, s.cards_step, s.lesson_id, l.kind FROM classpulse_sessions s JOIN classpulse_lessons l ON l.id = s.lesson_id WHERE s.id = $1 AND s.teacher_id = $2 AND s.is_practice AND s.status = 'active'",
+    [req.params.id, req.user.userId]);
+  if (!session) return res.status(404).json({ error: 'Practice run not found' });
+  res.json({ left: await (session.kind === 'cards' ? cards.practiceStep(session) : pulseClass.practiceAnswer(session)) });
+});
+
+// Websites on the slides that would be blocked for the teacher's students.
+router.get('/lessons/:id/blocked-sites', async (req, res) => {
+  if (!await mayOpenLesson(req.params.id, req)) return res.status(404).json({ error: 'Lesson not found' });
+  res.json(await pulseClass.blockedSites(req.params.id, req.user.userId));
+});
+
+// Opens the lesson again on the devices of students who aren't there. { student_id }
+// does it for one, also when they have it open behind another tab.
+router.post('/sessions/:id/open-again', async (req, res) => {
+  const { rows: [session] } = await query(
+    `SELECT s.id, s.class_id, s.lesson_session_id FROM classpulse_sessions s
+     WHERE s.id = $1 AND s.status = 'active' AND s.lesson_session_id IS NOT NULL AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req)]);
+  const open = session && await pulseClass.openIn(session.lesson_session_id);
+  if (!open) return res.status(409).json({ error: 'This lesson isn’t running in a class' });
+  const { rows: there } = await query(
+    "SELECT student_id FROM classpulse_session_students WHERE session_id = $1 AND last_seen_at > now() - INTERVAL '90 seconds'", [session.id]);
+  const { students: live } = await snapshot(session.class_id);
+  let students = 0;
+  const one = req.body?.student_id;
+  for (const id of Object.keys(live).filter(i => live[i].online && (one ? i === one : !there.some(t => t.student_id === i)))) {
+    // Not in the Penalty Box, in a locked test or in another class
+    if (!(await resolvePolicy(id)).lessonOpenUrls?.includes(open.url)) continue;
+    events.emit('teacher:open_tab_request', { studentId: id, url: open.url });
+    students += 1;
+  }
+  res.json({ students });
 });
 
 // ---------------------------------------------------------------------------
@@ -1090,18 +1275,20 @@ router.get('/sessions', async (req, res) => {
 
   const { rows } = await query(
     `SELECT s.id, s.join_code, s.mode, s.status, s.started_at, s.ended_at, s.class_id,
-            l.title AS lesson_title, c.name AS class_name,
+            l.title AS lesson_title, l.kind, c.name AS class_name,
             (SELECT COUNT(*)::int FROM classpulse_session_students
              WHERE session_id = s.id) AS student_count,
             (SELECT COUNT(*)::int FROM classpulse_responses
-             WHERE session_id = s.id) AS response_count
+             WHERE session_id = s.id)
+            + (SELECT COUNT(*)::int FROM classpulse_card_progress WHERE session_id = s.id) AS response_count
      FROM classpulse_sessions s
      LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
      LEFT JOIN classes c ON c.id = s.class_id
-     WHERE s.teacher_id = $1 OR $2
+     WHERE NOT s.is_practice AND (s.teacher_id = $1 OR $2 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $1))
+       AND ($5::uuid IS NULL OR s.class_id = $5)
      ORDER BY s.started_at DESC
      LIMIT $3 OFFSET $4`,
-    [userId, anyClass, limit, offset]
+    [userId, anyClass, limit, offset, req.query.class_id || null]
   );
   res.json(rows);
 });
@@ -1118,7 +1305,7 @@ router.get('/sessions/:id', async (req, res) => {
      FROM classpulse_sessions s
      LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
      LEFT JOIN classes c ON c.id = s.class_id
-     WHERE s.id = $1 AND (s.teacher_id = $2 OR $3)`,
+     WHERE s.id = $1 AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
     [id, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
@@ -1131,23 +1318,23 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
   const { id: sessionId } = req.params;
 
   const { rows: [session] } = await query(
-    `SELECT s.*, l.title AS lesson_title, c.name AS class_name
+    `SELECT s.*, l.title AS lesson_title, l.kind, c.name AS class_name
      FROM classpulse_sessions s
      LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
      LEFT JOIN classes c ON c.id = s.class_id
-     WHERE s.id = $1 AND (s.teacher_id = $2 OR $3)`,
+     WHERE s.id = $1 AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
     [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
 
   const [{ rows: students }, { rows: pages }] = await Promise.all([
     query(
-      `SELECT ss.student_id, ss.joined_at, ss.last_seen_at, ss.status, ss.current_page_id,
-              u.full_name, u.email
+      `SELECT COALESCE(ss.student_id, ss.practice_id) AS student_id, ss.joined_at, ss.last_seen_at, ss.status, ss.current_page_id,
+              COALESCE(ss.practice_name, u.full_name) AS full_name, u.email
        FROM classpulse_session_students ss
-       JOIN users u ON u.id = ss.student_id
+       LEFT JOIN users u ON u.id = ss.student_id
        WHERE ss.session_id = $1
-       ORDER BY u.full_name`,
+       ORDER BY 6`,
       [sessionId]
     ),
     query(
@@ -1186,7 +1373,10 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
   res.json({
     session,
     students,
+    ...(session.class_id && session.status === 'active' ? await pulseClass.whereabouts(session) : { absent: [], elsewhere: {} }),
     pages,
+    ink: session.current_page_id ? await inkOn(sessionId, session.current_page_id) : null,
+    ...(session.kind === 'cards' && { cards: await cards.forTeacher(session) }),
     questionAggregates,
     pulseScore,
   });
@@ -1202,7 +1392,7 @@ router.post('/sessions/:id/next', async (req, res) => {
     `SELECT s.*, p.position AS current_position
      FROM classpulse_sessions s
      LEFT JOIN classpulse_pages p ON p.id = s.current_page_id
-     WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3)`,
+     WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
     [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
@@ -1221,7 +1411,7 @@ router.post('/sessions/:id/next', async (req, res) => {
     [nextPage.id, sessionId]
   );
 
-  const pageDetail = await getPageForBroadcast(nextPage.id);
+  const pageDetail = await studentPage(nextPage.id, sessionId);
   events.emit('classpulse:page_changed', { sessionId, page: pageDetail, classId: session.class_id });
 
   res.json({ current_page_id: nextPage.id, page: pageDetail });
@@ -1237,7 +1427,7 @@ router.post('/sessions/:id/previous', async (req, res) => {
     `SELECT s.*, p.position AS current_position
      FROM classpulse_sessions s
      LEFT JOIN classpulse_pages p ON p.id = s.current_page_id
-     WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3)`,
+     WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
     [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
@@ -1256,7 +1446,7 @@ router.post('/sessions/:id/previous', async (req, res) => {
     [prevPage.id, sessionId]
   );
 
-  const pageDetail = await getPageForBroadcast(prevPage.id);
+  const pageDetail = await studentPage(prevPage.id, sessionId);
   events.emit('classpulse:page_changed', { sessionId, page: pageDetail, classId: session.class_id });
 
   res.json({ current_page_id: prevPage.id, page: pageDetail });
@@ -1273,7 +1463,7 @@ router.post('/sessions/:id/goto', async (req, res) => {
 
   const { rows: [session] } = await query(
     `SELECT s.* FROM classpulse_sessions s
-     WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3)`,
+     WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
     [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
@@ -1290,7 +1480,7 @@ router.post('/sessions/:id/goto', async (req, res) => {
     [page_id, sessionId]
   );
 
-  const pageDetail = await getPageForBroadcast(page_id);
+  const pageDetail = await studentPage(page_id, sessionId);
   events.emit('classpulse:page_changed', { sessionId, page: pageDetail, classId: session.class_id });
 
   res.json({ current_page_id: page_id, page: pageDetail });
@@ -1307,40 +1497,13 @@ router.post('/sessions/:id/end', async (req, res) => {
     `UPDATE classpulse_sessions
      SET status = 'ended', ended_at = now(),
          teacher_comments = COALESCE($3, teacher_comments)
-     WHERE id = $1 AND status = 'active' AND (teacher_id = $2 OR $4)
+     WHERE id = $1 AND status = 'active' AND (teacher_id = $2 OR $4 OR class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))
      RETURNING *`,
     [sessionId, userId, teacher_comments || null, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Active session not found' });
 
-  // Clear the class→session Redis mapping
-  if (session.class_id) {
-    await redis.del(`classpulse:class:${session.class_id}:session`).catch(() => {});
-  }
-  await redis.del(`classpulse:session:${sessionId}:offtask`).catch(() => {});
-
-  // Release the focus lock — without this, students who were locked to the
-  // session would stay locked after the teacher ends it.
-  if (session.classroom_lock_enabled) {
-    const { rows: lockedStudents } = await query(
-      `SELECT student_id FROM classpulse_session_students WHERE session_id = $1`,
-      [sessionId]
-    );
-    let targets = lockedStudents.map(s => s.student_id);
-    if (session.class_id) {
-      const { rows: roster } = await query(
-        `SELECT student_id FROM class_members WHERE class_id = $1`,
-        [session.class_id]
-      );
-      targets = [...new Set([...targets, ...roster.map(r => r.student_id)])];
-    }
-    for (const student_id of targets) {
-      events.emit('teacher:unlock_request', { studentId: student_id, how: 'classpulse', staffId: userId, adminId: req.user.impersonatedBy?.id });
-    }
-  }
-
-  events.emit('classpulse:session_ended', { sessionId, classId: session.class_id });
-
+  await pulseClass.afterEnd(session, by(req));
   res.json(session);
 });
 
@@ -1351,7 +1514,7 @@ router.get('/sessions/:id/report', async (req, res) => {
   const { id: sessionId } = req.params;
 
   const { rows: [session] } = await query(
-    `SELECT 1 FROM classpulse_sessions WHERE id = $1 AND (teacher_id = $2 OR $3)`,
+    `SELECT 1 FROM classpulse_sessions WHERE id = $1 AND (teacher_id = $2 OR $3 OR class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
     [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Session not found' });
@@ -1364,96 +1527,58 @@ router.get('/sessions/:id/report', async (req, res) => {
 // Sessions — Classroom Lock Integration
 // ---------------------------------------------------------------------------
 
-// Engage ClassPulse focus lock — redirects all joined students to the join page
-// and keeps them there. Uses the existing lock:engage socket event mechanism
-// rather than creating lockdown_sessions records (lighter-weight focus mode).
-router.post('/sessions/:id/lock', async (req, res) => {
-  const { userId } = req.user;
-  const anyClass = !ownClassesOnly(req);
-  const { id: sessionId } = req.params;
-
+// What students can do besides the lesson: { access, filter_id? or websites? }.
+router.put('/sessions/:id/access', async (req, res) => {
   const { rows: [session] } = await query(
-    `UPDATE classpulse_sessions SET classroom_lock_enabled = true
-     WHERE id = $1 AND status = 'active' AND (teacher_id = $2 OR $3)
-     RETURNING join_code, class_id`,
-    [sessionId, userId, anyClass]
-  );
+    `SELECT * FROM classpulse_sessions
+     WHERE id = $1 AND status = 'active' AND NOT is_practice AND (teacher_id = $2 OR $3 OR class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req)]);
   if (!session) return res.status(404).json({ error: 'Active session not found' });
+  await pulseClass.setAccess(session, await pulseClass.readAccess(req.user.userId, req.body || {}, !!session.lesson_session_id), by(req));
+  res.json({ ok: true });
+});
+router.get('/last-access', async (req, res) => res.json(await pulseClass.lastAccess(req.user.userId)));
 
-  const { rows: students } = await query(
-    `SELECT student_id FROM classpulse_session_students
-     WHERE session_id = $1 AND status = 'active'`,
-    [sessionId]
+// The teacher writes on the slide. Students and the class screen see it right away.
+router.put('/sessions/:id/ink', async (req, res) => {
+  const { page_id: pageId, version, keep, items } = req.body;
+  const { rows: [session] } = await query(
+    `SELECT 1 FROM classpulse_sessions s JOIN classpulse_pages p ON p.lesson_id = s.lesson_id AND p.id::text = $4
+     WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req), String(pageId)]
   );
+  if (!session) return res.status(404).json({ error: 'Session or slide not found' });
 
-  // Lock the whole class roster when the session is tied to a class (so the
-  // focus lock reaches students who haven't opened the join page yet), or
-  // just the joined students for an open session. allowPulse tells the
-  // extension to open /pulse/<code> and exempt it from the lock overlay —
-  // without that exemption the lock would block the very page students
-  // answer on.
-  let targets = students.map(s => s.student_id);
-  if (session.class_id) {
-    const { rows: roster } = await query(
-      `SELECT student_id FROM class_members WHERE class_id = $1`,
-      [session.class_id]
-    );
-    targets = [...new Set([...targets, ...roster.map(r => r.student_id)])];
-  }
-
-  const lockedBy = await lockerName(userId);
-  for (const student_id of targets) {
-    events.emit('teacher:lock_request', {
-      studentId:  student_id,
-      lockedBy,
-      staffId:    userId,
-      adminId:    req.user.impersonatedBy?.id,
-      classId:    session.class_id,
-      message:    `ClassPulse session in progress — code: ${session.join_code}`,
-      targetPath: `/pulse/${session.join_code}`,
-      allowPulse: true,
-    });
-  }
-
-  events.emit('classpulse:lock_changed', { sessionId, locked: true, joinCode: session.join_code });
-  res.json({ ok: true, locked_count: targets.length });
+  const result = await withTransaction(async client => {
+    await client.query(`INSERT INTO classpulse_ink (session_id, page_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [req.params.id, pageId]);
+    const { rows: [now] } = await client.query(`SELECT version, items FROM classpulse_ink WHERE session_id = $1 AND page_id = $2 FOR UPDATE`, [req.params.id, pageId]);
+    // Someone else wrote too, such as a co-teacher, or the same teacher on another device
+    if (now.version !== version) return { status: 409, body: { error: 'The slide changed', ink: now } };
+    const next = addInk(now.items, keep, items);
+    if (!next) return { status: 400, body: { error: 'The slide is full. Clear it to write more.' } };
+    await client.query(`UPDATE classpulse_ink SET items = $3, version = version + 1 WHERE session_id = $1 AND page_id = $2`,
+      [req.params.id, pageId, JSON.stringify(next.items)]);
+    return { status: 200, body: { version: version + 1 }, added: next.added };
+  });
+  if (result.added) events.emit('classpulse:ink', { sessionId: req.params.id, pageId, version: version + 1, keep, items: result.added });
+  res.status(result.status).json(result.body);
 });
 
-// Release ClassPulse focus lock
-router.post('/sessions/:id/unlock', async (req, res) => {
-  const { userId } = req.user;
-  const anyClass = !ownClassesOnly(req);
-  const { id: sessionId } = req.params;
-
+// Show the drawings of one question on the class screen, or take them off again.
+router.post('/sessions/:id/board', async (req, res) => {
+  const { question_id: questionId, show } = req.body;
   const { rows: [session] } = await query(
-    `UPDATE classpulse_sessions SET classroom_lock_enabled = false
-     WHERE id = $1 AND status = 'active' AND (teacher_id = $2 OR $3)
-     RETURNING class_id`,
-    [sessionId, userId, anyClass]
+    `UPDATE classpulse_sessions s SET board_question_ids =
+       CASE WHEN $4 THEN array_append(array_remove(board_question_ids, q.id), q.id)
+            ELSE array_remove(board_question_ids, q.id) END
+     FROM classpulse_questions q JOIN classpulse_pages p ON p.id = q.page_id
+     WHERE s.id = $1 AND q.id = $5 AND p.lesson_id = s.lesson_id AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))
+     RETURNING s.board_question_ids`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req), show === true, questionId]
   );
-  if (!session) return res.status(404).json({ error: 'Active session not found' });
-
-  // Mirror the lock route's targeting: the lock reaches the whole class
-  // roster (not just joined students), so the release has to as well.
-  const { rows: students } = await query(
-    `SELECT student_id FROM classpulse_session_students WHERE session_id = $1`,
-    [sessionId]
-  );
-  let targets = students.map(s => s.student_id);
-  if (session.class_id) {
-    const { rows: roster } = await query(
-      `SELECT student_id FROM class_members WHERE class_id = $1`,
-      [session.class_id]
-    );
-    targets = [...new Set([...targets, ...roster.map(r => r.student_id)])];
-  }
-
-  for (const student_id of targets) {
-    events.emit('teacher:unlock_request', { studentId: student_id, how: 'classpulse', staffId: userId, adminId: req.user.impersonatedBy?.id });
-  }
-
-  events.emit('classpulse:lock_changed', { sessionId, locked: false });
-  res.json({ ok: true });
+  if (!session) return res.status(404).json({ error: 'Session or question not found' });
+  events.emit('classpulse:answers_changed', { sessionId: req.params.id });
+  res.json(session);
 });
 
 // ---------------------------------------------------------------------------
@@ -1470,7 +1595,7 @@ router.post('/responses/:responseId/flag', async (req, res) => {
   const { rows: [resp] } = await query(
     `SELECT r.id, r.session_id FROM classpulse_responses r
      JOIN classpulse_sessions s ON s.id = r.session_id
-     WHERE r.id = $1 AND (s.teacher_id = $2 OR $3)`,
+     WHERE r.id = $1 AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
     [responseId, userId, anyClass]
   );
   if (!resp) return res.status(404).json({ error: 'Response not found' });
@@ -1484,6 +1609,7 @@ router.post('/responses/:responseId/flag', async (req, res) => {
       [responseId, userId, reason || null]
     );
   });
+  events.emit('classpulse:answers_changed', { sessionId: resp.session_id });
 
   res.json({ ok: true });
 });
@@ -1494,15 +1620,16 @@ router.delete('/responses/:responseId/flag', async (req, res) => {
   const { responseId } = req.params;
 
   const { rows: [resp] } = await query(
-    `SELECT r.id FROM classpulse_responses r
+    `SELECT r.id, r.session_id FROM classpulse_responses r
      JOIN classpulse_sessions s ON s.id = r.session_id
-     WHERE r.id = $1 AND (s.teacher_id = $2 OR $3)`,
+     WHERE r.id = $1 AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
     [responseId, userId, anyClass]
   );
   if (!resp) return res.status(404).json({ error: 'Response not found' });
 
   await query(`UPDATE classpulse_responses SET is_flagged = false WHERE id = $1`, [responseId]);
   await query(`DELETE FROM classpulse_flags WHERE response_id = $1`, [responseId]);
+  events.emit('classpulse:answers_changed', { sessionId: resp.session_id });
 
   res.status(204).end();
 });
@@ -1513,9 +1640,9 @@ router.post('/responses/:responseId/hide', async (req, res) => {
   const { responseId } = req.params;
 
   const { rows: [resp] } = await query(
-    `SELECT r.id, r.is_hidden FROM classpulse_responses r
+    `SELECT r.id, r.is_hidden, r.session_id FROM classpulse_responses r
      JOIN classpulse_sessions s ON s.id = r.session_id
-     WHERE r.id = $1 AND (s.teacher_id = $2 OR $3)`,
+     WHERE r.id = $1 AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
     [responseId, userId, anyClass]
   );
   if (!resp) return res.status(404).json({ error: 'Response not found' });
@@ -1524,41 +1651,10 @@ router.post('/responses/:responseId/hide', async (req, res) => {
     `UPDATE classpulse_responses SET is_hidden = NOT is_hidden WHERE id = $1`,
     [responseId]
   );
+  events.emit('classpulse:answers_changed', { sessionId: resp.session_id });
   res.json({ is_hidden: !resp.is_hidden });
 });
 
-// ---------------------------------------------------------------------------
-// Helper: fetch a page with student-safe question data for socket broadcast
-// ---------------------------------------------------------------------------
-
-async function getPageForBroadcast(pageId) {
-  const { rows: [page] } = await query(
-    `SELECT id, position, content_type, title, body, student_instructions, image_url
-     FROM classpulse_pages WHERE id = $1`,
-    [pageId]
-  );
-  if (!page) return null;
-
-  const { rows: questions } = await query(
-    `SELECT id, question_type, prompt, settings, position
-     FROM classpulse_questions WHERE page_id = $1 ORDER BY position`,
-    [pageId]
-  );
-  const { rows: options } = await query(
-    `SELECT o.id, o.text, o.position, o.question_id
-     FROM classpulse_question_options o
-     WHERE o.question_id = ANY($1::uuid[]) ORDER BY o.question_id, o.position`,
-    [questions.map(q => q.id)]
-  );
-  const optsByQ = {};
-  for (const o of options) {
-    if (!optsByQ[o.question_id]) optsByQ[o.question_id] = [];
-    optsByQ[o.question_id].push({ id: o.id, text: o.text, position: o.position });
-  }
-  return {
-    ...page,
-    questions: questions.map(q => ({ ...q, options: optsByQ[q.id] || [] })),
-  };
-}
+router.use(answerError);
 
 module.exports = router;

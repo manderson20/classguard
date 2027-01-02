@@ -1,6 +1,6 @@
 {
   "name": "classguard-backend",
-  "version": "0.80.4",
+  "version": "0.84.0",
   "description": "ClassGuard API server, WebSocket hub, and background services",
   "main": "src/index.js",
   "scripts": {
@@ -34,6 +34,7 @@
     "nodemailer": "^10.0.2",
     "pdfkit": "^0.20.2",
     "pg": "^8.23.0",
+    "qrcode-generator": "^2.0.4",
     "socket.io": "^4.8.4",
     "ssh2": "^2.0.0",
     "uuid": "^14.0.3"

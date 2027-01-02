@@ -1,5 +1,7 @@
 const { randomInt } = require('crypto');
 const { query } = require('../db');
+const { forTeacher } = require('./classpulseCards');
+const { isRight, parseDrawing } = require('./classpulseAnswers');
 
 // ---------------------------------------------------------------------------
 // Join Code
@@ -37,12 +39,12 @@ async function generateUniqueJoinCode() {
 async function calcPulseScore(sessionId, focusData = null) {
   const [{ rows: students }, { rows: responses }, { rows: session }] = await Promise.all([
     query(
-      `SELECT student_id FROM classpulse_session_students
+      `SELECT COALESCE(student_id, practice_id) AS student_id FROM classpulse_session_students
        WHERE session_id = $1 AND status = 'active'`,
       [sessionId]
     ),
     query(
-      `SELECT r.student_id, r.question_id, r.option_ids, r.text_value, r.numeric_value,
+      `SELECT COALESCE(r.student_id, r.practice_id) AS student_id, r.question_id, r.option_ids, r.text_value, r.numeric_value,
               q.question_type, q.settings
        FROM classpulse_responses r
        JOIN classpulse_questions q ON q.id = r.question_id
@@ -80,9 +82,8 @@ async function calcPulseScore(sessionId, focusData = null) {
     : 0;
 
   // Comprehension: aggregate across responses where a meaningful score exists.
-  // - multiple_choice / true_false: % of responses matching a correct option
-  // - short_answer / exit_ticket: proxy = participation (no auto-grade)
-  // - numeric: normalized against settings.max (if set), else participation proxy
+  // - questions with a right answer: % of answers that are right
+  // - everything else: proxy = participation
   // - mood / rating: normalized against scale max
   let comprehensionTotal = 0;
   let comprehensionSamples = 0;
@@ -94,17 +95,15 @@ async function calcPulseScore(sessionId, focusData = null) {
   }
 
   for (const [qId, { type, settings, rows: qResponses }] of Object.entries(byQuestion)) {
-    if (type === 'multiple_choice' || type === 'true_false') {
-      const { rows: correctOptions } = await query(
+    if (['multiple_choice', 'true_false', 'number', 'short_answer'].includes(type)) {
+      const { rows: right } = await query(
         `SELECT id FROM classpulse_question_options WHERE question_id = $1 AND is_correct = true`,
         [qId]
       );
-      if (!correctOptions.length) continue;
-      const correctIds = new Set(correctOptions.map(o => o.id));
-      const correct = qResponses.filter(r =>
-        r.option_ids && r.option_ids.some(id => correctIds.has(id))
-      ).length;
-      comprehensionTotal += Math.round((correct / qResponses.length) * 100);
+      const question = { question_type: type, settings, right_ids: right.map(o => o.id) };
+      const marks = qResponses.map(r => isRight(question, r)).filter(m => m !== null);
+      if (!marks.length) continue;
+      comprehensionTotal += Math.round((marks.filter(Boolean).length / marks.length) * 100);
       comprehensionSamples++;
     } else if (type === 'rating') {
       const max = settings?.scale_max ?? 5;
@@ -116,7 +115,6 @@ async function calcPulseScore(sessionId, focusData = null) {
         comprehensionSamples++;
       }
     }
-    // short_answer, exit_ticket, paragraph: no comprehension signal; skip
   }
 
   const comprehension = comprehensionSamples > 0
@@ -145,7 +143,7 @@ async function calcPulseScore(sessionId, focusData = null) {
 // ---------------------------------------------------------------------------
 
 async function aggregateResponses(sessionId, questionId) {
-  const [{ rows: question }, { rows: responses }, { rows: options }] = await Promise.all([
+  const [{ rows: question }, { rows: all }, { rows: options }] = await Promise.all([
     query(
       `SELECT q.*, p.lesson_id FROM classpulse_questions q
        JOIN classpulse_pages p ON p.id = q.page_id
@@ -153,10 +151,11 @@ async function aggregateResponses(sessionId, questionId) {
       [questionId]
     ),
     query(
-      `SELECT r.*, u.full_name
+      `SELECT r.*, COALESCE(u.full_name, ss.practice_name) AS full_name, COALESCE(r.student_id, r.practice_id) AS student_id
        FROM classpulse_responses r
-       JOIN users u ON u.id = r.student_id
-       WHERE r.session_id = $1 AND r.question_id = $2 AND r.is_hidden = false
+       LEFT JOIN users u ON u.id = r.student_id
+       LEFT JOIN classpulse_session_students ss ON ss.session_id = r.session_id AND ss.practice_id = r.practice_id
+       WHERE r.session_id = $1 AND r.question_id = $2
        ORDER BY r.submitted_at`,
       [sessionId, questionId]
     ),
@@ -168,9 +167,10 @@ async function aggregateResponses(sessionId, questionId) {
 
   if (!question.length) return null;
   const q = question[0];
+  const responses = all.filter(r => !r.is_hidden);
 
   let aggregate = null;
-  if (q.question_type === 'multiple_choice' || q.question_type === 'true_false') {
+  if (['multiple_choice', 'true_false', 'poll'].includes(q.question_type)) {
     const tally = {};
     for (const o of options) tally[o.id] = { text: o.text, is_correct: o.is_correct, count: 0 };
     for (const r of responses) {
@@ -181,23 +181,32 @@ async function aggregateResponses(sessionId, questionId) {
     aggregate = { type: 'tally', options: Object.entries(tally).map(([id, v]) => ({ id, ...v })) };
   } else if (q.question_type === 'short_answer' || q.question_type === 'exit_ticket') {
     aggregate = { type: 'list' };
+  } else if (['draw', 'drag', 'number'].includes(q.question_type)) {
+    aggregate = { type: q.question_type };
   }
+
+  const marked = { ...q, right_ids: options.filter(o => o.is_correct).map(o => o.id) };
+  const shape = (r, i) => ({
+    id:             r.id,
+    student_id:     r.student_id,
+    anonymousOrder: i + 1,
+    text_value:     r.text_value,
+    numeric_value:  r.numeric_value === null ? null : Number(r.numeric_value),
+    option_ids:     r.option_ids,
+    drawing:        parseDrawing(r.drawing_data),
+    is_right:       isRight(marked, r),
+    submitted_at:   r.submitted_at,
+    is_flagged:     r.is_flagged,
+    // name is included here for the teacher-only REST response;
+    // the socket fan-out strips the name before broadcasting
+    student_name:   r.full_name,
+  });
 
   return {
     question:  { id: q.id, type: q.question_type, prompt: q.prompt, settings: q.settings, options },
-    responses: responses.map((r, i) => ({
-      id:             r.id,
-      student_id:     r.student_id,
-      anonymousOrder: i + 1,
-      text_value:     r.text_value,
-      numeric_value:  r.numeric_value,
-      option_ids:     r.option_ids,
-      submitted_at:   r.submitted_at,
-      is_flagged:     r.is_flagged,
-      // name is included here for the teacher-only REST response;
-      // the socket fan-out strips the name before broadcasting
-      student_name:   r.full_name,
-    })),
+    responses: responses.map(shape),
+    // Only for the teacher's page, to show them again
+    hidden:    all.filter(r => r.is_hidden).map(shape),
     aggregate,
     total_responses: responses.length,
   };
@@ -211,7 +220,7 @@ async function buildSessionReport(sessionId) {
   const [{ rows: [session] }, { rows: students }, { rows: allResponses }] = await Promise.all([
     query(
       `SELECT s.*, u.full_name AS teacher_name,
-              l.title AS lesson_title, c.name AS class_name
+              l.title AS lesson_title, l.kind, c.name AS class_name
        FROM classpulse_sessions s
        JOIN users u ON u.id = s.teacher_id
        LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
@@ -229,7 +238,8 @@ async function buildSessionReport(sessionId) {
       [sessionId]
     ),
     query(
-      `SELECT r.*, q.prompt, q.question_type, p.title AS page_title, p.position
+      `SELECT r.*, q.prompt, q.question_type, q.settings, q.points, p.title AS page_title, p.position,
+              p.id AS page_id, p.image_url
        FROM classpulse_responses r
        JOIN classpulse_questions q ON q.id = r.question_id
        JOIN classpulse_pages p ON p.id = q.page_id
@@ -263,7 +273,10 @@ async function buildSessionReport(sessionId) {
     : Date.now() - new Date(session.started_at);
   const durationMin = Math.round(durationMs / 60_000);
 
-  const respondingStudents = new Set(allResponses.map(r => r.student_id)).size;
+  const flashcards = session.kind === 'cards' ? await forTeacher(session) : null;
+  const { rows: marked } = flashcards
+    ? await query('SELECT person, COUNT(*)::int AS cards FROM classpulse_card_progress WHERE session_id = $1 GROUP BY person', [sessionId]) : { rows: [] };
+  const respondingStudents = new Set([...allResponses.map(r => r.student_id), ...marked.map(m => m.person)]).size;
   const participationPct = students.length > 0
     ? Math.round((respondingStudents / students.length) * 100)
     : 0;
@@ -278,6 +291,10 @@ async function buildSessionReport(sessionId) {
         question_type: r.question_type,
         page_title:    r.page_title,
         page_position: r.position,
+        page_id:       r.page_id,
+        image_url:     r.image_url,
+        settings:      r.settings,
+        points:        r.points === null ? null : Number(r.points),
         options:       optionsByQuestion[r.question_id] || [],
         responses:     [],
       };
@@ -285,14 +302,17 @@ async function buildSessionReport(sessionId) {
     byQuestion[r.question_id].responses.push({
       student_id:    r.student_id,
       text_value:    r.text_value,
-      numeric_value: r.numeric_value,
+      numeric_value: r.numeric_value === null ? null : Number(r.numeric_value),
       option_ids:    r.option_ids,
+      drawing:       parseDrawing(r.drawing_data),
+      is_right:      isRight({ ...r, right_ids: (optionsByQuestion[r.question_id] || []).filter(o => o.is_correct).map(o => o.id) }, r),
       submitted_at:  r.submitted_at,
       is_flagged:    r.is_flagged,
     });
   }
 
   return {
+    ...(flashcards && { cards: flashcards }),
     session: {
       id:               session.id,
       join_code:        session.join_code,
@@ -313,7 +333,7 @@ async function buildSessionReport(sessionId) {
     },
     students,
     questions: Object.values(byQuestion).sort((a, b) => a.page_position - b.page_position),
-    total_responses: allResponses.length,
+    total_responses: allResponses.length + marked.reduce((n, m) => n + m.cards, 0),
     flagged_count:   allResponses.filter(r => r.is_flagged).length,
   };
 }

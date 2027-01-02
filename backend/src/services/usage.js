@@ -28,7 +28,7 @@ const FEATURES = [
     sql: `SELECT teacher_id, created_at FROM teacher_actions WHERE action_type = 'live_view' AND {in created_at}
           UNION ALL SELECT viewer_id, created_at FROM device_view_audit WHERE action = 'live_view_started' AND {in created_at}` },
   { key: 'classpulse', name: 'ClassPulse', unit: ['session', 'sessions'], metric: 'ClassPulse sessions started',
-    sql: 'SELECT teacher_id, started_at FROM classpulse_sessions WHERE {in started_at}' },
+    sql: 'SELECT teacher_id, started_at FROM classpulse_sessions WHERE NOT is_practice AND {in started_at}' },
   { key: 'chat', name: 'Chat', unit: ['message', 'messages'], metric: 'Chat messages sent by staff',
     sql: 'SELECT sender_id, created_at FROM chat_messages WHERE {in created_at}' },
   { key: 'unblock_requests', name: 'Unblock Requests', unit: ['asked or answered', 'asked or answered'], metric: 'Unblock requests asked or answered by staff',
@@ -57,7 +57,7 @@ const PAGES = {
   '/admin/browser-history': 'Browser History', '/admin/chat': 'Chat Audit', '/admin/ai-chats': 'AI Chats', '/admin/device-view-audit': 'Device View Audit',
   '/admin/impersonation-audit': 'Impersonation Audit', '/admin/ai': 'AI Classifier', '/admin/safety-alerts': 'Safety Alerts',
   '/admin/filter-bypass': 'Filter Bypass Alerts', '/admin/school-filters': 'School Filters', '/admin/unblock-requests': 'Unblock Requests',
-  '/admin/infoseciq': 'Infosec IQ', '/admin/classpulse': 'ClassPulse Admin',
+  '/admin/infoseciq': 'Infosec IQ', '/admin/classpulse': 'ClassPulse Admin', '/admin/student-cards': 'Student Cards',
   '/admin/dns/logs': 'DNS Logs', '/admin/dns/stats': 'DNS Statistics', '/admin/dns/records': 'DNS Records', '/admin/radius': 'Network Access (RADIUS)',
   '/admin/ipam': 'IP Address Management', '/admin/dhcp': 'DHCP', '/admin/dhcpv6': 'DHCPv6', '/admin/windows-import': 'Windows Import',
   '/admin/network': 'Network Infrastructure', '/admin/network-tools': 'Network Tools', '/admin/phones': 'Phone System',

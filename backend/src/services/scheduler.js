@@ -31,6 +31,7 @@ const fleetSync = require('./fleetSync');
 const aiChats = require('./aiChats');
 const macLocation = require('./macLocation');
 const macControl = require('./macControl');
+const { adopt, endForClass } = require('./classpulseClass');
 const staffCodes = require('./staffCodes');
 const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
@@ -372,12 +373,13 @@ async function autoStartLessons(at = new Date()) {
   // start (bad data, or one crossing midnight) gets no automatic end.
   for (const { class_id, teacher_id, start_time, end_time } of rows) {
     try {
-      await query(
+      const { rows: [lesson] } = await query(
         `INSERT INTO lesson_sessions (class_id, teacher_id, name, is_active, auto_started, restriction_mode, ends_at)
          VALUES ($1, $2, 'Auto-started (bell schedule)', true, true, 'monitor',
-                 CASE WHEN $3::time > $4::time THEN ($5::date + $3::time) AT TIME ZONE $6 END)`,
+                 CASE WHEN $3::time > $4::time THEN ($5::date + $3::time) AT TIME ZONE $6 END) RETURNING id`,
         [class_id, teacher_id, end_time, start_time, now.date, zone]
       );
+      await adopt(class_id, lesson.id);
       const studentIds = await invalidatePoliciesForClass(class_id);
       for (const sid of studentIds) events.emit('policy:updated', { studentId: sid });
     } catch (err) {
@@ -409,6 +411,7 @@ async function endScheduledLessons() {
       events.emit('teacher:unlock_request', { studentId: sid, how: 'class_ended' });
     }
     await macControl.unblockApps({ classId: class_id });
+    await endForClass(class_id, { classOver: true });
   }
   console.log(`[scheduler] ended ${rows.length} class session(s) at their scheduled end`);
 }
@@ -779,10 +782,12 @@ function startScheduler() {
   nightly('03:30', async () => {
     try {
       const { rows } = await query(`SELECT value FROM settings WHERE key = 'classpulse_response_retention_days'`);
+      // A practice run that was left open
+      await query("DELETE FROM classpulse_sessions WHERE is_practice AND started_at < NOW() - INTERVAL '12 hours'");
       const days = parseInt(rows[0]?.value, 10);
       if (!days || days <= 0) return;
-      await query(
-        `DELETE FROM classpulse_responses
+      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples']) await query(
+        `DELETE FROM ${table}
          WHERE session_id IN (
            SELECT id FROM classpulse_sessions
            WHERE ended_at IS NOT NULL
@@ -826,6 +831,7 @@ function startScheduler() {
     require('./evidenceRetention').prune().catch(err => console.error('[scheduler] screenshot and chat file prune error:', err.message));
     require('./usageRetention').prune().catch(err => console.error('[scheduler] screen time and app use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
+    require('./studentCards').prune().catch(err => console.error('[scheduler] student cards prune error:', err.message));
     staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));
     require('./usage').prune().catch(err => console.error('[scheduler] page use prune error:', err.message));
     lockHistory.prune().catch(err => console.error('[scheduler] lock-history prune error:', err.message));
