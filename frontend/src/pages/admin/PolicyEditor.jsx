@@ -224,7 +224,7 @@ function SettingsTab({ policy, policyId, map, mayEdit }) {
           <PageChoice label="Applies To" value={form.for_staff} onChange={v => f({ for_staff: v })} options={[[false, 'Students'], [true, 'Staff']]} />
           <p className="text-sm text-slate-600">
             {form.for_staff
-              ? 'Only staff in its OUs, in Chrome on the school’s computers. Staff are never locked, and what they open isn’t saved.'
+              ? 'Only staff in its OUs, in Chrome on the school’s computers and in every app on Macs with the Mac app. Staff are never locked, and what they open isn’t saved.'
               : 'Only students. It never reaches staff, even in the same OU.'}{' '}
             <Link to="/help/staff-policies" className="text-primary-700 hover:underline">Learn More</Link>
           </p>

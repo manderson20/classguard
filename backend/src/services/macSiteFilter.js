@@ -1,4 +1,4 @@
-// Which sites the ClassGuard app lets a student's Mac connect to, in any app.
+// Which sites the ClassHawk app lets a Mac connect to, in any app.
 //
 // The Mac only knows the name of a site, not the page. It asks here about each
 // name and keeps the answer for a while. The rules are the ones the student's
@@ -8,6 +8,9 @@
 // policies) go for browsers alone: an app such as Word connects to many sites
 // nobody would list. Chrome is left to the extension, which can tell a page
 // from the parts it is made of.
+//
+// On a staff member's Mac, their staff policy counts (staffFilter.js). Nothing about
+// it is saved except how many sites were blocked that day.
 const crypto = require('crypto');
 const { query } = require('../db');
 const redis = require('../redis');
@@ -21,11 +24,13 @@ const { isOn } = require('./dryRun');
 const { siteRule, districtBlock } = require('./siteRules');
 const policyLevels = require('./policyLevels');
 const { locationOf } = require('./studentLocation');
+const staffFilter = require('./staffFilter');
 
 const KEEP_ALLOWED_S = 300;
 const KEEP_BLOCKED_S = 60;
 const CONTEXT_MS     = 5_000;
 const LOG_EVERY_S    = 300;
+const SCRAMBLE       = crypto.randomBytes(16).toString('hex');
 
 // By the ID each app is signed with. Also covers their helpers (….helper).
 const OTHER_BROWSERS = [
@@ -93,20 +98,36 @@ async function blockReason(host, app, { policy, allowed, always = allowed }, loo
 
 const OFF = { on: false };
 
+// A change in any of these makes the Mac forget its answers.
+function revOf(userId, { policy, allowed, always, dryRun }) {
+  const { mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains,
+    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked, closest, blocklistIds, final } = policy;
+  return crypto.createHash('sha256').update(JSON.stringify([
+    userId, mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains, allowed, always, dryRun,
+    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked, closest, blocklistIds, final,
+  ])).digest('hex').slice(0, 16);
+}
+
+// A Mac with the app is the school's. The policy already holds the sites that are
+// always allowed, and is open in Passive Mode or without a policy for staff.
+async function staffContext(userId, ip) {
+  const policy = await staffFilter.policyFor(userId, { ip, schoolDevice: true });
+  if (policy.mode === 'open') return OFF;
+  const context = { on: true, staff: true, policy, allowed: [], always: [], dryRun: false };
+  return { ...context, rev: revOf(userId, context) };
+}
+
 async function loadContext(serial, ip) {
   const { rows: [mac] } = await query('SELECT never_cover FROM mac_app_devices WHERE serial_number = $1', [serial]);
   const user = await assignedUser(serial);
-  if (!user || user.role !== 'student' || mac?.never_cover || await includesNeverLocked([user.id])) return OFF;
+  if (!user || mac?.never_cover) return OFF;
+  if (user.role !== 'student') return staffContext(user.id, ip);
+  if (await includesNeverLocked([user.id])) return OFF;
   const [policy, { rows: overrides }, dryRun] = await Promise.all([
     locationOf(ip).then(place => resolvePolicy(user.id, place)), query('SELECT domain, in_lessons FROM allowlist_overrides ORDER BY domain'), isOn(user.id),
   ]);
   const context = { on: true, studentId: user.id, policy, allowed: overrides.map(r => r.domain), always: overrides.filter(r => r.in_lessons).map(r => r.domain), dryRun };
-  const { mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains,
-    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked, closest, blocklistIds, final } = policy;
-  context.rev = crypto.createHash('sha256').update(JSON.stringify([
-    user.id, mode, resolvedAllowDomains, resolvedDenyDomains, blockedCategories, defaultAction, lockdownTargetUrl, penaltyAllowDomains, context.allowed, context.always, context.dryRun,
-    lessonDenyDomains, lessonBlockedCategories, lessonAllowDomains, schoolAllowDomains, lessonSchoolBlocked, closest, blocklistIds, final,
-  ])).digest('hex').slice(0, 16);
+  context.rev = revOf(user.id, context);
   return context;
 }
 
@@ -134,16 +155,35 @@ async function record({ serial, host, reason, ip, studentId, policy, dryRun }) {
   await redis.xadd('classguard:dns-log', 'MAXLEN', '~', 2_000_000, '*', ...Object.entries(entry).flat());
 }
 
-function explain(serial, host, app, reason) {
-  // Other apps connect in the background, where a message would only confuse.
-  if (!isOtherBrowser(app)) return;
-  if (reason === 'lesson_mode') return notify(serial, 'Your teacher has limited which sites are open right now.');
-  if (/^(category:|deny_list)/.test(reason) && host.replace(/^www\./, '').split('.').length === 2) {
-    notify(serial, `${host.replace(/^www\./, '')} is blocked by your school.`);
-  }
+// The name of the site someone tried to open in a browser other than Chrome, or null.
+// Other apps connect in the background, and so do the parts of a page.
+function openedSite(host, app, reason) {
+  const site = host.replace(/^www\./, '');
+  return isOtherBrowser(app) && /^(category:|deny_list)/.test(reason) && site.split('.').length === 2 ? site : null;
 }
 
-// With no host, only says whether to filter. `rev` changes with the student's
+function explain(serial, host, app, reason, staff) {
+  if (reason === 'lesson_mode' && isOtherBrowser(app)) return notify(serial, 'Your teacher has limited which sites are open right now.');
+  const site = openedSite(host, app, reason);
+  if (site) notify(serial, `${site} is blocked by your school.${staff ? ' To ask for it, open it in Chrome.' : ''}`);
+}
+
+// Adds one to the day for a staff member, without the name of the site. The same site
+// again within a few minutes is the browser trying again. That is only remembered here
+// in memory, scrambled, so that it is never written down. Chrome counts its own pages.
+const counted = new Map();
+async function countForStaff(serial, host, app, reason) {
+  const site = openedSite(host, app, reason);
+  if (!site) return;
+  const key = crypto.createHash('sha256').update(`${SCRAMBLE}${serial} ${site}`).digest('base64');
+  const now = Date.now();
+  for (const [old, until] of counted) { if (until > now) break; counted.delete(old); }
+  if (counted.has(key)) return;
+  counted.set(key, now + LOG_EVERY_S * 1000);
+  await staffFilter.addToDay();
+}
+
+// With no host, only says whether to filter. `rev` changes with the person's
 // rules, which tells the Mac to forget its answers.
 async function answer({ serial, host: name, app, ip, config }) {
   if (!name) {
@@ -154,7 +194,8 @@ async function answer({ serial, host: name, app, ip, config }) {
   }
   const context = config.site_filter ? await contextOf(serial, ip) : OFF;
   if (!context.on) return OFF;
-  const base = { on: true, administrators: config.gate_administrators, rev: context.rev };
+  // Staff are often administrators of their own Mac.
+  const base = { on: true, administrators: context.staff || config.gate_administrators, rev: context.rev };
   if (!name) return base;
   const host = cleanHost(name);
   if (!host || host === hostOf(config.server_url) || (await siteMove.names()).includes(host)) return { ...base, blocked: false, seconds: KEEP_ALLOWED_S };
@@ -164,8 +205,9 @@ async function answer({ serial, host: name, app, ip, config }) {
     isBlocklisted,
   });
   if (reason) {
-    if (!context.dryRun) explain(serial, host, app, reason);
-    record({ serial, host, reason, ip, ...context }).catch(err => console.error('[mac-site-filter]', err.message));
+    if (!context.dryRun) explain(serial, host, app, reason, context.staff);
+    (context.staff ? countForStaff(serial, host, app, reason) : record({ serial, host, reason, ip, ...context }))
+      .catch(err => console.error('[mac-site-filter]', err.message));
   }
   const blocked = !!reason && !context.dryRun;
   return { ...base, blocked, seconds: blocked ? KEEP_BLOCKED_S : KEEP_ALLOWED_S };
