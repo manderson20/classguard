@@ -36,7 +36,7 @@ async function theirClass(req, { mainOnly = false, id = req.params.id } = {}) {
   const { rows: [cls] } = pages.UUID.test(id) ? await query('SELECT * FROM classes WHERE id = $1', [id]) : { rows: [] };
   if (!cls) throw fail(404, 'Class not found');
   if (cls.teacher_id === req.user.userId || await reachesClass(req, cls.id)) return cls;
-  if (!(await teachesClass(req.user.userId, cls.id))) throw fail(403, 'Forbidden');
+  if (!(await teachesClass(req.user.userId, cls.id))) throw fail(403, 'You can\'t open this class. It isn\'t one of your classes or schools.');
   if (mainOnly) throw fail(403, 'Only the main teacher of this class can change that');
   return cls;
 }

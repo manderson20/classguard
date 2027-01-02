@@ -1,7 +1,7 @@
--- More pages work for a role that is limited to some schools or Google OUs: Classes, Live
+-- More pages work for a role limited to some schools or Google OUs (v0.80.2): Classes, Live
 -- Class, Dashboard, Reports, Chat Audit and App Use. Only replaces text that ClassGuard
 -- shipped, and adds sections, so what a school edited itself stays.
-UPDATE kb_articles SET updated_at = NOW(), content = replace(content,
+UPDATE kb_articles SET content_version = '0.80.2', updated_at = NOW(), content = replace(content,
   'They have a pin on this page: **Penalty Box**, **Unblock Requests**, **Screenshots**, **Filter Bypass Alerts**, **AI Chats**, **Browser History**, **Screen Time**, **Users** and a student''s page. A limited role doesn''t open any other administrator page.',
   'They have a pin on this page: **Dashboard**, **Classes** and the live class, **Penalty Box**, **Unblock Requests**, **Screenshots**, **Filter Bypass Alerts**, **AI Chats**, **Chat Audit**, **Browser History**, **Screen Time**, **App Use**, **Reports**, **Users** and a student''s page. A limited role doesn''t open any other administrator page, such as policies, network and settings.')
 WHERE slug = 'roles-permissions';
@@ -22,7 +22,7 @@ BEGIN
     ARRAY['chat-audit', '**Administrators of one school**', $kb$**Administrators of one school** read the conversations in which every student belongs to their school, when their role is limited to it. Conversations with a student of another school as well go to people whose role covers the whole district.$kb$],
     ARRAY['mac-app-use', '**Administrators of one school**', $kb$**Administrators of one school** see the computers of people in their school when their role is limited to it. Computers that aren't assigned to anyone aren't shown.$kb$]
   ] LOOP
-    UPDATE kb_articles SET content = rtrim(content, E'\n') || E'\n\n' || c[3], updated_at = NOW()
+    UPDATE kb_articles SET content = rtrim(content, E'\n') || E'\n\n' || c[3], content_version = '0.80.2', updated_at = NOW()
     WHERE slug = c[1] AND position(c[2] IN content) = 0;
   END LOOP;
 END $$;

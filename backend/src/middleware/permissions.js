@@ -32,7 +32,7 @@ const requirePermission = (...args) => {
     const held = needed.filter(p => can(req.user, p));
     const inPlaces = options.places ? needed.filter(p => limitsOf(req.user, p)) : [];
     if (held.length || inPlaces.length) {
-      req.allowedBy = [...new Set([...held, ...inPlaces])]; // for services/classReach.js
+      req.allowedBy = [...new Set([...held, ...inPlaces])]; // for services/classReach.js and changeRecorder.js
       return next();
     }
     res.status(403).json({ error: deniedMessage(needed[0]), permission: needed[0] });

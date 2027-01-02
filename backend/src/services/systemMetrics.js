@@ -27,6 +27,8 @@ const { KEYS: CONFIG_KEYS, configured } = require('./integrationConfig');
 const radiusLdap = require('./radiusLdap');
 const screenshotCopies = require('./screenshotCopies');
 const deviceProtection = require('./deviceProtection');
+const usage = require('./usage');
+const changeLog = require('./changeLog');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
 const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
@@ -175,6 +177,18 @@ const SECTIONS = [
       ]);
       return { ...b, ...r };
     },
+  },
+  {
+    id: 'usage', name: 'ClassGuard use by staff', areas: ['staff_analytics', 'change_log'], slow: true,
+    metrics: {
+      usage_staff_accounts: { name: 'Staff accounts' },
+      usage_staff_24h:      { name: 'Staff who used ClassGuard, last 24 hours' },
+      usage_staff_7d:       { name: 'Staff who used ClassGuard, last 7 days' },
+      usage_staff_30d:      { name: 'Staff who used ClassGuard, last 30 days' },
+      ...Object.fromEntries(usage.FEATURES.map(f => [`usage_${f.key}_24h`, { name: `${f.metric}, last 24 hours` }])),
+      usage_changes_24h:    { name: 'Changes made by staff, last 24 hours', description: 'Settings, policies and everything else under ClassGuard Usage > Changes.' },
+    },
+    collect: async () => ({ ...await usage.totals(), usage_changes_24h: await changeLog.count24h() }),
   },
   {
     id: 'dhcp', name: 'DHCP', areas: ['dhcp'],
@@ -559,7 +573,7 @@ const NOT_MONITORED = {
   class_unblock: 'counted under unblock_requests', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', penalty_box_ask: 'counted under penalty_box_requests', penalty_box_release: 'access only', penalty_box_place: 'access only', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', pc_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
   my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
-  staff_analytics: 'about people', screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',
+  screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',
   passive_classes: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
   device_view_audit: 'an audit trail', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
   infoseciq: 'another service', dns_records: 'setup only', radius_secrets: 'access only', network_tools: 'run by hand',

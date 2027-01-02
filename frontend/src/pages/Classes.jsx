@@ -7,6 +7,7 @@ import api from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { classColors, classTitle } from '../lib/classes';
 import { many } from '../lib/filters';
+import { Covers } from '../components/page/PageHeader';
 import NewClassModal from '../components/NewClassModal';
 import ClassCard from '../components/classes/ClassCard';
 import CheckWebsiteModal from '../components/classes/CheckWebsiteModal';
@@ -80,7 +81,8 @@ export default function Classes() {
     <div className="p-6 max-w-7xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <h1 className="text-2xl font-bold text-slate-900">{mine ? 'My Classes' : 'All Classes'}</h1>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {!mine && <Covers />}
           {active.length > 0 && <button className="btn-secondary" onClick={() => setOpen('check')}><Icon path={mdiWeb} size={0.75} />Check a Website</button>}
           {can('classroom_import.edit') && <button className="btn-secondary" onClick={() => setOpen('import')}><Icon path={mdiImport} size={0.75} />Import from Google Classroom</button>}
           {can('classes.edit') && <button className="btn-primary" onClick={() => setOpen('new')}><Icon path={mdiPlus} size={0.75} />New Class</button>}

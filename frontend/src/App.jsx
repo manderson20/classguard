@@ -77,7 +77,7 @@ import LostModePage        from './pages/admin/LostModePage';
 import FilterBypassPage    from './pages/admin/FilterBypassPage';
 import HelpCenterPage      from './pages/admin/HelpCenterPage';
 import VpnPage             from './pages/admin/VpnPage';
-import StaffAnalyticsPage  from './pages/admin/StaffAnalyticsPage';
+import UsagePage           from './pages/admin/usage/UsagePage';
 import ScreenTimePage      from './pages/admin/ScreenTimePage';
 import BellSchedulePage    from './pages/admin/BellSchedulePage';
 import InfosecIqDashboard      from './pages/admin/infoseciq/InfosecIqDashboard';
@@ -187,7 +187,7 @@ export default function App() {
 
         {/* Admin */}
         <Route path="/admin"                        element={<AdminDashboard />} />
-        <Route path="/admin/staff-analytics"        element={<StaffAnalyticsPage />} />
+        <Route path="/admin/usage"                  element={<UsagePage />} />
         <Route path="/admin/screen-time"            element={<ScreenTimePage />} />
         <Route path="/admin/bell-schedule"          element={<BellSchedulePage />} />
         <Route path="/admin/users"                  element={<UsersPage />} />
@@ -325,6 +325,7 @@ export default function App() {
       <Route path="/admin/ipam/subnets/*" element={<Navigate to="/admin/dhcp" replace />} />
       <Route path="/admin/policy-simulator" element={<Navigate to="/admin/policy-map?tab=check" replace />} />
       <Route path="/admin/policy-inheritance" element={<Navigate to="/admin/policy-map?tab=inheritance" replace />} />
+      <Route path="/admin/staff-analytics" element={<Navigate to="/admin/usage" replace />} />
       <Route path="/admin/dry-run" element={<Navigate to="/admin/passive-mode" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

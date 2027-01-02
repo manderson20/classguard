@@ -507,7 +507,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin',                 icon: mdiViewDashboardOutline,   label: 'Dashboard',      end: true },
       // The same page teachers have as My Classes, for who can see every class.
       { to: '/classes',               icon: mdiHumanMaleBoard,         label: 'Classes', access: 'classes.view' },
-      { to: '/admin/staff-analytics', icon: mdiChartLine,              label: 'Staff Analytics' },
+      { to: '/admin/usage',           icon: mdiChartLine,              label: 'ClassGuard Usage' },
       { to: '/admin/screen-time',     icon: mdiClockOutline,           label: 'Screen Time'     },
       { to: '/admin/users',           icon: mdiAccountMultipleOutline, label: 'Users' },
       { to: '/help',                  icon: mdiHelpCircleOutline,      label: 'Help Center'     },
@@ -648,7 +648,12 @@ function PageAccess({ user }) {
   // Exact paths win over patterns, so /classpulse/lessons/new isn't read as
   // a lesson called "new".
   const page = PAGE_ACCESS[pathname] ? pathname : Object.keys(PAGE_ACCESS).find(p => matchPath(p, pathname));
-  if (pathname !== '/' && !mayOpen(user, page)) return <NoAccess />;
+  const allowed = pathname === '/' || mayOpen(user, page);
+  // For ClassGuard Usage. Only the name of the page is kept, and nobody waits for it.
+  useEffect(() => {
+    if (page && allowed) api.post('/analytics/page', { page }).catch(() => {});
+  }, [page, allowed]);
+  if (!allowed) return <NoAccess />;
 
   const area = [PAGE_ACCESS[page]].flat()[0]?.split('.')[0];
   return (

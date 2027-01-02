@@ -24,7 +24,7 @@ function StudentSearch({ everyone }) {
   const [text, setText] = useState('');
   const box = useRef(null);
   const term = text.trim();
-  const label = everyone ? 'Search all students' : 'Search my students';
+  const label = everyone ? 'Search students' : 'Search my students';
   const { data = [], isFetching } = useQuery({
     queryKey: ['my-students', term], queryFn: () => api.get(`/classes/students?search=${encodeURIComponent(term)}`), enabled: term.length >= 2,
   });
