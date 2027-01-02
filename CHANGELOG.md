@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.82.0] - 2027-01-01
+## [0.82.0] - 2027-01-02
 
 A ClassPulse lesson can follow its Google Slides presentation after you change it.
 
