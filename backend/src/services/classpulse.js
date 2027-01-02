@@ -1,7 +1,7 @@
 const { randomInt } = require('crypto');
 const { query } = require('../db');
 const { forTeacher } = require('./classpulseCards');
-const { isRight, parseDrawing } = require('./classpulseAnswers');
+const { isRight, rightAnswer, parseDrawing } = require('./classpulseAnswers');
 
 // ---------------------------------------------------------------------------
 // Join Code
@@ -203,7 +203,7 @@ async function aggregateResponses(sessionId, questionId) {
   });
 
   return {
-    question:  { id: q.id, type: q.question_type, prompt: q.prompt, settings: q.settings, options },
+    question:  { id: q.id, type: q.question_type, prompt: q.prompt, settings: q.settings, options, right: rightAnswer(q, options) },
     responses: responses.map(shape),
     // Only for the teacher's page, to show them again
     hidden:    all.filter(r => r.is_hidden).map(shape),

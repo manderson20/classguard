@@ -3,10 +3,12 @@ import { useParams } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSocket } from '../../contexts/SocketContext';
 import { Icon } from '@mdi/react';
-import { mdiCheckCircleOutline, mdiHandBackRightOutline } from '@mdi/js';
+import { mdiArrowLeft, mdiArrowRight, mdiCheckCircleOutline, mdiHandBackRight, mdiHandBackRightOutline } from '@mdi/js';
 import api from '../../lib/api';
 import useInk from '../../lib/useInk';
 import CardsPlayer from '../../components/classpulse/CardsPlayer';
+import { dueText } from '../../components/classpulse/RunControls';
+import { FEELINGS } from '../../lib/pulseKinds';
 import StudentSlide from '../../components/classpulse/StudentSlide';
 
 // ---------------------------------------------------------------------------
@@ -14,7 +16,7 @@ import StudentSlide from '../../components/classpulse/StudentSlide';
 // ---------------------------------------------------------------------------
 
 // practice: the student's half of a practice run (PracticeSession.jsx), which gives the code.
-// mine: on the My Lesson page, { name, switchLabel, onSwitch, onOver }.
+// mine: on the My Lesson page, { name, switchLabel, onSwitch, onOver, onBack }.
 export default function StudentJoin({ code: given, practice, mine }) {
   const params = useParams();
   const code = given || params.code;
@@ -28,7 +30,8 @@ export default function StudentJoin({ code: given, practice, mine }) {
   const [currentPage,    setCurrentPage]    = useState(null);
   const [sessionEnded,   setSessionEnded]   = useState(false);
   const [submitted,      setSubmitted]      = useState({});  // { questionId: true }
-  const [helpSending,    setHelpSending]    = useState(false);
+  const [around,         setAround]         = useState({});   // what goes with every slide: check, slides, due_at, with_teacher
+  const [drafts]                            = useState(() => new Map());
   const [helpSent,       setHelpSent]       = useState(false);
   const [submitError,    setSubmitError]    = useState(null);
 
@@ -71,6 +74,8 @@ export default function StudentJoin({ code: given, practice, mine }) {
       .finally(() => setLoading(false));
   }, [code, authLoading]);
 
+  const take = ({ page: _page, ...rest }) => setAround(rest);
+
   // Step 2: join session once session is fetched and user is authenticated
   useEffect(() => {
     if (!session || !user || joined) return;
@@ -83,6 +88,7 @@ export default function StudentJoin({ code: given, practice, mine }) {
       })
       .then(data => {
         if (data.ended) { setSessionEnded(true); return; }
+        take(data);
         if (data.page) {
           setCurrentPage(data.page);
           // Pre-mark questions the student already answered
@@ -124,9 +130,17 @@ export default function StudentJoin({ code: given, practice, mine }) {
     api.get(`/classpulse/sessions/${session.id}/current`)
       .then(data => {
         if (data.ended) { setSessionEnded(true); return; }
+        take(data);
         if (data.page) {
           setCurrentPage(prev => {
-            if (!resetFirst && prev?.id === data.page.id) return { ...prev, ink: data.page.ink };
+            // What they are answering stays as it is
+            if (!resetFirst && prev?.id === data.page.id) {
+              const { ink: written, run, questions } = data.page;
+              return { ...prev, ink: written, run, questions: prev.questions.map(q => {
+                const { right, mine_right } = questions.find(n => n.id === q.id) || {};
+                return { ...q, right, mine_right };
+              }) };
+            }
             return data.page;
           });
           const pre = {};
@@ -163,6 +177,7 @@ export default function StudentJoin({ code: given, practice, mine }) {
     const onSessionEnded = () => setSessionEnded(true);
 
     socket.on('classpulse:page_changed', onPageChanged);
+    socket.on('classpulse:run_changed', rereadPage);
     socket.on('classpulse:session_ended', onSessionEnded);
 
     // Right away when the connection or the page is back, not at the next poll
@@ -173,6 +188,7 @@ export default function StudentJoin({ code: given, practice, mine }) {
 
     return () => {
       socket.off('classpulse:page_changed', onPageChanged);
+      socket.off('classpulse:run_changed', rereadPage);
       socket.off('classpulse:session_ended', onSessionEnded);
       socket.off('connect', rereadPage);
       document.removeEventListener('visibilitychange', shown);
@@ -191,22 +207,37 @@ export default function StudentJoin({ code: given, practice, mine }) {
     try {
       await api.post(`/classpulse/sessions/${session.id}/response`, payload);
       setSubmitted(prev => ({ ...prev, [payload.question_id]: true }));
+      setAround(a => (a.slides ? { ...a, slides: a.slides.map(p => (p.id === currentPage?.id && !submitted[payload.question_id] ? { ...p, answered: p.answered + 1 } : p)) } : a));
+      if (currentPage?.run?.ms_left || currentPage?.run?.closed) rereadPage(); // the right answer may be out already
       return true;
     } catch (e) {
       setSubmitError(e.message || 'Your answer wasn\'t sent. Try again.');
       return false;
     }
-  }, [session]);
+  }, [session, submitted, currentPage, rereadPage]);
 
-  const sendHelp = useCallback(() => {
-    if (!socket || !session || helpSent) return;
-    setHelpSending(true);
+  const sendHelp = () => {
+    if (!socket || helpSent) return;
     socket.emit('classpulse:help_request', { sessionId: session.id });
-    setTimeout(() => {
-      setHelpSending(false);
-      setHelpSent(true);
-    }, 500);
-  }, [socket, session, helpSent]);
+    setHelpSent(true);
+  };
+
+  const tap = feeling => {
+    const next = around.check === feeling ? null : feeling;
+    setAround(a => ({ ...a, check: next }));
+    api.post(`/classpulse/sessions/${session.id}/check`, { feeling: next }).catch(rereadPage);
+  };
+
+  const goTo = async page => {
+    setSubmitError(null);
+    try {
+      const data = await api.post(`/classpulse/sessions/${session.id}/my-slide`, { page_id: page.id });
+      take(data);
+      setSubmitted(Object.fromEntries(data.page.questions.filter(q => q.already_responded).map(q => [q.id, true])));
+      setCurrentPage(data.page);
+      window.scrollTo(0, 0);
+    } catch { rereadPage(); }
+  };
 
   // ---------------------------------------------------------------------------
   // Render states
@@ -275,7 +306,7 @@ export default function StudentJoin({ code: given, practice, mine }) {
   // ---------------------------------------------------------------------------
 
   return (
-    <div className={practice ? '' : 'min-h-screen bg-slate-100'}>
+    <div className={`flex flex-col ${practice ? 'min-h-full' : 'min-h-dvh bg-slate-100'}`}>
       {/* Header */}
       <div className="bg-white border-b border-slate-200 sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
@@ -286,11 +317,13 @@ export default function StudentJoin({ code: given, practice, mine }) {
             <p className="text-sm font-semibold text-slate-700 truncate">
               {session.lesson_title || 'Live Session'}
             </p>
+            {around.due_at && <p className="text-sm text-slate-600">Open until {dueText(around.due_at)}</p>}
           </div>
           <div className="flex items-center gap-2 ml-3 flex-shrink-0">
             {mine ? (
               <>
                 <span className="text-xl font-bold text-slate-900 truncate max-w-[40vw]">{mine.name}</span>
+                {mine.onBack && <button type="button" onClick={mine.onBack} className="btn-secondary min-h-11">Done for Now</button>}
                 <button type="button" onClick={mine.onSwitch} className="btn-secondary min-h-11">{mine.switchLabel}</button>
               </>
             ) : <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-1">
@@ -301,7 +334,7 @@ export default function StudentJoin({ code: given, practice, mine }) {
         </div>
       </div>
 
-      <div className="px-3 sm:px-4 py-4 sm:py-6 space-y-4">
+      <div className="flex-1 px-3 sm:px-4 py-4 sm:py-6 space-y-4">
         {/* Waiting state */}
         {flashcards && joined && <CardsPlayer sessionId={session.id} onEnded={over} />}
         {!currentPage && !flashcards && (
@@ -311,25 +344,11 @@ export default function StudentJoin({ code: given, practice, mine }) {
           </div>
         )}
 
-        {currentPage && <StudentSlide key={currentPage.id} page={currentPage} ink={ink} submitted={submitted} onSubmit={submitResponse} />}
+        {currentPage && <StudentSlide key={currentPage.id} page={currentPage} ink={ink} submitted={submitted} drafts={drafts} onSubmit={submitResponse} />}
 
         {submitError && (
           <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
             {submitError}
-          </div>
-        )}
-
-        {/* Help request */}
-        {joined && (
-          <div className="text-center">
-            <button
-              onClick={sendHelp}
-              disabled={helpSent || helpSending}
-              className="inline-flex items-center gap-2 min-h-11 text-sm font-medium text-slate-700 hover:text-slate-900 disabled:opacity-60"
-            >
-              <Icon path={mdiHandBackRightOutline} size={0.8} />
-              {helpSent ? 'Your teacher knows' : helpSending ? 'Sending…' : 'Raise Hand for Help'}
-            </button>
           </div>
         )}
 
@@ -340,6 +359,46 @@ export default function StudentJoin({ code: given, practice, mine }) {
           </p>
         </div>}
       </div>
+
+      {joined && (around.slides || around.with_teacher) && (
+        <footer className="sticky bottom-0 z-10 bg-white border-t border-slate-200 px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          {around.slides && <Slides slides={around.slides} open={currentPage?.id} onOpen={goTo} />}
+          {around.with_teacher && (
+            <div className="max-w-2xl mx-auto flex items-stretch gap-2">
+              {FEELINGS.map(f => (
+                <button key={f.value} type="button" aria-pressed={around.check === f.value} onClick={() => tap(f.value)}
+                  className={`flex-1 min-h-12 inline-flex items-center justify-center gap-1.5 rounded-xl border-2 px-1 text-sm sm:text-base whitespace-nowrap font-semibold ${around.check === f.value ? 'border-primary-600 bg-primary-50 text-primary-900' : 'border-slate-200 text-slate-800'}`}>
+                  <Icon path={f.icon} size={1} className={f.color} />{f.label}
+                </button>
+              ))}
+              <button type="button" onClick={sendHelp} disabled={helpSent} title={helpSent ? 'Your teacher knows' : 'Raise your hand for help'} aria-label={helpSent ? 'Your teacher knows' : 'Raise your hand for help'}
+                className={`min-w-12 min-h-12 inline-flex items-center justify-center gap-2 rounded-xl border-2 px-2 font-semibold ${helpSent ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-200 text-slate-800'}`}>
+                <Icon path={helpSent ? mdiHandBackRight : mdiHandBackRightOutline} size={1} /><span className="max-sm:hidden">{helpSent ? 'Your teacher knows' : 'Help'}</span>
+              </button>
+            </div>
+          )}
+        </footer>
+      )}
     </div>
+  );
+}
+
+// At their own pace: the way through the slides, and where questions are left
+function Slides({ slides, open, onOpen }) {
+  const at = Math.max(0, slides.findIndex(p => p.id === open));
+  const left = slides.filter(p => p.answered < p.questions);
+  const go = 'min-h-12 min-w-24 justify-center text-base!';
+  return (
+    <nav aria-label="Slides" className="max-w-2xl mx-auto flex items-center gap-3 mb-2">
+      <button type="button" disabled={at === 0} onClick={() => onOpen(slides[at - 1])} className={`btn-secondary ${go}`}><Icon path={mdiArrowLeft} size={0.9} />Back</button>
+      <div className="flex-1 min-w-0 text-center">
+        <p className="font-semibold text-slate-900">{at + 1} of {slides.length}</p>
+        {at === slides.length - 1 && left.length > 0
+          ? <button type="button" onClick={() => onOpen(left[0])} className="min-h-11 text-sm font-medium text-primary-700 underline">Slide {slides.indexOf(left[0]) + 1} isn’t handed in yet</button>
+          : !left.length && slides.some(p => p.questions) ? <p className="text-sm font-semibold text-green-700">All handed in</p>
+            : <p className="text-sm text-slate-600">{slides.filter(p => p.questions && p.answered >= p.questions).length} of {slides.filter(p => p.questions).length} handed in</p>}
+      </div>
+      <button type="button" disabled={at === slides.length - 1} onClick={() => onOpen(slides[at + 1])} className={`btn-primary ${go}`}>Next<Icon path={mdiArrowRight} size={0.9} /></button>
+    </nav>
   );
 }

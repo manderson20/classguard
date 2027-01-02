@@ -32,6 +32,7 @@ const aiChats = require('./aiChats');
 const macLocation = require('./macLocation');
 const macControl = require('./macControl');
 const { adopt, endForClass } = require('./classpulseClass');
+const { endOverdue } = require('./classpulseRun');
 const staffCodes = require('./staffCodes');
 const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
@@ -776,6 +777,11 @@ function startScheduler() {
     internetHealth.runCheck().catch(err => console.error('[scheduler] internet-health error:', err.message));
   });
 
+  // ClassPulse lessons that were open until a date
+  cron.schedule('* * * * *', () => {
+    endOverdue().catch(err => console.error('[scheduler] classpulse-due error:', err.message));
+  });
+
   // ClassPulse response retention purge — daily 3:30am.
   // Deletes responses for sessions that ended more than classpulse_response_retention_days
   // days ago; 0 or unset means keep forever.
@@ -786,7 +792,7 @@ function startScheduler() {
       await query("DELETE FROM classpulse_sessions WHERE is_practice AND started_at < NOW() - INTERVAL '12 hours'");
       const days = parseInt(rows[0]?.value, 10);
       if (!days || days <= 0) return;
-      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples']) await query(
+      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples', 'classpulse_checks']) await query(
         `DELETE FROM ${table}
          WHERE session_id IN (
            SELECT id FROM classpulse_sessions

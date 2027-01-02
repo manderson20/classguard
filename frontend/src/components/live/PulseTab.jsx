@@ -20,7 +20,7 @@ export default function PulseTab({ classId, mayLaunch }) {
     staleTime: 0, // one that was started a moment ago has to show
     refetchOnMount: 'always',
   });
-  const live = sessions.find(s => s.status === 'active');
+  const live = sessions.find(s => s.status === 'active' && !s.due_at);
   const earlier = sessions.filter(s => s !== live);
 
   return (
@@ -70,7 +70,7 @@ export default function PulseTab({ classId, mayLaunch }) {
       </section>
       {earlier.length > 0 && (
         <section>
-          <h2 className="text-lg font-bold text-slate-900 mb-3">Earlier in This Class</h2>
+          <h2 className="text-lg font-bold text-slate-900 mb-3">Other Lessons in This Class</h2>
           <SessionTable sessions={earlier} />
         </section>
       )}

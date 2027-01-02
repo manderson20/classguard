@@ -6,7 +6,7 @@ import api from '../../lib/api';
 import Numbers from '../../components/page/Numbers';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
-import { DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
+import { NumberBars, SlideAnswers } from '../../components/classpulse/AnswerViews';
 import { CardExample } from '../../components/classpulse/CardParts';
 import { CardsTable } from '../../components/classpulse/CardsBoard';
 import { useSlidePicture } from '../../components/classpulse/SlideBox';
@@ -120,9 +120,7 @@ function SlideResults({ question, studentsById }) {
   const picture = useSlidePicture(question.image_url ? { id: question.page_id, image_url: question.image_url } : null);
   const shown = question.image_url ? picture : null;
   const nameOf = r => studentsById[r.student_id]?.full_name || 'Unknown student';
-  return question.question_type === 'draw'
-    ? <DrawingGrid answers={question.responses} picture={shown} nameOf={nameOf} />
-    : <MarkersOnSlide answers={question.responses} picture={shown} markers={question.settings?.markers} nameOf={nameOf} />;
+  return <SlideAnswers answers={question.responses} picture={shown} markers={question.settings?.markers} nameOf={nameOf} together={question.question_type === 'drag'} />;
 }
 
 const RESULTS = { multiple_choice: McResults, true_false: McResults, poll: McResults, number: NumberResults, draw: SlideResults, drag: SlideResults };

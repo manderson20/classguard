@@ -103,7 +103,7 @@ const TABLES = [
 const NOT_BACKED_UP = [
   // Activity and audit history
   'ai_chat_turns', 'ai_conversations', 'audit_log', 'browser_history', 'chat_messages', 'chat_thread_members', 'chat_threads',
-  'classpulse_card_examples', 'classpulse_card_progress', 'classpulse_flags', 'classpulse_ink', 'classpulse_responses', 'classpulse_session_students', 'classpulse_sessions',
+  'classpulse_card_examples', 'classpulse_card_progress', 'classpulse_checks', 'classpulse_flags', 'classpulse_ink', 'classpulse_responses', 'classpulse_session_students', 'classpulse_sessions', 'classpulse_slide_runs',
   'device_view_audit', 'dns_logs', 'filter_bypass_alerts', 'fleet_sync_log', 'generated_reports',
   'category_imports', 'category_import_items', 'site_reviews',
   'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events', 'app_use', 'mac_screen_locks', 'mac_app_blocks', 'staff_override_log', 'lesson_sign_ins', 'lesson_sign_in_log', 'screen_lock_history', 'passive_results',

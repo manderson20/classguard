@@ -73,6 +73,18 @@ function isRight(question, answer) {
   return null;
 }
 
+// What the class sees as the right answer, or null when there is none:
+// { text, option_ids }. options: the choices of the question, with is_correct.
+function rightAnswer({ question_type: kind, settings }, options = []) {
+  if (kind === 'multiple_choice' || kind === 'true_false') {
+    const right = options.filter(o => o.is_correct);
+    return right.length ? { text: right.map(o => o.text).join(', '), option_ids: right.map(o => o.id) } : null;
+  }
+  if (kind === 'number' && settings?.answer !== undefined) return { text: `${settings.answer}${settings.margin ? ` (give or take ${settings.margin})` : ''}` };
+  if (kind === 'short_answer' && settings?.accept?.length) return { text: settings.accept[0] };
+  return null;
+}
+
 function readDrawing(data) {
   let left = MAX_NUMBERS;
   const items = [];
@@ -143,4 +155,4 @@ function addInk(items, keep, added) {
   return next.length > MAX_ITEMS || numbers > MAX_NUMBERS ? null : { added: clean, items: next };
 }
 
-module.exports = { addInk, KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, isRight, readAnswer, parseDrawing };
+module.exports = { addInk, KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, isRight, rightAnswer, readAnswer, parseDrawing };
