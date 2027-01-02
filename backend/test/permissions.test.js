@@ -32,6 +32,9 @@ const NO_PERMISSION_NEEDED = new Set([
   'DELETE /auth/logout',
   'POST /impersonation/end',
   // Own data only, any signed-in person
+  'GET /lesson-notes/:id', // shared with the student's class
+  'GET /lesson-notes/:id/pdf',
+  'GET /lesson-notes/:id/slide/:pageId',
   'GET /users/me/effective-policy',
   // Student devices, limited to the student or device calling
   'POST /extension/auth',
@@ -118,7 +121,7 @@ const NO_PERMISSION_NEEDED = new Set([
 // Pages with their own sign-in or access check, for students, or the catch-all.
 const OPEN_PAGES = new Set([
   '/admin/staff-analytics', '/admin/dry-run', '/admin/policy-simulator', '/admin/policy-inheritance', '/admin/ipam/subnets/*', // old addresses, which only redirect
-  '/setup', '/login', '/auth/callback', '/wallboard', '/wizard', '/pulse', '/pulse/:code', '/my-lesson', '/*',
+  '/setup', '/login', '/auth/callback', '/wallboard', '/wizard', '/pulse', '/pulse/:code', '/pulse/notes/:id', '/my-lesson', '/*',
 ]);
 
 // Every route in the API with the guards that run before its handler.

@@ -1,4 +1,10 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../../contexts/AuthContext';
+import Choice from '../../components/page/Choice';
+import ExportMenu from '../../components/gradebook/ExportMenu';
+import LessonGrid from '../../components/gradebook/LessonGrid';
+import ShareNotesModal from '../../components/classpulse/ShareNotesModal';
 import { useParams, Link } from 'react-router';
 import { Icon } from '@mdi/react';
 import { mdiCheck, mdiFlagOutline } from '@mdi/js';
@@ -69,7 +75,7 @@ function McResults({ question, studentsById }) {
         <div className="mt-2 divide-y divide-slate-100 border border-slate-100 rounded-lg">
           {question.responses.map((r, i) => {
             const picked = question.options.filter(o => (r.option_ids || []).includes(o.id));
-            const correct = picked.length > 0 && picked.every(o => o.is_correct);
+            const correct = r.is_right;
             return (
               <div key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <span className="text-slate-700">{studentsById[r.student_id]?.full_name || 'Unknown student'}</span>
@@ -127,8 +133,8 @@ function NumberResults({ question, studentsById }) {
   );
 }
 
-function SlideResults({ question, studentsById }) {
-  const picture = useSlidePicture(question.image_url ? { id: question.page_id, image_url: question.image_url } : null);
+function SlideResults({ question, studentsById, sessionId }) {
+  const picture = useSlidePicture(question.image_url ? { id: question.page_id, image_url: question.image_url, session_id: sessionId } : null);
   const shown = question.image_url ? picture : null;
   const nameOf = r => studentsById[r.student_id]?.full_name || 'Unknown student';
   return <SlideAnswers answers={question.responses} picture={shown} markers={question.settings?.markers} nameOf={nameOf} together={question.question_type === 'drag'} />;
@@ -138,6 +144,13 @@ const RESULTS = { multiple_choice: McResults, true_false: McResults, poll: McRes
 
 export default function SessionResults() {
   const { id: sessionId } = useParams();
+  const { can } = useAuth();
+  const [view, setView] = useState('students');
+  const [sharing, setSharing] = useState(false);
+  const { data: grid } = useQuery({
+    queryKey: ['gradebook-lesson', sessionId], queryFn: () => api.get(`/gradebook/sessions/${sessionId}`).catch(() => null),
+    enabled: can('gradebook.view'), staleTime: 0, refetchInterval: q => (q.state.data?.status === 'active' ? 5000 : false),
+  });
 
   const { data: report, isLoading, error } = useQuery({
     queryKey: ['classpulse-report', sessionId],
@@ -162,10 +175,14 @@ export default function SessionResults() {
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       <Link to="/classpulse" className="text-sm text-primary-700 hover:underline inline-flex items-center pointer-coarse:min-h-11">← ClassPulse</Link>
-      <PageHeader title={session.lesson_title || 'Session Results'} actions={session.status === 'active' && (
-        <Link to={`/classpulse/sessions/${session.id}/teach`} className="btn-primary">Rejoin Live Session</Link>
+      <PageHeader title={session.lesson_title || 'Session Results'} actions={(
+        <>
+          {!cards && can('lessons.edit') && session.status !== 'active' && <button type="button" onClick={() => setSharing(true)} className="btn-secondary">Share Slides as Notes</button>}
+          {grid?.questions.length > 0 && <ExportMenu what={{ view: 'lesson', session_id: session.id }} name={session.lesson_title} />}
+          {session.status === 'active' && <Link to={`/classpulse/sessions/${session.id}/teach`} className="btn-primary">Rejoin Live Session</Link>}
+        </>
       )}>
-        {session.class_name ? `${session.class_name} · ` : ''}
+        {session.class_name ? `${grid?.class_name || session.class_name} · ` : ''}
         {fmtDate(session.started_at)} · {session.duration_minutes} min
         {session.status === 'active' && ' · Still live'}
       </PageHeader>
@@ -175,6 +192,12 @@ export default function SessionResults() {
         ['Responded', participation.responded],
         ['Participation', `${participation.participation_pct}%`],
       ]} />
+
+      {sharing && <ShareNotesModal sessionId={session.id} onClose={() => setSharing(false)} />}
+      {grid?.questions.length > 0 && (
+        <div className="mb-4"><Choice label="What to show" value={view} onChange={setView} options={[['students', 'Students'], ['questions', 'Questions']]} /></div>
+      )}
+      {grid?.questions.length > 0 && view === 'students' && <LessonGrid lesson={grid} />}
 
       {cards && (
         <div className="space-y-6">
@@ -203,7 +226,7 @@ export default function SessionResults() {
       {questions.length === 0 && !cards && (
         <p className="card p-8 text-center text-sm text-slate-500">No responses were recorded in this session.</p>
       )}
-      <div className="grid lg:grid-cols-2 gap-5 items-start">
+      <div className={`grid lg:grid-cols-2 gap-5 items-start ${grid?.questions.length > 0 && view === 'students' ? 'hidden' : ''}`}>
       {questions.map(q => {
         const Results = RESULTS[q.question_type] || TextResults;
         return (
@@ -214,7 +237,7 @@ export default function SessionResults() {
             </p>
             <h2 className="text-base font-semibold text-slate-900 mt-0.5">{q.prompt}</h2>
           </div>
-          <Results question={q} studentsById={studentsById} />
+          <Results question={q} studentsById={studentsById} sessionId={session.id} />
           {q.skipped?.length > 0 && (
             <p className="text-sm text-slate-700"><strong className="text-slate-900">{q.points ? 'Not Answered, 0 Points:' : 'Not Answered:'}</strong> {q.skipped.map(id => studentsById[id]?.full_name || 'Unknown student').join(', ')}</p>
           )}

@@ -5,6 +5,7 @@ import { useSocket } from '../../contexts/SocketContext';
 import { Icon } from '@mdi/react';
 import { mdiArrowLeft, mdiArrowRight, mdiCheckCircleOutline, mdiHandBackRight, mdiHandBackRightOutline } from '@mdi/js';
 import api from '../../lib/api';
+import { ask } from '../../lib/ask';
 import useInk from '../../lib/useInk';
 import CardsPlayer from '../../components/classpulse/CardsPlayer';
 import { dueText } from '../../components/classpulse/RunControls';
@@ -233,6 +234,9 @@ export default function StudentJoin({ code: given, practice, mine }) {
   };
 
   const goTo = async page => {
+    const at = id => around.slides.findIndex(x => x.id === id);
+    const open = at(page.id) > at(currentPage?.id) && (currentPage?.questions || []).some(q => q.settings?.required && !q.turned_off && !submitted[q.id]);
+    if (open && !currentPage.run?.closed && !await ask({ title: 'A Required Question Is Still Open', text: 'Your teacher wants you to answer it. You can come back to this slide later.', action: 'Go On Anyway', danger: false })) return;
     setSubmitError(null);
     try {
       const data = await api.post(`/classpulse/sessions/${session.id}/my-slide`, { page_id: page.id });

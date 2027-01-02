@@ -19,11 +19,13 @@ const RUN_MS = 45_000; // it starts again every minute; a large video may take l
 const MAX_WAIT_MIN = 24 * 60;
 const DAY = 86_400_000;
 
-// Every file that a lesson uses, as its place in the volume.
+// Every file that a lesson uses, and the slide pictures of lessons as they were taught,
+// as their places in the volume.
 async function used() {
   const { rows } = await query(
     `SELECT image_url AS name FROM classpulse_pages WHERE image_url IS NOT NULL
-     UNION SELECT '${VIDEOS}/' || (video->>'file') FROM classpulse_pages WHERE video->>'kind' = 'file'`);
+     UNION SELECT '${VIDEOS}/' || (video->>'file') FROM classpulse_pages WHERE video->>'kind' = 'file'
+     UNION SELECT page->>'image_url' FROM classpulse_sessions, jsonb_array_elements(taught->'pages') page WHERE page->>'image_url' IS NOT NULL`);
   return rows.map(r => r.name).filter(name => OURS.test(name));
 }
 
