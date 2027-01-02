@@ -1,5 +1,6 @@
 import InstructionsLink from '../../../components/InstructionsLink';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../../lib/api';
 import { SectionHeader } from '../../../components/page/PageHeader';
@@ -58,9 +59,10 @@ export default function Certificate({ may }) {
     onError:    err => setActionError(err.message),
   });
 
-  const pendingManual = manualRecord || (tls.manual_challenge?.recordValue ? tls.manual_challenge : null);
+  const pendingManual = manualRecord || tls.manual_challenge;
   const daysLeft = daysUntil(tls.cert_expires_at);
   const manual = (cfg.provider || 'manual') === 'manual';
+  const inUse = !!(tls.domain && tls.cert_pem_set);
   const automatic = ['cloudflare', 'route53', 'http01'].includes(cfg.provider);
 
   return (
@@ -79,8 +81,8 @@ export default function Certificate({ may }) {
 
       <Form may={may}>
         <div className="grid md:grid-cols-2 gap-4">
-          <Field label="Domain" hint="The public name of the shared address">
-            <input className="input" value={cfg.domain || ''} onChange={e => set('domain', e.target.value)} placeholder="classguard.district.org" />
+          <Field label="Domain" hint={inUse ? <>In use. Change it under <Link to="/admin/ha/site-address" className="text-primary-700 underline">Site Address</Link>, so that devices keep working.</> : 'The public name of the shared address'}>
+            <input className="input" disabled={inUse} value={cfg.domain || ''} onChange={e => set('domain', e.target.value)} placeholder="classhawk.example.org" />
           </Field>
           <Field label="Contact Email" hint="Where Let's Encrypt sends expiry notices">
             <input className="input" value={cfg.acme_email || ''} onChange={e => set('acme_email', e.target.value)} placeholder="it@district.org" />
@@ -136,11 +138,13 @@ export default function Certificate({ may }) {
 
         {manual && pendingManual && (
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-            <p className="text-sm text-blue-900 font-medium mb-2">Add This TXT Record to Your DNS Zone:</p>
-            <div className="bg-white border border-blue-200 rounded p-3 font-mono text-xs space-y-1 mb-3">
-              <div><span className="text-slate-400">Name:</span> {pendingManual.recordName}</div>
-              <div className="break-all"><span className="text-slate-400">Value:</span> {pendingManual.recordValue}</div>
-            </div>
+            <p className="text-sm text-blue-900 font-medium mb-2">{pendingManual.records.length === 1 ? 'Add This TXT Record to Your DNS Zone:' : pendingManual.records.length ? 'Add These TXT Records to Your DNS Zone:' : 'No DNS Record Is Needed This Time.'}</p>
+            {pendingManual.records.map(r => (
+              <div key={r.recordName} className="bg-white border border-blue-200 rounded p-3 font-mono text-xs space-y-1 mb-3">
+                <div><span className="text-slate-400">Name:</span> {r.recordName}</div>
+                <div className="break-all"><span className="text-slate-400">Value:</span> {r.recordValue}</div>
+              </div>
+            ))}
             {may && <button type="button" onClick={() => manualConfirm.mutate()} disabled={manualConfirm.isPending} className="btn-primary">{manualConfirm.isPending ? 'Verifying…' : 'Verify and Issue'}</button>}
           </div>
         )}

@@ -12,6 +12,7 @@
 const crypto = require('crypto');
 const forge  = require('node-forge');
 const { pool } = require('../db');
+const siteMove = require('./siteMove');
 
 const sha256 = (v) => crypto.createHash('sha256').update(v).digest();
 
@@ -30,6 +31,13 @@ async function getServerName() {
      WHERE enabled AND domain IS NOT NULL AND cert_pem IS NOT NULL AND privkey_pem IS NOT NULL LIMIT 1`
   );
   return rows[0]?.domain || null;
+}
+
+// The names devices accept: both during a change of address, so that one new copy of
+// the profile works before and after it.
+async function getServerNames() {
+  const main = await getServerName();
+  return main ? [...new Set([main, ...await siteMove.names()])] : [];
 }
 
 const scepUrl = (serverName) => `https://${serverName}/scep-wifi/`;
@@ -110,7 +118,8 @@ function stableUuid(...parts) {
 
 // %SerialNumber% is Mosyle's and Apple Profile Manager's name for it. The MDM
 // fills it in for each device.
-function buildAppleProfile({ ssid, serverName, challenge, caCertPem }) {
+function buildAppleProfile({ ssid, serverNames, challenge, caCertPem }) {
+  const [serverName] = serverNames;
   const id = (part) => stableUuid(part, serverName, caCertPem);
   const scepId = id('scep');
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -159,7 +168,7 @@ function buildAppleProfile({ ssid, serverName, challenge, caCertPem }) {
       <key>EAPClientConfiguration</key>
       <dict>
         <key>AcceptEAPTypes</key><array><integer>13</integer></array>
-        <key>TLSTrustedServerNames</key><array><string>${escapeXml(serverName)}</string></array>
+        <key>TLSTrustedServerNames</key><array>${serverNames.map(n => `<string>${escapeXml(n)}</string>`).join('')}</array>
         <key>TLSMinimumVersion</key><string>1.2</string>
       </dict>
     </dict>
@@ -170,6 +179,6 @@ function buildAppleProfile({ ssid, serverName, challenge, caCertPem }) {
 }
 
 module.exports = {
-  getConfig, getServerName, scepUrl, missingSetup, normaliseSerial,
+  getConfig, getServerName, getServerNames, scepUrl, missingSetup, normaliseSerial,
   checkDevice, parseRequest, verifyRequest, buildAppleProfile,
 };

@@ -23,7 +23,7 @@ function redact(cfg) {
     // Never expose the in-flight private key/CSR — only what the admin needs
     // to publish the DNS record.
     manual_challenge: manual_challenge
-      ? { recordName: manual_challenge.recordName, recordValue: manual_challenge.recordValue }
+      ? { records: (manual_challenge.records || [manual_challenge]).map(({ recordName, recordValue }) => ({ recordName, recordValue })) }
       : null,
   };
 }
@@ -40,6 +40,12 @@ router.get('/', ...auth, async (req, res) => {
 // PUT /api/v1/tls — save domain / provider / credentials
 router.put('/', ...superauth, async (req, res) => {
   try {
+    // Another name while one is in use would cut off every device that knows this one.
+    const { domain, cert_pem: cert, move_to: moving } = await acmeTls.getConfig();
+    const asked = req.body?.domain;
+    if (asked !== undefined && domain && (moving || cert) && String(asked || '').trim().toLowerCase() !== domain.toLowerCase()) {
+      return res.status(409).json({ error: 'Use Site Address to change the domain, so that devices keep working' });
+    }
     res.json(redact(await acmeTls.saveConfig(req.body)));
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -75,7 +75,7 @@ test('nothing is issued while it is turned off', async () => {
 });
 
 test('the Apple profile escapes its values and changes its IDs only with the CA', () => {
-  const base = { ssid: 'Staff & <Guests>', serverName: 'cg.example.org', challenge: CHALLENGE, caCertPem: 'one' };
+  const base = { ssid: 'Staff & <Guests>', serverNames: ['cg.example.org'], challenge: CHALLENGE, caCertPem: 'one' };
   const uuids = (xml) => xml.match(/[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}/g);
   const profile = certs.buildAppleProfile(base);
   assert.ok(profile.includes('<string>Staff &amp; &lt;Guests&gt;</string>'));

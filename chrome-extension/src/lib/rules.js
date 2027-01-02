@@ -27,7 +27,7 @@
 
 import { buildSearchRules, SEARCH_RULE_PRIORITY } from './googleSearch.js';
 import { buildAccountRules } from './googleAccounts.js';
-import { getServerUrl } from './api.js';
+import { getServerOrigins } from './api.js';
 import { blockedSites } from './siteLists.js';
 
 const ALL_RESOURCE_TYPES = [
@@ -203,26 +203,24 @@ const PLAYERS = {
     parts: ['youtube-nocookie.com', 'youtube.com', 'googlevideo.com', 'ytimg.com', 'ggpht.com', 'gstatic.com', 'googleapis.com'] },
   vimeo: { host: 'player.vimeo.com', path: '/video/', parts: ['vimeo.com', 'vimeocdn.com', 'akamaized.net'] },
 };
-function pulseVideoRules(policy, serverHost) {
-  if (!serverHost || !['standard', 'open', 'lesson'].includes(policy.mode || 'standard')) return [];
+function pulseVideoRules(policy, serverHosts) {
+  if (!serverHosts.length || !['standard', 'open', 'lesson'].includes(policy.mode || 'standard')) return [];
   const denied = (policy.resolvedUrlRules || []).filter(r => r.rule_type === 'deny').map(r => r.pattern.replace(/^\|\|?|[*^|]+$/g, '').replace(/^(https?:)?\/\//, ''));
   const videos = (policy.pulseVideos || []).filter(v => PLAYERS[v.kind] && /^[\w-]+$/.test(v.id) && !(v.kind === 'youtube' && policy.youtubeBlockVideos?.includes(v.id))
     && !denied.some(d => d && `${PLAYERS[v.kind].host}${PLAYERS[v.kind].path}${v.id}`.includes(d))).slice(0, 50);
   const priority = policy.mode === 'lesson' ? 10 : 17; // as what the teacher lists, or blocks
   const rule = (id, condition) => ({ id, priority, action: { type: 'allow' }, condition });
   return [
-    ...videos.map((v, i) => rule(3110 + i, { urlFilter: `||${PLAYERS[v.kind].host}${PLAYERS[v.kind].path}${v.id}`, initiatorDomains: [serverHost], resourceTypes: ['sub_frame'] })),
+    ...videos.map((v, i) => rule(3110 + i, { urlFilter: `||${PLAYERS[v.kind].host}${PLAYERS[v.kind].path}${v.id}`, initiatorDomains: serverHosts, resourceTypes: ['sub_frame'] })),
     ...[...new Set(videos.map(v => v.kind))].flatMap((kind, i) => {
       const { host, parts, script } = PLAYERS[kind];
       return [rule(3100 + i * 2, { requestDomains: parts, initiatorDomains: [host], resourceTypes: SUB_TYPES.filter(t => t !== 'sub_frame') }),
-        ...(script ? [rule(3101 + i * 2, { requestDomains: [script], initiatorDomains: [serverHost], resourceTypes: ['script'] })] : [])];
+        ...(script ? [rule(3101 + i * 2, { requestDomains: [script], initiatorDomains: serverHosts, resourceTypes: ['script'] })] : [])];
     }),
   ];
 }
 
-async function ownHost() {
-  try { return new URL(await getServerUrl()).hostname; } catch { return null; }
-}
+const ownHosts = async () => (await getServerOrigins()).map(o => new URL(o).hostname);
 
 // The rules Chrome has now. Kept, because every page that opens is checked (openPages.js).
 let applied = null;
@@ -262,7 +260,7 @@ async function applyPolicy(policy) {
     resolvedDenyDomains: [...new Set([...(policy.resolvedDenyDomains || []), ...school])],
     lessonDenyDomains:   [...new Set([...(policy.lessonDenyDomains || []), ...teacher])],
   };
-  const newRules = buildRules(full, activeOverrides.map(o => o.domain), await ownHost());
+  const newRules = buildRules(full, activeOverrides.map(o => o.domain), await ownHosts());
   const existing = await chrome.declarativeNetRequest.getDynamicRules();
 
   try {
@@ -291,12 +289,12 @@ async function applyPolicy(policy) {
 // that the closest level wins (pagePriority() in backend/src/services/policyLevels.js).
 // That takes more room than there is between 12 and 16, so every other priority
 // counts a hundredfold.
-export function buildRules(policy, overrideDomains = [], serverHost = null) {
-  const rules = listRules(policy, overrideDomains, serverHost);
+export function buildRules(policy, overrideDomains = [], serverHosts = []) {
+  const rules = listRules(policy, overrideDomains, serverHosts);
   return policy.closest ? rules.map(r => (r.priority >= 1000 ? r : { ...r, priority: r.priority * 100 })) : rules;
 }
 
-function listRules(policy, overrideDomains, serverHost) {
+function listRules(policy, overrideDomains, serverHosts) {
   const rules = [];
 
   // Chrome applies these rules to the extension's own requests too, so the
@@ -413,7 +411,7 @@ function listRules(policy, overrideDomains, serverHost) {
     }
 
     // Explicit allow rules override any block
-    const allowDomains = allowOnly && serverHost ? [...resolvedAllowDomains, serverHost] : resolvedAllowDomains;
+    const allowDomains = allowOnly ? [...resolvedAllowDomains, ...serverHosts] : resolvedAllowDomains;
     if (policy.closest) rules.push(...siteRules(allowDomains, resolvedDenyDomains, 5, 12));
     else if (allowDomains.length > 0) {
       rules.push(allowRule(2000, allowDomains));
@@ -512,7 +510,7 @@ function listRules(policy, overrideDomains, serverHost) {
     });
   }
 
-  rules.push(...pulseVideoRules(policy, serverHost));
+  rules.push(...pulseVideoRules(policy, serverHosts));
 
   // Applies in every mode, lessons included.
   rules.push(...buildSearchRules(policy));

@@ -7,6 +7,7 @@ import FirewallPorts from './ha/FirewallPorts';
 import JoinCluster from './ha/JoinCluster';
 import Replication from './ha/Replication';
 import Servers from './ha/Servers';
+import SiteAddress from './ha/SiteAddress';
 import SharedAddress from './ha/SharedAddress';
 import TwoPrimaries from './ha/TwoPrimaries';
 
@@ -14,7 +15,7 @@ const BASE = '/admin/ha';
 const PAGES = [
   ['Cluster', [['', 'Servers', Servers], ['join', 'Join a Cluster', JoinCluster]]],
   ['Failover', [['shared-address', 'Shared Address', SharedAddress], ['automatic-promotion', 'Automatic Promotion', AutomaticPromotion], ['replication', 'Database Replication', Replication]]],
-  ['Network', [['certificate', 'TLS Certificate', Certificate], ['firewall', 'Firewall Ports', FirewallPorts]]],
+  ['Network', [['site-address', 'Site Address', SiteAddress], ['certificate', 'TLS Certificate', Certificate], ['firewall', 'Firewall Ports', FirewallPorts]]],
 ];
 const address = key => (key ? `${BASE}/${key}` : BASE);
 

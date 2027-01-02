@@ -8,6 +8,7 @@ const path                = require('path');
 const config              = require('../config');
 const { query, pool }     = require('../db');
 const { publicUrl } = require('../services/publicUrl');
+const siteMove = require('../services/siteMove');
 const redis               = require('../redis');
 const { authenticate }    = require('../middleware/auth');
 const { requireSuperadmin }  = require('../middleware/roles');
@@ -231,6 +232,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   const recordAiChats = await aiChats.isRecording(req.user.role).catch(() => false);
   res.json({
     ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime,
+    addresses: await siteMove.forDevices().catch(() => undefined),
     unblock_answers: await unblockNotices.answersFor(studentId).catch(() => []),
     // Left out when it couldn't be read: Chrome goes on with what it had.
     screen_time_idle_minutes: await screenTimeIdle.getIdleMinutes().catch(() => undefined),

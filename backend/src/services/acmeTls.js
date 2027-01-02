@@ -22,6 +22,7 @@ const {
   ListHostedZonesByNameCommand,
 } = require('@aws-sdk/client-route-53');
 const { pool } = require('../db');
+const { certNames, namesOf, parentOf } = require('./siteMove');
 
 const CERT_DIR = process.env.TLS_CERT_DIR || '/app/certs';
 
@@ -87,8 +88,12 @@ function writeCertToDisk(certPem, keyPem) {
 // ---------------------------------------------------------------------------
 // Cloudflare DNS-01 record management
 // ---------------------------------------------------------------------------
+// The zone ID in the settings is for the domain that was there when it was entered.
+// During a change of address the other name can be in another zone.
+const sameZone = (cfg, name) => !cfg.move_from || parentOf(name) === parentOf(cfg.move_from);
+
 async function cloudflareFindZoneId(cfg, domain) {
-  if (cfg.cloudflare_zone_id) return cfg.cloudflare_zone_id;
+  if (cfg.cloudflare_zone_id && sameZone(cfg, domain)) return cfg.cloudflare_zone_id;
   const labels = domain.split('.');
   for (let i = 0; i < labels.length - 1; i++) {
     const candidate = labels.slice(i).join('.');
@@ -98,11 +103,12 @@ async function cloudflareFindZoneId(cfg, domain) {
     });
     if (data.result?.length) return data.result[0].id;
   }
+  if (cfg.cloudflare_zone_id) return cfg.cloudflare_zone_id;
   throw new Error(`Could not find a Cloudflare zone for ${domain}`);
 }
 
-async function cloudflareCreateTxt(cfg, recordName, recordValue) {
-  const zoneId = await cloudflareFindZoneId(cfg, cfg.domain);
+async function cloudflareCreateTxt(cfg, domain, recordName, recordValue) {
+  const zoneId = await cloudflareFindZoneId(cfg, domain);
   const { data } = await axios.post(
     `https://api.cloudflare.com/client/v4/zones/${zoneId}/dns_records`,
     { type: 'TXT', name: recordName, content: recordValue, ttl: 60 },
@@ -131,7 +137,7 @@ function route53Client(cfg) {
 }
 
 async function route53FindZoneId(cfg, domain) {
-  if (cfg.route53_hosted_zone_id) return cfg.route53_hosted_zone_id;
+  if (cfg.route53_hosted_zone_id && sameZone(cfg, domain)) return cfg.route53_hosted_zone_id;
   const client = route53Client(cfg);
   const labels = domain.split('.');
   for (let i = 0; i < labels.length - 1; i++) {
@@ -139,6 +145,7 @@ async function route53FindZoneId(cfg, domain) {
     const res = await client.send(new ListHostedZonesByNameCommand({ DNSName: candidate, MaxItems: '1' }));
     if (res.HostedZones?.[0]?.Name === candidate) return res.HostedZones[0].Id;
   }
+  if (cfg.route53_hosted_zone_id) return cfg.route53_hosted_zone_id;
   throw new Error(`Could not find a Route53 hosted zone for ${domain}`);
 }
 
@@ -177,15 +184,16 @@ async function route53DeleteTxt(cfg, zoneId, recordName, recordValue) {
 // ---------------------------------------------------------------------------
 // ACME client bootstrap (shared account key, persisted in tls_config)
 // ---------------------------------------------------------------------------
-async function getClient(cfg) {
+async function getClient(cfg, options = {}) {
   let accountKey = cfg.account_key_pem;
   if (!accountKey) {
     accountKey = (await acme.crypto.createPrivateKey()).toString();
     await persist({ account_key_pem: accountKey });
   }
   const client = new acme.Client({
-    directoryUrl: acme.directory.letsencrypt.production,
+    directoryUrl: process.env.ACME_DIRECTORY_URL || acme.directory.letsencrypt.production,
     accountKey,
+    ...options,
   });
   // Each new acme.Client instance starts with no known account URL, even when
   // reusing a key that's already registered — createAccount() binds it. This
@@ -221,9 +229,10 @@ async function issueAutomatic() {
   if (!cfg.domain) throw new Error('Set a domain before issuing a certificate');
 
   const client = await getClient(cfg);
-  const [certKey, csr] = await acme.crypto.createCsr({ commonName: cfg.domain });
+  const names = certNames(cfg);
+  const [certKey, csr] = await acme.crypto.createCsr({ commonName: names[0], altNames: names });
 
-  let pendingZone = null;
+  const pending = new Map(); // record value → where it was made
 
   try {
     const certPem = await client.auto({
@@ -237,14 +246,15 @@ async function issueAutomatic() {
           http01Tokens.set(challenge.token, keyAuth);
           return;
         }
-        const recordName  = `_acme-challenge.${authz.identifier.value}`;
+        const name        = authz.identifier.value;
+        const recordName  = `_acme-challenge.${name}`;
         const recordValue = await client.getChallengeKeyAuthorization(challenge);
         if (cfg.provider === 'cloudflare') {
-          pendingZone = await cloudflareCreateTxt(cfg, recordName, recordValue);
+          pending.set(recordValue, await cloudflareCreateTxt(cfg, name, recordName, recordValue));
         } else if (cfg.provider === 'route53') {
-          const zoneId = await route53FindZoneId(cfg, cfg.domain);
+          const zoneId = await route53FindZoneId(cfg, name);
           await route53UpsertTxt(cfg, zoneId, recordName, recordValue);
-          pendingZone = { zoneId, recordName, recordValue };
+          pending.set(recordValue, { zoneId, recordName });
         } else {
           throw new Error(`issueAutomatic() does not support provider "${cfg.provider}"`);
         }
@@ -254,11 +264,13 @@ async function issueAutomatic() {
           http01Tokens.delete(challenge.token);
           return;
         }
-        if (!pendingZone) return;
+        const recordValue = await client.getChallengeKeyAuthorization(challenge);
+        const made = pending.get(recordValue);
+        if (!made) return;
         if (cfg.provider === 'cloudflare') {
-          await cloudflareDeleteTxt(cfg, pendingZone.zoneId, pendingZone.recordId);
+          await cloudflareDeleteTxt(cfg, made.zoneId, made.recordId);
         } else if (cfg.provider === 'route53') {
-          await route53DeleteTxt(cfg, pendingZone.zoneId, pendingZone.recordName, pendingZone.recordValue);
+          await route53DeleteTxt(cfg, made.zoneId, made.recordName, recordValue);
         }
       },
     });
@@ -279,24 +291,30 @@ async function startManualChallenge() {
   if (!cfg.domain) throw new Error('Set a domain before issuing a certificate');
 
   const client = await getClient(cfg);
-  const [certKey, csr] = await acme.crypto.createCsr({ commonName: cfg.domain });
+  const names = certNames(cfg);
+  const [certKey, csr] = await acme.crypto.createCsr({ commonName: names[0], altNames: names });
 
-  const order = await client.createOrder({ identifiers: [{ type: 'dns', value: cfg.domain }] });
-  const [authz] = await client.getAuthorizations(order);
-  const challenge = authz.challenges.find(c => c.type === 'dns-01');
-  if (!challenge) throw new Error('Let\'s Encrypt did not offer a dns-01 challenge for this domain');
-
-  const recordValue = await client.getChallengeKeyAuthorization(challenge);
-  const recordName  = `_acme-challenge.${cfg.domain}`;
+  const order = await client.createOrder({ identifiers: names.map(value => ({ type: 'dns', value })) });
+  const records = [];
+  for (const authz of await client.getAuthorizations(order)) {
+    if (authz.status === 'valid') continue; // checked for an earlier certificate, lately
+    const challenge = authz.challenges.find(c => c.type === 'dns-01');
+    if (!challenge) throw new Error('Let\'s Encrypt did not offer a dns-01 challenge for this domain');
+    records.push({
+      authz, challenge,
+      recordName:  `_acme-challenge.${authz.identifier.value}`,
+      recordValue: await client.getChallengeKeyAuthorization(challenge),
+    });
+  }
 
   await persist({
-    manual_challenge: { order, authz, challenge, recordName, recordValue,
-      certKey: certKey.toString('base64'), csr: csr.toString('base64') },
+    manual_challenge: { order, records, certKey: certKey.toString('base64'), csr: csr.toString('base64') },
     last_attempt_at: new Date(),
     last_error: null,
   });
 
-  return { recordName, recordValue };
+  // None are needed when Let's Encrypt still knows every name.
+  return { records: records.map(({ recordName, recordValue }) => ({ recordName, recordValue })) };
 }
 
 async function completeManualChallenge() {
@@ -309,9 +327,18 @@ async function completeManualChallenge() {
   const csr       = Buffer.from(pending.csr, 'base64');
 
   try {
-    await client.verifyChallenge(pending.authz, pending.challenge);
-    await client.completeChallenge(pending.challenge);
-    await client.waitForValidStatus(pending.challenge);
+    // One that was started before 0.94.0 has a single record.
+    const records = pending.records || [pending];
+    // All of them first: Let's Encrypt gives up on a name whose record is missing.
+    // A short look, because someone is waiting and can press the button again.
+    const looker = await getClient(cfg, { backoffAttempts: 2, backoffMin: 3000, backoffMax: 3000 });
+    const missing = (await Promise.all(records.map(({ authz, challenge, recordName }) =>
+      looker.verifyChallenge(authz, challenge).then(() => null, () => recordName || `_acme-challenge.${authz.identifier.value}`)))).filter(Boolean);
+    if (missing.length) throw new Error(`The TXT record isn't there yet, or has another value: ${missing.join(', ')}. New records can take a few minutes.`);
+    for (const { challenge } of records) {
+      await client.completeChallenge(challenge);
+      await client.waitForValidStatus(challenge);
+    }
 
     const finalized = await client.finalizeOrder(pending.order, csr);
     const certPem   = await client.getCertificate(finalized);
@@ -332,9 +359,10 @@ const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-
 
 // Without it, nginx takes a visit to this domain for a blocked site. nginx reads
 // this file as configuration, so only a real domain name gets in.
-function writeServerName(domain) {
+function writeServerName(...domains) {
   const file = path.join(CERT_DIR, 'server-name.conf');
-  const wanted = DOMAIN.test(domain || '') ? `server_name ${domain.toLowerCase()};\n` : '';
+  const names = domains.filter(d => DOMAIN.test(d || '')).map(d => d.toLowerCase());
+  const wanted = names.length ? `server_name ${names.join(' ')};\n` : '';
   let now = '';
   try { now = fs.readFileSync(file, 'utf8'); } catch { /* not there yet */ }
   if (now === wanted) return;
@@ -346,7 +374,7 @@ function writeServerName(domain) {
 async function syncCertFromDb() {
   try {
     const cfg = await getConfig();
-    writeServerName(cfg.domain);
+    writeServerName(...namesOf(cfg));
     if (!cfg.cert_pem || !cfg.privkey_pem) return;
 
     const onDiskPath = path.join(CERT_DIR, 'fullchain.pem');

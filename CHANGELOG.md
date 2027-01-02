@@ -12,6 +12,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.94.0] - 2027-01-02
+
+A new page moves your ClassHawk to another **web address** without cutting anyone off.
+
+### Added
+
+- **High Availability > Site Address** leads you through it: the DNS record, one free certificate for both names, Google sign-in, the switch, and what to change outside ClassHawk. Both addresses work side by side on every server, and you can go back until you remove the old one.
+- Before the switch, ClassHawk checks that the new name leads to the same server with a trusted certificate. If the current name is in ClassHawk's own DNS, one click adds the new one there.
+- **Devices and People** counts who uses which address, and lists the devices that still use the old one.
+- Chrome (extension 0.0.52) moves to the new address by itself. If it can't reach that address, it stays on the old one.
+- It finds DHCP options and DNS records in which someone typed the old address, and says what changes for Wi-Fi. NAS clients, their secrets and the UniFi profile stay the same.
+- Staff who still open the old address see a bar with the new one.
+- Permission **Site Address**, to view or edit. Super admins have it. Add it to other roles yourself.
+
+### Changed
+
+- **TLS Certificate:** the domain can't be typed over while a certificate is in use, because every device would lose its connection. Use Site Address.
+- When you add the DNS record for a certificate by hand and it isn't there yet, you hear so within seconds instead of after minutes.
+- During a change, lessons, the Wi-Fi profile, the Mac website filter and the blocking rules accept both addresses.
+
+### Upgrade notes
+
+- Two migrations (400 and 401). Nothing changes until you start a change of address.
+- Macs move when you replace the profile in your MDM, and Windows and Linux computers when you run the new installer. The apps themselves are not new.
+
 ## [0.93.0] - 2027-01-02
 
 ClassGuard is now **ClassHawk**, and ClassPulse is now **WingBeat**.
