@@ -108,6 +108,7 @@ const webConfig = {
     'image-check':    './src/content/image-check.js',
     'image-checker':  './src/pages/image-checker.js',
     'ai-chat':        './src/content/ai-chat.js',
+    'concern-check':  './src/content/concern-check.js',
   },
   output: {
     path:     path.resolve(__dirname, 'dist'),

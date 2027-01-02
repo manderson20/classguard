@@ -54,6 +54,8 @@ const NO_PERMISSION_NEEDED = new Set([
   'GET /extension/keywords',
   'POST /extension/screenshot',
   'POST /extension/ai-chat',
+  'GET /extension/concern-rules',
+  'POST /extension/concern',
   'POST /extension/liveview-frame',
   'GET /youtube/video-info',
   'GET /pc-app/update',

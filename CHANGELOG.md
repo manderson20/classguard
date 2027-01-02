@@ -12,6 +12,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.96.0] - 2027-01-02
+
+Safety alerts now go out even when there is **no screenshot**, and the groundwork for better self-harm detection is in place, switched off.
+
+### Fixed
+
+- An urgent safety alert reached staff only together with its screenshot. Now the alert, its email and its banner also go out when Chrome can't take or send the picture, or when the server can't save it. If the server can't be reached, Chrome (extension 0.0.53) keeps the alert and tries again every 30 seconds.
+- A flagged page that was behind another tab got a picture of the tab in front. It now has no picture instead of the wrong one.
+
+### Added
+
+- Groundwork for checking what students type and search for, with three levels: Urgent, Needs Review and Background. It is off, and nothing can turn it on yet. The next version adds the switch.
+- AI chats use the same self-harm rules. They recognize more ways of saying it, and some signs now ask for a review.
+
+### Upgrade notes
+
+- Two migrations (410 and 411). Nothing to set up.
+- The screenshots backup also keeps alerts without a picture.
+
 ## [0.94.0] - 2027-01-02
 
 A new page moves your ClassHawk to another **web address** without cutting anyone off.

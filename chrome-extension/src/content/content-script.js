@@ -67,8 +67,11 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   // Set of lowercase keywords for fast lookup
   let _keywordSet = new Set();
 
+  let _selfHarmLast = false;
   function loadKeywords(keywords) {
     _keywords   = keywords || [];
+    // While these are only noted, they mustn't hide another match on the page.
+    if (_selfHarmLast) _keywords = [..._keywords].sort((a, b) => (a.category === 'self_harm') - (b.category === 'self_harm'));
     _keywordSet = new Set(_keywords.map(k => k.keyword.toLowerCase()));
   }
 
@@ -111,6 +114,7 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   }
 
   // Initial keyword load from service worker cache
+  chrome.storage.local.get('cg_concern').then(({ cg_concern }) => { _selfHarmLast = !!cg_concern; loadKeywords(_keywords); }).catch(() => {});
   chrome.runtime.sendMessage({ type: 'CG_GET_KEYWORDS' }, (response) => {
     if (response?.keywords) loadKeywords(response.keywords);
     // Run first scan after keywords are loaded

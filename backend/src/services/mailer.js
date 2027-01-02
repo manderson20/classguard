@@ -48,6 +48,21 @@ async function sendSafetyAlert({ studentId, studentName, category, riskScore, ur
   return toSchoolThenDistrict('safety', studentId, screenshotId, { subject, text });
 }
 
+// Something a student typed or searched for (services/concerns.js). Without what it was.
+async function sendConcernAlert({ alertId, studentId, studentName, source, host, again }) {
+  const who = studentName || 'A student';
+  const { siteAddress } = require('./siteAddress');
+  return toSchoolThenDistrict('safety', studentId, alertId, {
+    subject: `[ClassHawk] Urgent safety alert — possible self-harm — ${who}${again ? ' (more since the last email)' : ''}`,
+    text:
+      `${who} ${again ? 'set off another match on an alert that is still open' : 'typed or searched for something that may be a sign of self-harm'}.\n\n` +
+      `Where: ${source}${host ? `, ${host}` : ''}\n\n` +
+      `Sign in to read it:\n${await siteAddress()}/admin/screenshots?alert=${alertId}\n\n` +
+      'The match comes from fixed words and phrases, so it can be wrong. ClassHawk also misses things: no alert doesn\'t mean that a student is safe. ' +
+      'If someone may be in danger now, call 911 and follow your crisis procedures.',
+  });
+}
+
 async function sendFilterBypassAlert({ alertId, studentId, studentName, deviceName, ipAddress }) {
   const subject = `[ClassHawk] Possible filter bypass — ${studentName || 'a student'}`;
   const text =
@@ -101,4 +116,4 @@ async function sendFleetMonthlyDigest(totals, latestReport) {
   return sendMail({ to: recipients.join(','), subject: '[ClassHawk] Fleet sync monthly digest', text: lines.join('\n') });
 }
 
-module.exports = { sendMail, sendSafetyAlert, sendFilterBypassAlert, sendFleetSyncReport, sendFleetMonthlyDigest, getSmtpSettings };
+module.exports = { sendMail, sendSafetyAlert, sendConcernAlert, sendFilterBypassAlert, sendFleetSyncReport, sendFleetMonthlyDigest, getSmtpSettings };

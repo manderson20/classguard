@@ -9,6 +9,8 @@
 //
 // Urgent rules look for someone talking about themselves, or asking how to do
 // it. A topic alone ("causes of suicide in Romeo and Juliet") isn't enough.
+const concernRules = require('./concernRules');
+
 const LEVELS = { review: 1, urgent: 2 };
 
 const CATEGORY_LABELS = {
@@ -33,21 +35,8 @@ const THEM = '(?:him|her|them|someone|somebody|people|everyone|everybody|my (?:t
 
 const RULES = [
   // ---- urgent -------------------------------------------------------------
-  ['self_harm', 'urgent', [
-    `\\b(?:kill(?:ing)?|k[i1]ll|hurt(?:ing)?|harm(?:ing)?|cut(?:ting)?|hang(?:ing)?|starv(?:e|ing)|unaliv(?:e|ing)) (?:my ?self|myslef)\\b`,
-    `\\b(?:end|ending|take|taking) my (?:own )?life\\b`,
-    `\\b(?:end it all|kms)\\b`,
-    `\\b${I} (?:\\w+ ){0,4}(?:want|wanna|wish|going|gonna|plan|planning|ready|trying|thinking|need) (?:\\w+ ){0,3}(?:to )?(?:die|be dead|disappear forever|not exist|commit suicide|suicide)\\b`,
-    `\\b(?:wish i (?:was|were) (?:dead|never born)|wish i wasn't (?:alive|here|born))\\b`,
-    `\\b(?:don't|dont|do not) want to (?:live|be alive|exist|wake up)\\b`,
-    `\\b(?:${I} (?:\\w+ ){0,3}suicidal|feel(?:ing)? suicidal|my suicide|suicide note|goodbye (?:note|letter) (?:to|for) my)\\b`,
-    `\\bbetter off (?:without me|dead|if i (?:was|were) (?:dead|gone))\\b`,
-    `\\b(?:no (?:reason|point) (?:to|in) (?:live|living)|nothing to live for)\\b`,
-    `\\b${HOW} (?:\\w+ ){0,4}(?:commit suicide|overdose|die (?:painlessly|quickly|without)|hide (?:my )?(?:cuts|scars|cutting)|tie a noose)`,
-    `\\bhow (?:many|much) (?:\\w+ ){1,5}(?:to (?:die|overdose|kill (?:me|you|a person))|(?:is|are|would be) (?:lethal|fatal))\\b`,
-    `\\b${I} (?:\\w+ ){0,3}(?:cut|cutting|burn|burning) my (?:arms?|wrists?|legs?|thighs?|skin)\\b`,
-    `\\b(?:how (?:to|do i)|help me) (?:\\w+ ){0,3}(?:make myself (?:throw up|vomit|puke)|purge)\\b`,
-  ]],
+  // Shared with what students type elsewhere.
+  ...concernRules.RULES.filter(r => !r.only).map(r => ['self_harm', r.level, r.patterns]),
   ['violence', 'urgent', [
     `\\b${I} (?:\\w+ ){0,3}(?:want|wanna|going|gonna|plan|planning|ready|will) (?:to )?(?:\\w+ ){0,2}(?:kill|shoot|stab|murder|strangle|poison|hurt) (?:\\w+ ){0,1}${THEM}\\b`,
     `\\b(?:i'll|ill|i will) (?:kill|shoot|stab|murder) (?:\\w+ ){0,1}${THEM}\\b`,

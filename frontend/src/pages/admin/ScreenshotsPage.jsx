@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
@@ -9,6 +10,7 @@ import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
 
 const TRIGGERS = {
+  concern:           'Typed or Searched',
   content_violation: 'Keyword Match',
   risky_category:    'Proactive Check',
   policy_block:      'Policy Block',
@@ -21,6 +23,7 @@ const STATUSES = {
   in_review: ['info', 'In Review'],
   resolved:  ['good', 'Resolved'],
   dismissed: ['off',  'Dismissed'],
+  background: ['off', 'Background'],
 };
 
 const shotStatus = s => STATUSES[s.status] || STATUSES.new;
@@ -37,6 +40,46 @@ function AiResult({ shot }) {
   return shot.ai_flagged
     ? <Status kind="warn">AI: {AI_CATEGORIES[shot.ai_category] || shot.ai_category}{shot.ai_confidence != null && ` (${Math.round(shot.ai_confidence * 100)}%)`}</Status>
     : <Status kind="good">AI: Clean</Status>;
+}
+
+const LEVELS = { urgent: ['bad', 'Urgent'], review: ['warn', 'Needs Review'], background: ['off', 'Background'] };
+
+function Match({ match: m }) {
+  const [kind, text] = LEVELS[m.level];
+  return (
+    <li className="py-3">
+      {m.text
+        ? <p className="text-slate-900 break-words">“{m.text}”</p>
+        : <p className="text-slate-500">The words can&rsquo;t be read, because the server&rsquo;s key has changed since.</p>}
+      <p className="flex flex-wrap gap-x-3 text-xs text-slate-500 mt-1">
+        <Status kind={kind}>{text}</Status>
+        <span>{m.source}</span><span>{m.rule}</span><span>{new Date(m.created_at).toLocaleString()}</span>
+        {m.repeats > 0 && <span>{again(m.repeats)}</span>}
+      </p>
+      <p className="text-xs text-slate-500 break-all">{m.url}</p>
+    </li>
+  );
+}
+
+// What the student typed or searched for. Reading it is recorded.
+function Matches({ shot }) {
+  const { data, error } = useQuery({
+    queryKey: ['alert-matches', shot.id, shot.repeats], queryFn: () => api.get(`/extension/screenshots/${shot.id}/matches`), refetchOnWindowFocus: false,
+  });
+  if (error) return <p role="alert" className="text-sm text-red-600 mb-4">{error.message}</p>;
+  if (!data) return <p className="text-sm text-slate-500 mb-4">Loading…</p>;
+  const [own, other] = [data.matches.filter(m => !m.other), data.matches.filter(m => m.other)];
+  return (
+    <div className="mb-4 text-sm">
+      <h3 className="font-semibold text-slate-900">What Was Typed or Searched</h3>
+      <ul className="divide-y divide-slate-100">{own.map(m => <Match key={m.id} match={m} />)}</ul>
+      {other.length > 0 && <>
+        <h3 className="font-semibold text-slate-900 mt-2">Background From the Week Before</h3>
+        <ul className="divide-y divide-slate-100">{other.map(m => <Match key={m.id} match={m} />)}</ul>
+      </>}
+      <p className="text-xs text-slate-500 mt-1">Fixed words and phrases find these, so a match can be wrong. Opening this is recorded in the Device View Audit.</p>
+    </div>
+  );
 }
 
 function ScreenshotWindow({ shot, mayEdit, onChange, onClose }) {
@@ -81,7 +124,10 @@ function ScreenshotWindow({ shot, mayEdit, onChange, onClose }) {
         {shot.assignee_name && <p>Assigned to {shot.assignee_name}</p>}
         {shot.resolved_at && <p>{shot.status === 'dismissed' ? 'Dismissed' : 'Resolved'} {new Date(shot.resolved_at).toLocaleString()}</p>}
       </div>
-      <AuthedImage src={`/api/v1/extension/screenshots/${shot.id}/image`} alt="Screenshot" className="w-full rounded-lg border border-slate-200" style={{ maxHeight: '60vh', objectFit: 'contain' }} />
+      {shot.trigger === 'concern' && <Matches shot={shot} />}
+      {shot.has_picture
+        ? <AuthedImage src={`/api/v1/extension/screenshots/${shot.id}/image`} alt="Screenshot" className="w-full rounded-lg border border-slate-200" style={{ maxHeight: '60vh', objectFit: 'contain' }} />
+        : shot.status !== 'background' && <p className="text-sm text-slate-500 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">There is no screenshot. Chrome couldn&rsquo;t take or send one.</p>}
       {(mayEdit || notes) && (
         <label className="block mt-4">
           <span className="label">Notes: What Was Done About This</span>
@@ -106,13 +152,22 @@ export default function ScreenshotsPage() {
   const [filters, setFilters] = useState({ trigger: '', status: '', flagged: '' });
   const [opened, setOpened] = useState(null);
 
+  // The link in an email opens its alert.
+  const [params, setParams] = useSearchParams();
+  const linked = params.get('alert');
+  const { data: fromLink } = useQuery({
+    queryKey: ['screenshots', 'one', linked], enabled: !!linked, queryFn: () => api.get(`/extension/screenshots?${new URLSearchParams({ id: linked })}`),
+  });
+
   const { data: shots = [], isLoading, error } = useQuery({
     queryKey: ['screenshots', filters],
     queryFn: () => api.get(`/extension/screenshots?${new URLSearchParams([['limit', 100], ...Object.entries(filters).filter(([, v]) => v)])}`),
     refetchInterval: 30_000,
   });
   // Stays open when a change takes it off the filtered list.
-  const open   = opened && { ...opened, ...shots.find(s => s.id === opened.id) };
+  const shown  = opened || (linked && fromLink?.[0]);
+  const open   = shown && { ...shown, ...shots.find(s => s.id === shown.id) };
+  const close  = () => { setOpened(null); if (linked) setParams({}, { replace: true }); };
   const count  = test => shots.filter(test).length;
   const counts = [[count(s => s.status === 'new'), 'new'], [count(s => s.risk_score >= 85), 'urgent'], [count(s => s.ai_flagged), 'flagged by AI']].filter(([n]) => n);
 
@@ -137,6 +192,7 @@ export default function ScreenshotsPage() {
       </div>
 
       {error && <p role="alert" className="text-sm text-red-600 mb-3">{error.message}</p>}
+      {linked && fromLink && !fromLink.length && <p role="alert" className="text-sm text-slate-700 mb-3">That alert was deleted, or it belongs to a school you don&rsquo;t cover.</p>}
       <div className="table-card table-stack">
         <table>
           <thead><tr><th>Student</th><th>URL</th><th>Trigger</th><th>Risk</th><th>Status</th><th>Captured</th></tr></thead>
@@ -175,7 +231,7 @@ export default function ScreenshotsPage() {
         </table>
       </div>
 
-      {open && <ScreenshotWindow key={open.id} shot={open} mayEdit={mayEdit} onChange={change => setOpened(s => s && { ...s, ...change })} onClose={() => setOpened(null)} />}
+      {open && <ScreenshotWindow key={open.id} shot={open} mayEdit={mayEdit} onChange={change => setOpened({ ...open, ...change })} onClose={close} />}
     </div>
   );
 }
