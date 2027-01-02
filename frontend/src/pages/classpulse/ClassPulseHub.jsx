@@ -100,7 +100,7 @@ export default function ClassPulseHub() {
       )}
 
       <div className="relative">
-        <Tabs tabs={[['recent', 'Recent Sessions'], ['archived', 'Archived']]} value={tab} onChange={setTab} />
+        <Tabs tabs={[['recent', 'Past Lessons'], ['archived', 'Archived']]} value={tab} onChange={setTab} />
         <div className="relative mb-4 sm:absolute sm:right-0 sm:-top-3 sm:w-72">
           <Icon path={mdiMagnify} size={0.8} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
           <input type="search" className="input pl-10!" placeholder="Search by lesson or class" aria-label="Search by lesson or class" value={search} onChange={e => setSearch(e.target.value)} />

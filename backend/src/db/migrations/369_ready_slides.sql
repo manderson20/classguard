@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS classpulse_ready_slides (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
-UPDATE kb_articles SET content = replace(replace(content,
+UPDATE kb_articles SET content = replace(replace(replace(content,
 '**Practice first.**', $md$**Other ways to begin.** The ClassPulse page has four:
 
 - **Use Google Slides** makes a new lesson from a presentation in your Drive.
@@ -38,5 +38,6 @@ UPDATE kb_articles SET content = replace(replace(content,
 '**Organize and share.**', $md$**Older sessions.** The ClassPulse page lists every lesson you taught. Search by lesson or class. **Archive** takes one out of the list and keeps its results, and **Archived** is where you find it again.
 
 **Organize and share.**$md$),
+'**Recent Sessions**', '**Past Lessons**'),
   content_version = '0.88.0', updated_at = NOW()
 WHERE slug = 'classpulse' AND position('**Ready-Made Slides.**' IN content) = 0;

@@ -63,12 +63,12 @@ test('ready-made slides and the rest', { skip: !HAS_DB && 'needs a database' }, 
   await t.test('several at once, in the order they were chosen', async () => {
     const before = (await call(ann, 'GET', '/ready-slides')).body;
     assert.ok(before.length >= 30 && before.every(s => !('picture' in s) && !('page' in s)));
-    const { status, body } = await call(ann, 'POST', `/lessons/${lesson.id}/ready-slides`, { ids: ['not-belong', 'exit-ticket', 'nothing', 'topic-feeling'] });
+    const { status, body } = await call(ann, 'POST', `/lessons/${lesson.id}/ready-slides`, { ids: ['odd-one-out', 'exit-ticket', 'nothing', 'topic-feeling'] });
     assert.equal(status, 201);
     assert.deepEqual(body.pages.map(p => [p.position, p.questions[0].question_type, p.questions[0].points, !!p.image_url]), [[1, 'poll', null, true], [2, 'exit_ticket', null, false], [3, 'drag', null, true]]);
     assert.deepEqual(body.pages[0].questions[0].options.map(o => o.text), ['A', 'B', 'C', 'D']);
     [page] = body.pages;
-    assert.equal((await call(ann, 'GET', '/ready-slides/not-belong/image')).type, 'image/png');
+    assert.equal((await call(ann, 'GET', '/ready-slides/odd-one-out/image')).type, 'image/png');
     assert.equal((await call(ann, 'GET', `/slide-image/${page.id}`)).type, 'image/png');
     assert.equal((await call(ann, 'POST', `/lessons/${lesson.id}/ready-slides`, { ids: ['nothing'] })).status, 400);
     assert.equal((await call(bob, 'POST', `/lessons/${lesson.id}/ready-slides`, { ids: ['exit-ticket'] })).status, 403);

@@ -36,7 +36,7 @@ export default function QuickQuestionModal({ onReady, onClose }) {
       </div>
       <label className="block mb-4"><span className="label">Question</span><textarea autoFocus rows={2} maxLength={2000} className="input resize-y" value={prompt} onChange={e => setPrompt(e.target.value)} /></label>
       {options.length > 0 && <Options kind={kind} options={options} onChange={setOptions} />}
-      <p className="text-sm text-slate-600 mt-4">It earns no points, and isn’t kept in your library. The answers stay in the session history.</p>
+      <p className="text-sm text-slate-600 mt-4">It earns no points, and isn’t kept in your library. You find the answers under Past Lessons.</p>
       {state.error && <p role="alert" className="text-sm text-red-700 mt-3">{state.error}</p>}
     </Modal>
   );
