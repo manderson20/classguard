@@ -111,7 +111,7 @@ export default function SystemUpdatesPage() {
             <p className="text-sm text-red-700">{checkError.message}</p>
             {checkError.needs_token && (
               <div className="flex flex-wrap items-end gap-2 mt-3">
-                <Field label="GitHub Token" hint="needs read access to manderson20/classguard">
+                <Field label="GitHub Token" hint="needs read access to manderson20/classhawk">
                   <input type="password" className={INPUT} placeholder="ghp_… or github_pat_…"
                     value={githubToken} onChange={e => setGithubToken(e.target.value)} />
                 </Field>

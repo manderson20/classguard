@@ -22,7 +22,7 @@ if [[ -z ${notes//[[:space:]]/} ]]; then
   exit 1
 fi
 
-base="https://github.com/${GITHUB_REPOSITORY:-manderson20/classguard}/blob/v$version"
+base="https://github.com/${GITHUB_REPOSITORY:-manderson20/classhawk}/blob/v$version"
 cat <<EOF
 $notes
 
