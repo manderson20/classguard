@@ -109,11 +109,11 @@ const normalize = (text) => String(text || '').replace(/[‘’ʼ`´]/g, "'").re
 const higher = (a, b) => (LEVELS[a] || 0) > (LEVELS[b] || 0);
 
 // The most serious match, or null: { id, level, label, match }.
-function check(text, source) {
+function check(text, source, off = []) {
   const words = normalize(text);
   let best = null;
   for (const { id, level, label, all, only } of compiled) {
-    if (only && !only.includes(source)) continue;
+    if (off.includes(id) || (only && !only.includes(source))) continue;
     if (best && !higher(level, best.level)) continue;
     for (const re of all) {
       re.lastIndex = 0;

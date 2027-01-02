@@ -368,10 +368,13 @@ async function checkSearch({ tabId, frameId, url, documentLifecycle }) {
 
 async function reportConcern({ source, text, url, title = '', tabId }) {
   const answer = await sendAlert('/extension/concern', { source, text, url, title });
-  if (!answer?.picture) return;
   // A search page needs a moment to show.
-  if (source === 'search') await new Promise(done => { setTimeout(done, 1500); });
-  await captureAndUpload({ trigger: 'concern', alertId: answer.id, tabId });
+  if (answer?.picture || answer?.message) {
+    if (source === 'search') await new Promise(done => { setTimeout(done, 1500); });
+  }
+  if (answer?.picture) await captureAndUpload({ trigger: 'concern', alertId: answer.id, tabId });
+  // After the picture, so that it isn't on it.
+  if (answer?.message) await chrome.tabs.sendMessage(tabId, { type: 'CG_SHOW_SUPPORT', text: answer.message }, { frameId: 0 }).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------

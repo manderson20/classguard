@@ -62,7 +62,7 @@ export const PAGE_ACCESS = {
   '/admin/device-view-audit':   'device_view_audit.view',
   '/admin/impersonation-audit': 'impersonate_users.view',
   '/admin/ai':                  'ai_classifier.view',
-  '/admin/safety-alerts':       'safety_alerts.view',
+  '/admin/safety-alerts':       ['safety_alerts.view', 'concern_detection.view'],
   '/admin/filter-bypass':       'safety_alerts.view',
   '/admin/school-filters':      'school_filters.view',
   '/admin/unblock-requests':    'unblock_requests.view',

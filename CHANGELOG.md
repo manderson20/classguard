@@ -12,6 +12,34 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.97.0] - 2027-01-02
+
+**Self-harm detection** can now be turned on: it checks what students type and search for, tells the people you chose, and keeps asking until someone responds. It is **off** until an administrator accepts the notice.
+
+It will miss some students who are at risk, and it will flag some who are not. No alert does not mean a student is safe.
+
+### Added
+
+- **Safety Alerts > Self-Harm Detection**: turn it on or off, see each kind of match with how often staff marked it Not a Concern, and turn a kind off. Before it turns on, an administrator reads and accepts a notice about what it can't do and who is responsible. ClassHawk keeps the name, the time and the exact words, and asks again when the words change.
+- **Nobody has responded** emails for an urgent match: 30 and 60 minutes after the alert, then every hour during school and each morning, until someone starts on it. Matches that only need a review get one reminder each morning.
+- **History** on each urgent alert: every email and whether the mail server accepted it, who opened the alert, who started, and what they decided and wrote. It can't be edited.
+- A **message to the student** with the 988 Lifeline, in your own words. It is off until you turn it on. Ask your counselors first.
+- A reminder on the Safety Alerts page that ClassHawk can miss things.
+- Permission **Self-Harm Detection**. Super admins have it. Add it to other roles yourself.
+- Zabbix: urgent self-harm alerts nobody started on for an hour (with an alarm), and whether detection is on.
+- Help article **Self-Harm Detection**.
+
+### Changed
+
+- The red banner about possible self-harm stays until someone starts on the alert. **Hide Here** hides it only for you. The banner for other urgent alerts has clearer words.
+- **Dismiss (False Positive)** is now **Not a Concern**.
+
+### Upgrade notes
+
+- Two migrations (412 and 413). Nothing changes until you turn detection on.
+- Chrome extension 0.0.54 shows the message to students.
+- Import the Zabbix template again to get the new items.
+
 ## [0.96.0] - 2027-01-02
 
 Safety alerts now go out even when there is **no screenshot**, and the groundwork for better self-harm detection is in place, switched off.

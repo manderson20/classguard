@@ -10,9 +10,13 @@
 const { query, withTransaction } = require('../db');
 const events = require('../events');
 const { seal, open } = require('./secretBox');
-const { check, byId, higher, forChrome, LEVELS, normalize } = require('./concernRules');
+const { RULES, check, byId, higher, forChrome, LEVELS, normalize } = require('./concernRules');
+const alertHistory = require('./alertHistory');
 
 const ON_KEY = 'concern_check';
+const KEYS = { [ON_KEY]: 'on', concern_rules_off: 'off', concern_message_on: 'message_on', concern_message: 'message' };
+const MESSAGE = 'You matter, and you don’t have to handle this alone. Call or text 988 at any time to talk with someone. It’s free. You can also talk to a counselor, a teacher or another adult you trust. If you are in danger now, call 911.';
+const MESSAGE_MAX = 500;
 const SOURCES = { search: 'Search', typed: 'Typed on a website', page: 'Words on a page' };
 const SCORES = { urgent: 95, review: 70, background: 45 };
 const PAGE_RULE = 'page';
@@ -21,6 +25,7 @@ const MAX_TEXT = 1000;
 const JOIN_HOURS = 24;       // a match joins an alert with activity in this time
 const SAME_MINUTES = 10;     // the same words again are only counted
 const RENOTIFY_MINUTES = 30;
+const FOLLOW_UP_MINUTES = 30; // then concernFollowUp.js
 const SEVERAL = 3;           // this many different "review" matches in a day are urgent
 const MAX_MATCHES = 200;     // kept for one alert
 
@@ -28,12 +33,33 @@ class BadConcern extends Error {}
 
 // Asked on every heartbeat from every device, so remembered for a few seconds.
 let known = null;
-async function isOn() {
+async function settings() {
   if (!known || known.until < Date.now()) {
-    const { rows } = await query('SELECT value FROM settings WHERE key = $1', [ON_KEY]);
-    known = { on: rows[0]?.value === 'true', until: Date.now() + 15_000 };
+    const { rows } = await query('SELECT key, value FROM settings WHERE key = ANY($1)', [Object.keys(KEYS)]);
+    const saved = Object.fromEntries(rows.map(r => [KEYS[r.key], r.value]));
+    known = {
+      on: saved.on === 'true', off: (saved.off || '').split(',').filter(id => byId.has(id)),
+      message_on: saved.message_on === 'true', message: saved.message || MESSAGE, until: Date.now() + 15_000,
+    };
   }
-  return known.on;
+  return known;
+}
+const isOn = async () => (await settings()).on;
+
+// changes: some of on, off (a list of rules), message_on and message.
+async function save(changes) {
+  for (const [key, name] of Object.entries(KEYS)) {
+    if (changes[name] === undefined) continue;
+    await query(`INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, NOW())
+                 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [key, String(changes[name])]);
+  }
+  forget();
+}
+
+// The rules for Chrome, without those the school turned off.
+async function rules() {
+  const { off } = await settings();
+  return off.length ? { version: `${forChrome.version}-${off.join('.')}`, rules: forChrome.rules.filter(r => !off.includes(r.id)) } : forChrome;
 }
 const forget = () => { known = null; };
 const appliesTo = async (user) => user?.role === 'student' && isOn();
@@ -48,7 +74,7 @@ async function read(body) {
   if (!text || !url) throw new BadConcern('text and url required');
   const match = { source, text, url, title: tidy(body.title, 500) || null };
   if (source !== 'page') {
-    const found = check(text, source);
+    const found = check(text, source, (await settings()).off);
     return found && { ...match, rule: found.id, level: found.level };
   }
   // Words on a page: one of the school's own keywords. Reading isn't a sign by itself.
@@ -119,25 +145,41 @@ async function record(studentId, body) {
        SELECT $1, $2, $3, $4, $5, $6, $7 WHERE $2 <> 'background' OR (SELECT COUNT(*) FROM safety_matches WHERE screenshot_id = $1) < ${MAX_MATCHES}`,
       [id, match.level, match.source, match.rule, match.url, match.title, seal(match.text)]);
 
+    if (!alert) await alertHistory.add(id, 'matched', { level, rule: label, source: SOURCES[match.source], host: hostOf(match.url) }, null, client);
+    else if (raised) await alertHistory.add(id, 'raised', { level, rule: label, source: SOURCES[match.source], host: hostOf(match.url) }, null, client);
+
     // Claimed in the database, so that a burst sends one email. Something urgent
     // that joins an alert later on is told again.
     let notify = false;
     if (level === 'urgent') {
       notify = (await client.query(
-        `UPDATE screenshots SET alerted_at = NOW()
+        `UPDATE screenshots SET alerted_at = NOW(), followup_at = COALESCE(followup_at, NOW() + INTERVAL '${FOLLOW_UP_MINUTES} minutes')
          WHERE id = $1 AND (alerted_at IS NULL OR alerted_at < NOW() - INTERVAL '${RENOTIFY_MINUTES} minutes')`, [id])).rowCount > 0;
+      if (!alert?.alerted_at) await alertHistory.add(id, 'urgent', {}, null, client);
     }
-    return { id, level, picture: !background && !alert?.file_path, notify, again: notify && !!alert?.alerted_at };
+    return { id, level, message: background ? null : await messageFor(studentId, id, client), picture: !background && !alert?.file_path, notify, again: notify && !!alert?.alerted_at };
   });
 
   if (result.notify) tell(studentId, { ...result, ...match }).catch(err => console.error('[concerns] telling staff failed:', err.message));
-  return { id: result.id, level: result.level, picture: result.picture };
+  return { id: result.id, level: result.level, picture: result.picture, message: result.message || null };
+}
+
+// What the student sees, at most once a day, if the school wants that.
+async function messageFor(studentId, alertId, client) {
+  const { message_on, message } = await settings();
+  if (!message_on) return null;
+  const { rowCount } = await client.query(
+    `SELECT 1 FROM safety_alert_events e JOIN screenshots s ON s.id = e.screenshot_id
+     WHERE s.student_id = $1 AND e.kind = 'message' AND e.created_at > NOW() - INTERVAL '24 hours' LIMIT 1`, [studentId]);
+  if (rowCount) return null;
+  await alertHistory.add(alertId, 'message', {}, null, client);
+  return message;
 }
 
 // Who, where and how serious, but never what was typed.
 async function tell(studentId, { id, source, url, again }) {
   events.emit('safety:urgent_alert', {
-    screenshotId: id, studentId, category: 'self_harm', riskScore: SCORES.urgent, created_at: new Date().toISOString(),
+    screenshotId: id, studentId, waiting: true, category: 'self_harm', riskScore: SCORES.urgent, created_at: new Date().toISOString(),
   });
   const { rows: [student] } = await query('SELECT full_name, email FROM users WHERE id = $1', [studentId]);
   const mail = { alertId: id, studentId, studentName: student?.full_name || student?.email, source: SOURCES[source], host: hostOf(url), again };
@@ -165,4 +207,20 @@ async function matchesOf(alert) {
   }));
 }
 
-module.exports = { ON_KEY, SOURCES, SCORES, LEVELS, BadConcern, isOn, appliesTo, forget, record, matchesOf, rules: forChrome };
+// For the settings page: each rule, how many alerts it was part of in 90 days, and
+// how many of the decided ones turned out to be nothing.
+async function ruleUse() {
+  const [{ off }, { rows }] = await Promise.all([settings(), query(
+    `SELECT m.rule, COUNT(DISTINCT s.id)::int AS alerts, COUNT(DISTINCT s.id) FILTER (WHERE s.status = 'dismissed')::int AS wrong,
+            COUNT(DISTINCT s.id) FILTER (WHERE s.status IN ('dismissed', 'resolved'))::int AS decided
+     FROM safety_matches m JOIN screenshots s ON s.id = m.screenshot_id
+     WHERE m.created_at > NOW() - INTERVAL '90 days' GROUP BY m.rule`)]);
+  return RULES.map(({ id, label, level }) => {
+    const { alerts = 0, wrong = 0, decided = 0 } = rows.find(r => r.rule === id) || {};
+    return { id, label, level, on: !off.includes(id), alerts, wrong, decided };
+  });
+}
+
+module.exports = {
+  ON_KEY, SOURCES, SCORES, LEVELS, MESSAGE, MESSAGE_MAX, BadConcern, isOn, settings, save, appliesTo, forget, record, matchesOf, rules, ruleUse, hostOf,
+};

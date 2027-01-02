@@ -8,6 +8,8 @@ import Modal from '../../components/Modal';
 import EmptyRow from '../../components/page/EmptyRow';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
+import AlertHistory from '../../components/AlertHistory';
+import { LEVELS } from '../../lib/concernLevels';
 
 const TRIGGERS = {
   concern:           'Typed or Searched',
@@ -22,7 +24,7 @@ const STATUSES = {
   new:       ['wait', 'New'],
   in_review: ['info', 'In Review'],
   resolved:  ['good', 'Resolved'],
-  dismissed: ['off',  'Dismissed'],
+  dismissed: ['off',  'Not a Concern'],
   background: ['off', 'Background'],
 };
 
@@ -41,8 +43,6 @@ function AiResult({ shot }) {
     ? <Status kind="warn">AI: {AI_CATEGORIES[shot.ai_category] || shot.ai_category}{shot.ai_confidence != null && ` (${Math.round(shot.ai_confidence * 100)}%)`}</Status>
     : <Status kind="good">AI: Clean</Status>;
 }
-
-const LEVELS = { urgent: ['bad', 'Urgent'], review: ['warn', 'Needs Review'], background: ['off', 'Background'] };
 
 function Match({ match: m }) {
   const [kind, text] = LEVELS[m.level];
@@ -87,7 +87,7 @@ function ScreenshotWindow({ shot, mayEdit, onChange, onClose }) {
   const [notes, setNotes] = useState(shot.resolution_notes || '');
   const update = useMutation({
     mutationFn: body => api.patch(`/extension/screenshots/${shot.id}`, body),
-    onSuccess:  (_, body) => { onChange(body); qc.invalidateQueries({ queryKey: ['screenshots'] }); },
+    onSuccess:  (_, body) => { onChange(body); qc.invalidateQueries({ queryKey: ['screenshots'] }); qc.invalidateQueries({ queryKey: ['urgent-waiting'] }); qc.invalidateQueries({ queryKey: ['alert-history'] }); },
   });
   const finish = status => update.mutate({ status, resolution_notes: notes }, { onSuccess: onClose });
   const [kind, text] = shotStatus(shot);
@@ -102,7 +102,7 @@ function ScreenshotWindow({ shot, mayEdit, onChange, onClose }) {
           <button type="button" className="btn-secondary" disabled={update.isPending} onClick={() => update.mutate({ status: 'in_review', assigned_to: 'self' })}>Start Review (Assign to Me)</button>
         )}
         {shot.status !== 'dismissed' && (
-          <button type="button" className="btn-secondary" disabled={update.isPending} onClick={() => finish('dismissed')}>Dismiss (False Positive)</button>
+          <button type="button" className="btn-secondary" disabled={update.isPending} onClick={() => finish('dismissed')}>Not a Concern</button>
         )}
         {shot.status !== 'resolved' && (
           <button type="button" className="btn-primary" disabled={update.isPending} onClick={() => finish('resolved')}>Mark Resolved</button>
@@ -122,7 +122,7 @@ function ScreenshotWindow({ shot, mayEdit, onChange, onClose }) {
         </p>
         {shot.ai_reasoning && <p>AI reasoning: {shot.ai_reasoning}</p>}
         {shot.assignee_name && <p>Assigned to {shot.assignee_name}</p>}
-        {shot.resolved_at && <p>{shot.status === 'dismissed' ? 'Dismissed' : 'Resolved'} {new Date(shot.resolved_at).toLocaleString()}</p>}
+        {shot.resolved_at && <p>{shot.status === 'dismissed' ? 'Marked as Not a Concern' : 'Resolved'} {new Date(shot.resolved_at).toLocaleString()}</p>}
       </div>
       {shot.trigger === 'concern' && <Matches shot={shot} />}
       {shot.has_picture
@@ -136,6 +136,7 @@ function ScreenshotWindow({ shot, mayEdit, onChange, onClose }) {
         </label>
       )}
       {update.isError && <p role="alert" className="text-sm text-red-600 mt-3">{update.error.message}</p>}
+      {(shot.alerted_at || shot.trigger === 'concern') && shot.status !== 'background' && <AlertHistory id={shot.id} version={`${shot.status} ${shot.resolution_notes || ''} ${shot.repeats}`} />}
     </Modal>
   );
 }
@@ -149,7 +150,10 @@ const FILTERS = [
 export default function ScreenshotsPage() {
   const { can, canHere } = useAuth();
   const mayEdit = canHere('screenshots.edit') || can('class_screens.edit');
-  const [filters, setFilters] = useState({ trigger: '', status: '', flagged: '' });
+  const [filters, setFilters] = useState(() => {
+    const asked = new URLSearchParams(window.location.search); // the link in the morning email
+    return { trigger: asked.get('trigger') || '', status: asked.get('status') || '', flagged: '' };
+  });
   const [opened, setOpened] = useState(null);
 
   // The link in an email opens its alert.

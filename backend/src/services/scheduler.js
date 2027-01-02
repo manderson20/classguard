@@ -636,6 +636,14 @@ function startScheduler() {
     require('./penaltyRequests').emailNew().catch(err => console.error('[scheduler] penalty-requests error:', err.message));
   });
 
+  // Possible self-harm nobody has started on — every minute, and a reminder each morning
+  cron.schedule('*/1 * * * *', () => {
+    require('./concernFollowUp').sendDue().catch(err => console.error('[scheduler] follow-up emails error:', err.message));
+  });
+  nightly('07:30', () => {
+    require('./concernFollowUp').remindReview().catch(err => console.error('[scheduler] review reminder error:', err.message));
+  });
+
   // Safety alerts nobody at the school has started on — every minute
   cron.schedule('*/1 * * * *', () => {
     require('./safetyRecipients').sendWaiting().catch(err => console.error('[scheduler] safety-alert error:', err.message));

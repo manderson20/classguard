@@ -31,6 +31,8 @@ const events              = require('../events');
 const zammad              = require('../services/zammad');
 const aiChats             = require('../services/aiChats');
 const concerns            = require('../services/concerns');
+const alertHistory        = require('../services/alertHistory');
+const { WAITING }         = require('../services/concernFollowUp');
 const { forChrome, isOn } = require('../services/dryRun');
 const { locationOf } = require('../services/studentLocation');
 const passiveMode         = require('../services/passiveMode');
@@ -235,7 +237,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   res.json({
     // Which rules to check with (GET /concern-rules), or null. Left out when it
     // couldn't be read: Chrome goes on with what it had.
-    concern_rules: checkConcerns === undefined ? undefined : checkConcerns ? concerns.rules.version : null,
+    concern_rules: checkConcerns === undefined ? undefined : checkConcerns ? (await concerns.rules()).version : null,
     ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime,
     addresses: await siteMove.forDevices().catch(() => undefined),
     unblock_answers: await unblockNotices.answersFor(studentId).catch(() => []),
@@ -268,7 +270,7 @@ router.post('/ai-chat', authenticate, async (req, res) => {
 //   Body: { source, text, url, title? }  Answer: { id, picture }
 // ---------------------------------------------------------------------------
 router.get('/concern-rules', authenticate, async (req, res) => {
-  res.json(await concerns.appliesTo(req.user) ? concerns.rules : { version: null, rules: [] });
+  res.json(await concerns.appliesTo(req.user) ? await concerns.rules() : { version: null, rules: [] });
 });
 
 // About what a student who keeps typing such things causes in a busy hour.
@@ -279,7 +281,7 @@ router.post('/concern', authenticate, async (req, res) => {
   try {
     const kept = await concerns.record(req.user.userId, req.body);
     // The student's device isn't told how serious it is.
-    res.json({ id: kept?.id || null, picture: !!kept?.picture });
+    res.json({ id: kept?.id || null, picture: !!kept?.picture, message: kept?.message || undefined });
   } catch (err) {
     if (err instanceof concerns.BadConcern) return res.status(400).json({ error: err.message });
     throw err;
@@ -964,6 +966,7 @@ router.post('/screenshot', authenticate, async (req, res) => {
   });
 
   const screenshot = rows[0];
+  if (alert) await alertHistory.note(screenshot.id, 'matched', { level: 'urgent', rule: trigger_detail || null, source: 'Words on a page', host: concerns.hostOf(url) });
   if (site_review) {
     await siteReview.attachScreenshot({ host: site_review, url, screenshotId: screenshot.id })
       .catch(err => console.error('[site-review/screenshot]', err.message));
@@ -1165,14 +1168,33 @@ router.get('/screenshots/:id/matches', authenticate, requirePermission('screensh
   if (!(await places.reaches(req.user, alert.student_id, 'screenshots.view'))) return res.status(403).json({ error: 'This student is not in your schools' });
   const matches = await concerns.matchesOf(alert);
   await logDeviceView({ viewerId: req.user.userId, studentId: alert.student_id, action: 'concern_viewed', detail: { alert_id: alert.id } });
+  await alertHistory.opened(alert.id, req.user.userId);
   res.json({ matches });
+});
+
+// GET /api/v1/extension/screenshots/:id/history — what happened with an alert
+router.get('/screenshots/:id/history', authenticate, requirePermission('screenshots.view', 'class_screens.view', { places: true }), async (req, res) => {
+  const { rows: [alert] } = await query('SELECT id, student_id, trigger FROM screenshots WHERE id::text = $1', [req.params.id]);
+  if (!alert) return res.status(404).json({ error: 'not found' });
+  if (!(await mayHandle(req, 'screenshots.view', alert))) return res.status(403).json({ error: 'This student is not on one of your rosters' });
+  res.json({ history: await alertHistory.of(alert) });
+});
+
+// GET /api/v1/extension/urgent-waiting — urgent signs of self-harm nobody has
+// started on, for the banner. Without names.
+router.get('/urgent-waiting', authenticate, requirePermission('screenshots.view', { places: true }), async (req, res) => {
+  const values = [];
+  const covered = can(req.user, 'screenshots.view') ? 'true' : places.personIn(places.limitsOf(req.user, 'screenshots.view'), 's.student_id', values);
+  const { rows } = await query(
+    `SELECT s.id FROM screenshots s WHERE ${WAITING} AND alerted_at IS NOT NULL AND ${covered} ORDER BY alerted_at DESC LIMIT 100`, values);
+  res.json({ ids: rows.map(r => r.id) });
 });
 
 // ---------------------------------------------------------------------------
 // GET /api/v1/extension/screenshots/:id/image  — stream the PNG file
 // ---------------------------------------------------------------------------
 router.get('/screenshots/:id/image', authenticate, requirePermission('screenshots.view', 'class_screens.view', { places: true }), async (req, res) => {
-  const { rows } = await pool.query('SELECT file_path, student_id, trigger FROM screenshots WHERE id = $1', [req.params.id]);
+  const { rows } = await pool.query('SELECT file_path, student_id, trigger, alerted_at FROM screenshots WHERE id = $1', [req.params.id]);
   if (!rows.length || !rows[0].file_path) return res.status(404).json({ error: 'not found' });
 
   if (!(await mayHandle(req, 'screenshots.view', rows[0]))) {
@@ -1186,6 +1208,8 @@ router.get('/screenshots/:id/image', authenticate, requirePermission('screenshot
     viewerId: req.user.userId, studentId: rows[0].student_id, action: 'screenshot_viewed',
     detail: { screenshot_id: req.params.id },
   }).catch(err => console.error('[device-view-audit] log failed:', err.message));
+
+  if (rows[0].alerted_at) alertHistory.opened(req.params.id, req.user.userId).catch(err => console.error('[alert-history]', err.message));
 
   res.setHeader('Content-Type', 'image/png');
   res.setHeader('Cache-Control', 'private, max-age=3600');
@@ -1209,9 +1233,9 @@ router.patch('/screenshots/:id', authenticate, requirePermission('screenshots.ed
     return res.status(400).json({ error: `status must be one of ${SCREENSHOT_STATUSES.join(', ')}` });
   }
 
+  const { rows: [shot] } = await pool.query('SELECT * FROM screenshots WHERE id::text = $1', [req.params.id]);
+  if (!shot) return res.status(404).json({ error: 'not found' });
   if (!can(req.user, 'screenshots.edit')) {
-    const { rows: [shot] } = await pool.query('SELECT student_id, trigger FROM screenshots WHERE id = $1', [req.params.id]);
-    if (!shot) return res.status(404).json({ error: 'not found' });
     if (!(await mayHandle(req, 'screenshots.edit', shot))) {
       return res.status(403).json({ error: 'This student is not on one of your rosters' });
     }
@@ -1233,10 +1257,13 @@ router.patch('/screenshots/:id', authenticate, requirePermission('screenshots.ed
 
   params.push(req.params.id);
   const { rows } = await pool.query(
-    `UPDATE screenshots SET ${sets.join(', ')} WHERE id = $${params.length} RETURNING id`,
+    `UPDATE screenshots SET ${sets.join(', ')} WHERE id = $${params.length} RETURNING *`,
     params
   );
   if (!rows.length) return res.status(404).json({ error: 'not found' });
+  if (shot.alerted_at || shot.trigger === 'concern') {
+    await alertHistory.changed(shot, rows[0], req.user.userId).catch(err => console.error('[alert-history]', err.message));
+  }
 
   res.json({ ok: true });
 });

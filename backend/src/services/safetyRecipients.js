@@ -6,6 +6,7 @@
 // sent by services/penaltyRequests.js and unblockNotices.js and have no wait.
 const { query } = require('../db');
 const mailer = require('./mailer');
+const alertHistory = require('./alertHistory');
 const emailList = require('./emailList');
 
 const DELAY_KEY = 'safety_alert_delay_minutes';
@@ -76,7 +77,10 @@ const wait = (kind, refId, recipients, mail, reason, minutes) => query(
 // mail is { subject, text }. district is a list of addresses.
 async function deliver({ kind, studentId, refId, district, mail }) {
   if (!KINDS[kind]?.started) throw new Error(`unknown alert kind ${kind}`);
-  const all = async to => to.length ? mailer.sendMail({ to: to.join(','), ...mail }) : { sent: false, reason: 'no recipients' };
+  const all = async (to) => {
+    if (kind === 'safety') return alertHistory.send(refId, 'first', to, mail);
+    return to.length ? mailer.sendMail({ to: to.join(','), ...mail }) : { sent: false, reason: 'no recipients' };
+  };
 
   // Whatever goes wrong with the schools, the district list still has to hear.
   let school = { emails: [], schools: [] };
@@ -116,7 +120,9 @@ async function sendWaiting(onlyId = null) {
     const gone = (await query(kind.exists, [row.ref_id])).rowCount === 0;
     if (!started && !gone) {
       try {
-        const result = await mailer.sendMail({ to: row.recipients.join(','), subject: row.subject, text: `${row.reason}\n\n${row.body}` });
+        const mail = { subject: row.subject, text: `${row.reason}\n\n${row.body}` };
+        const result = row.kind === 'safety' ? await alertHistory.send(row.ref_id, 'district', row.recipients, mail)
+          : await mailer.sendMail({ to: row.recipients.join(','), ...mail });
         if (!result.sent) throw new Error(result.reason);
       } catch (err) {
         console.error('[safety-alert] email to the district list failed, trying again:', err.message);

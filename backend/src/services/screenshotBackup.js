@@ -31,7 +31,7 @@ const WRONG   = 'Wrong passphrase, or the file is damaged';
 
 const COLUMNS = ['id', 'student_id', 'url', 'page_title', 'trigger', 'trigger_detail', 'file_path', 'file_size', 'ai_flagged',
   'ai_category', 'ai_confidence', 'ai_reasoning', 'reviewed_by', 'reviewed_at', 'created_at', 'risk_score', 'risk_category',
-  'status', 'assigned_to', 'resolution_notes', 'resolved_by', 'resolved_at', 'alerted_at', 'repeats', 'last_repeat_at'];
+  'status', 'assigned_to', 'resolution_notes', 'resolved_by', 'resolved_at', 'alerted_at', 'repeats', 'last_repeat_at', 'followup_at', 'followups'];
 const MATCH_COLUMNS = 'id, screenshot_id, level, source, rule, url, page_title, excerpt, repeats, created_at, last_at';
 const PEOPLE  = ['reviewed_by', 'assigned_to', 'resolved_by'];
 
@@ -43,7 +43,8 @@ async function* keptScreenshots() {
   for (;;) {
     const { rows } = await query(
       `SELECT ${COLUMNS.map(c => `s.${c}`).join(', ')}, u.email AS student_email,
-              (SELECT json_agg(m) FROM safety_matches m WHERE m.screenshot_id = s.id) AS matches
+              (SELECT json_agg(m) FROM safety_matches m WHERE m.screenshot_id = s.id) AS matches,
+              (SELECT json_agg(e ORDER BY e.id) FROM safety_alert_events e WHERE e.screenshot_id = s.id) AS history
        FROM screenshots s JOIN users u ON u.id = s.student_id
        WHERE ($1::uuid IS NULL OR s.id > $1) AND (s.trigger <> 'policy_block' OR s.status <> 'new')
        ORDER BY s.id LIMIT 200`, [after]);
@@ -226,9 +227,14 @@ async function restoreFrom(handle, passphrase, { dir = files.SCREENSHOT_DIR } = 
     if (!hadPicture) await files.save(row.file_path, picture, dir);
     const { rowCount } = await query(
       `INSERT INTO screenshots (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map((_, i) => `$${i + 1}`).join(', ')}) ON CONFLICT (id) DO NOTHING`,
-      COLUMNS.map(c => row[c] ?? (c === 'repeats' ? 0 : null)));
+      COLUMNS.map(c => row[c] ?? (['repeats', 'followups'].includes(c) ? 0 : null)));
     if (rowCount && row.matches) {
       await query(`INSERT INTO safety_matches (${MATCH_COLUMNS}) SELECT ${MATCH_COLUMNS} FROM json_populate_recordset(NULL::safety_matches, $1) ON CONFLICT (id) DO NOTHING`, [JSON.stringify(row.matches)]);
+    }
+    if (rowCount && row.history) {
+      await query(`INSERT INTO safety_alert_events (screenshot_id, kind, actor_id, actor_name, detail, created_at)
+                   SELECT e.screenshot_id, e.kind, u.id, e.actor_name, e.detail, e.created_at
+                   FROM json_populate_recordset(NULL::safety_alert_events, $1) e LEFT JOIN users u ON u.id = e.actor_id ORDER BY e.id`, [JSON.stringify(row.history)]);
     }
     if (rowCount || !hadPicture) result.restored += 1; else result.already_there += 1;
   }

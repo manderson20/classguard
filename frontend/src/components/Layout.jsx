@@ -91,24 +91,44 @@ function Icon({ path }) {
 
 // Self-harm/violence-tier safety events (risk_score >= 85), shown in real time
 // on whichever page is open. The server only sends them to people who may open
-// Screenshots, where "Review now" goes.
+// Screenshots, where "Review now" goes. Possible self-harm (waiting) stays until
+// someone starts on it: hiding it here doesn't hide it for anyone else.
 function UrgentAlertBanner({ socket, navigate }) {
+  const qc = useQueryClient();
+  const { canHere: mayHere } = useAuth();
   const [alerts, setAlerts] = useState([]);
+  const [hidden, setHidden] = useState([]);
+  const { data } = useQuery({
+    queryKey: ['urgent-waiting'], queryFn: () => api.get('/extension/urgent-waiting'), enabled: mayHere('screenshots.view'), refetchInterval: 60_000,
+  });
 
   useEffect(() => {
     if (!socket) return;
-    const onAlert = (payload) => setAlerts(a => [...a, payload]);
+    const onAlert = (payload) => {
+      if (!payload.waiting) { setAlerts(a => [...a, payload]); return; }
+      setHidden(ids => ids.filter(id => id !== payload.screenshotId));
+      qc.invalidateQueries({ queryKey: ['urgent-waiting'] });
+    };
     socket.on('safety:urgent_alert', onAlert);
     return () => socket.off('safety:urgent_alert', onAlert);
-  }, [socket]);
+  }, [socket, qc]);
 
-  if (!alerts.length) return null;
-
-  return (
+  const waiting = (data?.ids || []).filter(id => !hidden.includes(id));
+  return <>
+    {waiting.length > 0 && (
+      <div role="alert" className="bg-red-700 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
+        <span className="font-semibold text-sm">Possible Self-Harm</span>
+        <span className="text-sm">{waiting.length === 1 ? 'Nobody has started on an urgent alert.' : `Nobody has started on ${waiting.length} urgent alerts.`}</span>
+        <button className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
+          onClick={() => navigate(waiting.length === 1 ? `/admin/screenshots?alert=${waiting[0]}` : '/admin/screenshots')}>Review Now</button>
+        <button className="text-white/90 hover:text-white text-xs" title="Others still see it" onClick={() => setHidden(ids => [...ids, ...waiting])}>Hide Here</button>
+      </div>
+    )}
+    {alerts.length > 0 && (
     <div className="bg-red-600 text-white px-4 py-2 flex items-center gap-3 flex-wrap tap-targets">
-      <span className="font-semibold text-sm">⚠ Urgent Safety Alert{alerts.length > 1 ? `s (${alerts.length})` : ''}:</span>
+      <span className="font-semibold text-sm">Urgent Safety Alert{alerts.length > 1 ? `s (${alerts.length})` : ''}</span>
       <span className="text-sm">
-        {alerts[alerts.length - 1].category} content flagged (risk {alerts[alerts.length - 1].riskScore}). Review it now.
+        A student opened a page flagged for {String(alerts[alerts.length - 1].category || 'concerning content').replaceAll('_', ' ')}.
       </span>
       <button
         className="ml-auto bg-white text-red-700 text-xs font-semibold px-3 py-1 rounded hover:bg-red-50"
@@ -123,7 +143,8 @@ function UrgentAlertBanner({ socket, navigate }) {
         Dismiss
       </button>
     </div>
-  );
+    )}
+  </>;
 }
 
 // Shown whenever the current session is an impersonation token (see
