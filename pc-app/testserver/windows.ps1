@@ -179,6 +179,18 @@ WaitFor 30 'a blocked app closes' { (Theirs 'notepad.exe') -eq 0 }
 AsStudent 'notepad.exe'; Start-Sleep 4
 WaitFor 5 'and closes at once when it is opened again' { (Theirs 'notepad.exe') -eq 0 }
 Tell @{ control = @{ blocked_apps = @() } }; Start-Sleep 2
+
+# What a lockdown test turns on, besides the lock in Chrome.
+AsStudent 'cmd /c start msedge --no-first-run about:blank'
+WaitFor 40 'another browser opens' { (Theirs 'msedge.exe') -ge 1 }
+Start-Sleep 3
+Tell @{ control = @{ chrome_only = $true } }
+WaitFor 40 'it closes when only Chrome is allowed' { (Theirs 'msedge.exe') -eq 0 }
+AsStudent 'cmd /c start chrome --no-first-run about:blank'; Start-Sleep 8
+WaitFor 2 'Chrome stays open' { (Theirs 'chrome.exe') -ge 1 }
+Tell @{ control = @{ chrome_only = $false } }
+Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
+
 Set-Content C:\try\typed.txt ''
 AsStudent 'notepad.exe C:\try\typed.txt'; Start-Sleep 4
 WaitFor 2 'it opens again when the block is over' { (Theirs 'notepad.exe') -ge 1 }

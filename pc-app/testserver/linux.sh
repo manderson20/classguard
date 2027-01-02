@@ -72,6 +72,24 @@ wait_for 5 'and closes at once when it is opened again' not pgrep -u "$student" 
 tell '{"control":{"blocked_apps":[]}}'; sleep 2
 as_student xterm & sleep 3
 wait_for 2 'it opens again when the block is over' pgrep -u "$student" -x xterm
+
+# What a lockdown test turns on, besides the lock in Chrome.
+# GitHub's machines let everyone write in /opt, and then ClassGuard doesn't trust
+# that this is Chrome.
+stat -c '%A %U %n' /opt/google/chrome/chrome; chmod 755 /opt/google/chrome/chrome
+as_student firefox >/dev/null 2>&1 &
+wait_for 40 'another browser opens' pgrep -u "$student" -x 'firefox|firefox-bin'
+# Without its sandbox, which needs the same rights in /opt.
+profile=$(as_student mktemp -d)
+as_student env -u XDG_CONFIG_HOME -u XDG_RUNTIME_DIR HOME="$(getent passwd "$student" | cut -d: -f6)" google-chrome --no-sandbox --no-first-run --user-data-dir="$profile" about:blank >/tmp/chrome.log 2>&1 & sleep 8
+pgrep -u "$student" -x chrome >/dev/null || tail -5 /tmp/chrome.log
+wait_for 10 'and so does Chrome' pgrep -u "$student" -x chrome
+tell '{"control":{"chrome_only":true}}'
+wait_for 40 'it closes when only Chrome is allowed' not pgrep -u "$student" -x 'firefox|firefox-bin'
+wait_for 2 'Chrome stays open' pgrep -u "$student" -x chrome
+tell '{"control":{"chrome_only":false}}'
+pkill -u "$student" -x chrome || true
+
 kill "$(pgrep -f 'classguard agent' | head -1)"
 lock 3
 wait_for 10 'the part on the screen comes back after a crash, and locks' covered

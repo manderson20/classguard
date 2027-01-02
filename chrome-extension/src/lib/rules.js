@@ -15,7 +15,7 @@
 //           the school always allows, during a lesson; 2020+: policies that
 //           inherit by level, see siteRules())
 //   3900+ — sites a teacher blocks for one class
-//   2010–2012 — lockdown mode: exact test-URL allow (main_frame + sub-resources)
+//   2010–2018 — lockdown mode: the test's own addresses, and what its pages load
 //           plus a fixed Google support-domain allow for sub-resources only
 //   3000  — YouTube-Restrict header injection
 //   3001–3009 — SafeSearch and Google AI/Lens controls (see googleSearch.js)
@@ -52,24 +52,29 @@ const LOCKDOWN_SUPPORT_DOMAINS = [
   'ssl.gstatic.com', 'accounts.google.com', 'apis.google.com', 'www.google.com',
 ];
 
-// Google Forms (and similarly-shaped quiz tools) serve viewing and
-// submission from sibling paths under the same form-id "directory"
-// (.../viewform vs .../formResponse) — truncating to the parent path lets
-// both work under one prefix allow rule. If the URL has no real subpath
-// beyond the bare domain, fall back to an exact match rather than risk
-// allowing an entire domain.
-function deriveLockdownPrefix(targetUrl) {
+// Which addresses are part of the test. Viewing and submitting sit next to each
+// other (.../viewform and .../formResponse), so the folder of the test's page is
+// allowed. A Google Form also gets the same form for a second Google account
+// (/u/1/). An address without a folder is matched as it is.
+const GOOGLE_FORM = /^https:\/\/docs\.google\.com\/(?:a\/[^/]+\/)?forms\/(?:u\/\d+\/)?d\/((?:e\/)?[\w-]+)(?:\/|$)/;
+const ANY_FORM    = '(?:e/)?[\\w-]+';
+const formFilter  = (id) => ({ regexFilter: `^https://docs\\.google\\.com/(?:a/[^/]+/)?forms/(?:u/[0-9]+/)?d/${id}/` });
+
+function testFilter(address) {
+  const form = GOOGLE_FORM.exec(address);
+  if (form) return formFilter(form[1]);
   try {
-    const u = new URL(targetUrl);
+    const u = new URL(address);
+    // Google's short links lead to a form. Which one isn't known if the link
+    // couldn't be followed (followTest in testAddress.js).
+    if (u.hostname === 'forms.gle') return { urlFilter: `|${u.origin}${u.pathname}` };
     const lastSlash = u.pathname.lastIndexOf('/');
-    if (lastSlash > 0) {
-      return `${u.origin}${u.pathname.slice(0, lastSlash + 1)}`;
-    }
-    return targetUrl;
-  } catch {
-    return targetUrl;
-  }
+    if (lastSlash > 0) return { urlFilter: `|${u.origin}${u.pathname.slice(0, lastSlash + 1)}` };
+  } catch { /* not an address: matches nothing else */ }
+  return { urlFilter: `|${address}` };
 }
+
+const hostnameOf = (address) => { try { return new URL(address).hostname; } catch { return null; } };
 
 // Build a redirect rule for main_frame to the blocked page. The blocked address
 // goes after the #, so the page can name the right site. \0 is what the
@@ -290,26 +295,41 @@ function listRules(policy, overrideDomains, serverHost) {
     rules.push(redirectRule(BLOCK_ALL_MAIN, {}, 'lockdown'));
     rules.push(blockRule(BLOCK_ALL_SUB,     { urlFilter: '|http' }));
 
-    const targetUrl = policy?.lockdownTargetUrl;
+    const targetUrl = policy.lockdownTargetUrl;
     if (targetUrl) {
-      const prefix = deriveLockdownPrefix(targetUrl);
-      rules.push({
-        id:        2010,
+      // lockdownFinalUrl is where a short link or a redirect ends (testAddress.js).
+      // Chrome opens http:// addresses as https:// where it can.
+      const secure    = targetUrl.replace(/^http:/i, 'https:');
+      const addresses = [...new Set([targetUrl, secure, policy.lockdownFinalUrl].filter(Boolean))];
+      const filters   = addresses.map(testFilter);
+      if (hostnameOf(targetUrl) === 'forms.gle' && !GOOGLE_FORM.test(policy.lockdownFinalUrl || '')) filters.push(formFilter(ANY_FORM));
+      filters.forEach((filter, i) => rules.push({
+        id:        2010 + i,
         priority:  10,
         action:    { type: 'allow' },
-        condition: { urlFilter: `|${prefix}`, resourceTypes: PAGE_TYPES },
-      });
-      rules.push({
-        id:        2011,
+        condition: { ...filter, resourceTypes: ALL_RESOURCE_TYPES },
+      }));
+      // What the test page itself loads: its scripts, and pictures in the
+      // questions, which come from other addresses. Not pages in a frame.
+      const hosts = [...new Set([...addresses, ...(filters.length > addresses.length ? ['https://docs.google.com/'] : [])].map(hostnameOf).filter(Boolean))];
+      if (hosts.length) rules.push({
+        id:        2016,
         priority:  10,
         action:    { type: 'allow' },
-        condition: { urlFilter: `|${prefix}`, resourceTypes: SUB_TYPES },
+        condition: { initiatorDomains: hosts, resourceTypes: SUB_TYPES.filter(t => t !== 'sub_frame' && t !== 'object') },
       });
       rules.push({
-        id:        2012,
+        id:        2017,
         priority:  10,
         action:    { type: 'allow' },
         condition: { requestDomains: LOCKDOWN_SUPPORT_DOMAINS, resourceTypes: SUB_TYPES },
+      });
+      // A form can ask who is taking it.
+      rules.push({
+        id:        2018,
+        priority:  10,
+        action:    { type: 'allow' },
+        condition: { requestDomains: ['accounts.google.com'], resourceTypes: PAGE_TYPES },
       });
     }
 

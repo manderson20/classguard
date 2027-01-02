@@ -6,7 +6,8 @@ import { getGoogleToken, getStoredJWT, getStoredUser, storeAuth, clearAuth } fro
 import { apiFetch, getServerUrl }  from '../lib/api.js';
 import { enforcePolicy }           from '../lib/rules.js';
 import { checkOpened, checkOpenPages, checkPage, holdLock } from '../lib/openPages.js';
-import { applyLockdownState, dropExpiredLockdown, registerLockdownListeners } from '../lib/lockdownGuard.js';
+import { applyLockdownState, dropExpiredLockdown, registerLockdownListeners, sendEvents } from '../lib/lockdownGuard.js';
+import { followTest }             from '../lib/testAddress.js';
 import { classifyPublicIpLiteral } from '../lib/directIp.js';
 import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { handleSiteReply }        from '../lib/siteCheck.js';
@@ -184,7 +185,7 @@ async function syncPolicy(jwtOverride) {
   }
 
   try {
-    const policy = await apiFetch('/users/me/effective-policy', { jwt });
+    const policy = await followTest(await apiFetch('/users/me/effective-policy', { jwt }));
     await forgetIfChanged(await getCachedPolicy(), policy);
     await chrome.storage.local.set({
       [POLICY_CACHE_KEY]:   policy,
@@ -192,6 +193,7 @@ async function syncPolicy(jwtOverride) {
     });
     await enforcePolicy(policy);
     await applyLockdownState(policy);
+    sendEvents();
     await openClassPages(policy);
     await checkOpenPages();
     chrome.runtime.sendMessage({ type: 'CG_POLICY_UPDATED', policy }).catch(() => {});

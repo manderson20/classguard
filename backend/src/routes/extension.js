@@ -309,30 +309,35 @@ async function recordScreenTimeHeartbeat(studentId, deviceId, idleState) {
 // ---------------------------------------------------------------------------
 // POST /api/v1/extension/lockdown/:sessionId/event
 // Fire-and-forget escape-attempt log from a student's extension during an
-// active lockdown test (new_tab, new_window, tab_switch, tab_closed,
-// focus_loss) — a Chrome extension can't actually prevent most of these
-// (OS-level app switching is outside its reach), so this is a "log it for
-// the teacher" signal rather than enforcement.
-// Body: { event_type, detail? }
+// lockdown test. The extension brings the student back where it can, so this is
+// for the teacher to see. One from while the network was off arrives later, with
+// the time it happened, possibly after the test ended.
+// Body: { event_type, detail?, occurred_at? }
 // ---------------------------------------------------------------------------
 router.post('/lockdown/:sessionId/event', authenticate, async (req, res) => {
   const { sessionId } = req.params;
   const { event_type, detail = null } = req.body;
-  const VALID_TYPES = ['new_tab', 'new_window', 'tab_switch', 'tab_closed', 'focus_loss'];
+  const VALID_TYPES = ['new_tab', 'new_window', 'tab_switch', 'tab_closed', 'focus_loss', 'left_page', 'fullscreen_exit'];
   if (!VALID_TYPES.includes(event_type)) {
     return res.status(400).json({ error: 'invalid event_type' });
   }
 
+  const at = Date.parse(req.body.occurred_at);
+  const occurredAt = new Date(Math.min(Number.isNaN(at) ? Date.now() : at, Date.now()));
+  // A few minutes of room, as the device's clock can be off.
   const { rows } = await query(
-    `SELECT student_id, class_id FROM lockdown_sessions WHERE id = $1 AND student_id = $2 AND status = 'active'`,
-    [sessionId, req.user.userId]
+    `SELECT student_id, class_id, status FROM lockdown_sessions
+     WHERE id = $1 AND student_id = $2
+       AND (status = 'active' OR $3::timestamptz BETWEEN started_at - INTERVAL '5 minutes' AND ended_at + INTERVAL '5 minutes')`,
+    [sessionId, req.user.userId, occurredAt]
   );
-  if (!rows[0]) return res.status(404).json({ error: 'No active session found for this student' });
+  if (!rows[0]) return res.status(404).json({ error: 'No session found for this student at that time' });
 
   await query(
-    `INSERT INTO lockdown_events (lockdown_session_id, event_type, detail) VALUES ($1,$2,$3)`,
-    [sessionId, event_type, detail]
+    `INSERT INTO lockdown_events (lockdown_session_id, event_type, detail, occurred_at) VALUES ($1,$2,$3,$4)`,
+    [sessionId, event_type, typeof detail === 'string' ? detail.slice(0, 500) : null, occurredAt]
   );
+  if (rows[0].status !== 'active') return res.json({ ok: true });
 
   events.emit('lockdown:event', {
     studentId: rows[0].student_id,

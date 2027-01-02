@@ -12,6 +12,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.80.4] - 2027-01-02
+
+Lockdown tests work with more kinds of tests, and the same way on Chromebooks, Macs, Windows and Linux.
+
+### Changed
+
+- A lockdown test fills the screen, and comes back in front when something else covers it.
+- On Macs, Windows and Linux computers with the ClassGuard app, browsers other than Chrome close during a lockdown test.
+- Each escape attempt counts once. What happens while a device is offline is counted when it's back.
+
+### Fixed
+
+- Short Google Forms links (`forms.gle`) and other links that lead to the test now open.
+- Pictures in questions, and tests on websites other than Google Forms, now load.
+- A form that asks the student to sign in to Google shows the sign-in page.
+- The test comes back after Chrome is closed and opened again.
+- The window goes back to how it was when the test ends.
+
+### Upgrade notes
+
+- One migration (358), which updates the **Lockdown Tests** help article.
+- Chromebooks and computers need version 0.0.48 of the Chrome extension, which Chrome installs by itself within a few hours.
+
+---
+
 ## [0.80.3] - 2027-01-02
 
 The website stays quick when very many requests arrive at once.
