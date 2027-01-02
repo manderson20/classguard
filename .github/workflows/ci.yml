@@ -111,7 +111,7 @@ jobs:
   server:
     name: Full server — update it, then open every page
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - uses: actions/checkout@v7
@@ -126,6 +126,11 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+        working-directory: tests/server
+
+      # As root, like the run below, so that it finds it.
+      - name: Install Safari's engine
+        run: sudo env "PATH=$PATH" npx playwright-core install --with-deps webkit
         working-directory: tests/server
 
       # On main itself, the version before this one.

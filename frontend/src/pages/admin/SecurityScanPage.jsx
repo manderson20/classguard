@@ -62,7 +62,7 @@ export default function SecurityScanPage() {
             {scan.status === 'failed' && <span className="text-red-600 ml-2">Scan failed: {scan.error}</span>}
           </p>
 
-          <div className="table-card">
+          <div className="table-card table-stack">
             {findings.length === 0 ? (
               <div className="p-12 text-center text-slate-500">
                 <div className="font-medium">No known vulnerabilities found</div>
@@ -82,7 +82,7 @@ export default function SecurityScanPage() {
                   {findings.map(f => (
                     <tr key={f.id}>
                       <td className="font-mono text-xs text-slate-700">{f.package_name}</td>
-                      <td>
+                      <td data-label="Severity">
                         <div className="flex items-center gap-1.5">
                           <Status kind={SEVERITY[f.severity]?.[0] || 'info'}>{SEVERITY[f.severity]?.[1] || f.severity}</Status>
                           {f.is_kev && (
@@ -92,15 +92,15 @@ export default function SecurityScanPage() {
                           )}
                         </div>
                       </td>
-                      <td className="max-w-md">
+                      <td data-label="Issue" className="max-w-md">
                         <a href={f.url} target="_blank" rel="noreferrer" className="hover:underline hover:text-primary-600">
                           {f.title}
                         </a>
                       </td>
-                      <td className="text-xs text-slate-500 font-mono whitespace-nowrap">
+                      <td data-label="CVE / GHSA" className="text-xs text-slate-500 font-mono whitespace-nowrap">
                         {f.cve_id || f.ghsa_id || '—'}
                       </td>
-                      <td>
+                      <td data-label="Fix">
                         {f.fix_available_version ? (
                           <span className="text-green-600 font-medium">{f.fix_available_version}</span>
                         ) : (

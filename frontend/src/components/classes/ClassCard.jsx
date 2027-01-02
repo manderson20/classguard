@@ -20,7 +20,7 @@ export default function ClassCard({ cls, color, now, onEnd, ending }) {
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-lg font-bold text-slate-900 break-words">
-              <Link to={`/classes/${cls.id}`} className="hover:text-primary-700 hover:underline">{cls.name}</Link>
+              <Link to={`/classes/${cls.id}`} className="tap hover:text-primary-700 hover:underline">{cls.name}</Link>
             </h2>
             <p className="text-sm text-slate-500">{periodName(cls.period) || 'No period'}</p>
           </div>

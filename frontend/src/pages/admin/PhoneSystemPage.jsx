@@ -259,8 +259,12 @@ function PhonesTab() {
       <div className="flex items-center gap-3 mb-3 flex-wrap">
         <input type="search" className="input bg-white flex-1 min-w-48" placeholder="Search name, extension, building…" aria-label="Search phones" value={search} onChange={e => setSearch(e.target.value)} />
         <ColumnPicker visible={visibleColumns} setVisible={setVisibleColumns} />
+        <select className="input md:hidden" aria-label="Sort" value={columns.some(c => c.key === sort.key) ? `${sort.key}:${sort.dir}` : ''}
+          onChange={e => { const [key, dir] = e.target.value.split(':'); setSort({ key, dir }); }}>
+          {columns.flatMap(c => [<option key={c.key} value={`${c.key}:asc`}>{c.label} (A to Z)</option>, <option key={`${c.key}-`} value={`${c.key}:desc`}>{c.label} (Z to A)</option>])}
+        </select>
       </div>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -275,8 +279,8 @@ function PhonesTab() {
           <tbody>
             {sorted.map(p => (
               <tr key={p.id}>
-                {columns.map(c => (
-                  <td key={c.key} className={`${c.mono ? 'font-mono' : ''} ${c.key !== 'display_name' && c.key !== 'extension' ? 'text-slate-500' : ''}`}>
+                {columns.map((c, i) => (
+                  <td key={c.key} data-label={i ? c.label : undefined} className={`${c.mono ? 'font-mono' : ''} ${c.key !== 'display_name' && c.key !== 'extension' ? 'text-slate-500' : ''}`}>
                     {c.render ? c.render(p[c.key], p) : p[c.key]}
                   </td>
                 ))}
@@ -345,7 +349,7 @@ function SimpleTable({ title, resource, columns, queryKey, emptyLabel }) {
   return (
     <>
     <SectionHeader title={title} />
-    <div className="table-card">
+    <div className="table-card table-stack">
       <table>
         <thead>
           <tr>
@@ -356,8 +360,8 @@ function SimpleTable({ title, resource, columns, queryKey, emptyLabel }) {
         <tbody>
           {data.map(row => (
             <tr key={row.id}>
-              {columns.map(c => (
-                <td key={c.key} className={`${c.mono ? 'font-mono' : ''}`}>
+              {columns.map((c, i) => (
+                <td key={c.key} data-label={i ? c.label : undefined} className={`${c.mono ? 'font-mono' : ''}`}>
                   {c.render ? c.render(row[c.key], row) : row[c.key]}
                 </td>
               ))}
@@ -402,7 +406,7 @@ function PagingGroupsTab() {
   return (
     <>
       <SectionHeader title="Paging Groups" actions={<button className="btn-primary" onClick={() => { setForm(EMPTY_PAGING_GROUP); setModal('add'); }}>Add Paging Group</button>} />
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -417,9 +421,9 @@ function PagingGroupsTab() {
             {groups.map(g => (
               <tr key={g.id}>
                 <td className="font-mono">{g.page_extension}</td>
-                <td>{g.description}</td>
-                <td className="text-slate-500">{g.polycom_group_label}</td>
-                <td className="font-mono text-xs text-slate-500">
+                <td data-label="Description">{g.description}</td>
+                <td data-label="Group Label" className="text-slate-500">{g.polycom_group_label}</td>
+                <td data-label="Multicast Group" className="font-mono text-xs text-slate-500">
                   {g.group_address ? `${g.group_address}${g.multicast_port ? `:${g.multicast_port}` : ''}` : <span className="font-sans">not linked</span>}
                 </td>
                 <td className="text-right whitespace-nowrap">

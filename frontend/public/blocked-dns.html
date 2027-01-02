@@ -196,6 +196,17 @@
     hr { border: none; border-top: 1px solid #f1f5f9; margin: 24px 0 16px; }
     .footer { font-size: 12px; color: #94a3b8; display: flex; align-items: center; justify-content: center; gap: 5px; }
     .footer strong { color: #64748b; }
+
+    /* Phones and iPads: fields don't make Safari zoom in, buttons fit a finger */
+    @media (max-width: 480px) {
+      body { padding: 16px; }
+      .card { padding: 32px 20px 24px; }
+    }
+    @media (pointer: coarse) {
+      .unblock-form input, .unblock-form textarea, .override-form input { font-size: 16px; min-height: 44px; }
+      #unblock-btn, #submit-req, #submit-override, .override-link { min-height: 44px; font-size: 14px; }
+      #identity-clear { display: inline-block; padding: 10px 4px; }
+    }
   </style>
 </head>
 <body>

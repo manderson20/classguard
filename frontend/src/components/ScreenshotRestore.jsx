@@ -26,9 +26,9 @@ export default function ScreenshotRestore() {
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => { e.preventDefault(); restore.mutate(); }}
       >
-        <div>
+        <div className="min-w-0 max-w-full">
           <label className="label" htmlFor="shots-file">Screenshots File</label>
-          <input id="shots-file" type="file" accept=".cgshots" className="text-xs" onChange={e => { setFile(e.target.files[0] || null); restore.reset(); }} />
+          <input id="shots-file" type="file" accept=".cgshots" className="text-xs max-w-full" onChange={e => { setFile(e.target.files[0] || null); restore.reset(); }} />
         </div>
         <div>
           <label className="label" htmlFor="shots-pass">Backup Passphrase</label>

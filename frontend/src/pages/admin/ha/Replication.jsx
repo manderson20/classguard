@@ -43,7 +43,7 @@ export default function Replication() {
       )}
 
       {replicas.length > 0 && (
-        <div className="table-card">
+        <div className="table-card table-stack">
           <table>
             <thead><tr><th>Server</th><th>Status</th><th>Mode</th><th>Behind</th><th>Delay</th></tr></thead>
             <tbody>
@@ -53,10 +53,10 @@ export default function Replication() {
                     <div className="font-medium text-slate-900">{r.application_name || r.client_addr}</div>
                     <div className="text-xs text-slate-500">{r.client_addr}</div>
                   </td>
-                  <td>{(r.replay_lag_bytes || 0) < BEHIND ? <Status kind="good">Up to date</Status> : <Status kind="warn">Behind</Status>}</td>
-                  <td>{r.state}, {r.sync_state}</td>
-                  <td>{formatBytes(r.replay_lag_bytes || 0)}</td>
-                  <td>{seconds(r.replay_lag_seconds)}</td>
+                  <td data-label="Status">{(r.replay_lag_bytes || 0) < BEHIND ? <Status kind="good">Up to date</Status> : <Status kind="warn">Behind</Status>}</td>
+                  <td data-label="Mode">{r.state}, {r.sync_state}</td>
+                  <td data-label="Behind">{formatBytes(r.replay_lag_bytes || 0)}</td>
+                  <td data-label="Delay">{seconds(r.replay_lag_seconds)}</td>
                 </tr>
               ))}
             </tbody>

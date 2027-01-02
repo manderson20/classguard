@@ -41,7 +41,7 @@ export default function TimeZone({ className = 'mb-4' }) {
         ? <>No school time zone is set, so times follow the server&apos;s clock ({pretty(data.time_zone)}, now {now}). {!mayEdit && 'Ask someone who can change Settings to choose one.'}</>
         : <>Times are in the school&apos;s time zone, <strong>{pretty(data.time_zone)}</strong> (now {now}).</>}
       {mayEdit && zone === null && (
-        <button className="ml-2 font-medium text-primary-600 hover:underline" onClick={() => { save.reset(); setZone(missing ? mine || data.time_zone : data.time_zone); }}>
+        <button className="tap ml-2 font-medium text-primary-600 hover:underline" onClick={() => { save.reset(); setZone(missing ? mine || data.time_zone : data.time_zone); }}>
           {missing ? 'Set Time Zone' : 'Change'}
         </button>
       )}

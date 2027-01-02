@@ -5,7 +5,8 @@
 # sign-in, DNS, the Chrome extension download, and every page of the website in
 # a browser, as an admin and as a teacher.
 #
-#   npm ci && sudo bash tests/server/run.sh [version to start from]
+#   npm ci && sudo npx playwright-core install --with-deps webkit (in this folder)
+#   sudo bash tests/server/run.sh [version to start from]
 #
 # Only for a throwaway machine with Docker, such as GitHub's: it installs
 # ClassGuard, a firewall and a systemd timer, and doesn't take them away again.
@@ -99,4 +100,6 @@ step "Check $NEW_VERSION after the update"
 node "$HERE/check.js" after "$NEW_VERSION" "$EXTENSION_VERSION" || failed=1
 step "Open every page as an admin and as a teacher"
 node "$HERE/pages.js" || failed=1
+step "Open every page at the sizes of an iPhone and an iPad, in Safari's engine"
+node "$HERE/phones.js" || failed=1
 exit "$failed"

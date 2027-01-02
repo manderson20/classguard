@@ -239,7 +239,7 @@ export default function DnsLogs() {
 
       {/* Table */}
       {view === 'unique' ? (
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -264,10 +264,10 @@ export default function DnsLogs() {
                       {row.domain}
                     </button>
                   </td>
-                  <td className="font-semibold">{parseInt(row.count, 10).toLocaleString()}</td>
-                  <td className="font-mono text-xs text-slate-500 whitespace-nowrap">{new Date(row.first_seen).toLocaleString()}</td>
-                  <td className="font-mono text-xs text-slate-500 whitespace-nowrap">{new Date(row.last_seen).toLocaleString()}</td>
-                  <td className="text-slate-500 max-w-[160px] truncate" title={row.last_block_reason || ''}>
+                  <td data-label="Blocked Count" className="font-semibold">{parseInt(row.count, 10).toLocaleString()}</td>
+                  <td data-label="First Seen" className="font-mono text-xs text-slate-500 whitespace-nowrap">{new Date(row.first_seen).toLocaleString()}</td>
+                  <td data-label="Last Seen" className="font-mono text-xs text-slate-500 whitespace-nowrap">{new Date(row.last_seen).toLocaleString()}</td>
+                  <td data-label="Last Reason" className="text-slate-500 max-w-[160px] truncate" title={row.last_block_reason || ''}>
                     {row.last_block_reason || '—'}
                   </td>
                   <td className="text-right">

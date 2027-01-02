@@ -55,7 +55,7 @@ function NtpClientsSection() {
       <PageActions>
         <button onClick={() => refetch()} disabled={isFetching} className="btn-secondary">{isFetching ? 'Refreshing…' : 'Refresh'}</button>
       </PageActions>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -71,10 +71,10 @@ function NtpClientsSection() {
                   <div className="font-mono font-medium text-slate-800 text-xs">{c.client_address}</div>
                   {c.device_name && <div className="text-xs text-slate-500">{c.device_name}</div>}
                 </td>
-                <td className="text-xs font-mono text-slate-500">{c.node_id}</td>
-                <td className="text-xs font-mono">{c.ntp_packets}</td>
-                <td className="text-xs font-mono">{c.ntp_dropped}</td>
-                <td><LastSeenBadge lastSeenAt={c.last_seen_at} /></td>
+                <td data-label="Server" className="text-xs font-mono text-slate-500">{c.node_id}</td>
+                <td data-label="NTP Packets" className="text-xs font-mono">{c.ntp_packets}</td>
+                <td data-label="Dropped" className="text-xs font-mono">{c.ntp_dropped}</td>
+                <td data-label="Last Seen"><LastSeenBadge lastSeenAt={c.last_seen_at} /></td>
               </tr>
             ))}
             {!isLoading && clients.length === 0 && (
@@ -233,7 +233,7 @@ function WatchedServers() {
       {isLoading ? (
         <p className="text-sm text-slate-500">Loading…</p>
       ) : (
-        <div className="table-card">
+        <div className="table-card table-stack">
           <table>
             <thead>
               <tr>
@@ -250,16 +250,16 @@ function WatchedServers() {
                     {srv.description && <div className="text-xs text-slate-500">{srv.description}</div>}
                     {srv.prefer && <div className="text-xs">Preferred</div>}
                   </td>
-                  <td>
+                  <td data-label="Reachable">
                     {srv.checked_at ? <Status kind={srv.reachable ? 'good' : 'bad'}>{srv.reachable ? 'Yes' : 'No'}</Status> : '—'}
                   </td>
-                  <td>{srv.stratum ?? '—'}</td>
-                  <td><OffsetBar ms={srv.offset_ms}/></td>
-                  <td className="text-xs font-mono">{srv.delay_ms != null ? `${srv.delay_ms.toFixed(2)}ms` : '—'}</td>
-                  <td className="text-xs font-mono">{srv.jitter_ms != null ? `${srv.jitter_ms.toFixed(2)}ms` : '—'}</td>
-                  <td className="text-xs font-mono text-slate-500">{srv.reference || '—'}</td>
-                  <td className="text-slate-500">{srv.poll_interval ? `${srv.poll_interval}s` : '—'}</td>
-                  <td className="text-slate-500">{srv.checked_at ? new Date(srv.checked_at).toLocaleTimeString() : '—'}</td>
+                  <td data-label="Stratum">{srv.stratum ?? '—'}</td>
+                  <td data-label="Offset"><OffsetBar ms={srv.offset_ms}/></td>
+                  <td data-label="Delay" className="text-xs font-mono">{srv.delay_ms != null ? `${srv.delay_ms.toFixed(2)}ms` : '—'}</td>
+                  <td data-label="Jitter" className="text-xs font-mono">{srv.jitter_ms != null ? `${srv.jitter_ms.toFixed(2)}ms` : '—'}</td>
+                  <td data-label="Reference" className="text-xs font-mono text-slate-500">{srv.reference || '—'}</td>
+                  <td data-label="Poll" className="text-slate-500">{srv.poll_interval ? `${srv.poll_interval}s` : '—'}</td>
+                  <td data-label="Last Checked" className="text-slate-500">{srv.checked_at ? new Date(srv.checked_at).toLocaleTimeString() : '—'}</td>
                   <td>
                     <button onClick={async () => { if (await ask({ title: `Remove ${srv.address}?`, action: 'Remove' })) delServer.mutate(srv.id); }} className="font-medium text-red-700 hover:underline">Remove</button>
                   </td>

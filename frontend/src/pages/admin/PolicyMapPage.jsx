@@ -160,7 +160,7 @@ function Units({ map, search }) {
         {(hidden > 0 || all) && <button className="mt-3 text-sm text-primary-700 hover:underline pointer-coarse:min-h-11" onClick={() => setAll(!all)}>{all ? 'Hide OUs Without Students' : `Show ${count(hidden, 'OU')} Without Students`}</button>}
         {map.uncovered.total > 0 && (
           <details className="mt-3 text-sm text-slate-600">
-            <summary className={map.uncovered.students.length ? 'cursor-pointer' : 'list-none'}>{count(map.uncovered.total, 'student')} in no OU with a policy</summary>
+            <summary className={map.uncovered.students.length ? 'cursor-pointer pointer-coarse:py-3' : 'list-none'}>{count(map.uncovered.total, 'student')} in no OU with a policy</summary>
             <ul className="mt-2 space-y-1">
               {map.uncovered.students.map(s => <li key={s.id}><Link className="text-primary-700 hover:underline" to={`/admin/users/${s.id}`}>{s.name}</Link> {s.ou || 'No OU'}</li>)}
               {map.uncovered.students.length > 0 && map.uncovered.total > map.uncovered.students.length && <li>And {(map.uncovered.total - map.uncovered.students.length).toLocaleString()} more</li>}
@@ -324,7 +324,7 @@ export default function PolicyMapPage() {
       {map && !map.on && tab !== 'inheritance' && (
         <p className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-2.5 text-sm mb-5">
           Inheritance is off, so students and networks get only their closest policy. {tab === 'check' ? '' : 'This map shows how it will work. '}
-          {canInherit && <button className="font-medium underline" onClick={() => setParams({ tab: 'inheritance' })}>See What Would Change</button>}
+          {canInherit && <button className="tap font-medium underline" onClick={() => setParams({ tab: 'inheritance' })}>See What Would Change</button>}
         </p>
       )}
       <ErrorNote error={error} />

@@ -182,7 +182,7 @@ function Address({ label, note, value }) {
       <p className="text-sm font-medium text-slate-800">{label}</p>
       <p className="text-sm text-slate-500">{note}</p>
       <div className="flex items-center gap-2 mt-1.5">
-        <input readOnly aria-label={label} value={value} onFocus={e => e.target.select()} className="input font-mono text-sm! min-w-0 flex-1" />
+        <input readOnly aria-label={label} value={value} onFocus={e => e.target.select()} className="input font-mono pointer-fine:text-sm! min-w-0 flex-1" />
         <button type="button" className="btn-secondary" onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy'}</button>
       </div>
     </div>

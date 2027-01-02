@@ -116,7 +116,7 @@ function SubnetsTab() {
         <button className="btn-primary" onClick={() => { setForm(EMPTY_SUBNET); setModal('add'); }}>Add Subnet</button>
       </PageActions>
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -132,24 +132,24 @@ function SubnetsTab() {
                   <div className="font-medium text-slate-900">{s.label || s.subnet}</div>
                   {s.label && <div className="font-mono text-xs text-slate-500">{s.subnet}</div>}
                 </td>
-                <td className="font-mono text-xs">
+                <td data-label="Addresses Handed Out" className="font-mono text-xs">
                   {s.pool_start} – {s.pool_end}
                   {s.excluded_ranges?.length > 0 && <div className="text-slate-500 font-sans">except {s.excluded_ranges.join(', ')}</div>}
                 </td>
-                <td className="font-mono text-xs">{s.gateway || '—'}</td>
-                <td>
+                <td data-label="Gateway" className="font-mono text-xs">{s.gateway || '—'}</td>
+                <td data-label="DNS">
                   {s.dns_servers?.length
                     ? s.dns_servers.join(', ')
                     : <span title={s.default_dns_servers?.join(', ')}>Automatic</span>}
                 </td>
-                <td className="whitespace-nowrap"><Duration seconds={s.lease_time_seconds} /></td>
-                <td><InUse stats={s.kea_stats} /></td>
-                <td>
+                <td data-label="Lease Time" className="whitespace-nowrap"><Duration seconds={s.lease_time_seconds} /></td>
+                <td data-label="In Use"><InUse stats={s.kea_stats} /></td>
+                <td data-label="IP Address Management">
                   {s.ipam_subnet_name
                     ? <Link to="/admin/ipam" className="text-primary-700 hover:underline">{s.ipam_subnet_name}</Link>
                     : '—'}
                 </td>
-                <td><SubnetStatus off={!s.is_active} stats={s.kea_stats} /></td>
+                <td data-label="Status"><SubnetStatus off={!s.is_active} stats={s.kea_stats} /></td>
                 <td className="text-right">
                   <RowMenu label={s.label || s.subnet} items={[
                     { label: 'Edit', onClick: () => openEdit(s) },
@@ -313,7 +313,7 @@ function ReservationsTab({ subnets }) {
       </div>
       {csvError && <p className="text-amber-600 text-xs mb-2">{csvError}</p>}
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -326,10 +326,10 @@ function ReservationsTab({ subnets }) {
             {filtered.map(r => (
               <tr key={r.id}>
                 <td className="font-mono text-slate-700">{r.mac_address}</td>
-                <td className="font-mono text-slate-700">{r.ip_address}</td>
-                <td>{r.hostname || '—'}</td>
-                <td>{r.subnet_label || r.subnet_cidr}</td>
-                <td>{r.student_name || '—'}</td>
+                <td data-label="IP Address" className="font-mono text-slate-700">{r.ip_address}</td>
+                <td data-label="Hostname">{r.hostname || '—'}</td>
+                <td data-label="Subnet">{r.subnet_label || r.subnet_cidr}</td>
+                <td data-label="Student">{r.student_name || '—'}</td>
                 <td className="text-right">
                   <button className="font-medium text-red-700 hover:underline" onClick={async () => {
                     if (await ask({ title: `Remove the reservation for ${r.ip_address}?`, action: 'Remove' })) del.mutate(r.id);
@@ -427,7 +427,7 @@ function LeasesTab() {
         <button onClick={exportCsv} className="btn-secondary text-sm">Export CSV</button>
       </div>
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -440,10 +440,10 @@ function LeasesTab() {
             {leases.map(l => (
               <tr key={l['ip-address']}>
                 <td className="font-mono text-slate-800">{l['ip-address']}</td>
-                <td className="font-mono text-xs">{l['hw-addr']}</td>
-                <td>{l.hostname || '—'}</td>
-                <td><TimeLeft until={l.expire} /></td>
-                <td>
+                <td data-label="MAC Address" className="font-mono text-xs">{l['hw-addr']}</td>
+                <td data-label="Hostname">{l.hostname || '—'}</td>
+                <td data-label="Expires"><TimeLeft until={l.expire} /></td>
+                <td data-label="Student">
                   {l.student ? (
                     <span>{l.student.full_name} <span className="text-slate-400">({l.student.email})</span></span>
                   ) : '—'}

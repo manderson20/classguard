@@ -12,6 +12,30 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.92.0] - 2027-01-02
+
+Every page fits an iPhone and an iPad, upright and sideways.
+
+### Changed
+
+- On a phone, about 50 more tables show each row as a small list instead of scrolling sideways, each with the column's name in front.
+- On an iPad, a wide table still scrolls sideways, and the buttons at the end of each row stay in view.
+- Small buttons and links are bigger under a finger. With a mouse they look as before.
+- Dates with a time use the whole width of a phone.
+- In a live ClassPulse lesson on a phone, a list next to **Prev** and **Next** jumps to any slide.
+- The page for a blocked website has bigger fields and buttons on phones and iPads, and Safari no longer zooms in on them.
+- A computer shows every page as before.
+
+### Fixed
+
+- The wallboard, account type rules, backup files, report dates and the list of one subnet's addresses were wider than a phone's screen.
+- The windows for a new class, adding students, adding a user and network details couldn't scroll on a small screen.
+- A student who opened ClassGuard's home page was sent back and forth without end. Now My Lesson opens.
+
+### Internal
+
+- The full server check on GitHub also opens every page in Safari's engine at the sizes of an iPhone and an iPad, upright and sideways. It fails when something doesn't fit.
+
 ## [0.88.0] - 2027-01-02
 
 Ready-Made Slides, and a new start page for ClassPulse.

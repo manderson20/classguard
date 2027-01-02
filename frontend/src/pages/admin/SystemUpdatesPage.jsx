@@ -260,7 +260,7 @@ function ReleaseNotes({ changes }) {
               {date && <span className="text-slate-500 whitespace-nowrap">{new Date(`${date}T00:00`).toLocaleDateString()}</span>}
               <span className="truncate group-open:invisible">{summary}</span>
             </summary>
-            <div className="pl-7 pr-3 pb-3">
+            <div className="pl-7 pr-3 pb-3 wrap-anywhere">
               <ReactMarkdown components={NOTES_MARKDOWN}>{notes}</ReactMarkdown>
             </div>
           </details>

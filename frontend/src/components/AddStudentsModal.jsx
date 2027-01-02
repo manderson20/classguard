@@ -32,7 +32,7 @@ export default function AddStudentsModal({ classId, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg">
+      <div role="dialog" aria-modal="true" aria-label="Add Students" className="bg-white rounded-2xl shadow-2xl max-h-full overflow-y-auto w-full max-w-lg">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <h2 className="font-semibold text-slate-900 text-lg">Add Students</h2>
           <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>

@@ -37,7 +37,7 @@ export default function NetworkDeviceDetail() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <Link to="/admin/network" className="inline-block mb-2 text-sm font-medium text-primary-700 hover:underline">Back to Network Infrastructure</Link>
+      <Link to="/admin/network" className="tap inline-block mb-2 text-sm font-medium text-primary-700 hover:underline">Back to Network Infrastructure</Link>
       <PageHeader title={network?.hostname || device?.device_name || dhcp?.hostname || mac}>
         <span className="font-mono">{mac}</span>
       </PageHeader>
@@ -128,7 +128,7 @@ export default function NetworkDeviceDetail() {
                 No DNS activity in the last hour for this device's current IP
               </div>
             ) : (
-              <div className="table-card">
+              <div className="table-card table-stack">
                 <table>
                   <thead>
                     <tr>
@@ -143,8 +143,8 @@ export default function NetworkDeviceDetail() {
                         <td className="font-mono text-slate-500 whitespace-nowrap">
                           {new Date(row.queried_at).toLocaleTimeString()}
                         </td>
-                        <td className="font-mono text-slate-700">{row.domain}</td>
-                        <td>
+                        <td data-label="Domain" className="font-mono text-slate-700">{row.domain}</td>
+                        <td data-label="Action">
                           <Status kind={ACTIONS[row.action]?.[0] || 'off'}>{ACTIONS[row.action]?.[1] || row.action}</Status>
                         </td>
                       </tr>

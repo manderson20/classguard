@@ -136,7 +136,7 @@ export default function PolicyCheck({ on }) {
           {on && who !== 'policy' && levels.data && !levels.error && <Levels data={levels.data} />}
           {r && !answer.error && (
             <details className="card p-4 text-sm" open={!on || who === 'policy'}>
-              <summary className="cursor-pointer font-semibold text-slate-900">Every Step Checked</summary>
+              <summary className="cursor-pointer font-semibold text-slate-900 pointer-coarse:py-3">Every Step Checked</summary>
               <div className="mt-3"><Trace data={r} showChain={!on} /></div>
             </details>
           )}

@@ -28,10 +28,10 @@ export default function VlanInfoModal({ vlan, controllerId, onClose }) {
 
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-5" onClick={e => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={`VLAN ${vlan}`} className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-full overflow-y-auto p-5" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-semibold text-slate-800">VLAN {vlan}</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+          <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
         </div>
 
         {isLoading && <div className="text-sm text-slate-400 py-4 text-center">Loading network configuration…</div>}

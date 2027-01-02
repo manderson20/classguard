@@ -66,12 +66,12 @@ function PermissionTable({ section, areas, checked, onChange }) {
         <tr className="border-b border-slate-200">
           <th className="text-left py-2 font-semibold text-slate-900">
             {section}
-            <button type="button" className="ml-2 text-xs font-normal text-primary-600 hover:underline" onClick={toggleAll}
+            <button type="button" className="tap ml-2 text-xs font-normal text-primary-600 hover:underline" onClick={toggleAll}
               aria-label={`${allOn ? 'Clear' : 'Select'} all in ${section}`}>
               {allOn ? 'Clear All' : 'Select All'}
             </button>
           </th>
-          {ACTIONS.map(a => <th key={a.key} className="w-16 py-2 text-xs font-medium text-slate-500">{a.label}</th>)}
+          {ACTIONS.map(a => <th key={a.key} className="w-16 max-sm:w-11 py-2 text-xs font-medium text-slate-500">{a.label}</th>)}
         </tr>
       </thead>
       <tbody>

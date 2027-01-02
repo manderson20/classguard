@@ -36,9 +36,9 @@ function HoursWindow({ saved, onClose }) {
       <div className="space-y-4">
         <p className="text-sm text-slate-600">ClassGuard only checks during these hours.</p>
         <div className="flex items-center gap-2 text-sm text-slate-600">
-          <input type="time" className="input sm:w-36!" aria-label="From" value={start} onChange={e => setStart(e.target.value)} />
+          <input type="time" className="input min-w-0 sm:w-36!" aria-label="From" value={start} onChange={e => setStart(e.target.value)} />
           to
-          <input type="time" className="input sm:w-36!" aria-label="To" value={end} onChange={e => setEnd(e.target.value)} />
+          <input type="time" className="input min-w-0 sm:w-36!" aria-label="To" value={end} onChange={e => setEnd(e.target.value)} />
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-2">
           {DAYS.map((name, d) => (
