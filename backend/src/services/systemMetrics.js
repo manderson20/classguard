@@ -29,6 +29,7 @@ const screenshotCopies = require('./screenshotCopies');
 const deviceProtection = require('./deviceProtection');
 const usage = require('./usage');
 const changeLog = require('./changeLog');
+const { WAITING } = require('./concernFollowUp');
 
 const FAST_MS = 30_000;       // Zabbix asks once a minute
 const SLOW_MS = 10 * 60_000;  // totals that read a lot of rows
@@ -146,7 +147,7 @@ const SECTIONS = [
   },
   {
     id: 'activity', name: 'Students and lessons',
-    areas: ['browser_history', 'users', 'classes', 'safety_alerts', 'screenshots', 'ai_chats', 'ai_chats_staff', 'penalty_box', 'penalty_box_requests', 'lockdown_tests', 'my_classes'],
+    areas: ['browser_history', 'users', 'classes', 'safety_alerts', 'concern_detection', 'screenshots', 'ai_chats', 'ai_chats_staff', 'penalty_box', 'penalty_box_requests', 'lockdown_tests', 'my_classes'],
     metrics: {
       students_active_15m:   { name: 'Students browsing, last 15 minutes' },
       pages_visited_5m:      { name: 'Pages opened in Chrome, last 5 minutes' },
@@ -157,6 +158,11 @@ const SECTIONS = [
       penalty_box_active:    { name: 'Students in the Penalty Box' },
       penalty_box_requests_waiting: { name: 'Penalty Box requests waiting' },
       safety_alerts_new:     { name: 'Safety alerts not reviewed yet' },
+      concerns_unanswered: {
+        name: 'Urgent self-harm alerts nobody started on for an hour',
+        trigger: { expression: 'last({item})>0', name: 'Nobody has started on an urgent self-harm alert', priority: PAGE.high },
+      },
+      concern_detection_on:  { name: 'Self-Harm Detection', states: ['Off', 'On'] },
       ai_chats_flagged_new:  { name: 'Flagged AI chats not reviewed yet' },
       filter_bypass_open:    { name: 'Possible filter bypasses open' },
     },
@@ -172,6 +178,8 @@ const SECTIONS = [
                     (SELECT COUNT(*) FROM penalty_box WHERE released_at IS NULL AND (expires_at IS NULL OR expires_at > NOW()))::int AS penalty_box_active,
                     (SELECT COUNT(*) FROM penalty_box_requests WHERE status = 'pending')::int AS penalty_box_requests_waiting,
                     (SELECT COUNT(*) FROM screenshots WHERE status = 'new' AND risk_score IS NOT NULL)::int AS safety_alerts_new,
+                    (SELECT COUNT(*) FROM screenshots WHERE ${WAITING} AND alerted_at < NOW() - INTERVAL '1 hour')::int AS concerns_unanswered,
+                    (EXISTS (SELECT 1 FROM settings WHERE key = 'concern_check' AND value = 'true'))::int AS concern_detection_on,
                     (SELECT COUNT(*) FROM ai_conversations WHERE level IS NOT NULL AND status = 'new')::int AS ai_chats_flagged_new,
                     (SELECT COUNT(*) FROM filter_bypass_alerts WHERE status = 'open')::int AS filter_bypass_open`),
       ]);

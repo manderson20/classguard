@@ -131,6 +131,8 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
   chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (msg.type === 'CG_SHOW_NOTICE') {
       showNotice(msg.text, msg.level);
+    } else if (msg.type === 'CG_SHOW_SUPPORT') {
+      showSupport(msg.text);
     } else if (msg.type === 'CG_UNBLOCK_ANSWERS') {
       // Under a cover nobody would see it. The block page in front shows it, or it comes again later.
       if (pageCover.isOn() || lockCover.isOn()) return;
@@ -222,6 +224,31 @@ import { drawUnblockAnswers } from '../lib/unblockAnswers.js';
     document.body.prepend(bar);
 
     setTimeout(() => bar.remove(), 5000);
+  }
+
+  // Where to get help, in the school's own words. Stays until it is closed, and
+  // the page can go on being used.
+  function showSupport(text) {
+    document.getElementById('cg-support')?.remove();
+    const host = document.createElement('div');
+    host.id = 'cg-support';
+    host.style.cssText = 'all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647';
+    const root = host.attachShadow({ mode: 'closed' });
+    const card = document.createElement('div');
+    card.setAttribute('role', 'status');
+    card.style.cssText = 'box-sizing:border-box;width:360px;max-width:calc(100vw - 32px);padding:20px;border-radius:12px;'
+      + 'background:#fff;color:#0f172a;border:1px solid #cbd5e1;box-shadow:0 8px 30px rgba(15,23,42,.25);font:16px/1.5 system-ui,sans-serif';
+    const words = document.createElement('p');
+    words.style.cssText = 'margin:0 0 14px;white-space:pre-line';
+    words.textContent = text;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close';
+    close.style.cssText = 'font:600 15px system-ui,sans-serif;padding:10px 18px;border:0;border-radius:8px;background:#0045D8;color:#fff;cursor:pointer';
+    close.addEventListener('click', () => host.remove());
+    card.append(words, close);
+    root.append(card);
+    document.documentElement.append(host);
   }
 
   // ---------------------------------------------------------------------------

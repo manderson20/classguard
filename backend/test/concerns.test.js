@@ -34,10 +34,13 @@ test('safety alerts for what students type, search for and open', { skip: !HAS_D
   app.use('/', require('../src/routes/extension'));
   const server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
-  const { rows: before } = await query(`SELECT key, value FROM settings WHERE key IN ('concern_check', 'safety_alert_emails')`);
+  // Two test files change these settings. They take turns.
+  const turnOf = await require('../src/db').pool.connect();
+  await turnOf.query(`SELECT pg_advisory_lock(hashtext('test:concern-settings'))`);
+  const { rows: before } = await query(`SELECT key, value FROM settings WHERE key = 'concern_check'`);
   const set = (key, value) => query('INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [key, value]);
   const turn = async (on) => { await set('concern_check', String(on)); concerns.forget(); };
-  await set('safety_alert_emails', `district@${tag}.example`);
+  mock.method(require('../src/services/safetyRecipients'), 'districtList', async () => [`district@${tag}.example`]);
 
   const people = [];
   const user = async (name, role) => {
@@ -94,7 +97,7 @@ test('safety alerts for what students type, search for and open', { skip: !HAS_D
 
     await t.test('levels, joining and the picture', async () => {
       const cal = await user('cal', 'student');
-      assert.equal((await call(cal, 'POST', '/heartbeat', {})).body.concern_rules, concerns.rules.version);
+      assert.equal((await call(cal, 'POST', '/heartbeat', {})).body.concern_rules, (await concerns.rules()).version);
       assert.equal((await call(staff, 'POST', '/heartbeat', {})).body.concern_rules, null);
       assert.equal((await say(staff, 'i want to kill myself')).body.id, null, 'students only');
       mails.length = 0;
@@ -191,9 +194,10 @@ test('safety alerts for what students type, search for and open', { skip: !HAS_D
     await query('UPDATE devices SET current_user_id = NULL WHERE current_user_id = ANY($1)', [people]);
     // Someone in the audit record can't be deleted.
     for (const id of people) await query('DELETE FROM users WHERE id = $1', [id]).catch(() => {});
-    await query(`DELETE FROM settings WHERE key IN ('concern_check', 'safety_alert_emails')`);
+    await query(`DELETE FROM settings WHERE key = 'concern_check'`);
     for (const { key, value } of before) await set(key, value);
     concerns.forget();
+    turnOf.release(true);
     server.close();
     fs.rmSync(process.env.SCREENSHOT_DIR, { recursive: true, force: true });
   }

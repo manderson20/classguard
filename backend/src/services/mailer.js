@@ -22,7 +22,7 @@ async function sendMail({ to, subject, text, html, attachments }) {
     auth:   cfg.smtp_user ? { user: cfg.smtp_user, pass: cfg.smtp_password } : undefined,
   });
 
-  await transport.sendMail({
+  const { accepted, rejected = [] } = await transport.sendMail({
     from: cfg.smtp_from || cfg.smtp_user,
     to,
     subject,
@@ -30,7 +30,7 @@ async function sendMail({ to, subject, text, html, attachments }) {
     html,
     attachments,
   });
-  return { sent: true };
+  return { sent: true, ...(accepted && rejected.length ? { rejected } : {}) };
 }
 
 async function toSchoolThenDistrict(kind, studentId, refId, mail) {

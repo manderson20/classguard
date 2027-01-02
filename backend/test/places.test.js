@@ -43,6 +43,8 @@ const ROUTES = {
   'GET extension/screenshots':           'list',
   'GET extension/screenshots/:id/image': 'one',
   'GET extension/screenshots/:id/matches': 'one',
+  'GET extension/screenshots/:id/history': 'one',
+  'GET extension/urgent-waiting':        'list',
   'PATCH extension/screenshots/:id':     'one',
   'POST extension/request-screenshot':   'one',
   'GET analytics/usage':                'list',
@@ -272,6 +274,12 @@ for (const who of ['bySchool', 'byOu']) {
     const waiting = await count('GET unblockRequests/pending-count', '/unblockRequests/pending-count');
     assert.equal(Number(waiting.count ?? waiting.pending), 2);
     assert.equal((await count('GET aiChats/waiting-count', '/aiChats/waiting-count')).count, 1);
+    // Urgent ones nobody has started on: ids only.
+    const { rows: [far, near] } = await query(
+      `INSERT INTO screenshots (student_id, url, trigger, alerted_at) VALUES ($1, 'https://example.org/', 'concern', NOW()), ($2, 'https://example.org/', 'concern', NOW()) RETURNING id`, [m, high.student.id]);
+    const { ids } = await count('GET extension/urgent-waiting', '/extension/urgent-waiting');
+    assert.deepEqual([ids.includes(far.id), ids.includes(near.id)], [false, true]);
+    await query('DELETE FROM screenshots WHERE id = ANY($1)', [[far.id, near.id]]);
     assert.equal((await go('GET accountTypes/', 'GET', '/accountTypes')).status, 200);
     assert.equal((await go('GET aiChats/services', 'GET', '/aiChats/services')).status, 200);
 
@@ -318,6 +326,7 @@ for (const who of ['bySchool', 'byOu']) {
       ['DELETE aiChats/:id', d => `/aiChats/${d.chat.id}`],
       ['GET extension/screenshots/:id/image', d => `/extension/screenshots/${d.shot.id}/image`],
       ['GET extension/screenshots/:id/matches', d => `/extension/screenshots/${d.shot.id}/matches`],
+      ['GET extension/screenshots/:id/history', d => `/extension/screenshots/${d.shot.id}/history`],
       ['PATCH extension/screenshots/:id', d => `/extension/screenshots/${d.shot.id}`, { status: 'resolved' }],
       ['POST extension/request-screenshot', () => '/extension/request-screenshot', d => ({ student_id: d.student.id })],
       ['POST liveView/:studentId/start', d => `/liveView/${d.student.id}/start`, {}],

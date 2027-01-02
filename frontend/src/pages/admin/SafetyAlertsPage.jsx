@@ -9,6 +9,7 @@ import RowMenu from '../../components/page/RowMenu';
 import Status from '../../components/page/Status';
 import Tabs from '../../components/page/Tabs';
 import { ask } from '../../lib/ask';
+import ConcernDetection from './ConcernDetection';
 
 function Section({ title, children }) {
   return (
@@ -282,18 +283,28 @@ function SchoolAlerts() {
   );
 }
 
-const TABS = ['Flagged Keywords', 'Alerting'];
-
 export default function SafetyAlertsPage() {
-  const [tab, setTab] = useState(useSearchParams()[0].get('tab') === 'alerting' ? 'Alerting' : 'Flagged Keywords');
+  const { can } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const tabs = [
+    can('safety_alerts.view') && ['keywords', 'Flagged Keywords'],
+    can('concern_detection.view') && ['self-harm', 'Self-Harm Detection'],
+    can('safety_alerts.view') && ['alerting', 'Alerting'],
+  ].filter(Boolean);
+  const wanted = params.get('tab');
+  const tab = tabs.some(([key]) => key === wanted) ? wanted : tabs[0]?.[0];
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       <PageHeader title="Safety Alerts">Which words are flagged, and who hears about urgent alerts</PageHeader>
-      <Tabs tabs={TABS} value={tab} onChange={setTab} />
+      <p className="mb-4 px-4 py-3 rounded-lg text-sm bg-slate-50 text-slate-700 border border-slate-200">
+        ClassHawk can miss things. No alert does not mean a student is safe. If someone may be in danger now, call 911 and follow your crisis procedures.
+      </p>
+      <Tabs tabs={tabs} value={tab} onChange={key => setParams({ tab: key }, { replace: true })} />
 
-      {tab === 'Flagged Keywords' && <FlaggedKeywordsTab />}
-      {tab === 'Alerting' && <><SchoolAlerts /><AlertingTab /></>}
+      {tab === 'keywords' && <FlaggedKeywordsTab />}
+      {tab === 'self-harm' && <ConcernDetection />}
+      {tab === 'alerting' && <><SchoolAlerts /><AlertingTab /></>}
     </div>
   );
 }

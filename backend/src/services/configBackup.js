@@ -47,13 +47,13 @@ const KEPT_SETTINGS = ['dry_run_state', 'update_channel', 'cluster_secret', 'clu
 // The secret the servers use with each other, and the database's copying account.
 const CLUSTER_KEYS = ['internal_secret', 'cluster_secret', 'replicator_password'];
 // Proof that has to be kept for years. A restore adds what's missing and deletes nothing.
-const ADDED_TO = ['filtering_reports'];
+const ADDED_TO = ['filtering_reports', 'notice_acceptances'];
 
 // A new table that holds something people set up or wrote belongs here. Activity
 // history, data that syncs from elsewhere and Kea/cluster-internal state go in
 // NOT_BACKED_UP instead. test/configBackup.test.js fails if a table is in neither.
 const TABLES = [
-  'settings', 'filtering_reports',
+  'settings', 'filtering_reports', 'notice_acceptances',
   'custom_roles', 'custom_role_permissions', 'permission_keys_seen',
   'account_types', 'users', 'user_roles',
   'api_tokens',
@@ -108,7 +108,7 @@ const NOT_BACKED_UP = [
   'category_imports', 'category_import_items', 'site_reviews',
   'address_uses', 'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events', 'app_use', 'mac_screen_locks', 'mac_app_blocks', 'staff_override_log', 'lesson_sign_ins', 'lesson_sign_in_log', 'screen_lock_history', 'passive_results',
   'node_metrics_history', 'zabbix_hosts', 'radius_auth_log', 'radius_cert_requests', 'radius_sessions',
-  'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots', 'screenshot_copies', 'screenshot_deletions', 'safety_alerts_waiting', 'safety_matches',
+  'repair_notes', 'repair_pending_changes', 'repair_tickets', 'screen_time_intervals', 'screenshots', 'screenshot_copies', 'screenshot_deletions', 'safety_alerts_waiting', 'safety_matches', 'safety_alert_events',
   'security_scan_findings', 'security_scans', 'teacher_actions', 'teacher_period_utilization', 'page_use',
   // Comes back by itself from a sync, a check-in or a lookup
   'domain_categories', 'domain_classifications', 'managed_bookmarks', 'infoseciq_campaign_results', 'infoseciq_campaigns',
