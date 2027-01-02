@@ -153,6 +153,17 @@ async function lock(session, who, only) {
   return count;
 }
 
+// A student who opens the page of a locked lesson: late, or after a reload. Someone
+// whom staff unlocked stays unlocked until the teacher locks the lesson again.
+async function lockLate(session, studentId) {
+  const { rows: [last] } = await query(
+    `SELECT h.ended_how FROM screen_lock_history h
+     JOIN classpulse_sessions s ON s.id = $2 AND h.class_id IS NOT DISTINCT FROM s.class_id
+       AND h.locked_at >= s.started_at - interval '1 minute' -- two servers' clocks
+     WHERE h.student_id = $1 AND h.classpulse ORDER BY h.locked_at DESC LIMIT 1`, [studentId, session.id]);
+  if (!['override', 'teacher'].includes(last?.ended_how)) await lock(session, { staffId: session.teacher_id }, [studentId]);
+}
+
 async function releaseLock(session, who = {}) {
   const students = await studentsOf(session);
   const others = await lockedByOthers(students);
@@ -287,4 +298,4 @@ async function blockedSites(lessonId, teacherId) {
   return hosts.filter(h => counts[h]).map(h => ({ host: h, students: counts[h], of: students.length }));
 }
 
-module.exports = { classKey, openIn, runningClass, adopt, tellClass, studentsOf, whereabouts, onLesson, readAccess, lastAccess, setAccess, missedLock, lock, releaseLock, afterEnd, endForClass, startPractice, practiceAnswer, madeUpAnswer, blockedSites, PEOPLE };
+module.exports = { classKey, openIn, runningClass, adopt, tellClass, studentsOf, whereabouts, onLesson, readAccess, lastAccess, setAccess, missedLock, lock, lockLate, releaseLock, afterEnd, endForClass, startPractice, practiceAnswer, madeUpAnswer, blockedSites, PEOPLE };

@@ -59,6 +59,19 @@ test('a lesson locks only students who are free for it', { skip: !HAS_DB }, asyn
   await query('UPDATE screen_lock_history SET ended_at = now() WHERE student_id = $1', [people.free]);
   assert.equal(await pulse.missedLock(people.free), null);
 
+  // Opening the page again doesn't undo what staff did for this student
+  const again = async how => {
+    if (how) await query('UPDATE screen_lock_history SET ended_how = $2 WHERE student_id = $1', [people.free, how]);
+    return during('teacher:lock_request', () => pulse.lockLate(session, people.free));
+  };
+  assert.deepEqual(await again('classpulse'), ['free']);
+  assert.deepEqual(await again('override'), []);
+  assert.deepEqual(await again('teacher'), []);
+  await insert('screen_lock_history', { student_id: people.free, staff_id: teacher.id, class_id: classes[0].id, classpulse: true, locked_at: new Date(Date.now() + 1000) });
+  assert.deepEqual(await again(), ['free'], 'the teacher locked the lesson again');
+  await query('DELETE FROM screen_lock_history WHERE student_id = $1', [people.free]);
+  assert.deepEqual(await again(), ['free'], 'late');
+
   const absent = Object.fromEntries((await pulse.whereabouts(session)).absent.map(s => [s.full_name, [s.in_test, s.penalty_box]]));
   assert.deepEqual([absent.test, absent.box, absent.free], [[true, false], [false, true], [false, false]]);
 });

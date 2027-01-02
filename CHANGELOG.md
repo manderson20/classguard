@@ -48,6 +48,7 @@ ClassPulse lessons are interactive slideshows now: students draw, drag and answe
 - A short answer with more than the allowed length, or an answer of the wrong kind, is refused by the server too.
 - Locking students to a lesson leaves out the ones in a lockdown test, in the Penalty Box, in another class or already locked by another teacher. The lock covered what they were doing before. Unlocking no longer ends a lock that another teacher set.
 - A Chromebook that was off or asleep when students were locked to a lesson is locked when it's back.
+- A student you unlocked during a locked lesson, or with an override code, stays unlocked after their device reconnects or the page reloads. Locking the lesson again locks them too.
 - The deployment guide had two versions of the Chrome extension steps. It now points to the **Chromebook Setup** guide.
 
 ### Upgrade notes

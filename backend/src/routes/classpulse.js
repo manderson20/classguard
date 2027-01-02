@@ -136,7 +136,7 @@ router.post('/join/:code', authenticate, async (req, res) => {
   // joiner too, or only students who were present when the teacher clicked
   // Lock would ever be locked.
   if (session.classroom_lock_enabled) {
-    await pulseClass.lock(session, { staffId: session.teacher_id }, [userId]);
+    await pulseClass.lockLate(session, userId);
   }
 
   res.json({ session_id: session.id, current_page_id: session.current_page_id });
