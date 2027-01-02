@@ -109,7 +109,9 @@ async function visit(email, paths) {
     if (wrong.length) check(`${who} clicks ${href} in the menu`, false, wrong.join('; ')); else clicked++;
   }
   // Help opens over the page. Back closes it, and the page is still as it was.
+  // The address changes a moment before the page does, so wait for the menu too.
   const before = new URL(first.url()).pathname;
+  await menu.locator(`a[href="${before}"][aria-current="page"]`).first().waitFor();
   await first.evaluate(() => { document.querySelector('main').firstElementChild.dataset.same = '1'; });
   await menu.locator('a[href="/help"]').first().click();
   const help = first.getByRole('dialog', { name: 'Help' });
