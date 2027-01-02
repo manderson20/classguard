@@ -81,7 +81,7 @@ let failed = 0;
 setTimeout(() => { console.log('Took too long'); process.exit(1); }, 180_000).unref();
 async function check(what, test, seconds = 15) {
   let good = false;
-  for (let i = 0; i < seconds * 4 && !good; i++) {
+  for (const until = performance.now() + seconds * 1000; !good && performance.now() < until;) {
     good = await Promise.resolve().then(() => inTime(Promise.resolve(test()))).catch(() => false);
     if (!good) await sleep(0.25);
   }
@@ -102,8 +102,11 @@ async function start(address = FORM, ends = null) {
 }
 
 await open();
+say(JSON.stringify(await windows()));
 await openWindow(OTHER);
 await sleep(1);
+say(JSON.stringify(await windows().catch(err => err.message)));
+if (process.env.LOOK) execFileSync('bash', ['-c', process.env.LOOK], { stdio: 'inherit' });
 await start();
 await check('the test opens by itself, and everything else closes', onTest());
 await check('pictures in questions load', () => page(FORM).evaluate(() => document.querySelector('#picture').naturalWidth > 0));
