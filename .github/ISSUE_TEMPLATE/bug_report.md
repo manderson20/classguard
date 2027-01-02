@@ -24,7 +24,7 @@ labels: bug
 
 ## Environment
 
-- ClassGuard version (from `VERSION` file):
+- ClassHawk version (from `VERSION` file):
 - Deployment type: [ ] Docker  [ ] Bare metal
 - Browser (if UI issue):
 - OS:

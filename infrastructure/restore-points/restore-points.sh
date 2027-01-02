@@ -507,12 +507,12 @@ undo() {
   timeout 300 docker compose up -d --remove-orphans
   docker restart "$KEA" >/dev/null 2>&1 || true   # gives out addresses again, see cmd_switch
   wait_for_postgres
-  wait_for_api || log "ClassGuard was put back but isn't answering yet. Check: docker compose logs api"
-  task_end failed "$reason ClassGuard was put back as it was."
+  wait_for_api || log "ClassHawk was put back but isn't answering yet. Check: docker compose logs api"
+  task_end failed "$reason ClassHawk was put back as it was."
   # Nothing changed, so it's of no use, and it would push out an older one.
   [[ -z "$SAFETY" ]] || remove_point "$SAFETY"
   clean_up
-  echo "$reason ClassGuard was put back as it was." > "$ERROR_FILE"
+  echo "$reason ClassHawk was put back as it was." > "$ERROR_FILE"
 }
 
 clean_up() {

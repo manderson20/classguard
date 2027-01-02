@@ -320,7 +320,7 @@ export default function StudentJoin({ code: given, practice, mine }) {
         <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="min-w-0">
             <p className="text-xs text-slate-400 font-medium truncate">
-              {session.class_name || 'ClassPulse'}
+              {session.class_name || 'WingBeat'}
             </p>
             <p className="text-sm font-semibold text-slate-700 truncate">
               {session.lesson_title || 'Live Session'}

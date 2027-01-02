@@ -219,7 +219,7 @@ export default function Wallboard() {
       <style>{WALLBOARD_CSS}</style>
       <header className="wb-header">
         <div className="wb-brand">
-          ClassGuard <span className="wb-brand-sub">Network Operations</span>
+          ClassHawk <span className="wb-brand-sub">Network Operations</span>
         </div>
         <div className="wb-header-mid">
           {nodes.map(n => (
@@ -239,7 +239,7 @@ export default function Wallboard() {
       </header>
 
       {clusterError && (
-        <div className="wb-error">Can't reach ClassGuard ({String(clusterError.message)}). Check the kiosk link or the network.</div>
+        <div className="wb-error">Can't reach ClassHawk ({String(clusterError.message)}). Check the kiosk link or the network.</div>
       )}
 
       {show('network') && (

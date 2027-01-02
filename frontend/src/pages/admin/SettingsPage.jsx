@@ -272,7 +272,7 @@ function BlockPageBrandingSection({ appSettings, appLoading, saved, setSaved }) 
               )}
 
               <div style={{ borderTop: '1px solid #e2e8f0', width: '100%', marginTop: 14, paddingTop: 10, fontSize: 10, color: '#94a3b8' }}>
-                Protected by <strong style={{ color: '#64748b' }}>ClassGuard</strong>
+                Protected by <strong style={{ color: '#64748b' }}>ClassHawk</strong>
               </div>
             </div>
           </div>
@@ -326,7 +326,7 @@ function CommunicationsSection({ appSettings, appLoading, saved, setSaved }) {
 
   return (
     <Section title="Mail Server (SMTP)">
-      <p className="text-sm text-slate-600 mb-4">The mail server for all ClassGuard emails. Choose who gets alerts under Safety Alerts › Alerting.</p>
+      <p className="text-sm text-slate-600 mb-4">The mail server for all ClassHawk emails. Choose who gets alerts under Safety Alerts › Alerting.</p>
       {appLoading ? <div className="text-slate-500 text-sm">Loading…</div> : (
         <>
           <Field label="SMTP Host">
@@ -601,7 +601,7 @@ export default function SettingsPage({ page }) {
       <>
       {/* About */}
       <Section title="About">
-        <Field label="Version" hint="ClassGuard open-source release">
+        <Field label="Version" hint="ClassHawk open-source release">
           <div className="text-sm font-mono text-slate-700">{appSettings.version || '0.0.1'}</div>
         </Field>
         <Field label="License">

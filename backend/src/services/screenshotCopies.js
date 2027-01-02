@@ -79,7 +79,7 @@ async function fetchFrom(source, row) {
   const body = Buffer.from(res.data || '');
   if (res.status === 404) {
     if (body.toString().includes('"missing":true')) return null;
-    throw new Error('The other server runs an older version of ClassGuard');
+    throw new Error('The other server runs an older version of ClassHawk');
   }
   if (res.status !== 200) throw new Error(`The other server answered with error ${res.status}`);
   if (row.file_size != null && body.length !== row.file_size) throw new Error('A picture arrived incomplete');

@@ -146,7 +146,7 @@ function VimeoEngine({ video, start, engine, report }) {
   const box = useRef(null);
   useEffect(() => {
     let player, off = false, playing = false, at = start;
-    const problem = e => report.problem(['PrivacyError', 'PasswordError'].includes(e?.name) ? 'The owner of this video doesn’t let your ClassGuard address show it.' : 'This Vimeo video can’t be played here. It may be blocked, private or gone.');
+    const problem = e => report.problem(['PrivacyError', 'PasswordError'].includes(e?.name) ? 'The owner of this video doesn’t let your ClassHawk address show it.' : 'This Vimeo video can’t be played here. It may be blocked, private or gone.');
     import('@vimeo/player').then(({ default: Player }) => {
       if (off) return;
       // Without cookies that follow someone (dnt). Its own controls only go away where
@@ -189,6 +189,6 @@ export const VideoOff = ({ teacher }) => (
   <div className="rounded-xl bg-slate-100 border border-slate-300 px-4 py-8 text-center text-slate-800">
     <Icon path={mdiVideoOffOutline} size={1.6} className="mx-auto mb-2 text-slate-600" />
     <p className="font-semibold">{teacher ? 'Vimeo Is Turned Off' : 'This video can’t be shown.'}</p>
-    <p className="text-sm text-slate-600 mt-1">{teacher ? 'This slide has a Vimeo video, and your school doesn’t allow Vimeo. Choose another video, or ask whoever runs ClassPulse Admin to turn it on.' : 'Tell your teacher.'}</p>
+    <p className="text-sm text-slate-600 mt-1">{teacher ? 'This slide has a Vimeo video, and your school doesn’t allow Vimeo. Choose another video, or ask whoever runs WingBeat Admin to turn it on.' : 'Tell your teacher.'}</p>
   </div>
 );

@@ -81,7 +81,7 @@ router.post('/auth', signInLimit, async (req, res) => {
     // Shown under Integrations > Chrome Extension, in case it's the school's own extension.
     console.warn('[extension] sign-in refused, the Google token was made for another app:', JSON.stringify(token.clientIds).slice(0, 300));
     redis.set('extension:refused-client', JSON.stringify({ client_id: String(token.clientIds[0] || '').slice(0, 200), at: new Date().toISOString() }), 'EX', 7 * 86400).catch(() => {});
-    return res.status(403).json({ error: "This Google sign-in wasn't made for ClassGuard's extension" });
+    return res.status(403).json({ error: "This Google sign-in wasn't made for ClassHawk's extension" });
   }
   const refused = await refusal(token.profile, google.workspaceDomain, { extension: true });
   if (refused) return res.status(403).json({ error: refused });
@@ -912,7 +912,7 @@ router.post('/screenshot', authenticate, async (req, res) => {
       }).catch(err => console.error('[safety-alert/email]', err.message));
       zammad.createTicketForEvent('safety_alert', {
         title: `Safety Alert — ${riskCategory} (Score: ${riskScore}) — ${studentName}`,
-        body:  `A student safety alert was triggered in ClassGuard.\n\nStudent: ${studentName}\nCategory: ${riskCategory}\nRisk Score: ${riskScore}\nURL: ${url}\nScreenshot ID: ${screenshot.id}`,
+        body:  `A student safety alert was triggered in ClassHawk.\n\nStudent: ${studentName}\nCategory: ${riskCategory}\nRisk Score: ${riskScore}\nURL: ${url}\nScreenshot ID: ${screenshot.id}`,
         customerEmail: studentEmail,
       }).catch(err => console.error('[zammad/safety-alert]', err.message));
     }).catch(() => {});

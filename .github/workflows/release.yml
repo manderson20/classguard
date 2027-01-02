@@ -48,7 +48,7 @@ jobs:
             exit 0
           fi
           gh release create "$tag" --target "$GITHUB_SHA" \
-            --title "ClassGuard $tag" --notes-file "$RUNNER_TEMP/notes.md" "${args[@]}"
+            --title "ClassHawk $tag" --notes-file "$RUNNER_TEMP/notes.md" "${args[@]}"
 
   wiki:
     name: Wiki — build and publish

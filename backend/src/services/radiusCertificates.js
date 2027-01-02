@@ -121,7 +121,7 @@ function buildAppleProfile({ ssid, serverName, challenge, caCertPem }) {
   <key>PayloadVersion</key><integer>1</integer>
   <key>PayloadIdentifier</key><string>org.classguard.wifi</string>
   <key>PayloadUUID</key><string>${id('profile')}</string>
-  <key>PayloadDisplayName</key><string>ClassGuard Wi-Fi (${escapeXml(ssid)})</string>
+  <key>PayloadDisplayName</key><string>ClassHawk Wi-Fi (${escapeXml(ssid)})</string>
   <key>PayloadDescription</key><string>Signs this school device in to Wi-Fi with its own certificate.</string>
   <key>PayloadScope</key><string>System</string>
   <key>PayloadContent</key>

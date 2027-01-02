@@ -120,11 +120,11 @@ async function checkAlertable(column) {
 
 async function sendAlert({ kind, detail }) {
   const subject = kind === 'down'
-    ? `[ClassGuard] Upstream ${detail.what} appears to be down`
-    : `[ClassGuard] Upstream ${detail.what} has recovered`;
+    ? `[ClassHawk] Upstream ${detail.what} appears to be down`
+    : `[ClassHawk] Upstream ${detail.what} has recovered`;
   const text = kind === 'down'
-    ? `ClassGuard has detected ${CONSECUTIVE_FAILURES_TO_ALERT} consecutive failed checks for ${detail.what}.\n\nLatest error: ${detail.error || 'n/a'}\n\nCheck the Internet Health widget on the Admin Dashboard for history.`
-    : `ClassGuard's ${detail.what} check has recovered after a prior outage.`;
+    ? `ClassHawk has detected ${CONSECUTIVE_FAILURES_TO_ALERT} consecutive failed checks for ${detail.what}.\n\nLatest error: ${detail.error || 'n/a'}\n\nCheck the Internet Health widget on the Admin Dashboard for history.`
+    : `ClassHawk's ${detail.what} check has recovered after a prior outage.`;
 
   events.emit('system:internet_alert', { kind, what: detail.what, error: detail.error || null, at: new Date().toISOString() });
 

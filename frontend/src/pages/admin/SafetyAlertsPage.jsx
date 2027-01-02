@@ -223,7 +223,7 @@ function SchoolPeople({ school, mayEdit }) {
           </div>
           {p.cannot_open.length > 0 && (
             <p className="text-xs text-amber-700 mt-1">
-              Gets the email but can&rsquo;t open {KINDS.filter(k => p.cannot_open.includes(k.key)).map(k => k.page).join(', ')} in ClassGuard.{' '}
+              Gets the email but can&rsquo;t open {KINDS.filter(k => p.cannot_open.includes(k.key)).map(k => k.page).join(', ')} in ClassHawk.{' '}
               {p.name ? 'Add the permission to one of their roles.' : 'This address has no account yet.'}
             </p>
           )}

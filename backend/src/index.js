@@ -74,7 +74,7 @@ app.use('/api/', (req, res, next) => {
     res.json = (body) => json(res.statusCode === 500 && body?.error ? { error: 'Something went wrong. Please try again.' } : body);
   }
   // Signed in on the My Lesson page, which only opens ClassPulse lessons.
-  if (!mayAsk(req.claims, req.method, req.path)) return res.status(403).json({ error: 'This sign-in only opens ClassPulse lessons.' });
+  if (!mayAsk(req.claims, req.method, req.path)) return res.status(403).json({ error: 'This sign-in only opens WingBeat lessons.' });
   studentLimit(req.claims, req, res, next);
 });
 
@@ -293,7 +293,7 @@ process.on('SIGINT',  () => shutdown('SIGINT'));
 // Start
 // ---------------------------------------------------------------------------
 server.listen(config.port, () => {
-  console.log(`ClassGuard API  →  http://localhost:${config.port}  [${config.nodeEnv}]`);
+  console.log(`ClassHawk API  →  http://localhost:${config.port}  [${config.nodeEnv}]`);
   startScheduler();
   startHeartbeat();
   require('./services/acmeTls').syncCertFromDb();

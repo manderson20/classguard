@@ -198,9 +198,9 @@ async function notifyUrgent({ id, user_id, audience, service, category }) {
   const district = await recipients(audience, user_id);
   const who = audience === 'staff' ? 'staff member' : 'student';
   const mail = {
-    subject: `[ClassGuard] Urgent: a ${who}'s AI chat needs review`,
+    subject: `[ClassHawk] Urgent: a ${who}'s AI chat needs review`,
     text:
-      `ClassGuard flagged a ${who}'s chat on ${SERVICES[service].label} as urgent.\n\n` +
+      `ClassHawk flagged a ${who}'s chat on ${SERVICES[service].label} as urgent.\n\n` +
       `Reason: ${CATEGORY_LABELS[category]}\n\n` +
       `Sign in to read it and see who it is:\n${await siteAddress()}/admin/ai-chats/${id}\n\n` +
       'The flag comes from fixed words and phrases, so it can be wrong. Read the whole chat before acting on it.',
@@ -225,7 +225,7 @@ async function sendDailyReminder() {
     const who = audience === 'staff' ? 'staff' : 'student';
     await require('./mailer').sendMail({
       to: to.join(','),
-      subject: `[ClassGuard] ${n.total} ${who} AI chat${n.total === 1 ? '' : 's'} waiting for review`,
+      subject: `[ClassHawk] ${n.total} ${who} AI chat${n.total === 1 ? '' : 's'} waiting for review`,
       text: `${n.total} flagged ${who} AI chat${n.total === 1 ? ' is' : 's are'} waiting for review` +
         `${n.urgent ? `, ${n.urgent} of them urgent` : ''}.\n\n${await siteAddress()}/admin/ai-chats`,
     });

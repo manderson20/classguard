@@ -261,7 +261,7 @@ export default function MacAppUse() {
       )}
       {data && data.apps.length === 0 && (
         <div className="card p-8 text-center text-sm text-slate-500">
-          No app use in this period. Computers need the ClassGuard app (on Macs, version 0.5.0), and app use has to be on under
+          No app use in this period. Computers need the ClassHawk app (on Macs, version 0.5.0), and app use has to be on under
           Device Fleet &gt; Mac App &gt; Settings.
         </div>
       )}

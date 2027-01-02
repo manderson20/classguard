@@ -26,7 +26,7 @@ export default function ClassPicturesModal({ classId, className, onClose }) {
         </div>
         <form className="p-6 space-y-4" onSubmit={(e) => { e.preventDefault(); ask.mutate(); }}>
           <p className="text-sm text-slate-600">
-            ClassGuard blurs pictures that look like pornography, and sometimes blurs teaching pictures such as anatomy. Ask for a site’s pictures to be shown to {className}.
+            ClassHawk blurs pictures that look like pornography, and sometimes blurs teaching pictures such as anatomy. Ask for a site’s pictures to be shown to {className}.
           </p>
           <div>
             <label htmlFor="pictures-site" className="block text-sm font-medium text-slate-700 mb-1">Site</label>

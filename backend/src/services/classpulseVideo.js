@@ -70,7 +70,7 @@ async function lookUp(video) {
   } catch { return video; }
   const name = video.kind === 'youtube' ? 'YouTube' : 'Vimeo';
   if ([401, 403].includes(res.status)) {
-    return { error: `The owner of this video doesn’t let other websites show it. ${video.kind === 'vimeo' ? 'In Vimeo, they can allow your ClassGuard address.' : 'Choose another video.'}` };
+    return { error: `The owner of this video doesn’t let other websites show it. ${video.kind === 'vimeo' ? 'In Vimeo, they can allow your ClassHawk address.' : 'Choose another video.'}` };
   }
   if ([400, 404].includes(res.status)) return { error: `${name} doesn’t have this video, or it is private. Check the link.` };
   const found = res.ok ? await res.json().catch(() => ({})) : {};

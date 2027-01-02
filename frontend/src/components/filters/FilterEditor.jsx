@@ -49,7 +49,7 @@ function Summary({ filter, categories, shut }) {
     !allow && filter.blocked_categories.length ? `${and(categories.map(c => c.name))} websites are blocked` : null,
     filter.open_urls.length ? `${and(filter.open_urls.map(shortPage))} ${filter.open_urls.length === 1 ? 'opens' : 'open'} by ${filter.open_urls.length === 1 ? 'itself' : 'themselves'}` : null,
     filter.max_tabs ? `No more than ${many(filter.max_tabs, 'tab')}` : null,
-    filter.mac_apps.length ? `${and(filter.mac_apps.map(a => a.name))} ${filter.mac_apps.length === 1 ? 'closes' : 'close'} on computers with the ClassGuard app` : null,
+    filter.mac_apps.length ? `${and(filter.mac_apps.map(a => a.name))} ${filter.mac_apps.length === 1 ? 'closes' : 'close'} on computers with the ClassHawk app` : null,
   ].filter(Boolean);
   return (
     <aside className="card p-5 text-sm text-slate-700">

@@ -44,7 +44,7 @@ export default function AddStudentsModal({ classId, onClose }) {
               <Result label="Added" emails={result.added} tone="text-green-700" />
               <Result label="Already in this class" emails={result.already} />
               <Result label="Not added, because the account isn't a student" emails={result.not_students} tone="text-amber-700" />
-              <Result label="Not in ClassGuard yet" emails={result.not_found} tone="text-red-600" />
+              <Result label="Not in ClassHawk yet" emails={result.not_found} tone="text-red-600" />
               {result.not_found.length > 0 && (
                 <p className="text-xs text-slate-500">
                   Check the spelling. New Google accounts appear after the next Google sync, under Integrations &gt; Google Workspace.

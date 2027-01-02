@@ -88,8 +88,8 @@ function describe(node, age) {
 export function connectionNote(unreachableFor) {
   if (unreachableFor === null) return null;
   return unreachableFor < LOST_SECONDS
-    ? 'ClassGuard is restarting. This is normal, and the page reconnects by itself.'
-    : `ClassGuard hasn't answered for ${duration(unreachableFor)}, which is longer than usual. Still trying. If it doesn't come back, check the server itself.`;
+    ? 'ClassHawk is restarting. This is normal, and the page reconnects by itself.'
+    : `ClassHawk hasn't answered for ${duration(unreachableFor)}, which is longer than usual. Still trying. If it doesn't come back, check the server itself.`;
 }
 
 export function duration(seconds) {

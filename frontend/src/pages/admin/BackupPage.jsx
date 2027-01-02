@@ -266,7 +266,7 @@ function ScheduledSection() {
       </p>
       {data?.lessonFiles && (
         <div className="text-sm text-slate-700 mb-3 space-y-1">
-          <p>Slide pictures of ClassPulse lessons: {data.lessonFiles.pictures.count.toLocaleString()}, {fmtSize(data.lessonFiles.pictures.bytes)}. Always included.</p>
+          <p>Slide pictures of WingBeat lessons: {data.lessonFiles.pictures.count.toLocaleString()}, {fmtSize(data.lessonFiles.pictures.bytes)}. Always included.</p>
           <p>Uploaded lesson videos: {data.lessonFiles.videos.count.toLocaleString()}, {fmtSize(data.lessonFiles.videos.bytes)}. {data.lessonFiles.videos.included ? 'Included.' : 'Not included.'}</p>
           <label className="inline-flex items-center gap-2 pointer-coarse:min-h-11">
             <input type="checkbox" className="w-4 h-4 accent-primary-600" checked={data.lessonFiles.videos.included} disabled={busy} onChange={e => includeVideos(e.target.checked)} />
@@ -462,7 +462,7 @@ function RestoreSection() {
             <div className="mt-4 space-y-3">
               <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 space-y-1">
                 <p><strong>Created:</strong> {new Date(preview.createdAt).toLocaleString()}</p>
-                <p><strong>From ClassGuard version:</strong> {preview.classguardVersion} (server {preview.nodeId})</p>
+                <p><strong>From ClassHawk version:</strong> {preview.classguardVersion} (server {preview.nodeId})</p>
                 <p><strong>Tables:</strong> {preview.tables.length} · <strong>Total rows:</strong> {totalRows.toLocaleString()}</p>
                 {preview.files?.length > 0 && (
                   <p><strong>Files:</strong> {preview.files.join(', ')}</p>
@@ -544,7 +544,7 @@ export default function BackupPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <PageHeader title="Backup & Restore">
-        Go back to how ClassGuard was before an update, or keep an encrypted copy of the configuration for new hardware.
+        Go back to how ClassHawk was before an update, or keep an encrypted copy of the configuration for new hardware.
       </PageHeader>
 
       {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}

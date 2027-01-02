@@ -148,7 +148,7 @@ function RecordSwitch({ name, label, on, disabled, onChange }) {
             <input type="checkbox" className="mt-1" checked={told} onChange={e => setTold(e.target.checked)} />
             <span>{NOTICE[name]}</span>
           </label>
-          <p className="text-xs mt-2">ClassGuard keeps your name and the time with this change.</p>
+          <p className="text-xs mt-2">ClassHawk keeps your name and the time with this change.</p>
           <div className="flex gap-2 mt-3">
             <button type="button" className="btn-primary btn-sm" disabled={!told || disabled}
               onClick={() => { onChange({ [name]: true, notice_confirmed: true }); close(); }}>Start Recording</button>

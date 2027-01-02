@@ -9,9 +9,9 @@ import Pager from '../../components/page/Pager';
 import Tabs from '../../components/page/Tabs';
 
 const TABS = [
-  { key: 'review',  label: 'Needs Review', empty: 'Nothing to review', help: 'ClassGuard found warning signs, or blurred a picture, but didn’t block these. Students can still open them until you decide.' },
+  { key: 'review',  label: 'Needs Review', empty: 'Nothing to review', help: 'ClassHawk found warning signs, or blurred a picture, but didn’t block these. Students can still open them until you decide.' },
   { key: 'blocked', label: 'Blocked',      empty: 'No sites blocked yet', help: 'Blocked automatically, or by a person on this page. Allow a site to undo it.' },
-  { key: 'allowed', label: 'Allowed',      empty: 'No sites allowed yet', help: 'A person allowed these, so ClassGuard doesn’t check the site again. Pictures are still checked unless you stopped that for the site.' },
+  { key: 'allowed', label: 'Allowed',      empty: 'No sites allowed yet', help: 'A person allowed these, so ClassHawk doesn’t check the site again. Pictures are still checked unless you stopped that for the site.' },
 ];
 
 const LEVELS = [
@@ -190,7 +190,7 @@ export default function SiteReviewPage() {
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       <PageHeader title="Site Review">
-        Unknown websites students opened, and any site where ClassGuard blurred a picture as likely pornography.
+        Unknown websites students opened, and any site where ClassHawk blurred a picture as likely pornography.
       </PageHeader>
 
       {options && <Settings settings={options.settings} canEdit={canEdit} />}

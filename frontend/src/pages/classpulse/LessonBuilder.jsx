@@ -204,7 +204,7 @@ function WhatChanged({ changed, added, questions, skipped = [], gone = [], made,
   return (
     <>
       {made ? <strong>Your lesson is ready.</strong> : list.length ? <><strong>Updated from Google Slides.</strong> {list.join(', ')}. What you wrote here is still there.</> : <strong>Nothing changed in Google Slides.</strong>}
-      {skipped.length > 0 && ` The question in Google Slides wasn’t used on ${skipped.length === 1 ? 'slide' : 'slides'} ${skipped.join(', ')}. ${made ? 'Open it in the panel there, and save it again.' : 'The one here was written in ClassGuard, or students have answered it.'}`}
+      {skipped.length > 0 && ` The question in Google Slides wasn’t used on ${skipped.length === 1 ? 'slide' : 'slides'} ${skipped.join(', ')}. ${made ? 'Open it in the panel there, and save it again.' : 'The one here was written in ClassHawk, or students have answered it.'}`}
       {gone.length > 0 && ` ${many ? 'Slides' : 'Slide'} ${gone.map(p => p.number).join(', ')} ${many ? 'aren’t' : 'isn’t'} in Google Slides any more. Delete ${many ? 'them' : 'it'} here if you don’t need ${many ? 'them' : 'it'}.`}
     </>
   );

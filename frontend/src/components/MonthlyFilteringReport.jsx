@@ -79,7 +79,7 @@ export default function MonthlyFilteringReport() {
                     {r.email_error && (
                       <div className="text-red-600">
                         Not sent {when(r.email_tried_at)}: {r.email_error}
-                        {!r.emailed_at && emails.length > 0 && ' ClassGuard tries again every morning.'}
+                        {!r.emailed_at && emails.length > 0 && ' ClassHawk tries again every morning.'}
                       </div>
                     )}
                     {!r.emailed_at && !r.email_error && <span className="text-slate-400">Not sent yet</span>}

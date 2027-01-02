@@ -141,7 +141,7 @@ const emails = requestEmails({
   async compose(rows) {
     const one = rows.length === 1;
     return {
-      subject: one ? '[ClassGuard] Penalty Box request' : `[ClassGuard] ${rows.length} Penalty Box requests`,
+      subject: one ? '[ClassHawk] Penalty Box request' : `[ClassHawk] ${rows.length} Penalty Box requests`,
       text: [
         one ? 'A teacher asked to put a student in the Penalty Box.' : `Teachers asked to put ${rows.length} students in the Penalty Box.`, '',
         ...rows.slice(0, IN_EMAIL).map(r => `- ${r.requested_by_name || 'A teacher'}${r.class_name ? `, ${r.class_name}` : ''}, ${schoolTime.formatDateTime(r.requested_at)}`),

@@ -12,7 +12,7 @@ const SERVICE_META = {
   kea:      { label: 'Kea DHCP',   pinnedAt: 'infrastructure/kea/Dockerfile' },
   dns:      { label: 'DNS Engine' },
   nginx:    { label: 'nginx',      pinnedAt: 'frontend/Dockerfile' },
-  api:      { label: 'ClassGuard API' },
+  api:      { label: 'ClassHawk API' },
 };
 
 function gaugeColor(pct) {
@@ -104,7 +104,7 @@ export default function SystemHealthPage() {
     <div className="p-6 max-w-7xl mx-auto">
       <PageHeader title="System Health"
         actions={<button className="btn-secondary" onClick={() => refetch()} disabled={isFetching}>{isFetching ? 'Checking…' : 'Refresh'}</button>}>
-        Whether each part of ClassGuard is running, its version, and how busy the servers are.
+        Whether each part of ClassHawk is running, its version, and how busy the servers are.
       </PageHeader>
 
       {!isLoading && offlineCount > 0 && (

@@ -51,7 +51,7 @@ router.get('/:serial', ...auth, async (req, res) => {
     );
   }
   const { rows: views } = await query(
-    `SELECT a.created_at, COALESCE(u.full_name, u.email, 'ClassGuard') AS name
+    `SELECT a.created_at, COALESCE(u.full_name, u.email, 'ClassHawk') AS name
      FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
      WHERE a.action = 'mac_location_view' AND a.details->>'serial_number' = $1
      ORDER BY a.created_at DESC LIMIT 10`,

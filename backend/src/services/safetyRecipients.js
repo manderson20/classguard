@@ -196,8 +196,8 @@ async function sendTest(schoolId) {
   if (!rows.length) throw fail('Nobody is saved for this school yet');
   const to = rows.map(r => r.email);
   const result = await mailer.sendMail({
-    to: to.join(','), subject: `[ClassGuard] Test safety alert for ${rows[0].name}`,
-    text: `This is a test. ClassGuard will email you here about students of ${rows[0].name}.`,
+    to: to.join(','), subject: `[ClassHawk] Test safety alert for ${rows[0].name}`,
+    text: `This is a test. ClassHawk will email you here about students of ${rows[0].name}.`,
   });
   if (!result.sent) throw fail(result.reason);
   return to;

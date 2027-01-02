@@ -90,7 +90,7 @@ function ProfileStatus({ profile }) {
     <p className="mt-2 rounded bg-amber-50 text-amber-900 px-3 py-2">
       {profile.status === 'changed'
         ? `The profile has changed since it was last downloaded (${date}). Download it again and push it with your MDM.`
-        : "This profile hasn't been downloaded since ClassGuard started keeping track. If your Macs have an older one, download it again and push it with your MDM."}
+        : "This profile hasn't been downloaded since ClassHawk started keeping track. If your Macs have an older one, download it again and push it with your MDM."}
     </p>
   );
 }
@@ -112,7 +112,7 @@ function InstallCard({ info }) {
         <p className="text-sm text-slate-600">
           {info.version
             ? 'Set the server address under Settings first. The downloads carry it, so each Mac knows where to connect.'
-            : "This version of ClassGuard doesn't include the Mac app yet. It will appear here after an update."}
+            : "This version of ClassHawk doesn't include the Mac app yet. It will appear here after an update."}
         </p>
       </div>
     );

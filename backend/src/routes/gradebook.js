@@ -45,7 +45,7 @@ withTable(req => req.body || {}), async (req, res) => {
     const notAllowed = /unauthorized_client|insufficient|access_denied/i.test(`${err.message} ${err.response?.data?.error || ''}`);
     const notSetUp = /not configured/i.test(err.message);
     res.status(502).json({ error: notAllowed || notSetUp
-      ? 'Google hasn’t allowed ClassGuard to make sheets yet. An administrator can turn it on under Integrations, Google Workspace, Service Account. Until then, use Spreadsheet File.'
+      ? 'Google hasn’t allowed ClassHawk to make sheets yet. An administrator can turn it on under Integrations, Google Workspace, Service Account. Until then, use Spreadsheet File.'
       : `Google didn’t make the sheet: ${err.message}` });
   }
 });

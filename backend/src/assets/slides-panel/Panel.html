@@ -56,8 +56,8 @@
 </form>
 <div id="message" role="status"></div>
 <hr>
-<p>When your questions are ready, open the presentation in ClassGuard. It makes a lesson, or updates the one you have.</p>
-<a class="open" id="open" href="<?= link ?>" rel="noopener">Open in ClassGuard</a>
+<p>When your questions are ready, open the presentation in ClassHawk. It makes a lesson, or updates the one you have.</p>
+<a class="open" id="open" href="<?= link ?>" rel="noopener">Open in ClassHawk</a>
 <script>
   var KINDS = [
     ['multiple_choice', 'Multiple Choice', 'Choose the right answer.'], ['true_false', 'True / False', 'True or false?'],
@@ -192,7 +192,7 @@
     work(true); say('Saving…');
     google.script.run.withFailureHandler(failed).withSuccessHandler(function () {
       work(false); dirty = false; say('Saved on slide ' + slide.number + '.', 'good'); look(true);
-    }).save(slide.id, q, 'ClassGuard: ' + named(kind)[1] + '\n' + q.prompt.slice(0, 80));
+    }).save(slide.id, q, 'ClassHawk: ' + named(kind)[1] + '\n' + q.prompt.slice(0, 80));
   };
   $('remove').onclick = function () {
     work(true); say('Removing…');

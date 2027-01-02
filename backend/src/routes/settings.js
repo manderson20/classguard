@@ -342,8 +342,8 @@ router.post('/smtp/test', ...auth, async (req, res) => {
   try {
     const result = await sendMail({
       to: to.trim(),
-      subject: '[ClassGuard] Test email',
-      text: 'This is a test email from ClassGuard. If you received this, the mail server is configured correctly.',
+      subject: '[ClassHawk] Test email',
+      text: 'This is a test email from ClassHawk. If you received this, the mail server is configured correctly.',
     });
     if (!result.sent) return res.status(400).json({ error: result.reason });
     res.json({ ok: true, sentTo: to.trim() });
@@ -364,8 +364,8 @@ router.post('/safety-alerts/test', ...safetyAlertsAuth, async (req, res) => {
   try {
     const result = await sendMail({
       to: recipients.join(','),
-      subject: '[ClassGuard] Test safety alert',
-      text: 'This is a test of the ClassGuard safety alert email. If you received this, delivery is working correctly.',
+      subject: '[ClassHawk] Test safety alert',
+      text: 'This is a test of the ClassHawk safety alert email. If you received this, delivery is working correctly.',
     });
     if (!result.sent) return res.status(400).json({ error: result.reason });
     res.json({ ok: true, sentTo: recipients });
@@ -397,7 +397,7 @@ router.get('/classpulse-admin', ...classpulseAuth, async (req, res) => {
     res.json(Object.fromEntries(rows.map(r => [r.key, r.value])));
   } catch (err) {
     console.error('[settings] classpulse GET error:', err);
-    res.status(500).json({ error: 'Failed to load ClassPulse settings' });
+    res.status(500).json({ error: 'Failed to load WingBeat settings' });
   }
 });
 
@@ -411,7 +411,7 @@ router.get('/slides-panel', ...classpulseAuth, async (req, res) => {
 
 router.put('/classpulse-admin', ...classpulseAuth, async (req, res) => {
   const updates = Object.entries(req.body).filter(([k]) => CLASSPULSE_KEYS.includes(k));
-  if (!updates.length) return res.status(400).json({ error: 'No valid ClassPulse settings keys provided' });
+  if (!updates.length) return res.status(400).json({ error: 'No valid WingBeat settings keys provided' });
 
   try {
     for (const [key, value] of updates) {
@@ -424,7 +424,7 @@ router.put('/classpulse-admin', ...classpulseAuth, async (req, res) => {
     res.json({ saved: updates.map(([k]) => k) });
   } catch (err) {
     console.error('[settings] classpulse PUT error:', err);
-    res.status(500).json({ error: 'Failed to save ClassPulse settings' });
+    res.status(500).json({ error: 'Failed to save WingBeat settings' });
   }
 });
 

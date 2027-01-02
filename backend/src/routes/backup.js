@@ -137,7 +137,7 @@ router.post('/screenshots/restore', authenticate, requireSuperadmin, (req, res, 
 // Only for the other ClassGuard servers, which keep copies of the pictures.
 // People open them through Screenshots, where every look is recorded.
 router.get('/screenshot-files/:id', authenticate, requireSuperadmin, async (req, res) => {
-  if (!req.fromCluster) return res.status(403).json({ error: 'Only for other ClassGuard servers' });
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for other ClassHawk servers' });
   try {
     const { rows: [row] } = UUID.test(req.params.id)
       ? await query('SELECT file_path, file_size FROM screenshots WHERE id = $1', [req.params.id]) : { rows: [] };
@@ -222,7 +222,7 @@ router.delete('/restore-points/:id', authenticate, requirePermission('restore_po
 router.post('/restore-points/:id/restore', authenticate, requireSuperadmin, checkId, withPoint('restore'));
 // The same for a slide picture or a video of a ClassPulse lesson.
 router.get('/lesson-files', authenticate, requireSuperadmin, async (req, res) => {
-  if (!req.fromCluster) return res.status(403).json({ error: 'Only for other ClassGuard servers' });
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for other ClassHawk servers' });
   const name = String(req.query.name);
   if (!(await lessonFiles.isThere(name))) return res.set('X-Missing', '1').status(404).json({ error: 'This server doesn\'t have that file' });
   res.type('application/octet-stream').sendFile(lessonFiles.place(name));

@@ -89,7 +89,7 @@ test('Google: an address another account here has is reported, and the rest stil
   const [ann, made, oneRosterOnly] = [await add('ann', { google: `${tag}-1` }), await add('taken', { google: `local:${tag}` }), await add('kim')];
   const { problem } = await syncGoogle([[1, 'taken'], [2, 'x'.repeat(300)], [3, 'kim'], [4, 'zoe']]);
   assert.match(problem, /^Everything else is up to date, but 2 records need a look\./);
-  assert.match(problem, new RegExp(`ann\\.${tag}@example\\.test is now taken\\.${tag}@example\\.test in Google, but another ClassGuard account \\(taken\\)`));
+  assert.match(problem, new RegExp(`ann\\.${tag}@example\\.test is now taken\\.${tag}@example\\.test in Google, but another ClassHawk account \\(taken\\)`));
   assert.match(problem, /was skipped: value too long/);
   assert.equal((await get(ann)).email, at('ann'));
   assert.deepEqual([(await get(made)).google_id, (await get(made)).is_active], [`local:${tag}`, true], 'an account made here stays on');

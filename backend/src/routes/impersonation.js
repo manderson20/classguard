@@ -49,7 +49,7 @@ router.post('/:teacherId/start', authenticate, requirePermission('impersonate_us
     // point of impersonating, and only reach that teacher's own classes.
     const { permissions, limits } = await getAccess(teacher.id);
     if (permissions.some(p => !isClassroom(p) && !can(req.user, p)) || Object.keys(limits || {}).some(p => !can(req.user, p))) {
-      return res.status(403).json({ error: 'This teacher has extra roles with permissions you don\'t have, so you can\'t view ClassGuard as them' });
+      return res.status(403).json({ error: 'This teacher has extra roles with permissions you don\'t have, so you can\'t view ClassHawk as them' });
     }
 
     const { rows: adminRows } = await query('SELECT full_name FROM users WHERE id = $1', [req.user.userId]);

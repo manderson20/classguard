@@ -5,7 +5,7 @@ import api from './api';
 // three (see AccountTypesModal); those only add a name, ClassGuard treats
 // their people like the built-in type they are based on.
 export const ACCOUNT_TYPES = [
-  { value: 'student',    label: 'Student',     hint: 'No access to ClassGuard itself.' },
+  { value: 'student',    label: 'Student',     hint: 'No access to ClassHawk itself.' },
   { value: 'staff',      label: 'Staff',       hint: 'Only what the extra roles give.' },
   { value: 'teacher',    label: 'Teacher',     hint: 'The Teacher role, plus any extra roles.' },
   { value: 'admin',      label: 'Admin',       hint: 'The Admin role, plus any extra roles.' },
@@ -15,7 +15,7 @@ export const ACCOUNT_TYPES = [
 export const BASE_TYPES = [
   { value: 'staff',   label: 'Staff',   hint: 'Gets only what their extra roles give.' },
   { value: 'teacher', label: 'Teacher', hint: 'Gets the Teacher role.' },
-  { value: 'student', label: 'Student', hint: 'Handled like every other student. No access to ClassGuard itself.' },
+  { value: 'student', label: 'Student', hint: 'Handled like every other student. No access to ClassHawk itself.' },
 ];
 
 export const roleLabel = (role) => ACCOUNT_TYPES.find(t => t.value === role)?.label || role;

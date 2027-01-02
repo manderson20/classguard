@@ -58,7 +58,7 @@ export default function UnblurredPicturesPage() {
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       <PageHeader title="Unblurred Pictures">
-        Classes, groups and students who see pictures ClassGuard would blur, such as anatomy photos for a medical class. Blocked sites stay blocked for them.
+        Classes, groups and students who see pictures ClassHawk would blur, such as anatomy photos for a medical class. Blocked sites stay blocked for them.
       </PageHeader>
 
       <div className={can('picture_exceptions.edit') ? 'grid lg:grid-cols-[24rem_1fr] gap-5 items-start' : ''}>

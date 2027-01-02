@@ -1,14 +1,14 @@
 /**
- * The ClassGuard panel in Google Slides. ClassGuard made this file for your
- * server: copy it again from ClassPulse Admin when a new version says so.
+ * The ClassHawk panel in Google Slides. ClassHawk made this file for your
+ * server: copy it again from WingBeat Admin when a new version says so.
  *
  * A question is kept in the presentation itself, in the alt text of a small label
- * beside the slide. Nothing is sent anywhere from here. ClassGuard reads the
+ * beside the slide. Nothing is sent anywhere from here. ClassHawk reads the
  * labels when a teacher brings the presentation in or updates it.
  * @OnlyCurrentDoc
  */
 var ADDRESS = '__ADDRESS__';
-var LABEL = 'ClassGuard Question'; // ClassGuard looks for this alt text title
+var LABEL = 'ClassGuard Question'; // ClassHawk looks for this alt text title
 
 function onOpen() {
   SlidesApp.getUi().createAddonMenu().addItem('Add Questions', 'showPanel').addToUi();
@@ -21,7 +21,7 @@ function onInstall() {
 function showPanel() {
   var page = HtmlService.createTemplateFromFile('Panel');
   page.link = ADDRESS + '/classpulse/lessons/new?slides=' + encodeURIComponent(SlidesApp.getActivePresentation().getId());
-  SlidesApp.getUi().showSidebar(page.evaluate().setTitle('ClassGuard'));
+  SlidesApp.getUi().showSidebar(page.evaluate().setTitle('ClassHawk'));
 }
 
 function openSlide_() {

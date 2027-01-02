@@ -331,7 +331,7 @@ async function doCrossSync(report, cfg, failedSources) {
   const snipeCount = rows.filter(r => r.source === 'snipeit').length;
   if (!snipeCount || !lastSnipe || Date.now() - new Date(lastSnipe).getTime() > SNIPE_MAX_AGE_MS) {
     const msg = !snipeCount
-      ? 'No Snipe-IT assets are synced into ClassGuard; refusing to run (everything would look missing).'
+      ? 'No Snipe-IT assets are synced into ClassHawk; refusing to run (everything would look missing).'
       : `Snipe-IT data is from ${lastSnipe || 'never'}; refusing to run on data older than 6h. Run the Snipe-IT sync first.`;
     report.errors.push(msg);
     health('error', 'snipeit_stale', msg);

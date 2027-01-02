@@ -25,7 +25,7 @@ const time = v => new Date(v).toLocaleTimeString([], { timeStyle: 'short' });
 
 const SOURCES = [
   { key: 'chrome', label: 'Pages Students Opened', help: 'Web pages in students’ Chrome. This is the closest match to GoGuardian’s reports.' },
-  { key: 'network', label: 'Network Lookups', help: 'Lookups from every device that uses ClassGuard’s DNS, staff included. One page can cause many.' },
+  { key: 'network', label: 'Network Lookups', help: 'Lookups from every device that uses ClassHawk’s DNS, staff included. One page can cause many.' },
   { key: 'mac', label: 'Mac Apps', help: 'Connections from students’ Macs, if the Mac app’s website filter is on.' },
 ];
 
@@ -68,8 +68,8 @@ function Confirm({ turnOn, state, onClose }) {
       <form id="passive-form" className="space-y-4" onSubmit={e => { e.preventDefault(); if (text === 'CONFIRM') save.mutate(); }}>
         <p className="text-sm text-slate-600">
           {turnOn
-            ? 'ClassGuard doesn’t block websites for anyone except your test classes. Safe search and its other limits are off too. Without another filter, such as GoGuardian, students can open anything, so choose a short time if you’re only troubleshooting.'
-            : 'ClassGuard starts blocking websites within about two minutes, for every student and for every device that uses its DNS. If another filter is still running, both will block.'}
+            ? 'ClassHawk doesn’t block websites for anyone except your test classes. Safe search and its other limits are off too. Without another filter, such as GoGuardian, students can open anything, so choose a short time if you’re only troubleshooting.'
+            : 'ClassHawk starts blocking websites within about two minutes, for every student and for every device that uses its DNS. If another filter is still running, both will block.'}
         </p>
         {turnOn && (
           <label className="block"><span className="label">How Long</span>
@@ -95,12 +95,12 @@ function Status({ state, canSwitch }) {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl min-w-0 break-words">
           <h2 className="font-semibold text-slate-900">
-            {state.on ? `Passive Mode Is On: ClassGuard ${state.test_classes.length ? 'only blocks websites for your test classes' : 'isn’t blocking websites'}` : 'Passive Mode Is Off'}
+            {state.on ? `Passive Mode Is On: ClassHawk ${state.test_classes.length ? 'only blocks websites for your test classes' : 'isn’t blocking websites'}` : 'Passive Mode Is Off'}
           </h2>
           <p className="text-sm text-slate-600 mt-1">
             {state.on
               ? `On since ${date(state.since)}${state.enabled_by ? `, turned on by ${state.enabled_by}` : ''}. ${state.ends_at ? `It ends by itself at ${time(state.ends_at)}, and then blocking starts.` : 'It stays on, through restarts and updates, until a super admin turns it off.'}`
-              : 'ClassGuard is blocking websites as your policies say.'}
+              : 'ClassHawk is blocking websites as your policies say.'}
           </p>
         </div>
         {canSwitch
@@ -331,8 +331,8 @@ function Results({ days, setDays, canClear }) {
 // Compare with another filter's export
 // ---------------------------------------------------------------------------
 const GROUPS = [
-  { key: 'only_theirs', label: 'Only the Other Filter', help: 'It blocked these, and ClassGuard would let them open. Some may be fine: other filters often block only part of a site, such as the AI features of a search engine.' },
-  { key: 'only_ours', label: 'Only ClassGuard', help: 'Students opened these in the chosen period, and ClassGuard would have blocked them. Check these for sites you want to allow.' },
+  { key: 'only_theirs', label: 'Only the Other Filter', help: 'It blocked these, and ClassHawk would let them open. Some may be fine: other filters often block only part of a site, such as the AI features of a search engine.' },
+  { key: 'only_ours', label: 'Only ClassHawk', help: 'Students opened these in the chosen period, and ClassHawk would have blocked them. Check these for sites you want to allow.' },
   { key: 'both', label: 'Both', help: 'Both filters block these.' },
 ];
 const SHOWN = 200;
@@ -403,7 +403,7 @@ function Compare({ days, setDays, policies, on }) {
               {policies.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </label>
-          <label className="block"><span className="label">ClassGuard results from</span>
+          <label className="block"><span className="label">ClassHawk results from</span>
             <select className="input sm:w-auto!" value={days} onChange={e => pick(setDays)(Number(e.target.value))}>
               {PERIODS.map(([d, label]) => <option key={d} value={d}>{label}</option>)}
             </select>
@@ -431,7 +431,7 @@ function Compare({ days, setDays, policies, on }) {
               <table>
                 <thead><tr>
                   <th>Site</th>
-                  <th>{group === 'only_theirs' ? 'ClassGuard Category' : 'Why ClassGuard Blocks It'}</th>
+                  <th>{group === 'only_theirs' ? 'ClassHawk Category' : 'Why ClassHawk Blocks It'}</th>
                   {group !== 'only_theirs' && <th>Blocked By</th>}
                   {group !== 'only_theirs' && <th>Where</th>}
                   <th className="text-right">{group === 'only_ours' ? 'Opened' : 'Block Count'}</th>
@@ -467,7 +467,7 @@ export default function PassiveModePage() {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="Passive Mode">Records what ClassGuard would have blocked, without blocking it.</PageHeader>
+      <PageHeader title="Passive Mode">Records what ClassHawk would have blocked, without blocking it.</PageHeader>
       <ErrorNote error={error} />
       {state && (
         <>

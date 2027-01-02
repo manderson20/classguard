@@ -11,7 +11,7 @@ const ALERT = {
 const NO_REPORT = {
   unreachable:  "Couldn't reach this server",
   refused:      "Refused the check. Its database copy may be out of date",
-  needs_update: 'Needs a ClassGuard update to report this',
+  needs_update: 'Needs a ClassHawk update to report this',
   no_report:    'Waiting for its first report',
   stale:        'Stopped Reporting',
 };

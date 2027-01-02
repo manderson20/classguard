@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const own = [authenticate, requirePermission('class_control.edit', 'mac_setup_pause.edit'), (req, res, next) => {
   if (!req.user.impersonatedBy) return next();
-  res.status(403).json({ error: 'Override codes stay hidden while you view ClassGuard as someone else.' });
+  res.status(403).json({ error: 'Override codes stay hidden while you view ClassHawk as someone else.' });
 }];
 
 router.get('/mine', ...own, async (req, res) => {
@@ -22,7 +22,7 @@ router.get('/mine', ...own, async (req, res) => {
 // Makes the first code, or a new one.
 router.post('/mine', ...own, async (req, res) => {
   if ((await staffCodes.current(req.user.userId))?.is_on === false) {
-    return res.status(403).json({ error: 'Your override code was turned off. Ask an administrator of ClassGuard.' });
+    return res.status(403).json({ error: 'Your override code was turned off. Ask an administrator of ClassHawk.' });
   }
   await staffCodes.replace(req.user.userId, req.user.userId);
   res.set('Cache-Control', 'no-store').json(await staffCodes.mine(req.user.userId));

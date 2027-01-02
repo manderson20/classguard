@@ -1,6 +1,6 @@
 # Security Policy
 
-ClassGuard handles sensitive functions for a school network — content
+ClassHawk handles sensitive functions for a school network — content
 filtering, authentication, DHCP/DNS, RADIUS/NAC, and device management.
 We take security reports seriously, but please read the expectations
 below before reporting.
@@ -54,13 +54,13 @@ warranty of completeness or correctness. This is explicitly not a
 commercially-supported product unless you have a separate agreement
 stating otherwise.
 
-**You are responsible for securing your own deployment.** ClassGuard
+**You are responsible for securing your own deployment.** ClassHawk
 touches authentication, network services, and student data — running it
 safely requires the same diligence you'd apply to any other
 self-hosted, security-sensitive infrastructure, including (but not
 limited to):
 
-- Keeping the server OS, Docker, and ClassGuard itself patched and current
+- Keeping the server OS, Docker, and ClassHawk itself patched and current
 - Using strong, unique secrets (`.env` values, `install.sh` already
   generates random secrets — don't reuse or weaken them)
 - Restricting network exposure of admin interfaces and internal services

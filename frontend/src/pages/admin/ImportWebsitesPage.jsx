@@ -27,9 +27,9 @@ const sites = v => `${n(v)} site${v === 1 ? '' : 's'}`;
 
 const TABS = [
   { key: 'ready', label: 'Ready to Import',     help: 'These get the category shown. Change any that look wrong. You choose what’s blocked in the next step.' },
-  { key: 'check', label: 'Needs Your Check',    help: 'ClassGuard isn’t sure about these. Pick a category to move a site to Ready. Sites that stay here aren’t imported.' },
-  { key: 'leave', label: 'Skipped',             help: 'Nothing is saved for these. ClassGuard skips sites that are usually only partly blocked, and your own. Pick a category to include one.' },
-  { key: 'done',  label: 'Already Categorized', help: 'ClassGuard already has a category for these. Pick a different one to replace it on this server.' },
+  { key: 'check', label: 'Needs Your Check',    help: 'ClassHawk isn’t sure about these. Pick a category to move a site to Ready. Sites that stay here aren’t imported.' },
+  { key: 'leave', label: 'Skipped',             help: 'Nothing is saved for these. ClassHawk skips sites that are usually only partly blocked, and your own. Pick a category to include one.' },
+  { key: 'done',  label: 'Already Categorized', help: 'ClassHawk already has a category for these. Pick a different one to replace it on this server.' },
 ];
 
 function startRow(r) {
@@ -83,7 +83,7 @@ function ChooseFile({ onFile, error, canEdit }) {
           onChange={e => { if (e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; }} />
       </div>
       <p className="text-xs text-slate-500">
-        The file is read in your browser. Only the site names, and the counts and categories you choose, are sent to ClassGuard.
+        The file is read in your browser. Only the site names, and the counts and categories you choose, are sent to ClassHawk.
       </p>
       {error && <ErrorNote>{error}</ErrorNote>}
     </div>
@@ -174,8 +174,8 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
       <p className="text-sm text-slate-600"><strong>{file.name}</strong> has {n(rows.length)} rows.</p>
       <p className="text-sm text-slate-600">
         {guess.site < 0
-          ? <strong className="text-amber-700">ClassGuard couldn’t tell which column has the websites. Choose it below.</strong>
-          : 'These are ClassGuard’s guesses. Change any that are wrong.'}
+          ? <strong className="text-amber-700">ClassHawk couldn’t tell which column has the websites. Choose it below.</strong>
+          : 'These are ClassHawk’s guesses. Change any that are wrong.'}
       </p>
       <div className="grid sm:grid-cols-3 gap-4">
         {field('site', 'Website column', 'Choose…')}
@@ -207,14 +207,14 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
       </div>
       {fileCategories.length > 0 && (
         <div className="card p-4">
-          <h2 className="font-semibold text-slate-800">Match the File’s Categories to ClassGuard’s</h2>
-          <p className="text-sm text-slate-500 mb-3">Where you choose “Let ClassGuard suggest”, each site is looked at on its own.</p>
+          <h2 className="font-semibold text-slate-800">Match the File’s Categories to ClassHawk’s</h2>
+          <p className="text-sm text-slate-500 mb-3">Where you choose “Let ClassHawk suggest”, each site is looked at on its own.</p>
           <div className="grid sm:grid-cols-2 gap-x-6 gap-y-2 max-h-80 overflow-y-auto">
             {fileCategories.map(([name, count]) => (
               <label key={name} className="flex items-center justify-between gap-3 text-sm">
                 <span className="truncate">{name} <span className="text-slate-500">({n(count)})</span></span>
                 <select className="input sm:w-auto! sm:max-w-56" value={mapped(name)} onChange={e => setMapping(m => ({ ...m, [name]: e.target.value }))}>
-                  <option value="">Let ClassGuard Suggest</option>
+                  <option value="">Let ClassHawk Suggest</option>
                   {categories.map(c => <option key={c.slug} value={c.slug}>{c.name}</option>)}
                 </select>
               </label>
@@ -322,7 +322,7 @@ function Review({ rows, setRows, view, setView, invalid, countLabel, categories,
                 {lookup.error && <span className="text-red-700"> It stopped: {lookup.error}</span>}
                 <div className="h-1.5 bg-blue-100 rounded mt-2"><div className="h-1.5 bg-blue-600 rounded" style={{ width: `${(100 * lookup.done) / (lookup.total || 1)}%` }} /></div>
               </>
-            ) : `ClassGuard can read the home pages of these ${sites(toLookUp.length)} to suggest categories. Your server visits each site directly.`}
+            ) : `ClassHawk can read the home pages of these ${sites(toLookUp.length)} to suggest categories. Your server visits each site directly.`}
           </div>
           {lookup?.running
             ? <button className="btn-secondary" onClick={() => { stop.current = true; }}>Stop</button>

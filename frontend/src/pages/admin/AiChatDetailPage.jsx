@@ -18,7 +18,7 @@ function Marked({ text, words }) {
 const UNREADABLE = "This text can't be decrypted. The server's secret key has changed since it was recorded.";
 const NO_REPLY = {
   waiting: 'No reply was recorded.',
-  missing: "ClassGuard couldn't read the reply.",
+  missing: "ClassHawk couldn't read the reply.",
   unsupported: "Replies aren't recorded on this service.",
 };
 

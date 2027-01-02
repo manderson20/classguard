@@ -108,7 +108,7 @@ function NtpServerSection() {
 
   return (
     <div className="card p-5">
-        <p className="text-sm text-slate-500 mb-4">Every ClassGuard server answers time requests at its own address. Changes apply within a minute. <InstructionsLink to="ntp" /></p>
+        <p className="text-sm text-slate-500 mb-4">Every ClassHawk server answers time requests at its own address. Changes apply within a minute. <InstructionsLink to="ntp" /></p>
 
         <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer mb-4">
           <input type="checkbox" className="w-4 h-4 rounded"
@@ -120,7 +120,7 @@ function NtpServerSection() {
         <div className="grid md:grid-cols-2 gap-4">
           <ListEditor
             label="Upstream Pool Servers"
-            hint="Separate with commas. ClassGuard sets its own clock from these."
+            hint="Separate with commas. ClassHawk sets its own clock from these."
             values={cfg.upstream_pool}
             placeholder="0.pool.ntp.org, 1.pool.ntp.org"
             onChange={v => set('upstream_pool', v)}

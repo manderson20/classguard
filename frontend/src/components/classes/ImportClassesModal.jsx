@@ -36,7 +36,7 @@ export default function ImportClassesModal({ onClose }) {
                   <input type="checkbox" checked={picked.includes(c.id)} disabled={!!c.class_id}
                     onChange={e => setPicked(p => (e.target.checked ? [...p, c.id] : p.filter(x => x !== c.id)))} />
                   <span><b className="text-slate-900">{c.name}</b>{c.section && <span className="text-slate-500"> {c.section}</span>}</span>
-                  {c.class_id && <span className="ml-auto text-xs text-slate-500">Already in ClassGuard</span>}
+                  {c.class_id && <span className="ml-auto text-xs text-slate-500">Already in ClassHawk</span>}
                 </label>
               </li>
             ))}

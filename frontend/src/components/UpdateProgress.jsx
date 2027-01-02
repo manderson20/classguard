@@ -72,7 +72,7 @@ export function UpdateStatusBar() {
       <span className="font-semibold text-sm">
         {failed.length
           ? `The update failed on ${failed.map(n => n.hostname).join(', ')}`
-          : `ClassGuard was updated to ${finished[0].target_version}`}
+          : `ClassHawk was updated to ${finished[0].target_version}`}
       </span>
       {held && <span className="text-sm text-white/90">The new version loads when you open another page, so nothing you're working on is lost.</span>}
       <div className="ml-auto flex items-center gap-3">

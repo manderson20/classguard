@@ -48,7 +48,7 @@ export default function FirewallPorts() {
         text={<>{nodes.length > 1 ? <>{names} must reach each other</> : 'Your servers must reach each other'} on these, in the same network segment. None of this leaves your network.</>}
         rows={[
           { port: 'Protocol 112 (VRRP)', use: 'Agreeing on who holds the shared address', note: 'Multicast 224.0.0.18. No switch between the servers may filter it.' },
-          { port: 'TCP 5432', use: 'Copying the database', note: 'ClassGuard only lets the other servers in.' },
+          { port: 'TCP 5432', use: 'Copying the database', note: 'ClassHawk only lets the other servers in.' },
           { port: 'TCP 8001', use: "DHCP servers copying each other's leases", note: 'Encrypted, and only the two servers can use it.' },
           { port: 'TCP 80', use: 'Updates, logs and health checks between servers', note: 'Inside your network only.' },
         ]} />
@@ -56,10 +56,10 @@ export default function FirewallPorts() {
         text={<>Forward these to {target}, not to one server. Then they keep working when another server takes over.</>}
         rows={[
           { port: 'UDP 500 and 4500', use: 'VPN', needed: !!vpn?.enabled, note: vpn?.enabled ? 'The VPN is turned on.' : 'The VPN is turned off.' },
-          { port: 'TCP 80 and 443', use: 'ClassGuard and the Chrome extension outside school', needed: http01, optional: true,
+          { port: 'TCP 80 and 443', use: 'ClassHawk and the Chrome extension outside school', needed: http01, optional: true,
             note: http01
               ? "Let's Encrypt needs them to renew the TLS certificate. With a DNS provider, it doesn't."
-              : 'Only if devices need policies outside school without the VPN, or you manage ClassGuard from outside.' },
+              : 'Only if devices need policies outside school without the VPN, or you manage ClassHawk from outside.' },
         ]} />
       <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 text-sm text-amber-900">
         <p className="font-semibold mb-1">Never open these to the internet</p>

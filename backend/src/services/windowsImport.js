@@ -31,12 +31,12 @@ async function compare(plan) {
       const r = ipv4.rangeOf(x.subnet);
       return x.subnet !== s.subnet && r.first <= mine.last && r.last >= mine.first;
     });
-    if (other) s.error = `It overlaps with ${other.label || other.subnet} (${other.subnet}), which is already in ClassGuard.`;
+    if (other) s.error = `It overlaps with ${other.label || other.subnet} (${other.subnet}), which is already in ClassHawk.`;
   }
   for (const z of plan.zones) {
     z.state = stateOf(zones.find(x => x.name === z.name));
     if (z.state !== 'on' && forwards.some(f => f.domain === z.name && f.is_active)) {
-      z.notes.push('ClassGuard forwards this domain to other DNS servers now. Once this zone is on, ClassGuard answers by itself.');
+      z.notes.push('ClassHawk forwards this domain to other DNS servers now. Once this zone is on, ClassHawk answers by itself.');
     }
   }
   for (const f of plan.forwardZones) f.state = stateOf(forwards.find(x => x.domain === f.name));
@@ -187,7 +187,7 @@ async function run(file, choices, picked, { turnOn = false, userId }) {
     }
     if (result.leases) await dhcpKeaSync.copyLeasesAgain();
     const expected = subnets.reduce((n, s) => n + s.leases.filter(current).length, 0);
-    if (result.leases < expected) result.warnings.push(`${expected - result.leases} addresses that devices use now could not be copied. ClassGuard may give them to another device.`);
+    if (result.leases < expected) result.warnings.push(`${expected - result.leases} addresses that devices use now could not be copied. ClassHawk may give them to another device.`);
   }
   return result;
 }

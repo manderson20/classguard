@@ -34,7 +34,7 @@ const guesses = rateLimit({
   message: { error: 'Too many tries. Wait a few minutes.' },
 });
 const REFUSED = {
-  unknown:  'This is not a ClassGuard card.',
+  unknown:  'This is not a ClassHawk card.',
   replaced: 'This card was replaced. Ask your teacher for your new card.',
   ended:    'This card is from last school year. Ask your teacher for a new card.',
   off:      'This account is turned off. Ask your teacher.',

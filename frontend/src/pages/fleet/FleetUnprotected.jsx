@@ -10,9 +10,9 @@ import EmptyRow from '../../components/page/EmptyRow';
 
 // Keys from backend/src/services/deviceProtection.js. help: what to do about it.
 const REASONS = {
-  never_seen:       { label: 'ClassGuard Never Seen',  kind: 'bad',  help: 'Students use it, but the extension never checked in. See whether Google Admin installs it for this student.' },
-  no_app:           { label: 'No ClassGuard App',      kind: 'bad',  help: 'Push the ClassGuard profile and app to it with Mosyle.' },
-  stopped:          { label: 'Stopped Checking In',    kind: 'bad',  help: 'The device is in use, but ClassGuard no longer hears from it.' },
+  never_seen:       { label: 'ClassHawk Never Seen',  kind: 'bad',  help: 'Students use it, but the extension never checked in. See whether Google Admin installs it for this student.' },
+  no_app:           { label: 'No ClassHawk App',      kind: 'bad',  help: 'Push the ClassHawk profile and app to it with Mosyle.' },
+  stopped:          { label: 'Stopped Checking In',    kind: 'bad',  help: 'The device is in use, but ClassHawk no longer hears from it.' },
   site_filter:      { label: 'Website Filter Off',     kind: 'bad',  help: 'Websites aren’t filtered outside Chrome on this Mac. See Mac App for the reason it gives.' },
   screen_recording: { label: 'Screen Recording Off',   kind: 'warn', help: 'Teachers can’t see this screen until the student turns it on.' },
   location:         { label: 'Location Off',           kind: 'warn', help: 'This Mac can’t be found when it goes missing.' },
@@ -31,7 +31,7 @@ function Summary({ title, totals, active, onClick }) {
   return (
     <button type="button" className={`card p-4 sm:p-5 text-left w-full hover:border-primary-600 ${active ? 'border-primary-600! ring-1 ring-primary-600' : ''}`} aria-pressed={active} onClick={onClick}>
       <span className="block text-sm font-semibold text-slate-700">{title}</span>
-      <span className={`block text-3xl font-bold mt-1 ${problems ? 'text-red-700' : 'text-slate-900'}`}>{problems.toLocaleString()} <span className="text-sm font-normal text-slate-600">in use with a ClassGuard problem</span></span>
+      <span className={`block text-3xl font-bold mt-1 ${problems ? 'text-red-700' : 'text-slate-900'}`}>{problems.toLocaleString()} <span className="text-sm font-normal text-slate-600">in use with a ClassHawk problem</span></span>
       <span className="block text-xs text-slate-500 mt-2">
         {working.toLocaleString()} working{idle > 0 && `, ${idle.toLocaleString()} not used lately`}{waiting > 0 && `, ${waiting.toLocaleString()} not checked yet`}.
         {' '}{staff.toLocaleString()} of staff left out.
@@ -48,7 +48,7 @@ function Devices({ devices, unknown, mayOpen }) {
       <div className="table-card table-stack">
         <table>
           <thead>
-            <tr>{['Device', unknown ? 'Last Signed In' : 'Student', 'What’s Wrong', 'Last Used', 'ClassGuard Last Heard'].map(h => <th key={h}>{h}</th>)}</tr>
+            <tr>{['Device', unknown ? 'Last Signed In' : 'Student', 'What’s Wrong', 'Last Used', 'ClassHawk Last Heard'].map(h => <th key={h}>{h}</th>)}</tr>
           </thead>
           <tbody className="align-top">
           {devices.length === 0 && <EmptyRow columns={5}>{unknown ? 'Every device has a known owner.' : 'Nothing found here.'}</EmptyRow>}
@@ -114,7 +114,7 @@ export default function FleetUnprotected() {
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       <PageHeader title="Unprotected Devices">
-        Student Chromebooks and Macs that are in use while ClassGuard isn’t working on them. Devices of staff are left out.
+        Student Chromebooks and Macs that are in use while ClassHawk isn’t working on them. Devices of staff are left out.
       </PageHeader>
 
       {error && <p role="alert" className="text-sm text-red-600">{error.message}</p>}
@@ -127,11 +127,11 @@ export default function FleetUnprotected() {
             ))}
           </div>
           <div className="space-y-1 mb-5 text-sm text-slate-600">
-            {data.passive && <p>Passive Mode is on, so ClassGuard blocks nothing on any device right now. This page shows whether it’s working.</p>}
+            {data.passive && <p>Passive Mode is on, so ClassHawk blocks nothing on any device right now. This page shows whether it’s working.</p>}
             {data.chromebook.waiting > 0 && (
               <p>{data.chromebooks_from
                 ? `Chromebooks that haven’t reported are checked from ${date(data.chromebooks_from)}, once they’ve been used after that day.`
-                : 'No Chromebook has reported yet. They start once the ClassGuard extension has updated to 0.0.44 or later.'}</p>
+                : 'No Chromebook has reported yet. They start once the ClassHawk extension has updated to 0.0.44 or later.'}</p>
             )}
             {!data.site_filter && data.mac.students > 0 && <p>The website filter for every app is off for all Macs, so this page doesn’t check it. You can turn it on under Mac App.</p>}
           </div>
@@ -152,7 +152,7 @@ export default function FleetUnprotected() {
               </select>
             </label>
           </div>
-          {reason === 'unknown' && <p className="text-sm text-slate-600 mb-3">ClassGuard can’t tell whether a student uses these. Assign them in Mosyle or Google Admin.</p>}
+          {reason === 'unknown' && <p className="text-sm text-slate-600 mb-3">ClassHawk can’t tell whether a student uses these. Assign them in Mosyle or Google Admin.</p>}
           <Devices key={`${reason}-${kind}`} devices={shown} unknown={reason === 'unknown'} mayOpen={can('users.view')} />
         </>
       )}

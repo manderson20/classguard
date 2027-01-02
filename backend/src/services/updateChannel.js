@@ -21,7 +21,7 @@ async function current() {
 // could end up on different versions.
 async function change(channel, userId) {
   if (await restorePoints.isRestoring()) {
-    throw new Refused('ClassGuard is being restored to an earlier version. Try again when that has finished.');
+    throw new Refused('ClassHawk is being restored to an earlier version. Try again when that has finished.');
   }
   const { rowCount } = await pool.query(`SELECT 1 FROM update_schedule WHERE status IN ('pending', 'in_progress')`);
   if (rowCount) throw new Refused('An update is scheduled or running. Cancel it or wait until it has finished.');

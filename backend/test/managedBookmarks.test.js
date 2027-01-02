@@ -65,7 +65,7 @@ test('no bookmarks anywhere is an empty list', async () => {
 test('a missing permission names the scope, the client and the API', async () => {
   fails = refuse(401, { error: 'unauthorized_client', error_description: 'Client is unauthorized' });
   await assert.rejects(findManagedBookmarks(), err => {
-    assert.match(err.message, /not given ClassGuard permission/);
+    assert.match(err.message, /not given ClassHawk permission/);
     assert.equal(err.setup.scope, 'https://www.googleapis.com/auth/chrome.management.policy.readonly');
     assert.equal(err.setup.clientId, '123');
     assert.equal(err.setup.api.url, 'https://console.cloud.google.com/apis/library/chromepolicy.googleapis.com?project=my-project');

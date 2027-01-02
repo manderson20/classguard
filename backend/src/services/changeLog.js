@@ -105,7 +105,7 @@ async function list(user, { days, school, area, page = 1 }, size = PAGE_SIZE) {
      ORDER BY c.at DESC, c.id DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values);
   return {
     total: rows[0]?.total || 0, pages: Math.max(1, Math.ceil((rows[0]?.total || 0) / size)),
-    changes: rows.map(r => ({ id: `${r.source}-${r.id}`, at: r.at, who: r.who || (r.actor_id ? 'A deleted account' : 'ClassGuard'), ...describe(r) })),
+    changes: rows.map(r => ({ id: `${r.source}-${r.id}`, at: r.at, who: r.who || (r.actor_id ? 'A deleted account' : 'ClassHawk'), ...describe(r) })),
   };
 }
 

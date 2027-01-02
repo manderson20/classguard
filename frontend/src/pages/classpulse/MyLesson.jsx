@@ -69,7 +69,7 @@ export default function MyLesson() {
       <Screen>
         <h1 className="text-2xl font-bold text-slate-900">My Lesson Is for Students</h1>
         <p className="text-slate-600">You are signed in as {user.full_name || user.email}. To see what students see, open this page in a private window.</p>
-        <a href="/" className="btn-primary min-h-11">Go to ClassGuard</a>
+        <a href="/" className="btn-primary min-h-11">Go to ClassHawk</a>
       </Screen>
     );
   }
@@ -94,7 +94,7 @@ function SignIn({ shared, busy, error, onCode }) {
   };
   return (
     <Screen>
-      <img src={logo} alt="ClassGuard" className="w-40 h-auto" />
+      <img src={logo} alt="ClassHawk" className="w-40 h-auto" />
       <h1 className="text-3xl font-bold text-slate-900">{scanning ? 'Hold Up Your Card' : 'Sign In'}</h1>
       {scanning && <CardScanner onCode={onCode} paused={busy} />}
       <p role="status" className={`min-h-7 text-lg ${error ? 'font-semibold text-red-700' : 'text-slate-600'}`}>
@@ -171,7 +171,7 @@ function Waiting({ ipad, onSignOut }) {
   }
   return (
     <Screen>
-      {finished ? <Icon path={mdiCheckCircleOutline} size={3} className="text-green-600" /> : <img src={logo} alt="ClassGuard" className="w-40 h-auto" />}
+      {finished ? <Icon path={mdiCheckCircleOutline} size={3} className="text-green-600" /> : <img src={logo} alt="ClassHawk" className="w-40 h-auto" />}
       <h1 className="text-4xl font-bold text-slate-900">{finished ? `All Done, ${me.first_name}!` : `Hi, ${me.first_name}!`}</h1>
       <p className="text-xl text-slate-600">{finished ? 'Thank you for your answers.' : 'Your lesson opens here.'}</p>
       {me.to_finish.length > 0 && (

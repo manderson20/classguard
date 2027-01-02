@@ -30,7 +30,7 @@ async function googleAddress(googleId, email) {
   } else if (holder && own) {
     return {
       email: own.email,
-      problem: `${own.email} is now ${email} in Google, but another ClassGuard account (${holder.full_name || 'no name'}) has that address. They keep ${own.email} here.`,
+      problem: `${own.email} is now ${email} in Google, but another ClassHawk account (${holder.full_name || 'no name'}) has that address. They keep ${own.email} here.`,
     };
   }
   const account = own || (holder && !ownGoogleId(holder) ? holder : null);

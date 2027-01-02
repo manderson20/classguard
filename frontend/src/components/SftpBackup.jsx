@@ -71,12 +71,12 @@ export default function SftpBackup({ scheduleOn }) {
         {field('host', 'Server', { placeholder: 'backup.example.org', autoComplete: 'off' })}
         {field('port', 'Port', { type: 'number', min: 1, max: 65535 })}
         {field('user', 'User name', { autoComplete: 'off' })}
-        {field('folder', 'Folder, only for ClassGuard')}
+        {field('folder', 'Folder, only for ClassHawk')}
         <div>
           <label className="label" htmlFor="sftp-sign_in">Sign In With</label>
           <select id="sftp-sign_in" className="input" value={form.sign_in} onChange={set('sign_in')}>
             <option value="password">Password</option>
-            <option value="key">Key Made by ClassGuard</option>
+            <option value="key">Key Made by ClassHawk</option>
           </select>
         </div>
         {form.sign_in === 'password' && field('password', 'Password', {
@@ -102,7 +102,7 @@ export default function SftpBackup({ scheduleOn }) {
           {busy === 'check' ? 'Testing…' : Object.keys(edits).length ? 'Save and Test' : 'Test'}
         </button>
         {result?.saved && <span role="status" className="text-xs text-green-700">Saved.</span>}
-        {result?.ok && <span role="status" className="text-xs text-green-700">It works. ClassGuard signed in, wrote a file and deleted it.</span>}
+        {result?.ok && <span role="status" className="text-xs text-green-700">It works. ClassHawk signed in, wrote a file and deleted it.</span>}
       </div>
 
       {result?.error && <p role="alert" className="text-xs text-red-700 mb-3">{result.error}</p>}
@@ -126,7 +126,7 @@ export default function SftpBackup({ scheduleOn }) {
       {data.sending && <p className="text-xs text-slate-600">Sending now…</p>}
       {data.on && data.state.problem && !data.sending && (
         <p role="alert" className="text-xs text-red-700">
-          Not sent at {when(data.state.tried_at)}: {data.state.problem}. ClassGuard tries again every hour.
+          Not sent at {when(data.state.tried_at)}: {data.state.problem}. ClassHawk tries again every hour.
         </p>
       )}
       {data.state.ok_at && <p className="text-xs text-slate-500">Last complete at {when(data.state.ok_at)}, newest {data.state.newest}.</p>}

@@ -35,7 +35,7 @@ mkdir -p "$STATE_DIR"
 exec 9>"$STATE_DIR/lock"
 flock -w 5 9 || error "Another update, backup or restore is running on this server. Try again when it has finished."
 
-section "ClassGuard Install"
+section "ClassHawk Install"
 info "Working directory: $REPO_DIR"
 
 # ---------------------------------------------------------------------------
@@ -541,7 +541,7 @@ fi
 # ---------------------------------------------------------------------------
 section "Step 7c — Chrome extension key"
 CLASSGUARD_LOCKED=1 CLASSGUARD_DIR="$REPO_DIR" bash "$REPO_DIR/infrastructure/extension-key/sync-extension-key.sh" \
-  || warn "The extension key isn't set up yet. ClassGuard tries again every minute."
+  || warn "The extension key isn't set up yet. ClassHawk tries again every minute."
 
 # What the running containers were built from, for the next restore point.
 [[ ! -d .git ]] || git rev-parse HEAD > "$STATE_DIR/installed-commit"
@@ -600,7 +600,7 @@ info "Update watcher installed — checks every minute for an admin-scheduled up
 # ---------------------------------------------------------------------------
 # Done
 # ---------------------------------------------------------------------------
-section "ClassGuard is running!"
+section "ClassHawk is running!"
 echo ""
 echo -e "  Web interface:  ${GREEN}http://${SERVER_IP}${NC}"
 echo -e "  API health:     ${GREEN}http://${SERVER_IP}/api/v1/auth/setup-status${NC}"

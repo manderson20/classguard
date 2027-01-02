@@ -24,7 +24,7 @@ export default function HaPage({ page = '' }) {
   const [, , Page] = PAGES.flatMap(([, pages]) => pages).find(([key]) => key === page);
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <PageHeader title="High Availability">Keeps ClassGuard working when one server stops.</PageHeader>
+      <PageHeader title="High Availability">Keeps ClassHawk working when one server stops.</PageHeader>
       <TwoPrimaries />
       <SideMenu label="High Availability" current={address(page)}
         groups={PAGES.map(([heading, pages]) => [heading, pages.map(([key, label]) => [address(key), label])])}>

@@ -1,4 +1,4 @@
-# ClassGuard
+# ClassHawk
 
 > Open-source school internet safety and classroom management platform — a self-hosted alternative to GoGuardian built for Google Workspace for Education districts.
 
@@ -8,12 +8,12 @@
 
 ---
 
-> **Provided as-is, with no warranty.** ClassGuard is open-source software
+> **Provided as-is, with no warranty.** ClassHawk is open-source software
 > offered for free use by school IT departments and administrators. It is
 > provided "as is," without warranty of any kind — see
 > [DISCLAIMER.md](DISCLAIMER.md) and [LICENSE](LICENSE) for the full terms.
 > **Test thoroughly in a non-production environment before relying on it
-> for real students, staff, or network traffic.** ClassGuard touches
+> for real students, staff, or network traffic.** ClassHawk touches
 > authentication, content filtering, and network services — review
 > [SECURITY.md](SECURITY.md) before exposing any part of it beyond your
 > internal network, and [PRIVACY.md](PRIVACY.md) for what you're
@@ -21,7 +21,7 @@
 
 ---
 
-## What ClassGuard Does
+## What ClassHawk Does
 
 | Feature | Description |
 |---------|-------------|
@@ -49,7 +49,7 @@ Clients (Chromebook / Mac / iPad)
    DNS port 53          DoH (HTTPS /dns-query)
          |                    |
     ┌────▼────────────────────▼────┐
-    │        ClassGuard Node(s)    │
+    │        ClassHawk Node(s)     │
     │                              │
     │  Nginx (443/80)              │
     │  ├── React SPA (Admin/Teacher UI)
@@ -90,7 +90,7 @@ classguard/
 ├── dns-engine/       DNS filtering engine (dns2)
 ├── frontend/         React 18 admin and teacher UI (Vite + TailwindCSS)
 ├── chrome-extension/ Chrome Extension (Manifest V3)
-├── mac-app/          ClassGuard for Mac (Swift), shipped inside the server; test Macs only for now
+├── mac-app/          ClassHawk for Mac (Swift), shipped inside the server; test Macs only for now
 ├── infrastructure/   Kea config, MDM profiles, Google Admin policy templates
 ├── imageref/         Design reference documents
 ├── .github/          GitHub Actions workflows and PR/issue templates
@@ -106,7 +106,7 @@ classguard/
 
 `install.sh` generates `.env` for you with working defaults — see
 [DEPLOYMENT.md](DEPLOYMENT.md) for what each setting does and how to point
-ClassGuard at a real domain, Google Workspace, and TLS. Key variables:
+ClassHawk at a real domain, Google Workspace, and TLS. Key variables:
 
 | Variable | Description |
 |----------|-------------|
@@ -162,7 +162,7 @@ See also: [SECURITY.md](SECURITY.md) · [PRIVACY.md](PRIVACY.md) ·
 ## Help Keep This Free for Schools
 
 Many school districts can't afford expensive filtering and classroom-
-management software. If ClassGuard is useful to your district, consider
-sponsoring its development — sponsorship helps keep ClassGuard free and
+management software. If ClassHawk is useful to your district, consider
+sponsoring its development — sponsorship helps keep ClassHawk free and
 available to schools that couldn't otherwise afford this kind of
 tooling, and supports work on optional add-ons down the road.

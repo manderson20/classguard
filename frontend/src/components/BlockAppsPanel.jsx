@@ -59,7 +59,7 @@ export default function BlockAppsPanel({ classId, members, selected, onClose }) 
           <div>
             <h2 className="font-semibold text-slate-900">Block Apps</h2>
             <p className="text-sm text-slate-500">
-              On Macs, Windows and Linux computers with the ClassGuard app, for {who}. A blocked app asks to save, then
+              On Macs, Windows and Linux computers with the ClassHawk app, for {who}. A blocked app asks to save, then
               closes, and can't be opened again until the time is up or you end the class.
             </p>
           </div>
@@ -110,7 +110,7 @@ export default function BlockAppsPanel({ classId, members, selected, onClose }) 
             {!data.open.length && !data.recent.length && (
               <p className="text-sm text-slate-500">
                 {data.macs ? 'No apps are open on your students\' computers right now.'
-                  : 'None of your students\' computers is connected. They need the ClassGuard app (on Macs, version 0.5.0) and have to be on.'}
+                  : 'None of your students\' computers is connected. They need the ClassHawk app (on Macs, version 0.5.0) and have to be on.'}
               </p>
             )}
           </>}

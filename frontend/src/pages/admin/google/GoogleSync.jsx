@@ -69,7 +69,7 @@ export default function GoogleSync({ status }) {
               </div>
               {maySync && (
                 <SyncButton label={`Turn Off ${google.missing} Accounts`} endpoint="/integrations/sync/google" body={{ turn_off: google.missing }} className={SECONDARY}
-                  confirmText={`Turn off ${google.missing} accounts that are missing from Google's list?`} confirmDetail="Those people can't sign in to ClassGuard any more."/>
+                  confirmText={`Turn off ${google.missing} accounts that are missing from Google's list?`} confirmDetail="Those people can't sign in to ClassHawk any more."/>
               )}
             </div>
           ) : google.lastError && <Problem>{google.lastError}</Problem>}

@@ -170,7 +170,7 @@ async function check(trust) {
     await withSftp(c, trust, async (sftp) => {
       await makeFolder(sftp, c.folder);
       const test = at(c, `classguard-test-${crypto.randomBytes(4).toString('hex')}.txt`);
-      await sftp.writeFile(test, 'ClassGuard tested this folder.\n');
+      await sftp.writeFile(test, 'ClassHawk tested this folder.\n');
       await sftp.unlink(test);
     });
   } catch (err) {

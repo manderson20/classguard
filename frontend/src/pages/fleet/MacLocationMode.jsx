@@ -50,12 +50,12 @@ export default function MacLocationMode({ info }) {
           <p>
             <strong>Check the law first.</strong> Some states limit tracking where students are. Missouri, for example,
             doesn't let schools require a student to carry an ID device that uses RFID &quot;or similar technology&quot; to
-            track their location (RSMo 167.168). Ask your school's attorney whether this is allowed. ClassGuard can't
+            track their location (RSMo 167.168). Ask your school's attorney whether this is allowed. ClassHawk can't
             decide that for you, and your school is responsible for this choice.
           </p>
           <label className="flex items-start gap-3">
             <input type="checkbox" className="mt-0.5" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
-            <span>I confirm that this follows our school's policy and the law, and that families were told. ClassGuard records my name and the time.</span>
+            <span>I confirm that this follows our school's policy and the law, and that families were told. ClassHawk records my name and the time.</span>
           </label>
         </div>
       )}

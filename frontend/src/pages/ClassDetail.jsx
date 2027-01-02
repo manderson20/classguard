@@ -270,7 +270,7 @@ function StudentRow({ student, activity, onPlace, onAsk, onRelease, penaltyLoadi
 }
 
 const TABS = [['sessions', 'Sessions'], ['students', 'Students'], ['groups', 'Student Groups'], ['teachers', 'Teachers'], ['settings', 'Settings']];
-const PULSE = ['classpulse', 'ClassPulse']; // between Sessions and Students, for who may see lessons
+const PULSE = ['classpulse', 'WingBeat']; // between Sessions and Students, for who may see lessons
 
 function Students({ cls, classId }) {
   const { can } = useAuth();
@@ -351,7 +351,7 @@ function PulseSessions({ classId }) {
     queryFn:  () => api.get(`/classpulse/sessions?limit=100&class_id=${classId}`),
     refetchOnMount: 'always',
   });
-  return <SessionTable sessions={data} loading={isLoading} empty="No ClassPulse lessons in this class yet. Start one from the class while it is in session." />;
+  return <SessionTable sessions={data} loading={isLoading} empty="No WingBeat lessons in this class yet. Start one from the class while it is in session." />;
 }
 
 export default function ClassDetail() {

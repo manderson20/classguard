@@ -33,7 +33,7 @@ async function downloadFile(path, filename) {
 }
 
 const downloadDirectory = () => downloadFile('/api/v1/phones/directory.docx', 'Phone Directory.docx');
-const downloadTemplate  = () => downloadFile('/api/v1/phones/template.xlsx', 'ClassGuard Phone System Template.xlsx');
+const downloadTemplate  = () => downloadFile('/api/v1/phones/template.xlsx', 'ClassHawk Phone System Template.xlsx');
 
 // ---------------------------------------------------------------------------
 // Generic template import — preview (server rolls back) then explicit

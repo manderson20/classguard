@@ -190,7 +190,7 @@ async function restoreFrom(handle, passphrase, { dir = files.SCREENSHOT_DIR } = 
   const head = Buffer.alloc(HEAD);
   const tag  = Buffer.alloc(TAG);
   await handle.read(head, 0, HEAD, 0);
-  if (size < HEAD + TAG || !head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This isn\'t a ClassGuard screenshots file');
+  if (size < HEAD + TAG || !head.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('This isn\'t a ClassHawk screenshots file');
   await handle.read(tag, 0, TAG, size - TAG);
   const key = await deriveKey(passphrase, head.subarray(MAGIC.length, MAGIC.length + 16));
   const iv  = head.subarray(MAGIC.length + 16);

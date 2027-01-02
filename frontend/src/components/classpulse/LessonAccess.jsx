@@ -33,7 +33,7 @@ export default function LessonAccess({ value, onChange, inClass }) {
         </RadioCard>
       )}
       <RadioCard {...card('tab')} text={inClass ? 'Other tabs stay open, with the class’s filter.' : 'Other tabs stay open.'} />
-      {value.access !== 'tab' && <p className="text-sm text-slate-600">This works in Chrome. ClassGuard can’t keep an iPad on the lesson.</p>}
+      {value.access !== 'tab' && <p className="text-sm text-slate-600">This works in Chrome. ClassHawk can’t keep an iPad on the lesson.</p>}
     </fieldset>
   );
 }

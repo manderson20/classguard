@@ -1,5 +1,5 @@
 # Saves this Windows server's DHCP and DNS setup to one file on your desktop,
-# for ClassGuard > Windows Import. It only reads; nothing on this server changes.
+# for ClassHawk > Windows Import. It only reads; nothing on this server changes.
 # Run it in PowerShell as administrator.
 & {
   $export = [ordered]@{
@@ -93,5 +93,5 @@
   $export.problems | ForEach-Object { Write-Warning $_ }
   $file = Join-Path ([Environment]::GetFolderPath('Desktop')) "classguard-$($env:COMPUTERNAME).json"
   [IO.File]::WriteAllText($file, (ConvertTo-Json $export -Depth 10 -Compress))
-  Write-Host "Saved $file. Upload it in ClassGuard under Windows Import."
+  Write-Host "Saved $file. Upload it in ClassHawk under Windows Import."
 }

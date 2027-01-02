@@ -25,7 +25,7 @@ const domainOf = (email) => String(email || '').toLowerCase().split('@')[1] || '
 // and Google's hd claim is the one the person belongs to.
 const listed = (value) => (value || '').split(',').map(d => d.trim().toLowerCase()).filter(Boolean);
 
-const WRONG_DOMAIN = 'Account domain not authorized for this ClassGuard instance';
+const WRONG_DOMAIN = 'Account domain not authorized for this ClassHawk instance';
 
 // Domains of the people the Google sync brought in, so the school's own.
 async function isSyncedDomain(domain) {

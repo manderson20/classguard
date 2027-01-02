@@ -1,6 +1,6 @@
 # Deployment & Updates
 
-How ClassGuard nodes are updated and kept in sync. Check for and schedule updates in the app under [[System Updates]]. For node health, see [[High Availability]] and [[System Health]].
+How ClassHawk nodes are updated and kept in sync. Check for and schedule updates in the app under [[System Updates]]. For node health, see [[High Availability]] and [[System Health]].
 
 ## Update model
 
@@ -30,7 +30,7 @@ A test server should be its own installation, not a member of the school's clust
 
 ## Versioning
 
-ClassGuard uses `MAJOR.MINOR.PATCH`:
+ClassHawk uses `MAJOR.MINOR.PATCH`:
 
 - **MAJOR** — breaking changes or milestone releases
 - **MINOR** — new features or significant additions
@@ -42,7 +42,7 @@ Once `dev` is in use, work towards 0.60.0 is numbered `0.60.0-dev.1`, `0.60.0-de
 
 The **Chrome extension** has its own version (`chrome-extension/package.json`), bumped only when extension code changes. On update, an extension-builder container on every server packs and signs the new `.crx` and publishes it with an `update.xml` manifest under `/downloads/`; managed Chrome devices pick it up through Chrome's normal extension auto-update, usually within a few hours. The key that signs it is made on a new install and given to every server of a cluster; the **High Availability** page shows which servers have it.
 
-**ClassGuard for Mac** has its own version too (`mac-app/packaging/Info.plist`). The signed installer is built once per Mac app release and ships inside the server, so there's nothing for a school to build or upload. After an update, Macs install the matching version by themselves, and the [[Mac App]] page marks any that haven't yet.
+**ClassHawk for Mac** has its own version too (`mac-app/packaging/Info.plist`). The signed installer is built once per Mac app release and ships inside the server, so there's nothing for a school to build or upload. After an update, Macs install the matching version by themselves, and the [[Mac App]] page marks any that haven't yet.
 
 ## Order of a release
 
@@ -78,4 +78,4 @@ Every standby fetches its own copy of each restore point through the primary's d
 Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node, and be sent to an SFTP server such as a NAS. Restoring such a file targets a fresh node; over a populated database it is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).
 
 ---
-_[[Home]] · ClassGuard Help Center_
+_[[Home]] · ClassHawk Help Center_

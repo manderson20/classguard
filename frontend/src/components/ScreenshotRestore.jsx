@@ -21,7 +21,7 @@ export default function ScreenshotRestore() {
   return (
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Restore Screenshots and Lesson Files</h2>
-      <p className="text-sm text-slate-500 mb-4">Adds missing screenshots and files of ClassPulse lessons from a <code>.cgshots</code> file. Nothing is replaced or deleted. On a new server, restore the backup above first.</p>
+      <p className="text-sm text-slate-500 mb-4">Adds missing screenshots and files of WingBeat lessons from a <code>.cgshots</code> file. Nothing is replaced or deleted. On a new server, restore the backup above first.</p>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => { e.preventDefault(); restore.mutate(); }}

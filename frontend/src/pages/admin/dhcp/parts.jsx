@@ -45,7 +45,7 @@ export function SubnetStatus({ off, stats }) {
 // Asks before a subnet is deleted.
 export const askDelete = s => ask({
   title: 'Delete subnet?',
-  text: `This will remove ${s.subnet} from ClassGuard and Kea.${s.reservation_count > 0 ? `\n${s.reservation_count} reservation(s) will also be deleted.` : ''}`,
+  text: `This will remove ${s.subnet} from ClassHawk and Kea.${s.reservation_count > 0 ? `\n${s.reservation_count} reservation(s) will also be deleted.` : ''}`,
 });
 
 // ---------------------------------------------------------------------------

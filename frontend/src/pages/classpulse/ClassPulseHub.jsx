@@ -69,7 +69,7 @@ export default function ClassPulseHub() {
   const edit = can('lessons.edit');
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="ClassPulse" actions={(
+      <PageHeader title="WingBeat" actions={(
         <>
           {edit && <Link to="/classpulse/lessons/new?kind=cards" className="btn-secondary">New Flashcards</Link>}
           <Link to="/classpulse/lessons" className="btn-secondary">Lesson Library</Link>

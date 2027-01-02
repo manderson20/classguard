@@ -17,7 +17,7 @@ async function runBuild({ backendUrl, googleClientId }) {
     throw new Error(
       'EXTENSION_SIGNING_KEY is not set — refusing to build.\n\n' +
       'This key permanently determines the extension\'s Chrome extension ID.\n' +
-      'ClassGuard sets it up by itself within a few minutes. If it doesn\'t,\n' +
+      'ClassHawk sets it up by itself within a few minutes. If it doesn\'t,\n' +
       'the High Availability page says what it is waiting for.'
     );
   }

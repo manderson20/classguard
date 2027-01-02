@@ -136,7 +136,7 @@ test('screenshots are copied between servers, backed up and restored', { skip: !
     fs.rmSync(file('primary', 'a.png'));
     assert.equal((await restore(good, 'a long passphrase', token(student, 'student'))).status, 403);
     assert.match((await restore(good, 'wrong passphrase')).body.error, /Wrong passphrase/);
-    assert.match((await restore(Buffer.from('hello'), 'x')).body.error, /isn't a ClassGuard/);
+    assert.match((await restore(Buffer.from('hello'), 'x')).body.error, /isn't a ClassHawk/);
     const changed = Buffer.from(good);
     changed[good.length - 100] ^= 1;
     assert.match((await restore(changed, 'a long passphrase')).body.error, /damaged/);

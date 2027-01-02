@@ -24,7 +24,7 @@ const limiter = (max) => rateLimit({ windowMs: 15 * 60 * 1000, max, standardHead
 // Public: the package has no secrets in it, and an MDM can't sign in.
 // ---------------------------------------------------------------------------
 router.get('/ClassGuard.pkg', limiter(3000), (req, res) => {
-  if (!macApp.release) return res.status(404).json({ error: 'This ClassGuard version does not include the Mac app' });
+  if (!macApp.release) return res.status(404).json({ error: 'This ClassHawk version does not include the Mac app' });
   res.set('Cache-Control', 'no-cache');
   // The address stays the same for MDMs and Macs; only the saved file has the version.
   res.download(macApp.PACKAGE_PATH, macApp.packageFile(), { cacheControl: false });
@@ -274,7 +274,7 @@ router.put('/app-use-mode', ...admin, async (req, res) => {
 // signed-in admin.
 const sendFile = (build) => async (req, res) => {
   const config = await getConfig();
-  if (!macApp.release) return res.status(409).json({ error: 'This ClassGuard version does not include the Mac app' });
+  if (!macApp.release) return res.status(409).json({ error: 'This ClassHawk version does not include the Mac app' });
   if (!config.server_url) return res.status(409).json({ error: 'Set the server address first' });
   const { content, name, type } = await build({ config, teamId: macApp.release.team_id });
   res.set({ 'Content-Type': type, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
@@ -329,7 +329,7 @@ router.post('/devices/update', authenticate, requirePermission('mac_app_update.e
     return res.status(400).json({ error: 'serial_numbers must be a list' });
   }
   const version = macApp.release?.version;
-  if (!version) return res.status(404).json({ error: 'This ClassGuard version does not include the Mac app' });
+  if (!version) return res.status(404).json({ error: 'This ClassHawk version does not include the Mac app' });
   const requested = await withTransaction(async (client) => {
     const { rows } = await client.query("SELECT serial_number, app_version, filter_update FROM mac_app_devices WHERE system = 'mac'");
     const chosen = rows.filter(mac => (!serials || serials.includes(mac.serial_number)) && macApp.canUpdateNow(mac))

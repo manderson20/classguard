@@ -218,7 +218,7 @@ function ZammadSection({ status }) {
   return (
     <div className="flex flex-col gap-4">
       {configured && <PageActions><button onClick={openCreate} className="btn-primary">New Ticket</button></PageActions>}
-      <SectionHeader title="Zammad">Help desk tickets from ClassGuard alerts.</SectionHeader>
+      <SectionHeader title="Zammad">Help desk tickets from ClassHawk alerts.</SectionHeader>
       <Connection ok={configured} lastSync={status?.zammad?.lastSync}/>
 
       <ErrorBanner message={status?.zammad?.lastError}/>
@@ -383,7 +383,7 @@ function ZammadSection({ status }) {
                 <li>Log in to Zammad as an <strong>Admin</strong></li>
                 <li>Click your avatar (top right), then <strong>Profile</strong></li>
                 <li>Scroll to <strong>Token Access</strong>, enable it, then click <strong>Create</strong></li>
-                <li>Name it "ClassGuard" and copy the token right away, because it isn't shown again</li>
+                <li>Name it "ClassHawk" and copy the token right away, because it isn't shown again</li>
               </ol>
               <p className="text-xs font-semibold text-slate-700 pt-1">Required Account Permissions</p>
               <div className="overflow-x-auto rounded border border-slate-200">
@@ -994,7 +994,7 @@ function GoogleLdapSection() {
             <div className="font-semibold mb-2">In Google Admin Console:</div>
             <ol className="list-decimal list-inside space-y-1">
               <li>Go to Account › LDAP › Add LDAP Client</li>
-              <li>Name it e.g. "ClassGuard Secure LDAP"</li>
+              <li>Name it e.g. "ClassHawk Secure LDAP"</li>
               <li>Under Access permissions, enable both <strong>Verify user credentials</strong> and <strong>Read user information</strong></li>
               <li>On the client's Authentication tab, click <strong>Generate New Certificate</strong></li>
               <li>Download the generated certificate and private key (PEM files)</li>
@@ -1135,7 +1135,7 @@ function ExtensionIdentity({ serverUrl, onExtensionId }) {
   if (!extensionId) {
     return (
       <div className="bg-amber-50 border border-amber-200 rounded p-3 text-xs text-amber-800 mb-3">
-        This server doesn't have its extension key yet. ClassGuard adds it by itself within a few minutes.
+        This server doesn't have its extension key yet. ClassHawk adds it by itself within a few minutes.
         If it takes longer, <strong>High Availability</strong> shows what it's waiting for.
       </div>
     );
@@ -1315,7 +1315,7 @@ function ExtensionSection() {
             </p>
           </div>
 
-          <div className="bg-green-50 border border-green-200 rounded p-3 text-xs text-green-800">Chrome installs new versions by itself, usually within a few hours of a ClassGuard update.</div>
+          <div className="bg-green-50 border border-green-200 rounded p-3 text-xs text-green-800">Chrome installs new versions by itself, usually within a few hours of a ClassHawk update.</div>
         </div>
       </Card>
     </div>
@@ -1365,7 +1365,7 @@ function MosyleSection({ status }) {
 
   const fields = (
     <>
-    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-700 mb-3">Mosyle needs an admin email and password besides the token. Use a separate Mosyle account for ClassGuard. <InstructionsLink to="integrations" /></div>
+    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-700 mb-3">Mosyle needs an admin email and password besides the token. Use a separate Mosyle account for ClassHawk. <InstructionsLink to="integrations" /></div>
     <div className="flex flex-col gap-3">
       <Field label="Access Token" hint="From My School/Organization › API Integration">
         <input type="password" className={INPUT} value={form.mosyle_access_token}
@@ -1650,7 +1650,7 @@ function IpamImportSection() {
     <div className="flex flex-col gap-4 max-w-2xl">
       <SectionHeader title="phpIPAM Import"/>
       <p className="text-sm text-slate-600">Upload a phpIPAM .sql export. Sections, VLANs, subnets and addresses are imported. <InstructionsLink to="integrations" /></p>
-      <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800">Use this once, on a new ClassGuard. A second import can create duplicates.</div>
+      <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800">Use this once, on a new ClassHawk. A second import can create duplicates.</div>
 
       {!committed && (
         <label className="flex flex-col items-center justify-center border-2 bg-white border-dashed border-slate-300 rounded-xl p-8 cursor-pointer hover:border-primary-400 transition-colors">
@@ -1947,7 +1947,7 @@ function ApiTokensSection() {
     <div className="flex flex-col gap-4">
       <PageActions><button onClick={() => setShowAdd(true)} className="btn-primary">Add Token</button></PageActions>
       <SectionHeader title="API Tokens"/>
-      <p className="text-sm text-slate-500 max-w-3xl">Tokens for other programs that read from ClassGuard. Replace a token that may have leaked, or turn it off. <InstructionsLink to="integrations" /></p>
+      <p className="text-sm text-slate-500 max-w-3xl">Tokens for other programs that read from ClassHawk. Replace a token that may have leaked, or turn it off. <InstructionsLink to="integrations" /></p>
 
       <div className="table-card table-stack">
         <table>
@@ -2054,8 +2054,8 @@ function ZabbixStatus({ status }) {
     const late = Date.now() - new Date(read) > 10 * 60_000;
     tone = late ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-green-50 border-green-200 text-green-800';
     text = late
-      ? `Zabbix last read ClassGuard ${timeAgo(read)}. It normally does so every minute.`
-      : `Zabbix is connected. It last read ClassGuard ${timeAgo(read)}.`;
+      ? `Zabbix last read ClassHawk ${timeAgo(read)}. It normally does so every minute.`
+      : `Zabbix is connected. It last read ClassHawk ${timeAgo(read)}.`;
   }
   return <p role="status" className={`text-sm border rounded-lg px-3 py-2 ${tone}`}>{text}</p>;
 }
@@ -2066,7 +2066,7 @@ function ZabbixHosts({ source, alarms, others, several }) {
     <p className="mt-2 text-sm text-slate-600 break-words">
       {several && <>Zabbix at {source}: </>}
       The alarms come from the host <b>{alarms}</b>.
-      {others.length > 0 && <> {new Intl.ListFormat('en').format(others)} {others.length === 1 ? 'has' : 'have'} the same numbers without the alarms, so you get each alarm once. If {alarms} stops reading ClassGuard for 15 minutes, another host takes over.</>}
+      {others.length > 0 && <> {new Intl.ListFormat('en').format(others)} {others.length === 1 ? 'has' : 'have'} the same numbers without the alarms, so you get each alarm once. If {alarms} stops reading ClassHawk for 15 minutes, another host takes over.</>}
     </p>
   );
 }
@@ -2134,7 +2134,7 @@ function ZabbixSection() {
 
   return (
     <div className="flex flex-col gap-4 max-w-3xl">
-      <Card title="Zabbix Monitoring" icon={mdiChartLine} subtitle="Watch all of ClassGuard from your Zabbix server">
+      <Card title="Zabbix Monitoring" icon={mdiChartLine} subtitle="Watch all of ClassHawk from your Zabbix server">
         <p className="text-sm text-slate-600 mb-3">
           Zabbix gets totals for filtering, DHCP leases, RADIUS, every server, syncs and backups, with
           a dashboard and alerts. It never gets student names or browsing history.
@@ -2146,7 +2146,7 @@ function ZabbixSection() {
         <ol className="mt-4 list-decimal pl-5 space-y-5 text-sm text-slate-600 marker:font-semibold marker:text-slate-800">
           <li>
             <p className="font-medium text-slate-800">Make a Token</p>
-            <p>The token is a password that Zabbix uses to read ClassGuard. Nobody else needs it.</p>
+            <p>The token is a password that Zabbix uses to read ClassHawk. Nobody else needs it.</p>
             {canEdit ? (
               <>
                 <input
@@ -2207,7 +2207,7 @@ function ZabbixSection() {
         <details className="mt-5 border-t border-slate-100 pt-3">
           <summary className="cursor-pointer text-sm font-medium text-slate-700 pointer-coarse:py-3">Optional: More Detail from Each Server</summary>
           <div className="mt-2 flex flex-col gap-2">
-            <p className="text-sm text-slate-600">Installs the Zabbix agent on every ClassGuard server. Clearing it leaves the agent installed. <InstructionsLink to="integrations" /></p>
+            <p className="text-sm text-slate-600">Installs the Zabbix agent on every ClassHawk server. Clearing it leaves the agent installed. <InstructionsLink to="integrations" /></p>
             <Field label="Zabbix Server Address">
               <input className={INPUT} value={server} disabled={!canEdit} onChange={e => setServerDraft(e.target.value)}
                 placeholder="IP address or name of your Zabbix server" />
@@ -2222,7 +2222,7 @@ function ZabbixSection() {
         </details>
       </Card>
 
-      <Card title="Zabbix Wall Dashboard" icon={mdiTelevision} subtitle="One ClassGuard screen in Zabbix, for a wall monitor">
+      <Card title="Zabbix Wall Dashboard" icon={mdiTelevision} subtitle="One ClassHawk screen in Zabbix, for a wall monitor">
         <p className="text-sm text-slate-600">A full-screen overview for a wall display. Needs Zabbix 8.0 and the steps above. <InstructionsLink to="integrations" /></p>
         <ol className="mt-3 list-decimal pl-5 space-y-4 text-sm text-slate-600 marker:font-semibold marker:text-slate-800">
           <li>
@@ -2253,7 +2253,7 @@ function ZabbixSection() {
           {savedToken && canEdit ? (
             <CopyButton label="Copy Kiosk URL"
               text={`${window.location.origin}/wallboard?token=${encodeURIComponent(savedToken)}&rotate=1`}
-              onFail={() => setError('This browser did not allow copying. Open ClassGuard over https and try again.')} />
+              onFail={() => setError('This browser did not allow copying. Open ClassHawk over https and try again.')} />
           ) : (
             <span className="text-xs text-slate-500">
               {savedToken ? 'Only people who can change settings can copy the kiosk link.' : 'Make a token above to get a kiosk link.'}
@@ -2291,7 +2291,7 @@ function Overview({ status, googlePage }) {
   ].filter(([,,, s]) => s);
   return (
     <div className="flex flex-col gap-4">
-      <SectionHeader title="Overview">The systems ClassGuard can sync with, and when each one last did.</SectionHeader>
+      <SectionHeader title="Overview">The systems ClassHawk can sync with, and when each one last did.</SectionHeader>
       <div className="table-card table-stack">
         <table>
           <thead><tr><th>System</th><th>Status</th><th>Devices</th><th>Last Sync</th><th><span className="sr-only">Actions</span></th></tr></thead>

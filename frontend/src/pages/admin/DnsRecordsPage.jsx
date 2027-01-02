@@ -444,7 +444,7 @@ export default function DnsRecordsPage() {
           </>
         }
       >
-        Names on your own network that ClassGuard answers itself.
+        Names on your own network that ClassHawk answers itself.
       </PageHeader>
 
       {!zone ? (

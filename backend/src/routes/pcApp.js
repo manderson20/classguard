@@ -29,7 +29,7 @@ const serialOf = (v) => {
 router.get('/download/:platform', limiter(3000), (req, res) => {
   const { platform } = req.params;
   if (!Object.hasOwn(pcApp.PLATFORMS, platform) || !pcApp.release?.files[platform]) {
-    return res.status(404).json({ error: 'This ClassGuard version does not include that app' });
+    return res.status(404).json({ error: 'This ClassHawk version does not include that app' });
   }
   res.set('Cache-Control', 'no-cache');
   res.download(pcApp.filePath(platform), pcApp.PLATFORMS[platform], { cacheControl: false });
@@ -189,7 +189,7 @@ router.put('/', ...admin, async (req, res) => {
 router.get('/installer/:system', authenticate, requirePermission('pc_app.edit'), async (req, res) => {
   const { system } = req.params;
   if (!Object.hasOwn(pcApp.installers, system)) return res.status(404).json({ error: 'There is an installer for windows and for linux' });
-  if (!pcApp.release) return res.status(409).json({ error: 'This ClassGuard version does not include the Windows and Linux app' });
+  if (!pcApp.release) return res.status(409).json({ error: 'This ClassHawk version does not include the Windows and Linux app' });
   const config = await pcApp.getConfig();
   if (!config.server_url) return res.status(409).json({ error: 'Set the server address on the Mac App page first' });
   const { content, name, type } = pcApp.installers[system](config);
@@ -233,7 +233,7 @@ router.post('/devices/update', authenticate, requirePermission('pc_app_update.ed
     return res.status(400).json({ error: 'serial_numbers must be a list' });
   }
   const version = pcApp.release?.version;
-  if (!version) return res.status(404).json({ error: 'This ClassGuard version does not include the Windows and Linux app' });
+  if (!version) return res.status(404).json({ error: 'This ClassHawk version does not include the Windows and Linux app' });
   const requested = await withTransaction(async (client) => {
     const { rows } = await client.query("SELECT serial_number, app_version, system FROM mac_app_devices WHERE system <> 'mac'");
     const chosen = rows.filter(pc => (!serials || serials.includes(pc.serial_number)) && pcApp.canUpdateNow(pc)).map(pc => pc.serial_number);

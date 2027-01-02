@@ -90,7 +90,7 @@ export function RestoreFinish({ keys }) {
           <>
             <p>{keys.used.length > 0 ? 'Putting the keys from the backup in place and restarting.' : 'Restarting.'} This takes a minute or two. You don't have to do anything.</p>
             <p className="text-xs text-slate-500 mt-1">
-              The server may also get its web certificate back. If this page stops loading, open ClassGuard at its usual address
+              The server may also get its web certificate back. If this page stops loading, open ClassHawk at its usual address
               and sign in with an account from the backup.
             </p>
           </>

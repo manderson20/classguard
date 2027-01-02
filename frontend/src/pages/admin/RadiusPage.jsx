@@ -226,7 +226,7 @@ function BulkSecretModal({ onClose }) {
     return (
       <Modal title="Change Shared Secret" onClose={onClose}>
         <div className="flex flex-col gap-3 text-sm text-slate-700">
-          <p><strong>{updated} NAS clients have the new secret in ClassGuard.</strong> Its RADIUS servers start using it within about a minute.</p>
+          <p><strong>{updated} NAS clients have the new secret in ClassHawk.</strong> Its RADIUS servers start using it within about a minute.</p>
           {profiles.length > 0 && (
             <p>Also changed on the UniFi controller, which sends it to the equipment: {profiles.map(p=>`${p.profile} (${p.controller})`).join(', ')}.</p>
           )}
@@ -283,7 +283,7 @@ function BulkSecretModal({ onClose }) {
                     ? <span className="text-red-700">{c.error} <button onClick={()=>refetch()} className="underline">Retry</button></span>
                     : c.profiles.length
                       ? <>changes the RADIUS profile {c.profiles.join(', ')}</>
-                      : <span className="text-red-700">no RADIUS profile points at ClassGuard</span>}
+                      : <span className="text-red-700">no RADIUS profile points at ClassHawk</span>}
                   {c.other_profiles.length > 0 && <div>Not changed, because they use another RADIUS server: {c.other_profiles.join(', ')}</div>}
                 </div>
               ))}
@@ -389,7 +389,7 @@ function NasTab() {
           <button onClick={()=>setBulk(true)} className="btn-secondary">Change Shared Secret</button>
         )}
         <button onClick={()=>{setForm(EMPTY_NAS);setModal('add')}} className="btn-primary">Add NAS Client</button>
-      </>}>The access points and switches that ask ClassGuard.</SectionHeader>
+      </>}>The access points and switches that ask ClassHawk.</SectionHeader>
       <div className="table-card table-stack">
         <table>
           <thead>
@@ -566,7 +566,7 @@ function DevicesTab() {
           )}
           {form.status === 'blocked' && (
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-800">
-              This device can't connect to any network that checks with ClassGuard.
+              This device can't connect to any network that checks with ClassHawk.
             </div>
           )}
           <div className="flex justify-end gap-2 mt-2">
@@ -1177,7 +1177,7 @@ function HaConfigTab() {
       <div className="card p-5">
         <h3 className="font-semibold text-slate-900 mb-1">Shared Address (VRRP)</h3>
         <p className="text-xs text-slate-500 mb-4">
-          ClassGuard's website uses the same shared address.
+          ClassHawk's website uses the same shared address.
         </p>
         <div className="grid md:grid-cols-3 gap-4">
           <Field label="Shared Address" hint="used by whichever server is active">
@@ -1282,7 +1282,7 @@ function SecurityBadge({ security }) {
 function UnifiTab() {
   return (
     <>
-      <SectionHeader title="UniFi Setup">Makes ClassGuard the RADIUS server of your UniFi networks.</SectionHeader>
+      <SectionHeader title="UniFi Setup">Makes ClassHawk the RADIUS server of your UniFi networks.</SectionHeader>
       <UnifiSetup/>
     </>
   );
@@ -1349,7 +1349,7 @@ function UnifiSetup() {
       <div className="bg-white rounded-xl border border-slate-200 p-4">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h3 className="font-semibold text-slate-900 text-sm">ClassGuard RADIUS Profile</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">ClassHawk RADIUS Profile</h3>
             <p className="text-xs text-slate-500 mt-1">
               One profile for all Wi-Fi networks. It points at the shared address <span className="font-mono">{data.radius_server.ip || '(not set)'}</span> with
               the shared secret{data.radius_server.secret_set ? '' : ' (not set, so set it under High Availability first)'}. <InstructionsLink to="radius" />
@@ -1365,7 +1365,7 @@ function UnifiSetup() {
             )}
           </div>
           <button
-            onClick={async ()=>{ if (await ask({ title: `${cg ? 'Update' : 'Create'} the "ClassGuard" RADIUS profile?`, text: 'This changes the UniFi controller immediately.', action: cg ? 'Update Profile' : 'Create Profile', danger: false })) profileMut.mutate(); }}
+            onClick={async ()=>{ if (await ask({ title: `${cg ? 'Update' : 'Create'} the "ClassHawk" RADIUS profile?`, text: 'This changes the UniFi controller immediately.', action: cg ? 'Update Profile' : 'Create Profile', danger: false })) profileMut.mutate(); }}
             disabled={profileMut.isPending || !data.radius_server.ip || !data.radius_server.secret_set}
             className="btn-primary flex-shrink-0 disabled:opacity-50">
             {profileMut.isPending ? 'Pushing…' : cg ? 'Update Profile' : 'Create Profile'}
@@ -1423,7 +1423,7 @@ function UnifiSetup() {
                 </td>
                 <td data-label="RADIUS Profile">
                   {w.uses_classguard
-                    ? <span className="text-green-700 font-semibold">ClassGuard</span>
+                    ? <span className="text-green-700 font-semibold">ClassHawk</span>
                     : w.radiusprofile_id
                       ? <span className="text-slate-500">{(data.other_profiles.find(p=>p._id===w.radiusprofile_id)||{}).name || 'other'}</span>
                       : <span className="text-slate-400">—</span>}
@@ -1433,7 +1433,7 @@ function UnifiSetup() {
                     <button disabled={!cg || wlanMut.isPending}
                       onClick={async ()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpapsk' && !x.macauth_enabled), 'enable_macauth', 'Enable MAC authentication'); } else if (await ask({ title: `Enable MAC authentication on "${w.name}"?`, text: 'Unapproved devices will be kicked off this WLAN.', action: 'Enable' })) wlanMut.mutate({ id: w._id, action: 'enable_macauth' }); }}
                       className="text-xs font-medium text-primary-700 hover:underline disabled:opacity-40 disabled:no-underline mr-3"
-                      title={!cg ? 'Create the ClassGuard profile first' : undefined}>
+                      title={!cg ? 'Create the ClassHawk profile first' : undefined}>
                       {i === 0 && g.wlans.length > 1 ? 'Add MAC Authentication (All)' : 'Add MAC Authentication'}
                     </button>
                   )}
@@ -1446,10 +1446,10 @@ function UnifiSetup() {
                   )}
                   {w.security === 'wpaeap' && !w.uses_classguard && (
                     <button disabled={!cg || wlanMut.isPending}
-                      onClick={async ()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpaeap' && !x.uses_classguard), 'enable_byod', 'Point 802.1X at ClassGuard'); } else if (await ask({ title: `Point "${w.name}" 802.1X at ClassGuard?`, text: 'Every client on it will re-authenticate against ClassGuard.', action: 'Use ClassGuard', danger: false })) wlanMut.mutate({ id: w._id, action: 'enable_byod' }); }}
+                      onClick={async ()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpaeap' && !x.uses_classguard), 'enable_byod', 'Point 802.1X at ClassHawk'); } else if (await ask({ title: `Point "${w.name}" 802.1X at ClassHawk?`, text: 'Every client on it will re-authenticate against ClassHawk.', action: 'Use ClassHawk', danger: false })) wlanMut.mutate({ id: w._id, action: 'enable_byod' }); }}
                       className="text-xs font-medium text-primary-700 hover:underline disabled:opacity-40 disabled:no-underline"
-                      title={!cg ? 'Create the ClassGuard profile first' : undefined}>
-                      {i === 0 && g.wlans.length > 1 ? 'Use ClassGuard (All)' : 'Use ClassGuard'}
+                      title={!cg ? 'Create the ClassHawk profile first' : undefined}>
+                      {i === 0 && g.wlans.length > 1 ? 'Use ClassHawk (All)' : 'Use ClassHawk'}
                     </button>
                   )}
                 </td>
@@ -1546,7 +1546,7 @@ function CertificatesTab() {
         ) : (
           <>
             <p className="text-sm text-slate-500 mb-3">
-              ClassGuard uses this to issue the device certificates. It is separate from the VPN's.
+              ClassHawk uses this to issue the device certificates. It is separate from the VPN's.
             </p>
             {canEdit && (
               <button className="btn-primary text-sm" disabled={createCa.isPending} onClick={() => createCa.mutate(false)}>
@@ -1570,7 +1570,7 @@ function CertificatesTab() {
           )}
         </div>
         <p className="text-xs text-slate-500 mt-2">
-          It must use WPA2 or WPA3 Enterprise with ClassGuard as its RADIUS server. The Google sign-in
+          It must use WPA2 or WPA3 Enterprise with ClassHawk as its RADIUS server. The Google sign-in
           network from UniFi Setup works for this too.
         </p>
         <p className={`text-xs mt-2 ${cfg.server_name ? 'text-slate-500' : 'text-amber-700'}`}>

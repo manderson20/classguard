@@ -31,7 +31,7 @@ export function offerToAsk() {
   const root = host.attachShadow({ mode: 'closed' });
   const box = el('div', '', { className: 'box' });
   box.setAttribute('role', 'region');
-  box.setAttribute('aria-label', 'ClassGuard');
+  box.setAttribute('aria-label', 'ClassHawk');
   // Not a <style> element, which a page's own security rules could refuse.
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(STYLE);
@@ -73,6 +73,6 @@ export function offerToAsk() {
     reason.focus();
   };
 
-  box.append(el('p', 'ClassGuard blurred a picture on this page.'), row(button('I need it for class', showForm, true), close));
+  box.append(el('p', 'ClassHawk blurred a picture on this page.'), row(button('I need it for class', showForm, true), close));
   document.documentElement.append(host);
 }

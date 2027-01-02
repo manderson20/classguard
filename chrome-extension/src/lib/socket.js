@@ -26,9 +26,9 @@ export async function connectSocket({
     reconnectionAttempts: 10,
   });
 
-  _socket.on('connect',        () => console.log('[ClassGuard] socket connected'));
-  _socket.on('disconnect',     (r) => console.log('[ClassGuard] socket disconnected:', r));
-  _socket.on('connect_error',  (e) => console.warn('[ClassGuard] socket error:', e.message));
+  _socket.on('connect',        () => console.log('[ClassHawk] socket connected'));
+  _socket.on('disconnect',     (r) => console.log('[ClassHawk] socket disconnected:', r));
+  _socket.on('connect_error',  (e) => console.warn('[ClassHawk] socket error:', e.message));
   _socket.on('policy:updated', onPolicyUpdated);
 
   // Teacher-initiated screenshot request from backend

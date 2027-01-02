@@ -62,7 +62,7 @@ export default function EmailAlerts({ url, permission, children }) {
           <form id="alerts-form" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
             <p className="text-sm font-medium text-slate-900 mb-2">{goesTo(data)}.</p>
             <p className="text-sm text-slate-600 mb-4">
-              ClassGuard emails new requests within about a minute. When more follow, it collects them for 10 minutes and sends
+              ClassHawk emails new requests within about a minute. When more follow, it collects them for 10 minutes and sends
               one email. {children}
             </p>
             {data.schools > 0 && (

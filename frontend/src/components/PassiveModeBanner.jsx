@@ -22,7 +22,7 @@ export default function PassiveModeBanner() {
     <div role="status" className="sticky top-0 z-30 flex-shrink-0 bg-orange-500 text-slate-950 border-b-2 border-orange-700 px-4 py-2 flex items-center gap-x-3 gap-y-1">
       <Icon path={mdiEyeOutline} size="1.25em" className="flex-shrink-0" />
       <span className="min-w-0 text-sm">
-        <span className="font-semibold">Passive Mode is on: ClassGuard isn’t blocking websites{data.test_classes > 0 && `, except for ${data.test_classes} test class${data.test_classes === 1 ? '' : 'es'}`}</span>
+        <span className="font-semibold">Passive Mode is on: ClassHawk isn’t blocking websites{data.test_classes > 0 && `, except for ${data.test_classes} test class${data.test_classes === 1 ? '' : 'es'}`}</span>
         {data.ends_at && <span className="ml-3">Ends at {new Date(data.ends_at).toLocaleTimeString([], { timeStyle: 'short' })}</span>}
       </span>
       {can('passive_results.view') && (

@@ -99,12 +99,12 @@ export default function MacAppDevices({ version, autoUpdate, siteFilter }) {
       : updatable.length === 1 ? 'the Mac that needs it' : `all ${updatable.length} Macs that need it`;
     if (await ask({
       title: `Update ${who} to version ${version} now?`, action: 'Update Now', danger: false,
-      text: 'Only ClassGuard restarts. Other apps stay open, and nothing unsaved is lost.'
+      text: 'Only ClassHawk restarts. Other apps stay open, and nothing unsaved is lost.'
         + (siteFilter ? ' If the website filter changes too, internet connections can drop for a moment.' : ''),
     })) updateNow.mutate(chosen.length ? chosen : undefined);
   };
   const askRemove = async d => {
-    if (await ask({ title: `Remove ${nameOf(d)} from the list?`, text: 'It comes back by itself if ClassGuard is still installed on it.', action: 'Remove' })) remove.mutate(d);
+    if (await ask({ title: `Remove ${nameOf(d)} from the list?`, text: 'It comes back by itself if ClassHawk is still installed on it.', action: 'Remove' })) remove.mutate(d);
   };
 
   const states = devices.map(d => updateState(d, version));
@@ -117,7 +117,7 @@ export default function MacAppDevices({ version, autoUpdate, siteFilter }) {
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="text-sm text-slate-600">
-          {devices.length > 0 && <p>{devices.length} {devices.length === 1 ? 'Mac' : 'Macs'} with ClassGuard, {missing} with Screen Recording off.</p>}
+          {devices.length > 0 && <p>{devices.length} {devices.length === 1 ? 'Mac' : 'Macs'} with ClassHawk, {missing} with Screen Recording off.</p>}
           {progress && <p role="status">Update now, version {version}: {progress}.</p>}
           {restart.length > 0 && (
             <p>
@@ -146,7 +146,7 @@ export default function MacAppDevices({ version, autoUpdate, siteFilter }) {
           </thead>
           <tbody className="align-top">
             {devices.length === 0 && !error && (
-              <EmptyRow columns={columns} loading={isLoading}>None yet. A Mac appears here about a minute after ClassGuard is installed on it.</EmptyRow>
+              <EmptyRow columns={columns} loading={isLoading}>None yet. A Mac appears here about a minute after ClassHawk is installed on it.</EmptyRow>
             )}
             {shown.map(d => {
               const [kind, text] = PERMISSION[d.screen_recording] || ['off', 'Unknown'];

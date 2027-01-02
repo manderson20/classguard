@@ -39,7 +39,7 @@ async function settle(controller) {
 // Says what to do about a certificate that was refused. Other errors stay as they are.
 function explain(err, how) {
   if (isAboutCertificate(err)) {
-    err.message = `The certificate of this address can't be trusted (${err.code || err.message}), so ClassGuard sent no password. Renew the certificate, or ${how}.`;
+    err.message = `The certificate of this address can't be trusted (${err.code || err.message}), so ClassHawk sent no password. Renew the certificate, or ${how}.`;
   }
   return err;
 }

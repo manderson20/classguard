@@ -71,12 +71,12 @@ export default function PeopleTab({ search, params, show, time }) {
             <tr>
               <th>Name</th><th>Building</th><th>Last Used</th>
               {extra && <th>{feature.name}</th>}
-              <th>Classes Started</th><th>ClassPulse Sessions</th><th>Uses Most</th>
+              <th>Classes Started</th><th>WingBeat Sessions</th><th>Uses Most</th>
               <th title="How much of their scheduled periods students were active on a device">Device Activity</th>
             </tr>
           </thead>
           <tbody>
-            {!found.length && <EmptyRow loading={isLoading} columns={columns}>{unused && !words ? 'Everyone used ClassGuard in this time.' : 'No one found.'}</EmptyRow>}
+            {!found.length && <EmptyRow loading={isLoading} columns={columns}>{unused && !words ? 'Everyone used ClassHawk in this time.' : 'No one found.'}</EmptyRow>}
             {found.slice((page - 1) * SIZE, page * SIZE).map(p => (
               <tr key={p.id}>
                 <td>
@@ -93,7 +93,7 @@ export default function PeopleTab({ search, params, show, time }) {
                 <td data-label="Last Used" className="whitespace-nowrap">{lastUsed(p.last_used_at)}</td>
                 {extra && <td data-label={feature.name}>{p.uses[feature.key].toLocaleString()} {feature.unit[p.uses[feature.key] === 1 ? 0 : 1]}</td>}
                 <td data-label="Classes Started">{(p.uses.live_class || 0).toLocaleString()}</td>
-                <td data-label="ClassPulse Sessions">{(p.uses.classpulse || 0).toLocaleString()}</td>
+                <td data-label="WingBeat Sessions">{(p.uses.classpulse || 0).toLocaleString()}</td>
                 <td data-label="Uses Most">{p.most.join(', ') || '—'}</td>
                 <td data-label="Device Activity">{p.device_activity == null ? '—' : `${p.device_activity}%`}</td>
               </tr>

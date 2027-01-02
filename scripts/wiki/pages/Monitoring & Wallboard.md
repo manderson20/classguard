@@ -1,6 +1,6 @@
 # Monitoring & Wallboard
 
-ClassGuard exposes health and activity metrics three ways: a built-in wallboard, a token-gated metrics endpoint, and a Zabbix integration. All are configured from **Integrations ▸ Zabbix** ([[Integrations]]).
+ClassHawk exposes health and activity metrics three ways: a built-in wallboard, a token-gated metrics endpoint, and a Zabbix integration. All are configured from **Integrations ▸ Zabbix** ([[Integrations]]).
 
 ## Built-in wallboard
 
@@ -25,7 +25,7 @@ It also reports **data-growth metrics** — total database size, DNS-log storage
 
 ## Zabbix integration
 
-The template **ClassGuard system by HTTP** watches everything from one Zabbix host, with no agent. It needs Zabbix 7.0 or later. That includes, for each server, whether Ubuntu's automatic security updates are on and whether a restart has been waiting for over 14 days. System Health in ClassGuard shows the same. It also has totals of how staff use ClassGuard (staff active, classes, ClassPulse, locks, requests and changes), on the host's dashboard page **Use by Staff**. They are counts only, never names, and raise no alarms. Who did what is under **Overview ▸ ClassGuard Usage** in ClassGuard.
+The template **ClassGuard system by HTTP** watches everything from one Zabbix host, with no agent. It needs Zabbix 7.0 or later. That includes, for each server, whether Ubuntu's automatic security updates are on and whether a restart has been waiting for over 14 days. System Health in ClassHawk shows the same. It also has totals of how staff use ClassHawk (staff active, classes, WingBeat, locks, requests and changes), on the host's dashboard page **Use by Staff**. They are counts only, never names, and raise no alarms. Who did what is under **Overview ▸ ClassHawk Usage** in ClassHawk.
 
 | Covers | Examples |
 |---|---|
@@ -40,8 +40,8 @@ To set it up:
 
 1. Under **Integrations ▸ Zabbix**, choose **Generate** to make a token. **Show** and **Copy** are beside it, for people who can change settings.
 2. Choose **Download template**. In Zabbix, go to **Data collection ▸ Templates ▸ Import** and choose the file. The token is not in the file.
-3. Create one host with the template **ClassGuard system by HTTP** and no interfaces. One host covers all your ClassGuard servers. If you already have hosts for the shared address and for each server, you can add the template to all of them.
-4. On the host's **Macros** tab, add `{$CLASSGUARD.TOKEN}` and paste the token, as secret text. Don't put it on the template, because importing a newer template clears it there. Check that `{$CLASSGUARD.URL}` is the address shown in ClassGuard.
+3. Create one host with the template **ClassGuard system by HTTP** and no interfaces. One host covers all your ClassHawk servers. If you already have hosts for the shared address and for each server, you can add the template to all of them.
+4. On the host's **Macros** tab, add `{$CLASSGUARD.TOKEN}` and paste the token, as secret text. Don't put it on the template, because importing a newer template clears it there. Check that `{$CLASSGUARD.URL}` is the address shown in ClassHawk.
 5. Within two minutes, **Integrations ▸ Zabbix** says that Zabbix is connected. The dashboard is under **Monitoring ▸ Hosts ▸ Dashboards**.
 
 If Zabbix shows no data, **Integrations ▸ Zabbix** says whether a request was turned away for a wrong token. In Zabbix, look at the host's item **ClassGuard: system totals (raw)**, which shows the error.
@@ -54,15 +54,15 @@ It alerts on what is broken, not on ordinary use. Limits such as disk or DHCP po
 
 With the template on a host for the shared address and on one for each server, all of them show the numbers, but only one raises the alarms, so you get each alarm once. **Integrations ▸ Zabbix** shows which one.
 
-- ClassGuard prefers a host with "VIP", "shared" or "cluster" in its name, then one that isn't named after a server.
+- ClassHawk prefers a host with "VIP", "shared" or "cluster" in its name, then one that isn't named after a server.
 - When that host doesn't ask for 15 minutes, another one takes over. If you remove or turn off that host, a new alarm can therefore be up to 17 minutes late. When it comes back, it raises the alarms again. An alarm that is open stays open on its host until the problem is over, so for a while you can see it on two hosts.
-- "No answer for 5 minutes" comes from every host that gets no answer, because ClassGuard can't choose one then.
+- "No answer for 5 minutes" comes from every host that gets no answer, because ClassHawk can't choose one then.
 - On the other hosts, the items for servers, subnets and syncs end in "(copy)", so that graphs don't show them twice.
-- Each Zabbix server gets its own full set of alarms. When ClassGuard can't see the address of the Zabbix server, every host raises alarms.
+- Each Zabbix server gets its own full set of alarms. When ClassHawk can't see the address of the Zabbix server, every host raises alarms.
 
 ### Alarms for syncs
 
-Every integration that is set up has an error (High) when its sync keeps failing for an hour or hasn't worked for too long. The alarm names the page in ClassGuard that shows the reason. It never holds names of people.
+Every integration that is set up has an error (High) when its sync keeps failing for an hour or hasn't worked for too long. The alarm names the page in ClassHawk that shows the reason. It never holds names of people.
 
 | Alarm | Level |
 |---|---|
@@ -79,20 +79,20 @@ Older versions had a file that made one Zabbix host for each server, with the it
 
 ### A screen on the wall
 
-For Zabbix 8.0, ClassGuard also makes a full-screen dashboard, large enough to read from across a room. It shows whether the servers, DNS filter and internet work, the main numbers, and the open problems. DHCP is on it if you have DHCP subnets in ClassGuard, and devices signed in to Wi-Fi if anyone signed in through RADIUS in the last 30 days. Otherwise safety alerts and the web certificate take the place of DHCP. Download it again after you start using either. One spot changes every 10 seconds: DNS queries and students, then CPU, memory and disk for every server. Any number of servers works, and a new one shows up by itself. One that is offline is red and says "Offline"; "No Data" means it is online but sent no numbers in the last 5 minutes. Names and numbers are easy to read with up to 10. With more than 4, each measurement gets the whole spot, so download the dashboard again when you grow past 4. Zabbix does this by going through the dashboard's pages, so leave its slideshow running.
+For Zabbix 8.0, ClassHawk also makes a full-screen dashboard, large enough to read from across a room. It shows whether the servers, DNS filter and internet work, the main numbers, and the open problems. DHCP is on it if you have DHCP subnets in ClassHawk, and devices signed in to Wi-Fi if anyone signed in through RADIUS in the last 30 days. Otherwise safety alerts and the web certificate take the place of DHCP. Download it again after you start using either. One spot changes every 10 seconds: DNS queries and students, then CPU, memory and disk for every server. Any number of servers works, and a new one shows up by itself. One that is offline is red and says "Offline"; "No Data" means it is online but sent no numbers in the last 5 minutes. Names and numbers are easy to read with up to 10. With more than 4, each measurement gets the whole spot, so download the dashboard again when you grow past 4. Zabbix does this by going through the dashboard's pages, so leave its slideshow running.
 
 1. Import the newest template first, as above.
-2. Under **Integrations ▸ Zabbix ▸ Zabbix wall dashboard**, enter your ClassGuard host's name in Zabbix and choose **Download wall dashboard**.
+2. Under **Integrations ▸ Zabbix ▸ Zabbix wall dashboard**, enter your ClassHawk host's name in Zabbix and choose **Download wall dashboard**.
 3. In Zabbix, go to **Dashboards ▸ All dashboards**, choose **Import** and pick the file. If Zabbix says that references to missing objects were ignored, check the host name and import it again.
 4. Open **ClassGuard wall**, choose the full-screen button, and press F11. It fits a 1920 × 1080 screen. Only the person who imported it sees it until they share it in Zabbix.
 
 ### More detail for each server
 
-This is optional. The Zabbix agent also watches containers and services on each server. Open **Optional: more detail from each server** under **Integrations ▸ Zabbix** and enter your Zabbix server's address, and each ClassGuard server installs the agent. Then follow `infrastructure/zabbix/README.md`. Some problems alert twice with both, so turn off the triggers you don't want.
+This is optional. The Zabbix agent also watches containers and services on each server. Open **Optional: more detail from each server** under **Integrations ▸ Zabbix** and enter your Zabbix server's address, and each ClassHawk server installs the agent. Then follow `infrastructure/zabbix/README.md`. Some problems alert twice with both, so turn off the triggers you don't want.
 
 ## Import tip
 
 When creating HTTP-agent items in Zabbix, leave the "Convert to JSON" preprocessing option **off** — it wraps the response body and breaks the JSONPath that extracts each metric.
 
 ---
-_[[Home]] · ClassGuard Help Center_
+_[[Home]] · ClassHawk Help Center_

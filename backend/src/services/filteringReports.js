@@ -49,12 +49,12 @@ async function make(month) {
 function message({ month, summary: s }) {
   const blocked = s.blocked + s.pages_blocked_in_chrome;
   return [
-    `The ClassGuard filtering report for ${title(month)} is attached.`, '',
+    `The ClassHawk filtering report for ${title(month)} is attached.`, '',
     `Days with filter activity: ${s.active_days} of ${s.days}`,
     `Lookups checked: ${s.total_queries.toLocaleString('en-US')}`,
     `Blocked: ${blocked.toLocaleString('en-US')}`,
     ...(s.passive ? [`Would have been blocked, but Passive Mode was on: ${s.passive.toLocaleString('en-US')}`] : []), '',
-    'Please keep this report. Schools that get E-Rate discounts have to keep proof for at least 10 years that their filter was working. ClassGuard keeps a copy under Reports.',
+    'Please keep this report. Schools that get E-Rate discounts have to keep proof for at least 10 years that their filter was working. ClassHawk keeps a copy under Reports.',
   ].join('\n');
 }
 
@@ -62,7 +62,7 @@ async function send(report, emails) {
   let error = null;
   try {
     const result = await sendMail({
-      to: emails.join(','), subject: `[ClassGuard] Filtering report for ${title(report.month)}`, text: message(report),
+      to: emails.join(','), subject: `[ClassHawk] Filtering report for ${title(report.month)}`, text: message(report),
       attachments: [{ filename: `filtering-report-${report.month}.pdf`, content: Buffer.from(report.pdf_base64, 'base64'), contentType: 'application/pdf' }],
     });
     if (!result.sent) error = result.reason === 'SMTP not configured' ? 'Email isn\'t set up yet. Add a mail server under Settings.' : result.reason;

@@ -2,8 +2,8 @@
   "type": "object",
   "properties": {
     "serverUrl": {
-      "title": "ClassGuard Server URL",
-      "description": "The HTTPS URL of your ClassGuard server (e.g. https://classguard.yourschool.edu). Must not have a trailing slash.",
+      "title": "ClassHawk Server URL",
+      "description": "The HTTPS URL of your ClassHawk server (e.g. https://classguard.yourschool.edu). Must not have a trailing slash.",
       "type": "string"
     }
   }

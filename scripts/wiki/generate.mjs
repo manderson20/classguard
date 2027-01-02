@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generate the ClassGuard wiki from the knowledge-base articles.
+// Generate the ClassHawk wiki from the knowledge-base articles.
 //
 //   node scripts/wiki/generate.mjs <kb-export.json> <wiki-checkout-dir>
 //
@@ -39,7 +39,7 @@ const CATEGORY_ICON = {
   'DNS & Network': '🌐', 'Device Fleet': '💻', 'System': '⚙️',
 };
 const ACRONYMS = { dns: 'DNS', radius: 'Network Access (RADIUS)', nac: 'NAC', ha: 'High Availability', ntp: 'Time Server (NTP)',
-  vpn: 'VPN', ipam: 'IP Address Management', ipv6: 'IPv6', dhcp: 'DHCP', dhcpv6: 'DHCPv6', infoseciq: 'Infosec IQ', classpulse: 'ClassPulse', ai: 'AI', nas: 'NAS' };
+  vpn: 'VPN', ipam: 'IP Address Management', ipv6: 'IPv6', dhcp: 'DHCP', dhcpv6: 'DHCPv6', infoseciq: 'Infosec IQ', classpulse: 'WingBeat', ai: 'AI', nas: 'NAS' };
 
 const pageName = t => t.replace(/\//g, ' ').replace(/&/g, 'and').replace(/\s+/g, ' ').trim();
 const wlink = t => (pageName(t) === t ? `[[${t}]]` : `[[${t}|${pageName(t)}]]`);
@@ -62,11 +62,11 @@ function minorsBehind(pageVer) {
   return cMin - pMin;
 }
 
-const freshness = ver => `> _Last changed in ClassGuard **v${ver || '—'}**_`;
+const freshness = ver => `> _Last changed in ClassHawk **v${ver || '—'}**_`;
 
 const navFooter = cat => {
   const anchor = cat.toLowerCase().replace(/ & /g, '--').replace(/\s+/g, '-');
-  return `---\n_[[Home]] · [[${CATEGORY_ICON[cat] || ''} ${cat}|Home#${anchor}]] · ClassGuard Help Center_`;
+  return `---\n_[[Home]] · [[${CATEGORY_ICON[cat] || ''} ${cat}|Home#${anchor}]] · ClassHawk Help Center_`;
 };
 
 // group
@@ -99,7 +99,7 @@ const staticPages = [];
 for (const f of readdirSync(staticDir).filter(f => f.endsWith('.md'))) {
   let body = readFileSync(join(staticDir, f), 'utf8').trimEnd();
   // stamp: static pages are maintained in-repo and re-published each release
-  const stamp = `\n\n> _Maintained in the repository (\`scripts/wiki/pages\`) · published with ClassGuard **v${VERSION}**_\n`;
+  const stamp = `\n\n> _Maintained in the repository (\`scripts/wiki/pages\`) · published with ClassHawk **v${VERSION}**_\n`;
   // insert the stamp before a trailing footer line if present, else append
   body = body.replace(/\n(_\[\[Home\]\][^\n]*)\s*$/, `${stamp}\n---\n$1`);
   if (!body.includes('Maintained in the repository')) body += stamp;
@@ -108,7 +108,7 @@ for (const f of readdirSync(staticDir).filter(f => f.endsWith('.md'))) {
 }
 
 // --- _Sidebar ---
-const side = ['### 🛡️ ClassGuard Wiki\n', '**[[Home]]**\n'];
+const side = ['### 🦅 ClassHawk Wiki\n', '**[[Home]]**\n'];
 for (const cat of CATEGORY_ORDER) {
   if (!byCat[cat]) continue;
   side.push(`**${CATEGORY_ICON[cat] || ''} ${cat}**`);
@@ -122,14 +122,14 @@ writeFileSync(join(wikiDir, '_Sidebar.md'), side.join('\n') + '\n');
 
 // --- _Footer ---
 writeFileSync(join(wikiDir, '_Footer.md'),
-  '_ClassGuard — open-source school internet safety & classroom management. '
+  '_ClassHawk — open-source school internet safety & classroom management. '
   + 'This wiki mirrors the in-app Help Center (**Help** in the app sidebar). '
   + 'See [[Doc Status]] for page freshness._\n');
 
 // --- Home ---
 const home = [
-  '# ClassGuard Help Center\n',
-  'Welcome to the ClassGuard wiki — the documentation home for administrators, '
+  '# ClassHawk Help Center\n',
+  'Welcome to the ClassHawk wiki — the documentation home for administrators, '
   + 'teachers, and contributors. These guides mirror the in-app **Help Center**; '
   + 'each page notes the in-app location it documents and the version that last changed it.\n',
   '> New here? Start with **[[Dashboard]]**, then browse by area. Operations and '
@@ -152,7 +152,7 @@ writeFileSync(join(wikiDir, 'Home.md'), home.join('\n') + '\n');
 // --- Doc Status (the freshness index) ---
 const ds = [
   '# Doc Status\n',
-  `Generated for **ClassGuard v${VERSION}**. Each help page records the software `
+  `Generated for **ClassHawk v${VERSION}**. Each help page records the software `
   + 'version that last changed it. A page flagged ⚠️ has drifted '
   + `${STALE_MINOR_THRESHOLD}+ minor releases behind current and is worth a review.\n`,
   '> This wiki is published automatically with each release, see `scripts/wiki/README.md` in the repository.\n',

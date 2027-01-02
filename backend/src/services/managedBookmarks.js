@@ -57,7 +57,7 @@ async function explain(err, scope) {
   const fail = (message, setup) => Object.assign(new Error(message), setup && { setup });
 
   if (['unauthorized_client', 'access_denied', 'invalid_scope'].includes(code) || reasons.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT')) {
-    return fail('Google Admin has not given ClassGuard permission to read this yet.', { scope, clientId: key.client_id || null, api: enable });
+    return fail('Google Admin has not given ClassHawk permission to read this yet.', { scope, clientId: key.client_id || null, api: enable });
   }
   if (reasons.includes('SERVICE_DISABLED') || reasons.includes('accessNotConfigured')) {
     return fail(`The ${api.name} is not turned on in Google Cloud.`, { api: enable });

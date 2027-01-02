@@ -95,7 +95,7 @@ export function PaceFields({ value, onChange, cards, noDate }) {
       <span className="label">Pace</span>
       <Choice label="Pace" options={options} value={value.pace} onChange={pace => onChange({ ...value, pace })} />
       <p className="text-sm text-slate-600 mt-2">
-        {value.pace === 'date' ? 'Stays open after class. Students go at their own pace, at home too if they can reach ClassGuard there.'
+        {value.pace === 'date' ? 'Stays open after class. Students go at their own pace, at home too if they can reach ClassHawk there.'
           : value.pace === 'own' ? 'Students move through the slides themselves until the lesson ends.'
             : cards ? 'Open until you end the lesson, or the class is over.' : 'You choose the slide for everyone.'}
       </p>

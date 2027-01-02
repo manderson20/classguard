@@ -302,7 +302,7 @@ async function createBackup(passphrase, { includeEnvIdentity = false } = {}) {
 
 function parseHeader(buffer) {
   if (buffer.subarray(0, 4).toString() !== MAGIC) {
-    throw new Error('Not a ClassGuard backup file');
+    throw new Error('Not a ClassHawk backup file');
   }
   const headerLen = buffer.readUInt32BE(4);
   const header    = JSON.parse(buffer.subarray(8, 8 + headerLen).toString());
@@ -338,7 +338,7 @@ async function restoreBackup(buffer, passphrase, options = {}) {
   // restore there"); a NEWER format than this code knows may carry
   // sections with semantics we'd silently drop, so refuse those.
   if (header.formatVersion > FORMAT_VERSION) {
-    throw new Error(`This backup is format v${header.formatVersion}; this server only understands up to v${FORMAT_VERSION} — update ClassGuard first`);
+    throw new Error(`This backup is format v${header.formatVersion}; this server only understands up to v${FORMAT_VERSION} — update ClassHawk first`);
   }
 
   const { insertOrder, data, manualCategories = [], files = [], envIdentity = {} } = openPayload(rest, passphrase);
