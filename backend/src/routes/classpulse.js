@@ -4,6 +4,7 @@ const { authenticate } = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { generateUniqueJoinCode, calcPulseScore, aggregateResponses, buildSessionReport } = require('../services/classpulse');
 const { readWork, KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, cleanTries, triesOf, worth, resultOf, forStudents, readAnswer, parseDrawing, addInk, isRight, rightAnswer } = require('../services/classpulseAnswers');
+const { drawingAllowed, cleanOptions, saveOptions } = require('../services/classpulseQuestions');
 const cards = require('../services/classpulseCards');
 const pulseClass = require('../services/classpulseClass');
 const run = require('../services/classpulseRun');
@@ -28,10 +29,6 @@ const JPEG_SIG = Buffer.from([0xff, 0xd8, 0xff]);
 const redis  = require('../redis');
 
 const by = req => ({ staffId: req.user.userId, adminId: req.user.impersonatedBy?.id });
-
-// Hard cap on options per question — prevents loop-bound injection from
-// unbounded user-supplied arrays and keeps the DB sane.
-const MAX_OPTIONS = 26;
 
 const router = Router();
 
@@ -90,11 +87,6 @@ async function studentPage(pageId, session, whole) {
 async function inkOn(sessionId, pageId) {
   const { rows: [ink] } = await query(`SELECT version, items FROM classpulse_ink WHERE session_id = $1 AND page_id = $2`, [sessionId, pageId]);
   return ink || { version: 0, items: [] };
-}
-
-async function drawingAllowed() {
-  const { rows: [row] } = await query(`SELECT value FROM settings WHERE key = 'classpulse_drawing_enabled'`);
-  return row?.value !== 'false';
 }
 
 // ---------------------------------------------------------------------------
@@ -642,13 +634,40 @@ router.post('/lessons/:lessonId/import-slides', ownGoogleFiles, async (req, res)
   }
 });
 
+const studentsIn = async lessonId => (await query(
+  "SELECT 1 FROM classpulse_sessions WHERE lesson_id = $1 AND status = 'active' AND NOT is_practice LIMIT 1", [lessonId])).rows.length > 0;
+
+// Open in ClassGuard, from the panel in Google Slides: the person's own lesson with
+// this presentation, brought up to date, or a new one.
+router.post('/open-slides', ownGoogleFiles, async (req, res) => {
+  const { userId, email } = req.user;
+  const deck = req.body.presentation_id;
+  if (typeof deck !== 'string' || !/^[\w-]{20,200}$/.test(deck)) return res.status(400).json({ error: 'That isn’t a Google Slides presentation' });
+  const { rows: [old] } = await query(
+    `SELECT id FROM classpulse_lessons l WHERE teacher_id = $1 AND status <> 'archived' AND (google_presentation_id = $2
+       OR EXISTS (SELECT 1 FROM classpulse_pages p WHERE p.lesson_id = l.id AND p.google_presentation_id = $2))
+     ORDER BY updated_at DESC LIMIT 1`, [userId, deck]);
+  let made;
+  try {
+    if (old) {
+      if (await studentsIn(old.id)) return res.json({ id: old.id, busy: true });
+      return res.json({ id: old.id, updated: await googleSlides.updateFromGoogle(email, old.id) });
+    }
+    ({ rows: [made] } = await query("INSERT INTO classpulse_lessons (teacher_id, title) VALUES ($1, 'Untitled Lesson') RETURNING id", [userId]));
+    const { title, skipped } = await googleSlides.importPresentation(email, deck, made.id);
+    await query('UPDATE classpulse_lessons SET title = COALESCE($2, title) WHERE id = $1', [made.id, title?.trim().slice(0, 200) || null]);
+    res.status(201).json({ id: made.id, skipped });
+  } catch (err) {
+    if (made) await query('DELETE FROM classpulse_lessons WHERE id = $1', [made.id]);
+    res.status(err.status || 502).json({ error: err.status ? err.message : `Google Slides didn’t answer as expected: ${err.message}` });
+  }
+});
+
 // Newer pictures and new slides from the presentations this lesson came from.
 router.post('/lessons/:lessonId/update-slides', ownGoogleFiles, async (req, res) => {
   const { lessonId } = req.params;
   if (!await ownsLesson(lessonId, req.user.userId, !ownClassesOnly(req))) return res.status(403).json({ error: 'Forbidden' });
-  const { rows: [live] } = await query(
-    "SELECT 1 FROM classpulse_sessions WHERE lesson_id = $1 AND status = 'active' AND NOT is_practice LIMIT 1", [lessonId]);
-  if (live) return res.status(409).json({ error: 'Students are in this lesson right now. End it first, then update the slides.' });
+  if (await studentsIn(lessonId)) return res.status(409).json({ error: 'Students are in this lesson right now. End it first, then update the slides.' });
   try {
     const result = await googleSlides.updateFromGoogle(req.user.email, lessonId);
     res.json({ ...result, pages: (await getLessonDetail(lessonId)).pages });
@@ -777,9 +796,9 @@ router.post('/lessons/:lessonId/duplicate', async (req, res) => {
 
       for (const q of page.questions) {
         const { rows: [newQ] } = await client.query(
-          `INSERT INTO classpulse_questions (page_id, question_type, prompt, settings, position, points, at_seconds, tries, off_per_try, lowest_score)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-          [newPage.id, q.question_type, q.prompt, q.settings, q.position, q.points, q.at_seconds, q.tries, q.off_per_try, q.lowest_score]
+          `INSERT INTO classpulse_questions (page_id, question_type, prompt, settings, position, points, at_seconds, tries, off_per_try, lowest_score, google_hash)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+          [newPage.id, q.question_type, q.prompt, q.settings, q.position, q.points, q.at_seconds, q.tries, q.off_per_try, q.lowest_score, q.google_hash]
         );
 
         for (const o of q.options) {
@@ -1257,15 +1276,6 @@ router.delete('/lessons/:lessonId/pages/:pageId', async (req, res) => {
   res.status(204).end();
 });
 
-
-// The options a teacher sent, or null when there are none to change. A poll has no right answer.
-function cleanOptions(kind, options) {
-  if (!Array.isArray(options)) return null;
-  if (!WITH_OPTIONS.includes(kind)) return [];
-  return options.filter(o => typeof o?.text === 'string' && o.text.trim()).slice(0, MAX_OPTIONS)
-    .map(o => ({ id: o.id, text: o.text.trim().slice(0, 300), is_correct: kind !== 'poll' && o.is_correct === true }));
-}
-
 // ---------------------------------------------------------------------------
 // Questions — Create
 // ---------------------------------------------------------------------------
@@ -1378,26 +1388,7 @@ router.put('/questions/:questionId', async (req, res) => {
     );
 
     if (options !== null) {
-      // An option keeps its id, so that answers already given still point to it.
-      // The positions move out of the way first, because each may be used once.
-      const { rows: old } = await client.query(
-        `UPDATE classpulse_question_options SET position = -position - 1 WHERE question_id = $1 RETURNING id`, [questionId]);
-      const left = new Set(old.map(o => o.id));
-      for (const [i, o] of options.entries()) {
-        if (left.delete(o.id)) {
-          await client.query(
-            `UPDATE classpulse_question_options SET text = $2, is_correct = $3, position = $4 WHERE id = $1`,
-            [o.id, o.text, o.is_correct, i + 1]
-          );
-        } else {
-          await client.query(
-            `INSERT INTO classpulse_question_options (question_id, text, is_correct, position)
-             VALUES ($1,$2,$3,$4)`,
-            [questionId, o.text, o.is_correct, i + 1]
-          );
-        }
-      }
-      await client.query(`DELETE FROM classpulse_question_options WHERE question_id = $1 AND position < 0`, [questionId]);
+      await saveOptions(client, questionId, options);
     }
   });
 

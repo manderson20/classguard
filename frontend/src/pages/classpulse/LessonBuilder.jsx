@@ -195,6 +195,21 @@ function LessonHeader({ lesson, onSaved, canPresent, children }) {
 // ---------------------------------------------------------------------------
 // Main LessonBuilder
 // ---------------------------------------------------------------------------
+const count = (n, one, many) => n ? `${n} ${n === 1 ? one : many}` : null;
+// What an update from Google Slides did
+function WhatChanged({ changed, added, questions, skipped = [], gone = [], made, busy }) {
+  if (busy) return <><strong>Students are in this lesson right now.</strong> Your changes in Google Slides aren’t here yet. End the lesson, then click Update from Google Slides.</>;
+  const list = [count(changed, 'new picture', 'new pictures'), count(added, 'slide added', 'slides added'), count(questions, 'question from Google Slides', 'questions from Google Slides')].filter(Boolean);
+  const many = gone.length !== 1;
+  return (
+    <>
+      {made ? <strong>Your lesson is ready.</strong> : list.length ? <><strong>Updated from Google Slides.</strong> {list.join(', ')}. What you wrote here is still there.</> : <strong>Nothing changed in Google Slides.</strong>}
+      {skipped.length > 0 && ` The question in Google Slides wasn’t used on ${skipped.length === 1 ? 'slide' : 'slides'} ${skipped.join(', ')}. ${made ? 'Open it in the panel there, and save it again.' : 'The one here was written in ClassGuard, or students have answered it.'}`}
+      {gone.length > 0 && ` ${many ? 'Slides' : 'Slide'} ${gone.map(p => p.number).join(', ')} ${many ? 'aren’t' : 'isn’t'} in Google Slides any more. Delete ${many ? 'them' : 'it'} here if you don’t need ${many ? 'them' : 'it'}.`}
+    </>
+  );
+}
+
 export default function LessonBuilder() {
   const { id: lessonId } = useParams();
   const navigate = useNavigate();
@@ -219,10 +234,22 @@ export default function LessonBuilder() {
   const [creating,   setCreating]   = useState(false);
   const [updated, setUpdated] = useState(null); // what the last update from Google Slides changed
 
+  const deck = params.get('slides'); // opened from the ClassGuard panel in Google Slides
+
   // Create a brand-new lesson then redirect into edit mode
   useEffect(() => {
     if (!isNew) return;
     setCreating(true);
+    if (deck) {
+      api.post('/classpulse/open-slides', { presentation_id: deck })
+        .then(({ id, updated, skipped, busy }) => {
+          setCreating(false);
+          setUpdated(updated || (busy ? { busy } : skipped?.length ? { made: true, skipped, gone: [] } : null));
+          navigate(`/classpulse/lessons/${id}/edit`, { replace: true });
+        })
+        .catch(e => { setError(e.message || 'The presentation wasn’t opened'); setCreating(false); setLoading(false); });
+      return;
+    }
     api.post('/classpulse/lessons', { title: kind === 'cards' ? 'Untitled Flashcards' : 'Untitled Lesson', kind })
       .then(created => {
         // React Router preserves this component's state across the
@@ -239,7 +266,7 @@ export default function LessonBuilder() {
         setCreating(false);
         setLoading(false);
       });
-  }, [isNew, navigate, kind, fromGoogle]);
+  }, [isNew, navigate, kind, fromGoogle, deck]);
 
   // Fetch lesson (only when we have a real ID).
   // Guard on isNew only — not on creating, which stays true until the component
@@ -436,12 +463,7 @@ export default function LessonBuilder() {
 
       {updated && (
         <div role="status" className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 mb-5 text-sm text-green-900 flex items-start gap-4">
-          <p className="flex-1">
-            {updated.changed || updated.added
-              ? <><strong>Updated from Google Slides.</strong> {[updated.changed && `${updated.changed} new ${updated.changed === 1 ? 'picture' : 'pictures'}`, updated.added && `${updated.added} ${updated.added === 1 ? 'slide' : 'slides'} added`].filter(Boolean).join(', ')}. Your questions are still there.</>
-              : <strong>Nothing changed in Google Slides.</strong>}
-            {updated.gone.length > 0 && ` ${updated.gone.length === 1 ? 'Slide' : 'Slides'} ${updated.gone.map(p => p.number).join(', ')} ${updated.gone.length === 1 ? 'isn’t' : 'aren’t'} in Google Slides any more. Delete ${updated.gone.length === 1 ? 'it' : 'them'} here if you don’t need ${updated.gone.length === 1 ? 'it' : 'them'}.`}
-          </p>
+          <p className="flex-1"><WhatChanged {...updated} /></p>
           <button type="button" onClick={() => setUpdated(null)} className="font-semibold hover:underline">Close</button>
         </div>
       )}
