@@ -31,6 +31,7 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /auth/refresh',
   'DELETE /auth/logout',
   'POST /impersonation/end',
+  'GET /site-address/hello/:token', // asked by the server itself
   // Own data only, any signed-in person
   'GET /lesson-notes/:id', // shared with the student's class
   'GET /lesson-notes/:id/pdf',

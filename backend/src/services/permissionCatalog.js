@@ -125,6 +125,7 @@ const PERMISSION_CATALOG = [
   { key: 'integrations',      label: 'Integrations',         section: 'System', actions: VIEW_EDIT },
   { key: 'api_tokens',        label: 'API Tokens',           section: 'System', actions: ALL, sensitive: true },
   { key: 'ha_monitoring',     label: 'High Availability & System Updates', section: 'System', actions: VIEW, hint: 'Adding, changing and removing servers, failover, updates and choosing between stable and development versions stay with super admins.' },
+  { key: 'site_address',      label: 'Site Address',         section: 'System', actions: VIEW_EDIT, sensitive: true, hint: 'View shows the address and which devices, with the names of their users, still use the old one. Edit moves the whole school to another address. Also needs High Availability & System Updates View.' },
   { key: 'vpn_config',        label: 'VPN',                  section: 'System', actions: ALL },
   { key: 'ntp_monitoring',    label: 'Time Server (NTP)',                  section: 'System', actions: ALL },
   { key: 'system_health',     label: 'System Health',        section: 'System', actions: VIEW },

@@ -73,6 +73,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import NewAddressBanner from './NewAddressBanner';
 import PassiveModeBanner from './PassiveModeBanner';
 import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
@@ -1153,6 +1154,7 @@ export default function Layout() {
       {/* Main content */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden" inert={isDrawer}>
         <PassiveModeBanner />
+        <NewAddressBanner />
         <ImpersonationBanner user={user} navigate={navigate} />
         {can('ha_monitoring.view') && <UpdateStatusBar />}
         <UrgentAlertBanner socket={socket} navigate={navigate} />

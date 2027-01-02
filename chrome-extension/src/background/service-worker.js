@@ -3,7 +3,7 @@
 // tab activity reporting, keyword sync, screenshot capture, and real-time WebSocket.
 
 import { getGoogleToken, getStoredJWT, getStoredUser, storeAuth, clearAuth } from '../lib/auth.js';
-import { apiFetch, getServerUrl }  from '../lib/api.js';
+import { apiFetch, findServer, followServer, getServerOrigins, getServerUrl } from '../lib/api.js';
 import { enforcePolicy }           from '../lib/rules.js';
 import { checkOpened, checkOpenPages, checkPage, holdLock } from '../lib/openPages.js';
 import { applyLockdownState, dropExpiredLockdown, registerLockdownListeners, sendEvents } from '../lib/lockdownGuard.js';
@@ -13,7 +13,7 @@ import { fixSearchUrl }           from '../lib/googleSearch.js';
 import { handleSiteReply }        from '../lib/siteCheck.js';
 import { askForPictures, checkImage, sendHits, withImagesCovered } from '../lib/imageCheck.js';
 import { checkOpening, forgetBlocked, forgetIfChanged, rememberBlocked } from '../lib/siteLists.js';
-import { connectSocket, isConnected } from '../lib/socket.js';
+import { connectSocket, disconnectSocket, isConnected } from '../lib/socket.js';
 import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
 import { deviceId } from '../lib/deviceId.js';
 import { showUnblockAnswers } from '../lib/unblockAnswers.js';
@@ -332,7 +332,10 @@ const THUMB_MAX_WIDTH = 480;
 
 async function captureForLiveView(size = 'full') {
   const jwt = await getStoredJWT();
-  if (!jwt) return;
+  if (!jwt) {
+    if (await findServer()) await authenticate();
+    return;
+  }
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -741,7 +744,18 @@ async function sendHeartbeat() {
     await screenTimeSent(screenTime, reply);
     await setAiChatRecording(reply?.record_ai_chats === true);
     await showUnblockAnswers(reply?.unblock_answers);
-  } catch {}
+    if (await followServer(reply?.addresses)) await onNewAddress();
+  } catch (err) {
+    // An error from the server is an answer.
+    if (!err.status && await findServer()) await onNewAddress();
+  }
+}
+
+// The live connection is made again by the next policy sync, within a minute.
+async function onNewAddress() {
+  disconnectSocket();
+  await syncPolicy();
+  await sendHeartbeat();
 }
 
 // Whether AI chats are recorded for this person. content/ai-chat.js watches
@@ -787,12 +801,10 @@ async function handleMessage(msg, sender) {
     // on the configured server origin — sender.url is set by Chrome, not the
     // page, so a lookalike page on another host can't request it.
     case 'CG_GET_PULSE_AUTH': {
-      const serverUrl = await getServerUrl();
-      if (!serverUrl || !sender?.url) return { token: null };
+      if (!sender?.url) return { token: null };
       try {
         const sen = new URL(sender.url);
-        const srv = new URL(serverUrl);
-        if (sen.origin !== srv.origin || !sen.pathname.startsWith('/pulse/')) {
+        if (!(await getServerOrigins()).includes(sen.origin) || !sen.pathname.startsWith('/pulse/')) {
           return { token: null };
         }
       } catch {

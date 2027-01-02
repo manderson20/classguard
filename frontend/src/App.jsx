@@ -259,6 +259,7 @@ export default function App() {
         <Route path="/admin/ha/shared-address" element={<HaPage page="shared-address" />} />
         <Route path="/admin/ha/automatic-promotion" element={<HaPage page="automatic-promotion" />} />
         <Route path="/admin/ha/replication" element={<HaPage page="replication" />} />
+        <Route path="/admin/ha/site-address" element={<HaPage page="site-address" />} />
         <Route path="/admin/ha/certificate" element={<HaPage page="certificate" />} />
         <Route path="/admin/ha/firewall" element={<HaPage page="firewall" />} />
         <Route path="/admin/system-updates"         element={<SystemUpdatesPage />} />

@@ -321,6 +321,11 @@ Go to **Admin → High Availability & Config → TLS Certificate** and either:
   Manual Challenge**, add the TXT record it gives you wherever your DNS is
   hosted, then click **Confirm** once it's published.
 
+### Change the domain later
+
+Use **Admin → High Availability → Site Address**. It keeps the old and the new
+name working side by side, on every server, until you remove the old one.
+
 ### Configure (API, if you'd rather script it)
 
 ```bash

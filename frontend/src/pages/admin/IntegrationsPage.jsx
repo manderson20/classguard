@@ -1264,7 +1264,9 @@ function ExtensionOAuthSection({ extensionId }) {
 function ExtensionSection() {
   const [copied, setCopied] = useState('');
   const [extensionId, setExtensionId] = useState(null);
-  const serverUrl = window.location.origin;
+  // Not the one this page is open at, which can be the old one or a server's own.
+  const { data: build } = useQuery({ queryKey: ['extension-build-config'], queryFn: () => api.get('/extension/build-config').catch(() => null) });
+  const serverUrl = build?.publicUrl?.startsWith('https://') ? build.publicUrl.replace(/\/+$/, '') : window.location.origin;
   // Google Admin wants each setting's value inside "Value":
   // https://chromium.org/administrators/configuring-policy-for-extensions
   const policy = JSON.stringify({ serverUrl: { Value: serverUrl } }, null, 2);

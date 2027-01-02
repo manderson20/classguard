@@ -12,7 +12,7 @@
 // Sites in a category a teacher blocks for one class are asked about too. They
 // are kept apart, because those close whatever the school allows, and also
 // while Passive Mode is on.
-import { apiFetch, getServerUrl } from './api.js';
+import { apiFetch, getServerOrigins } from './api.js';
 
 const OPEN_KEY = 'cg_open_sites';
 export const BLOCKED_KEY = 'cg_blocked_sites';
@@ -102,7 +102,7 @@ export async function checkOpening({ tabId, url }, policy, onBlocked) {
   // still close a part of such a site, which a lower level's page address could open.
   const districtOpens = policy.closest && exactness(host, policy.final.allow) > exactness(host, policy.final.deny);
   if (!teacher && (policy.closest ? districtOpens : on(policy.mode === 'lesson' ? policy.schoolAllowDomains : policy.resolvedAllowDomains))) return;
-  if (host === hostOf(await getServerUrl())) return;
+  if ((await getServerOrigins()).some(o => hostOf(o) === host)) return;
   const known = await blockedSites(policy);
   // A rule already stops it. An allowed web address can outrank that rule.
   const pages = policy.closest && (policy.resolvedUrlRules || []).some(r => r.rule_type !== 'deny');

@@ -151,6 +151,7 @@ export const PAGE_ACCESS = {
   '/admin/ha/shared-address': 'ha_monitoring.view',
   '/admin/ha/automatic-promotion': 'ha_monitoring.view',
   '/admin/ha/replication': 'ha_monitoring.view',
+  '/admin/ha/site-address': 'site_address.view',
   '/admin/ha/certificate': 'ha_monitoring.view',
   '/admin/ha/firewall': 'ha_monitoring.view',
   '/admin/system-updates': 'ha_monitoring.view',

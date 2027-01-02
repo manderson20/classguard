@@ -10,6 +10,7 @@ const { isClassroom } = require('../services/permissionCatalog');
 const { namesFor: placeNames } = require('../services/places');
 const { getServiceAccountAuth, getOuRoleRules, resolveAccountFromOu, ACCOUNT_TYPE_SQL } = require('../services/google');
 const { getGoogleConfig, refusal } = require('../services/googleSignIn');
+const siteMove = require('../services/siteMove');
 const { googleAddress } = require('../services/peopleSync');
 const signIns = require('../services/signIns');
 const { hashPassword, verifyPassword } = require('../services/passwordHash');
@@ -154,6 +155,12 @@ router.post('/google', perAddress, async (req, res) => {
       });
     }
 
+    // The page sent the person to Google with the address it was opened at, and
+    // Google wants the same one here. ClassHawk can have two, see siteMove.js.
+    const host = String(req.get('host') || '').toLowerCase().replace(/:443$/, '');
+    const redirectUri = host !== siteMove.hostOf(goog.redirectUri) && (await siteMove.names()).includes(host)
+      ? `https://${host}/auth/callback` : goog.redirectUri;
+
     // Exchange the authorization code for tokens using fetch directly.
     // gaxios 6.x (used by google-auth-library's getToken()) passes its full
     // options object to the native fetch, which triggers ERR_STREAM_PREMATURE_CLOSE
@@ -165,12 +172,13 @@ router.post('/google', perAddress, async (req, res) => {
         code,
         client_id:     goog.clientId,
         client_secret: goog.clientSecret,
-        redirect_uri:  goog.redirectUri,
+        redirect_uri:  redirectUri,
         grant_type:    'authorization_code',
       }),
     });
     const tokens = await tokenRes.json();
     if (tokens.error) throw new Error(tokens.error_description || tokens.error);
+    siteMove.googleWorked(host).catch(err => console.error('[site-move]', err.message));
 
     // Use OAuth2Client only for verifyIdToken (fetches Google's public keys via GET — unaffected by the gaxios bug)
     const oauthClient = new OAuth2Client(goog.clientId);

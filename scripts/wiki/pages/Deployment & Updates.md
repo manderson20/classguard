@@ -79,3 +79,7 @@ Configuration and identity material are exported via the encrypted backup workfl
 
 ---
 _[[Home]] · ClassHawk Help Center_
+
+## Changing the web address
+
+**High Availability > Site Address** moves ClassHawk to another domain name. Both names work, with one certificate, until the old one is removed. Every server follows from the shared database, so there is nothing to change in an environment file. See [[Change the Site Address]].

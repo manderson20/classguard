@@ -355,7 +355,7 @@ async function applyPulse(policy, open) {
     if (!(await blockedBySchool(VIDEO_HOSTS[kind], plain)).length) policy.pulseVideos = [...(policy.pulseVideos || []), ...open.videos.filter(v => v.kind === kind)];
   }
   const list = policy.mode === 'lesson' ? 'resolvedAllowDomains' : 'lessonAllowDomains';
-  policy[list] = [...new Set([...(policy[list] || []), open.host])];
+  policy[list] = [...new Set([...(policy[list] || []), ...open.hosts])];
 }
 
 // What a teacher set for the class that is going on, on top of the student's

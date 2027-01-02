@@ -8,6 +8,7 @@ const { query } = require('../db');
 const redis = require('../redis');
 const events = require('../events');
 const { publicUrl } = require('./publicUrl');
+const siteMove = require('./siteMove');
 const { lockerName } = require('./screenLock');
 const { KINDS } = require('./classpulseAnswers');
 const { HOSTS: VIDEO_HOSTS, toOpen } = require('./classpulseVideo');
@@ -25,7 +26,10 @@ async function openIn(lessonSessionId) {
   const { url } = await publicUrl();
   const base = url.replace(/\/+$/, '');
   if (!URL.canParse(base)) return null;
-  return { url: `${base}/pulse/${session.join_code}`, host: new URL(base).hostname, websites: session.websites, videos: await toOpen(session.id) };
+  const host = new URL(base).hostname;
+  // During a change of address, a student's Chrome can still be on the other one.
+  const names = await siteMove.names();
+  return { url: `${base}/pulse/${session.join_code}`, hosts: names.includes(host) ? names : [host], websites: session.websites, videos: await toOpen(session.id) };
 }
 
 async function runningClass(classId) {

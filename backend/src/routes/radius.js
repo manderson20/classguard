@@ -1157,13 +1157,13 @@ router.post('/certificates/generate-ca', ...superauth, async (req, res) => {
 // The Apple profile to upload to an MDM. It contains the enrollment challenge.
 router.get('/certificates/profile', ...superauth, async (req, res) => {
   try {
-    const [cfg, serverName] = await Promise.all([radiusCerts.getConfig(), radiusCerts.getServerName()]);
-    const missing = radiusCerts.missingSetup(cfg, serverName);
+    const [cfg, serverNames] = await Promise.all([radiusCerts.getConfig(), radiusCerts.getServerNames()]);
+    const missing = radiusCerts.missingSetup(cfg, serverNames[0]);
     if (missing) return res.status(400).json({ error: missing });
     res.set('Content-Type', 'application/x-apple-aspen-config');
     res.set('Content-Disposition', 'attachment; filename="classguard-wifi.mobileconfig"');
     res.send(radiusCerts.buildAppleProfile({
-      ssid: cfg.ssid, serverName, challenge: cfg.scep_challenge, caCertPem: cfg.ca_cert_pem,
+      ssid: cfg.ssid, serverNames, challenge: cfg.scep_challenge, caCertPem: cfg.ca_cert_pem,
     }));
   } catch (err) { res.status(500).json({ error: err.message }); }
 });

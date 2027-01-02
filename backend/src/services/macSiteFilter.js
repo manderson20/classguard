@@ -11,6 +11,7 @@
 const crypto = require('crypto');
 const { query } = require('../db');
 const redis = require('../redis');
+const siteMove = require('./siteMove');
 const { assignedUser } = require('./macAppUse');
 const { includesNeverLocked } = require('./neverLocked');
 const { resolvePolicy } = require('./policyResolver');
@@ -156,7 +157,7 @@ async function answer({ serial, host: name, app, ip, config }) {
   const base = { on: true, administrators: config.gate_administrators, rev: context.rev };
   if (!name) return base;
   const host = cleanHost(name);
-  if (!host || host === hostOf(config.server_url)) return { ...base, blocked: false, seconds: KEEP_ALLOWED_S };
+  if (!host || host === hostOf(config.server_url) || (await siteMove.names()).includes(host)) return { ...base, blocked: false, seconds: KEEP_ALLOWED_S };
   const reason = await blockReason(host, app, context, {
     hasOverride: async (h) => !!(await redis.exists(`classguard:override:${ip.replace('::ffff:', '')}:${h}`)),
     category: getCategoryForDomain,

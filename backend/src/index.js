@@ -127,6 +127,9 @@ app.use(require('./middleware/impersonationAudit').impersonationAuditLogger);
 // Writes down what staff change, for ClassGuard Usage > Changes. Before every router too.
 app.use(require('./middleware/changeRecorder').changeRecorder);
 
+// During a change of address: who still uses the old one.
+app.use(require('./services/siteMove').watch);
+
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
@@ -178,6 +181,7 @@ app.use('/api/v1/roster',        require('./routes/roster'));
 app.use('/api/v1/schools',       require('./routes/schools'));
 app.use('/api/v1/radius',        require('./routes/radius'));
 app.use('/api/v1/tls',           require('./routes/tls'));
+app.use('/api/v1/site-address',  require('./routes/siteAddress'));
 app.use('/api/v1/analytics',     require('./routes/analytics'));
 app.use('/api/v1/fleet',         require('./routes/fleet'));
 app.use('/api/v1/device-protection', require('./routes/deviceProtection'));
