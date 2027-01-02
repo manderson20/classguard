@@ -200,8 +200,8 @@ Tell @{ control = @{ test = @{ id = 't1'; seconds = 600; allowed_apps = @('calc.
 Start-Sleep 3; Picture test-warning
 WaitFor 1 'the student gets time to save' { (Theirs 'notepad.exe') -ge 1 }
 WaitFor 25 'then other apps close' { (Theirs 'notepad.exe') -eq 0 }
-Picture test-asking
-Start-Sleep 18; Picture during-test
+Start-Sleep 2; Picture test-asking
+Start-Sleep 16; Picture during-test
 WaitFor 2 'unsaved work stays open, out of sight' { (Theirs 'mspaint.exe') -ge 1 }
 AsStudent 'notepad.exe'; Start-Sleep 5
 WaitFor 5 'a new app closes at once' { (Theirs 'notepad.exe') -eq 0 }
@@ -210,7 +210,7 @@ if ($calculator) { WaitFor 2 'the calculator stays open' { (Theirs $calculator.P
 Tell @{ control = @{ test = $null } }; Start-Sleep 2
 AsStudent 'notepad.exe'; Start-Sleep 5
 WaitFor 10 'apps open again after the test' { (Theirs 'notepad.exe') -ge 1 }
-Get-Process mspaint, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process mspaint, notepad, calc, win32calc, CalculatorApp -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
 
 Set-Content C:\try\typed.txt ''
