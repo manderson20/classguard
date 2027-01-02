@@ -30,6 +30,7 @@ Every page fits an iPhone and an iPad, upright and sideways.
 
 - The wallboard, account type rules, backup files, report dates and the list of one subnet's addresses were wider than a phone's screen.
 - The windows for a new class, adding students, adding a user and network details couldn't scroll on a small screen.
+- The list at the top of the menu could show white text on a light background in Safari on an iPad.
 - A student who opened ClassGuard's home page was sent back and forth without end. Now My Lesson opens.
 
 ### Internal

@@ -1074,7 +1074,7 @@ export default function Layout() {
             <select
               value={currentNavView}
               onChange={e => { setNavView(e.target.value); setOpenCategory(null); }}
-              className="w-full bg-slate-800 text-white text-[12px] font-medium rounded-md py-1.5 px-2 border border-slate-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="dark-select w-full bg-slate-800 text-white text-[12px] font-medium rounded-md py-1.5 px-2 border border-slate-700 focus:outline-none focus:ring-1 focus:ring-primary-500"
             >
               {navViewOptions.map(v => (
                 <option key={v.value} value={v.value} className="bg-slate-800 text-white">

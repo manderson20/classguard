@@ -56,8 +56,13 @@ async function visit(email, device) {
       await page.goto(path, { waitUntil: 'networkidle' }).catch(err => wrong.push(err.message.split('\n')[0]));
       for (const sideways of [false, true]) {
         if (sideways) await page.setViewportSize({ width: height, height: width });
-        await page.waitForTimeout(150);
-        for (const problem of await page.evaluate(misfits)) wrong.push(`${sideways ? 'sideways' : 'upright'}: ${problem}`);
+        // A chart takes a moment to follow when the screen turns.
+        let problems;
+        for (let i = 0; i < 20 && (!problems || problems.length); i++) {
+          await page.waitForTimeout(150);
+          problems = await page.evaluate(misfits);
+        }
+        for (const problem of problems) wrong.push(`${sideways ? 'sideways' : 'upright'}: ${problem}`);
       }
       finger ||= await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
       if (!wrong.length) good++;

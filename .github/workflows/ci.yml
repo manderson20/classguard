@@ -128,12 +128,6 @@ jobs:
         run: npm ci
         working-directory: tests/server
 
-      # As root, like the run below, so that it finds it.
-      - name: Install Safari's engine
-        timeout-minutes: 10
-        run: sudo env "PATH=$PATH" npx playwright-core install --with-deps webkit
-        working-directory: tests/server
-
       # On main itself, the version before this one.
       - name: Install the stable version, update it and check everything
         run: sudo env "PATH=$PATH" bash tests/server/run.sh ${{ github.ref == 'refs/heads/main' && 'HEAD^1' || 'origin/main' }}
