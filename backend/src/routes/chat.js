@@ -40,6 +40,8 @@ function audited(user, permission, thread, values) {
   return `(EXISTS (SELECT 1 ${students}) AND NOT EXISTS (SELECT 1 ${students} AND NOT ${personIn(at, 'am.user_id', values)}))`;
 }
 async function mayAudit(user, permission, threadId) {
+  if (can(user, permission)) return true;
+  if (!limitsOf(user, permission)) return false;
   const values = [threadId];
   return (await query(`SELECT ${audited(user, permission, '$1::uuid', values)} AS yes`, values)).rows[0].yes;
 }

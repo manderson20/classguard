@@ -63,6 +63,7 @@ const maySeeClass = async (user, classId) => (can(user, 'my_classes.view') && aw
 async function withinReach(req, studentId) {
   const ways = waysOf(req);
   if (everywhere(ways)) return true;
+  if (!ways.length) return false;
   const values = [studentId];
   return (await query(`SELECT ${studentSql(ways, '$1::uuid', values)} AS yes`, values)).rows[0].yes;
 }

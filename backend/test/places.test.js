@@ -380,6 +380,28 @@ test('a limited auditor reads and hides only conversations where every student i
   assert.equal((await hide(high)).status, 200);
 });
 
+test('people whose roles have no limit read chats and tests as before', options, async () => {
+  await person('colleague', 'teacher');
+  await person('wholeDistrict', 'staff');
+  await setRoles('wholeDistrict', 'staff', [P.all]);
+  const cls = await classOf('middle');
+  const thread = await insert('chat_threads', { type: 'direct', class_id: cls.id, created_by: P.teacher.id });
+  for (const [who, role] of [['middle', 'student'], ['teacher', 'teacher']]) await insert('chat_thread_members', { thread_id: thread.id, user_id: P[who].id, role });
+  const message = sender => insert('chat_messages', { thread_id: thread.id, sender_id: P[sender].id, body: 'x', attachment_path: `${tag}.txt`, attachment_name: 'x.txt' });
+  const shared = await message('teacher');
+  const file = async who => (await call(who, 'GET', `/chat/messages/${shared.id}/attachment`)).status;
+  for (const who of ['boss', 'wholeDistrict', 'teacher', 'middle']) assert.equal(await file(who), 404, `${who} may, but there is no such file on disk`);
+  for (const who of ['colleague', 'high']) assert.equal(await file(who), 403, who);
+  assert.equal((await call('colleague', 'DELETE', `/chat/messages/${shared.id}`)).status, 403);
+  for (const who of ['teacher', 'boss', 'wholeDistrict']) assert.equal((await call(who, 'DELETE', `/chat/messages/${(await message('teacher')).id}`)).status, 200, who);
+
+  const locked = await insert('lockdown_sessions', { student_id: P.middle2.id, teacher_id: P.teacher.id, target_url: 'https://example.org' });
+  const events_ = async who => (await call(who, 'GET', `/lockdown/${locked.id}/events`)).status;
+  assert.deepEqual([await events_('teacher'), await events_('boss'), await events_('colleague')], [200, 200, 403]);
+  assert.equal((await call('colleague', 'DELETE', `/lockdown/${locked.id}`)).status, 403);
+  assert.equal((await call('teacher', 'DELETE', `/lockdown/${locked.id}`)).status, 200);
+});
+
 test('a limited role opens no other page, whatever the role holds', options, async () => {
   const closed = guarded().filter(r => r.method === 'GET' && r.access.some(a => a.resolve && !a.places));
   const classroom = [...AREAS.values()].filter(a => a.section === 'Classroom').map(a => a.key);
