@@ -213,18 +213,19 @@ async function insertBrowserHistoryRows(records) {
   const actions          = records.map(r => r.action            || null);
   const blockReasons     = records.map(r => r.block_reason      || null);
   const isDirectIps      = records.map(r => r.is_direct_ip === '1' || r.is_direct_ip === true);
+  const closed           = records.map(r => r.event === 'closed');
   const visitedAts       = records.map(r =>
     r.ts ? new Date(parseInt(r.ts, 10)) : new Date()
   );
 
   try {
     await query(
-      `INSERT INTO browser_history (user_id, device_id, lesson_session_id, url, title, action, block_reason, is_direct_ip, visited_at)
+      `INSERT INTO browser_history (user_id, device_id, lesson_session_id, url, title, action, block_reason, is_direct_ip, closed, visited_at)
        SELECT * FROM unnest(
-         $1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::boolean[], $9::timestamptz[]
+         $1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::text[], $8::boolean[], $9::boolean[], $10::timestamptz[]
        )
        ON CONFLICT DO NOTHING`,
-      [userIds, deviceIds, lessonSessionIds, urls, titles, actions, blockReasons, isDirectIps, visitedAts]
+      [userIds, deviceIds, lessonSessionIds, urls, titles, actions, blockReasons, isDirectIps, closed, visitedAts]
     );
   } catch (err) {
     // Same reasoning as insertDnsLogBatch above: one malformed record fails

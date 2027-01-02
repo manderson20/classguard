@@ -10,13 +10,14 @@ const ACTIONS = {
   ai_chat_viewed:         ['info', 'AI Chat Opened'],
   ai_chat_reviewed:       ['good', 'AI Chat Reviewed'],
   ai_chat_deleted:        ['bad',  'AI Chat Deleted'],
+  history_exported:       ['info', 'History Exported'],
 };
 
 export default function DeviceViewAuditPage() {
   return (
     <ActionAudit title="Device View Audit" path="/live-view/audit" people={[['viewer', 'Viewer'], ['student', 'Person Viewed']]} actions={ACTIONS}>
-      Every time someone viewed a student&apos;s screen or screenshots, or opened an AI chat. Entries can&apos;t be edited or
-      deleted. <InstructionsLink to="device-view-audit" />
+      Every time someone viewed a student&apos;s screen or screenshots, opened an AI chat, or exported a student&apos;s
+      history. Entries can&apos;t be edited or deleted. <InstructionsLink to="device-view-audit" />
     </ActionAudit>
   );
 }

@@ -11,6 +11,7 @@ import Avatar from '../../components/Avatar';
 import { accountTypeLabel } from '../../lib/accountTypes';
 import { useAuth } from '../../contexts/AuthContext';
 import AccountOff from '../../components/admin/AccountOff';
+import ExportHistory from '../../components/admin/ExportHistory';
 import LiveViewModal from '../../components/LiveViewModal';
 import LockHistory from '../../components/LockHistory';
 import Modal from '../../components/Modal';
@@ -51,6 +52,7 @@ export default function UserDetail() {
   const [searchParams, setSearchParams] = useSearchParams(); // ?roles=1 opens Edit Roles
   const { user: viewer, can, canHere, startImpersonation } = useAuth();
   const [liveViewOpen, setLiveViewOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const canLiveView    = canHere('live_view.view');
   const isSuperAdmin   = viewer?.role === 'superadmin';
   const canImpersonate = can('impersonate_users.edit');
@@ -176,6 +178,7 @@ export default function UserDetail() {
       <PageHeader title={name} actions={<>
         <RowMenu text="More Actions" items={[
           student && (can('reports.view') || viewer?.limited?.includes('class_reports.view')) && { label: 'Generate Parent Filter Report', onClick: () => { setReportOpen(true); setReportError(null); } },
+          student && canHere('history_export.view') && { label: 'Export History', onClick: () => setExportOpen(true) },
           canImpersonate && user.role === 'teacher' && user.id !== viewer?.id && { label: 'View as This Teacher', onClick: viewAs, disabled: impersonate.isPending },
           isSuperAdmin && user.id !== viewer?.id && { label: 'Edit Roles', onClick: () => setSearchParams({ roles: 1 }) },
           isSuperAdmin && { label: 'Set / Reset Local Password', onClick: () => { setResetResult(null); setResetOpen(true); } },
@@ -348,6 +351,8 @@ export default function UserDetail() {
       {liveViewOpen && (
         <LiveViewModal student={user} onClose={() => setLiveViewOpen(false)} />
       )}
+
+      {exportOpen && <ExportHistory student={user} onClose={() => setExportOpen(false)} />}
 
       {reportOpen && (
         <Modal title="Parent Filter Report" onClose={() => setReportOpen(false)} footer={<>
