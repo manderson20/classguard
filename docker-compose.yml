@@ -328,6 +328,10 @@ services:
       dockerfile: Dockerfile
     container_name: classguard-frontend
     restart: unless-stopped
+    # Every request is logged. Without an end, many of them could fill the disk.
+    logging:
+      driver: json-file
+      options: { max-size: 50m, max-file: "5" }
     depends_on:
       api:
         condition: service_healthy
@@ -345,6 +349,11 @@ services:
       # itself fall through to the default_server block page instead of the
       # admin SPA, on both plain HTTP and (once a cert covers it) HTTPS.
       CLASSGUARD_DOMAIN: ${CLASSGUARD_DOMAIN:-}
+    # More ports for connections to the API, and used ones are free again after a
+    # second instead of a minute. Every live connection needs one.
+    sysctls:
+      net.ipv4.ip_local_port_range: "10240 65535"
+      net.ipv4.tcp_tw_reuse: "1"
     ports:
       - "80:80"
       - "443:443"
