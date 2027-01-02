@@ -23,7 +23,7 @@ function timeRemaining(endsAt) {
 
 export default function LockdownTests() {
   const queryClient = useQueryClient();
-  const { can } = useAuth();
+  const { can, canHere } = useAuth();
   const seesEveryone = can('classes.view');
 
   const { data: sessions = [], isLoading } = useQuery({
@@ -44,6 +44,7 @@ export default function LockdownTests() {
         <p className="text-slate-500 text-sm mt-0.5">
           {seesEveryone
             ? 'Every student currently locked into a test, in every school.'
+            : canHere('classes.view') ? 'Students of your schools and classes who are currently locked into a test.'
             : 'Students currently locked into a test from your classes.'}
         </p>
       </div>

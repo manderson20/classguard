@@ -8,17 +8,23 @@ const { resolvePolicy, resolveNetworkPolicy, blockedBySchool } = require('./poli
 const { normalizeSite, under } = require('./siteSuggest');
 const { getCategoryForDomain } = require('./categoryLookup');
 const dryRun = require('./dryRun');
+const { classSql, waysIn } = require('./classReach');
 
 const isUnder = (host, list) => list.some(d => under(host, d));
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const MAX_MINUTES = 720;
 
 // --- The list ---------------------------------------------------------------------
-// userId limits it to their own classes.
-async function list({ userId, onlyOwn, archived }) {
+// Their own classes, and those their roles reach (services/classReach.js).
+const OWN = id => `${id} IN (SELECT class_id FROM class_staff WHERE user_id = $1)`;
+async function list({ user, ways, archived }) {
+  const values = [user.userId, !!archived];
+  const may = classSql(waysIn(user, 'any_class.edit', ['my_classes.edit']), 'c.id', values);
+  const seen = classSql(ways, 'c.id', values);
   const { rows } = await query(
     `SELECT c.*, t.full_name AS teacher_name, into_c.name AS merged_into_name,
             EXISTS (SELECT 1 FROM class_staff cs WHERE cs.class_id = c.id AND cs.user_id = $1) AS mine,
+            (${OWN('c.id')} OR ${may}) AS may_teach,
             (SELECT COUNT(*)::int FROM class_members cm WHERE cm.class_id = c.id) AS student_count,
             (SELECT json_agg(u.full_name ORDER BY u.full_name) FROM class_teachers ct JOIN users u ON u.id = ct.user_id
               WHERE ct.class_id = c.id) AS co_teachers,
@@ -27,10 +33,10 @@ async function list({ userId, onlyOwn, archived }) {
      FROM classes c
      LEFT JOIN users t ON t.id = c.teacher_id
      LEFT JOIN classes into_c ON into_c.id = c.merged_into
-     WHERE (NOT $2 OR c.id IN (SELECT class_id FROM class_staff WHERE user_id = $1))
-       AND ($3 OR c.archived_at IS NULL)
+     WHERE (${OWN('c.id')} OR ${seen})
+       AND ($2 OR c.archived_at IS NULL)
      ORDER BY LOWER(c.name), c.period NULLS FIRST, c.id`,
-    [userId, onlyOwn, !!archived]
+    values
   );
   const ids = rows.map(c => c.id);
   const [times, devices] = await Promise.all([bells(ids), deviceCounts(ids)]);
@@ -67,17 +73,18 @@ async function endsAt(classId, ends) {
 }
 
 // --- People -----------------------------------------------------------------------
-async function findStudents({ userId, onlyOwn, search }) {
+async function findStudents({ userId, ways, search }) {
   const term = String(search || '').trim().replace(/[\\%_]/g, '\\$&');
   if (term.length < 2) return [];
+  const values = [userId, `%${term}%`];
   const { rows } = await query(
     `SELECT u.id, u.full_name, u.email,
             json_agg(json_build_object('id', c.id, 'name', c.name, 'period', c.period,
               'in_session', EXISTS (SELECT 1 FROM lesson_sessions ls WHERE ls.class_id = c.id AND ls.is_active))
               ORDER BY LOWER(c.name), c.period) AS classes
      FROM users u JOIN class_members cm ON cm.student_id = u.id JOIN classes c ON c.id = cm.class_id AND c.archived_at IS NULL
-     WHERE (u.full_name ILIKE $1 OR u.email ILIKE $1) AND (NOT $2 OR c.id IN (SELECT class_id FROM class_staff WHERE user_id = $3))
-     GROUP BY u.id ORDER BY u.full_name LIMIT 10`, [`%${term}%`, onlyOwn, userId]);
+     WHERE (u.full_name ILIKE $2 OR u.email ILIKE $2) AND (${OWN('c.id')} OR ${classSql(ways, 'c.id', values)})
+     GROUP BY u.id ORDER BY u.full_name LIMIT 10`, values);
   return rows;
 }
 

@@ -24,7 +24,7 @@ function StudentSearch({ everyone }) {
   const [text, setText] = useState('');
   const box = useRef(null);
   const term = text.trim();
-  const label = everyone ? 'Search all students' : 'Search my students';
+  const label = everyone ? 'Search students' : 'Search my students';
   const { data = [], isFetching } = useQuery({
     queryKey: ['my-students', term], queryFn: () => api.get(`/classes/students?search=${encodeURIComponent(term)}`), enabled: term.length >= 2,
   });
@@ -61,7 +61,7 @@ export default function ClassStrip() {
   const { pathname } = useLocation();
   const shown = PAGES.some(p => pathname === p || pathname.startsWith(`${p}/`));
   const now = useNow();
-  const everyone = useAuth().can('classes.view');
+  const everyone = useAuth().canHere('classes.view');
   const { data: classes = [] } = useQuery({
     queryKey: ['classes', 'own'], queryFn: () => api.get('/classes?own=1'), enabled: shown, refetchInterval: 60_000,
   });

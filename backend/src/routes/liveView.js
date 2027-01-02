@@ -18,10 +18,11 @@
 const { Router } = require('express');
 const { pool, query } = require('../db');
 const { authenticate }   = require('../middleware/auth');
-const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
 const { covers } = require('../services/places');
 const { teacherOwnsStudent, teachesClass } = require('../services/teacherRoster');
+const { reachesClass, seesInClass } = require('../services/classReach');
 const events = require('../events');
 const { logDeviceView } = require('../services/deviceViewAudit');
 const personFilter = require('../services/personFilter');
@@ -35,10 +36,11 @@ function isAdminViewer(req) {
   return can(req.user, 'live_view.view') || req.inPlaces === true;
 }
 
-// live_view covers any student, or those in the places the role is limited to;
+// live_view covers any student, or those in the places the role is limited to and in
+// the classes there;
 // without it, only the person's own rosters.
 async function requireLiveViewAccess(req, res, next) {
-  req.inPlaces = await covers(req.user, req.params.studentId, 'live_view.view');
+  req.inPlaces = await covers(req.user, req.params.studentId, 'live_view.view') || await seesInClass(req.user, req.params.studentId, 'live_view.view');
   if (isAdminViewer(req)) return next();
   if (!(await teacherOwnsStudent(req.user.userId, req.params.studentId))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
@@ -199,7 +201,7 @@ router.get('/audit', ...adminAuth, async (req, res) => {
 async function requireClassOwnership(req, res, next) {
   const { rows: [cls] } = await pool.query('SELECT 1 FROM classes WHERE id = $1', [req.params.classId]);
   if (!cls) return res.status(404).json({ error: 'Class not found' });
-  if (ownClassesOnly(req) && !(await teachesClass(req.user.userId, req.params.classId))) {
+  if (!(await teachesClass(req.user.userId, req.params.classId)) && !(await reachesClass(req, req.params.classId))) {
     return res.status(403).json({ error: 'Forbidden' });
   }
   next();

@@ -18,7 +18,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime:  60_000,
-      retry:      1,
+      // Asking again doesn't help when the server says no or not found.
+      retry:      (count, err) => count < 1 && !(err.status >= 400 && err.status < 500),
       refetchOnWindowFocus: false,
     },
   },
