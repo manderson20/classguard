@@ -36,6 +36,17 @@ Every page fits an iPhone and an iPad, upright and sideways.
 
 - The full server check on GitHub also opens every page in Safari's engine at the sizes of an iPhone and an iPad, upright and sideways. It fails when something doesn't fit.
 
+## [0.90.0] - 2027-01-02
+
+Help opens in a panel over the page, so you never lose your place.
+
+### Changed
+
+- **Every Help link** opens a panel on the right instead of leaving the page: the Help button, **Instructions** and **Learn More** links, and **Help Center** in the menu. The page under it keeps its place and everything typed on it.
+- **Close it** with the X, by clicking or tapping beside it, with Escape, or with the browser's or phone's Back button. Back closes it at once, even after reading several guides.
+- **All Guides** in the panel lists and searches every guide. **Open Full Page** goes to the Help Center, where guides are edited.
+- Links in a guide to other websites open in a new tab.
+
 ## [0.89.0] - 2027-01-02
 
 Questions written inside Google Slides.

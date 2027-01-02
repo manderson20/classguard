@@ -212,3 +212,9 @@
   input:is([type='date'], [type='time'], [type='datetime-local']) { min-width: 0; max-width: 100%; }
   .grid > :has(> input[type='datetime-local']) { grid-column: 1 / -1; }
 }
+
+/* The help panel slides in from the right. */
+@media (prefers-reduced-motion: no-preference) {
+  .help-panel[open] { animation: help-panel-in 0.2s ease-out; }
+}
+@keyframes help-panel-in { from { transform: translateX(100%); } }

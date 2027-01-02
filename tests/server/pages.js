@@ -88,7 +88,7 @@ async function visit(email, paths) {
   const links = [...new Set(await menu.getByRole('link').evaluateAll(all => all.map(a => a.getAttribute('href'))))];
   problems();
   let clicked = 0;
-  for (const href of links) {
+  for (const href of links.filter(link => link !== '/help')) {
     await menu.locator(`a[href="${href}"]`).first().click();
     await first.waitForURL(url => url.pathname === href, { timeout: 5000 }).catch(() => {});
     await first.waitForLoadState('networkidle');
@@ -96,6 +96,19 @@ async function visit(email, paths) {
     if (new URL(first.url()).pathname !== href) wrong.push(`went to ${new URL(first.url()).pathname}`);
     if (wrong.length) check(`${who} clicks ${href} in the menu`, false, wrong.join('; ')); else clicked++;
   }
+  // Help opens over the page. Back closes it, and the page is still as it was.
+  // The address changes a moment before the page does, so wait for the menu too.
+  const before = new URL(first.url()).pathname;
+  await menu.locator(`a[href="${before}"][aria-current="page"]`).first().waitFor();
+  await first.evaluate(() => { document.querySelector('main').firstElementChild.dataset.same = '1'; });
+  await menu.locator('a[href="/help"]').first().click();
+  const help = first.getByRole('dialog', { name: 'Help' });
+  await help.getByRole('link').nth(1).waitFor();
+  await first.goBack();
+  await help.waitFor({ state: 'detached' });
+  const stayed = new URL(first.url()).pathname === before && await first.locator('main > [data-same]').count() === 1;
+  check(`${who} opens and closes Help without leaving the page`, stayed);
+  if (stayed) clicked++;
   check(`${who} clicked ${clicked} of ${links.length} menu links`, links.length > 3 && clicked === links.length);
 
   // On a phone the menu is folded away and closes after a click
