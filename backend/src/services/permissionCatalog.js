@@ -52,6 +52,8 @@ const PERMISSION_CATALOG = [
   { key: 'lockdown_tests', label: 'Lockdown Tests',   section: 'Classroom', actions: VIEW_EDIT, teacher: true },
   { key: 'lessons',        label: 'ClassPulse Lessons', section: 'Classroom', actions: ALL,     teacher: true, hint: 'Build lessons and teach them live.' },
   { key: 'gradebook',      label: 'Gradebook',        section: 'Classroom', actions: VIEW_EDIT, teacher: true, hint: 'Scores of ClassPulse lessons in their own classes, with export. Edit grades answers and changes scores.' },
+  { key: 'ready_slides',   label: 'Share Ready-Made Slides', section: 'Classroom', actions: ['edit'], teacher: true, hint: 'Save a slide of theirs for all staff, and take their own back.' },
+  { key: 'ready_slides_all', label: 'Remove Shared Ready-Made Slides', section: 'Classroom', actions: ['delete'], hint: 'Also the ones that somebody else shared.' },
   { key: 'class_cards',    label: 'Student Cards of Their Classes', section: 'Classroom', actions: ['edit'], teacher: true, hint: 'Print and replace the cards that their own students sign in with on iPads. A card only opens ClassPulse lessons.' },
   { key: 'phone_directory', label: 'Phone Directory', section: 'Classroom', actions: VIEW,      teacher: true },
 

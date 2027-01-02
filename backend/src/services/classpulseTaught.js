@@ -9,7 +9,7 @@ async function lessonContent(lessonId) {
   if (!lessonId) return null;
   const [{ rows: [lesson] }, { rows: pages }, { rows: questions }, { rows: options }] = await Promise.all([
     query('SELECT title, kind FROM classpulse_lessons WHERE id = $1', [lessonId]),
-    query(`SELECT id, position, title, body, image_url, video, google_presentation_id FROM classpulse_pages WHERE lesson_id = $1 ORDER BY position`, [lessonId]),
+    query(`SELECT id, position, title, body, image_url, video, website, google_presentation_id FROM classpulse_pages WHERE lesson_id = $1 ORDER BY position`, [lessonId]),
     query(
       `SELECT q.id, q.page_id, q.question_type, q.prompt, q.settings, q.points::float AS points, q.tries, q.off_per_try::float AS off_per_try,
               q.lowest_score::float AS lowest_score, q.at_seconds::float AS at_seconds

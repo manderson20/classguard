@@ -295,8 +295,8 @@ async function practiceAnswer(session) {
 async function blockedSites(lessonId, teacherId) {
   const { blockedBySchool, resolvePolicy, resolveNetworkPolicy } = require('./policyResolver');
   const dryRun = require('./dryRun');
-  const { rows: pages } = await query('SELECT title, body, student_instructions, video FROM classpulse_pages WHERE lesson_id = $1', [lessonId]);
-  const text = pages.map(p => [p.title, p.body, p.student_instructions].join(' ')).join(' ');
+  const { rows: pages } = await query('SELECT title, body, student_instructions, video, website FROM classpulse_pages WHERE lesson_id = $1', [lessonId]);
+  const text = pages.map(p => [p.title, p.body, p.student_instructions, p.website?.url].join(' ')).join(' ');
   const videos = pages.flatMap(p => VIDEO_HOSTS[p.video?.kind] || []);
   const hosts = [...new Set([...videos, ...(text.match(/https?:\/\/[^\s<>"')\]]+/gi) || []).filter(u => URL.canParse(u)).map(u => new URL(u).hostname)])].slice(0, 20);
   if (!hosts.length) return [];

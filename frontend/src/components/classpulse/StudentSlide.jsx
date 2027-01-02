@@ -5,6 +5,7 @@ import { mdiMonitor, mdiTimerOutline } from '@mdi/js';
 import useTimeLeft, { clock } from '../../lib/useTimeLeft';
 import StudentVideo from './StudentVideo';
 import { VideoOff } from './VideoPlayer';
+import SlideExtras from './SlideExtras';
 import SlideBox, { Drawing, useSlidePicture } from './SlideBox';
 
 // One slide with its questions, as students see it. Drawing and dragging happen on
@@ -36,6 +37,7 @@ export default function StudentSlide({ page, ink, submitted, drafts, sessionId, 
         <Icon path={mdiTimerOutline} size={1.1} />{clock(seconds)}
       </p>
     )}
+    <SlideExtras page={page} className="card px-4 py-3 mb-4 mx-auto max-w-4xl" />
     <div className={`mx-auto w-full grid gap-4 items-start ${beside ? 'max-w-6xl @5xl:grid-cols-[3fr_2fr]' : onSlide || showPicture ? 'max-w-4xl' : 'max-w-2xl'}`}>
       {showSlide && (
         <section className="card overflow-hidden">

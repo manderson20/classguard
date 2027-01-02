@@ -4,6 +4,8 @@ import api from '../../lib/api';
 import { tell } from '../../lib/ask';
 import LessonStatus from '../../components/classpulse/LessonStatus';
 import Modal from '../../components/Modal';
+import ReadySlidesModal from '../../components/classpulse/ReadySlidesModal';
+import { slidesFromPdf } from '../../lib/pdfSlides';
 import LessonSections from '../../components/gradebook/LessonSections';
 import PageHeader from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
@@ -206,7 +208,11 @@ export default function LessonBuilder() {
   const [params] = useSearchParams();
   const kind = params.get('kind') === 'cards' ? 'cards' : 'slides';
   const [cardCount, setCardCount] = useState(0);
-  const [showSlidesImport, setShowSlidesImport] = useState(false);
+  const fromGoogle = params.get('from') === 'google'; // chosen on the start page
+  const [showSlidesImport, setShowSlidesImport] = useState(fromGoogle);
+  const [showReady, setShowReady] = useState(false);
+  const pdf = useRef(null);
+  const [step, setStep] = useState(null); // of a PDF
   const [addingVideo, setAddingVideo] = useState(false);
   const [loading,    setLoading]    = useState(true);
   const [error,      setError]      = useState(null);
@@ -226,14 +232,14 @@ export default function LessonBuilder() {
         // got reset in the .catch() branch, leaving a real, successfully
         // created+loaded lesson stuck on "Creating lesson..." forever.
         setCreating(false);
-        navigate(`/classpulse/lessons/${created.id}/edit`, { replace: true });
+        navigate(`/classpulse/lessons/${created.id}/edit${fromGoogle ? '?from=google' : ''}`, { replace: true });
       })
       .catch(e => {
         setError(e.message || 'Failed to create lesson');
         setCreating(false);
         setLoading(false);
       });
-  }, [isNew, navigate, kind]);
+  }, [isNew, navigate, kind, fromGoogle]);
 
   // Fetch lesson (only when we have a real ID).
   // Guard on isNew only — not on creating, which stays true until the component
@@ -297,6 +303,17 @@ export default function LessonBuilder() {
       tell('Not every slide was added', e.message);
     }
     if (added.length) place(added);
+    setAdding(false);
+  };
+
+  const addPdf = async file => {
+    setAdding(true);
+    try {
+      const { slides, problem } = await slidesFromPdf(file, lessonId, (n, of) => setStep(`Page ${n} of ${of}…`));
+      place(slides);
+      if (problem) tell('Not every page was added', problem);
+    } catch (e) { tell('The PDF wasn’t added', e.message); }
+    setStep(null);
     setAdding(false);
   };
 
@@ -375,6 +392,8 @@ export default function LessonBuilder() {
         />
       )}
 
+      {showReady && <ReadySlidesModal lessonId={lessonId} onClose={() => setShowReady(false)} onAdded={added => { setShowReady(false); place(added); }} />}
+      <input ref={pdf} type="file" accept="application/pdf,.pdf" className="hidden" onChange={e => { const [file] = e.target.files; e.target.value = ''; if (file) addPdf(file); }} />
       {showSlidesImport && (
         <SlidesImportModal
           lessonId={lessonId}
@@ -399,9 +418,11 @@ export default function LessonBuilder() {
       {!pages.length && (
         <div className="card p-8 text-center">
           <h2 className="text-lg font-semibold text-slate-900">Where Do Your Slides Come From?</h2>
-          <p className="text-slate-500 mt-1 mb-5">You choose how students answer each slide next.</p>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 max-w-4xl mx-auto">
+          <p role="status" className="text-slate-600 mt-1 mb-5">{step || 'You choose how students answer each slide next.'}</p>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 max-w-4xl mx-auto">
             {[['Google Slides', 'Pick a presentation from your Drive.', () => setShowSlidesImport(true)],
+              ['PDF', 'Each page becomes a slide.', () => pdf.current.click()],
+              ['Ready-Made Slides', 'Warm-ups, checks and ways to end a lesson.', () => setShowReady(true)],
               ['Pictures', 'Each picture becomes a slide.', () => pictures.current.click()],
               ['Video', 'It stops where you want to ask something.', () => setAddingVideo(true)],
               ['Start Empty', 'Write the slides here.', () => addSlides([])]].map(([title, text, go]) => (
@@ -431,10 +452,12 @@ export default function LessonBuilder() {
             <div className="card p-1.5 lg:max-h-[calc(100vh-15rem)] lg:overflow-y-auto">
               <SlideThumbs pages={pages} selected={activePage?.id} onSelect={setActivePid} />
             </div>
-            <div className="mt-3"><RowMenu text={adding ? 'Working…' : 'Add Slide'} items={[
+            <div className="mt-3"><RowMenu text={adding ? step || 'Working…' : 'Add Slide'} items={[
               { label: 'Empty Slide', disabled: adding, onClick: () => addSlides([]) },
+              { label: 'Ready-Made Slides', disabled: adding, onClick: () => setShowReady(true) },
               { label: 'Pictures', disabled: adding, onClick: () => pictures.current.click() },
               { label: 'Video', disabled: adding, onClick: () => setAddingVideo(true) },
+              { label: 'From a PDF', disabled: adding, onClick: () => pdf.current.click() },
               { label: 'From Google Slides', disabled: adding, onClick: () => setShowSlidesImport(true) },
               pages.some(p => p.google_slide_id || (p.image_url && lesson?.google_presentation_id)) && { label: 'Update from Google Slides', disabled: adding, onClick: updateSlides },
             ]} /></div>

@@ -56,7 +56,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // inside SLIDE_IMAGE_DIR (path.resolve + startsWith is the barrier CodeQL's
 // path-injection query recognizes; the regex alone is not).
 function resolveLessonDir(lessonId) {
-  if (!UUID_RE.test(String(lessonId))) throw new Error('Invalid lesson id');
+  // 'ready': slides that staff saved for everyone (readySlides.js)
+  if (lessonId !== 'ready' && !UUID_RE.test(String(lessonId))) throw new Error('Invalid lesson id');
   const dir = path.resolve(SLIDE_IMAGE_DIR, String(lessonId));
   if (!dir.startsWith(SLIDE_IMAGE_DIR + path.sep)) throw new Error('Invalid lesson id');
   return dir;
