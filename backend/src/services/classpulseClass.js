@@ -10,6 +10,7 @@ const events = require('../events');
 const { publicUrl } = require('./publicUrl');
 const { lockerName } = require('./screenLock');
 const { KINDS } = require('./classpulseAnswers');
+const { HOSTS: VIDEO_HOSTS, toOpen } = require('./classpulseVideo');
 const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
 
 const classKey = classId => `classpulse:class:${classId}:session`;
@@ -17,13 +18,13 @@ const classKey = classId => `classpulse:class:${classId}:session`;
 // The lesson that is open in a class session, as students' devices need it.
 async function openIn(lessonSessionId) {
   const { rows: [session] } = await query(
-    `SELECT join_code, websites FROM classpulse_sessions WHERE lesson_session_id = $1 AND status = 'active' AND NOT is_practice
+    `SELECT id, join_code, websites FROM classpulse_sessions WHERE lesson_session_id = $1 AND status = 'active' AND NOT is_practice
      ORDER BY started_at DESC LIMIT 1`, [lessonSessionId]);
   if (!session) return null;
   const { url } = await publicUrl();
   const base = url.replace(/\/+$/, '');
   if (!URL.canParse(base)) return null;
-  return { url: `${base}/pulse/${session.join_code}`, host: new URL(base).hostname, websites: session.websites };
+  return { url: `${base}/pulse/${session.join_code}`, host: new URL(base).hostname, websites: session.websites, videos: await toOpen(session.id) };
 }
 
 async function runningClass(classId) {
@@ -34,7 +35,7 @@ async function runningClass(classId) {
 // A lesson that is open goes on in the class that starts now: one from the class
 // before it, or one that was started in the last half hour.
 const adopt = (classId, lessonSessionId) => query(
-  `UPDATE classpulse_sessions SET lesson_session_id = $2 WHERE class_id = $1 AND status = 'active'
+  `UPDATE classpulse_sessions SET lesson_session_id = $2 WHERE class_id = $1 AND status = 'active' AND due_at IS NULL
      AND (lesson_session_id IS NOT NULL OR started_at > NOW() - INTERVAL '30 minutes')`, [classId, lessonSessionId]);
 
 // The students of a class read their policy again, which opens or closes the lesson.
@@ -91,7 +92,7 @@ async function readAccess(userId, { access = 'tab', filter_id: filterId, website
 // What this teacher chose the last time.
 async function lastAccess(userId) {
   const { rows: [last] } = await query(
-    `SELECT classroom_lock_enabled AS locked, websites FROM classpulse_sessions WHERE teacher_id = $1 AND NOT is_practice
+    `SELECT classroom_lock_enabled AS locked, websites FROM classpulse_sessions WHERE teacher_id = $1 AND NOT is_practice AND due_at IS NULL
      ORDER BY started_at DESC LIMIT 1`, [userId]);
   return { access: last?.locked ? 'lesson' : last?.websites ? 'websites' : 'tab', websites: last?.websites || null };
 }
@@ -185,11 +186,12 @@ async function afterEnd(session, who = {}) {
 }
 
 // Ends what still runs in this class. With the class over, only what was started
-// in it: a lesson that students joined with a code goes on.
+// in it: a lesson that students joined with a code goes on. So does one that is
+// open until a date.
 async function endForClass(classId, { classOver = false, ...who } = {}) {
   const { rows } = await query(
     `UPDATE classpulse_sessions SET status = 'ended', ended_at = now()
-     WHERE class_id = $1 AND status = 'active'
+     WHERE class_id = $1 AND status = 'active' AND due_at IS NULL
        AND (NOT $2 OR lesson_session_id IN (SELECT id FROM lesson_sessions WHERE class_id = $1 AND NOT is_active))
      RETURNING *`, [classId, classOver]);
   for (const session of rows) await afterEnd(session, who);
@@ -245,18 +247,35 @@ function madeUpAnswer(question, options, nth) {
   return answer;
 }
 
-// The next made-up student answers the open slide. Returns how many answers are left.
+const FEELINGS = ['got_it', 'got_it', 'not_sure', 'got_it', 'lost', 'got_it', 'not_sure', 'got_it'];
+// One of them taps the quick check now and then
+async function practiceCheck(sessionId) {
+  const { rowCount } = await query(
+    `INSERT INTO classpulse_checks (session_id, person, feeling)
+     SELECT $1, s.practice_id, ($2::text[])[1 + floor(random() * $3)::int] FROM classpulse_session_students s
+     WHERE s.session_id = $1 AND s.practice_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM classpulse_checks c WHERE c.session_id = $1 AND c.person = s.practice_id)
+     ORDER BY random() LIMIT 1`, [sessionId, FEELINGS, FEELINGS.length]);
+  if (rowCount) events.emit('classpulse:check_changed', { sessionId });
+}
+
+// The next made-up student answers the open slide, or any slide when students go at
+// their own pace. Returns how many answers are left.
 async function practiceAnswer(session) {
   const { rows: [next] } = await query(
-    `SELECT q.id, q.question_type, q.settings, s.practice_id, s.nth::int, COUNT(*) OVER ()::int AS waiting
-     FROM classpulse_questions q
+    `SELECT q.id, q.question_type, q.settings, q.page_id, s.practice_id, s.nth::int, COUNT(*) OVER ()::int AS waiting
+     FROM classpulse_questions q JOIN classpulse_pages p ON p.id = q.page_id
      CROSS JOIN (SELECT practice_id, ROW_NUMBER() OVER (ORDER BY practice_name) - 1 AS nth
                  FROM classpulse_session_students WHERE session_id = $1 AND practice_id IS NOT NULL) s
-     WHERE q.page_id = $2
+     WHERE (q.page_id = $2 OR ($3 AND p.lesson_id = $4))
+       AND ($3 OR p.video IS NULL OR EXISTS (SELECT 1 FROM classpulse_video_runs v WHERE v.session_id = $1 AND v.question_id = q.id))
+       AND NOT EXISTS (SELECT 1 FROM classpulse_slide_runs o WHERE o.session_id = $1 AND o.page_id = q.page_id AND o.closes_at <= now())
        AND NOT EXISTS (SELECT 1 FROM classpulse_responses r WHERE r.session_id = $1 AND r.question_id = q.id AND r.practice_id = s.practice_id)
-     ORDER BY s.nth, q.position LIMIT 1`, [session.id, session.current_page_id]);
+     ORDER BY CASE WHEN $3 THEN p.position + s.nth % 3 ELSE 0 END, s.nth, q.position LIMIT 1`,
+    [session.id, session.current_page_id, session.mode === 'student_paced', session.lesson_id]);
+  if (Math.random() < 0.4) await practiceCheck(session.id);
   await query('UPDATE classpulse_session_students SET last_seen_at = now() WHERE session_id = $1 AND practice_id IS NOT NULL', [session.id]);
   if (!next) return 0;
+  await query('UPDATE classpulse_session_students SET current_page_id = $3 WHERE session_id = $1 AND practice_id = $2', [session.id, next.practice_id, next.page_id]);
   const { rows: options } = await query('SELECT id, is_correct FROM classpulse_question_options WHERE question_id = $1 ORDER BY position', [next.id]);
   const answer = madeUpAnswer(next, options, next.nth);
   if (!answer) return 0;
@@ -274,9 +293,10 @@ async function practiceAnswer(session) {
 async function blockedSites(lessonId, teacherId) {
   const { blockedBySchool, resolvePolicy, resolveNetworkPolicy } = require('./policyResolver');
   const dryRun = require('./dryRun');
-  const { rows: pages } = await query('SELECT title, body, student_instructions FROM classpulse_pages WHERE lesson_id = $1', [lessonId]);
+  const { rows: pages } = await query('SELECT title, body, student_instructions, video FROM classpulse_pages WHERE lesson_id = $1', [lessonId]);
   const text = pages.map(p => [p.title, p.body, p.student_instructions].join(' ')).join(' ');
-  const hosts = [...new Set((text.match(/https?:\/\/[^\s<>"')\]]+/gi) || []).filter(u => URL.canParse(u)).map(u => new URL(u).hostname))].slice(0, 20);
+  const videos = pages.flatMap(p => VIDEO_HOSTS[p.video?.kind] || []);
+  const hosts = [...new Set([...videos, ...(text.match(/https?:\/\/[^\s<>"')\]]+/gi) || []).filter(u => URL.canParse(u)).map(u => new URL(u).hostname)])].slice(0, 20);
   if (!hosts.length) return [];
   const { rows: students } = await query(
     `SELECT DISTINCT cm.student_id AS id FROM class_members cm JOIN class_staff cs ON cs.class_id = cm.class_id

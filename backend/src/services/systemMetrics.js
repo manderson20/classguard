@@ -459,12 +459,12 @@ const SECTIONS = [
         trigger: { expression: 'min({item},15m)>0', name: 'The newest restore point has not been copied to every server', priority: PAGE.warning },
       },
       screenshots_not_copied: {
-        name: 'Screenshots missing on another server', description: 'Every standby server keeps a copy. Counted after an hour, and only on the primary server.',
-        trigger: { expression: 'min({item},15m)>0', name: 'Screenshots have not been copied to every server', priority: PAGE.warning },
+        name: 'Screenshots and lesson files missing on another server', description: 'Every standby server keeps a copy. Counted after an hour, and only on the primary server.',
+        trigger: { expression: 'min({item},15m)>0', name: 'Screenshots or lesson files have not been copied to every server', priority: PAGE.warning },
       },
       screenshots_backup_failed: {
-        name: 'Screenshots missing from the last backup', states: ['No', 'Yes'], description: 'The reason is under Backup & Restore in ClassGuard.',
-        trigger: { expression: 'last({item})=1', name: 'The screenshots could not be backed up', priority: PAGE.warning },
+        name: 'Screenshots and lesson files missing from the last backup', states: ['No', 'Yes'], description: 'The reason is under Backup & Restore in ClassGuard.',
+        trigger: { expression: 'last({item})=1', name: 'The screenshots and lesson files could not be backed up', priority: PAGE.warning },
       },
       sftp_backup_failed: {
         name: 'Backups not reaching the SFTP server', states: ['No', 'Yes'], description: 'The reason is under Backup & Restore in ClassGuard. It tries again every hour.',

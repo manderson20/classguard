@@ -142,13 +142,13 @@ test('screenshots are copied between servers, backed up and restored', { skip: !
     assert.match((await restore(changed, 'a long passphrase')).body.error, /damaged/);
     assert.ok(!fs.existsSync(file('primary', 'a.png')), 'nothing is written from a damaged file');
 
-    assert.deepEqual((await restore(good, 'a long passphrase')).body, { restored: 1, already_there: 0, no_student: 0 });
+    assert.deepEqual((await restore(good, 'a long passphrase')).body, { restored: 1, already_there: 0, no_student: 0, lesson_files: 0 });
     assert.ok(fs.readFileSync(file('primary', 'a.png')).equals(flagged.picture));
     const { rows: [row] } = await query('SELECT status, reviewed_by, student_id FROM screenshots WHERE id = $1', [flagged.id]);
     assert.deepEqual(row, { status: 'resolved', reviewed_by: boss, student_id: student });
-    assert.deepEqual((await restore(good, 'a long passphrase')).body, { restored: 0, already_there: 1, no_student: 0 });
+    assert.deepEqual((await restore(good, 'a long passphrase')).body, { restored: 0, already_there: 1, no_student: 0, lesson_files: 0 });
     await query('DELETE FROM users WHERE id = $1', [student]);
-    assert.deepEqual((await restore(good, 'a long passphrase')).body, { restored: 0, already_there: 0, no_student: 1 });
+    assert.deepEqual((await restore(good, 'a long passphrase')).body, { restored: 0, already_there: 0, no_student: 1, lesson_files: 0 });
     await new Promise(done => setTimeout(done, 100));
     assert.deepEqual(fs.readdirSync(process.env.BACKUP_DIR), [made.name], 'uploads are removed');
     assert.ok(lost);
@@ -158,5 +158,75 @@ test('screenshots are copied between servers, backed up and restored', { skip: !
     await query('DELETE FROM nodes WHERE node_id = $1', [tag]);
     await query('DELETE FROM users WHERE email LIKE $1', [`%-${tag}@s.example`]);
     await query('DELETE FROM screenshot_deletions WHERE file_path LIKE $1', [`${tag}/%`]);
+  }
+});
+
+test('slide pictures and videos reach the other server, and go into a backup and back', { skip: !HAS_DB }, async () => {
+  const { query } = require('../src/db');
+  const lessonFiles = require('../src/services/lessonFiles');
+  const backup = require('../src/services/screenshotBackup');
+  mock.method(require('../src/services/clusterLink'), 'whoCalls', async req => (req.headers['x-internal-secret'] === 'between-servers' ? 'cluster' : null));
+  const app = express();
+  app.use('/api/v1/backup', require('../src/routes/backup'));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise(done => server.once('listening', done));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const primary = process.env.SCREENSHOT_DIR, other = path.join(root, 'lessons-standby'), again = path.join(root, 'lessons-restored');
+  fs.mkdirSync(other); fs.mkdirSync(again);
+  const { rows: [teacher] } = await query("INSERT INTO users (email, full_name, role) VALUES ($1, 'T', 'teacher') RETURNING id", [`files-${Date.now()}@s.example`]);
+  const { rows: [lesson] } = await query("INSERT INTO classpulse_lessons (teacher_id, title) VALUES ($1, 'Files') RETURNING id", [teacher.id]);
+  const put = (name, bytes) => { fs.mkdirSync(path.dirname(path.join(primary, name)), { recursive: true }); fs.writeFileSync(path.join(primary, name), bytes); };
+  const movie = crypto.randomBytes(9 * 1024 * 1024), file = `${crypto.createHash('sha256').update(movie).digest('hex')}.mp4`;
+  const picture = crypto.randomBytes(5000), slide = `classpulse-slides/${lesson.id}/${crypto.randomUUID()}.png`, video = `classpulse-videos/${file}`;
+  put(slide, picture); put(video, movie);
+  const page = (position, image, v) => query('INSERT INTO classpulse_pages (lesson_id, position, image_url, video) VALUES ($1, $2, $3, $4)', [lesson.id, position, image, v]);
+  await page(0, slide, null);
+  await page(1, null, { kind: 'file', file });
+  const same = (dir, name, bytes) => fs.readFileSync(path.join(dir, name)).equals(bytes);
+  const ask = (name, secret) => fetch(`${base}/api/v1/backup/lesson-files?name=${encodeURIComponent(name)}`, { headers: secret ? { 'x-internal-secret': secret } : {} });
+  const from = async () => [{ request: ({ path: where, ...options }) => axios.request({ url: base + where, headers: { 'x-internal-secret': 'between-servers' }, ...options }) }];
+  try {
+    assert.equal((await ask(slide)).status, 401);
+    for (const name of ['../backups/x.cgbk', `classpulse-slides/../${slide}`, 'nonsense']) assert.equal((await ask(name, 'between-servers')).status, 404, name);
+
+    lessonFiles.reset();
+    assert.equal(await lessonFiles.status(), null);
+    await lessonFiles.copyMissing({ dir: other, from: async () => [] });
+    assert.match((await lessonFiles.status()).problem, /No other server/);
+    await lessonFiles.copyMissing({ dir: other, from });
+    assert.ok(same(other, slide, picture) && same(other, video, movie));
+    assert.equal((await lessonFiles.status()).missing, 0);
+    // Damaged on the way, or on the other server's disk
+    fs.rmSync(path.join(other, video));
+    put(video, crypto.randomBytes(1000));
+    await lessonFiles.copyMissing({ dir: other, from });
+    assert.match((await lessonFiles.status()).problem, /incomplete/);
+    assert.deepEqual(fs.readdirSync(path.join(other, 'classpulse-videos')), []);
+    put(video, movie);
+
+    const make = () => backup.create('a long passphrase', process.env.BACKUP_DIR, { screenshots: async function* none() {} });
+    const names = async () => (await lessonFiles.toBackUp()).filter(n => n === slide || n === video);
+    assert.deepEqual(await names(), [slide], 'videos only when turned on');
+    await query("INSERT INTO settings (key, value) VALUES ('backup_classpulse_videos', 'true') ON CONFLICT (key) DO UPDATE SET value = 'true'");
+    assert.equal((await names()).length, 2);
+    assert.equal((await lessonFiles.space()).videos.included, true);
+    const made = await make();
+    const result = await backup.restore(path.join(process.env.BACKUP_DIR, made.name), 'a long passphrase', { dir: again });
+    assert.equal(result.lesson_files, made.lesson_files);
+    assert.ok(same(again, slide, picture) && same(again, video, movie), 'a video in pieces is whole again');
+    assert.equal((await backup.restore(path.join(process.env.BACKUP_DIR, made.name), 'a long passphrase', { dir: again })).lesson_files, 0);
+
+    // No lesson uses them any more
+    await query('DELETE FROM classpulse_pages WHERE lesson_id = $1', [lesson.id]);
+    await lessonFiles.sweep(again);
+    assert.ok(same(again, video, movie), 'not in the first day');
+    for (const name of [slide, video]) fs.utimesSync(path.join(again, name), 1, 1);
+    await lessonFiles.sweep(again);
+    assert.deepEqual([slide, video].filter(n => fs.existsSync(path.join(again, n))), []);
+  } finally {
+    server.close();
+    await query("DELETE FROM settings WHERE key = 'backup_classpulse_videos'");
+    await query('DELETE FROM classpulse_lessons WHERE id = $1', [lesson.id]);
+    await query('DELETE FROM users WHERE id = $1', [teacher.id]);
   }
 });

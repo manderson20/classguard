@@ -5,6 +5,7 @@ import api from '../../lib/api';
 import { ask, tell } from '../../lib/ask';
 import { KINDS, kindOf } from '../../lib/pulseKinds';
 import useAutosave from '../../lib/useAutosave';
+import { clock } from '../../lib/useTimeLeft';
 import Choice from '../page/Choice';
 import { Dot } from './SlideBox';
 
@@ -74,13 +75,29 @@ function Markers({ markers, onChange }) {
   );
 }
 
+// Seconds of '1:12', '72' or '1:02:03'. Nothing typed means the end of the video.
+const readTime = text => (!text.trim() ? null : /^\d{1,5}(:[0-5]?\d){0,2}$/.test(text.trim()) ? text.trim().split(':').reduce((sum, n) => sum * 60 + Number(n), 0) : undefined);
+function TimeField({ value, onChange }) {
+  const [text, setText] = useState(value === null ? '' : clock(Math.floor(value)));
+  const wrong = readTime(text) === undefined;
+  return (
+    <label className="block"><span className="label">Asked At (Minutes:Seconds)</span>
+      <input inputMode="numeric" placeholder="End of the video" className="input" aria-invalid={wrong} value={text} onChange={e => { setText(e.target.value); const at = readTime(e.target.value); if (at !== undefined) onChange(at); }} />
+      {wrong && <span className="block text-sm text-red-700 mt-1">Write it like 2:30.</span>}
+    </label>
+  );
+}
+
+const canBeRight = ({ question_type: kind, options = [], settings = {} }) => (kind === 'number' ? (settings.answer ?? '') !== ''
+  : kind === 'short_answer' ? settings.accept?.some(a => a.trim()) : kind !== 'poll' && options.some(o => o.is_correct));
+
 // What belongs to one kind of answer. Saves by itself.
-function Details({ question, onChange, register }) {
+function Details({ question, inVideo, onChange, register }) {
   const newest = useRef(question);
   const { touch, flush, state } = useAutosave(async () => {
-    const { id, prompt, settings, points, options = [] } = newest.current;
+    const { id, prompt, settings, points, tries, off_per_try: off, lowest_score: lowest, at_seconds: at, options = [] } = newest.current;
     const sent = options.filter(o => o.text.trim());
-    const saved = await api.put(`/classpulse/questions/${id}`, { prompt, settings, points: points || null, options: sent });
+    const saved = await api.put(`/classpulse/questions/${id}`, { prompt, settings, points: points || null, tries: tries || null, off_per_try: off || null, lowest_score: lowest || null, options: sent, ...(inVideo && { at_seconds: at }) });
     // New options now have an id. What was typed in the meantime stays.
     const ids = new Map(sent.map((o, i) => [keyOf(o), saved.options[i]?.id]));
     if (sent.some(o => !o.id)) update({ options: newest.current.options.map(o => ({ ...o, id: o.id || ids.get(keyOf(o)) })) });
@@ -90,10 +107,15 @@ function Details({ question, onChange, register }) {
   const update = patch => { newest.current = { ...newest.current, ...patch }; onChange(newest.current); };
   const change = patch => { update(patch); touch(); };
   const set = patch => change({ settings: { ...newest.current.settings, ...patch } });
-  const { question_type: kind, prompt, options = [], settings = {}, points } = question;
+  const { question_type: kind, prompt, options = [], settings = {}, points, tries } = question;
+  const number = (name, label, rest) => (
+    <label><span className="label">{label}</span>
+      <input type="number" className="input" value={question[name] ?? ''} onChange={e => change({ [name]: e.target.value })} {...rest} /></label>
+  );
 
   return (
     <div className="space-y-4">
+      {inVideo && <TimeField value={question.at_seconds} onChange={at => change({ at_seconds: at })} />}
       <label className="block">
         <span className="label">Question or Instructions</span>
         <textarea value={prompt} rows={2} className="input resize-y" onChange={e => change({ prompt: e.target.value })} />
@@ -130,6 +152,18 @@ function Details({ question, onChange, register }) {
           )}
         </div>
       )}
+      {canBeRight(question) && (
+        <div>
+          <div className="grid grid-cols-2 gap-3 items-end">
+            {number('tries', 'Tries', { min: 1, max: 10, placeholder: inVideo ? '1' : 'No limit' })}
+            {tries > 1 && points > 0 && <>
+              {number('off_per_try', 'Points Off for Each Extra Try', { min: 0, max: points, step: 'any', placeholder: '0' })}
+              {number('lowest_score', 'Lowest Score', { min: 0, max: points, step: 'any', placeholder: '0' })}
+            </>}
+          </div>
+          <p className="text-sm text-slate-500 mt-1.5">{tries > 0 || inVideo ? 'Students hear right away if their answer is right.' : 'Without a limit, students can change their answer until you close it.'}</p>
+        </div>
+      )}
       <p role="status" className="text-sm text-slate-500">
         {{ saved: 'Saved', saving: 'Saving…' }[state] || <button type="button" className={LINK} onClick={flush}>Not Saved. Try Again</button>}
       </p>
@@ -138,10 +172,15 @@ function Details({ question, onChange, register }) {
 }
 
 // The side of the lesson editor where the teacher picks how students answer this slide.
-export default function QuestionEditor({ page, drawingAllowed, onQuestions }) {
+// In a video, VideoEditor.jsx says which one (chosen: { id }), or where a new one goes
+// (chosen: { at }).
+export default function QuestionEditor({ page, drawingAllowed, onQuestions, chosen, onChoose }) {
   const questions = page.questions || [];
-  const [index, setIndex] = useState(0);
-  const [adding, setAdding] = useState(false);
+  const inVideo = !!page.video;
+  const [own, setIndex] = useState(0);
+  const [another, setAdding] = useState(false);
+  const index = inVideo ? questions.findIndex(q => q.id === chosen.id) : own;
+  const adding = inVideo ? index < 0 : another;
   const [busy, setBusy] = useState(false);
   const save = useRef(async () => true);
   const question = adding ? null : questions[Math.min(index, questions.length - 1)];
@@ -154,10 +193,11 @@ export default function QuestionEditor({ page, drawingAllowed, onQuestions }) {
       const kind = kindOf(value);
       if (!question) {
         const options = firstOptions(value);
-        const made = await api.post(`/classpulse/pages/${page.id}/questions`, { question_type: value, prompt: kind.prompt, options, points: 1 });
+        const made = await api.post(`/classpulse/pages/${page.id}/questions`, { question_type: value, prompt: kind.prompt, options, points: 1, ...(inVideo && { at_seconds: chosen.at }) });
         put({ ...made, options: options.map((o, i) => ({ ...o, id: made.options[i]?.id })) });
         setIndex(questions.length);
         setAdding(false);
+        onChoose?.({ id: made.id });
       } else if (await save.current()) {
         const own = question.prompt.trim() && question.prompt !== kindOf(question.question_type).prompt;
         const options = firstOptions(value, question.question_type === 'true_false' ? [] : question.options);
@@ -173,25 +213,29 @@ export default function QuestionEditor({ page, drawingAllowed, onQuestions }) {
   };
 
   const remove = async () => {
-    if (!await ask({ title: 'Remove the question from this slide?', text: 'The slide stays. Answers students gave to this question in earlier lessons are deleted too.', action: 'Remove' })) return;
+    if (!await ask({ title: inVideo ? 'Remove this question from the video?' : 'Remove the question from this slide?', text: 'The slide stays. Answers students gave to this question in earlier lessons are deleted too.', action: 'Remove' })) return;
     try {
       await save.current();
       await api.delete(`/classpulse/questions/${question.id}`);
       onQuestions(list => list.filter(q => q.id !== question.id));
       setIndex(0);
+      onChoose?.({});
     } catch (e) { tell('The question wasn\'t removed', e.message); }
   };
 
+  if (inVideo && !question && chosen.at === undefined) return null;
+  const when = question ? question.at_seconds : chosen.at;
   return (
     <div className="card p-4">
+      {inVideo && <p className="text-sm text-slate-600">{question ? 'Question' : 'New Question'} {when === null ? 'at the End' : `at ${clock(Math.floor(when))}`}</p>}
       <h2 className="font-semibold text-slate-900 mb-3">Students Answer By</h2>
-      {(questions.length > 1 || adding) && (
+      {!inVideo && (questions.length > 1 || adding) && (
         <div className="mb-3"><Choice label="Questions on this slide" value={adding ? 'new' : Math.min(index, questions.length - 1)}
           onChange={v => { setAdding(v === 'new'); if (v !== 'new') setIndex(v); }}
           options={[...questions.map((_, i) => [i, `Question ${i + 1}`]), ...(adding ? [['new', 'New']] : [])]} /></div>
       )}
       <div role="group" aria-label="Students answer by" className="grid grid-cols-2 gap-2">
-        {KINDS.map(k => {
+        {KINDS.filter(k => !inVideo || k.value !== 'drag').map(k => {
           const on = question?.question_type === k.value;
           const off = k.value === 'draw' && !drawingAllowed;
           return (
@@ -204,13 +248,13 @@ export default function QuestionEditor({ page, drawingAllowed, onQuestions }) {
       </div>
       {question ? (
         <div className="border-t border-slate-200 mt-4 pt-4">
-          <Details key={`${question.id}-${question.question_type}`} question={question} onChange={put} register={flush => { save.current = flush; }} />
+          <Details key={`${question.id}-${question.question_type}`} question={question} inVideo={inVideo} onChange={put} register={flush => { save.current = flush; }} />
           <div className="flex flex-wrap justify-between gap-x-4 mt-2">
-            <button type="button" className={LINK} onClick={() => setAdding(true)}>Add Another Question</button>
+            {!inVideo && <button type="button" className={LINK} onClick={() => setAdding(true)}>Add Another Question</button>}
             <button type="button" className={`${LINK} text-red-700!`} onClick={remove}>Remove</button>
           </div>
         </div>
-      ) : !adding && <p className="text-sm text-slate-500 mt-3">Nothing chosen: students only look at this slide.</p>}
+      ) : inVideo ? <p className="text-sm text-slate-500 mt-3">Choose how students answer.</p> : !adding && <p className="text-sm text-slate-500 mt-3">Nothing chosen: students only look at this slide.</p>}
     </div>
   );
 }

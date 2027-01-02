@@ -147,6 +147,15 @@ async function status() {
   return { total, gone, missing: missing.size - gone, problem };
 }
 
+// Lesson files (lessonFiles.js) are copied on their own, and reported the same way.
+async function noteLessonFiles(nodeId, s) {
+  const kept = { total: count(s.total), missing: count(s.missing), gone: count(s.gone), problem: s.problem ? String(s.problem).slice(0, 300) : null };
+  await pool.query(
+    `INSERT INTO screenshot_copies (node_id, lesson_files, lesson_files_since) VALUES ($1, $2, CASE WHEN $3 THEN NOW() END)
+     ON CONFLICT (node_id) DO UPDATE SET lesson_files = EXCLUDED.lesson_files, updated_at = NOW(),
+       lesson_files_since = CASE WHEN $3 THEN COALESCE(screenshot_copies.lesson_files_since, NOW()) END`, [nodeId, kept, kept.missing > 0]);
+}
+
 const count = value => Math.min(Math.max(0, Math.trunc(Number(value)) || 0), 2_000_000_000);
 
 async function noteStatus(nodeId, s) {
@@ -159,11 +168,12 @@ async function noteStatus(nodeId, s) {
     [nodeId, count(s.total), count(s.missing), count(s.gone), s.problem ? String(s.problem).slice(0, 300) : null]);
 }
 
-// Pictures a standby is still missing after an hour. Null without a standby.
+// Screenshots and lesson files a standby is still missing after an hour. Null without a standby.
 async function behind() {
   const { rows: [r] } = await pool.query(
     `SELECT COUNT(*)::int AS servers,
-            COALESCE(SUM(c.missing) FILTER (WHERE c.missing_since < NOW() - INTERVAL '1 hour'), 0)::int AS pictures
+            COALESCE(SUM(c.missing) FILTER (WHERE c.missing_since < NOW() - INTERVAL '1 hour'), 0)::int
+            + COALESCE(SUM((c.lesson_files->>'missing')::int) FILTER (WHERE c.lesson_files_since < NOW() - INTERVAL '1 hour'), 0)::int AS pictures
      FROM screenshot_copies c JOIN nodes n ON n.node_id = c.node_id AND n.is_active AND n.ha_role = 'standby'`);
   return r.servers ? r.pictures : null;
 }
@@ -171,4 +181,4 @@ async function behind() {
 // For tests: forget what is known between runs.
 function reset() { missing = new Map(); scannedAt = 0; problem = null; finished = false; }
 
-module.exports = { copyMissing, status, noteStatus, behind, reset };
+module.exports = { sources, copyMissing, status, noteStatus, noteLessonFiles, behind, reset };

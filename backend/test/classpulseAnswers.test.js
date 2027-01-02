@@ -59,6 +59,7 @@ test('a number can have a right answer, which students never receive', () => {
 });
 
 test('a lesson with every kind of answer', { skip: !HAS_DB }, async () => {
+  const settings = require('./helpers/ownSettings')({ classpulse_drawing_enabled: 'true' });
   const { query } = require('../src/db');
   const events = require('../src/events');
   const app = express();
@@ -79,7 +80,7 @@ test('a lesson with every kind of answer', { skip: !HAS_DB }, async () => {
       method, body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) } });
     return { status: res.status, body: res.status === 204 ? null : await res.json() };
   };
-  const drawing = value => query(`UPDATE settings SET value = $1 WHERE key = 'classpulse_drawing_enabled'`, [value]);
+  const drawing = value => { settings.classpulse_drawing_enabled = value; };
 
   try {
     const [teacher, other, ann, bob] = [await user('teacher', 'teacher'), await user('other', 'teacher'), await user('ann', 'student'), await user('bob', 'student')];
@@ -177,7 +178,7 @@ test('a lesson with every kind of answer', { skip: !HAS_DB }, async () => {
     assert.equal((await call(teacher, 'PUT', `/questions/${fresh.id}`, { question_type: 'number' })).body.options.length, 0);
 
     // Drawing turned off by the school
-    await drawing('false');
+    drawing('false');
     assert.equal((await add('draw')).status, 403);
     assert.equal((await answer(bob, draw, { drawing: lines })).status, 403);
     assert.equal((await call(bob, 'GET', `/sessions/${session.id}/current`)).body.page.questions[0].turned_off, true);
@@ -189,7 +190,6 @@ test('a lesson with every kind of answer', { skip: !HAS_DB }, async () => {
     const { REPORT_TYPES } = require('../src/services/reports');
     if (REPORT_TYPES) assert.ok((await REPORT_TYPES.classpulse_session.generate({ session_id: session.id })).pdfBuffer.length > 1000);
   } finally {
-    await drawing('true');
     await query('DELETE FROM classpulse_sessions WHERE teacher_id = ANY($1)', [ids]);
     await query('DELETE FROM classpulse_lessons WHERE teacher_id = ANY($1)', [ids]);
     await query('DELETE FROM users WHERE id = ANY($1)', [ids]);

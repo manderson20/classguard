@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import EmptyRow from '../page/EmptyRow';
 import Status from '../page/Status';
+import { dueText } from './RunControls';
 
 // Lessons that were started, newest first, with the way back to one that is still
 // live and to the results of the others. withClass: also name the class.
@@ -16,7 +17,7 @@ export default function SessionTable({ sessions, loading, withClass, empty }) {
             return (
               <tr key={s.id}>
                 <td className="font-medium text-slate-900">
-                  <span className="inline-flex flex-wrap items-center gap-x-3">{s.lesson_title || 'Untitled Lesson'}{live && <Status kind="good">Live</Status>}</span>
+                  <span className="inline-flex flex-wrap items-center gap-x-3">{s.lesson_title || 'Untitled Lesson'}{live && <Status kind="good">{s.due_at ? `Open Until ${dueText(s.due_at)}` : 'Live'}</Status>}</span>
                 </td>
                 {withClass && <td data-label="Class">{s.class_name || '—'}</td>}
                 <td data-label="Started">{new Date(s.started_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</td>

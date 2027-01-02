@@ -525,8 +525,8 @@ const setupSockets = (io) => {
   // ---------------------------------------------------------------------------
 
   // Teacher navigated: push new page to both student session room and dashboard
-  events.on('classpulse:page_changed', ({ sessionId, page }) => {
-    io.to(`classpulse:session:${sessionId}`).emit('classpulse:page_changed', { page });
+  events.on('classpulse:page_changed', ({ sessionId, page, ownPace }) => {
+    if (!ownPace) io.to(`classpulse:session:${sessionId}`).emit('classpulse:page_changed', { page });
     io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:page_changed', { page });
   });
 
@@ -537,6 +537,15 @@ const setupSockets = (io) => {
   });
   events.on('classpulse:cards_step', ({ sessionId }) => {
     io.to([`classpulse:session:${sessionId}`, `classpulse:dashboard:${sessionId}`]).emit('classpulse:cards_step', {});
+  });
+
+  // A timer, the right answer, the pace, or the quick check started over
+  events.on('classpulse:run_changed', ({ sessionId }) => {
+    io.to([`classpulse:session:${sessionId}`, `classpulse:dashboard:${sessionId}`]).emit('classpulse:run_changed', {});
+  });
+  // A student tapped the quick check, or opened another slide at their own pace
+  events.on('classpulse:check_changed', ({ sessionId }) => {
+    io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:check_changed', {});
   });
 
   // The teacher wrote on the slide

@@ -51,6 +51,31 @@ function cleanPoints(kind, points) {
   return NOT_GRADED.includes(kind) || !(n > 0) ? null : Math.min(1000, Math.round(n * 100) / 100) || null;
 }
 
+// How often students may answer: { tries, off_per_try, lowest_score }. Empty tries:
+// they can change their answer until it closes.
+function cleanTries({ tries, off_per_try: off, lowest_score: lowest }, points) {
+  const n = decimal(tries);
+  const part = value => { const p = decimal(value); return p > 0 && points ? Math.min(points, Math.round(p * 100) / 100) : null; };
+  return n >= 1 ? { tries: Math.min(10, Math.round(n)), off_per_try: n > 1 ? part(off) : null, lowest_score: n > 1 ? part(lowest) : null }
+    : { tries: null, off_per_try: null, lowest_score: null };
+}
+
+// The tries of a question, or null without a limit. Only where the server can tell
+// what is right. In a video, one unless the teacher says otherwise.
+const triesOf = (question, options, inVideo) => (rightAnswer(question, options) ? question.tries || (inVideo ? 1 : null) : null);
+
+// Points for the nth try, if it is right
+function worth({ points, off_per_try: off, lowest_score: lowest }, nth = 1) {
+  const full = Number(points) || 0;
+  return full ? Math.max(Math.min(full, Number(lowest) || 0), Math.round((full - (Number(off) || 0) * (nth - 1)) * 100) / 100, 0) : null;
+}
+
+// The score of an answer, or null when it isn't graded or a person has to look at it
+function scoreOf(question, answer) {
+  const right = isRight(question, answer);
+  return right === null || !question.points ? null : right ? worth(question, answer.tries) : 0;
+}
+
 const forStudents = settings => Object.fromEntries(
   Object.entries(settings || {}).filter(([key]) => !KEPT_FROM_STUDENTS.includes(key)));
 
@@ -70,6 +95,18 @@ function isRight(question, answer) {
     const plain = text => line(text, 2000).toLowerCase().replace(/[.!?]+$/, '');
     return settings.accept.some(a => plain(a) === plain(answer.text_value));
   }
+  return null;
+}
+
+// What the class sees as the right answer, or null when there is none:
+// { text, option_ids }. options: the choices of the question, with is_correct.
+function rightAnswer({ question_type: kind, settings }, options = []) {
+  if (kind === 'multiple_choice' || kind === 'true_false') {
+    const right = options.filter(o => o.is_correct);
+    return right.length ? { text: right.map(o => o.text).join(', '), option_ids: right.map(o => o.id) } : null;
+  }
+  if (kind === 'number' && settings?.answer !== undefined) return { text: `${settings.answer}${settings.margin ? ` (give or take ${settings.margin})` : ''}` };
+  if (kind === 'short_answer' && settings?.accept?.length) return { text: settings.accept[0] };
   return null;
 }
 
@@ -143,4 +180,17 @@ function addInk(items, keep, added) {
   return next.length > MAX_ITEMS || numbers > MAX_NUMBERS ? null : { added: clean, items: next };
 }
 
-module.exports = { addInk, KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, isRight, readAnswer, parseDrawing };
+// What a student hears about their answer, where tries are limited. told: also when
+// one try was all there was.
+function resultOf(question, answer, maxTries, told) {
+  const right = isRight(question, answer);
+  const done = right || answer.tries >= maxTries;
+  const { option_ids, text_value, numeric_value } = answer;
+  return {
+    tries: answer.tries, tried: [...(answer.tried || []), ...(done ? [] : [{ option_ids, text_value, numeric_value }])], done,
+    ...((told || maxTries > 1) && { right, ...(done && { score: scoreOf(question, answer) }) }),
+    worth: done ? null : worth(question, answer.tries + 1),
+  };
+}
+
+module.exports = { resultOf, addInk, KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, cleanTries, triesOf, worth, scoreOf, forStudents, isRight, rightAnswer, readAnswer, parseDrawing };

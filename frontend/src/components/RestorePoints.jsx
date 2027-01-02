@@ -145,8 +145,8 @@ function copyState(server, points) {
   return ['busy', current ? `Copying, ${Math.floor((server.copied_bytes / current.size) * 100)}%` : 'Copying', 'This runs slowly in the background, so a large one can take a while.'];
 }
 
-// The pictures of screenshots on that server. Older versions don't report them.
-function ScreenshotCopies({ shots }) {
+// The screenshots, or the lesson files, on that server. Older versions don't report them.
+function FileCopies({ shots }) {
   if (!shots) return <span className="text-slate-500">No report yet</span>;
   const { total, missing, gone, problem } = shots;
   return (
@@ -163,7 +163,7 @@ function CopiesOnOtherServers({ data, points, copies }) {
   return (
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Copies on Other Servers</h2>
-      <p className="text-sm text-slate-500 mb-4">Each standby server keeps its own copy of every restore point and of the screenshots.</p>
+      <p className="text-sm text-slate-500 mb-4">Each standby server keeps its own copy of every restore point, the screenshots, and the pictures and videos of ClassPulse lessons.</p>
       {!data && <p className="text-xs text-slate-500">This shows once the primary server answers.</p>}
       {data && !copies.length && (
         <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">Restore points and screenshots are only on this server. Add a standby server under High Availability to keep a second copy.</p>
@@ -177,6 +177,7 @@ function CopiesOnOtherServers({ data, points, copies }) {
               <th>Status</th>
               <th>Restore Points Copied</th>
               <th>Screenshots</th>
+              <th>Lesson Files</th>
               <th>Last Checked</th>
             </tr>
           </thead>
@@ -191,7 +192,8 @@ function CopiesOnOtherServers({ data, points, copies }) {
                     <p className={`mt-1 break-words ${tone === 'bad' ? 'text-amber-900' : 'text-slate-500'}`}>{text}</p>
                   </td>
                   <td className="whitespace-nowrap">{points.filter(p => holds(s, p.id)).length} of {points.length}</td>
-                  <td><ScreenshotCopies shots={s.screenshots} /></td>
+                  <td><FileCopies shots={s.screenshots} /></td>
+                  <td><FileCopies shots={s.lesson_files} /></td>
                   <td className="whitespace-nowrap">{s.updated_at ? time(s.updated_at) : 'Never'}</td>
                 </tr>
               );

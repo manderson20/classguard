@@ -20,6 +20,7 @@ const updateChannel = require('../services/updateChannel');
 const changelog = require('../services/changelog');
 const restorePoints = require('../services/restorePoints');
 const screenshotCopies = require('../services/screenshotCopies');
+const lessonFiles = require('../services/lessonFiles');
 const { findPrimary } = require('../services/primaryNode');
 const clusterLink = require('../services/clusterLink');
 const copyAccess = require('../services/copyAccess');
@@ -223,7 +224,7 @@ function startHeartbeat() {
 
     if (in_recovery) {
       await relayToPrimary({ node_id: config.node.id, version: config.version, copy_problem: restorePoints.copyProblem(),
-        screenshots: await screenshotCopies.status().catch(() => null) });
+        screenshots: await screenshotCopies.status().catch(() => null), lesson_files: await lessonFiles.status().catch(() => null) });
       await deliverUpdateResult().catch(() => {}); // tried again with the next heartbeat
       clusterLink.checkLinks().catch(err => console.warn('[cluster] checking connections failed:', err.message));
       return maybeAutoPromote();
@@ -1064,7 +1065,7 @@ router.post('/vrrp-local', localOnly, async (req, res) => {
 // clobbers hostname/ha_role/api_url with nulls.
 // ---------------------------------------------------------------------------
 router.post('/self-report', authenticate, requireSuperadmin, async (req, res) => {
-  const { node_id, hostname, ha_role, api_url, version, copy_problem, screenshots } = req.body;
+  const { node_id, hostname, ha_role, api_url, version, copy_problem, screenshots, lesson_files: lessons } = req.body;
   if (!node_id) return res.status(400).json({ error: 'node_id is required' });
   try {
     const { rows } = await pool.query(
@@ -1083,6 +1084,7 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
     if (req.fromCluster) await clusterLink.rememberCert(node_id, req.body.tls_cert);
     if (copy_problem) await restorePoints.noteCopyProblem(node_id, copy_problem);
     if (screenshots) await screenshotCopies.noteStatus(node_id, screenshots);
+    if (lessons) await screenshotCopies.noteLessonFiles(node_id, lessons);
     res.json({ updated: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

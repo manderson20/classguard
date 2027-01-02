@@ -6,11 +6,12 @@ import api from '../../lib/api';
 import Numbers from '../../components/page/Numbers';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
-import { DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
+import { NumberBars, SlideAnswers } from '../../components/classpulse/AnswerViews';
 import { CardExample } from '../../components/classpulse/CardParts';
 import { CardsTable } from '../../components/classpulse/CardsBoard';
 import { useSlidePicture } from '../../components/classpulse/SlideBox';
 import { kindLabel } from '../../lib/pulseKinds';
+import { clock } from '../../lib/useTimeLeft';
 
 // Post-session results view — the stored answers from a ClassPulse session,
 // readable after the fact. Reached from the session-ended screen, the Hub's
@@ -19,6 +20,14 @@ import { kindLabel } from '../../lib/pulseKinds';
 function fmtDate(ts) {
   if (!ts) return '—';
   return new Date(ts).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+const num = n => Math.round(n * 100) / 100;
+// How often they tried and what they got, where the question has points or tries
+function Score({ answer, of }) {
+  const graded = answer.score !== null && answer.score !== undefined;
+  const text = [answer.tries > 1 && `${answer.tries} tries`, graded && `${num(answer.score)} of ${num(of)}`].filter(Boolean).join(' · ');
+  return text ? <span className="ml-auto text-slate-600 whitespace-nowrap">{text}</span> : null;
 }
 
 function McResults({ question, studentsById }) {
@@ -64,6 +73,7 @@ function McResults({ question, studentsById }) {
             return (
               <div key={i} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
                 <span className="text-slate-700">{studentsById[r.student_id]?.full_name || 'Unknown student'}</span>
+                <Score answer={r} of={question.points} />
                 {graded ? (
                   <Status kind={correct ? 'good' : 'off'} title={correct ? 'Correct' : 'Not correct'}>
                     {picked.map(o => o.text).join(', ') || '—'}
@@ -106,6 +116,7 @@ function NumberResults({ question, studentsById }) {
           {question.responses.map(r => (
             <div key={r.student_id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
               <span className="text-slate-700">{studentsById[r.student_id]?.full_name || 'Unknown student'}</span>
+                <Score answer={r} of={question.points} />
               {r.is_right === null ? <span className="text-slate-900">{r.numeric_value}</span>
                 : <Status kind={r.is_right ? 'good' : 'off'} title={r.is_right ? 'Correct' : 'Not correct'}>{r.numeric_value}</Status>}
             </div>
@@ -120,9 +131,7 @@ function SlideResults({ question, studentsById }) {
   const picture = useSlidePicture(question.image_url ? { id: question.page_id, image_url: question.image_url } : null);
   const shown = question.image_url ? picture : null;
   const nameOf = r => studentsById[r.student_id]?.full_name || 'Unknown student';
-  return question.question_type === 'draw'
-    ? <DrawingGrid answers={question.responses} picture={shown} nameOf={nameOf} />
-    : <MarkersOnSlide answers={question.responses} picture={shown} markers={question.settings?.markers} nameOf={nameOf} />;
+  return <SlideAnswers answers={question.responses} picture={shown} markers={question.settings?.markers} nameOf={nameOf} together={question.question_type === 'drag'} />;
 }
 
 const RESULTS = { multiple_choice: McResults, true_false: McResults, poll: McResults, number: NumberResults, draw: SlideResults, drag: SlideResults };
@@ -201,11 +210,14 @@ export default function SessionResults() {
         <section key={q.question_id} className={`card p-5 space-y-3 ${q.question_type === 'draw' ? 'lg:col-span-2' : ''}`}>
           <div>
             <p className="text-sm text-slate-500">
-              {q.page_title || `Slide ${q.page_position}`} · {kindLabel(q.question_type)}
+              {q.page_title || `Slide ${q.page_position}`} · {kindLabel(q.question_type)}{q.at_seconds !== null && q.at_seconds !== undefined && ` · ${clock(Math.floor(q.at_seconds))} in the video`}
             </p>
             <h2 className="text-base font-semibold text-slate-900 mt-0.5">{q.prompt}</h2>
           </div>
           <Results question={q} studentsById={studentsById} />
+          {q.skipped?.length > 0 && (
+            <p className="text-sm text-slate-700"><strong className="text-slate-900">{q.points ? 'Not Answered, 0 Points:' : 'Not Answered:'}</strong> {q.skipped.map(id => studentsById[id]?.full_name || 'Unknown student').join(', ')}</p>
+          )}
         </section>
         );
       })}

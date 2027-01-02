@@ -5,6 +5,9 @@
 // Left out: pictures of blocked pages nobody has looked into. There can be
 // very many, and the history already says which page it was.
 //
+// The files of ClassPulse lessons are in it too (lessonFiles.js), large ones in
+// pieces: { lesson_file, part, last } instead of a screenshot's description.
+//
 // Layout: "CGSHOTS1", salt (16), iv (12), ciphertext, tag (16). Inside, for
 // each picture: length of the description (4), description as JSON, picture.
 // The picture's length is in the description. Everything is streamed.
@@ -14,6 +17,7 @@ const path   = require('path');
 const { once } = require('events');
 const { query } = require('../db');
 const files  = require('./screenshotFiles');
+const lessonFiles = require('./lessonFiles');
 
 const MAGIC   = Buffer.from('CGSHOTS1');
 const HEAD    = MAGIC.length + 16 + 12;
@@ -21,6 +25,7 @@ const TAG     = 16;
 const KEEP    = 2;  // each holds everything, and they can be large
 const MAX_TEXT = 1024 * 1024;
 const MAX_PICTURE = 20 * 1024 * 1024;
+const PIECE = 8 * 1024 * 1024;
 const NAME_RE = /^classguard-screenshots-\d{8}T\d{6}Z\.cgshots$/;
 const WRONG   = 'Wrong passphrase, or the file is damaged';
 
@@ -47,7 +52,7 @@ async function* keptScreenshots() {
 }
 
 // Returns null when there is nothing to keep.
-async function create(passphrase, backupDir, { dir = files.SCREENSHOT_DIR, screenshots = keptScreenshots } = {}) {
+async function create(passphrase, backupDir, { dir = files.SCREENSHOT_DIR, screenshots = keptScreenshots, lessons = lessonFiles.toBackUp } = {}) {
   await fs.promises.mkdir(backupDir, { recursive: true });
   await removeLeftovers(backupDir);
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -63,25 +68,43 @@ async function create(passphrase, backupDir, { dir = files.SCREENSHOT_DIR, scree
 
   let pictures = 0;
   let missing = 0;
+  let fromLessons = 0;
   let room = await files.room(backupDir);
+  const add = async (row, picture) => {
+    const text = Buffer.from(JSON.stringify({ ...row, bytes: picture.length }));
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(text.length);
+    room -= text.length + picture.length;
+    if (room < 0) throw new Error('The disk is almost full, so the screenshots and lesson files weren\'t backed up');
+    await write(cipher.update(Buffer.concat([length, text, picture])));
+  };
   try {
     await write(Buffer.concat([MAGIC, salt, iv]));
     for await (const row of screenshots()) {
       const full = files.fullPath(row.file_path, dir);
       const picture = full && await fs.promises.readFile(full).catch(() => null);
       if (!picture) { missing += 1; continue; }
-      const text = Buffer.from(JSON.stringify({ ...row, bytes: picture.length }));
-      const length = Buffer.alloc(4);
-      length.writeUInt32BE(text.length);
-      room -= text.length + picture.length;
-      if (room < 0) throw new Error('The disk is almost full, so the screenshots weren\'t backed up');
-      await write(cipher.update(Buffer.concat([length, text, picture])));
+      await add(row, picture);
       pictures += 1;
+    }
+    for (const name of await lessons()) {
+      const handle = await fs.promises.open(lessonFiles.place(name, dir)).catch(() => null);
+      if (!handle) { missing += 1; continue; }
+      try {
+        const { size } = await handle.stat();
+        for (let at = 0, part = 0; at < size; at += PIECE, part += 1) {
+          const piece = Buffer.alloc(Math.min(PIECE, size - at));
+          const { bytesRead } = await handle.read(piece, 0, piece.length, at);
+          if (bytesRead !== piece.length) throw new Error(`${name} changed while it was backed up`);
+          await add({ lesson_file: name, part, last: at + PIECE >= size }, piece);
+        }
+      } finally { await handle.close(); }
+      fromLessons += 1;
     }
     cipher.final();
     out.end(cipher.getAuthTag());
     await Promise.race([once(out, 'close'), failed]);
-    if (!pictures) { await fs.promises.rm(`${dest}.tmp`, { force: true }); return null; }
+    if (!pictures && !fromLessons) { await fs.promises.rm(`${dest}.tmp`, { force: true }); return null; }
     await fs.promises.rename(`${dest}.tmp`, dest);
   } catch (err) {
     out.destroy();
@@ -89,7 +112,7 @@ async function create(passphrase, backupDir, { dir = files.SCREENSHOT_DIR, scree
     throw err;
   }
   for (const old of list(backupDir).slice(KEEP)) await fs.promises.rm(path.join(backupDir, old.name), { force: true });
-  return { name, pictures, missing };
+  return { name, pictures, lesson_files: fromLessons, missing };
 }
 
 // Half files of an upload or a backup that was cut off.
@@ -176,8 +199,16 @@ async function restoreFrom(handle, passphrase, { dir = files.SCREENSHOT_DIR } = 
   for await (const _ of decrypted(handle, key, iv, tag, size)); // eslint-disable-line no-unused-vars
   if (await files.room(dir) < size) throw new Error('The disk doesn\'t have enough room for these pictures');
 
-  const result = { restored: 0, already_there: 0, no_student: 0 };
+  const result = { restored: 0, already_there: 0, no_student: 0, lesson_files: 0 };
   for await (const { row, picture } of entries(decrypted(handle, key, iv, tag, size))) {
+    if (row.lesson_file) {
+      const full = lessonFiles.place(row.lesson_file, dir);
+      if (!full || await lessonFiles.isThere(row.lesson_file, dir)) continue;
+      await fs.promises.mkdir(path.dirname(full), { recursive: true });
+      await fs.promises.writeFile(`${full}.part`, picture, { flag: row.part ? 'a' : 'w' });
+      if (row.last) { await fs.promises.rename(`${full}.part`, full); result.lesson_files += 1; }
+      continue;
+    }
     const { rows: [student] } = await query(
       `SELECT id FROM users WHERE id = $1 OR LOWER(email) = LOWER($2) ORDER BY (id = $1) DESC LIMIT 1`, [row.student_id, row.student_email]);
     if (!student) { result.no_student += 1; continue; }

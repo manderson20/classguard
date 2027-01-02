@@ -54,6 +54,11 @@ ClassGuard's integration code is open source and
 auditable, but the maintainers are not a party to, and have no
 responsibility for, your agreements with those vendors.
 
+When a teacher puts a YouTube or Vimeo video in a ClassPulse lesson, the
+player comes from YouTube or Vimeo, which then see the viewer's address like
+on any website. ClassGuard asks both for the player without tracking cookies
+and sends them no names or answers. Vimeo is off until you allow it.
+
 ## Future Telemetry or Hosted Services
 
 *[Placeholder: If a future version of ClassGuard introduces optional

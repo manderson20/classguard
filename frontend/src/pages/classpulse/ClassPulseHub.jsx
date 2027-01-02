@@ -55,7 +55,7 @@ export default function ClassPulseHub() {
     staleTime: 0,
     refetchOnMount: 'always',
   });
-  const liveSessions = sessions.filter(s => s.status === 'active');
+  const liveSessions = sessions.filter(s => s.status === 'active' && !s.due_at);
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">

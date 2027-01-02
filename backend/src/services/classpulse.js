@@ -1,7 +1,8 @@
 const { randomInt } = require('crypto');
 const { query } = require('../db');
 const { forTeacher } = require('./classpulseCards');
-const { isRight, parseDrawing } = require('./classpulseAnswers');
+const { skipped, openQuestion } = require('./classpulseVideo');
+const { isRight, rightAnswer, parseDrawing, scoreOf } = require('./classpulseAnswers');
 
 // ---------------------------------------------------------------------------
 // Join Code
@@ -52,7 +53,7 @@ async function calcPulseScore(sessionId, focusData = null) {
       [sessionId]
     ),
     query(
-      `SELECT current_page_id FROM classpulse_sessions WHERE id = $1`,
+      `SELECT id, mode, current_page_id FROM classpulse_sessions WHERE id = $1`,
       [sessionId]
     ),
   ]);
@@ -70,7 +71,8 @@ async function calcPulseScore(sessionId, focusData = null) {
       `SELECT id FROM classpulse_questions WHERE page_id = $1`,
       [currentPageId]
     );
-    const pageQIds = new Set(pageQuestions.map(q => q.id));
+    const open = await openQuestion(session[0], currentPageId); // in a video
+    const pageQIds = new Set(open ? [open] : pageQuestions.map(q => q.id));
     participatingStudents = new Set(
       responses.filter(r => pageQIds.has(r.question_id)).map(r => r.student_id)
     ).size;
@@ -195,6 +197,7 @@ async function aggregateResponses(sessionId, questionId) {
     option_ids:     r.option_ids,
     drawing:        parseDrawing(r.drawing_data),
     is_right:       isRight(marked, r),
+    tries:          r.tries,
     submitted_at:   r.submitted_at,
     is_flagged:     r.is_flagged,
     // name is included here for the teacher-only REST response;
@@ -203,7 +206,7 @@ async function aggregateResponses(sessionId, questionId) {
   });
 
   return {
-    question:  { id: q.id, type: q.question_type, prompt: q.prompt, settings: q.settings, options },
+    question:  { id: q.id, type: q.question_type, prompt: q.prompt, settings: q.settings, options, right: rightAnswer(q, options), at_seconds: q.at_seconds === null ? null : Number(q.at_seconds) },
     responses: responses.map(shape),
     // Only for the teacher's page, to show them again
     hidden:    all.filter(r => r.is_hidden).map(shape),
@@ -238,13 +241,13 @@ async function buildSessionReport(sessionId) {
       [sessionId]
     ),
     query(
-      `SELECT r.*, q.prompt, q.question_type, q.settings, q.points, p.title AS page_title, p.position,
+      `SELECT r.*, q.prompt, q.question_type, q.settings, q.points, q.off_per_try, q.lowest_score, q.at_seconds::float AS at_seconds, p.title AS page_title, p.position,
               p.id AS page_id, p.image_url
        FROM classpulse_responses r
        JOIN classpulse_questions q ON q.id = r.question_id
        JOIN classpulse_pages p ON p.id = q.page_id
        WHERE r.session_id = $1
-       ORDER BY p.position, q.position, r.submitted_at`,
+       ORDER BY p.position, q.at_seconds NULLS LAST, q.position, r.submitted_at`,
       [sessionId]
     ),
   ]);
@@ -253,7 +256,13 @@ async function buildSessionReport(sessionId) {
 
   // Option text/correctness for every answered question — without this a
   // report consumer only has bare option UUIDs and can't render MC answers.
-  const answeredQuestionIds = [...new Set(allResponses.map(r => r.question_id))];
+  // Who went past a question in a video without an answer
+  const missed = await skipped(sessionId);
+  const { rows: unanswered } = missed.length ? await query(
+    `SELECT q.id AS question_id, q.prompt, q.question_type, q.settings, q.points, q.at_seconds::float AS at_seconds, q.position AS place, p.title AS page_title, p.position, p.id AS page_id, p.image_url
+     FROM classpulse_questions q JOIN classpulse_pages p ON p.id = q.page_id WHERE q.id = ANY($1)`, [[...new Set(missed.map(m => m.question_id))]]) : { rows: [] };
+
+  const answeredQuestionIds = [...new Set([...allResponses, ...unanswered].map(r => r.question_id))];
   const { rows: allOptions } = answeredQuestionIds.length
     ? await query(
         `SELECT id, question_id, text, is_correct, position
@@ -283,7 +292,7 @@ async function buildSessionReport(sessionId) {
 
   // Group responses by question
   const byQuestion = {};
-  for (const r of allResponses) {
+  for (const r of [...allResponses, ...unanswered]) {
     if (!byQuestion[r.question_id]) {
       byQuestion[r.question_id] = {
         question_id:   r.question_id,
@@ -295,17 +304,23 @@ async function buildSessionReport(sessionId) {
         image_url:     r.image_url,
         settings:      r.settings,
         points:        r.points === null ? null : Number(r.points),
+        at_seconds:    r.at_seconds,
+        skipped:       missed.filter(m => m.question_id === r.question_id).map(m => m.student_id),
         options:       optionsByQuestion[r.question_id] || [],
         responses:     [],
       };
     }
+    if (!r.id) continue;
+    const marked = { ...r, right_ids: byQuestion[r.question_id].options.filter(o => o.is_correct).map(o => o.id) };
     byQuestion[r.question_id].responses.push({
       student_id:    r.student_id,
       text_value:    r.text_value,
       numeric_value: r.numeric_value === null ? null : Number(r.numeric_value),
       option_ids:    r.option_ids,
       drawing:       parseDrawing(r.drawing_data),
-      is_right:      isRight({ ...r, right_ids: (optionsByQuestion[r.question_id] || []).filter(o => o.is_correct).map(o => o.id) }, r),
+      is_right:      isRight(marked, r),
+      tries:         r.tries,
+      score:         scoreOf(marked, r),
       submitted_at:  r.submitted_at,
       is_flagged:    r.is_flagged,
     });
@@ -332,7 +347,7 @@ async function buildSessionReport(sessionId) {
       participation_pct:  participationPct,
     },
     students,
-    questions: Object.values(byQuestion).sort((a, b) => a.page_position - b.page_position),
+    questions: Object.values(byQuestion).sort((a, b) => a.page_position - b.page_position || (a.at_seconds ?? Infinity) - (b.at_seconds ?? Infinity) || 0),
     total_responses: allResponses.length + marked.reduce((n, m) => n + m.cards, 0),
     flagged_count:   allResponses.filter(r => r.is_flagged).length,
   };
