@@ -382,6 +382,8 @@ const CLASSPULSE_KEYS = [
   'classpulse_response_retention_days',
   'classpulse_lesson_sharing',
   'classpulse_drawing_enabled',
+  'classpulse_vimeo_allowed',
+  'classpulse_video_max_mb',
 ];
 const classpulseAuth = [authenticate, requirePermission('classpulse')];
 

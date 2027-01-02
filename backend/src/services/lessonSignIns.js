@@ -15,7 +15,7 @@ const ALLOWED = [
   /^POST \/v1\/my-lesson\/(card|sign-out)$/,
   /^(GET|POST) \/v1\/classpulse\/join\/[^/]+$/,
   /^GET \/v1\/classpulse\/sessions\/[^/]+\/(current|cards)$/,
-  /^POST \/v1\/classpulse\/sessions\/[^/]+\/(response|check|my-slide|cards\/[^/]+)$/,
+  /^POST \/v1\/classpulse\/sessions\/[^/]+\/(response|check|my-slide|my-video|cards\/[^/]+)$/,
   /^PUT \/v1\/classpulse\/sessions\/[^/]+\/cards\/[^/]+\/example$/,
   /^GET \/v1\/classpulse\/slide-image\/[^/]+$/,
 ];

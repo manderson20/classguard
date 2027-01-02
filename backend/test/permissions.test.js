@@ -90,7 +90,9 @@ const NO_PERMISSION_NEEDED = new Set([
   'GET /classpulse/sessions/:id/cards', // flashcards: only a student who joined, and their own marks
   'POST /classpulse/sessions/:id/cards/:cardId',
   'PUT /classpulse/sessions/:id/cards/:cardId/example',
+  'POST /classpulse/sessions/:id/my-video',
   'GET /classpulse/slide-image/:pageId',
+  'GET /classpulse/slide-video/:pageId', // a key in the address, which only people in the lesson get
   // My Lesson on iPads: a printed card is the sign-in, the rest is the student's own
   'POST /my-lesson/card',
   'POST /my-lesson/stay',

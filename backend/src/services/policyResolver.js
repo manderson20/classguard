@@ -9,6 +9,7 @@ const { openFor, openForPolicy, CLOSEST_POLICY } = require('./siteAccess');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const policyLevels = require('./policyLevels');
 const { openIn: pulseIn } = require('./classpulseClass');
+const { HOSTS: VIDEO_HOSTS } = require('./classpulseVideo');
 const { siteRule, districtBlock } = require('./siteRules');
 
 const POLICY_TTL = 60; // seconds
@@ -346,6 +347,13 @@ async function blockedBySchool(hosts, policy) {
 // pages get through whatever the class allows or blocks.
 function applyPulse(policy, open) {
   policy.lessonOpenUrls = [open.url, ...(policy.lessonOpenUrls || [])];
+  // Its videos play in the lesson, whatever the class opens or blocks, unless the
+  // school blocks them. Only inside ClassGuard's page: see pulseVideoRules() in
+  // chrome-extension/src/lib/rules.js.
+  const plain = policy.mode === 'lesson' ? { ...policy, mode: policy.schoolOpen ? 'open' : 'standard', resolvedAllowDomains: policy.schoolAllowDomains || [] } : policy;
+  for (const kind of new Set(open.videos.map(v => v.kind))) {
+    if (!(await blockedBySchool(VIDEO_HOSTS[kind], plain)).length) policy.pulseVideos = [...(policy.pulseVideos || []), ...open.videos.filter(v => v.kind === kind)];
+  }
   const list = policy.mode === 'lesson' ? 'resolvedAllowDomains' : 'lessonAllowDomains';
   policy[list] = [...new Set([...(policy[list] || []), open.host])];
 }

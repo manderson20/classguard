@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@mdi/react';
-import { mdiCheck, mdiCheckCircleOutline, mdiLockOutline, mdiEmoticonConfusedOutline, mdiEmoticonExcitedOutline, mdiEmoticonHappyOutline, mdiEmoticonNeutralOutline } from '@mdi/js';
+import { mdiCheck, mdiCheckCircleOutline, mdiCloseCircleOutline, mdiLockOutline, mdiEmoticonConfusedOutline, mdiEmoticonExcitedOutline, mdiEmoticonHappyOutline, mdiEmoticonNeutralOutline } from '@mdi/js';
 
 import { DragAnswer, DrawAnswer } from './SlideAnswers';
 
@@ -13,6 +13,7 @@ import { DragAnswer, DrawAnswer } from './SlideAnswers';
 function Choices({ question, value, onChange }) {
   const multiple = question.question_type === 'poll' && question.settings?.multiple;
   const picked = value?.option_ids || [];
+  const wrong = question.result?.right === false ? question.result.tried.flatMap(t => t.option_ids || []) : [];
   const pick = id => {
     const next = !multiple ? [id] : picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id];
     onChange(next.length ? { option_ids: next } : null);
@@ -23,14 +24,16 @@ function Choices({ question, value, onChange }) {
       {question.options.map(o => {
         const on = picked.includes(o.id);
         const right = question.right?.option_ids?.includes(o.id);
+        const out = !question.result?.done && wrong.includes(o.id); // tried already
         return (
-          <button key={o.id} type="button" role={multiple ? 'checkbox' : 'radio'} aria-checked={on} onClick={() => pick(o.id)}
+          <button key={o.id} type="button" role={multiple ? 'checkbox' : 'radio'} aria-checked={on} disabled={out} onClick={() => pick(o.id)}
             className={`w-full flex items-center gap-3 text-left px-4 py-3 rounded-xl border-2 text-base font-medium
-              ${right ? 'border-green-600 bg-green-50 text-green-900' : on ? 'border-primary-600 bg-primary-50 text-primary-900' : 'border-slate-200 bg-white text-slate-800 enabled:hover:border-slate-400'}`}>
+              ${right ? 'border-green-600 bg-green-50 text-green-900' : on ? 'border-primary-600 bg-primary-50 text-primary-900' : out ? 'border-slate-200 bg-slate-100 text-slate-600' : 'border-slate-200 bg-white text-slate-800 enabled:hover:border-slate-400'}`}>
             <span className={`w-6 h-6 inline-flex items-center justify-center flex-shrink-0 border-2 ${multiple ? 'rounded-md' : 'rounded-full'} ${on ? 'bg-primary-600 border-primary-600 text-white' : 'border-slate-300'}`}>
               {on && <Icon path={mdiCheck} size={0.65} />}
             </span>
-            {o.text}
+            <span className="flex-1">{o.text}</span>
+            {out && <span className="text-sm whitespace-nowrap">Not this one</span>}
           </button>
         );
       })}
@@ -86,8 +89,8 @@ function ExitTicket({ value, onChange }) {
   );
 }
 
-function start({ question_type: kind, my_answer: mine }) {
-  if (!mine) return null;
+function start({ question_type: kind, my_answer: mine, result }) {
+  if (!mine || (result && !result.done)) return null; // a new try starts empty
   if (kind === 'draw' || kind === 'drag') return mine.drawing && { drawing: mine.drawing };
   if (kind === 'number') return { numeric_value: Number(mine.numeric_value) };
   if (mine.option_ids?.length) return { option_ids: mine.option_ids };
@@ -101,19 +104,36 @@ function Right({ question }) {
   return (
     <div role="status" className="mt-4 rounded-xl bg-green-50 border border-green-200 px-4 py-3 text-green-900">
       <p>Right answer: <strong>{right.text}</strong></p>
-      {mine === true && <p className="font-semibold inline-flex items-center gap-1.5 mt-1"><Icon path={mdiCheckCircleOutline} size={0.9} />You got it right!</p>}
+      {mine === true && !question.result && <p className="font-semibold inline-flex items-center gap-1.5 mt-1"><Icon path={mdiCheckCircleOutline} size={0.9} />You got it right!</p>}
     </div>
+  );
+}
+
+const points = n => `${n} ${n === 1 ? 'point' : 'points'}`;
+
+// After the last try. Without `right`, the teacher hasn't said yet what is right.
+function Outcome({ question: { result, worth } }) {
+  const graded = result.score !== null && result.score !== undefined;
+  const [look, icon, text] = result.right === undefined ? ['bg-green-50 border-green-200 text-green-800', mdiCheckCircleOutline, 'Handed In']
+    : result.right ? ['bg-green-50 border-green-200 text-green-800', mdiCheckCircleOutline, 'That’s right!'] : ['bg-slate-100 border-slate-300 text-slate-900', mdiCloseCircleOutline, 'Not Right'];
+  return (
+    <p role="status" className={`mt-4 flex items-center gap-2 rounded-xl border px-4 py-3 min-h-15 font-semibold ${look}`}>
+      <Icon path={icon} size={0.9} />{text}{graded && <span className="ml-auto font-normal">{worth && worth !== result.score ? `${result.score} of ${points(worth)}` : points(result.score)}</span>}
+    </p>
   );
 }
 
 // onSubmit gives back true once the answer is in. closed: nothing can be handed in
 // any more. drafts: a Map that keeps what wasn't handed in yet while another slide is open.
-export function QuestionCard({ question, picture, alt, ink, submitted, closed, drafts, onSubmit }) {
+export function QuestionCard({ question, picture, alt, ink, submitted, closed, drafts, number, onSubmit }) {
   const [value, setValue] = useState(() => drafts?.get(question.id) ?? start(question));
   const [changing, setChanging] = useState(() => !!drafts?.get(question.id));
   const [sending, setSending] = useState(false);
   const kind = question.question_type;
-  const handedIn = submitted && !changing;
+  const { result, max_tries: tries } = question;
+  const done = !!result?.done;
+  const handedIn = tries ? done : submitted && !changing;
+  const nextWorth = result ? result.worth : question.worth;
   const locked = handedIn || sending || closed;
   const change = next => { drafts?.set(question.id, next); setValue(next); };
 
@@ -121,7 +141,10 @@ export function QuestionCard({ question, picture, alt, ink, submitted, closed, d
     setSending(true);
     const ok = await onSubmit({ question_id: question.id, ...value });
     setSending(false);
-    if (ok) { drafts?.delete(question.id); setChanging(false); }
+    if (!ok) return;
+    drafts?.delete(question.id);
+    setChanging(false);
+    if (tries > 1 && ok.result && !ok.result.done) setValue(null);
   };
   // When the time is up, what they have so far is handed in
   const wasOpen = useRef(!closed);
@@ -135,9 +158,11 @@ export function QuestionCard({ question, picture, alt, ink, submitted, closed, d
 
   return (
     <section className="card p-4 sm:p-5">
+      {number && <p className="text-sm text-slate-600 mb-1">{number}</p>}
       <p className="text-lg font-semibold text-slate-900 leading-snug mb-4 whitespace-pre-wrap">{question.prompt}</p>
       {question.turned_off ? <p className="text-slate-600">Your school has turned off drawing.</p> : (
         <>
+          {result && !done && <p role="status" className="mb-3 rounded-xl bg-amber-50 border border-amber-300 px-4 py-3 font-medium text-amber-950">Not right yet. Try again.</p>}
           <fieldset disabled={locked} className="min-w-0">
             {kind === 'draw' ? <DrawAnswer {...drawing} />
               : kind === 'drag' ? <DragAnswer {...drawing} settings={question.settings} />
@@ -147,7 +172,7 @@ export function QuestionCard({ question, picture, alt, ink, submitted, closed, d
               : <Text {...input} />}
           </fieldset>
           <Right question={question} />
-          {handedIn ? (
+          {done ? <Outcome question={question} /> : handedIn ? (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-green-50 border border-green-200 px-4 py-2 min-h-15">
               <span className="inline-flex items-center gap-2 font-semibold text-green-800"><Icon path={mdiCheckCircleOutline} size={0.9} />Handed In</span>
               {!closed && <button type="button" onClick={() => setChanging(true)} className="min-h-11 font-medium text-primary-700 hover:underline">Change My Answer</button>}
@@ -155,7 +180,15 @@ export function QuestionCard({ question, picture, alt, ink, submitted, closed, d
           ) : closed && !sending ? (
             <p role="status" className="mt-4 flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-3 font-medium text-slate-700"><Icon path={mdiLockOutline} size={0.8} />Answers are closed.</p>
           ) : (
-            <button type="button" onClick={send} disabled={!value || sending} className="btn-primary w-full justify-center py-3! text-base! mt-4">{sending ? 'Sending…' : 'Hand In'}</button>
+            <>
+            {(tries > 1 || nextWorth > 0) && (
+              <p className="mt-4 flex justify-between gap-3 text-sm text-slate-600">
+                <span>{tries > 1 && `Try ${(result?.tries || 0) + 1} of ${tries}`}</span>
+                {nextWorth > 0 && <span>{result && nextWorth < question.worth ? `Worth ${nextWorth} of ${points(question.worth)} on this try` : `Worth ${points(nextWorth)}`}</span>}
+              </p>
+            )}
+            <button type="button" onClick={send} disabled={!value || sending} className="btn-primary w-full justify-center py-3! text-base! mt-3">{sending ? 'Sending…' : 'Hand In'}</button>
+            </>
           )}
         </>
       )}

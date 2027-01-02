@@ -8,6 +8,7 @@ import PageHeader from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
 import CardsEditor from '../../components/classpulse/CardsEditor';
 import SlideEditor from '../../components/classpulse/SlideEditor';
+import { VideoModal } from '../../components/classpulse/VideoEditor';
 import SlideThumbs from '../../components/classpulse/SlideThumbs';
 import StartSessionModal from '../../components/StartPulseSessionModal';
 
@@ -204,6 +205,7 @@ export default function LessonBuilder() {
   const kind = params.get('kind') === 'cards' ? 'cards' : 'slides';
   const [cardCount, setCardCount] = useState(0);
   const [showSlidesImport, setShowSlidesImport] = useState(false);
+  const [addingVideo, setAddingVideo] = useState(false);
   const [loading,    setLoading]    = useState(true);
   const [error,      setError]      = useState(null);
   const [creating,   setCreating]   = useState(false);
@@ -382,6 +384,13 @@ export default function LessonBuilder() {
         />
       )}
 
+      {addingVideo && (
+        <VideoModal title="Add a Video" allowed={lesson?.videos_allowed} onClose={() => setAddingVideo(false)}
+          getPage={() => api.post(`/classpulse/lessons/${lessonId}/pages`, {})}
+          dropPage={page => api.delete(`/classpulse/lessons/${lessonId}/pages/${page.id}`).catch(() => {})}
+          onDone={(page, video) => { place([{ ...page, video }]); setAddingVideo(false); }} />
+      )}
+
       <input ref={pictures} type="file" accept="image/png,image/jpeg" multiple className="hidden"
         onChange={e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addSlides(files); }} />
 
@@ -389,9 +398,10 @@ export default function LessonBuilder() {
         <div className="card p-8 text-center">
           <h2 className="text-lg font-semibold text-slate-900">Where Do Your Slides Come From?</h2>
           <p className="text-slate-500 mt-1 mb-5">You choose how students answer each slide next.</p>
-          <div className="grid sm:grid-cols-3 gap-3 max-w-3xl mx-auto">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 max-w-4xl mx-auto">
             {[['Google Slides', 'Pick a presentation from your Drive.', () => setShowSlidesImport(true)],
               ['Pictures', 'Each picture becomes a slide.', () => pictures.current.click()],
+              ['Video', 'It stops where you want to ask something.', () => setAddingVideo(true)],
               ['Start Empty', 'Write the slides here.', () => addSlides([])]].map(([title, text, go]) => (
               <button key={title} type="button" disabled={adding} onClick={go} className="rounded-xl border border-slate-300 p-4 text-left hover:border-primary-600 disabled:opacity-50">
                 <span className="block font-semibold text-primary-800">{title}</span><span className="block text-sm text-slate-600 mt-0.5">{text}</span>
@@ -422,6 +432,7 @@ export default function LessonBuilder() {
             <div className="mt-3"><RowMenu text={adding ? 'Working…' : 'Add Slide'} items={[
               { label: 'Empty Slide', disabled: adding, onClick: () => addSlides([]) },
               { label: 'Pictures', disabled: adding, onClick: () => pictures.current.click() },
+              { label: 'Video', disabled: adding, onClick: () => setAddingVideo(true) },
               { label: 'From Google Slides', disabled: adding, onClick: () => setShowSlidesImport(true) },
               pages.some(p => p.google_slide_id || (p.image_url && lesson?.google_presentation_id)) && { label: 'Update from Google Slides', disabled: adding, onClick: updateSlides },
             ]} /></div>
@@ -435,6 +446,7 @@ export default function LessonBuilder() {
                 number={pages.indexOf(activePage) + 1}
                 count={pages.length}
                 lessonId={lessonId}
+                videosAllowed={lesson?.videos_allowed}
                 drawingAllowed={lesson?.drawing_allowed !== false}
                 onPage={change => onPage(activePage.id, change)}
                 onDeleted={onPageDeleted}

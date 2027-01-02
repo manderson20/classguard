@@ -33,6 +33,7 @@ const macLocation = require('./macLocation');
 const macControl = require('./macControl');
 const { adopt, endForClass } = require('./classpulseClass');
 const { endOverdue } = require('./classpulseRun');
+const { sweep: sweepVideos } = require('./classpulseVideo');
 const staffCodes = require('./staffCodes');
 const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
@@ -782,6 +783,9 @@ function startScheduler() {
     endOverdue().catch(err => console.error('[scheduler] classpulse-due error:', err.message));
   });
 
+  // Videos that no ClassPulse lesson uses any more
+  nightly('03:40', () => sweepVideos().catch(err => console.error('[scheduler] classpulse-video error:', err.message)));
+
   // ClassPulse response retention purge — daily 3:30am.
   // Deletes responses for sessions that ended more than classpulse_response_retention_days
   // days ago; 0 or unset means keep forever.
@@ -792,7 +796,7 @@ function startScheduler() {
       await query("DELETE FROM classpulse_sessions WHERE is_practice AND started_at < NOW() - INTERVAL '12 hours'");
       const days = parseInt(rows[0]?.value, 10);
       if (!days || days <= 0) return;
-      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples', 'classpulse_checks']) await query(
+      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples', 'classpulse_checks', 'classpulse_video_progress', 'classpulse_video_runs']) await query(
         `DELETE FROM ${table}
          WHERE session_id IN (
            SELECT id FROM classpulse_sessions

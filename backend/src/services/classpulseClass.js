@@ -10,6 +10,7 @@ const events = require('../events');
 const { publicUrl } = require('./publicUrl');
 const { lockerName } = require('./screenLock');
 const { KINDS } = require('./classpulseAnswers');
+const { HOSTS: VIDEO_HOSTS, toOpen } = require('./classpulseVideo');
 const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
 
 const classKey = classId => `classpulse:class:${classId}:session`;
@@ -17,13 +18,13 @@ const classKey = classId => `classpulse:class:${classId}:session`;
 // The lesson that is open in a class session, as students' devices need it.
 async function openIn(lessonSessionId) {
   const { rows: [session] } = await query(
-    `SELECT join_code, websites FROM classpulse_sessions WHERE lesson_session_id = $1 AND status = 'active' AND NOT is_practice
+    `SELECT id, join_code, websites FROM classpulse_sessions WHERE lesson_session_id = $1 AND status = 'active' AND NOT is_practice
      ORDER BY started_at DESC LIMIT 1`, [lessonSessionId]);
   if (!session) return null;
   const { url } = await publicUrl();
   const base = url.replace(/\/+$/, '');
   if (!URL.canParse(base)) return null;
-  return { url: `${base}/pulse/${session.join_code}`, host: new URL(base).hostname, websites: session.websites };
+  return { url: `${base}/pulse/${session.join_code}`, host: new URL(base).hostname, websites: session.websites, videos: await toOpen(session.id) };
 }
 
 async function runningClass(classId) {
@@ -266,6 +267,7 @@ async function practiceAnswer(session) {
      CROSS JOIN (SELECT practice_id, ROW_NUMBER() OVER (ORDER BY practice_name) - 1 AS nth
                  FROM classpulse_session_students WHERE session_id = $1 AND practice_id IS NOT NULL) s
      WHERE (q.page_id = $2 OR ($3 AND p.lesson_id = $4))
+       AND ($3 OR p.video IS NULL OR EXISTS (SELECT 1 FROM classpulse_video_runs v WHERE v.session_id = $1 AND v.question_id = q.id))
        AND NOT EXISTS (SELECT 1 FROM classpulse_slide_runs o WHERE o.session_id = $1 AND o.page_id = q.page_id AND o.closes_at <= now())
        AND NOT EXISTS (SELECT 1 FROM classpulse_responses r WHERE r.session_id = $1 AND r.question_id = q.id AND r.practice_id = s.practice_id)
      ORDER BY CASE WHEN $3 THEN p.position + s.nth % 3 ELSE 0 END, s.nth, q.position LIMIT 1`,
@@ -291,9 +293,10 @@ async function practiceAnswer(session) {
 async function blockedSites(lessonId, teacherId) {
   const { blockedBySchool, resolvePolicy, resolveNetworkPolicy } = require('./policyResolver');
   const dryRun = require('./dryRun');
-  const { rows: pages } = await query('SELECT title, body, student_instructions FROM classpulse_pages WHERE lesson_id = $1', [lessonId]);
+  const { rows: pages } = await query('SELECT title, body, student_instructions, video FROM classpulse_pages WHERE lesson_id = $1', [lessonId]);
   const text = pages.map(p => [p.title, p.body, p.student_instructions].join(' ')).join(' ');
-  const hosts = [...new Set((text.match(/https?:\/\/[^\s<>"')\]]+/gi) || []).filter(u => URL.canParse(u)).map(u => new URL(u).hostname))].slice(0, 20);
+  const videos = pages.flatMap(p => VIDEO_HOSTS[p.video?.kind] || []);
+  const hosts = [...new Set([...videos, ...(text.match(/https?:\/\/[^\s<>"')\]]+/gi) || []).filter(u => URL.canParse(u)).map(u => new URL(u).hostname)])].slice(0, 20);
   if (!hosts.length) return [];
   const { rows: students } = await query(
     `SELECT DISTINCT cm.student_id AS id FROM class_members cm JOIN class_staff cs ON cs.class_id = cm.class_id
