@@ -131,7 +131,12 @@ export default function ActiveLesson() {
     onError: e => setMessage({ text: e.message, bad: true }), onSettled: refresh,
   });
   const penalty = useMutation(act(({ ids, on }) => Promise.all(ids.map(id => (on ? api.post('/penalty-box', { student_id: id }) : api.delete(`/penalty-box/${id}`))))));
-  const shoot = useMutation(act(ids => Promise.all(ids.map(id => api.post('/extension/request-screenshot', { student_id: id }))), (_, ids) => setMessage({ text: `Taking ${ids.length === 1 ? 'a screenshot' : 'screenshots'}. Find ${ids.length === 1 ? 'it' : 'them'} under Screenshots in a moment.` })));
+  const shoot = useMutation(act(async ids => {
+    const asked = await Promise.allSettled(ids.map(id => api.post('/extension/request-screenshot', { student_id: id })));
+    const refused = asked.filter(r => r.status === 'rejected');
+    if (refused.length === ids.length) throw refused[0].reason;
+    return refused.length;
+  }, (refused, ids) => setMessage({ text: `Taking ${ids.length === 1 ? 'a screenshot' : 'screenshots'}. Find ${ids.length === 1 ? 'it' : 'them'} under Screenshots in a moment.${refused ? ` ${refused} couldn’t be taken, because the student belongs to another school or can’t be reached.` : ''}` })));
   const openTab = useMutation({ mutationFn: url => api.post('/extension/open-tab-request', { student_ids: open.ids, url, class_id: classId }) });
   const closeTab = useMutation(act(ids => api.post('/extension/close-tab-request', { student_ids: ids, class_id: classId })));
   const chat = useMutation(act(id => api.post('/chat/threads', { student_ids: [id], type: 'direct', class_id: classId }), thread => setOpen({ kind: 'chat', id: thread.id })));

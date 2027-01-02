@@ -14,7 +14,7 @@ const places = require('../services/places');
 const { includesNeverLocked } = require('../services/neverLocked');
 const { recordScreenLock, wasUnlocked } = require('../services/screenLock');
 const lockHistory = require('../services/lockHistory');
-const { maySeeClass } = require('../services/classReach'); // the same as routes/classes.js
+const { maySeeClass, seesInClass } = require('../services/classReach'); // the same as routes/classes.js
 const { Allowance } = require('../services/fairUse');
 
 // What one person's browsers may send. A class page joins one room per student
@@ -39,6 +39,7 @@ const noticeRooms = (user) => Object.entries(NOTICES).flatMap(([room, permission
 
 // The same as routes/liveView.js.
 const mayWatchStudent = async (user, studentId) => await places.reaches(user, studentId, 'live_view.view')
+  || await seesInClass(user, studentId, 'live_view.view')
   || (can(user, 'class_screens.view') && await teacherOwnsStudent(user.userId, studentId));
 
 const setupSockets = (io) => {

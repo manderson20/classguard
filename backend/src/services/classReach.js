@@ -10,7 +10,7 @@
 // they sit in that class. Elsewhere in ClassGuard the student isn't shown.
 const { query } = require('../db');
 const { can } = require('./permissions');
-const { personIn, classIn } = require('./places');
+const { limitsOf, personIn, classIn } = require('./places');
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -29,6 +29,8 @@ const everywhere = ways => ways.some(w => !w.length);
 
 const classSql = (ways, id, values) => (everywhere(ways) ? 'true'
   : `(${ways.map(w => w.map(at => classIn(at, id, values)).join(' AND ')).join(' OR ') || 'false'})`);
+const personSql = (ways, id, values) => (everywhere(ways) ? 'true'
+  : `(${ways.map(w => w.map(at => personIn(at, id, values)).join(' AND ')).join(' OR ') || 'false'})`);
 const studentSql = (ways, id, values) => (everywhere(ways) ? 'true'
   : `(${ways.map(w => `(${w.map(at => personIn(at, id, values)).join(' AND ')})
       OR EXISTS (SELECT 1 FROM class_members rm JOIN classes rc ON rc.id = rm.class_id AND rc.archived_at IS NULL
@@ -37,12 +39,7 @@ const studentSql = (ways, id, values) => (everywhere(ways) ? 'true'
 // What a request may see or do, from the permissions that let it in (requirePermission).
 const waysOf = req => waysIn(req.user, req.method === 'GET' ? 'classes.view' : 'any_class.edit', req.allowedBy || []);
 
-async function classReached(ways, classId) {
-  if (everywhere(ways)) return true;
-  if (!ways.length || !UUID.test(classId)) return false;
-  const values = [classId];
-  return (await query(`SELECT ${classSql(ways, '$1::uuid', values)} AS yes`, values)).rows[0].yes;
-}
+const classReached = (ways, classId) => ask(ways, classSql, classId);
 // Past the classes they teach, which the caller looks at itself.
 const reachesClass = (req, classId) => classReached(waysOf(req), classId);
 // May they use this permission in this class? Also when it isn't what let them in.
@@ -59,14 +56,23 @@ const teaches = async (user, classId) => (await query(
 const maySeeClass = async (user, classId) => (can(user, 'my_classes.view') && await teaches(user, classId))
   || classReached(waysIn(user, 'classes.view', ['my_classes.view', 'classes.view']), classId);
 
-// The same for a student, without the rosters.
-async function withinReach(req, studentId) {
-  const ways = waysOf(req);
+const ask = async (ways, sql, id) => {
   if (everywhere(ways)) return true;
-  if (!ways.length) return false;
-  const values = [studentId];
-  return (await query(`SELECT ${studentSql(ways, '$1::uuid', values)} AS yes`, values)).rows[0].yes;
-}
+  if (!ways.length || !UUID.test(id)) return false;
+  const values = [id];
+  return (await query(`SELECT ${sql(ways, '$1::uuid', values)} AS yes`, values)).rows[0].yes;
+};
+// Is this lockdown test within reach? One that was given in a class belongs to that
+// class. It is also within reach of whoever covers the student, but not of someone who
+// only has the student in another class.
+const reachesTest = async (req, test) => await ask(waysOf(req), personSql, test.student_id)
+  || (!!test.class_id && ask(waysOf(req), classSql, test.class_id));
+const testSql = (ways, t, values) => `(${personSql(ways, `${t}.student_id`, values)} OR ${classSql(ways, `${t}.class_id`, values)})`;
+
+// May a role with this permission for some places only also use it on this student,
+// because they sit in a class there?
+const seesInClass = async (user, studentId, permission) => !!limitsOf(user, permission)
+  && ask(waysIn(user, 'classes.view', [permission]), studentSql, studentId);
 
 // Are all of these students on a roster of theirs, or within reach?
 async function reachesStudents(req, ids) {
@@ -82,4 +88,4 @@ async function reachesStudents(req, ids) {
   return n === wanted.length;
 }
 
-module.exports = { waysIn, waysOf, everywhere, classSql, studentSql, reachesClass, mayActIn, mayActPast, maySeeClass, reachesStudents, withinReach };
+module.exports = { waysIn, waysOf, everywhere, classSql, studentSql, reachesClass, mayActIn, mayActPast, maySeeClass, reachesStudents, reachesTest, testSql, seesInClass };

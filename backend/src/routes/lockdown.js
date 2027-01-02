@@ -3,7 +3,7 @@ const { query, withTransaction } = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { invalidatePolicy } = require('../services/policyResolver');
-const { waysOf, everywhere, studentSql, reachesStudents, withinReach } = require('../services/classReach');
+const { waysOf, everywhere, testSql, reachesStudents, reachesTest } = require('../services/classReach');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const events = require('../events');
 
@@ -17,8 +17,8 @@ router.use(authenticate, requirePermission('lockdown_tests', { editPaths: [/./] 
 // app switching, only tab/window behavior within Chrome itself — see
 // rules.js and the extension's service worker for enforcement.
 
-// A test they started, or one of a student in reach of their role.
-const theirs = async (req, test) => test.teacher_id === req.user.userId || withinReach(req, test.student_id);
+// A test they started, or one within reach of their role.
+const theirs = async (req, test) => test.teacher_id === req.user.userId || reachesTest(req, test);
 
 // GET /api/v1/lockdown/active
 // District-wide list of every currently active session — the admin
@@ -40,7 +40,7 @@ router.get('/active', async (req, res) => {
   const ways = waysOf(req);
   if (!everywhere(ways)) {
     values.push(userId);
-    sql += ` AND (ls.teacher_id = $1 OR ${studentSql(ways, 'ls.student_id', values)})`;
+    sql += ` AND (ls.teacher_id = $1 OR ${testSql(ways, 'ls', values)})`;
   }
   sql += ' ORDER BY ls.started_at DESC';
 
@@ -50,7 +50,7 @@ router.get('/active', async (req, res) => {
 
 // GET /api/v1/lockdown/:id/events — escape-attempt feed for one session
 router.get('/:id/events', async (req, res) => {
-  const { rows: sessionRows } = await query('SELECT teacher_id, student_id FROM lockdown_sessions WHERE id = $1', [req.params.id]);
+  const { rows: sessionRows } = await query('SELECT teacher_id, student_id, class_id FROM lockdown_sessions WHERE id = $1', [req.params.id]);
   if (!sessionRows[0]) return res.status(404).json({ error: 'Session not found' });
   if (!(await theirs(req, sessionRows[0]))) {
     return res.status(403).json({ error: 'Forbidden' });

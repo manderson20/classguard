@@ -380,6 +380,30 @@ test('a limited auditor reads and hides only conversations where every student i
   assert.equal((await hide(high)).status, 200);
 });
 
+test('a student of another school is reached in a class of the chosen school, and nowhere else', options, async () => {
+  const [here, there] = [await classOf('high'), await classOf('middle')];
+  const start = who => call(who, 'POST', `/liveView/${P.middle.id}/start`, {}).then(r => r.status);
+  for (const who of ['bySchool', 'byOu']) assert.equal(await start(who), 403, who);
+  await insert('class_members', { class_id: here.id, student_id: P.middle.id });
+  assert.notEqual(await start('bySchool'), 403);
+  assert.equal(await start('byOu'), 403, 'a class with other students isn\'t a class of the OU');
+  assert.equal((await call('bySchool', 'POST', '/extension/request-screenshot', { student_id: P.middle.id })).status, 403, 'saved pictures stay with their own school');
+  assert.equal((await call('bySchool', 'GET', `/users/${P.middle.id}`)).status, 404);
+
+  // A test belongs to the class it was given in.
+  const tests = async classId => {
+    await query(`UPDATE lockdown_sessions SET status = 'ended' WHERE student_id = $1`, [P.middle.id]);
+    const t = await insert('lockdown_sessions', { student_id: P.middle.id, teacher_id: P.teacher.id, class_id: classId, target_url: 'https://example.org' });
+    const listed = (await call('bySchool', 'GET', '/lockdown/active')).body.some(x => x.id === t.id);
+    return [listed, (await call('bySchool', 'GET', `/lockdown/${t.id}/events`)).status, (await call('bySchool', 'DELETE', `/lockdown/${t.id}`)).status];
+  };
+  assert.deepEqual(await tests(there.id), [false, 403, 403]);
+  assert.deepEqual(await tests(null), [false, 403, 403]);
+  assert.deepEqual(await tests(here.id), [true, 200, 200]);
+  await query('UPDATE classes SET archived_at = NOW() WHERE id = $1', [here.id]);
+  assert.equal(await start('bySchool'), 403, 'an archived class');
+});
+
 test('people whose roles have no limit read chats and tests as before', options, async () => {
   await person('colleague', 'teacher');
   await person('wholeDistrict', 'staff');

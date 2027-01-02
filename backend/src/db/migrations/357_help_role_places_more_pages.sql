@@ -12,7 +12,7 @@ BEGIN
   FOREACH c SLICE 1 IN ARRAY ARRAY[
     ARRAY['roles-permissions', '**Classes and a Limited Role.**', $kb$**Classes and a Limited Role.** With **All Classes**, a limited administrator sees the classes of their schools. With **Classroom Tools for Any Class** as well, their **Classroom** permissions work in those classes: start and end a class, lock screens, chat and the rest. Good to know:
 
-- A class belongs to its school, with everyone in it. So a student of another school who takes a class there can be seen and helped in that class, and nowhere else.
+- A class belongs to its school, with everyone in it. So a student of another school who takes a class there can be seen and helped in that class, and nowhere else. That includes their screen, but not saved screenshots, and not the lockdown tests that another school gave them.
 - For a role limited to Google OUs, a class counts when all of its students are in those OUs.
 - If one role gives the permission to see or act in classes and another gives the Classroom permission, a class has to be in the places of both.
 - Creating, renaming and deleting classes, and changing who is in them, needs a role that covers the whole district.$kb$],
