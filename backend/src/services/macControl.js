@@ -107,10 +107,15 @@ async function desiredState(serial) {
      FROM mac_app_blocks WHERE student_id = $1 AND expires_at > NOW() GROUP BY app_id ORDER BY app_id`, [user.id]
   );
   const system = mac?.system || 'mac';
-  const { rows: [config] } = await query(`SELECT chrome_only FROM ${system === 'mac' ? 'mac_app_config' : 'pc_app_config'}`);
+  const { rows: [config] } = await query(
+    `SELECT chrome_only, EXISTS (SELECT 1 FROM lockdown_sessions WHERE student_id = $1 AND status = 'active' AND (ends_at IS NULL OR ends_at > NOW())) AS in_test
+     FROM ${system === 'mac' ? 'mac_app_config' : 'pc_app_config'}`, [user.id]
+  );
   // Passive mode stops what happens by itself, not what a teacher started.
   const blockedHere = blocks.flatMap(b => idsFor(b.id, system).map(id => ({ ...b, id })));
-  return { studentId: user.id, lock: lock || null, blocked_apps: blockedHere, chrome_only: config.chrome_only && !(await isOn(user.id)) };
+  // The extension keeps a lockdown test in Chrome, so other browsers close during one.
+  const chromeOnly = config.in_test || (config.chrome_only && !(await isOn(user.id)));
+  return { studentId: user.id, lock: lock || null, blocked_apps: blockedHere, chrome_only: chromeOnly };
 }
 
 const revision = ({ lock, blocked_apps, chrome_only }) =>
@@ -261,6 +266,8 @@ events.on('teacher:lock_request', ({ studentId, message, lockedBy, targetPath, a
   if (studentId && !targetPath && !allowPulse) inOrder(() => lock(studentId, message, lockedBy));
 });
 events.on('teacher:unlock_request', ({ studentId }) => { if (studentId) inOrder(() => unlock(studentId)); });
+// A lockdown test that starts or ends.
+events.on('policy:updated', ({ studentId }) => { if (studentId) wake(studentId); });
 events.on('admin:liveview_request', ({ studentId, size }) => ask(studentId, { frame: size === 'thumb' ? 'thumb' : 'full' }));
 
 module.exports = {

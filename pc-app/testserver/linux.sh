@@ -72,6 +72,17 @@ wait_for 5 'and closes at once when it is opened again' not pgrep -u "$student" 
 tell '{"control":{"blocked_apps":[]}}'; sleep 2
 as_student xterm & sleep 3
 wait_for 2 'it opens again when the block is over' pgrep -u "$student" -x xterm
+
+# What a lockdown test turns on, besides the lock in Chrome.
+as_student firefox >/dev/null 2>&1 &
+wait_for 40 'another browser opens' pgrep -u "$student" -x 'firefox|firefox-bin'
+tell '{"control":{"chrome_only":true}}'
+wait_for 40 'it closes when only Chrome is allowed' not pgrep -u "$student" -x 'firefox|firefox-bin'
+as_student google-chrome --no-first-run --user-data-dir="$(as_student mktemp -d)" about:blank >/dev/null 2>&1 & sleep 8
+wait_for 2 'Chrome stays open' pgrep -u "$student" -x chrome
+tell '{"control":{"chrome_only":false}}'
+pkill -u "$student" -x chrome || true
+
 kill "$(pgrep -f 'classguard agent' | head -1)"
 lock 3
 wait_for 10 'the part on the screen comes back after a crash, and locks' covered

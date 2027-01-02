@@ -1,0 +1,47 @@
+name: Lockdown test
+
+on:
+  pull_request:
+    branches: [main, dev]
+    paths: ['chrome-extension/**', '.github/workflows/lockdown.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lockdown-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Lockdown test — ${{ matrix.system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Linux,   runner: ubuntu-24.04 }
+          - { system: Windows, runner: windows-2025 }
+          - { system: macOS,   runner: macos-26-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: chrome-extension
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright-core install ${{ matrix.system == 'Linux' && '--with-deps' || '' }} chromium
+      - name: Build the extension for the pretend server
+        run: BACKEND_URL=http://127.0.0.1:4555 GOOGLE_CLIENT_ID=x.apps.googleusercontent.com npm run build
+      - if: matrix.system == 'Linux'
+        run: |
+          sudo apt-get install -yq --no-install-recommends xvfb openbox xterm >/dev/null
+          Xvfb :99 -screen 0 1300x900x24 & sleep 1
+          DISPLAY=:99 openbox & sleep 1
+          DISPLAY=:99 node browser-test/lockdown.mjs
+      - if: matrix.system != 'Linux'
+        run: node browser-test/lockdown.mjs

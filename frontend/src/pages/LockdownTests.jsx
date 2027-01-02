@@ -103,8 +103,8 @@ export default function LockdownTests() {
       )}
 
       <p className="text-xs text-slate-400 mt-4">
-        Releases a student whose lockdown gets stuck or has to end early. A lockdown covers Chrome only, not
-        other apps. <InstructionsLink to="lockdown-tests" />
+        Releases a student whose lockdown gets stuck or has to end early. The test stays in front in
+        Chrome. Other apps can still open, and that counts as an escape attempt. <InstructionsLink to="lockdown-tests" />
       </p>
     </div>
   );
