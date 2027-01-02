@@ -85,6 +85,8 @@ jobs:
           ./build.sh /tmp/release
           for f in classguard classguard.exe; do cmp "/tmp/release/$f" "../backend/src/data/pc-app/$f"; done
           if [ -e release-key.pub ]; then go run ./release check ../backend/src/data/pc-app; fi
+      - name: Update the released Linux app to this one
+        run: testserver/update-released.sh
 
   linux:
     name: Windows and Linux app — try it on Linux
