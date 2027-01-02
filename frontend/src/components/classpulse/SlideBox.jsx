@@ -6,7 +6,9 @@ import { useAuthedImage } from '../AuthedImage';
 const BLANK = 9 / 16;
 
 // The picture of a slide. Load it once, and give it to every SlideBox that shows it.
-export const useSlidePicture = page => useAuthedImage(page?.image_url ? `/api/v1/classpulse/slide-image/${page.id}` : null);
+// Browsers keep a picture for a day, so a new one needs another address.
+export const pictureOf = page => (page?.image_url ? `/api/v1/classpulse/slide-image/${page.id}?v=${encodeURIComponent(page.image_url.split('/').at(-1))}` : null);
+export const useSlidePicture = page => useAuthedImage(pictureOf(page));
 
 // The slide with something on it. Without a picture it is a white sheet.
 // fits: what else has to be on the screen with it, such as "18rem", so that nobody

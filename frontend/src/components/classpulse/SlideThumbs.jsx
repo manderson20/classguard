@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@mdi/react';
 import { kindOf } from '../../lib/pulseKinds';
 import AuthedImage from '../AuthedImage';
+import { pictureOf } from './SlideBox';
 
 // The slide in small. Its picture is loaded once it is in view.
 function Face({ page }) {
@@ -15,7 +16,7 @@ function Face({ page }) {
   return (
     <span ref={ref} className="block aspect-video bg-white overflow-hidden">
       {page.image_url
-        ? near && <AuthedImage src={`/api/v1/classpulse/slide-image/${page.id}`} className="w-full h-full object-contain text-[10px]!" />
+        ? near && <AuthedImage src={pictureOf(page)} className="w-full h-full object-contain text-[10px]!" />
         : <span className="block p-2 text-[10px] leading-tight text-slate-600 break-words"><b className="block text-slate-900 text-xs">{page.title || 'Empty Slide'}</b>{page.body?.slice(0, 120)}</span>}
     </span>
   );
