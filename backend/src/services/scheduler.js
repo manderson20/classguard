@@ -831,6 +831,7 @@ function startScheduler() {
     require('./evidenceRetention').prune().catch(err => console.error('[scheduler] screenshot and chat file prune error:', err.message));
     require('./usageRetention').prune().catch(err => console.error('[scheduler] screen time and app use prune error:', err.message));
     macControl.prune().catch(err => console.error('[scheduler] mac-control prune error:', err.message));
+    require('./studentCards').prune().catch(err => console.error('[scheduler] student cards prune error:', err.message));
     staffCodes.prune().catch(err => console.error('[scheduler] override-codes prune error:', err.message));
     require('./usage').prune().catch(err => console.error('[scheduler] page use prune error:', err.message));
     lockHistory.prune().catch(err => console.error('[scheduler] lock-history prune error:', err.message));

@@ -23,6 +23,7 @@ const MACROS = [
   ['{$CLASSGUARD.DISK.WARN}', '90', 'Disk use in %.'],
   ['{$CLASSGUARD.MEM.WARN}', '90', 'Memory use in %.'],
   ['{$CLASSGUARD.RADIUS.REJECTS}', '20', 'Rejected RADIUS sign-ins in 5 minutes.'],
+  ['{$CLASSGUARD.OLD.CARDS}', '20', 'Tries with old or replaced student cards in an hour.'],
 ];
 
 // The same name always gives the same id, so importing a newer template updates

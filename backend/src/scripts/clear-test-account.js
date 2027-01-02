@@ -22,6 +22,7 @@ const ACTIVITY = [
   ['mac_app_blocks',        'Mac app blocks',       'student_id'],
   ['staff_override_log',    'Override codes typed', 'student_id'],
   ['screen_lock_history',   'Screen lock history',  'student_id'],
+  ['lesson_sign_in_log',    'My Lesson sign-ins',   'student_id'],
   ['ai_conversations',      'AI chats',             'user_id'],
   ['filter_bypass_alerts',  'Filter bypass alerts', 'student_id'],
   ['unblock_requests',      'Unblock requests',     'student_id'],

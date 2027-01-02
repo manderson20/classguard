@@ -14,7 +14,8 @@ import StudentSlide from '../../components/classpulse/StudentSlide';
 // ---------------------------------------------------------------------------
 
 // practice: the student's half of a practice run (PracticeSession.jsx), which gives the code.
-export default function StudentJoin({ code: given, practice }) {
+// mine: on the My Lesson page, { name, switchLabel, onSwitch, onOver }.
+export default function StudentJoin({ code: given, practice, mine }) {
   const params = useParams();
   const code = given || params.code;
   const { user, loading: authLoading, login } = useAuth();
@@ -180,6 +181,8 @@ export default function StudentJoin({ code: given, practice }) {
   }, [socket, joined, session, refreshCurrent, rereadPage]);
 
   const over = useCallback(() => setSessionEnded(true), []);
+  const onOver = mine?.onOver;
+  useEffect(() => { if (onOver && (sessionEnded || error)) onOver(); }, [onOver, sessionEnded, error]);
   const flashcards = session?.kind === 'cards';
 
   const submitResponse = useCallback(async (payload) => {
@@ -216,6 +219,8 @@ export default function StudentJoin({ code: given, practice }) {
       </div>
     );
   }
+
+  if (mine && (error || sessionEnded)) return null; // My Lesson says it
 
   if (error) {
     return (
@@ -283,10 +288,15 @@ export default function StudentJoin({ code: given, practice }) {
             </p>
           </div>
           <div className="flex items-center gap-2 ml-3 flex-shrink-0">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-1">
+            {mine ? (
+              <>
+                <span className="text-xl font-bold text-slate-900 truncate max-w-[40vw]">{mine.name}</span>
+                <button type="button" onClick={mine.onSwitch} className="btn-secondary min-h-11">{mine.switchLabel}</button>
+              </>
+            ) : <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               Live
-            </span>
+            </span>}
           </div>
         </div>
       </div>
@@ -324,7 +334,7 @@ export default function StudentJoin({ code: given, practice }) {
         )}
 
         {/* In a class it opens by itself. Without one, a student beside them may need it. */}
-        {!session.class_name && <div className="text-center pb-4">
+        {!session.class_name && !mine && <div className="text-center pb-4">
           <p className="text-sm text-slate-600">
             Code: <span className="font-mono tracking-widest">{code?.toUpperCase()}</span>
           </p>

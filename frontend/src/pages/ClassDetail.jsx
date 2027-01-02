@@ -9,6 +9,7 @@ import { pulseIn } from '../lib/access';
 import { filterInWords, lessonSummary, many } from '../lib/filters';
 import { DEVICES, classTitle, clockTime, endChoices, endsText, periodName } from '../lib/classes';
 import { inPenaltyBox, penaltyNote } from '../lib/live';
+import StudentCardsModal from '../components/classpulse/StudentCardsModal';
 import AddStudentsModal from '../components/AddStudentsModal';
 import { EndsSelect, FilterSelect, StartButton, useStartClass } from '../components/classes/StartFields';
 import { GroupsTab, SettingsTab, TeachersTab } from '../components/classes/ClassTabs';
@@ -279,6 +280,7 @@ function Students({ cls, classId }) {
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(false);
   const [asking, setAsking] = useState(null);
+  const [cards, setCards] = useState(false);
 
   useEffect(() => {
     if (!socket) return;
@@ -312,6 +314,7 @@ function Students({ cls, classId }) {
         <input type="search" className="input !w-72" placeholder="Search students" aria-label="Search students" value={search} onChange={e => setSearch(e.target.value)} />
         <div className="flex items-center gap-3">
           <p className="text-sm text-slate-500">{many(cls.members.length, 'student')}</p>
+          {(can('student_cards.edit') || (can('class_cards.edit') && cls.may_teach)) && cls.members.length > 0 && <button onClick={() => setCards(true)} className="btn-secondary">Student Cards</button>}
           {can('classes.edit') && <button onClick={() => setAdding(true)} className="btn-secondary">+ Add Students</button>}
         </div>
       </div>
@@ -335,6 +338,7 @@ function Students({ cls, classId }) {
         )}
       </div>
       {asking && <RequestPenaltyModal students={[asking]} classId={classId} onClose={() => setAsking(null)} onDone={() => { setAsking(null); refresh(); }} />}
+      {cards && <StudentCardsModal classId={classId} onClose={() => setCards(false)} />}
       {adding && <AddStudentsModal classId={classId} onClose={() => setAdding(false)} />}
     </>
   );
