@@ -23,7 +23,19 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - Nothing that fewer than 5 different students used is named, on the page or in the files, so a line never points to one student. The page says how many were left out. A school where fewer than 5 students used Chrome shows no numbers.
 - Permission **Web Activity**. It works in roles limited to some schools or Google OUs, which then only count their own students. The built-in Admin role gets it with the update. Extra roles don't.
 
----
+## [0.97.1] - 2027-01-02
+
+The code on GitHub has a new address: [manderson20/classhawk](https://github.com/manderson20/classhawk).
+
+### Changed
+
+- Links to the wiki, the releases and the code go to the new address, in the app, the guides and the wiki. GitHub forwards the old links.
+- Servers look for updates at the new address first, and then at the old one.
+
+### Upgrade notes
+
+- Nothing to do. The folder on the server stays `/opt/classguard`.
+- A **GitHub Token** under **System > System Updates** keeps working.
 
 ## [0.97.0] - 2027-01-02
 

@@ -42,7 +42,7 @@ You do **not** need to pre-install Docker, Node.js, PostgreSQL, or Redis —
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/manderson20/classguard.git /opt/classguard
+git clone https://github.com/manderson20/classhawk.git /opt/classguard
 cd /opt/classguard
 
 # 2. Run the installer (installs Docker, generates .env, builds and starts everything)
@@ -114,7 +114,7 @@ Workspace sync, and the Chrome extension all need a real domain and Google
 Cloud OAuth credentials, set up in [§5](#5-google-admin--service-account-and-domain-wide-delegation)
 The steps are in one guide, **Chromebook Setup**: in ClassHawk under **Help
 Center**, and on the
-[wiki](https://github.com/manderson20/classguard/wiki/Chromebook-Setup). It covers
+[wiki](https://github.com/manderson20/classhawk/wiki/Chromebook-Setup). It covers
 the sign-in client, a test on one student, the settings in Google Admin, rolling
 out to everyone and undoing it.
 
@@ -288,7 +288,7 @@ curl https://classguard.yourdomain.org/api/v1/sync/status \
 
 The steps are in one guide, **Chromebook Setup**: in ClassHawk under **Help
 Center**, and on the
-[wiki](https://github.com/manderson20/classguard/wiki/Chromebook-Setup). It covers
+[wiki](https://github.com/manderson20/classhawk/wiki/Chromebook-Setup). It covers
 the sign-in client, a test on one student, the settings in Google Admin, rolling
 out to everyone and undoing it.
 

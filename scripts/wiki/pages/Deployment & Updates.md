@@ -47,7 +47,7 @@ The **Chrome extension** has its own version (`chrome-extension/package.json`), 
 ## Order of a release
 
 1. In the pull request to `main`, bump the version and add its section to `CHANGELOG.md`.
-2. Merge it (CI has to be green). This publishes the [GitHub release](https://github.com/manderson20/classguard/releases) and this wiki.
+2. Merge it (CI has to be green). This publishes the [GitHub release](https://github.com/manderson20/classhawk/releases) and this wiki.
 3. Schedule the update for all nodes under **System Updates**.
 4. Watch the rollout in the progress bar; the virtual IP should stay put (a graceful reload keeps VRRP state).
 5. Verify the change live: each node's `/health` reports the new version, and for an extension release `/downloads/update.xml` lists the new extension version.
@@ -55,7 +55,7 @@ The **Chrome extension** has its own version (`chrome-extension/package.json`), 
 **Once `dev` is in use,** these steps replace the first two:
 
 1. In the pull request to `dev`, bump the version and add its section to `CHANGELOG.md`.
-2. Merge it (CI has to be green). This publishes a [GitHub release](https://github.com/manderson20/classguard/releases) marked as a pre-release, and test servers can install it.
+2. Merge it (CI has to be green). This publishes a [GitHub release](https://github.com/manderson20/classhawk/releases) marked as a pre-release, and test servers can install it.
 3. When `dev` is ready for daily use, merge one more pull request to `dev` that only sets the final number, such as 0.60.0, and turns the changelog sections of its development versions into one. Install it on the test server and try it.
 4. Run `scripts/make-stable.sh 0.60.0`, push the branch it makes, and open a pull request from it to `main`. It holds exactly the files that were tested. Merge it with a merge commit. The release becomes the latest one and this wiki is published.
 
@@ -75,7 +75,7 @@ Every standby fetches its own copy of each restore point through the primary's d
 
 ## Backups
 
-Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node, and be sent to an SFTP server such as a NAS. Restoring such a file targets a fresh node; over a populated database it is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classguard/blob/main/DEPLOYMENT.md).
+Configuration and identity material are exported via the encrypted backup workflow before a major change — see [[Backup & Restore|Backup and Restore]]. Scheduled backups can also run automatically (daily or weekly, with retention) on the primary node, and be sent to an SFTP server such as a NAS. Restoring such a file targets a fresh node; over a populated database it is intentionally refused. The steps for a new server, and for restoring a full database dump, are in section 8 of [DEPLOYMENT.md](https://github.com/manderson20/classhawk/blob/main/DEPLOYMENT.md).
 
 ## Changing the web address
 
