@@ -18,7 +18,7 @@ During a lockdown test, Macs and Windows and Linux computers close every app exc
 
 ### Added
 
-- When a lockdown test starts, the student's computer says that other apps close in 10 seconds, so they can save their work. Then the apps are asked to close. An app that is still asking about unsaved work is hidden, not closed by force. An app opened during the test closes right away.
+- When a lockdown test starts, the student's computer says that other apps close in 10 seconds, so they can save their work. Then the apps are asked to close. An app that is still asking about unsaved work is hidden or covered, not closed by force. An app opened during the test closes right away.
 - **Lockdown Tests > Apps That May Stay Open**: apps that students may use during a test, such as a calculator.
 - **Start Lockdown Test** reminds the teacher that other apps close.
 

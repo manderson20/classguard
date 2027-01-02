@@ -23,6 +23,9 @@ final class AppBlocker {
     private var openBefore: Set<pid_t> = []
     private var askedToQuit: [pid_t: Date] = [:]
     private var hidden: Set<pid_t> = []
+    /// What should be out of sight now, hidden or covered.
+    private var outOfSight: Set<pid_t> = []
+    private let covers = Covers()
     private var signedAs: [pid_t: String?] = [:]
 
     /// Whether blocks don't count for whoever is using this Mac.
@@ -47,7 +50,11 @@ final class AppBlocker {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            MainActor.assumeIsolated { self?.keepToTest(app) }
+            MainActor.assumeIsolated { self?.keepToTest(app); self?.coverUp() }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.coverUp() }
         }
         // For apps that refuse to quit or were missed when they opened.
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
@@ -90,6 +97,8 @@ final class AppBlocker {
         testTimer?.invalidate()
         testTimer = nil
         test = nil
+        covers.remove()
+        outOfSight = []
         for app in NSWorkspace.shared.runningApplications where hidden.contains(app.processIdentifier) { app.unhide() }
         openBefore = []
         askedToQuit = [:]
@@ -101,6 +110,9 @@ final class AppBlocker {
         guard let test else { return }
         guard test.isOn() else { return endTest() }
         let running = NSWorkspace.shared.runningApplications
+        outOfSight = []
+        // Also when nothing is left to cover.
+        defer { coverUp() }
         running.forEach { keepToTest($0) }
         guard test.hasWarned(), !isExempt() else { return }
         let withWindows = Self.appsWithWindows()
@@ -125,10 +137,17 @@ final class AppBlocker {
         }
     }
 
+    /// macOS only asks an app to hide, and one that shows a question or is stuck
+    /// doesn't. Its windows are covered instead.
     private func hide(_ app: NSRunningApplication) {
+        outOfSight.insert(app.processIdentifier)
         guard !app.isHidden else { return }
         hidden.insert(app.processIdentifier)
         app.hide()
+    }
+
+    private func coverUp() {
+        if test != nil { covers.cover(windowsOf: outOfSight) }
     }
 
     private func closesInTest(_ app: NSRunningApplication) -> Bool {
@@ -223,6 +242,80 @@ final class AppBlocker {
         guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess
         else { return nil }
         return (info as? [String: Any])?[kSecCodeInfoIdentifier as String] as? String
+    }
+}
+
+/// Plain windows right above those of other apps, of the same size.
+@MainActor
+private final class Covers {
+    private var covers: [CGWindowID: NSPanel] = [:]
+    /// Covers that were put above their window and weren't yet when last looked at.
+    private var placed: Set<CGWindowID> = []
+
+    func cover(windowsOf apps: Set<pid_t>) {
+        if apps.isEmpty { return remove() }
+        // From front to back. Negative layers are the desktop.
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        let order = windows.compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
+        var shown: Set<CGWindowID> = []
+        for window in windows {
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, apps.contains(pid),
+                  let number = window[kCGWindowNumber as String] as? CGWindowID,
+                  let layer = window[kCGWindowLayer as String] as? Int, layer >= 0,
+                  layer != Int(CGWindowLevelForKey(.statusWindow)),
+                  window[kCGWindowAlpha as String] as? Double ?? 1 > 0,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Double],
+                  let x = bounds["X"], let y = bounds["Y"], let width = bounds["Width"], let height = bounds["Height"],
+                  width > 1, height > 1 else { continue }
+            shown.insert(number)
+            let panel = covers[number] ?? Self.panel()
+            covers[number] = panel
+            panel.level = NSWindow.Level(rawValue: layer)
+            // These start at the top of the first display, and AppKit's at its bottom.
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            let frame = NSRect(x: x, y: top - y - height, width: width, height: height)
+            if panel.frame != frame { panel.setFrame(frame, display: true) }
+            let target = order.firstIndex(of: number) ?? 0
+            if let mine = order.firstIndex(of: CGWindowID(panel.windowNumber)), mine < target {
+                placed.remove(number)
+            } else if placed.insert(number).inserted {
+                panel.order(.above, relativeTo: Int(number))
+            } else {
+                panel.orderFrontRegardless()
+            }
+        }
+        for (number, panel) in covers where !shown.contains(number) {
+            panel.close()
+            covers[number] = nil
+            placed.remove(number)
+        }
+    }
+
+    func remove() {
+        covers.values.forEach { $0.close() }
+        covers = [:]
+        placed = []
+    }
+
+    private static func panel() -> NSPanel {
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.backgroundColor = .windowBackgroundColor
+        panel.hasShadow = false
+        panel.animationBehavior = .none
+        let label = NSTextField(labelWithString: "Closed during your test")
+        label.textColor = .secondaryLabelColor
+        label.font = .systemFont(ofSize: 15, weight: .medium)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        if let content = panel.contentView {
+            content.addSubview(label)
+            NSLayoutConstraint.activate([label.centerXAnchor.constraint(equalTo: content.centerXAnchor),
+                                         label.centerYAnchor.constraint(equalTo: content.centerYAnchor)])
+        }
+        return panel
     }
 }
 

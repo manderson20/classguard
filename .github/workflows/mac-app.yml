@@ -16,13 +16,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  hide:
-    name: Mac app — temporary look at hiding
-    runs-on: macos-26-intel
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v7
-      - run: mac-app/packaging/try-hide.sh
   build:
     name: Mac app — test & build
     # Intel: GitHub's arm64 Mac pool is short of capacity and cancels jobs

@@ -73,9 +73,19 @@ setup_off='{"gate_enabled":false,"gate_administrators":true,"organization_name":
 cat > "$work/windows.swift" <<'SWIFT'
 import AppKit
 // "covering": does ClassGuard cover every display above all other apps?
-// "front": the bundle ID of the app that gets the keyboard. "all": a list.
+// "out-of-sight <process>": is none of its windows visible, or each below one of
+// ClassGuard's? "front": the bundle ID of the app that gets the keyboard. "all": a list.
 let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
 func bounds(_ w: [String: Any]) -> CGRect { CGRect(dictionaryRepresentation: w[kCGWindowBounds as String] as! CFDictionary) ?? .zero }
+let owner = { (w: [String: Any]) in w[kCGWindowOwnerName as String] as? String ?? "" }
+if CommandLine.arguments.count == 3 {
+    // From front to back.
+    let open = windows.indices.contains { i in
+        owner(windows[i]) == CommandLine.arguments[2] && !windows[..<i].contains { owner($0).hasPrefix("ClassGuard") && bounds($0).contains(bounds(windows[i])) }
+    }
+    print(open ? "no" : "yes")
+    exit(0)
+}
 switch CommandLine.arguments.last {
 case "covering":
     var count: UInt32 = 0
@@ -279,9 +289,43 @@ if [ -d "/Applications/Google Chrome.app" ]; then
   running TextEdit || fail "an app that is no browser was closed"
 
   echo "== A lockdown test"
-  hidden() { [ "$(osascript -e "tell application \"System Events\" to visible of process \"$1\"")" = false ]; }
-  # TextEdit has unsaved work, so it asks instead of quitting.
-  osascript -e 'tell application "TextEdit" to make new document with properties {text:"my essay"}' >/dev/null || true
+  out_of_sight() { [ "$("$work/windows" out-of-sight "$1")" = yes ]; }
+  # Apps with unsaved work, which ask instead of quitting. macOS can hide the one
+  # with a sheet, and not the other.
+  cat > "$work/essay.swift" <<'SWIFT'
+import AppKit
+final class Essay: NSObject, NSApplicationDelegate {
+    var window: NSWindow!
+    let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as! String
+    func applicationDidFinishLaunching(_ note: Notification) {
+        window = NSWindow(contentRect: NSRect(x: 300, y: 300, width: 500, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.title = name
+        window.makeKeyAndOrderFront(nil)
+    }
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        let alert = NSAlert()
+        alert.messageText = "Do you want to save your essay?"
+        if name == "EssayAlert" { alert.runModal(); return .terminateCancel }
+        alert.beginSheetModal(for: window) { _ in app.reply(toApplicationShouldTerminate: false) }
+        return .terminateLater
+    }
+}
+let essay = Essay()
+NSApplication.shared.delegate = essay
+NSApp.setActivationPolicy(.regular)
+NSApp.run()
+SWIFT
+  swiftc -o "$work/essay" "$work/essay.swift"
+  for name in EssayAlert EssaySheet; do
+    mkdir -p "$work/$name.app/Contents/MacOS"
+    cp "$work/essay" "$work/$name.app/Contents/MacOS/$name"
+    for entry in "Identifier string org.example.$name" "Name string $name" "Executable string $name" 'PackageType string APPL'; do
+      /usr/libexec/PlistBuddy -c "Add :CFBundle$entry" "$work/$name.app/Contents/Info.plist" >/dev/null
+    done
+    codesign --force --sign - "$work/$name.app"
+    open "$work/$name.app"
+    until_ok 20 "$name opens" running "$name"
+  done
   open -a Notes; open -b "$game"
   until_ok 20 "Notes opens" running Notes
   live "{\"rev\":\"test\",\"lock\":null,\"blocked_apps\":[],\"chrome_only\":true,\"test\":{\"id\":\"t1\",\"seconds\":600,\"allowed_apps\":[\"$game\"]},\"send_screen\":null,\"send_apps\":false}"
@@ -289,8 +333,14 @@ if [ -d "/Applications/Google Chrome.app" ]; then
   screencapture -x "$shots/test-warning.png"
   running Notes || fail "the student got no time to save"
   until_ok 20 "other apps close" not running Notes
-  sleep 20
-  if running TextEdit; then until_ok 5 "unsaved work is hidden, and still open" hidden TextEdit; fi
+  not out_of_sight EssayAlert || fail "the app with unsaved work was covered too early"
+  for name in EssayAlert EssaySheet; do
+    until_ok 30 "$name is out of sight" out_of_sight "$name"
+    running "$name" || fail "$name lost its unsaved work"
+  done
+  open "$work/EssayAlert.app"
+  sleep 3
+  out_of_sight EssayAlert || fail "unsaved work came back in front"
   open -a Notes || true
   sleep 1
   screencapture -x "$shots/test.png"
@@ -302,6 +352,8 @@ if [ -d "/Applications/Google Chrome.app" ]; then
   open -a Notes
   sleep 6
   running Notes || fail "Notes still can't open after the test"
+  until_ok 5 "unsaved work is back after the test" not out_of_sight EssayAlert
+  pkill -x EssayAlert || true; pkill -x EssaySheet || true
   pkill -x Notes || true; pkill -x Calculator || true; pkill -x "Google Chrome" || true
   open -a TextEdit
 else
