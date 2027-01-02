@@ -12,6 +12,18 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.80.3] - 2027-01-02
+
+The website stays quick when very many requests arrive at once.
+
+### Changed
+
+- The website's server keeps its connections to the API open and uses them again, instead of making a new one for each request.
+- One address can open 10,000 live connections at once, and 100 more each second. That leaves room for a whole school behind one public address.
+- The website's request log takes at most 250 MB on the disk.
+
+---
+
 ## [0.80.2] - 2027-01-01
 
 Administrators of one school can also use Classes, the Dashboard, Reports, Chat Audit and App Use.

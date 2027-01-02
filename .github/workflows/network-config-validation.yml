@@ -190,3 +190,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sudo ./infrastructure/zabbix/test.sh
+
+  website:
+    name: Website — many requests at once
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./infrastructure/website/test.sh

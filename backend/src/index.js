@@ -20,6 +20,9 @@ const { same } = require('./services/clusterLink');
 
 const app    = express();
 const server = http.createServer(app);
+// nginx keeps connections open for up to 60 seconds to use them again (see
+// frontend/nginx.conf). Closing one first would fail the request it just sent.
+server.keepAliveTimeout = 75_000;
 
 // Trust the nginx reverse proxy (one hop) so req.ip reflects the real client
 // from X-Forwarded-For — without this, every request behind nginx resolves
