@@ -20,12 +20,12 @@ INSERT INTO kb_articles (slug, title, category, content, page_paths, content_ver
 - Numbers can be up to ten minutes old. The first time you choose a long period, counting can take a while.
 
 **Who can see it.** The permission **Web Activity**. In a role limited to some schools or Google OUs, the page only counts those students.$kb$,
-  ARRAY['/admin/web-activity'], '0.98.0'
+  ARRAY['/admin/web-activity'], '0.99.0'
 ) ON CONFLICT (slug) DO NOTHING;
 
-UPDATE kb_articles SET updated_at = NOW(), content_version = '0.98.0',
+UPDATE kb_articles SET updated_at = NOW(), content_version = '0.99.0',
   content = replace(content, '**Browser History**, **Screen Time**, **App Use**, **Reports**', '**Browser History**, **Web Activity**, **Screen Time**, **App Use**, **Reports**')
 WHERE content LIKE '%**Browser History**, **Screen Time**, **App Use**, **Reports**%';
-UPDATE kb_articles SET updated_at = NOW(), content_version = '0.98.0',
+UPDATE kb_articles SET updated_at = NOW(), content_version = '0.99.0',
   content = rtrim(content, E'\n') || E'\n\nFor the sites, searches and videos that most students used, by school, see **Policies & Safety > Web Activity**.'
 WHERE slug = 'reports' AND content NOT LIKE '%Web Activity%';

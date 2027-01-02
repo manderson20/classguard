@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.98.0] - 2027-01-02
+## [0.99.0] - 2027-01-02
 
 **Web Activity** shows the sites, searches and videos that most students used, for one school or for all of them.
 
@@ -22,6 +22,10 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **PDF** with the top 25 of each list, and a **Spreadsheet** with all of them.
 - Nothing that fewer than 5 different students used is named, on the page or in the files, so a line never points to one student. The page says how many were left out. A school where fewer than 5 students used Chrome shows no numbers.
 - Permission **Web Activity**. It works in roles limited to some schools or Google OUs, which then only count their own students. The built-in Admin role gets it with the update. Extra roles don't.
+
+### Fixed
+
+- Picking a student in a WingBeat lesson could mark two students at once, so one of them was skipped in that round.
 
 ## [0.97.1] - 2027-01-02
 

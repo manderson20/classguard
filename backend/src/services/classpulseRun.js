@@ -83,9 +83,11 @@ async function clearChecks(sessionId) {
 async function pick(session) {
   const there = `session_id = $1 AND student_id IS DISTINCT FROM $2 AND (practice_id IS NOT NULL OR last_seen_at > now() - INTERVAL '90 seconds')`;
   const values = [session.id, session.teacher_id];
+  // In a WITH, so that PostgreSQL draws once. As a subquery it can draw again for every
+  // row it compares, and then marks two students, or none.
   const one = () => query(
-    `UPDATE classpulse_session_students s SET picked_at = now()
-     FROM (SELECT ctid FROM classpulse_session_students WHERE ${there} AND picked_at IS NULL ORDER BY random() LIMIT 1 FOR UPDATE) n
+    `WITH n AS MATERIALIZED (SELECT ctid FROM classpulse_session_students WHERE ${there} AND picked_at IS NULL ORDER BY random() LIMIT 1 FOR UPDATE)
+     UPDATE classpulse_session_students s SET picked_at = now() FROM n
      WHERE s.ctid = n.ctid RETURNING COALESCE(s.practice_name, (SELECT COALESCE(full_name, email) FROM users WHERE id = s.student_id)) AS name`, values);
   let { rows: [picked] } = await one();
   if (!picked) {
