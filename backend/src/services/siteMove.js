@@ -278,7 +278,8 @@ function callerOf(req) {
 function watch(req, res, next) {
   res.on('finish', () => {
     if (res.statusCode >= 400) return;
-    saw(req).catch(err => console.error('[site-move]', err.message));
+    // 25006: a standby that answers for a while has a database it can only read.
+    saw(req).catch(err => { if (err.code !== '25006') console.error('[site-move]', err.message); });
   });
   next();
 }
