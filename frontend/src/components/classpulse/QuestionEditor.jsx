@@ -297,7 +297,7 @@ export default function QuestionEditor({ page, drawingAllowed, onQuestions, chos
           const on = question?.question_type === k.value;
           const off = k.value === 'draw' && !drawingAllowed;
           return (
-            <button key={k.value} type="button" aria-pressed={on} disabled={busy || (off && !on)} onClick={() => pick(k.value)} title={off ? 'Turned off in ClassPulse Admin' : undefined}
+            <button key={k.value} type="button" aria-pressed={on} disabled={busy || (off && !on)} onClick={() => pick(k.value)} title={off ? 'Turned off in WingBeat Admin' : undefined}
               className={`flex items-center gap-2 rounded-lg border px-2.5 min-h-11 text-sm font-medium text-left disabled:opacity-50 ${on ? 'border-primary-600 bg-primary-50 text-primary-800' : 'border-slate-200 text-slate-700 hover:border-slate-400'}`}>
               <Icon path={k.icon} size={0.75} className="flex-shrink-0" />{k.label}
             </button>

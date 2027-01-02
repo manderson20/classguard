@@ -1,4 +1,4 @@
-# Contributing to ClassGuard
+# Contributing to ClassHawk
 
 Thanks for considering a contribution. This project exists to give school
 IT departments a free, self-hosted alternative to expensive commercial
@@ -35,7 +35,7 @@ address, needs an example in `tests/server/seed.js`.
 
 **For now, everything goes to `main`** with normal version numbers: the middle
 one goes up for something new, the last one for a fix. `dev` exists but isn't
-used. The first number becomes 1 when ClassGuard is ready for general use.
+used. The first number becomes 1 when ClassHawk is ready for general use.
 
 ### When a separate development server is in use
 

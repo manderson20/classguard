@@ -51,7 +51,7 @@ async function buildTemplate() {
   const instructions = wb.addWorksheet('Instructions');
   instructions.columns = [{ width: 90 }];
   [
-    'ClassGuard Phone System — Import Template',
+    'ClassHawk Phone System — Import Template',
     '',
     'Fill in one row per item on each sheet below. Columns marked with * are required.',
     'Leave a cell blank if it doesn\'t apply — don\'t delete columns or reorder them.',

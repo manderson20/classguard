@@ -117,11 +117,11 @@ set_env() {
 if [ -n "$(get extensionKey)" ]; then set_env EXTENSION_SIGNING_KEY "$(get extensionKey)" || go_back "The settings couldn't be written."; fi
 if [ -n "$(env_value EXTENSION_SIGNING_KEY)" ]; then SERVICES+=(extension-builder); fi
 
-docker compose down >/dev/null 2>&1 || go_back "ClassGuard couldn't be stopped."
+docker compose down >/dev/null 2>&1 || go_back "ClassHawk couldn't be stopped."
 replace_dir "$(data_dir "$DATA")" "$(data_dir "$OLD")" && replace_dir "$(data_dir "$COPY")" "$(data_dir "$DATA")" \
   || go_back "The databases couldn't be exchanged."
-timeout 300 docker compose up -d "${SERVICES[@]}" >/dev/null 2>&1 || go_back "ClassGuard didn't start with the copied database."
-api_works || go_back "ClassGuard didn't start with the copied database."
+timeout 300 docker compose up -d "${SERVICES[@]}" >/dev/null 2>&1 || go_back "ClassHawk didn't start with the copied database."
+api_works || go_back "ClassHawk didn't start with the copied database."
 STREAMING=""
 for _ in $(seq 1 20); do
   STREAMING=$(docker exec classguard-postgres psql -U classguard classguard -XtAc "SELECT status FROM pg_stat_wal_receiver" 2>/dev/null)

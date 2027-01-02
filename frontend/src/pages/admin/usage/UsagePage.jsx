@@ -43,12 +43,12 @@ export default function UsagePage() {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="ClassGuard Usage" actions={(
+      <PageHeader title="ClassHawk Usage" actions={(
         <button type="button" className="btn-secondary inline-flex items-center gap-1.5" onClick={save}>
           <Icon path={mdiDownloadOutline} size={0.7} />Export
         </button>
       )}>
-        How staff use ClassGuard.
+        How staff use ClassHawk.
       </PageHeader>
       <Tabs tabs={tabs} value={tab} onChange={key => show({ tab: key, page: '', feature: '', unused: '', area: '' })} />
       <Part search={search} params={params} show={show}

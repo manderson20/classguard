@@ -20,7 +20,7 @@ export default function LockdownApps() {
     <section className="card p-4 mt-6" aria-labelledby="test-apps">
       <h2 id="test-apps" className="font-semibold text-slate-900">Apps That May Stay Open</h2>
       <p className="text-sm text-slate-600 mt-1">
-        On Macs, Windows and Linux computers with the ClassGuard app, every app except Chrome closes during a test.
+        On Macs, Windows and Linux computers with the ClassHawk app, every app except Chrome closes during a test.
         {canEdit && ' Add the ones students may use, such as a calculator or a reading tool. Accessibility tools of the computer itself always stay open.'}
       </p>
       {apps.length > 0 ? (

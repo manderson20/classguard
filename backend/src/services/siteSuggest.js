@@ -64,8 +64,8 @@ function suggestFromName(host) {
 // allowed and own are domain lists from this server.
 function leaveOutReason(host, { allowed = [], own = [] } = {}) {
   if (own.some(d => under(host, d))) return 'Your own domain';
-  if (allowed.some(d => under(host, d))) return 'On an allow list in ClassGuard';
-  if (allowed.some(d => under(d, host))) return 'Part of it is on an allow list in ClassGuard';
+  if (allowed.some(d => under(host, d))) return 'On an allow list in ClassHawk';
+  if (allowed.some(d => under(d, host))) return 'Part of it is on an allow list in ClassHawk';
   if (SHARED_HOSTS.includes(host) || /^s3[.-][a-z0-9.-]*amazonaws\.com$/.test(host)) return 'Hosts many unrelated sites';
   if (isPublicBody(host)) return 'School or government site';
   // An address like gemini.google.com is a service of its own.

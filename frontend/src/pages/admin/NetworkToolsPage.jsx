@@ -26,7 +26,7 @@ function PublicIpCard() {
         </button>
       </div>
       <p className="text-xs text-slate-500 mb-3">
-        The address each ClassGuard server shows to the internet. Give it to a vendor who has to allow your server.
+        The address each ClassHawk server shows to the internet. Give it to a vendor who has to allow your server.
       </p>
       {isLoading ? (
         <p className="text-sm text-slate-500">Loading…</p>

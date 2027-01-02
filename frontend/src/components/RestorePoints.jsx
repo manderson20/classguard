@@ -15,7 +15,7 @@ const STEPS = {
   delete: 'Deleting',
   build:  'Step 2 of 4: Building the earlier version (usually the longest step)',
   load:   'Step 3 of 4: Loading the saved database',
-  swap:   'Step 4 of 4: Switching over. ClassGuard restarts and stops answering for a minute or two',
+  swap:   'Step 4 of 4: Switching over. ClassHawk restarts and stops answering for a minute or two',
 };
 const LATE_START_SECONDS = 180; // the server checks for work once a minute
 
@@ -46,7 +46,7 @@ function TaskStatus({ task, unreachable }) {
         </p>
         <p className="text-xs mt-1">
           {unreachable
-            ? 'ClassGuard is restarting. This is normal, and the page reconnects by itself.'
+            ? 'ClassHawk is restarting. This is normal, and the page reconnects by itself.'
             : task.status === 'pending' ? 'Starting within about a minute.'
               : restoring && task.step === 'backup' ? `Step 1 of 4: ${STEPS.backup}` : STEPS[task.step]}
         </p>
@@ -67,7 +67,7 @@ function TaskStatus({ task, unreachable }) {
   if (task.kind === 'delete') return null;
   return (
     <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800 mb-4 flex items-center gap-3">
-      <span>{restoring ? `ClassGuard is back on version ${task.version}. A standby server follows within a few minutes.` : 'Restore point saved.'}</span>
+      <span>{restoring ? `ClassHawk is back on version ${task.version}. A standby server follows within a few minutes.` : 'Restore point saved.'}</span>
       {restoring && <button className="btn-secondary ml-auto" onClick={() => window.location.reload()}>Reload This Page</button>}
     </div>
   );
@@ -83,7 +83,7 @@ function ConfirmRestore({ point, onConfirm, onCancel, busy }) {
       <ul className="list-disc pl-5 text-xs space-y-1 mb-3">
         <li>Everything since then goes back too: settings, policies, people, passwords and secrets, and activity such as browsing history and alerts.</li>
         <li>The current state is saved as a new restore point first, so you can undo this.</li>
-        <li>It takes several minutes. The site stops answering for a minute or two near the end. If something goes wrong, ClassGuard puts back what you have now.</li>
+        <li>It takes several minutes. The site stops answering for a minute or two near the end. If something goes wrong, ClassHawk puts back what you have now.</li>
         <li>Scheduled updates are cancelled. DHCP leases, screenshots and chat files stay as they are.</li>
         {beforePassiveMode(point.version)
           ? <li className="font-semibold">Version {point.version} has no Passive Mode. If it&apos;s on now, blocking starts for everyone.</li>
@@ -163,7 +163,7 @@ function CopiesOnOtherServers({ data, points, copies }) {
   return (
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Copies on Other Servers</h2>
-      <p className="text-sm text-slate-500 mb-4">Each standby server keeps its own copy of every restore point, the screenshots, and the pictures and videos of ClassPulse lessons.</p>
+      <p className="text-sm text-slate-500 mb-4">Each standby server keeps its own copy of every restore point, the screenshots, and the pictures and videos of WingBeat lessons.</p>
       {!data && <p className="text-xs text-slate-500">This shows once the primary server answers.</p>}
       {data && !copies.length && (
         <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-3">Restore points and screenshots are only on this server. Add a standby server under High Availability to keep a second copy.</p>
@@ -269,11 +269,11 @@ export default function RestorePoints() {
     <>
     <div className="card p-5">
       <h2 className="font-semibold text-slate-900 mb-1">Restore Points</h2>
-      <p className="text-sm text-slate-500 mb-4">A restore point is a full copy of ClassGuard. One is made before every update, and the last three automatic ones are kept. <InstructionsLink to="backup-restore" /></p>
+      <p className="text-sm text-slate-500 mb-4">A restore point is a full copy of ClassHawk. One is made before every update, and the last three automatic ones are kept. <InstructionsLink to="backup-restore" /></p>
 
       {wentBackFurther ? (
         <div role="status" className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800 mb-4">
-          ClassGuard is back on version {task.version}, from before restore points were added.{' '}
+          ClassHawk is back on version {task.version}, from before restore points were added.{' '}
           <button className="underline" onClick={() => window.location.reload()}>Reload This Page</button>
         </div>
       ) : (

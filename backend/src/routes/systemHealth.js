@@ -77,7 +77,7 @@ function checkApi() {
   const { version } = require('../config');
   return {
     online:  true,
-    version: `ClassGuard ${version} / Node ${process.version}`,
+    version: `ClassHawk ${version} / Node ${process.version}`,
     detail:  `uptime ${Math.floor(process.uptime() / 3600)}h`,
   };
 }

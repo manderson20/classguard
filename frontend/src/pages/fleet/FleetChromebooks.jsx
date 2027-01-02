@@ -79,7 +79,7 @@ function ActionModal({ action, ids, onDone, onClose }) {
         </div>
       ) : action === 'deprovision' ? (
         <div className="space-y-4 text-sm text-slate-700">
-          <p><strong className="text-red-700">This can&apos;t be undone from ClassGuard.</strong> It removes {count === 1 ? 'this device' : 'these devices'} from Google Admin and frees the license. Each device has to be wiped and enrolled again.</p>
+          <p><strong className="text-red-700">This can&apos;t be undone from ClassHawk.</strong> It removes {count === 1 ? 'this device' : 'these devices'} from Google Admin and frees the license. Each device has to be wiped and enrolled again.</p>
           <label className="block">
             <span className="label">Deprovision Reason</span>
             <select className="input" value={reason} onChange={e => setReason(e.target.value)}>

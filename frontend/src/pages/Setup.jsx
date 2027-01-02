@@ -44,7 +44,7 @@ export default function Setup() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-700 to-primary-900 p-4">
       <div className="bg-white rounded-2xl shadow-2xl p-10 w-full max-w-md">
         <div className="text-center mb-8">
-          <img src={logo} alt="ClassGuard" className="w-44 h-auto mx-auto mb-3" />
+          <img src={logo} alt="ClassHawk" className="w-44 h-auto mx-auto mb-3" />
           <p className="text-slate-600 text-sm font-medium">Welcome. Let's create your administrator account.</p>
         </div>
 

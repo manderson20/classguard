@@ -4,16 +4,16 @@
 
 ## 1. Goal
 
-Let a district bring SCORM e-learning modules into ClassGuard and use them wherever they're useful, as options the district turns on:
+Let a district bring SCORM e-learning modules into ClassHawk and use them wherever they're useful, as options the district turns on:
 
 1. **Class assignments:** a teacher assigns a module to a class or to specific students.
 2. **ISS assignment packages:** a module is part of the coursework sent to a student in In-School Suspension (see `in-school-suspension.md`).
-3. **ClassPulse:** a module is an activity inside a ClassPulse lesson.
+3. **WingBeat:** a module is an activity inside a WingBeat lesson.
 4. **Staff training:** modules assigned to staff (e.g. compliance or security awareness), with due dates and completion reports.
 
 All four share **one SCORM engine**: import, storage, a player, and tracking. The four uses are thin layers on top of it.
 
-## 2. What SCORM needs from ClassGuard
+## 2. What SCORM needs from ClassHawk
 
 A SCORM package is a zip file:
 - an `imsmanifest.xml` describing the course, its launchable parts ("SCOs") and their start files;
@@ -23,7 +23,7 @@ When a learner opens it, the course looks for a JavaScript API object provided b
 - **SCORM 1.2:** `window.API` with `LMSInitialize`, `LMSGetValue`, `LMSSetValue`, `LMSCommit`, `LMSFinish`, and data model keys such as `cmi.core.lesson_status`, `cmi.core.score.raw`, `cmi.suspend_data`.
 - **SCORM 2004:** `window.API_1484_11` with `Initialize`, `GetValue`, `SetValue`, `Commit`, `Terminate`, and keys such as `cmi.completion_status`, `cmi.success_status`, `cmi.score.scaled`, `cmi.suspend_data`, `cmi.location`.
 
-To support it, ClassGuard has to provide that API, save what the course reports (completion, pass/fail, score, time, and the resume data that lets a learner continue later), and show the results.
+To support it, ClassHawk has to provide that API, save what the course reports (completion, pass/fail, score, time, and the resume data that lets a learner continue later), and show the results.
 
 **Scope:** SCORM **1.2** and **SCORM 2004** (2nd–4th editions).
 - **Multi-SCO packages** get a simple table of contents: the learner picks a part.
@@ -34,23 +34,23 @@ To support it, ClassGuard has to provide that API, save what the course reports 
 
 ## 3. Security: SCORM content runs on its own web address
 
-SCORM packages are third-party HTML and JavaScript, and ClassGuard can't vet what's inside. ClassGuard keeps each user's login token in the browser's `localStorage` for its own web address. Any script served from that address can read it, including an admin's token if an admin previews a module. So:
+SCORM packages are third-party HTML and JavaScript, and ClassHawk can't vet what's inside. ClassHawk keeps each user's login token in the browser's `localStorage` for its own web address. Any script served from that address can read it, including an admin's token if an admin previews a module. So:
 
-- **Package content is never served from ClassGuard's own address.** It's served from a separate **content address**, e.g. `content.<classguard-domain>`: its own hostname, with its own TLS certificate from the existing ACME setup.
+- **Package content is never served from ClassHawk's own address.** It's served from a separate **content address**, e.g. `content.<classguard-domain>`: its own hostname, with its own TLS certificate from the existing ACME setup.
   - A different port on the same hostname would also be a separate origin for `localStorage`. But cookies are shared across ports, and school networks often block unusual ports, so a separate hostname is preferred. It needs one extra DNS name.
 - **The player page and the course share the content address**, because SCORM courses look for the API in a parent window on the same address.
-- **The player never holds a ClassGuard login token.** It's opened with a **launch token**: short-lived, signed, and valid only for one learner, one assignment and one attempt. Its only permission is saving and loading that attempt's data through `/api/v1/scorm/runtime/*`.
+- **The player never holds a ClassHawk login token.** It's opened with a **launch token**: short-lived, signed, and valid only for one learner, one assignment and one attempt. Its only permission is saving and loading that attempt's data through `/api/v1/scorm/runtime/*`.
 - **Getting a launch token:**
-  - Staff get one from ClassGuard in the normal way.
-  - Students get one through the ClassGuard extension. A student-facing ClassGuard page asks the extension for the student's session, the way the ClassPulse join page already does, and exchanges it for a launch token. The student never signs in to ClassGuard separately.
-- **Content headers:** a Content Security Policy limiting what the course page can frame, `X-Content-Type-Options: nosniff`, and no access to ClassGuard's API beyond the runtime endpoints.
+  - Staff get one from ClassHawk in the normal way.
+  - Students get one through the ClassHawk extension. A student-facing ClassHawk page asks the extension for the student's session, the way the WingBeat join page already does, and exchanges it for a launch token. The student never signs in to ClassHawk separately.
+- **Content headers:** a Content Security Policy limiting what the course page can frame, `X-Content-Type-Options: nosniff`, and no access to ClassHawk's API beyond the runtime endpoints.
 
 ## 4. Importing packages
 
 **Upload:** a zip, up to a district limit (default **500 MB** per package).
 
 **Expected sources** (§11 #2): vendor courses, including **Infosec IQ**, which exports its security-awareness training as SCORM; textbook and training publishers; and in-house authoring tools (Articulate Storyline and Rise, iSpring, Adobe Captivate, H5P, and similar). Phase 1 testing uses sample exports from several of these, starting with Infosec IQ, since authoring tools each have their own quirks (e.g. how they save resume data or report completion).
-- **Infosec IQ, specifically:** ClassGuard already integrates with Infosec IQ's own platform (its learners and campaigns). A district could run Infosec IQ training either there or as SCORM modules in ClassGuard's staff training (§8.4). Doing both for the same module would track it twice. The staff-training assign dialog warns when a package's title matches an active Infosec IQ campaign.
+- **Infosec IQ, specifically:** ClassHawk already integrates with Infosec IQ's own platform (its learners and campaigns). A district could run Infosec IQ training either there or as SCORM modules in ClassHawk's staff training (§8.4). Doing both for the same module would track it twice. The staff-training assign dialog warns when a package's title matches an active Infosec IQ campaign.
 
 **On import:**
 1. **Validate the zip.** Reject path traversal (`../`), absolute paths and symlinks. Cap the file count and the uncompressed size, to guard against zip bombs.
@@ -100,7 +100,7 @@ Each learner has **attempts** per assignment:
 **Retention** (decided, §11 #6). Configurable per district, with these defaults:
 - **Student attempts:** kept until **one year after the school year** in which the assignment ended, then deleted.
   - That covers late grade changes, appeals and "what did they do last year" questions without keeping detailed student learning data indefinitely.
-  - For ClassGuard's purposes the score is only a copy: the gradebook of record is Classroom or the SIS.
+  - For ClassHawk's purposes the score is only a copy: the gradebook of record is Classroom or the SIS.
 - **Staff training completions:** kept **3 years** after completion, so the district can prove annual training (e.g. for cyber-insurance or compliance audits) across several cycles.
   - The detailed data-model values and resume data are trimmed after 90 days; the completion record itself stays for the full period.
 - **Preview attempts** aren't kept.
@@ -115,14 +115,14 @@ The district should check these defaults against its state's records-retention s
 ### 8.1 Class assignments
 - A teacher picks a package (or uploads one) and assigns it to a class or to selected students, with an optional due date, attempt limit and "counts as done when": **completed**, **passed**, or **any**.
 - **Students open it from:**
-  - a **My assignments** page, reached from the ClassGuard extension's popup; or
+  - a **My assignments** page, reached from the ClassHawk extension's popup; or
   - a link the teacher posts in Google Classroom, which opens the same page on the student's device and hands over the student's session from the extension.
 - **Teacher report:** per student, status, score, time spent, attempts and last activity. It can be exported as CSV.
-- **Scores to Google Classroom** (decided, §11 #4). The Classroom API only lets an app set grades on Classroom assignments **that the same app created**. So scores go to Classroom only when **ClassGuard posts the assignment**:
-  - The assign dialog has **Post to Google Classroom** (course, topic, points). ClassGuard creates the Classroom assignment, with a link that opens the module, and sends each student's score back as a draft grade the teacher reviews and returns in Classroom as usual.
-  - If a teacher posts the module link in Classroom **themselves**, scores stay in ClassGuard and can't be sent to Classroom.
+- **Scores to Google Classroom** (decided, §11 #4). The Classroom API only lets an app set grades on Classroom assignments **that the same app created**. So scores go to Classroom only when **ClassHawk posts the assignment**:
+  - The assign dialog has **Post to Google Classroom** (course, topic, points). ClassHawk creates the Classroom assignment, with a link that opens the module, and sends each student's score back as a draft grade the teacher reviews and returns in Classroom as usual.
+  - If a teacher posts the module link in Classroom **themselves**, scores stay in ClassHawk and can't be sent to Classroom.
   - **This is explained to teachers where it matters:**
-    - in the assign dialog, next to the option: "Scores can only be sent to Google Classroom for assignments ClassGuard posts for you. If you post the link yourself, scores stay in ClassGuard's report.";
+    - in the assign dialog, next to the option: "Scores can only be sent to Google Classroom for assignments ClassHawk posts for you. If you post the link yourself, scores stay in ClassHawk's report.";
     - on the report page of an assignment without it;
     - in the Help article.
   - It needs one more Google scope, Classroom coursework read and write, added by the district in the Google Admin console. Without it the option is hidden and the dialog says why.
@@ -133,18 +133,18 @@ The district should check these defaults against its state's records-retention s
 - When the module reports **completed** or **passed** (the teacher chooses which), the item on the student's **Work to do** list can be marked done automatically. ISS staff still see it and can override.
 - The sending teacher sees the SCORM result alongside the item's status.
 
-### 8.3 ClassPulse
+### 8.3 WingBeat
 - A new activity type, **SCORM module**, in the lesson builder.
 - During a session, students open it from the lesson. The teacher's live view shows each student's progress, and the lesson results include status and score.
 
 ### 8.4 Staff training
 - Holders of `scorm.training` assign modules to staff: by school, by role, by group or individually. Each assignment can have a due date, recurrence (e.g. yearly) and reminders.
-- Staff see a **My training** page in ClassGuard, with modules to do, due dates and completion history. They launch modules there.
+- Staff see a **My training** page in ClassHawk, with modules to do, due dates and completion history. They launch modules there.
 - Reports show completion by school and person, overdue lists and CSV export. Attempts are kept as an audit record (retention in §7).
 
 ## 9. Filtering interactions
 
-- The **content address** is always reachable for learners, like ClassGuard's own pages, including during Focus classes, Penalty Box and ISS. It's added to the allow rules in the DNS engine and the extension.
+- The **content address** is always reachable for learners, like ClassHawk's own pages, including during Focus classes, Penalty Box and ISS. It's added to the allow rules in the DNS engine and the extension.
 - A module's **external domains** are allowed only where the assigning context allows them:
   - in a Focus class, only if the teacher adds them to the class's sites (the assignment page offers **Add this module's sites to my Focus list**);
   - in ISS, through the package's Sites to allow (§8.2);
@@ -196,7 +196,7 @@ permissions: scorm.library, scorm.training, scorm.reports
 1. **Content address:** yes, the district will add a DNS name like `content.<classguard-domain>` for SCORM content (§3).
 2. **Sources:** vendors (including Infosec IQ, which supports SCORM), publishers and authoring tools, possibly more. Testing covers several, starting with Infosec IQ (§4).
 3. **Storage:** 500 MB per package and a 20 GB total quota to start (§5).
-4. **Scores to Google Classroom:** yes, by having ClassGuard post the Classroom assignment. The limit (it doesn't work for links teachers post themselves) is explained in the assign dialog, the report and the Help article (§8.1).
+4. **Scores to Google Classroom:** yes, by having ClassHawk post the Classroom assignment. The limit (it doesn't work for links teachers post themselves) is explained in the assign dialog, the report and the Help article (§8.1).
 5. **Sequencing:** freely choosable parts for multi-part SCORM 2004 packages at first (§2).
 6. **Retention:** configurable. The defaults are student attempts until one year after the school year ends, and staff training completions for 3 years, with detail trimmed after 90 days (§7).
 
@@ -217,7 +217,7 @@ permissions: scorm.library, scorm.training, scorm.reports
    - **Post to Google Classroom** with score passback, and the teacher-facing explanation of when scores can and can't go to Classroom.
 3. **Staff training:** assign to staff by school, role or group; due dates, recurrence and reminders; **My training**; training reports.
 4. **ISS integration:** SCORM in assignment packages, auto-done on completion. After ISS Phase 3.
-5. **ClassPulse activity:** the SCORM activity type and live progress.
+5. **WingBeat activity:** the SCORM activity type and live progress.
 6. **Later:** SCORM 2004 sequencing, xAPI or cmi5 if needed, and an object store if the library outgrows the database.
 
 As with ISS, this is a starting point to refine once modules are running in real classes.

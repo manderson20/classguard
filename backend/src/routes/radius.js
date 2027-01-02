@@ -437,7 +437,9 @@ router.delete('/nas/:id', ...superauth, async (req, res) => {
 // here runs automatically.
 // ---------------------------------------------------------------------------
 
-const CG_PROFILE_NAME = 'ClassGuard';
+const CG_PROFILE_NAME = 'ClassHawk';
+// Profiles made before the product got its new name. Update renames them.
+const isOurProfile = (p) => p.name === CG_PROFILE_NAME || p.name === 'ClassGuard';
 // UniFi's WLAN "MAC Address Format" values. ClassGuard's own parser accepts
 // every one of them (parseMac strips separators), so the choice only matters
 // for readability in external logs.
@@ -471,7 +473,7 @@ router.get('/unifi/setup', ...auth, async (req, res) => {
       unifi.fetchWlans(ctrl),
     ]);
 
-    const cgProfile = profiles.find(p => p.name === CG_PROFILE_NAME) || null;
+    const cgProfile = profiles.find(isOurProfile) || null;
     res.json({
       configured: true,
       controller: { id: ctrl.id, name: ctrl.name, base_url: ctrl.base_url, site_id: ctrl.site_id },
@@ -484,7 +486,7 @@ router.get('/unifi/setup', ...auth, async (req, res) => {
         vlan_enabled: !!cgProfile.vlan_enabled,
         vlan_wlan_mode: cgProfile.vlan_wlan_mode || 'disabled',
       },
-      other_profiles: profiles.filter(p => p.name !== CG_PROFILE_NAME).map(p => ({ _id: p._id, name: p.name })),
+      other_profiles: profiles.filter(p => !isOurProfile(p)).map(p => ({ _id: p._id, name: p.name })),
       wlans: wlans.map(w => ({
         _id: w._id, name: w.name, enabled: w.enabled, security: w.security,
         macauth_enabled: !!w.macauth_enabled,
@@ -527,7 +529,7 @@ router.post('/unifi/profile', ...auth, async (req, res) => {
     };
 
     const unifi   = require('../services/network/unifi');
-    const existing = (await unifi.fetchRadiusProfiles(ctrl)).find(p => p.name === CG_PROFILE_NAME);
+    const existing = (await unifi.fetchRadiusProfiles(ctrl)).find(isOurProfile);
     const profile  = existing
       ? await unifi.updateRadiusProfile(ctrl, existing._id, desired)
       : await unifi.createRadiusProfile(ctrl, desired);
@@ -549,9 +551,9 @@ router.put('/unifi/wlans/:id', ...auth, async (req, res) => {
     }
 
     const unifi = require('../services/network/unifi');
-    const cgProfile = (await unifi.fetchRadiusProfiles(ctrl)).find(p => p.name === CG_PROFILE_NAME);
+    const cgProfile = (await unifi.fetchRadiusProfiles(ctrl)).find(isOurProfile);
     if (!cgProfile && action !== 'disable_macauth') {
-      return res.status(400).json({ error: 'Create the ClassGuard RADIUS profile first' });
+      return res.status(400).json({ error: 'Create the ClassHawk RADIUS profile first' });
     }
 
     let patch;
@@ -1143,7 +1145,7 @@ router.post('/certificates/generate-ca', ...superauth, async (req, res) => {
     if (cfg.ca_cert_pem && req.body.replace !== true) {
       return res.status(409).json({ error: 'A certificate authority already exists. Replacing it disconnects every device that uses one of its certificates.' });
     }
-    const { ca_cert_pem, ca_private_key_pem } = ca.generateCa('ClassGuard Wi-Fi CA');
+    const { ca_cert_pem, ca_private_key_pem } = ca.generateCa('ClassHawk Wi-Fi CA');
     await pool.query(
       `UPDATE radius_cert_config SET ca_cert_pem = $1, ca_private_key_pem = $2, scep_challenge = $3, updated_at = NOW()`,
       [ca_cert_pem, ca_private_key_pem, ca.generateChallenge()]

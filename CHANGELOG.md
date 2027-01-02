@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to ClassGuard will be documented in this file.
+All notable changes to ClassHawk (ClassGuard before 0.93.0) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -11,6 +11,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 - **PATCH** — bug fixes, minor improvements, documentation updates
 
 ---
+
+## [0.93.0] - 2027-01-02
+
+ClassGuard is now **ClassHawk**, and ClassPulse is now **WingBeat**.
+
+### Changed
+
+- The new names and the new logo are on every page, the sign-in page, the side menu, the block pages, emails, reports, downloads and help articles, and in the Chrome extension (0.0.51). The Mac, Windows and Linux apps got them in 0.92.0.
+- The lock screen in Chrome and its pop-up show the new logo made for dark backgrounds.
+- **Network Access > UniFi Setup** calls its RADIUS profile **ClassHawk**. It still finds a profile named ClassGuard, and **Update** renames it. Networks that use it keep working.
+- The wiki, the guides and the titles of new GitHub releases have the new names.
+
+### Upgrade notes
+
+- One migration (390). It changes the names in help articles, also in those a school wrote itself.
+- Nothing to set up again. Web addresses, sign-ins, server folders, the database, the Chrome extension's ID and the Mac app's IDs stay the same, so some of them still say classguard or classpulse.
+- Emails now start with **[ClassHawk]**. If you have a mail rule for **[ClassGuard]**, change it.
+- Zabbix keeps its old names for now. They change in a later version, with a new template to import.
+- The GitHub repository gets its new address, manderson20/classhawk, after this version. From this version on, servers look for updates under both addresses, so update every server to it first.
 
 ## [0.92.0] - 2027-01-02
 

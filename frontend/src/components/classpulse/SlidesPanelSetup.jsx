@@ -35,7 +35,7 @@ export default function SlidesPanelSetup() {
       <h2 className="font-semibold text-slate-900">Google Slides Panel</h2>
       <p className="text-sm text-slate-500 mt-0.5 mb-3">Teachers can add questions inside Google Slides. You set it up in Google once. <InstructionsLink to="google-slides-panel" /></p>
       {error && <p className="text-sm text-red-700">{error.message}</p>}
-      {data && !data.address && <p className="text-sm text-amber-800">ClassGuard needs a secure address first, one that starts with https. Set it under <Link to="/admin/ha/certificate" className="underline">Certificate</Link>.</p>}
+      {data && !data.address && <p className="text-sm text-amber-800">ClassHawk needs a secure address first, one that starts with https. Set it under <Link to="/admin/ha/certificate" className="underline">Certificate</Link>.</p>}
       {data?.address && (
         <>
           <h3 className="label">Files for Apps Script</h3>

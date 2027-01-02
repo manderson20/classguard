@@ -478,7 +478,7 @@ function formatReportText(report, { maxRows = 40 } = {}) {
   list('Google asset IDs replaced', (report.googleTagWrites || []).filter(r => r.from), r => `${r.serial}: "${r.from}" -> ${r.to}`);
   list('Errors', (report.errors || []).map(e => ({ e })), r => r.e);
 
-  lines.push('', 'Full report: ClassGuard -> Fleet -> Cross-Sync.');
+  lines.push('', 'Full report: ClassHawk -> Fleet -> Cross-Sync.');
   return lines.join('\n');
 }
 

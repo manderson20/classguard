@@ -1,7 +1,7 @@
-# ClassGuard — Deployment Guide
+# ClassHawk — Deployment Guide
 
 This guide covers a single-server production deployment on a brand-new
-Ubuntu 22.04/24.04 box, running ClassGuard via Docker Compose (the only
+Ubuntu 22.04/24.04 box, running ClassHawk via Docker Compose (the only
 supported deployment method — there is no bare-metal/PM2 path).
 
 Every command below is copy-paste ready. Replace `YOUR_SERVER_IP` and
@@ -112,13 +112,13 @@ docker compose run --rm migrate    # re-run migrations (idempotent, safe)
 `install.sh` leaves Google OAuth commented out in `.env` — Google sign-in,
 Workspace sync, and the Chrome extension all need a real domain and Google
 Cloud OAuth credentials, set up in [§5](#5-google-admin--service-account-and-domain-wide-delegation)
-The steps are in one guide, **Chromebook Setup**: in ClassGuard under **Help
+The steps are in one guide, **Chromebook Setup**: in ClassHawk under **Help
 Center**, and on the
 [wiki](https://github.com/manderson20/classguard/wiki/Chromebook-Setup). It covers
 the sign-in client, a test on one student, the settings in Google Admin, rolling
 out to everyone and undoing it.
 
-On the server there is nothing to run. ClassGuard builds and signs the extension
+On the server there is nothing to run. ClassHawk builds and signs the extension
 itself, and serves it at `https://classguard.yourdomain.org/downloads/`. Chrome
 needs a valid certificate at that address, see
 [§7](#7-tls-certificate--lets-encrypt-via-dns-01).
@@ -137,7 +137,7 @@ docker compose up -d frontend
 
 ## 3. DNS setup — on-network filtering
 
-Point your school's DHCP server to deliver the ClassGuard server's IP as the
+Point your school's DHCP server to deliver the ClassHawk server's IP as the
 primary DNS resolver for all clients.
 
 ### Option A — Router / managed switch DHCP
@@ -146,10 +146,10 @@ In your router or switch admin panel, set:
 
 ```
 DHCP Option 6 (DNS Server): YOUR_SERVER_IP
-DHCP Option 6 Secondary:    8.8.8.8   # fallback if ClassGuard is down
+DHCP Option 6 Secondary:    8.8.8.8   # fallback if ClassHawk is down
 ```
 
-### Option B — ISC DHCP / Kea (if not using ClassGuard's built-in Kea)
+### Option B — ISC DHCP / Kea (if not using ClassHawk's built-in Kea)
 
 ```json
 "option-data": [
@@ -217,14 +217,14 @@ service account with domain-wide delegation to read users, groups, and OUs.
 ### Step 1 — Create a Google Cloud project
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com) and create
-   a project named **ClassGuard**.
+   a project named **ClassHawk**.
 2. Enable the **Admin SDK API**:
    APIs & Services > Library > "Admin SDK API" > Enable.
 
 ### Step 2 — Create a service account
 
 1. IAM & Admin > Service Accounts > Create Service Account.
-2. Name: `classguard-sync`, Description: `ClassGuard directory sync`.
+2. Name: `classguard-sync`, Description: `ClassHawk directory sync`.
 3. Click **Done** (no roles needed at the project level).
 4. Click the service account > Keys > Add Key > Create new key > JSON.
    Download it and place it on the server:
@@ -250,7 +250,7 @@ In your **Google Workspace Admin Console** (admin.google.com):
    ```
 5. Click Authorize.
 
-### Step 4 — Configure ClassGuard
+### Step 4 — Configure ClassHawk
 
 In `/opt/classguard/.env` (the repo root, **not** `backend/.env`):
 
@@ -286,13 +286,13 @@ curl https://classguard.yourdomain.org/api/v1/sync/status \
 
 ## 6. Google Admin — force-installing the Chrome extension
 
-The steps are in one guide, **Chromebook Setup**: in ClassGuard under **Help
+The steps are in one guide, **Chromebook Setup**: in ClassHawk under **Help
 Center**, and on the
 [wiki](https://github.com/manderson20/classguard/wiki/Chromebook-Setup). It covers
 the sign-in client, a test on one student, the settings in Google Admin, rolling
 out to everyone and undoing it.
 
-On the server there is nothing to run. ClassGuard builds the extension by itself
+On the server there is nothing to run. ClassHawk builds the extension by itself
 within about a minute after the client ID is saved under **System > Integrations
 > Google Workspace > Chrome Extension**, and serves it at
 `https://classguard.yourdomain.org/downloads/`. Chrome needs a valid certificate
@@ -302,7 +302,7 @@ at that address, see [§7](#7-tls-certificate--lets-encrypt-via-dns-01).
 
 ## 7. TLS certificate — Let's Encrypt via DNS-01
 
-ClassGuard issues and renews its own Let's Encrypt certificate internally —
+ClassHawk issues and renews its own Let's Encrypt certificate internally —
 there's no Certbot, no Nginx plugin, and nothing to install. It uses the
 DNS-01 challenge type specifically because that doesn't require this server
 to be reachable from the public internet on port 80 (HTTP-01's requirement);
@@ -315,7 +315,7 @@ Go to **Admin → High Availability & Config → TLS Certificate** and either:
 
 - **Automatic** — enter your domain and a Cloudflare API token or AWS Route
   53 credentials (whichever hosts your DNS zone), then click **Issue
-  Certificate**. ClassGuard creates the TXT record, validates, and installs
+  Certificate**. ClassHawk creates the TXT record, validates, and installs
   the cert itself.
 - **Manual** — if your DNS provider isn't Cloudflare/Route53, click **Start
   Manual Challenge**, add the TXT record it gives you wherever your DNS is
@@ -377,11 +377,11 @@ standby server switches to the same version by itself within a few minutes.
   few minutes its copies can be restored there, on the page or with the commands
   above. Never do this while the old primary still runs.
 - `.env`, DHCP leases, screenshots, chat files and the pictures and videos of
-  ClassPulse lessons aren't part of it and stay as they are.
+  WingBeat lessons aren't part of it and stay as they are.
 - An update stops if its restore point can't be made. To update without one:
   `sudo CLASSGUARD_SKIP_RESTORE_POINT=1 bash install.sh`
 - A restore refuses to run when the database or DHCP server version differs
-  between the two ClassGuard versions, or when files in the ClassGuard folder were
+  between the two ClassHawk versions, or when files in the ClassHawk folder were
   changed by hand. To load a copy by hand, follow "Restore the database" below,
   but load it with
   `docker exec -i classguard-postgres pg_restore -U classguard -d classguard < <id>.dump`
@@ -413,8 +413,8 @@ Chat files have no copy.
 ### Restore the database
 
 This replaces everything in the database with the dump. Use a dump from the
-same ClassGuard version, or an older one, with the same `postgres` image. Run
-it on the primary, from the ClassGuard folder:
+same ClassHawk version, or an older one, with the same `postgres` image. Run
+it on the primary, from the ClassHawk folder:
 
 ```bash
 DUMP=/var/backups/classguard/classguard-2026-06-15.sql.gz
@@ -440,7 +440,7 @@ docker exec classguard-postgres psql -U classguard -d classguard \
 docker compose up -d
 ```
 
-Once ClassGuard looks right, delete the old copy:
+Once ClassHawk looks right, delete the old copy:
 
 ```bash
 docker exec classguard-postgres psql -U classguard -d postgres -c "DROP DATABASE classguard_before_restore"
@@ -456,7 +456,7 @@ identity keys, but not activity history.
    address (VIP), so the new server takes it a minute or two after the restore,
    and DHCP starts on it. While the old ones are on, two servers would answer on
    the same address. To only try a backup out, do it on a network of its own.
-2. Install ClassGuard on the new server, at the same version as the backup or
+2. Install ClassHawk on the new server, at the same version as the backup or
    newer. Finish the setup page with a temporary admin account.
 3. Restore the `.cgbk` file under **Backup & Restore** before you add or sync
    anything. The backup's accounts replace the temporary one, so sign in with

@@ -182,7 +182,7 @@ db one "UPDATE settings SET value = 'today' WHERE key = 'probe'"
 ask restore "$MANUAL"
 equal "a version that doesn't start is taken back" "$(tick one) $(version one) $(db one "SELECT value FROM settings WHERE key = 'probe'")" "10 2.0.0 today"
 equal "and reported" "$(task) $(db one "SELECT error FROM restore_point_tasks WHERE status = 'failed' ORDER BY created_at DESC LIMIT 1")" \
-  "restore failed The earlier version started but didn't answer. ClassGuard was put back as it was."
+  "restore failed The earlier version started but didn't answer. ClassHawk was put back as it was."
 
 has_db() { [[ "$(docker exec rp-one-postgres psql -qtAU classguard postgres -c "SELECT count(*) FROM pg_database WHERE datname = '$1'")" == 1 ]]; }
 for db in restoring before_restore; do   # killed while loading, and halfway the switch

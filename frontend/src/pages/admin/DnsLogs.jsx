@@ -98,7 +98,7 @@ function ResolveRow({ domain, colSpan }) {
             {[...data.a, ...data.aaaa].map(ip => (
               <span key={ip} className="font-mono bg-white border border-slate-200 rounded px-1.5 py-0.5 mr-1">{ip}</span>
             ))}
-            <span className="text-slate-400 ml-2">(looked up on the public internet, not in ClassGuard's own DNS)</span>
+            <span className="text-slate-400 ml-2">(looked up on the public internet, not in ClassHawk's own DNS)</span>
           </span>
         )}
       </td>

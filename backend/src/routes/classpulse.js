@@ -1008,7 +1008,7 @@ router.post('/pages/:pageId/video-file', ownPage, async (req, res, next) => {
   if (!most) return res.status(403).json({ error: 'Your school has turned off uploading videos' });
   const size = Number(req.headers['content-length']) || 0;
   if (size > most * 1_048_576 + 10_000) return res.status(413).json({ error: `This video is too large. It can be ${most} MB at most.` });
-  if (!await video.hasRoom(size)) return res.status(507).json({ error: 'The ClassGuard server is almost full. Ask whoever runs it for more room.' });
+  if (!await video.hasRoom(size)) return res.status(507).json({ error: 'The ClassHawk server is almost full. Ask whoever runs it for more room.' });
   videoUpload.single('file')(req, res, next);
 }, async (req, res) => {
   const made = req.file ? await video.keepFile(req.uploadedTo, req.file.originalname) : { error: 'No file uploaded' };
@@ -1096,7 +1096,7 @@ router.post('/quick-question', async (req, res) => {
   const { question_type: kind, prompt } = req.body;
   if (!Object.hasOwn(KINDS, kind)) return res.status(400).json({ error: 'Unknown question type' });
   if (!prompt?.trim?.()) return res.status(400).json({ error: 'Write your question first' });
-  if (kind === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in ClassPulse Admin' });
+  if (kind === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in WingBeat Admin' });
   const options = cleanOptions(kind, req.body.options) || [];
   if (['multiple_choice', 'poll'].includes(kind) && options.length < 2) return res.status(400).json({ error: 'Write at least two choices' });
   const question = { question_type: kind, prompt: prompt.trim(), settings: cleanSettings(kind, req.body.settings), options };
@@ -1298,7 +1298,7 @@ router.post('/pages/:pageId/questions', async (req, res) => {
   if (!question_type) return res.status(400).json({ error: 'question_type is required' });
   if (!Object.hasOwn(KINDS, question_type)) return res.status(400).json({ error: 'Unknown question type' });
   if (!prompt?.trim()) return res.status(400).json({ error: 'prompt is required' });
-  if (question_type === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in ClassPulse Admin' });
+  if (question_type === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in WingBeat Admin' });
   if (page.video && question_type === 'drag') return res.status(400).json({ error: 'Markers can’t be put on a video' });
   const settings = cleanSettings(question_type, req.body.settings);
   const points = cleanPoints(question_type, req.body.points, settings);
@@ -1362,7 +1362,7 @@ router.put('/questions/:questionId', async (req, res) => {
   if (!Object.hasOwn(KINDS, kind)) return res.status(400).json({ error: 'Unknown question type' });
   if (q.video && kind === 'drag') return res.status(400).json({ error: 'Markers can’t be put on a video' });
   if (changed) {
-    if (kind === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in ClassPulse Admin' });
+    if (kind === 'draw' && !await drawingAllowed()) return res.status(403).json({ error: 'Drawing is turned off in WingBeat Admin' });
     const { rows } = await query(`SELECT 1 FROM classpulse_responses WHERE question_id = $1 LIMIT 1`, [questionId]);
     if (rows.length) return res.status(409).json({ error: 'Students have already answered this question. Add another slide for the new one.' });
   }

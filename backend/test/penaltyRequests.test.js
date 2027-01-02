@@ -207,8 +207,8 @@ test('administrators get an email about requests, without the student', { skip: 
     await requests.ask({ studentIds: [await inSchools('h1', high), await inSchools('h2', high), await inSchools('m', middle),
       await inSchools('both', high, middle), await inSchools('e', empty), await inSchools('none')], userId: teacher, reason: 'x' });
     assert.deepEqual(await sentTo(), [
-      'high@s.example [ClassGuard] 2 Penalty Box requests', 'high@s.example,middle@s.example [ClassGuard] Penalty Box request',
-      'it@s.example [ClassGuard] 2 Penalty Box requests', 'middle@s.example [ClassGuard] Penalty Box request']);
+      'high@s.example [ClassHawk] 2 Penalty Box requests', 'high@s.example,middle@s.example [ClassHawk] Penalty Box request',
+      'it@s.example [ClassHawk] 2 Penalty Box requests', 'middle@s.example [ClassHawk] Penalty Box request']);
 
     // One school's wait doesn't hold up another's first email
     await noWait();
@@ -218,13 +218,13 @@ test('administrators get an email about requests, without the student', { skip: 
     await ask(await inSchools('m2', middle));
     assert.equal((await requests.emailNew()).requests, 1);
     assert.equal(mails.at(-1).to, 'middle@s.example');
-    assert.deepEqual(await sentTo(), ['high@s.example [ClassGuard] Penalty Box request']);
+    assert.deepEqual(await sentTo(), ['high@s.example [ClassHawk] Penalty Box request']);
 
     // Without the list, schools with people still hear
     await notices(admin, 'admin', []);
     await ask(await inSchools('e2', empty));
     await ask(await inSchools('m3', middle));
-    assert.deepEqual(await sentTo(), ['middle@s.example [ClassGuard] Penalty Box request']);
+    assert.deepEqual(await sentTo(), ['middle@s.example [ClassHawk] Penalty Box request']);
   } finally {
     server.close();
     mock.restoreAll();

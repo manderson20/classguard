@@ -50,7 +50,7 @@ ISS is built as a special kind of roster rather than a separate system. Everythi
 | `iss.supervise` | Everything above for **every** group in their schools: the overview of all groups, covering any group, moving students between groups, creating and archiving groups, assigning instructors. |
 | `iss.reports` | ISS reports (e.g. placements and time in ISS per student, per school, per term). Sensitive, so it's separate from the other permissions. |
 
-**Roles.** An ISS role is a named set of those permissions. ClassGuard ships three editable templates; districts can change them or add their own (e.g. "Building Administrator" = place + supervise + reports).
+**Roles.** An ISS role is a named set of those permissions. ClassHawk ships three editable templates; districts can change them or add their own (e.g. "Building Administrator" = place + supervise + reports).
 
 | Template | Permissions |
 |---|---|
@@ -91,7 +91,7 @@ ISS is built as a special kind of roster rather than a separate system. Everythi
 - A supervisor can **Move to another group**. The student's grants, coursework and thread go with them, and the new group's instructors take over.
 - Only one active placement per student; placing an already-placed student offers to extend the existing one instead.
 
-**Telling the student's teachers.** When a student is placed, and again when they're released, each of their regular teachers gets a live notice in ClassGuard ("\<student\> is in ISS until 2:15 PM" / "…is back from ISS"), alongside the **In ISS** badge on the student's card. The notice shows no reason. Email is a later option.
+**Telling the student's teachers.** When a student is placed, and again when they're released, each of their regular teachers gets a live notice in ClassHawk ("\<student\> is in ISS until 2:15 PM" / "…is back from ISS"), alongside the **In ISS** badge on the student's card. The notice shows no reason. Email is a later option.
 
 **Ending.** A placement ends when ISS staff end it or its end time passes (the scheduler checks every minute, as for Lockdown Tests). Ending:
 - lifts the ISS restriction (policy invalidated, device notified), and unlocks the screen if ISS staff locked it;
@@ -105,7 +105,7 @@ ISS is built as a special kind of roster rather than a separate system. Everythi
 
 For a **Restricted** placement, everything is blocked except the union of:
 
-1. **Google sign-in** (`accounts.google.com`, `oauth2.googleapis.com`), as in Penalty Box, so the student stays signed in, and ClassGuard's own **My ISS work** page (§7).
+1. **Google sign-in** (`accounts.google.com`, `oauth2.googleapis.com`), as in Penalty Box, so the student stays signed in, and ClassHawk's own **My ISS work** page (§7).
 2. **ISS baseline:** a district-wide list admins set in **Settings** (e.g. `classroom.google.com`, `docs.google.com`, `drive.google.com`). Always allowed, never queued.
 3. **Direct grants:** sites the group's instructor (or a supervisor) adds for this student, for this placement, instantly.
 4. **Approved coursework:** every site on every approved coursework item for this placement.
@@ -188,7 +188,7 @@ A teacher can also **Send again** a previous package to another student later, w
 
 Nothing is shared with the student automatically; the teacher can mark files as "share with the student" when sending, and ISS staff can change that.
 
-**My ISS work** is a page on the student's device, hosted by ClassGuard and always reachable during a placement, even Restricted.
+**My ISS work** is a page on the student's device, hosted by ClassHawk and always reachable during a placement, even Restricted.
 - It lists the student's current work: titles, **instructions for the student**, links, shared files (PDFs and images open in the browser; Office files download) and when each is due. It never shows notes for ISS staff.
 - The extension opens it when a placement starts and whenever something new is shared.
 - The student can't mark items done; ISS staff do.
@@ -205,10 +205,10 @@ Nothing is shared with the student automatically; the teacher can mark files as 
 
 ## 7a. Google Classroom scanner
 
-Most coursework is posted in Google Classroom. Rather than asking teachers to repackage it, ClassGuard watches Classroom for them and asks.
+Most coursework is posted in Google Classroom. Rather than asking teachers to repackage it, ClassHawk watches Classroom for them and asks.
 
 **What triggers a prompt.** A post is **published** (including a scheduled post going live) while a student is in an ISS placement, in a Classroom course that:
-- is linked to a ClassGuard class (`classes.google_classroom_id`, already set by the Google Classroom roster sync); and
+- is linked to a ClassHawk class (`classes.google_classroom_id`, already set by the Google Classroom roster sync); and
 - has that student enrolled.
 
 It must be assigned to the student: to all students, or to specific students including them. Covered post types:
@@ -232,8 +232,8 @@ It must be assigned to the student: to all students, or to specific students inc
 | A link to the post in Classroom | Kept on the package for ISS staff, so they can open the original |
 
 **Prompting the teacher.** For each new post, the teacher who posted it (and co-teachers of the course) get a **"Send to ISS?"** prompt, listing which of their students in that course are in ISS right now:
-- **In ClassGuard:** a pop-up window if they have ClassGuard open, and a badge on **My Classes** until they answer.
-- **On their device:** a Chrome notification from the ClassGuard extension, if the teacher's Chrome runs it. Clicking it opens the review window.
+- **In ClassHawk:** a pop-up window if they have ClassHawk open, and a badge on **My Classes** until they answer.
+- **On their device:** a Chrome notification from the ClassHawk extension, if the teacher's Chrome runs it. Clicking it opens the review window.
 
 The review window shows the draft package, fully editable. The teacher can:
 - **Send to ISS**, choosing which of the listed students, with files and delivery options as in §7;
@@ -244,11 +244,11 @@ The review window shows the draft package, fully editable. The teacher can:
 **Catching up.** When a student is placed, each of their teachers' placement notice (§4) also lists posts from **earlier that day** in that teacher's Classroom courses. The teacher can send any of them the same way.
 
 **How it reads Classroom.**
-- It reuses the existing Google service account with domain-wide delegation, reading **as the course's teacher**, like the Classroom roster sync and ClassPulse's Slides import.
-- It needs extra read-only scopes, which the district adds in the Google Admin console: coursework, coursework materials and announcements; Drive read-only, already used by ClassPulse, is needed only for PDF copies. The exact scope strings are confirmed against the API at build time.
+- It reuses the existing Google service account with domain-wide delegation, reading **as the course's teacher**, like the Classroom roster sync and WingBeat's Slides import.
+- It needs extra read-only scopes, which the district adds in the Google Admin console: coursework, coursework materials and announcements; Drive read-only, already used by WingBeat, is needed only for PDF copies. The exact scope strings are confirmed against the API at build time.
 - **Polling, not push**, to start. Every 2 minutes it checks only the courses of students **currently placed**, one request per post type per course, filtered to posts newer than the last check. With no one in ISS, it makes no calls.
   - Classroom push notifications (Cloud Pub/Sub) only cover assignments, not materials or announcements. They also need a Google Cloud project with Pub/Sub and billing. They could be added later to cut the delay.
-- **Off by default.** It's a district setting, and it needs the Classroom roster sync, so that ClassGuard classes are linked to Classroom courses.
+- **Off by default.** It's a district setting, and it needs the Classroom roster sync, so that ClassHawk classes are linked to Classroom courses.
 
 **Privacy.**
 - It reads only posts in courses where a student is currently placed.
@@ -366,7 +366,7 @@ Every placement change (including group moves), queue decision and group staffin
 
 
 **New questions from §7a (Classroom scanner):**
-8. **Teacher devices.** Do teachers' Chromebooks and Chrome profiles run the ClassGuard extension? If not, the prompt is in-app only, plus the My Classes badge.
+8. **Teacher devices.** Do teachers' Chromebooks and Chrome profiles run the ClassHawk extension? If not, the prompt is in-app only, plus the My Classes badge.
 9. **Email.** Should a prompt the teacher hasn't answered within, say, 15 minutes also go by email?
 
 **Background for #6** (kept for reference):

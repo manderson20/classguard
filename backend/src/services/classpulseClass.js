@@ -119,7 +119,7 @@ async function lockedByOthers(students) {
 const lockFor = (session, lockedBy) => ({
   // allowPulse tells the extension to open the lesson and keep it free of the
   // lock, or the lock would cover the page that students answer on
-  lockedBy, message: 'You’re in a ClassPulse lesson. Go back to the tab with the lesson.',
+  lockedBy, message: 'You’re in a WingBeat lesson. Go back to the tab with the lesson.',
   targetPath: `/pulse/${session.join_code}`, allowPulse: true,
 });
 

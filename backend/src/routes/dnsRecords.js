@@ -220,7 +220,7 @@ router.get('/zones/:id/export', ...adminOnly, async (req, res) => {
   const lines = [
     `; Zone: ${zone.name}`,
     `; Exported: ${new Date().toISOString()}`,
-    `; ClassGuard DNS Records`,
+    `; ClassHawk DNS Records`,
     `$ORIGIN ${zone.name}.`,
     `$TTL 300`,
     '',

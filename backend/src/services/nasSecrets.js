@@ -106,7 +106,7 @@ async function findProfiles(addresses) {
     }
   }
   if (!targets.length) {
-    throw fail(409, 'Nothing was changed. No RADIUS profile on the UniFi controller points at ClassGuard.');
+    throw fail(409, 'Nothing was changed. No RADIUS profile on the UniFi controller points at ClassHawk.');
   }
   return targets;
 }
@@ -185,7 +185,7 @@ async function changeSecrets({ vendors, secret, updateUnifi }) {
     }
     if (!tried.length && err.message.startsWith('Nothing was changed')) throw err;
     throw fail(err.status || 500, stuck.length
-      ? `The change failed (${err.message}). ClassGuard kept the old secret, but these UniFi RADIUS profiles may have the new one: ${stuck.join(', ')}. Run the change again once the controller answers.`
+      ? `The change failed (${err.message}). ClassHawk kept the old secret, but these UniFi RADIUS profiles may have the new one: ${stuck.join(', ')}. Run the change again once the controller answers.`
       : `Nothing was changed. ${err.message}`);
   } finally {
     client.release();

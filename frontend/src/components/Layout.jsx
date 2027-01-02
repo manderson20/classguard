@@ -489,7 +489,7 @@ const TEACHER_SECTIONS = [
     ],
   },
   {
-    label: 'ClassPulse',
+    label: 'WingBeat',
     icon: mdiPresentationPlay,
     items: [
       { to: '/classpulse',         icon: mdiPresentationPlay, label: 'Hub', end: true },
@@ -508,7 +508,7 @@ const ADMIN_SECTIONS = [
       { to: '/admin',                 icon: mdiViewDashboardOutline,   label: 'Dashboard',      end: true },
       // The same page teachers have as My Classes, for who can see every class.
       { to: '/classes',               icon: mdiHumanMaleBoard,         label: 'Classes', access: 'classes.view' },
-      { to: '/admin/usage',           icon: mdiChartLine,              label: 'ClassGuard Usage' },
+      { to: '/admin/usage',           icon: mdiChartLine,              label: 'ClassHawk Usage' },
       { to: '/admin/screen-time',     icon: mdiClockOutline,           label: 'Screen Time'     },
       { to: '/admin/users',           icon: mdiAccountMultipleOutline, label: 'Users' },
       { to: '/help',                  icon: mdiHelpCircleOutline,      label: 'Help Center'     },
@@ -547,7 +547,7 @@ const ADMIN_SECTIONS = [
         { to: '/admin/infoseciq/learners',     label: 'Learners'     },
         { to: '/admin/infoseciq/campaigns',    label: 'Campaigns'    },
       ]},
-      { to: '/admin/classpulse', group: 'Lessons & Training', icon: mdiPresentationPlay, label: 'ClassPulse' },
+      { to: '/admin/classpulse', group: 'Lessons & Training', icon: mdiPresentationPlay, label: 'WingBeat' },
       { to: '/admin/student-cards', group: 'Lessons & Training', icon: mdiCardAccountDetailsOutline, label: 'Student Cards' },
     ],
   },
@@ -1007,7 +1007,7 @@ export default function Layout() {
               <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-amber-500" />
             )}
           </button>
-          <img src={logo} alt="ClassGuard" className="h-7 w-auto select-none" style={{ filter: 'brightness(0) invert(1)' }} draggable={false} />
+          <img src={logo} alt="ClassHawk" className="h-7 w-auto select-none" style={{ filter: 'brightness(0) invert(1)' }} draggable={false} />
           <ContextualHelpButton inBar />
         </header>
       )}
@@ -1036,7 +1036,7 @@ export default function Layout() {
           <div className="flex items-center justify-between">
             <img
               src={logo}
-              alt="ClassGuard"
+              alt="ClassHawk"
               className="h-8 w-auto object-contain select-none"
               style={{ filter: 'brightness(0) invert(1)' }}
               draggable={false}

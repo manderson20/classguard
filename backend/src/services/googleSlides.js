@@ -143,7 +143,7 @@ async function updateFromGoogle(teacherEmail, lessonId, slides) {
     const { ids, questions } = await readDeck(slides, deck);
     if (old.length) {
       if (old.length !== ids.length) {
-        throw Object.assign(new Error('This lesson came from an older version of ClassGuard, and its slides no longer match the presentation one to one. Add the presentation again under Add Slide.'), { status: 409 });
+        throw Object.assign(new Error('This lesson came from an older version of ClassHawk, and its slides no longer match the presentation one to one. Add the presentation again under Add Slide.'), { status: 409 });
       }
       old.forEach((p, i) => Object.assign(p, { google_presentation_id: deck, google_slide_id: ids[i] }));
     }

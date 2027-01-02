@@ -143,7 +143,7 @@ export default function ActiveLesson() {
   const chat = useMutation(act(id => api.post('/chat/threads', { student_ids: [id], type: 'direct', class_id: classId }), thread => setOpen({ kind: 'chat', id: thread.id })));
   const endTest = useMutation(act(id => api.delete(`/lockdown/${id}`), () => qc.invalidateQueries({ queryKey: ['lockdown-active', classId] })));
 
-  const tabs = [['screens', may.screens ? 'Screens' : 'Students'], may.activity && ['timelines', 'Timelines'], may.shots && ['screenshots', 'Screenshots'], may.chat && ['chat', 'Chat'], may.lessons && ['classpulse', 'ClassPulse']].filter(Boolean);
+  const tabs = [['screens', may.screens ? 'Screens' : 'Students'], may.activity && ['timelines', 'Timelines'], may.shots && ['screenshots', 'Screenshots'], may.chat && ['chat', 'Chat'], may.lessons && ['classpulse', 'WingBeat']].filter(Boolean);
   const tab = tabs.find(([id]) => id === params.get('tab'))?.[0] || 'screens';
   const members = cls?.members || [];
   const showScreens = may.screens && size !== 'none';
@@ -266,7 +266,7 @@ export default function ActiveLesson() {
             <button className="text-slate-200 text-sm underline md:mr-auto max-md:text-right" onClick={() => setSelected(new Set(chosen.length ? [] : shown.map(s => s.student.id)))}>{chosen.length ? 'Clear' : 'Select All'}</button>
             {may.control && <button className={bar} onClick={() => { openTab.reset(); setOpen({ kind: 'open', ids, who }); }}><Icon path={mdiOpenInNew} size={0.7} />Open Tab</button>}
             {may.control && <button className={bar} onClick={() => setOpen({ kind: 'close', ids, who })}><Icon path={mdiCloseBoxOutline} size={0.7} />Close Tab</button>}
-            {may.control && <button className={bar} disabled={lock.isPending} title="Locks Chrome, and the whole computer on computers with the ClassGuard app" onClick={() => lock.mutate({ ids, on: !allLocked })}><Icon path={allLocked ? mdiLockOpenVariantOutline : mdiLockOutline} size={0.7} />{allLocked ? 'Unlock' : 'Lock'}</button>}
+            {may.control && <button className={bar} disabled={lock.isPending} title="Locks Chrome, and the whole computer on computers with the ClassHawk app" onClick={() => lock.mutate({ ids, on: !allLocked })}><Icon path={allLocked ? mdiLockOpenVariantOutline : mdiLockOutline} size={0.7} />{allLocked ? 'Unlock' : 'Lock'}</button>}
             {may.teach && <button className={bar} onClick={() => changeFilter(chosen.length ? chosen : null)}><Icon path={mdiFilterOutline} size={0.7} />Change Filter</button>}
             {may.chat && <button className={bar} disabled={chat.isPending} onClick={() => say(targets)}><Icon path={mdiChatOutline} size={0.7} />Message</button>}
             {may.control && <button className={bar} onClick={() => setOpen({ kind: 'apps' })}><Icon path={mdiCancel} size={0.7} />Block Apps</button>}

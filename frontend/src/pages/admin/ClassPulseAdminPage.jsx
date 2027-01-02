@@ -52,13 +52,13 @@ export default function ClassPulseAdminPage() {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="ClassPulse Admin">District-wide policy for the ClassPulse interactive classroom module.</PageHeader>
+      <PageHeader title="WingBeat Admin">District-wide policy for the WingBeat interactive classroom module.</PageHeader>
 
       <form className="max-w-3xl space-y-5" onSubmit={e => { e.preventDefault(); save(); }}>
         <section className="card p-5">
           <h2 className="font-semibold text-slate-900">Data Retention</h2>
           <p className="text-sm text-slate-500 mt-0.5 mb-4">
-            Controls how long ClassPulse session responses are kept after a session ends.
+            Controls how long WingBeat session responses are kept after a session ends.
             Setting 0 disables automatic purging.
           </p>
           <label>
@@ -117,13 +117,13 @@ export default function ClassPulseAdminPage() {
             <span className="label">Largest Video File (MB)</span>
             <span className="flex items-center gap-3">
               <input type="number" min="0" max="2000" className="input w-28!" value={settings.classpulse_video_max_mb} onChange={e => set('classpulse_video_max_mb', e.target.value)} />
-              <span className="text-sm text-slate-500">0 turns uploading videos off. They take room on your ClassGuard server.</span>
+              <span className="text-sm text-slate-500">0 turns uploading videos off. They take room on your ClassHawk server.</span>
             </span>
           </label>
         </section>
 
         <p className="text-sm text-slate-500">
-          Roles with the <strong>ClassPulse Settings</strong> permission can open this page. Teachers can always use ClassPulse.
+          Roles with the <strong>WingBeat Settings</strong> permission can open this page. Teachers can always use WingBeat.
         </p>
 
         <div className="flex items-center gap-3">

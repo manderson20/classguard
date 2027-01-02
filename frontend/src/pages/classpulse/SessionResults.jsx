@@ -164,7 +164,7 @@ export default function SessionResults() {
     return (
       <div className="p-10 text-center">
         <p className="text-red-700 text-sm mb-3">{error?.message || 'Results not found'}</p>
-        <Link to="/classpulse" className="btn btn-secondary text-sm">Back to ClassPulse</Link>
+        <Link to="/classpulse" className="btn btn-secondary text-sm">Back to WingBeat</Link>
       </div>
     );
   }
@@ -174,7 +174,7 @@ export default function SessionResults() {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <Link to="/classpulse" className="text-sm text-primary-700 hover:underline inline-flex items-center pointer-coarse:min-h-11">← ClassPulse</Link>
+      <Link to="/classpulse" className="text-sm text-primary-700 hover:underline inline-flex items-center pointer-coarse:min-h-11">← WingBeat</Link>
       <PageHeader title={session.lesson_title || 'Session Results'} actions={(
         <>
           {!cards && can('lessons.edit') && session.status !== 'active' && <button type="button" onClick={() => setSharing(true)} className="btn-secondary">Share Slides as Notes</button>}

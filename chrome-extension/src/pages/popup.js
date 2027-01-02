@@ -12,7 +12,7 @@ async function loadStatus() {
     const status = await sendMessage({ type: 'CG_GET_STATUS' });
     render(status);
   } catch {
-    content.innerHTML = '<p class="loading">ClassGuard is loading…</p>';
+    content.innerHTML = '<p class="loading">ClassHawk is loading…</p>';
   }
 }
 
@@ -40,7 +40,7 @@ function render({ authenticated, user, policy, socketConnected, policySyncedAt, 
         <div class="label">Status</div>
         <div class="value" style="color:#ef4444">Not authenticated</div>
         <p style="font-size:12px;color:#94a3b8;margin-top:6px">
-          Sign in to your school Google account to activate ClassGuard.
+          Sign in to your school Google account to activate ClassHawk.
         </p>
       </div>
       ${versionFooter}`;

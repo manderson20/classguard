@@ -47,7 +47,7 @@ async function fetchFrom(source, name, dir) {
   if (res.status !== 200) {
     res.data.destroy();
     if (res.status === 404 && res.headers['x-missing']) return false;
-    throw new Error(res.status === 404 ? 'The other server runs an older version of ClassGuard' : `The other server answered with error ${res.status}`);
+    throw new Error(res.status === 404 ? 'The other server runs an older version of ClassHawk' : `The other server answered with error ${res.status}`);
   }
   const size = Number(res.headers['content-length']);
   if (await files.room(dir) < size) { res.data.destroy(); throw new Error('The disk of this server is almost full'); }

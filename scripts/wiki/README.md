@@ -3,7 +3,7 @@
 The GitHub wiki is **generated**, not hand-edited: anything changed directly on
 the wiki is replaced at the next release. Its content comes from two sources:
 
-1. **Help articles**: the ones ClassGuard ships in its database migrations
+1. **Help articles**: the ones ClassHawk ships in its database migrations
    (`kb_articles`). They're also the in-app Help Center. This covers every
    feature and admin page.
 2. **Operations pages**: `scripts/wiki/pages/*.md` (Architecture Overview,
@@ -17,7 +17,7 @@ that server and don't reach the wiki.
 Do this in the same pull request as the change it describes:
 
 - **A help article:** add a migration. See `107_help_articles_0_19.sql` for the
-  pattern: update an article only while it still has a text ClassGuard shipped
+  pattern: update an article only while it still has a text ClassHawk shipped
   (compared by md5), so a school's own edits are kept, and set `content_version`
   to the new release.
 - **An operations page:** edit its file in `scripts/wiki/pages/`.

@@ -19,6 +19,21 @@ main() {
   warn()  { echo -e "${YELLOW}[WARN]${NC}  $*"; }
   error() { echo -e "${RED}[ERROR]${NC} $*"; exit 1; }
 
+  # The repository was called classguard before it got the name classhawk. GitHub
+  # forwards the old address, but a server shouldn't depend on that.
+  other_name() {
+    local url new
+    url=$(git remote get-url origin)
+    case "$url" in
+      */classguard|*/classguard.git) new="${url%/classguard*}/classhawk${url##*/classguard}" ;;
+      */classhawk|*/classhawk.git)   new="${url%/classhawk*}/classguard${url##*/classhawk}" ;;
+      *) return 1 ;;
+    esac
+    GIT_TERMINAL_PROMPT=0 git fetch -q "$new" "+refs/heads/$branch:refs/remotes/$target" 2>/dev/null || return 1
+    git remote set-url origin "$new"
+    info "The code has a new address on GitHub. This server uses it from now on."
+  }
+
   local pg_hba=infrastructure/postgres/pg_hba.conf   # tracked, but the API adds standby servers to it
   local installed_file="${CLASSGUARD_STATE_DIR:-/var/lib/classguard}/installed-commit"
   local upstream branch channel target head_version new_version hba
@@ -48,7 +63,7 @@ main() {
   # A folder cloned with only one branch doesn't know the other one yet.
   git config --get-all remote.origin.fetch | grep -E "refs/heads/(\*|$branch):" >/dev/null \
     || git remote set-branches --add origin "$branch"
-  git fetch -q origin "+refs/heads/$branch:refs/remotes/$target" \
+  git fetch -q origin "+refs/heads/$branch:refs/remotes/$target" || other_name \
     || error "Couldn't download the $branch branch from GitHub. Nothing was changed."
 
   head_version=$(tr -d '[:space:]' < VERSION)

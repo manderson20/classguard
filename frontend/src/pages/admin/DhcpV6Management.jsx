@@ -25,8 +25,8 @@ const STEPS = [
     detail: 'Without it, devices choose their own addresses.',
   },
   {
-    title: 'Point the DHCPv6 DNS Server to ClassGuard\'s IPv6 Address',
-    detail: "In each subnet, set DNS Servers to ClassGuard's IPv6 address. Without it, devices bypass the filter over IPv6.",
+    title: 'Point the DHCPv6 DNS Server to ClassHawk\'s IPv6 Address',
+    detail: "In each subnet, set DNS Servers to ClassHawk's IPv6 address. Without it, devices bypass the filter over IPv6.",
   },
   {
     title: 'Verify with a Client Device',

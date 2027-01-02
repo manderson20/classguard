@@ -87,9 +87,9 @@ export default function Gradebook() {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="Gradebook" actions={data && <ExportMenu what={what} disabled={compare ? !data.questions.length : !data.lessons.length} />}>Scores from your ClassPulse lessons</PageHeader>
+      <PageHeader title="Gradebook" actions={data && <ExportMenu what={what} disabled={compare ? !data.questions.length : !data.lessons.length} />}>Scores from your WingBeat lessons</PageHeader>
       {(error || failed) && <p role="alert" className="text-sm text-red-700 mb-4">{(error || failed).message}</p>}
-      {empty ? <p className="card p-8 text-center text-sm text-slate-600">Start a ClassPulse lesson with a class. Its scores show here.</p> : choices && (
+      {empty ? <p className="card p-8 text-center text-sm text-slate-600">Start a WingBeat lesson with a class. Its scores show here.</p> : choices && (
         <>
           <div className="flex flex-wrap items-end gap-3 mb-4">
             {!compare && <Pick label="Class" value={classId} onChange={v => set({ class: v, lesson: '' })}>{choices.classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</Pick>}

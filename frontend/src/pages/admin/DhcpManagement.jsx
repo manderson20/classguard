@@ -178,7 +178,7 @@ function SubnetsTab() {
               ['Pool End',      'pool_end',      'text'],
               ['Excluded Addresses', 'excluded_ranges', 'text', 'Such as 10.0.0.5-10.0.0.9, 10.0.0.20'],
               ['Gateway',       'gateway',       'text'],
-              ['DNS Servers',   'dns_servers',   'text', 'Empty: Your ClassGuard Servers'],
+              ['DNS Servers',   'dns_servers',   'text', 'Empty: Your ClassHawk Servers'],
               ['Domain Name',   'domain_name',   'text'],
               ['Lease Time (s)','lease_time_seconds','number'],
             ].map(([label, key, type, placeholder]) => (
@@ -206,14 +206,14 @@ function SubnetsTab() {
         <Modal title={`Turn ${powerTarget.is_active ? 'off' : 'on'} ${powerTarget.label || powerTarget.subnet}?`} onClose={() => { setPower(null); power.reset(); }}>
           {powerTarget.is_active ? (
             <p className="text-slate-600 text-sm">
-              ClassGuard stops giving out addresses on {powerTarget.subnet}. Devices there need another DHCP server before their address expires.
+              ClassHawk stops giving out addresses on {powerTarget.subnet}. Devices there need another DHCP server before their address expires.
             </p>
           ) : (
             <div className="text-slate-600 text-sm space-y-2">
-              <p>ClassGuard starts giving out addresses on {powerTarget.subnet}. Turn off any other DHCP server for it first.</p>
+              <p>ClassHawk starts giving out addresses on {powerTarget.subnet}. Turn off any other DHCP server for it first.</p>
               {powerTarget.windows_import && (
                 <p>
-                  ClassGuard doesn’t know which addresses Windows has given out since. To bring them along, save a new file in Windows
+                  ClassHawk doesn’t know which addresses Windows has given out since. To bring them along, save a new file in Windows
                   and choose “Import and turn on” under <Link className="text-primary-700 underline" to="/admin/windows-import">Windows Import</Link> instead.
                 </p>
               )}

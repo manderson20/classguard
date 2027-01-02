@@ -27,7 +27,7 @@ export default function StudentCardsPage() {
   const t = data?.totals;
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="Student Cards">Printed cards that young students sign in with on iPads. A card only opens ClassPulse lessons.</PageHeader>
+      <PageHeader title="Student Cards">Printed cards that young students sign in with on iPads. A card only opens WingBeat lessons.</PageHeader>
       <Numbers items={[
         ['Cards That Work', t?.cards, { note: data && `Until ${longDate(data.ends_on)}` }],
         ['Sign-Ins with a Card', t?.signed_in_7d, { note: 'Last 7 days' }],

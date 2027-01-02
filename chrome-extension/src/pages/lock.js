@@ -37,6 +37,6 @@ el('override').addEventListener('submit', async (e) => {
   const answer = await chrome.runtime.sendMessage({ type: 'CG_TEACHER_OVERRIDE', code: typed }).catch(() => null);
   button.disabled = false;
   // When it's right, this page goes away.
-  if (!answer?.ok) say(answer?.error || 'ClassGuard didn\'t answer. Try again.', true);
+  if (!answer?.ok) say(answer?.error || 'ClassHawk didn\'t answer. Try again.', true);
   code.focus();
 });

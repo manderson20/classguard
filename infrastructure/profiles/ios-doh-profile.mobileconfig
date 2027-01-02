@@ -2,9 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  ClassGuard DNS-over-HTTPS Configuration Profile
+  ClassHawk DNS-over-HTTPS Configuration Profile
   ================================================
-  Deploys ClassGuard's DoH resolver to iOS, iPadOS, and macOS devices.
+  Deploys ClassHawk's DoH resolver to iOS, iPadOS, and macOS devices.
 
   Deployment options:
     • Jamf Pro:          Devices > Configuration Profiles > Upload
@@ -24,16 +24,16 @@
 <dict>
   <!-- Top-level profile -->
   <key>PayloadDisplayName</key>
-  <string>ClassGuard DNS Filter</string>
+  <string>ClassHawk DNS Filter</string>
 
   <key>PayloadDescription</key>
-  <string>Routes DNS queries through the ClassGuard filtering resolver via DNS-over-HTTPS.</string>
+  <string>Routes DNS queries through the ClassHawk filtering resolver via DNS-over-HTTPS.</string>
 
   <key>PayloadIdentifier</key>
   <string>org.classguard.dns.doh</string>
 
   <key>PayloadOrganization</key>
-  <string>ClassGuard School Network</string>
+  <string>ClassHawk School Network</string>
 
   <key>PayloadType</key>
   <string>Configuration</string>
@@ -67,18 +67,18 @@
       <integer>1</integer>
 
       <key>PayloadDisplayName</key>
-      <string>ClassGuard DoH Resolver</string>
+      <string>ClassHawk DoH Resolver</string>
 
       <key>DNSSettings</key>
       <dict>
         <key>DNSProtocol</key>
         <string>HTTPS</string>
 
-        <!-- Replace with your ClassGuard DoH endpoint -->
+        <!-- Replace with your ClassHawk DoH endpoint -->
         <key>ServerURL</key>
         <string>CLASSGUARD_DOH_URL</string>
 
-        <!-- Replace with the bare hostname of your ClassGuard server -->
+        <!-- Replace with the bare hostname of your ClassHawk server -->
         <key>ServerName</key>
         <string>CLASSGUARD_DOH_SERVER_NAME</string>
 

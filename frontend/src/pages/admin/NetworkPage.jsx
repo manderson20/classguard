@@ -203,7 +203,7 @@ function ControllersTab() {
                     { label: 'Test', onClick: () => test(c.id), disabled: testing===c.id },
                     { label: 'Edit', onClick: () => setModal(c) },
                     { label: 'Remove', danger: true, onClick: async () => {
-                      if (await ask({ title: `Remove ${c.name}?`, text: 'ClassGuard stops reading clients and access points from it.', action: 'Remove' })) del.mutate(c.id);
+                      if (await ask({ title: `Remove ${c.name}?`, text: 'ClassHawk stops reading clients and access points from it.', action: 'Remove' })) del.mutate(c.id);
                     } },
                   ]}/>
                 </td>

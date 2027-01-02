@@ -82,7 +82,7 @@ router.post('/import', upload.single('file'), async (req, res) => {
 router.get('/template.xlsx', async (req, res) => {
   const buffer = await phoneTemplateImport.buildTemplate();
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', 'attachment; filename="ClassGuard Phone System Template.xlsx"');
+  res.setHeader('Content-Disposition', 'attachment; filename="ClassHawk Phone System Template.xlsx"');
   res.send(buffer);
 });
 

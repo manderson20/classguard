@@ -192,7 +192,7 @@ async function syncCourse(classroom, course, problems) {
 // Without the service account from Integrations > Google Workspace there is nothing to ask.
 async function client() {
   const auth = await getAuth().catch((err) => {
-    throw Object.assign(new Error(`Google Classroom isn't connected to ClassGuard yet, so ask your administrator (${err.message})`), { status: 503, expose: true });
+    throw Object.assign(new Error(`Google Classroom isn't connected to ClassHawk yet, so ask your administrator (${err.message})`), { status: 503, expose: true });
   });
   return require('googleapis').google.classroom({ version: 'v1', auth });
 }

@@ -133,7 +133,7 @@ export default function AdminDashboard() {
       {dns?.no_policies_since && (
         <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           <strong>The DNS filter hasn&apos;t been able to get its policies since {new Date(dns.no_policies_since).toLocaleTimeString([], { timeStyle: 'short' })}.</strong>{' '}
-          Sites that only a policy blocks may open on devices without ClassGuard&apos;s Chrome extension. Downloaded blocklists still block.
+          Sites that only a policy blocks may open on devices without ClassHawk&apos;s Chrome extension. Downloaded blocklists still block.
           Restart the server if this stays.
         </div>
       )}

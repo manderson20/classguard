@@ -74,7 +74,7 @@ function MosylePanel({ cfg }) {
       </div>
       <p className="text-xs text-slate-500 mb-4">Set Subject to <code>CN=%Email%</code> and assign the profile to users, not only devices. Sessions then shows who is connected. <InstructionsLink to="vpn" /></p>
 
-      <h4 className="font-semibold text-slate-800 text-sm mb-2">2. Feed it ClassGuard's CA</h4>
+      <h4 className="font-semibold text-slate-800 text-sm mb-2">2. Feed it ClassHawk's CA</h4>
       <p className="text-xs text-slate-500 mb-4">Download the CA certificate from the Overview tab. In the SCEP profile, click "Create from Certificate…" beside Fingerprint and upload it.</p>
 
       <h4 className="font-semibold text-slate-800 text-sm mb-2">3. Create the VPN profile</h4>
@@ -135,10 +135,10 @@ function WindowsPanel({ cfg }) {
   const scepUrl = `${window.location.origin}/scep/`;
   const [mode, setMode] = useState('intune');
 
-  const script = `# ClassGuard VPN setup, no MDM required. Run as Administrator.
+  const script = `# ClassHawk VPN setup, no MDM required. Run as Administrator.
 # Downloads nothing itself: get scepclient.exe first from the SAME
 # open-source project this server is built from (same supply-chain
-# reasoning as ClassGuard's own server-side build):
+# reasoning as ClassHawk's own server-side build):
 #   https://github.com/micromdm/scep/releases/download/v2.3.0/scepclient-windows-amd64-v2.3.0.zip
 # Extract scepclient.exe into this same folder before running this script.
 # Also download the CA certificate from this VPN page first and save it
@@ -150,19 +150,19 @@ $CaFingerprint = "${cfg.ca_info?.fingerprint || '<paste the CA fingerprint shown
 $VpnServer  = "${server}"
 $Cn         = "$env:USERNAME@$env:USERDNSDOMAIN"   # identity for this device's cert
 
-# 1. Enroll for a certificate against ClassGuard's SCEP server
+# 1. Enroll for a certificate against ClassHawk's SCEP server
 .\\scepclient.exe -server-url $ServerUrl -challenge $Challenge -ca-fingerprint $CaFingerprint \`
   -cn $Cn -private-key .\\classguard-vpn.key -certificate .\\classguard-vpn.pem
 
-# 2. Trust ClassGuard's CA, then import the issued cert
+# 2. Trust ClassHawk's CA, then import the issued cert
 Import-Certificate -FilePath .\\classguard-ca.pem -CertStoreLocation Cert:\\LocalMachine\\Root
 certutil -importPFX -p "" .\\classguard-vpn.pem  # adjust if scepclient wrote a PFX instead of separate cert/key
 
 # 3. Create the VPN connection
-Add-VpnConnection -Name "ClassGuard" -ServerAddress $VpnServer -TunnelType Ikev2 \`
+Add-VpnConnection -Name "ClassHawk" -ServerAddress $VpnServer -TunnelType Ikev2 \`
   -AuthenticationMethod MachineCertificate -RememberCredential -Force
 
-Write-Host "Done. Connect via Settings -> Network & internet -> VPN -> ClassGuard."
+Write-Host "Done. Connect via Settings -> Network & internet -> VPN -> ClassHawk."
 `;
 
   return (
@@ -239,7 +239,7 @@ function CaSection({ cfg }) {
       <h2 className="font-semibold text-slate-900 mb-3">Certificate Authority</h2>
       {!cfg.ca_cert_pem ? (
         <div>
-          <p className="text-xs text-slate-500 mb-3">ClassGuard makes this certificate authority itself. It issues the device certificates, and the VPN server trusts them.</p>
+          <p className="text-xs text-slate-500 mb-3">ClassHawk makes this certificate authority itself. It issues the device certificates, and the VPN server trusts them.</p>
           <button onClick={() => generate.mutate()} disabled={generate.isPending} className="btn-primary">
             {generate.isPending ? 'Generating…' : 'Generate CA'}
           </button>
@@ -548,7 +548,7 @@ export default function VpnPage() {
           </div>
           <ListEditor
             label="DNS Servers Pushed to Clients"
-            hint="Separate with commas. Usually ClassGuard's own address."
+            hint="Separate with commas. Usually ClassHawk's own address."
             values={cfg.dns_servers}
             placeholder="192.168.1.10"
             onChange={v => set('dns_servers', v)}

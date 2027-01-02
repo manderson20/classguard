@@ -51,6 +51,6 @@ export function exportFilters(filters, filename) {
 export async function readFilterFile(file) {
   let data = null;
   if (file.size < 5_000_000) { try { data = JSON.parse(await file.text()); } catch { /* below */ } }
-  if (!data?.[FILE_MARK] || !Array.isArray(data.filters)) throw new Error('That file isn’t a ClassGuard filter export. Choose one made with Export on this page.');
+  if (!data?.[FILE_MARK] || !Array.isArray(data.filters)) throw new Error('That file isn’t a ClassHawk filter export. Choose one made with Export on this page.');
   return data.filters;
 }

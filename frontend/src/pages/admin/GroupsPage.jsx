@@ -89,7 +89,7 @@ export default function GroupsPage() {
         selected={group?.id} onSelect={setSelected}
         items={groups.map(g => ({
           id: g.id, title: g.name,
-          note: `${g.member_count ?? 0} member${Number(g.member_count) === 1 ? '' : 's'}, ${g.group_type === 'google' ? 'Google Workspace' : 'ClassGuard'}`,
+          note: `${g.member_count ?? 0} member${Number(g.member_count) === 1 ? '' : 's'}, ${g.group_type === 'google' ? 'Google Workspace' : 'ClassHawk'}`,
           more: g.description && <span className="block text-slate-500 truncate">{g.description}</span>,
         }))}>
         {group && <GroupDetail key={group.id} group={group} onDeleted={() => setSelected(null)} />}

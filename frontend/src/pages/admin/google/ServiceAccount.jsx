@@ -73,7 +73,7 @@ export default function ServiceAccount({ status }) {
 
   return (
     <div>
-      <PageTitle title="Service Account" guide>Lets ClassGuard read users, groups, Chromebooks, bookmarks and Google Slides.</PageTitle>
+      <PageTitle title="Service Account" guide>Lets ClassHawk read users, groups, Chromebooks, bookmarks and Google Slides.</PageTitle>
       <div className="card p-5 flex flex-col gap-4">
         {keySaved && <div className="text-sm text-green-700 font-medium inline-flex items-center gap-1.5"><Icon path={mdiCheckCircleOutline} size={0.7}/>Key Saved</div>}
         <Field label="Service Account Key">

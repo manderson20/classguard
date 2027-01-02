@@ -60,12 +60,12 @@ const emails = requestEmails({
   compose(rows) {
     const one = rows.length === 1;
     return {
-      subject: one ? `[ClassGuard] Unblock request: ${rows[0].domain}` : `[ClassGuard] ${rows.length} unblock requests`,
+      subject: one ? `[ClassHawk] Unblock request: ${rows[0].domain}` : `[ClassHawk] ${rows.length} unblock requests`,
       text: [
-        one ? 'Someone asked for a website in ClassGuard.' : `${rows.length} requests for websites are waiting in ClassGuard.`, '',
+        one ? 'Someone asked for a website in ClassHawk.' : `${rows.length} requests for websites are waiting in ClassHawk.`, '',
         ...rows.slice(0, IN_EMAIL).flatMap(r => [line(r), '']),
         ...(rows.length > IN_EMAIL ? [`And ${rows.length - IN_EMAIL} more.`, ''] : []),
-        'Answer under Unblock Requests in ClassGuard. Whoever asked is told what you decide.',
+        'Answer under Unblock Requests in ClassHawk. Whoever asked is told what you decide.',
       ].join('\n'),
     };
   },
@@ -118,7 +118,7 @@ async function tellAsker(id) {
   const to = await addressOf(r);
   if (!to) return;
   await mailer.sendMail({
-    to, subject: `[ClassGuard] Your request for ${r.domain}`,
+    to, subject: `[ClassHawk] Your request for ${r.domain}`,
     text: [
       (await outcome(r)).text, ...(r.penalty_box_id ? [`This is for ${r.student_name}, who is in the Penalty Box.`] : []),
       ...(r.class_name ? [`You asked for ${r.for_student_name ? `${r.for_student_name} in ` : ''}the class ${r.class_name}.`] : []),

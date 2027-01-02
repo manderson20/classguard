@@ -183,7 +183,7 @@ chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding,
   // School name
   if (branding?.school_name) {
     document.getElementById('school-name').textContent = branding.school_name;
-    document.getElementById('footer').textContent = `ClassGuard — ${branding.school_name}`;
+    document.getElementById('footer').textContent = `ClassHawk — ${branding.school_name}`;
   }
 
   // Custom block message (policy-specific overrides district message)

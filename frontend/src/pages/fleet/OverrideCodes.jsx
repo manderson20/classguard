@@ -38,7 +38,7 @@ function MyCode() {
       </div>
       {isLoading && <p className="text-sm text-slate-500">Loading…</p>}
       {(error || make.error) && <p className="text-sm text-red-600" role="alert">{(error || make.error).message}</p>}
-      {data && !data.is_on && <p className="text-sm text-slate-700">Your code was turned off. Ask an administrator of ClassGuard.</p>}
+      {data && !data.is_on && <p className="text-sm text-slate-700">Your code was turned off. Ask an administrator of ClassHawk.</p>}
       {data?.is_on && !data.created_at && (
         <button type="button" className="btn-primary" disabled={make.isPending} onClick={() => make.mutate()}>Make My Code</button>
       )}
@@ -59,7 +59,7 @@ function MyCode() {
             your code and press Return. Setup is paused for an hour.
           </p>
         )}
-        <p>A new code works in Chrome right away, and on Macs with the ClassGuard app within about a minute. If a student saw you type it, make a new one.</p>
+        <p>A new code works in Chrome right away, and on Macs with the ClassHawk app within about a minute. If a student saw you type it, make a new one.</p>
       </div>
     </div>
   );
@@ -126,7 +126,7 @@ export default function OverrideCodes({ own = false }) {
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
       <PageHeader title={own ? 'My Override Code' : 'Staff Override Codes'}>
-        For screens that a teacher locked, in Chrome on any device and in the ClassGuard app for Macs, Windows and Linux.
+        For screens that a teacher locked, in Chrome on any device and in the ClassHawk app for Macs, Windows and Linux.
       </PageHeader>
       <div className="space-y-8">
         {hasOwn && <MyCode />}

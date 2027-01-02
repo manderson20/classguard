@@ -7,15 +7,15 @@ import { ask } from '../../lib/ask';
 const REASONS = {
   google: {
     short: 'Not in Google',
-    long:  'This person wasn\'t in Google Admin at the last sync, so they can\'t sign in to ClassGuard. If they\'re still not in Google at the next sync, which runs every night, that turns the account off again. To keep it on, restore the person in Google Admin.',
+    long:  'This person wasn\'t in Google Admin at the last sync, so they can\'t sign in to ClassHawk. If they\'re still not in Google at the next sync, which runs every night, that turns the account off again. To keep it on, restore the person in Google Admin.',
   },
   old_sync: {
     short: 'Turned off by an older Google sync',
-    long:  'This account was made in ClassGuard. Before version 0.56.6, the Google sync turned off accounts like this by mistake. It doesn\'t any more, so the account stays on once you turn it on.',
+    long:  'This account was made in ClassHawk. Before version 0.56.6, the Google sync turned off accounts like this by mistake. It doesn\'t any more, so the account stays on once you turn it on.',
   },
   unknown: {
     short: 'Reason Not Recorded',
-    long:  'ClassGuard didn\'t record why this account is off. It stays on once you turn it on.',
+    long:  'ClassHawk didn\'t record why this account is off. It stays on once you turn it on.',
   },
 };
 
@@ -40,7 +40,7 @@ export default function AccountOff({ user, compact = false }) {
     setError(null);
     const yes = await ask({
       title: `Turn on the account of ${user.full_name || user.email}?`,
-      text: `They can sign in to ClassGuard again. ${reason.long}`, action: 'Turn On', danger: false,
+      text: `They can sign in to ClassHawk again. ${reason.long}`, action: 'Turn On', danger: false,
     });
     if (yes) turnOn.mutate();
   };

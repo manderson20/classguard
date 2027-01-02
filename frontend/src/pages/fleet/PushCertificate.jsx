@@ -94,7 +94,7 @@ function Details({ data, save, mayEdit }) {
       {data.certDate && (data.autoDetected ? <Status kind="warn">Estimated: Check This Date</Status> : <Status kind="good">Manually Set</Status>)}
       {field('certDate', 'Certificate Created On', 'date', data.autoDetected ? 'Estimated from the day many devices enrolled. Check it in the Apple Push Certificates Portal.' : 'The day it was created, not renewed.')}
       {field('appleId', 'Apple ID Used to Create Certificate', 'email', 'The Apple ID shown in Mosyle MDM Settings or the Push Certificates Portal.')}
-      {field('certExpiry', 'Old Certificate Expires On', 'date', 'After that, ClassGuard can find devices that stopped responding.')}
+      {field('certExpiry', 'Old Certificate Expires On', 'date', 'After that, ClassHawk can find devices that stopped responding.')}
       {save.isError && <p className="text-sm text-red-600" role="alert">{save.error.message}</p>}
       {mayEdit && (
         <div className="flex items-center gap-3">

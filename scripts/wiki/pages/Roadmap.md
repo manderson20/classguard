@@ -7,7 +7,7 @@ Where active work stands and what's next. The live, itemized backlog lives in th
 The network access control layer — BYOD Wi-Fi (Google-credential auth gated by OU), corporate MAC-auth device onboarding, and manual add/block. Core flows are in production.
 
 - DHCP subnet design (greenfield) and rollout
-- Migrate remaining building Wi-Fi networks onto the ClassGuard RADIUS profile
+- Migrate remaining building Wi-Fi networks onto the ClassHawk RADIUS profile
 - Classroom pilot planning
 - ~~Disconnect a device from the Sessions list~~ — shipped in v0.21.0
 - ~~EAP-TLS device-certificate auth~~ — shipped in v0.26.0 ([[Network Access (RADIUS)]])
@@ -27,7 +27,7 @@ See [[Monitoring & Wallboard]].
 - Lockdown Tests beyond Chromebooks: Safe Exam Browser for Mac and Windows laptops, with Chromebooks keeping the extension soft lock (research and device testing phase)
 - Ongoing tuning of keyword and category filtering
 
-## 💻 ClassGuard for Mac
+## 💻 ClassHawk for Mac
 
 The app ships with the server and keeps itself up to date. It handles the Screen Recording and Location permissions, reports each Mac's status, and helps find lost Macs. See [[Mac App]] and [[Lost Mode]].
 
@@ -52,4 +52,4 @@ Each area above is an issue **label**. Milestones group issues into phases. Open
 - `area:radius` · `area:monitoring` · `area:extension` · `area:platform` · `area:docs`
 
 ---
-_[[Home]] · ClassGuard Help Center_
+_[[Home]] · ClassHawk Help Center_

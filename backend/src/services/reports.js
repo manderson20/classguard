@@ -11,7 +11,7 @@ const { peopleIn } = require('./places');
 const { getTimeZone, formatDate, formatTime, formatDateTime } = require('./schoolTime');
 
 function renderHeader(doc, title, subtitle) {
-  doc.fontSize(18).font('Helvetica-Bold').text('ClassGuard');
+  doc.fontSize(18).font('Helvetica-Bold').text('ClassHawk');
   doc.fontSize(14).font('Helvetica').text(title);
   if (subtitle) doc.fontSize(10).fillColor('#666').text(subtitle).fillColor('#000');
   doc.fontSize(9).fillColor('#888').text(`Generated ${formatDateTime(new Date())}`).fillColor('#000');
@@ -162,7 +162,7 @@ async function generateDnsFiltering({ from, to, places }) {
     doc.moveDown(0.5);
   }
   doc.fontSize(10).font('Helvetica').text(
-    `ClassGuard ${config.version} filters the internet for this school. It checks every website lookup on the school network, ` +
+    `ClassHawk ${config.version} filters the internet for this school. It checks every website lookup on the school network, ` +
     'and the pages students open in Chrome, against the school\'s policies, blocked categories and blocklists.');
   doc.moveDown(0.5);
   doc.fontSize(11).font('Helvetica-Bold').text(`Days with filter activity: ${activeDays} of ${days}`);
@@ -442,7 +442,7 @@ async function generateClasspulseSession({ session_id }) {
   const { session, participation, students, questions, total_responses, flagged_count } = data;
 
   const doc = new PDFDocument({ margin: 50 });
-  renderHeader(doc, 'ClassPulse Session Report', `${session.lesson_title || 'Untitled lesson'}${session.class_name ? ' — ' + session.class_name : ''}`);
+  renderHeader(doc, 'WingBeat Session Report', `${session.lesson_title || 'Untitled lesson'}${session.class_name ? ' — ' + session.class_name : ''}`);
 
   // Session metadata
   doc.fontSize(10).font('Helvetica-Bold').text('Session Details').font('Helvetica');
@@ -488,7 +488,7 @@ async function generateClasspulseSession({ session_id }) {
         doc.fontSize(8).text(`  ${marker}${opt.text}: ${count} (${pct}%)`, { indent: 10 });
       }
     } else if (q.question_type === 'draw' || q.question_type === 'drag') {
-      doc.fontSize(8).text('  Open the results of this session in ClassGuard to see the slides.', { indent: 10 });
+      doc.fontSize(8).text('  Open the results of this session in ClassHawk to see the slides.', { indent: 10 });
     } else {
       // Short answer, number and exit ticket — list up to 15 responses
       const shown = q.responses.slice(0, 15);
@@ -565,7 +565,7 @@ const REPORT_TYPES = {
     generate: generateInfosecIqAwareness,
   },
   classpulse_session: {
-    label: 'ClassPulse Session Summary',
+    label: 'WingBeat Session Summary',
     description: 'Per-session participation rate, per-question response breakdown, flagged responses, and student roster — suitable for instructional documentation.',
     params: ['session_id'],
     places: true,

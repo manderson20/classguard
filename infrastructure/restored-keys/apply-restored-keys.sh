@@ -57,7 +57,7 @@ if restart_api; then
 else
   cp -p "$ENV_OLD" .env.restored.old && mv .env.restored.old .env
   restart_api
-  call restored-keys -d "{\"error\":\"ClassGuard didn't start with the keys from the backup, so this server uses its own again.\"}" >/dev/null && rm -f "$ENV_OLD"
+  call restored-keys -d "{\"error\":\"ClassHawk didn't start with the keys from the backup, so this server uses its own again.\"}" >/dev/null && rm -f "$ENV_OLD"
   say "The API didn't start with the keys of the restored backup, so the old ones are back"
   exit 1
 fi

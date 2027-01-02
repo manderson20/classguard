@@ -58,7 +58,7 @@ export default function SystemUpdatesPage() {
       setResult({
         ok: true,
         message: now
-          ? 'Starting within about a minute. You can keep using ClassGuard: the progress shows at the top of every page, also while the site restarts.'
+          ? 'Starting within about a minute. You can keep using ClassHawk: the progress shows at the top of every page, also while the site restarts.'
           : `Scheduled on ${data.scheduled.length} ${data.scheduled.length === 1 ? 'server' : 'servers'}.`,
       });
       qc.invalidateQueries({ queryKey: ['ha-update-progress'] });
@@ -97,7 +97,7 @@ export default function SystemUpdatesPage() {
       <PageHeader title="System Updates" actions={
         <button onClick={() => refetch()} className="btn-secondary" disabled={checking}>{checking ? 'Checking…' : 'Check for Updates'}</button>
       }>
-        Install a new ClassGuard version now or at a time you choose
+        Install a new ClassHawk version now or at a time you choose
       </PageHeader>
 
       <div className="card p-4 sm:p-5 mb-5">

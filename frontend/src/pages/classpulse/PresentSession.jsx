@@ -207,7 +207,7 @@ export default function PresentSession() {
           from the back row. */}
       <header className="bg-primary-600 text-white px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 flex-shrink-0">
         <div className="min-w-0">
-          <p className="text-primary-200 text-sm">{session?.class_name || 'ClassPulse'}</p>
+          <p className="text-primary-200 text-sm">{session?.class_name || 'WingBeat'}</p>
           <h1 className="text-xl font-bold truncate">{session?.lesson_title || 'Live Session'}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:flex-shrink-0">

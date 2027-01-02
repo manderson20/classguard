@@ -145,7 +145,7 @@ function Reach({ target, ids }) {
   return (
     <p className="text-sm bg-slate-50 rounded-lg px-3 py-2 mb-4 text-slate-700" aria-live="polite">
       {!data ? 'Counting students…' : <>Opens it for <b>{data.students.toLocaleString()} {data.students === 1 ? 'student' : 'students'}</b>
-        {target === 'district' && ', and for staff and every other device that uses ClassGuard for DNS'}.</>}
+        {target === 'district' && ', and for staff and every other device that uses ClassHawk for DNS'}.</>}
     </p>
   );
 }
@@ -279,7 +279,7 @@ function PicturesModal({ request, onClose }) {
       <button className="btn-primary" onClick={() => approve.mutate()} disabled={!who.picked || approve.isPending}>{approve.isPending ? 'Approving…' : 'Approve'}</button>
     </>}>
       <p className="text-sm text-slate-500 mb-4">
-        Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. ClassGuard
+        Look at <span className="font-mono font-semibold text-slate-700 break-all">{request.domain}</span> first. ClassHawk
         won’t blur any picture there for the people you choose.
       </p>
       {request.reason && <p className="text-sm text-slate-700 mb-4 break-words">Reason given: {request.reason}</p>}
@@ -376,7 +376,7 @@ export default function UnblockRequestsPage() {
       <PageHeader title="Unblock Requests" actions={everywhere && (
         <EmailAlerts url="/unblock-requests/notices" permission="unblock_requests.edit">It names the person who asked, so only add people who may know that.</EmailAlerts>
       )}>
-        Requests to open a blocked site or to show pictures ClassGuard blurred
+        Requests to open a blocked site or to show pictures ClassHawk blurred
       </PageHeader>
       {everywhere && <EmailProblem url="/unblock-requests/notices" />}
 

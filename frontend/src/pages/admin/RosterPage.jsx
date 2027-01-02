@@ -171,13 +171,13 @@ function ClassroomTab() {
         <div className="table-card table-stack">
           <table>
             <thead>
-              <tr>{['Classroom Course','ClassGuard Class','Teacher','Last Sync'].map(h=><th key={h}>{h}</th>)}</tr>
+              <tr>{['Classroom Course','ClassHawk Class','Teacher','Last Sync'].map(h=><th key={h}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {mapped.map(m=>(
                 <tr key={m.classroom_course_id}>
                   <td className="text-xs font-mono text-slate-500">{m.classroom_course_id}</td>
-                  <td data-label="ClassGuard Class" className="font-medium text-slate-800">{m.class_name||'—'}</td>
+                  <td data-label="ClassHawk Class" className="font-medium text-slate-800">{m.class_name||'—'}</td>
                   <td data-label="Teacher" className="text-slate-500">{m.teacher_email||'—'}</td>
                   <td data-label="Last Sync" className="text-slate-500">{m.last_sync?new Date(m.last_sync).toLocaleString():'—'}</td>
                 </tr>
@@ -325,7 +325,7 @@ function OneRosterTab() {
                       { label: 'Test', disabled: testing===s.id, onClick: () => test(s.id) },
                       { label: 'Edit', onClick: () => { setForm({...s,client_secret:''}); setModal(s); } },
                       { label: 'Remove', danger: true, onClick: async () => {
-                        if (await ask({ title: `Remove ${s.name}?`, text: 'ClassGuard stops syncing from it.', action: 'Remove' })) del.mutate(s.id);
+                        if (await ask({ title: `Remove ${s.name}?`, text: 'ClassHawk stops syncing from it.', action: 'Remove' })) del.mutate(s.id);
                       } },
                     ]}/>
                   </td>

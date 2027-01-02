@@ -32,7 +32,7 @@ function toLf(pem) {
   return pem.replace(/\r\n/g, '\n');
 }
 
-function generateCa(commonName = 'ClassGuard VPN CA') {
+function generateCa(commonName = 'ClassHawk VPN CA') {
   const keys = pki.rsa.generateKeyPair(4096);
   const cert = pki.createCertificate();
 

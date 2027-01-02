@@ -122,11 +122,11 @@ async function list({ student_id: studentId, from, until, student, staff, page =
 }
 
 const ENDING_WORDS = {
-  teacher: 'Unlocked', override: 'Override code', class_ended: 'Class ended', classpulse: 'ClassPulse lock ended',
+  teacher: 'Unlocked', override: 'Override code', class_ended: 'Class ended', classpulse: 'WingBeat lock ended',
   again: 'Locked again', unknown: 'Not recorded',
 };
 const person = (who, admin) => (admin ? `${who || 'Unknown'} (${admin} viewing as them)` : who || '');
-const place  = (d) => [d.name, d.serial, SYSTEMS[d.system], d.place === 'mac_app' ? 'ClassGuard app' : 'Chrome', d.ip].filter(Boolean).join(' / ');
+const place  = (d) => [d.name, d.serial, SYSTEMS[d.system], d.place === 'mac_app' ? 'ClassHawk app' : 'Chrome', d.ip].filter(Boolean).join(' / ');
 
 async function csv(filters, places) {
   const { entries } = await list({ ...filters, page: 1 }, 20_000, places);

@@ -159,8 +159,8 @@ async function notifyAutoPromotion({ ok, error }) {
     if (!cfg.smtp_host) return;
 
     const subject = ok
-      ? `[ClassGuard] Node ${config.node.id} auto-promoted itself to primary`
-      : `[ClassGuard] Auto-promotion attempt on ${config.node.id} FAILED`;
+      ? `[ClassHawk] Node ${config.node.id} auto-promoted itself to primary`
+      : `[ClassHawk] Auto-promotion attempt on ${config.node.id} FAILED`;
     const text = ok
       ? `This node held VRRP MASTER and could not reach the old primary for the configured grace period, so it auto-promoted itself to a writable primary.\n\n` +
         `If the old primary comes back online, it leaves DHCP and the shared address to this node, but it still has its own copy of the data. Add it to the cluster again under High Availability before anyone uses it.`
@@ -940,7 +940,7 @@ router.post('/join-cluster', ...superauth, async (req, res) => {
     return res.status(400).json({ error: 'primary_url and token are required' });
   }
   // Without it, the script that does the work can't ask what to do, see middleware/ownScript.js.
-  if (!process.env.INTERNAL_SECRET) return res.status(409).json({ error: 'INTERNAL_SECRET is missing from .env on this server. In the ClassGuard folder, run: echo "INTERNAL_SECRET=$(openssl rand -hex 32)" >> .env && docker compose up -d' });
+  if (!process.env.INTERNAL_SECRET) return res.status(409).json({ error: 'INTERNAL_SECRET is missing from .env on this server. In the ClassHawk folder, run: echo "INTERNAL_SECRET=$(openssl rand -hex 32)" >> .env && docker compose up -d' });
   if (clusterJoin.inProgress()) return res.status(409).json({ error: 'This server is already joining a cluster.' });
   const { rows: [others] } = await pool.query(
     `SELECT pg_is_in_recovery() AS copy, (SELECT COUNT(*)::int FROM pg_stat_replication) AS copies`);
@@ -1097,7 +1097,9 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
 // the CHANGELOG.md sections of every version the update brings. Pure read, no relay
 // needed — every node can check this independently.
 // ---------------------------------------------------------------------------
-const GITHUB_REPO = 'manderson20/classguard';
+// The repository's name, and the one it gets later. GitHub forwards the old one
+// after that, so the second is only for when that stops.
+const GITHUB_REPOS = ['manderson20/classguard', 'manderson20/classhawk'];
 
 // This host's outbound DNS resolution to api.github.com has been observed to
 // fail intermittently (EAI_AGAIN) even at the OS level, independent of
@@ -1120,8 +1122,8 @@ async function githubGetWithRetry(url, opts, attempts = 2) {
 // fixes that. It also lifts the rate limit from 60 to 5000 requests an hour.
 async function githubFile(file, branch) {
   const { rows: [tokenRow] } = await pool.query(`SELECT value FROM settings WHERE key = 'github_update_token'`);
-  const { data } = await githubGetWithRetry(
-    `https://api.github.com/repos/${GITHUB_REPO}/contents/${file}?ref=${branch}`,
+  const ask = repo => githubGetWithRetry(
+    `https://api.github.com/repos/${repo}/contents/${file}?ref=${branch}`,
     {
       headers: {
         Accept: 'application/vnd.github.raw',
@@ -1130,13 +1132,17 @@ async function githubFile(file, branch) {
       timeout: 8000,
     }
   );
+  const { data } = await ask(GITHUB_REPOS[0]).catch(err => {
+    if (err.response?.status !== 404) throw err;
+    return ask(GITHUB_REPOS[1]).catch(() => { throw err; });
+  });
   return String(data).trim();
 }
 
 function githubError(err) {
   const isAuthError = err.response?.status === 404 || err.response?.status === 401;
   const hint = isAuthError
-    ? '. The version wasn\'t found there. If the ClassGuard repository is private, add a GitHub token with read access to it below.'
+    ? '. The version wasn\'t found there. If the ClassHawk repository is private, add a GitHub token with read access to it below.'
     : '';
   return { error: `Failed to check GitHub: ${err.message}${hint}`, needs_token: isAuthError };
 }
@@ -1228,7 +1234,7 @@ router.put('/update-channel-for', authenticate, requireSuperadmin, async (req, r
 // we already are the primary, or by the *-for relay target a standby hits).
 async function doScheduleUpdate(scheduledAt, targetVersion, requestedBy) {
   if (await restorePoints.isRestoring()) {
-    throw new Error('ClassGuard is being restored to an earlier version. Try again when that has finished.');
+    throw new Error('ClassHawk is being restored to an earlier version. Try again when that has finished.');
   }
   // Without the servers that have this version, such as after a failed update
   // on one of them.

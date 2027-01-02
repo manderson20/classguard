@@ -45,7 +45,7 @@ function headingParagraph(text) {
   });
 }
 
-async function generate({ districtName = 'ClassGuard', schoolYear } = {}) {
+async function generate({ districtName = 'ClassHawk', schoolYear } = {}) {
   const { rows: phones } = await pool.query(
     `SELECT extension, display_name FROM phones
      WHERE is_active = true AND include_in_directory = true

@@ -185,7 +185,7 @@ export function SettingsTab({ cls, classId }) {
           <button className="btn-secondary" onClick={() => setOpen('check')}>Check</button>
         </Setting>
         {can('my_classes.edit') && cls.may_teach && (
-          <Setting title="Blurred Pictures" text="Ask for a website’s pictures to be shown to this class when ClassGuard blurs them.">
+          <Setting title="Blurred Pictures" text="Ask for a website’s pictures to be shown to this class when ClassHawk blurs them.">
             <button className="btn-secondary" onClick={() => setOpen('pictures')}>Open</button>
           </Setting>
         )}

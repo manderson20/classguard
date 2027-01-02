@@ -552,7 +552,7 @@ export default function TeachSession({ sessionId: given, practice }) {
         <div className="text-center">
           <p className="text-red-700 font-medium mb-3">{error}</p>
           <button onClick={() => navigate('/classpulse')} className="btn-secondary">
-            Back to ClassPulse
+            Back to WingBeat
           </button>
         </div>
       </div>
@@ -591,7 +591,7 @@ export default function TeachSession({ sessionId: given, practice }) {
                 Lesson Library
               </button>
               <button onClick={() => navigate('/classpulse')} className="btn-secondary flex-1 justify-center">
-                ClassPulse Hub
+                WingBeat Hub
               </button>
             </div>
           </div>
@@ -631,7 +631,7 @@ export default function TeachSession({ sessionId: given, practice }) {
       {asking === 'access' && <ChangeAccess session={session} onClose={() => setAsking(null)} onDone={() => { setAsking(null); setOffTask([]); fetchDashboard(); }} />}
       {asking === 'code' && (
         <Modal title="Let Someone Else Join" onClose={() => setAsking(null)}>
-          <p className="text-sm text-slate-700 mb-4">For an iPad, or a device without ClassGuard.</p>
+          <p className="text-sm text-slate-700 mb-4">For an iPad, or a device without ClassHawk.</p>
           <JoinCode code={session.join_code} />
         </Modal>
       )}

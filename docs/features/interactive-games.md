@@ -1,7 +1,7 @@
 # Interactive Games — Design Document
 
 Status: **DRAFT — design only, no implementation**
-Scope: a shared game engine for ClassPulse with pluggable game types; Jeopardy is the first plugin, not the architecture.
+Scope: a shared game engine for WingBeat with pluggable game types; Jeopardy is the first plugin, not the architecture.
 
 ---
 
@@ -13,7 +13,7 @@ Facts this design builds on, verified against the current tree (v0.17.x):
   Redis adapter on the same HTTP server/port as the REST API; React 19 + @tanstack/react-query 5 +
   react-router 8 + Tailwind 4 (CSS-first, no dark mode); JWT auth (`{ userId, email, role }`, 8h);
   roles `student < teacher < admin < superadmin` plus admin-tier custom-role permission keys.
-- **ClassPulse model**: `classpulse_lessons → classpulse_pages → classpulse_questions →
+- **WingBeat model**: `classpulse_lessons → classpulse_pages → classpulse_questions →
   classpulse_question_options`; live runs are `classpulse_sessions` (FK to lesson, `join_code`
   UNIQUE, `status active|ended`, `current_page_id`) + `classpulse_session_students` +
   `classpulse_responses` (upsert on `(session_id, question_id, student_id)`). Sharing:
@@ -34,7 +34,7 @@ Facts this design builds on, verified against the current tree (v0.17.x):
   the `settings` K/V table behind `ALLOWED_KEYS`, permission catalog in
   `services/permissions.js`, **no automated tests** — manual QA against
   `imageref/UI_TEST_CHECKLIST.md`, CI = lint/build/migrate/audit.
-- **Deployment reality that matters**: ClassGuard runs **on-prem inside the district network**
+- **Deployment reality that matters**: ClassHawk runs **on-prem inside the district network**
   (HA pair, VIP). A WAN outage does not take games down; the realistic failure is a classroom
   AP or a student Chromebook dropping, which shapes the resilience section.
 
@@ -178,7 +178,7 @@ game_template_shares            -- mirrors classpulse_lesson_shares exactly
 This is the object the user asked for directly: **teachers build games, keep them, and reuse
 them across sessions**. A template is never consumed by running it (§2.4).
 
-**Why `content` is JSONB and not rows.** ClassPulse's pages/questions are normalized because
+**Why `content` is JSONB and not rows.** WingBeat's pages/questions are normalized because
 every page has the same shape. Game content does not: a Jeopardy board (categories × values ×
 rounds), a bingo term pool, sort-buckets, and a Feud survey have no common row shape. Forcing
 them into a generic `game_template_items` table buys searchability we don't need (templates are
@@ -410,7 +410,7 @@ broadcasting:
 
 ## 4. Two-surface (actually three-surface) rendering
 
-Follow the ClassPulse pattern exactly — it already answers the "separate windows?" question:
+Follow the WingBeat pattern exactly — it already answers the "separate windows?" question:
 
 | Surface | Route | Placement | Who |
 |---|---|---|---|
@@ -464,7 +464,7 @@ Game types declare `supportedModes`; the launch modal only offers the intersecti
    the mode that works with zero student PII (§8.1).
 
 3. **`individual` — every student joins on their own device.**
-   Rostered join identical to ClassPulse (`/play/:code` → school Google sign-in → upsert
+   Rostered join identical to WingBeat (`/play/:code` → school Google sign-in → upsert
    participant). Students are auto-dealt to teams (round-robin with roster names), or play
    solo where the game is individual (Quiz Race, Bingo). Their responses are attributable,
    which enables the results view teachers actually want ("who missed this?").
@@ -496,12 +496,12 @@ KB). Transport choice is about **fit and reconnect behavior**, not throughput.
 **Recommendation: Socket.IO**, without hesitation. Games add rooms
 (`game:host:<id>`, `game:session:<id>`, and per-team where needed) and events (`game:action`,
 `game:state`, `game:buzz`) to the existing `sockets/index.js` + event-bus bridge, exactly as
-ClassPulse did. Introducing SSE would mean two real-time stacks for one team to maintain;
+WingBeat did. Introducing SSE would mean two real-time stacks for one team to maintain;
 polling alone can't do buzzers. The Redis adapter already makes fan-out HA-correct.
 
 ### 6.2 Reconnect / resume (students WILL close the tab)
 
-- Poll fallback stays, per ClassPulse: pads poll `GET /games/sessions/:id/state` every 10s
+- Poll fallback stays, per WingBeat: pads poll `GET /games/sessions/:id/state` every 10s
   whenever the socket is down; the response carries `state_version`, and any received socket
   event with a version ≤ the last applied one is dropped (idempotent, unordered-safe).
 - Socket reconnect → rejoin room → one full state fetch. All client state is disposable.
@@ -614,7 +614,7 @@ folded back into §1/§2 — per-participant `private_state` (Bingo) and per-gam
   existing `users` row; display names are roster names. Game rows add only gameplay data
   (responses, scores). No emails/photos ever reach the stage or pads.
 - **Join-code exposure**: the unauthenticated `GET /games/join/:code` probe returns only
-  `{ gameTitle, gameType, teacherLastName, status }` — deliberately *less* than ClassPulse's
+  `{ gameTitle, gameType, teacherLastName, status }` — deliberately *less* than WingBeat's
   equivalent (which leaks teacher full name + full current page pre-auth; noted as a
   hardening follow-up there). Codes: 6 chars, same 32-char no-lookalike alphabet, generated
   with `crypto.randomInt` (upgrade over classpulse's `Math.random`), valid only while the
@@ -629,7 +629,7 @@ folded back into §1/§2 — per-participant `private_state` (Bingo) and per-gam
   `game_participants` row with a session-scoped token — no `users` row, nothing outlives the
   session but an opaque participant id in results. Recommendation stands: ship rostered-only
   first; the projector never shows an unvetted string.
-- **Retention**: mirror ClassPulse — setting `games_response_retention_days` (0 = forever)
+- **Retention**: mirror WingBeat — setting `games_response_retention_days` (0 = forever)
   pruning `game_responses` + `game_score_events` for ended sessions; template/library data
   is teacher IP and keeps.
 - COPPA: no accounts are created by this feature, no third-party services are contacted,
@@ -702,7 +702,7 @@ folded back into §1/§2 — per-participant `private_state` (Bingo) and per-gam
 
 ---
 
-## 9. Integration with ClassPulse presentations
+## 9. Integration with WingBeat presentations
 
 **Question: is a game a slide type, or a standalone object linkable from a deck?**
 
@@ -710,22 +710,22 @@ folded back into §1/§2 — per-participant `private_state` (Bingo) and per-gam
 |---|---|---|
 | Authoring | One builder… that must embed every game's ContentEditor inside LessonBuilder | Game Builder and Lesson Builder stay separate; the lesson embeds a *reference* |
 | Reuse | Game content trapped inside one lesson — the exact cloning problem §2.4 exists to kill; contradicts the "teachers keep games and reuse them" requirement | Same template reusable across any number of lessons and standalone runs |
-| Lifecycle | A slide's lifetime is a page flip; a game is a stateful session with teams and scores — jamming a session inside `current_page_id` navigation means ClassPulse navigation now owns game state edge cases (what does "Next slide" mid-Final-Jeopardy mean?) | Session lifecycle stays in the engine; the deck just points at it |
-| Surfaces | ClassPulse's Present view would need to host the game stage | Both modules keep their own stage/host surfaces; launch opens them |
+| Lifecycle | A slide's lifetime is a page flip; a game is a stateful session with teams and scores — jamming a session inside `current_page_id` navigation means WingBeat navigation now owns game state edge cases (what does "Next slide" mid-Final-Jeopardy mean?) | Session lifecycle stays in the engine; the deck just points at it |
+| Surfaces | WingBeat's Present view would need to host the game stage | Both modules keep their own stage/host surfaces; launch opens them |
 | Coupling | `classpulse_pages` schema + TeachSession/PresentSession/StudentJoin all grow game awareness | One new `content_type` value and one small card component |
 
 **Recommendation: B.** Concretely: a `classpulse_pages.content_type = 'game_link'` page
 stores `{ game_template_id }` (validated against share visibility). In TeachSession it
 renders a card — game title, type, "Launch" → creates/attaches a `game_sessions` row
-(carrying the ClassPulse session's `class_id`) and opens the host panel; on the ClassPulse
-projector view it shows title + join code once launched; ClassPulse's student surface shows
+(carrying the WingBeat session's `class_id`) and opens the host panel; on the WingBeat
+projector view it shows title + join code once launched; WingBeat's student surface shows
 "switch to the game" linking `/play/:code`. When the game completes, the host panel offers
 "back to lesson." The two systems share only a foreign key and a launch button. (`game_link`
-lands with games Phase 3; nothing in Phases 0–2 touches ClassPulse tables.)
+lands with games Phase 3; nothing in Phases 0–2 touches WingBeat tables.)
 
-Navigation: games live in the ClassPulse hub as a sibling — nav `ClassPulse ▸ Games`
+Navigation: games live in the WingBeat hub as a sibling — nav `WingBeat ▸ Games`
 (`/games` = library, `/games/new`, `/games/sessions/:id/*`), permission key `games` added to
-the catalog's ClassPulse section (`requirePermissionIfAdmin('games')` — teachers unrestricted,
+the catalog's WingBeat section (`requirePermissionIfAdmin('games')` — teachers unrestricted,
 per platform model).
 
 ---
@@ -796,7 +796,7 @@ mid-game refreshes, an AP-drop drill, and a mode downgrade; buzz ties resolve cl
 Order by classroom value: Tug-of-War (cheap, proves the shell), Word Reveal, Bingo
 (private-state exercise), Sort & Categorize, Memory Match, Survey Says. Question-set browsing
 UI + set-backed templates. District library browse/search. Random-picker host tool +
-standalone page. ClassPulse `game_link` page type (§9). Audio media + `AuthedMedia`.
+standalone page. WingBeat `game_link` page type (§9). Audio media + `AuthedMedia`.
 Guest mode if approved. Wiki/KB articles per the release workflow.
 **Done when** (per game): schema + reducer + components + checklist section + reducer tests;
 (for library): shared templates discoverable by subject/grade with dedupe-by-duplicate-count
@@ -809,8 +809,8 @@ deployable behind the absence of nav links until its phase completes).
 
 ## 12. Open questions (need answers before implementation)
 
-1. **Module naming/placement**: "Games" as a ClassPulse sibling (nav `ClassPulse ▸ Games`,
-   tables `game_*`, permission key `games`) — confirm, or prefer full ClassPulse branding
+1. **Module naming/placement**: "Games" as a WingBeat sibling (nav `WingBeat ▸ Games`,
+   tables `game_*`, permission key `games`) — confirm, or prefer full WingBeat branding
    (`classpulse_games_*`)? Affects the migration, so needed before Phase 0.
 2. **Guest (anonymous) join**: ship rostered-only through Phase 2 with guest mode deferred
    (recommended), or is anonymous join a launch requirement for some population
@@ -826,7 +826,7 @@ deployable behind the absence of nav links until its phase completes).
    zero new deps)? This is a workflow-convention decision, not a technical one.
 6. **Retention**: mirror `classpulse_response_retention_days` with a games equivalent —
    same default (keep forever until set)?
-7. **Who can author**: all teachers (recommended, matching ClassPulse lessons), or
+7. **Who can author**: all teachers (recommended, matching WingBeat lessons), or
    admin-gated during rollout?
 
 ## 13. Risks and unknowns (ranked)

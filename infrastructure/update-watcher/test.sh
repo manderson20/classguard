@@ -87,8 +87,17 @@ equal "rewritten history is followed" "$(download) $(git -C "$W/server" rev-pars
 echo changed > "$W/server/VERSION"
 equal "files changed by hand stop it" "$(download) $(cat "$W/server/VERSION")" "ok changed"
 server git checkout -q VERSION
+mv "$W/github.git" "$W/classhawk.git"
+server git remote set-url origin "$W/classguard.git"
+( cd "$W/dev"; git remote set-url origin "$W/classhawk.git" ); version dev 1.15.1
+equal "a renamed repository is found" "$(download) $(state) $(server git remote get-url origin)" "ok 1.15.1 origin/dev $W/classhawk.git"; installed
+mv "$W/classhawk.git" "$W/classguard.git"
+( cd "$W/dev"; git remote set-url origin "$W/classguard.git" ); version dev 1.15.2
+equal "and also when it goes back to the old name" "$(download) $(state) $(server git remote get-url origin)" "ok 1.15.2 origin/dev $W/classguard.git"; installed
+mv "$W/classguard.git" "$W/github.git"
+server git remote set-url origin "$W/github.git"; ( cd "$W/dev"; git remote set-url origin "$W/github.git" )
 server git checkout -q -b mine; ( cd "$W/dev"; git push -q origin dev:mine ); server sh -c 'git remote set-branches --add origin mine; git fetch -q; git branch -q -u origin/mine'
-equal "a branch set by hand is kept" "$(download) $(state)" "ok 1.15.0 origin/mine"
+equal "a branch set by hand is kept" "$(download) $(state)" "ok 1.15.2 origin/mine"
 git -C "$W/github.git" branch -q -D mine
 equal "a branch that's gone is an error" "$(download) $(grep -c 'ERROR.*Nothing was changed' "$W/log")" "failed 1"
 echo "All passed."

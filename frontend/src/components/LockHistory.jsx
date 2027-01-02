@@ -8,7 +8,7 @@ import Status from './page/Status';
 
 const when = iso => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 const SYSTEMS = { cros: 'Chromebook', win: 'Windows PC', mac: 'Mac', linux: 'Linux PC' };
-const PLACES  = { chrome: 'Chrome', mac_app: 'ClassGuard app' };
+const PLACES  = { chrome: 'Chrome', mac_app: 'ClassHawk app' };
 
 const person = (name, admin) => (admin ? `${name || 'Unknown'} (${admin} viewing as them)` : name);
 
@@ -18,7 +18,7 @@ function Ending({ entry: e }) {
     teacher:     `Unlocked by ${by || 'a teacher'}`,
     override:    `Override code of ${by || 'a staff member'}`,
     class_ended: by ? `${by} ended the class` : 'The class ended',
-    classpulse:  `ClassPulse lock ended by ${by || 'a teacher'}`,
+    classpulse:  `WingBeat lock ended by ${by || 'a teacher'}`,
     again:       `Locked again by ${by || 'a teacher'}`,
     unknown:     'How it ended wasn\'t recorded',
   }[e.ended_how] || 'Still locked';
@@ -98,7 +98,7 @@ export default function LockHistory({ studentId }) {
                   {e.kind === 'lock' ? (
                     <>
                       <div className="flex flex-wrap gap-x-2"><Status kind="info">Locked</Status><span className="text-slate-900">{person(e.staff, e.admin) || 'Not known'}</span></div>
-                      <div className="text-xs text-slate-500">{[e.class_name, e.classpulse && 'ClassPulse'].filter(Boolean).join(' · ')}</div>
+                      <div className="text-xs text-slate-500">{[e.class_name, e.classpulse && 'WingBeat'].filter(Boolean).join(' · ')}</div>
                       {e.message && <div className="text-xs text-slate-500">“{e.message}”</div>}
                     </>
                   ) : (

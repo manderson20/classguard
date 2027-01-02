@@ -274,7 +274,7 @@ function StepHTTPS({ onNext, onSkip }) {
       <div>
         <h2 className="text-xl font-semibold text-slate-800 mb-1">HTTPS Certificate</h2>
         <p className="text-sm text-slate-500">
-          Configure a domain and issue a free Let's Encrypt TLS certificate so ClassGuard is accessible over HTTPS.
+          Configure a domain and issue a free Let's Encrypt TLS certificate so ClassHawk is accessible over HTTPS.
         </p>
         {hasCert && (
           <div className="mt-3 flex items-center gap-2 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
@@ -406,7 +406,7 @@ function StepSafetyAlerts({ onNext, onSkip }) {
       <div>
         <h2 className="text-xl font-semibold text-slate-800 mb-1">Safety Alerts</h2>
         <p className="text-sm text-slate-500">
-          ClassGuard can email counselors and administrators when a student's browsing activity triggers a safety concern (self-harm, violence, etc.).
+          ClassHawk can email counselors and administrators when a student's browsing activity triggers a safety concern (self-harm, violence, etc.).
         </p>
       </div>
       <div className="space-y-4">
@@ -468,7 +468,7 @@ function StepDone({ onFinish }) {
         <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center text-3xl">✓</div>
       </div>
       <div>
-        <h2 className="text-2xl font-semibold text-slate-800 mb-2">ClassGuard is ready!</h2>
+        <h2 className="text-2xl font-semibold text-slate-800 mb-2">ClassHawk is ready!</h2>
         <p className="text-sm text-slate-500 max-w-sm mx-auto">
           You can always revisit any of these settings from the <strong>Settings</strong> and <strong>Integrations</strong> pages in the admin panel.
         </p>
@@ -532,9 +532,9 @@ export default function SetupWizard() {
       <div className="w-full max-w-xl">
         {/* Header */}
         <div className="flex items-center gap-3 mb-6">
-          <img src={logo} alt="ClassGuard" className="h-8 w-auto" />
+          <img src={logo} alt="ClassHawk" className="h-8 w-auto" />
           <div>
-            <div className="text-base font-semibold text-slate-800">ClassGuard Setup</div>
+            <div className="text-base font-semibold text-slate-800">ClassHawk Setup</div>
             <div className="text-xs text-slate-400">Initial Configuration</div>
           </div>
         </div>

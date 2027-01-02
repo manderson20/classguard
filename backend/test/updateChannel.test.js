@@ -115,3 +115,15 @@ test('an admin sees the choice but cannot change it', options, async () => {
   assert.equal((await call('PUT', '/update-channel', { channel: 'development' }, headers)).status, 403);
   assert.equal((await call('PUT', '/update-channel-for', { channel: 'development' }, headers)).status, 403);
 });
+
+test('finds the repository under its next name', options, async () => {
+  const standIn = axios.get;
+  axios.get = async (url, opts) => {
+    if (url.includes('/classguard/')) throw Object.assign(new Error('Not found'), { response: { status: 404 } });
+    return standIn(url, opts);
+  };
+  github.main = '999.0.0';
+  const { body } = await call('GET', '/check-update');
+  axios.get = standIn;
+  assert.deepEqual([body.latest_version, body.update_available], ['999.0.0', true]);
+});

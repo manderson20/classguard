@@ -39,22 +39,22 @@ async function toSchoolThenDistrict(kind, studentId, refId, mail) {
 }
 
 async function sendSafetyAlert({ studentId, studentName, category, riskScore, url, screenshotId }) {
-  const subject = `[ClassGuard] Urgent safety alert — ${category} (risk ${riskScore})`;
+  const subject = `[ClassHawk] Urgent safety alert — ${category} (risk ${riskScore})`;
   const text =
     `A high-severity safety event was just captured for ${studentName || 'a student'}.\n\n` +
     `Category: ${category}\nRisk score: ${riskScore}/100\nPage: ${url}\n\n` +
-    `Review it now in ClassGuard under Screenshots (incident ${screenshotId}).`;
+    `Review it now in ClassHawk under Screenshots (incident ${screenshotId}).`;
 
   return toSchoolThenDistrict('safety', studentId, screenshotId, { subject, text });
 }
 
 async function sendFilterBypassAlert({ alertId, studentId, studentName, deviceName, ipAddress }) {
-  const subject = `[ClassGuard] Possible filter bypass — ${studentName || 'a student'}`;
+  const subject = `[ClassHawk] Possible filter bypass — ${studentName || 'a student'}`;
   const text =
     `${studentName || 'A student'}'s Chromebook has been connected to school WiFi for several minutes ` +
-    `but has generated no web traffic through ClassGuard's filter (IP ${ipAddress}, device ${deviceName || 'unknown'}).\n\n` +
+    `but has generated no web traffic through ClassHawk's filter (IP ${ipAddress}, device ${deviceName || 'unknown'}).\n\n` +
     `This usually means the filter has been circumvented — a different DNS server, a VPN, or similar. ` +
-    `Review it now in ClassGuard under Filter Bypass Alerts.`;
+    `Review it now in ClassHawk under Filter Bypass Alerts.`;
 
   return toSchoolThenDistrict('filter_bypass', studentId, alertId, { subject, text });
 }
@@ -77,7 +77,7 @@ async function sendFleetSyncReport(report) {
   if (c.aupFilled + c.aupCorrected) bits.push(`${c.aupFilled + c.aupCorrected} AUP dates`);
   if (c.googleTagsWritten + c.mosyleTagsWritten) bits.push(`${c.googleTagsWritten + c.mosyleTagsWritten} asset tags`);
   if (c.needsReview) bits.push(`${c.needsReview} need review`);
-  const subject = `[ClassGuard] Fleet sync${problems ? ' PROBLEM' : ''}: ${bits.join(', ') || 'no changes'}`;
+  const subject = `[ClassHawk] Fleet sync${problems ? ' PROBLEM' : ''}: ${bits.join(', ') || 'no changes'}`;
   return sendMail({ to: recipients.join(','), subject, text: formatReportText(report) });
 }
 
@@ -98,7 +98,7 @@ async function sendFleetMonthlyDigest(totals, latestReport) {
   ];
   if (!t.runs) lines.push('', 'No nightly run was recorded. Check RUN_CRON_JOBS and the API log for "[fleet-nightly]".');
   if (latestReport) lines.push('', '--- Latest run ---', formatReportText(latestReport));
-  return sendMail({ to: recipients.join(','), subject: '[ClassGuard] Fleet sync monthly digest', text: lines.join('\n') });
+  return sendMail({ to: recipients.join(','), subject: '[ClassHawk] Fleet sync monthly digest', text: lines.join('\n') });
 }
 
 module.exports = { sendMail, sendSafetyAlert, sendFilterBypassAlert, sendFleetSyncReport, sendFleetMonthlyDigest, getSmtpSettings };

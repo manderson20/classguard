@@ -13,7 +13,7 @@ const STATE = {
   new:    ['New', 'bg-blue-100 text-blue-700'],
   update: ['Imported before, will be replaced', 'bg-slate-100 text-slate-600'],
   on:     ['Already on, stays as it is', 'bg-green-100 text-green-700'],
-  here:   ['Already in ClassGuard, stays as it is', 'bg-slate-100 text-slate-600'],
+  here:   ['Already in ClassHawk, stays as it is', 'bg-slate-100 text-slate-600'],
 };
 
 const PARTS = [
@@ -30,7 +30,7 @@ function leaseTime(seconds) {
 function describeSubnet(s) {
   return [
     `${s.subnet}, gives out ${s.poolStart} to ${s.poolEnd}${s.excluded.length ? `, except ${s.excluded.join(', ')}` : ''}`,
-    `Router ${s.gateway || 'not set'}. Addresses last ${leaseTime(s.leaseSeconds)}. DNS: ${s.dnsServers.join(', ') || 'your ClassGuard servers'}.`,
+    `Router ${s.gateway || 'not set'}. Addresses last ${leaseTime(s.leaseSeconds)}. DNS: ${s.dnsServers.join(', ') || 'your ClassHawk servers'}.`,
     `${count(s.reservations.length, 'reservation')}, ${count(s.leases.length, 'address', 'addresses')} in use, ${count(s.options.length, 'other option')}`,
   ];
 }
@@ -117,11 +117,11 @@ function ConfirmTurnOn({ picked, onCancel, onConfirm }) {
         <h2 id="turn-on" className="text-lg font-bold text-slate-900 mb-3">Import and turn on?</h2>
         <ul className="list-disc ml-5 space-y-2 text-sm text-slate-600">
           {picked.subnets.length > 0 && <>
-            <li>ClassGuard starts giving out addresses on {count(picked.subnets.length, 'network')}. Turn off the same networks in Windows now, so that two servers don’t answer.</li>
-            <li>Your router must send DHCP requests from these networks to ClassGuard. The DHCP page shows the addresses.</li>
+            <li>ClassHawk starts giving out addresses on {count(picked.subnets.length, 'network')}. Turn off the same networks in Windows now, so that two servers don’t answer.</li>
+            <li>Your router must send DHCP requests from these networks to ClassHawk. The DHCP page shows the addresses.</li>
             <li>Addresses in use are copied as they were when the file was made. Use a file you saved just now.</li>
           </>}
-          {picked.zones.length + picked.forwardZones.length > 0 && <li>Devices that use ClassGuard for DNS get these answers right away. Devices that use Windows notice nothing.</li>}
+          {picked.zones.length + picked.forwardZones.length > 0 && <li>Devices that use ClassHawk for DNS get these answers right away. Devices that use Windows notice nothing.</li>}
         </ul>
         <div className="flex justify-end gap-2 mt-5">
           <button className="btn-secondary text-sm" onClick={onCancel}>Cancel</button>
@@ -200,7 +200,7 @@ export default function WindowsImportPage() {
       setFile(JSON.parse((await chosen.text()).replace(/^\uFEFF/, '')));
     } catch {
       setFile(null);
-      setError('This is not a file from the ClassGuard script for Windows.');
+      setError('This is not a file from the ClassHawk script for Windows.');
     }
   }
 
@@ -230,7 +230,7 @@ export default function WindowsImportPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <PageHeader title="Windows Import">
-        Brings the DHCP networks and DNS zones of a Windows server to ClassGuard. You see everything first, and nothing is on until you turn it on.
+        Brings the DHCP networks and DNS zones of a Windows server to ClassHawk. You see everything first, and nothing is on until you turn it on.
       </PageHeader>
 
       {result ? <Done result={result} onAgain={() => setResult(null)} /> : <>
@@ -264,7 +264,7 @@ export default function WindowsImportPage() {
                 DNS Servers That Devices Get
                 <select className="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white" value={choices.dns} disabled={!!busy}
                   onChange={e => setChoices(c => ({ ...c, dns: e.target.value }))}>
-                  <option value="classguard">Your ClassGuard Servers</option>
+                  <option value="classguard">Your ClassHawk Servers</option>
                   <option value="windows">The Ones in Windows Now</option>
                 </select>
               </label>
@@ -272,7 +272,7 @@ export default function WindowsImportPage() {
             {registered && (
               <label className="flex items-center gap-2 mt-3 text-sm text-slate-700">
                 <input type="checkbox" checked={choices.dynamic} disabled={!!busy} onChange={e => setChoices(c => ({ ...c, dynamic: e.target.checked }))} />
-                Include DNS records that devices added themselves. ClassGuard doesn’t update them when an address changes.
+                Include DNS records that devices added themselves. ClassHawk doesn’t update them when an address changes.
               </label>
             )}
 

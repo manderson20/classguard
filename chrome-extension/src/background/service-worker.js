@@ -133,7 +133,7 @@ async function authenticate() {
   try {
     googleToken = await getGoogleToken(false);
   } catch (err) {
-    console.warn('[ClassGuard] Google sign-in unavailable:', err.message);
+    console.warn('[ClassHawk] Google sign-in unavailable:', err.message);
     return;
   }
 
@@ -169,7 +169,7 @@ async function authenticate() {
     }).catch(() => {});
 
   } catch (err) {
-    console.error('[ClassGuard] Auth failed:', err.message);
+    console.error('[ClassHawk] Auth failed:', err.message);
     await clearAuth();
   }
 }
@@ -198,7 +198,7 @@ async function syncPolicy(jwtOverride) {
     await checkOpenPages();
     chrome.runtime.sendMessage({ type: 'CG_POLICY_UPDATED', policy }).catch(() => {});
   } catch (err) {
-    console.error('[ClassGuard] Policy sync failed:', err.message);
+    console.error('[ClassHawk] Policy sync failed:', err.message);
     // Offline: the cached copy may hold a lockdown whose end time has
     // passed while the device couldn't reach the server — don't keep
     // enforcing it.
@@ -269,7 +269,7 @@ async function syncKeywords(jwtOverride) {
       chrome.tabs.sendMessage(tab.id, { type: 'CG_KEYWORDS_UPDATED', keywords }).catch(() => {});
     }
   } catch (err) {
-    console.warn('[ClassGuard] Keyword sync failed:', err.message);
+    console.warn('[ClassHawk] Keyword sync failed:', err.message);
   }
 }
 
@@ -311,7 +311,7 @@ async function captureAndUpload({ trigger = 'manual', triggerDetail = null, tabI
       },
     });
   } catch (err) {
-    console.error('[ClassGuard] Screenshot capture failed:', err.message);
+    console.error('[ClassHawk] Screenshot capture failed:', err.message);
   }
 }
 
@@ -358,7 +358,7 @@ async function captureForLiveView(size = 'full') {
       body: { data_url: dataUrl, url: tab.url, title: tab.title || '', size, tabs },
     });
   } catch (err) {
-    console.error('[ClassGuard] Live View capture failed:', err.message);
+    console.error('[ClassHawk] Live View capture failed:', err.message);
   }
 }
 
@@ -600,7 +600,7 @@ async function unlockScreen() {
 async function teacherOverride(code) {
   const { cg_locked: lock } = await chrome.storage.local.get('cg_locked');
   const jwt = await getStoredJWT();
-  if (!jwt) return { error: 'This device isn\'t signed in to ClassGuard. Unlock it from the class page.' };
+  if (!jwt) return { error: 'This device isn\'t signed in to ClassHawk. Unlock it from the class page.' };
   let res;
   try {
     const { os } = await chrome.runtime.getPlatformInfo();
@@ -610,7 +610,7 @@ async function teacherOverride(code) {
       body:    JSON.stringify({ code, os }),
     });
   } catch {
-    return { error: 'Can\'t reach your school\'s ClassGuard server. Check the internet connection.' };
+    return { error: 'Can\'t reach your school\'s ClassHawk server. Check the internet connection.' };
   }
   const answer = await res.json().catch(() => ({}));
   if (!res.ok) return { error: answer.error || 'That didn\'t work. Unlock it from the class page.' };

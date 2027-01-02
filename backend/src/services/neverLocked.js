@@ -5,7 +5,7 @@
 const { query } = require('../db');
 const { getOuRoleRules } = require('./google');
 
-const NEVER_LOCKED_ERROR = 'ClassGuard never locks or restricts this account, because it belongs to staff or to a Google OU set to "Never".';
+const NEVER_LOCKED_ERROR = 'ClassHawk never locks or restricts this account, because it belongs to staff or to a Google OU set to "Never".';
 
 // SQL: is user u never locked? `rules` is the placeholder for ouRules(). As
 // with account types, the most specific matching OU decides.

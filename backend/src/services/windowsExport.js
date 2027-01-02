@@ -81,12 +81,12 @@ function readScope(scope, server, { dns }) {
   const excluded = (scope.exclusions || []).map(e => ipv4.parseRange(`${e.start}-${e.end}`)).filter(Boolean);
   const o = readOptions(scope.options, server.options, notes);
   if (!o.gateway) notes.push('No router is set, so devices would only reach their own network.');
-  if (o.routers > 1) notes.push(`Windows has ${o.routers} routers here. ClassGuard uses the first, ${o.gateway}.`);
+  if (o.routers > 1) notes.push(`Windows has ${o.routers} routers here. ClassHawk uses the first, ${o.gateway}.`);
 
   let lease = Math.round(Number(scope.leaseSeconds)) || 86400;
   if (lease > 365 * 86400) {
     lease = MAX_LEASE;
-    notes.push('Addresses never expire in Windows. ClassGuard uses 30 days.');
+    notes.push('Addresses never expire in Windows. ClassHawk uses 30 days.');
   }
 
   const reservations = [];
@@ -113,8 +113,8 @@ function readScope(scope, server, { dns }) {
     return l.state === 'Active' && mac && inside(l.ip) && expires ? [{ ip: l.ip, mac, hostname: hostname(l.name), expires: Math.floor(expires) }] : [];
   });
 
-  if (scope.policies?.length) notes.push(`Windows has policies here (${scope.policies.join(', ')}). ClassGuard has nothing like them, so check whether you still need them.`);
-  if (text(scope.superscope)) notes.push(`This network shares a wire with others (superscope "${scope.superscope}"). ClassGuard treats each network separately, so test it before you rely on it.`);
+  if (scope.policies?.length) notes.push(`Windows has policies here (${scope.policies.join(', ')}). ClassHawk has nothing like them, so check whether you still need them.`);
+  if (text(scope.superscope)) notes.push(`This network shares a wire with others (superscope "${scope.superscope}"). ClassHawk treats each network separately, so test it before you rely on it.`);
 
   return {
     key: subnet, subnet, label: text(scope.name) || subnet, onInWindows: scope.state === 'Active',
@@ -154,16 +154,16 @@ function readZone(zone, { dynamic }) {
 }
 
 function read(file, choices = {}) {
-  if (file?.format !== 'classguard-windows-export') throw new Error('This is not a file from the ClassGuard script for Windows.');
-  if (file.version !== 1) throw new Error('This file comes from a newer version of the script. Update ClassGuard first.');
+  if (file?.format !== 'classguard-windows-export') throw new Error('This is not a file from the ClassHawk script for Windows.');
+  if (file.version !== 1) throw new Error('This file comes from a newer version of the script. Update ClassHawk first.');
   const { dns = 'classguard', dynamic = true } = choices;
   const zones = file.dns?.zones || [];
   const notes = [...(file.problems || []).map(p => `Windows could not read everything. ${p}`)];
-  if (file.dhcp?.allowFilter) notes.push('Windows only gives addresses to devices on its allow list. ClassGuard gives them to every device.');
+  if (file.dhcp?.allowFilter) notes.push('Windows only gives addresses to devices on its allow list. ClassHawk gives them to every device.');
   if (file.dhcp?.denyFilter) notes.push('Windows refuses addresses to devices on its deny list. That list is not copied.');
   if (file.dhcp?.ipv6Scopes) notes.push(`Windows also has ${file.dhcp.ipv6Scopes} IPv6 networks. They are not copied.`);
   if (file.dns?.forwarders?.length) {
-    notes.push(`Windows sends outside lookups to ${file.dns.forwarders.join(', ')}. ClassGuard uses the servers in its own DNS settings.`);
+    notes.push(`Windows sends outside lookups to ${file.dns.forwarders.join(', ')}. ClassHawk uses the servers in its own DNS settings.`);
   }
   return {
     computer: text(file.computer), created: file.created || null, notes,

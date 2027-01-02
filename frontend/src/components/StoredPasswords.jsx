@@ -12,7 +12,7 @@ export default function StoredPasswords() {
         {error && <p className="text-red-600" role="alert">{error.message}</p>}
         {data?.unreadable.length > 0 && (
           <div role="alert" className="text-red-700">
-            <p className="font-medium">ClassGuard can&apos;t read {data.unreadable.length === 1 ? 'one of them' : `${data.unreadable.length} of them`}. Enter them again:</p>
+            <p className="font-medium">ClassHawk can&apos;t read {data.unreadable.length === 1 ? 'one of them' : `${data.unreadable.length} of them`}. Enter them again:</p>
             <p>{data.unreadable.join(', ')}</p>
             <p className="text-slate-600 mt-1">
               This happens when <code>JWT_SECRET</code> in this server&apos;s <code>.env</code> file changed, or a copy of the
@@ -21,7 +21,7 @@ export default function StoredPasswords() {
           </div>
         )}
         {data && (data.readable === 0
-          ? <p>The passwords, tokens and keys you gave ClassGuard are scrambled in its database.</p>
+          ? <p>The passwords, tokens and keys you gave ClassHawk are scrambled in its database.</p>
           : data.needs_env
             ? <p className="text-amber-800">Not scrambled yet. This server is about to restart with the key from the restored backup. This takes a few minutes.</p>
             : data.waiting.length > 0

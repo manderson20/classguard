@@ -56,12 +56,12 @@ export default function OverviewTab({ search, params, show, time }) {
       <Numbers items={[
         ['Staff Who Used It', data?.used, { note: data && `of ${data.staff.toLocaleString()}${diff ? `, ${Math.abs(diff)} ${diff > 0 ? 'more' : 'fewer'} than before` : ''}` }],
         ['Classes Started', feature('live_class')?.uses, { note: 'By staff, not by the schedule' }],
-        ['ClassPulse Sessions', feature('classpulse')?.uses, { note: data && `${feature('classpulse').staff} staff` }],
+        ['WingBeat Sessions', feature('classpulse')?.uses, { note: data && `${feature('classpulse').staff} staff` }],
         ['Haven’t Used It', data && data.staff - data.used, { note: 'See who', to: people({ unused: '1' }) }],
       ]} />
 
       <div className="mb-6 grid gap-5 lg:grid-cols-5">
-        <Box title="Staff Using ClassGuard Each Week" note="This school year" className={data?.buildings.length ? 'min-w-0 lg:col-span-3' : 'min-w-0 lg:col-span-5'}>
+        <Box title="Staff Using ClassHawk Each Week" note="This school year" className={data?.buildings.length ? 'min-w-0 lg:col-span-3' : 'min-w-0 lg:col-span-5'}>
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={data?.weeks || []} margin={{ top: 4, right: 4, left: -24, bottom: 0 }} barCategoryGap="20%">
               <CartesianGrid vertical={false} stroke="#e2e8f0" />
@@ -92,7 +92,7 @@ export default function OverviewTab({ search, params, show, time }) {
       </div>
       {list === 'pages' && (
         <p className="mb-3 text-sm text-slate-500">
-          {data?.pages_since ? `Counted since ${day(data.pages_since)}.` : 'ClassGuard counts pages from now on.'}
+          {data?.pages_since ? `Counted since ${day(data.pages_since)}.` : 'ClassHawk counts pages from now on.'}
         </p>
       )}
       <div className="table-card table-stack">

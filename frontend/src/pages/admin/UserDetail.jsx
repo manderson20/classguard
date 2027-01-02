@@ -64,7 +64,7 @@ export default function UserDetail() {
   const viewAs = async () => {
     const yes = await ask({
       title: `View as ${user.full_name || user.email}?`, action: 'View as This Teacher', danger: false,
-      text: 'You see ClassGuard as they do for 30 minutes. This is recorded in Impersonation Audit.',
+      text: 'You see ClassHawk as they do for 30 minutes. This is recorded in Impersonation Audit.',
     });
     if (yes) impersonate.mutate();
   };

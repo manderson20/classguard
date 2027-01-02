@@ -29,9 +29,9 @@ export function LocationBadge({ value }) {
 
 // Why there may be no location to show, in the order worth checking.
 function noPlaceReason(mac, mode) {
-  if (!mac.location_status) return "This Mac's ClassGuard app is too old to report its location. It updates by itself when the Mac is online.";
+  if (!mac.location_status) return "This Mac's ClassHawk app is too old to report its location. It updates by itself when the Mac is online.";
   if (mac.location_status === 'services_off') return 'Location Services is turned off for this whole Mac, so it can\'t report where it is.';
-  if (mac.location_status !== 'granted') return 'Location isn\'t turned on for ClassGuard on this Mac, so it can\'t report where it is. The address it last connected from may still help.';
+  if (mac.location_status !== 'granted') return 'Location isn\'t turned on for ClassHawk on this Mac, so it can\'t report where it is. The address it last connected from may still help.';
   if (!mac.report_id && mode === 'lost') return 'Macs only report where they are after you mark them lost.';
   return 'Nothing yet. It reports the next time it is online with someone signed in.';
 }
@@ -148,7 +148,7 @@ function MacDetails({ serial, mode, onBack }) {
             placeholder="Note for staff, such as when it was last seen (optional)"
           />
           <p className="text-xs text-slate-500">
-            It starts reporting where it is about every 5 minutes, and its ClassGuard menu says it is marked lost. This doesn't lock the Mac. To lock it, use your MDM.
+            It starts reporting where it is about every 5 minutes, and its ClassHawk menu says it is marked lost. This doesn't lock the Mac. To lock it, use your MDM.
           </p>
           <button className="btn-primary" disabled={change.isPending}>Mark Lost</button>
         </form>
@@ -187,12 +187,12 @@ export default function LostMacs() {
     <div className="space-y-4">
       <p className="text-slate-500 text-sm">
         {data.mode === 'always'
-          ? 'Every Mac with the ClassGuard app reports where it is, and only its latest place is kept until you mark it lost.'
-          : 'Macs with the ClassGuard app report where they are only after you mark them lost.'}
-        {' '}Opening a Mac shows its place, and ClassGuard records who looked.
+          ? 'Every Mac with the ClassHawk app reports where it is, and only its latest place is kept until you mark it lost.'
+          : 'Macs with the ClassHawk app report where they are only after you mark them lost.'}
+        {' '}Opening a Mac shows its place, and ClassHawk records who looked.
       </p>
       {data.macs.length === 0 ? (
-        <p className="card p-5 text-sm text-slate-600">No Macs yet. They appear here after ClassGuard for Mac is installed on them (Device Fleet &gt; Mac App).</p>
+        <p className="card p-5 text-sm text-slate-600">No Macs yet. They appear here after ClassHawk for Mac is installed on them (Device Fleet &gt; Mac App).</p>
       ) : (
         <>
           <input

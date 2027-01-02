@@ -202,7 +202,7 @@ async function run(sqlText, commit) {
           if (sample.subnets.length < 5) sample.subnets.push({ subnet: cidr, description: s.description });
         } else {
           counts.subnetsSkippedExisting++;
-          warnings.push(`Subnet ${cidr} already exists in ClassGuard IPAM — skipped`);
+          warnings.push(`Subnet ${cidr} already exists in ClassHawk IPAM — skipped`);
         }
       } catch (e) {
         warnings.push(`Subnet ${cidr}: ${e.message}`);

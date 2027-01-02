@@ -78,7 +78,7 @@ function Connection({ link }) {
 
 // Whether that server has the key that signs the Chrome extension.
 const EXTENSION_KEYS = {
-  missing:    ['text-amber-700', 'No extension key yet. ClassGuard adds it by itself within a few minutes.'],
+  missing:    ['text-amber-700', 'No extension key yet. ClassHawk adds it by itself within a few minutes.'],
   different:  ['text-red-700',   "Has another extension key than the primary. Chromebooks would not update from this server."],
   unreadable: ['text-red-700',   "The extension key in this server's settings file can't be read."],
 };
@@ -137,7 +137,7 @@ function AddServer({ onClose }) {
         <div className="flex flex-col gap-4">
           <ol className="text-sm text-slate-600 space-y-1.5 list-decimal ml-4">
             <li>Generate an invite token here, on the primary.</li>
-            <li>Install ClassGuard on the new server, the same version as this one, and open it at its own address.</li>
+            <li>Install ClassHawk on the new server, the same version as this one, and open it at its own address.</li>
             <li>There, go to <strong>High Availability › Join a Cluster</strong> and enter this server&apos;s address and the token.</li>
           </ol>
           <p className="text-sm text-slate-600">The new server replaces everything stored on it with a copy from this one. That takes a few minutes, and then it appears in the list.</p>
@@ -158,7 +158,7 @@ function AddServer({ onClose }) {
         </p>
         <p>
           On the new server, open <strong>that server&apos;s own</strong> address, go to <strong>High Availability › Join a Cluster</strong> and
-          enter these two values. Both servers need the same version of ClassGuard.
+          enter these two values. Both servers need the same version of ClassHawk.
         </p>
         <CopyBox label="Primary URL" text={window.location.origin} />
         <CopyBox label="Invite Token" text={invite.token} />
