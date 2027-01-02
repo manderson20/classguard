@@ -19,7 +19,8 @@ export function formatBytes(n) {
   if (n === 0) return 'None';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${(n / 1024 ** 3).toFixed(1)} GB`;
 }
 
 export const daysUntil = date => (date ? Math.round((new Date(date) - Date.now()) / 86_400_000) : null);

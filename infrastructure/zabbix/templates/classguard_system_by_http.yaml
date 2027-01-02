@@ -1737,6 +1737,22 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Storage"
+        - uuid: "d8fb5f1e70a24eb0a3703dd3579219ae"
+          name: "ClassGuard: Browsing history size"
+          type: "DEPENDENT"
+          key: "classguard.system[browser_history_bytes]"
+          delay: "0"
+          units: "B"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.browser_history_bytes"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Storage"
         - uuid: "4ef578a171df403eb172df6f9da8f484"
           name: "ClassGuard: Screenshot storage"
           type: "DEPENDENT"
@@ -1759,7 +1775,7 @@ zabbix_export:
           key: "classguard.system[dns_logs_oldest_age]"
           delay: "0"
           units: "s"
-          description: "Should stay near the retention time you set."
+          description: "To the day. Should stay near the time you chose under Settings > Screen Time & Retention."
           preprocessing:
             - type: "JSONPATH"
               parameters:
@@ -1770,6 +1786,46 @@ zabbix_export:
           tags:
             - tag: "component"
               value: "Storage"
+        - uuid: "d0d369a42d334897bb4a3220cab25c2f"
+          name: "ClassGuard: Days browsing history is kept"
+          type: "DEPENDENT"
+          key: "classguard.system[history_keep_days]"
+          delay: "0"
+          description: "0 is forever."
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.history_keep_days"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Storage"
+        - uuid: "a681c65d15fc48a49026e5beaec4f877"
+          name: "ClassGuard: Old browsing history not deleted"
+          type: "DEPENDENT"
+          key: "classguard.system[history_overdue]"
+          delay: "0"
+          valuemap:
+            name: "No / Yes"
+          preprocessing:
+            - type: "JSONPATH"
+              parameters:
+                - "$.history_overdue"
+              error_handler: "DISCARD_VALUE"
+          master_item:
+            key: "classguard.system.raw"
+          tags:
+            - tag: "component"
+              value: "Storage"
+          triggers:
+            - uuid: "50ccfedf052a472a8febb860b92b6bfb"
+              expression: "(last(/ClassGuard system by HTTP/classguard.system[history_overdue])=1) and count(/ClassGuard system by HTTP/classguard.system[copy],#2,\"eq\",\"0\")=2"
+              recovery_mode: "RECOVERY_EXPRESSION"
+              recovery_expression: "not (last(/ClassGuard system by HTTP/classguard.system[history_overdue])=1)"
+              name: "ClassGuard: Browsing history is older than the school chose to keep"
+              priority: "WARNING"
         - uuid: "1e225b1731ca48d2b73a4f3df0e2de84"
           name: "ClassGuard: Web certificate days left"
           type: "DEPENDENT"

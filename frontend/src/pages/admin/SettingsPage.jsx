@@ -7,6 +7,7 @@ import SideMenu from '../../components/page/SideMenu';
 import TimeZone from '../../components/TimeZone';
 import { useAuth } from '../../contexts/AuthContext';
 import KeepTime from '../../components/KeepTime';
+import HistoryRetention from '../../components/HistoryRetention';
 import EvidenceRetention from '../../components/EvidenceRetention';
 import PasswordSignIn from '../../components/PasswordSignIn';
 import ScreenTimeIdle from '../../components/ScreenTimeIdle';
@@ -553,6 +554,10 @@ export default function SettingsPage({ page }) {
 
       {page === 'retention' && (
       <>
+      <Section title="Browsing History">
+        <HistoryRetention />
+      </Section>
+
       <Section title="Screen Time and App Use">
         <Field label="Stop Counting After" hint="Time without touching the keyboard, mouse or trackpad">
           <ScreenTimeIdle />
@@ -563,26 +568,6 @@ export default function SettingsPage({ page }) {
 
       <Section title="Screenshots and Chat Files">
         <EvidenceRetention />
-      </Section>
-
-      {/* Log retention */}
-      <Section title="Data Retention">
-        <Field label="DNS Log Retention" hint="Managed by TimescaleDB retention policy (set in migration 003)">
-          <div className="input bg-slate-50 text-slate-500 cursor-not-allowed select-none text-sm">
-            90 days (configured in DB)
-          </div>
-        </Field>
-        <Field label="Log Chunk Interval" hint="TimescaleDB hypertable chunk size">
-          <div className="input bg-slate-50 text-slate-500 cursor-not-allowed select-none text-sm">
-            1 day
-          </div>
-        </Field>
-        <Field label="Log Compression Threshold" hint="Chunks older than this are compressed">
-          <div className="input bg-slate-50 text-slate-500 cursor-not-allowed select-none text-sm">
-            2 days
-          </div>
-        </Field>
-        <p className="text-xs text-slate-500 mt-3">To keep it longer or shorter, change it on the server. <InstructionsLink to="settings" /></p>
       </Section>
       </>
       )}

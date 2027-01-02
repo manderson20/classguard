@@ -7,6 +7,7 @@ const { query } = require('../db');
 const redis = require('../redis');
 const { peopleIn } = require('./places');
 const { dayEdge } = require('./schoolTime');
+const { oldestDay } = require('./historyRetention');
 
 const FEWEST = 5;
 const LISTED = 100;
@@ -127,8 +128,12 @@ async function count(kind, p, { school, places }) {
 
 // When the kept history starts later than the period does, the moment it starts.
 async function startsLater(p) {
-  const { rows: [oldest] } = await query('SELECT visited_at AS at FROM browser_history ORDER BY visited_at LIMIT 1');
-  return oldest && oldest.at > p.start ? oldest.at : null;
+  const day = await oldestDay('browser_history');
+  if (!day || new Date(day.getTime() + 86_400_000) <= p.start) return null;
+  // That day is a UTC one and can be empty, so look up the first visit itself. Only when the
+  // question starts before the history does: with years of history this takes long.
+  const { rows: [first] } = await query('SELECT visited_at AS at FROM browser_history WHERE visited_at >= $1 ORDER BY visited_at LIMIT 1', [day]);
+  return first && first.at > p.start ? first.at : null;
 }
 
 // An answer is kept for ten minutes, and the same question twice at a time counts once.

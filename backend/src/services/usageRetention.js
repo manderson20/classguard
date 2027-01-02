@@ -12,14 +12,14 @@ const CHOICES   = [90, 180, 365, 730, 1095, 0];
 // A time to keep something, in the setting `keepKey`. Nothing is deleted before
 // the date in `startKey`, which a migration sets to 7 days after the update, so
 // that a school can choose before its older history goes.
-function keeper({ keepKey, startKey, action }) {
+function keeper({ keepKey, startKey, action, fallback = DEFAULT }) {
   // { keep_days, cleanup_from }
   async function get() {
     const { rows } = await query('SELECT key, value FROM settings WHERE key = ANY($1)', [[keepKey, startKey]]);
     const saved = Object.fromEntries(rows.map(r => [r.key, r.value]));
     const from  = new Date(saved[startKey] ?? NaN);
     return {
-      keep_days:    saved[keepKey] == null ? DEFAULT : Number(saved[keepKey]),
+      keep_days:    saved[keepKey] == null ? fallback : Number(saved[keepKey]),
       cleanup_from: Number.isNaN(from.getTime()) ? null : from.toISOString(),
     };
   }

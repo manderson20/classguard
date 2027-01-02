@@ -90,6 +90,10 @@ test('a site counts once however its address is written, and fewer than five stu
   assert.equal(named(found, `closed-${tag}`), undefined);
   assert.equal(found.students, 6);
   assert.equal(found.fewest, 5);
+  // When history starts later than the question: never a moment before it. Other tests add
+  // and delete visits at the same time, so the exact moment isn't known here.
+  const { since } = (await call('boss', `?kind=sites&from=${day(360)}&to=${day(8)}`)).json();
+  assert.ok(since === null || new Date(since) > new Date(day(360)), String(since));
   assert.ok(found.items.every(i => i.students >= 5));
   assert.equal(found.different - found.hidden, found.items.length);
 });
