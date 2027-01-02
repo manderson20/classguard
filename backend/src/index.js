@@ -14,6 +14,7 @@ const { localOnly }   = require('./middleware/permissions');
 const setupSockets    = require('./sockets');
 const { studentLimit } = require('./services/fairUse');
 const { mayAsk } = require('./services/lessonSignIns');
+const { mayWatch } = require('./services/classpulseVideo');
 const { startScheduler } = require('./services/scheduler');
 const { startHeartbeat } = require('./routes/ha');
 const radiusSecret = require('./services/radiusSecret');
@@ -77,6 +78,9 @@ app.use('/api/', (req, res, next) => {
   studentLimit(req.claims, req, res, next);
 });
 
+// A video is loaded in many small parts, without a sign-in but with a key.
+const watchesVideo = (req) => { const page = req.path.match(/^\/v1\/classpulse\/slide-video\/([^/]+)$/); return !!page && mayWatch(page[1], req.query.key); };
+
 app.use('/api/', rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 3000,
@@ -89,7 +93,7 @@ app.use('/api/', rateLimit({
   // from one address and ask more the more people there are. Refusing them would
   // switch off filtering and Wi-Fi. They show this server's own secret, or the
   // one for Wi-Fi sign-in, and a wrong one still counts.
-  skip: async (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || req.path === '/v1/extension/auth' || /^\/v1\/(mac|pc)-app\/(check-in|live|reply|site-filter|override)$/.test(req.path) || !!req.claims
+  skip: async (req) => same(req.headers['x-internal-secret'], process.env.INTERNAL_SECRET) || req.path === '/v1/extension/auth' || /^\/v1\/(mac|pc)-app\/(check-in|live|reply|site-filter|override)$/.test(req.path) || !!req.claims || watchesVideo(req)
     || (req.path.startsWith('/v1/radius/') && await radiusSecret.check(req.headers['x-internal-secret']).catch(() => false)),
 }));
 

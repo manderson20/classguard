@@ -33,6 +33,7 @@ const macLocation = require('./macLocation');
 const macControl = require('./macControl');
 const { adopt, endForClass } = require('./classpulseClass');
 const { endOverdue } = require('./classpulseRun');
+const lessonFiles = require('./lessonFiles');
 const staffCodes = require('./staffCodes');
 const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
@@ -551,6 +552,15 @@ function startScheduler() {
     require('./screenshotCopies').copyMissing().catch(err => console.error('[scheduler] screenshot copies error:', err.message));
   });
 
+  // Slide pictures and videos of ClassPulse lessons — every node: what it doesn't
+  // have yet, and what no lesson uses any more.
+  cron.schedule('* * * * *', () => {
+    lessonFiles.copyMissing().catch(err => console.error('[scheduler] lesson files error:', err.message));
+  });
+  cron.schedule('40 3 * * *', () => {
+    lessonFiles.sweep().catch(err => console.error('[scheduler] lesson file clean-up error:', err.message));
+  });
+
   // Chat files the school no longer keeps — every node, each its own files.
   cron.schedule('50 4 * * *', () => {
     require('./evidenceRetention').removeChatFiles().catch(err => console.error('[scheduler] chat file clean-up error:', err.message));
@@ -792,7 +802,7 @@ function startScheduler() {
       await query("DELETE FROM classpulse_sessions WHERE is_practice AND started_at < NOW() - INTERVAL '12 hours'");
       const days = parseInt(rows[0]?.value, 10);
       if (!days || days <= 0) return;
-      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples', 'classpulse_checks']) await query(
+      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples', 'classpulse_checks', 'classpulse_video_progress', 'classpulse_video_runs']) await query(
         `DELETE FROM ${table}
          WHERE session_id IN (
            SELECT id FROM classpulse_sessions

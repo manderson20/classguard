@@ -1,5 +1,6 @@
 // Who may sign in with Google, through the website and the extension.
 // Needs the database; skipped without one.
+/* global Response */
 process.env.JWT_SECRET ||= 'test-secret';
 process.env.DB_WATCHDOG = 'off';
 

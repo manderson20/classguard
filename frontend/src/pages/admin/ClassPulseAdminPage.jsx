@@ -7,6 +7,8 @@ const DEFAULTS = {
   classpulse_response_retention_days: '90',
   classpulse_lesson_sharing: 'school_wide',
   classpulse_drawing_enabled: 'true',
+  classpulse_vimeo_allowed: 'false',
+  classpulse_video_max_mb: '300',
 };
 
 export default function ClassPulseAdminPage() {
@@ -19,11 +21,7 @@ export default function ClassPulseAdminPage() {
   useEffect(() => {
     api.get('/settings/classpulse-admin')
       .then(data => {
-        setSettings({
-          classpulse_response_retention_days: data.classpulse_response_retention_days ?? DEFAULTS.classpulse_response_retention_days,
-          classpulse_lesson_sharing:          data.classpulse_lesson_sharing          ?? DEFAULTS.classpulse_lesson_sharing,
-          classpulse_drawing_enabled:         data.classpulse_drawing_enabled         ?? DEFAULTS.classpulse_drawing_enabled,
-        });
+        setSettings(Object.fromEntries(Object.entries(DEFAULTS).map(([key, value]) => [key, data[key] ?? value])));
       })
       .catch(e => setError(e.message || 'Failed to load settings'))
       .finally(() => setLoading(false));
@@ -101,6 +99,25 @@ export default function ClassPulseAdminPage() {
           <label className="flex items-center gap-3 cursor-pointer text-sm text-slate-800">
             <input type="checkbox" checked={settings.classpulse_drawing_enabled !== 'false'} onChange={e => set('classpulse_drawing_enabled', String(e.target.checked))} className="w-4 h-4 accent-primary-600" />
             Allow Drawing in the Whole District
+          </label>
+        </section>
+
+        <section className="card p-5">
+          <h2 className="font-semibold text-slate-900">Videos</h2>
+          <p className="text-sm text-slate-500 mt-0.5 mb-3">
+            Teachers can put YouTube videos and their own video files on a slide, with questions inside.
+          </p>
+          <label className="flex items-start gap-3 cursor-pointer text-sm text-slate-800">
+            <input type="checkbox" checked={settings.classpulse_vimeo_allowed === 'true'} onChange={e => set('classpulse_vimeo_allowed', String(e.target.checked))} className="w-4 h-4 mt-0.5 accent-primary-600" />
+            <span>Allow Vimeo
+              <span className="block text-slate-500">Vimeo’s terms say that people under 18 may use it only through a parent’s or guardian’s account. Check that with your school first.</span></span>
+          </label>
+          <label className="block mt-4">
+            <span className="label">Largest Video File (MB)</span>
+            <span className="flex items-center gap-3">
+              <input type="number" min="0" max="2000" className="input w-28!" value={settings.classpulse_video_max_mb} onChange={e => set('classpulse_video_max_mb', e.target.value)} />
+              <span className="text-sm text-slate-500">0 turns uploading videos off. They take room on your ClassGuard server.</span>
+            </span>
           </label>
         </section>
 

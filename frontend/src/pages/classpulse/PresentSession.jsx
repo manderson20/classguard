@@ -10,6 +10,8 @@ import useTimeLeft, { clock } from '../../lib/useTimeLeft';
 import { NumberBars, OnSlide, SlideAnswers } from '../../components/classpulse/AnswerViews';
 import { CardsOnScreen } from '../../components/classpulse/CardsBoard';
 import JoinCode from '../../components/classpulse/JoinCode';
+import { VideoOnScreen } from '../../components/classpulse/ClassVideo';
+import { VideoOff } from '../../components/classpulse/VideoPlayer';
 import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
 // Classroom display screen view ("Show to Class") — a clean, anonymous, full-screen results
@@ -174,7 +176,11 @@ export default function PresentSession() {
     };
   }, [socket, sessionId, onPageChanged, refetch]);
 
-  const { session, students, pages, questionAggregates, run } = dashboard || {};
+  const { session, students, pages, run, video, video_run: videoRun } = dashboard || {};
+  // A video that the class watches together: only the question that is open
+  const filmed = video && session.mode !== 'student_paced' && !video.off;
+  const questionAggregates = filmed ? dashboard.questionAggregates.filter(a => a.question.id === videoRun.question_id) : dashboard?.questionAggregates;
+  const asked = filmed ? dashboard.questionAggregates.map(a => a.question) : [];
   const { seconds, closed } = useTimeLeft(run);
   const currentPage = pages?.find(p => p.id === session?.current_page_id) || null;
   const picture = useSlidePicture(currentPage);
@@ -220,15 +226,18 @@ export default function PresentSession() {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 max-w-5xl mx-auto w-full space-y-6">
+      <main className={`flex-1 overflow-y-auto px-4 sm:px-8 py-6 mx-auto w-full ${filmed ? questionAggregates.length ? 'max-w-[110rem] grid gap-6 items-start xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]' : 'max-w-[135vh]' : 'max-w-5xl space-y-6'}`}>
+        {filmed && <VideoOnScreen key={currentPage.id} sessionId={sessionId} pageId={currentPage.id} video={video} run={videoRun} questions={asked} onChange={refetch} />}
+        {video?.off && <VideoOff />}
+        {filmed && chosen && <OneAnswer {...chosen} picture={slide} />}
         {dashboard?.cards && <CardsOnScreen cards={dashboard.cards} joined={joinedCount} />}
         {!currentPage && !dashboard?.cards && (
           <div className="text-center py-24 text-slate-400 text-2xl">Waiting for the first slide…</div>
         )}
 
-        {chosen && <OneAnswer {...chosen} picture={slide} />}
+        {!filmed && chosen && <OneAnswer {...chosen} picture={slide} />}
 
-        {!chosen && currentPage && (currentPage.title || currentPage.body || !answersOnSlide || ink.length > 0) && (
+        {!chosen && !filmed && currentPage && (currentPage.title || currentPage.body || !answersOnSlide || ink.length > 0) && (
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
             {currentPage.title && (
               <div className="px-8 pt-6">
@@ -272,7 +281,10 @@ export default function PresentSession() {
           return (
             <div key={question.id} className="bg-white rounded-3xl shadow-sm border border-slate-200 px-5 sm:px-8 py-6">
               <div className="flex items-start justify-between gap-4 mb-5">
-                <h3 className="text-2xl font-bold text-slate-800 leading-snug">{question.prompt}</h3>
+                <div>
+                  {filmed && <p className="text-lg text-slate-600 mb-1">Question {asked.findIndex(q => q.id === question.id) + 1} of {asked.length}</p>}
+                  <h3 className="text-2xl font-bold text-slate-800 leading-snug">{question.prompt}</h3>
+                </div>
                 <span className="text-lg font-bold text-primary-600 bg-primary-50 rounded-full px-4 py-1 flex-shrink-0">
                   {total} {total === 1 ? 'answer' : 'answers'}
                 </span>

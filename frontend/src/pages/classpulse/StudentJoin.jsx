@@ -135,10 +135,12 @@ export default function StudentJoin({ code: given, practice, mine }) {
           setCurrentPage(prev => {
             // What they are answering stays as it is
             if (!resetFirst && prev?.id === data.page.id) {
-              const { ink: written, run, questions } = data.page;
-              return { ...prev, ink: written, run, questions: prev.questions.map(q => {
-                const { right, mine_right } = questions.find(n => n.id === q.id) || {};
-                return { ...q, right, mine_right };
+              const { ink: written, run, questions, video } = data.page;
+              const old = new Map(prev.questions.map(q => [q.id, q]));
+              return { ...prev, ink: written, run, video: video && { ...video, ...(prev.video?.src && { src: prev.video.src }) }, questions: questions.map(q => {
+                if (!old.has(q.id)) return q; // the video came to another question
+                const { right, mine_right, result } = q;
+                return { ...old.get(q.id), right, mine_right, result };
               }) };
             }
             return data.page;
@@ -148,7 +150,7 @@ export default function StudentJoin({ code: given, practice, mine }) {
             if (q.already_responded) pre[q.id] = true;
           }
           const changed = resetFirst || !currentPage || currentPage.id !== data.page.id;
-          setSubmitted(prev => (changed ? pre : prev));
+          setSubmitted(prev => (changed ? pre : { ...prev, ...pre }));
           // New slide = fresh chance to raise a hand, however we got here
           // (socket push or poll fallback).
           if (changed) setHelpSent(false);
@@ -205,11 +207,13 @@ export default function StudentJoin({ code: given, practice, mine }) {
     if (!session) return false;
     setSubmitError(null);
     try {
-      await api.post(`/classpulse/sessions/${session.id}/response`, payload);
+      const { result, right, rights } = await api.post(`/classpulse/sessions/${session.id}/response`, payload);
+      // With a number of tries, they hear right away how it went
+      if (result) setCurrentPage(p => ({ ...p, questions: p.questions.map(q => (q.id === payload.question_id ? { ...q, result, right, my_answer: { option_ids: [], ...payload } } : { ...q, ...rights?.[q.id] })) }));
       setSubmitted(prev => ({ ...prev, [payload.question_id]: true }));
       setAround(a => (a.slides ? { ...a, slides: a.slides.map(p => (p.id === currentPage?.id && !submitted[payload.question_id] ? { ...p, answered: p.answered + 1 } : p)) } : a));
       if (currentPage?.run?.ms_left || currentPage?.run?.closed) rereadPage(); // the right answer may be out already
-      return true;
+      return { result };
     } catch (e) {
       setSubmitError(e.message || 'Your answer wasn\'t sent. Try again.');
       return false;
@@ -344,7 +348,7 @@ export default function StudentJoin({ code: given, practice, mine }) {
           </div>
         )}
 
-        {currentPage && <StudentSlide key={currentPage.id} page={currentPage} ink={ink} submitted={submitted} drafts={drafts} onSubmit={submitResponse} />}
+        {currentPage && <StudentSlide key={currentPage.id} page={currentPage} ink={ink} submitted={submitted} drafts={drafts} sessionId={session.id} onSubmit={submitResponse} />}
 
         {submitError && (
           <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">

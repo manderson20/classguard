@@ -12,6 +12,30 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.86.0] - 2027-01-02
+
+Questions inside a video: it stops where the teacher wants to ask something.
+
+### Added
+
+- **Video** as a slide in ClassPulse: a YouTube link, or an MP4 or WebM file you upload. Play it, pause it, and click **Add Question** for each place where it should stop.
+- **Together**: the video plays on the class screen and stops by itself. Students answer on their own devices, and the teacher clicks **Continue Video**, **Play Last Part Again**, **Show the Right Answer** or **Skip This Question**.
+- **Own pace**: each student watches on their own device. Someone who plays on without an answer is warned and gets 0 for that question. They can go back and answer it until the lesson ends.
+- **Options for This Video**: watch the last part again, and when to show the right answer. For videos you upload, also how often a part can be watched again, **Answer Needed to Go On** and **No Skipping Ahead**. YouTube doesn't allow those three.
+- **Tries**, **Points Off for Each Extra Try** and **Lowest Score** for every question with a right answer, also outside videos. Without a number of tries, everything works as before.
+- Results show how many tries a student needed, their points, and who skipped a question in a video.
+- **Allow Vimeo** in ClassPulse Admin, off to start with. Vimeo's terms say that people under 18 may use it only through a parent's or guardian's account. While it's off, a lesson with a Vimeo video tells the teacher so.
+- **Largest Video File** in ClassPulse Admin: 300 MB to start with, and 0 turns uploading off.
+- **Slide pictures and uploaded videos are copied to every server**, within a minute or two, so lessons keep working after another server takes over. A server that joins later gets them too. **Backup & Restore** shows how many each one has.
+- **Slide pictures are in the backups**, in the same file as the screenshots. **Include Lesson Videos** adds uploaded videos, which can be large, and the page shows how much room they take. It's off to start with.
+
+### Upgrade notes
+
+- One migration (367), which also updates the help article.
+- The Chrome extension is 0.0.50. During a video lesson, it lets through that one video when your filter would block it only because of the class.
+- No new permissions: **ClassPulse lessons** covers the videos, and **ClassPulse Settings** the two settings. The Zabbix template has new names for two items and their warnings, which now count lesson files too. Import it again to see them.
+- Uploaded videos take room on every server. A slide picture or video that no lesson uses any more is deleted after a day.
+
 ## [0.85.0] - 2027-01-02
 
 More ways to run a ClassPulse lesson: a timer, the right answer, a quick check, and students at their own pace.

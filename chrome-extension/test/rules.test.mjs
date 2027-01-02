@@ -151,3 +151,21 @@ test('the most exact address wins when policies inherit by level, in a class too
   const rules = buildRules(policy, ['fun.org']);
   assert.equal(new Set(rules.map(r => r.id)).size, rules.length);
 });
+
+test('a video in the open ClassPulse lesson plays inside ClassGuard only', () => {
+  const pulseVideos = [{ kind: 'youtube', id: 'abcdefghijk' }, { kind: 'vimeo', id: '12345678' }];
+  const from = (policy, host = 'classguard.example.org') => buildRules({ ...policy, pulseVideos }, [], host).filter(r => r.id >= 3100 && r.id < 3200);
+  for (const policy of [policies.standard, policies.lesson, { ...policies.standard, lessonDenyDomains: ['youtube-nocookie.com'] }]) {
+    const rules = from(policy);
+    assert.equal(rules.length, 5);
+    assert.ok(rules.every(r => r.action.type === 'allow' && r.condition.initiatorDomains.length && !r.condition.resourceTypes.includes('main_frame')));
+    const all = buildRules({ ...policy, pulseVideos }, [], 'classguard.example.org');
+    assert.equal(new Set(all.map(r => r.id)).size, all.length);
+    const blocks = all.filter(r => r.action.type !== 'allow' && r.condition.requestDomains?.some(d => d === 'youtube-nocookie.com'));
+    assert.ok(blocks.every(r => r.priority <= rules[0].priority));
+  }
+  for (const mode of ['lockdown', 'penalty_box']) assert.deepEqual(from(policies[mode]), []);
+  assert.deepEqual(from(policies.lesson, null), []);
+  assert.equal(from({ ...policies.lesson, youtubeBlockVideos: ['abcdefghijk'] }).length, 2);
+  assert.equal(from({ ...policies.standard, resolvedUrlRules: [{ pattern: '||player.vimeo.com/video*', rule_type: 'deny' }] }).length, 3);
+});

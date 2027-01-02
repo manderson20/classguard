@@ -1,13 +1,15 @@
 import { ON_SLIDE } from '../../lib/pulseKinds';
 import { QuestionCard } from './QuestionRenderers';
 import { Icon } from '@mdi/react';
-import { mdiTimerOutline } from '@mdi/js';
+import { mdiMonitor, mdiTimerOutline } from '@mdi/js';
 import useTimeLeft, { clock } from '../../lib/useTimeLeft';
+import StudentVideo from './StudentVideo';
+import { VideoOff } from './VideoPlayer';
 import SlideBox, { Drawing, useSlidePicture } from './SlideBox';
 
 // One slide with its questions, as students see it. Drawing and dragging happen on
 // the slide itself. Other answers are beside it, or below it on a small screen.
-export default function StudentSlide({ page, ink, submitted, drafts, onSubmit }) {
+export default function StudentSlide({ page, ink, submitted, drafts, sessionId, onSubmit }) {
   const { seconds, closed } = useTimeLeft(page.run);
   const picture = useSlidePicture(page);
   const shown = page.image_url ? picture : null;
@@ -15,12 +17,17 @@ export default function StudentSlide({ page, ink, submitted, drafts, onSubmit })
   const onSlide = questions.some(q => ON_SLIDE.includes(q.question_type) && !q.turned_off);
   // Without a picture, the teacher writes on a white sheet
   const showPicture = (page.image_url || ink.length > 0) && !onSlide;
+  const { video } = page;
+  const ownVideo = video && !video.together && video.options && !video.off;
   const text = page.body || page.student_instructions;
-  const showSlide = showPicture || text || !page.image_url;
+  const showSlide = video ? !ownVideo && !questions.length : showPicture || text || !page.image_url;
   const beside = showPicture && questions.length > 0;
   const alt = page.title || 'Slide';
+  const cards = { picture: shown, alt, ink, closed, drafts, onSubmit };
 
   const slide = showPicture && <SlideBox picture={shown} alt={alt}>{height => <Drawing items={ink} height={height} />}</SlideBox>;
+
+  if (ownVideo) return <StudentVideo page={page} sessionId={sessionId} submitted={submitted} cards={cards} />;
 
   return (
     <div className="@container">
@@ -35,7 +42,9 @@ export default function StudentSlide({ page, ink, submitted, drafts, onSubmit })
           {page.image_url && slide}
           {(text || !page.image_url) && (
             <div className="p-4 sm:p-5 space-y-3">
-              {!page.image_url && <h2 className="text-2xl font-bold text-slate-900 leading-snug">{page.title || 'Look at the Board'}</h2>}
+              {video?.off ? <VideoOff /> : video?.together && <Icon path={mdiMonitor} size={2} className="text-primary-700" />}
+              {!page.image_url && <h2 className="text-2xl font-bold text-slate-900 leading-snug">{video?.together ? 'Watch the Video on the Class Screen' : page.title || 'Look at the Board'}</h2>}
+              {video?.together && <p className="text-slate-700">Questions open here when the video stops.</p>}
               {page.body && <p className="text-base text-slate-800 leading-relaxed whitespace-pre-wrap">{page.body}</p>}
               {page.student_instructions && <p className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-amber-900 whitespace-pre-wrap">{page.student_instructions}</p>}
             </div>
@@ -46,7 +55,7 @@ export default function StudentSlide({ page, ink, submitted, drafts, onSubmit })
       {questions.length > 0 && (
         <div className="space-y-4 min-w-0">
           {questions.map(q => (
-            <QuestionCard key={`${q.id}-${q.my_answer ? 1 : 0}`} question={q} picture={shown} alt={alt} ink={ink} submitted={!!submitted[q.id]} closed={closed} drafts={drafts} onSubmit={onSubmit} />
+            <QuestionCard key={q.max_tries ? q.id : `${q.id}-${q.my_answer ? 1 : 0}`} question={q} {...cards} submitted={!!submitted[q.id]} number={video?.number ? `Question ${video.number} of ${video.of}` : null} />
           ))}
         </div>
       )}

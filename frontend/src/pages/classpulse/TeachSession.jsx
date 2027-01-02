@@ -16,6 +16,8 @@ import Choice from '../../components/page/Choice';
 import { AnswerButtons, NumberBars, SlideAnswers } from '../../components/classpulse/AnswerViews';
 import { CardsBoard } from '../../components/classpulse/CardsBoard';
 import { AnswerControls, ClassTools, dueText, OwnPace, PaceModal } from '../../components/classpulse/RunControls';
+import { VideoControls } from '../../components/classpulse/ClassVideo';
+import { VideoOff } from '../../components/classpulse/VideoPlayer';
 import { DrawAnswer } from '../../components/classpulse/SlideAnswers';
 import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
@@ -589,8 +591,12 @@ export default function TeachSession({ sessionId: given, practice }) {
   // ---------------------------------------------------------------------------
   // Derive display values
   // ---------------------------------------------------------------------------
-  const { session, students, absent, pages, questionAggregates, cards, run, checks, progress } = dashboard || {};
+  const { session, students, absent, pages, questionAggregates: all, cards, run, checks, progress, video, video_run: videoRun } = dashboard || {};
   const ownPace = session?.mode === 'student_paced';
+  // In a video that the class watches together: the open question first, then those before it
+  const filmed = !!video && !ownPace;
+  const order = id => (id === videoRun.question_id ? 0 : 1);
+  const questionAggregates = filmed ? all.filter(a => a.question.id === videoRun.question_id || a.total_responses > 0).sort((a, b) => order(a.question.id) - order(b.question.id)) : all;
   const pulse = pulseScore || { score: 0, participation: 0, comprehension: 0, focus: 100 };
 
   const currentPageIdx = pages?.findIndex(p => p.id === session?.current_page_id) ?? -1;
@@ -803,9 +809,9 @@ export default function TeachSession({ sessionId: given, practice }) {
                   <p className="text-sm text-primary-100">Slide {currentPageIdx + 1} of {pages?.length ?? 0}</p>
                   {currentPage.title && <h2 className="text-white font-bold text-lg leading-snug mt-0.5">{currentPage.title}</h2>}
                 </div>
-                <button type="button" aria-pressed={writing} title={ownPace ? 'Students see it when they open this slide' : 'The class sees what you write right away'} onClick={() => setWriting(w => !w)} className="btn-secondary flex-shrink-0">
+                {!video && <button type="button" aria-pressed={writing} title={ownPace ? 'Students see it when they open this slide' : 'The class sees what you write right away'} onClick={() => setWriting(w => !w)} className="btn-secondary flex-shrink-0">
                   <Icon path={writing ? mdiCheck : mdiPencil} size={0.7} />{writing ? 'Done Writing' : currentPage.image_url ? 'Write on the Slide' : 'Write on a Sheet'}
-                </button>
+                </button>}
               </div>
 
               {/* Imported slide image — what the students are seeing right now */}
@@ -825,12 +831,14 @@ export default function TeachSession({ sessionId: given, practice }) {
                   <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">{currentPage.body}</p>
                 </div>
               )}
-              {!currentPage.body && questionAggregates?.length === 0 && (
+              {filmed && <VideoControls sessionId={sessionId} pageId={currentPage.id} video={video} run={videoRun} questions={all.map(a => ({ ...a.question, answers: a.total_responses }))} onChange={fetchDashboard} />}
+              {video && ownPace && (video.off ? <div className="p-5"><VideoOff teacher /></div> : <p className="px-5 py-4 text-slate-700">Each student watches {video.title ? `“${video.title}”` : 'the video'} on their own. It stops at the questions.</p>)}
+              {!video && !currentPage.body && questionAggregates?.length === 0 && (
                 <div className="px-5 py-4">
                   <p className="text-sm text-slate-500">This slide has no questions.</p>
                 </div>
               )}
-              {questionAggregates?.length > 0 && <AnswerControls sessionId={sessionId} pageId={currentPage.id} run={run} ownPace={ownPace} hasRight={questionAggregates.some(a => a?.question.right)} onChange={fetchDashboard} />}
+              {questionAggregates?.length > 0 && (!filmed || videoRun.question_id) && <AnswerControls sessionId={sessionId} pageId={currentPage.id} run={run} ownPace={ownPace} hasRight={questionAggregates.some(a => a?.question.right && (!filmed || a.question.id === videoRun.question_id))} onChange={fetchDashboard} />}
               {/* Teacher notes — never shown to students */}
               {currentPage.teacher_notes && (
                 <div className="m-5 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
@@ -859,7 +867,7 @@ export default function TeachSession({ sessionId: given, practice }) {
 
           {/* Empty aggregate state — count live socket responses too, or this
               keeps saying "waiting" while answers stream in between polls */}
-          {currentPage && questionAggregates?.length > 0 &&
+          {currentPage && !filmed && questionAggregates?.length > 0 &&
             questionAggregates.every(a => a && a.total_responses === 0 && !(liveResponses[a.question.id]?.length)) && (
             <div className="text-center text-sm text-slate-500 py-2">
               Waiting for student responses…

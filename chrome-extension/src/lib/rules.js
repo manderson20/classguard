@@ -20,6 +20,7 @@
 //   3000  — YouTube-Restrict header injection
 //   3001–3009 — SafeSearch and Google AI/Lens controls (see googleSearch.js)
 //   3010  — which Google accounts can sign in (see googleAccounts.js)
+//   3100+ — videos in the ClassPulse lesson that is open (see pulseVideoRules())
 //   4000+ — per-pattern URL-path rules (e.g. GoGuardian import) — one rule
 //           per pattern since urlFilter has no multi-pattern batching
 //   20000 — override codes, below what a teacher blocks for the class (kept clear of the 4000+ range)
@@ -191,6 +192,32 @@ function urlRules(list = []) {
     }
   }
   return rules;
+}
+
+// Videos in the ClassPulse lesson that the class has open, which the class itself may
+// block or not list. Only inside ClassGuard's page: a student can't open the website,
+// or another video. The server leaves out what the school blocks (applyPulse() in
+// policyResolver.js), apart from single videos and pages, which are checked here.
+const PLAYERS = {
+  youtube: { host: 'www.youtube-nocookie.com', path: '/embed/', script: 'www.youtube.com',
+    parts: ['youtube-nocookie.com', 'youtube.com', 'googlevideo.com', 'ytimg.com', 'ggpht.com', 'gstatic.com', 'googleapis.com'] },
+  vimeo: { host: 'player.vimeo.com', path: '/video/', parts: ['vimeo.com', 'vimeocdn.com', 'akamaized.net'] },
+};
+function pulseVideoRules(policy, serverHost) {
+  if (!serverHost || !['standard', 'open', 'lesson'].includes(policy.mode || 'standard')) return [];
+  const denied = (policy.resolvedUrlRules || []).filter(r => r.rule_type === 'deny').map(r => r.pattern.replace(/^\|\|?|[*^|]+$/g, '').replace(/^(https?:)?\/\//, ''));
+  const videos = (policy.pulseVideos || []).filter(v => PLAYERS[v.kind] && /^[\w-]+$/.test(v.id) && !(v.kind === 'youtube' && policy.youtubeBlockVideos?.includes(v.id))
+    && !denied.some(d => d && `${PLAYERS[v.kind].host}${PLAYERS[v.kind].path}${v.id}`.includes(d))).slice(0, 50);
+  const priority = policy.mode === 'lesson' ? 10 : 17; // as what the teacher lists, or blocks
+  const rule = (id, condition) => ({ id, priority, action: { type: 'allow' }, condition });
+  return [
+    ...videos.map((v, i) => rule(3110 + i, { urlFilter: `||${PLAYERS[v.kind].host}${PLAYERS[v.kind].path}${v.id}`, initiatorDomains: [serverHost], resourceTypes: ['sub_frame'] })),
+    ...[...new Set(videos.map(v => v.kind))].flatMap((kind, i) => {
+      const { host, parts, script } = PLAYERS[kind];
+      return [rule(3100 + i * 2, { requestDomains: parts, initiatorDomains: [host], resourceTypes: SUB_TYPES.filter(t => t !== 'sub_frame') }),
+        ...(script ? [rule(3101 + i * 2, { requestDomains: [script], initiatorDomains: [serverHost], resourceTypes: ['script'] })] : [])];
+    }),
+  ];
 }
 
 async function ownHost() {
@@ -484,6 +511,8 @@ function listRules(policy, overrideDomains, serverHost) {
       },
     });
   }
+
+  rules.push(...pulseVideoRules(policy, serverHost));
 
   // Applies in every mode, lessons included.
   rules.push(...buildSearchRules(policy));

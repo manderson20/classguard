@@ -17,6 +17,7 @@ const sftpBackup = require('../services/sftpBackup');
 const restorePoints   = require('../services/restorePoints');
 const screenshotBackup = require('../services/screenshotBackup');
 const screenshotFiles  = require('../services/screenshotFiles');
+const lessonFiles      = require('../services/lessonFiles');
 const { query }        = require('../db');
 const fs               = require('fs');
 const path             = require('path');
@@ -219,6 +220,13 @@ const withPoint = (kind) => onPrimary(async (req, res) => {
 });
 router.delete('/restore-points/:id', authenticate, requirePermission('restore_points'), checkId, withPoint('delete'));
 router.post('/restore-points/:id/restore', authenticate, requireSuperadmin, checkId, withPoint('restore'));
+// The same for a slide picture or a video of a ClassPulse lesson.
+router.get('/lesson-files', authenticate, requireSuperadmin, async (req, res) => {
+  if (!req.fromCluster) return res.status(403).json({ error: 'Only for other ClassGuard servers' });
+  const name = String(req.query.name);
+  if (!(await lessonFiles.isThere(name))) return res.set('X-Missing', '1').status(404).json({ error: 'This server doesn\'t have that file' });
+  res.type('application/octet-stream').sendFile(lessonFiles.place(name));
+});
 
 // --- Scheduled backups -------------------------------------------------------
 // Everything below is hardcoded superadmin-only: scheduled files always carry
@@ -234,6 +242,7 @@ router.get('/scheduled', ...scheduledAuth, async (req, res) => {
       files: scheduledBackup.listBackupFiles(),
       screenshotFiles: scheduledBackup.listScreenshotFiles(),
       screenshotsProblem: scheduledBackup.screenshotsProblem(),
+      lessonFiles: await lessonFiles.space(),
       passphraseSet: Boolean(settings.passphrase),
       schedule: {
         schedule:  settings.schedule,

@@ -44,7 +44,7 @@ async function copies() {
             c.error, c.updated_at, n.ha_role AS role, n.last_seen,
             COALESCE(n.last_seen < NOW() - INTERVAL '5 minutes', TRUE) AS offline, COALESCE(c.points, '[]') AS points,
             COALESCE(c.updated_at < NOW() - INTERVAL '10 minutes', FALSE) AS stale,
-            CASE WHEN s.node_id IS NOT NULL THEN json_build_object('total', s.total, 'missing', s.missing, 'gone', s.gone, 'problem', s.problem) END AS screenshots
+            CASE WHEN s.node_id IS NOT NULL THEN json_build_object('total', s.total, 'missing', s.missing, 'gone', s.gone, 'problem', s.problem) END AS screenshots, s.lesson_files
      FROM nodes n LEFT JOIN restore_point_copies c ON c.node_id = n.node_id
                   LEFT JOIN screenshot_copies s ON s.node_id = n.node_id
      WHERE n.node_id <> $1 AND n.is_active ORDER BY name`,
