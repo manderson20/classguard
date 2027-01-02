@@ -129,12 +129,15 @@ async function release(state) {
   await chrome.storage.local.remove(STATE_KEY);
   clearInterval(timer);
   timer = null;
-  const win = await chrome.windows.get(state.windowId).catch(() => null);
-  if (win?.state === 'fullscreen' && state.before !== 'fullscreen') {
-    // In two steps: on Windows, a full-screen window doesn't go straight to maximized.
+  // Windows sometimes ignores this while the window is still changing, so it is
+  // checked, and it goes to maximized only from a normal window.
+  for (let i = 0; i < 8; i++) {
+    const win = await chrome.windows.get(state.windowId).catch(() => null);
+    if (win?.state !== 'fullscreen') break;
     await chrome.windows.update(win.id, { state: 'normal' }).catch(() => {});
-    if (state.before === 'maximized') await chrome.windows.update(win.id, { state: 'maximized' }).catch(() => {});
+    await new Promise(done => { setTimeout(done, 300); });
   }
+  if (state.before === 'maximized') await chrome.windows.update(state.windowId, { state: 'maximized' }).catch(() => {});
 }
 
 // Must be called synchronously at the service worker's top level. Chrome stops
