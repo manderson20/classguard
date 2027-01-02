@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.92.0] - 2027-01-02
+## [0.91.0] - 2027-01-02
 
 Every page fits an iPhone and an iPad, upright and sideways.
 
