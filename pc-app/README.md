@@ -102,6 +102,9 @@ Use a computer you can spare and a student account without administrator rights.
    touch gestures, a second display, and closing and opening the lid.
 3. Unlock it with your own code, also with Wi-Fi off.
 4. Block an app that is open, with unsaved work in it.
-5. Look at the screen in Live View.
-6. Restart during a lock. It should come back locked.
-7. Sign in as another student, as staff and as an administrator.
+5. Start a lockdown test with unsaved work open. Save nothing. After 25 seconds only
+   Chrome is left, the work is minimized, and a new app closes at once. End the test:
+   the work is still there.
+6. Look at the screen in Live View.
+7. Restart during a lock. It should come back locked.
+8. Sign in as another student, as staff and as an administrator.

@@ -12,6 +12,31 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.90.0] - 2027-01-02
+
+During a lockdown test, Macs and Windows and Linux computers close every app except Google Chrome.
+
+### Added
+
+- When a lockdown test starts, the student's computer says that other apps close in 10 seconds, so they can save their work. Then the apps are asked to close. An app that is still asking about unsaved work is hidden, not closed by force. An app opened during the test closes right away.
+- **Lockdown Tests > Apps That May Stay Open**: apps that students may use during a test, such as a calculator.
+- **Start Lockdown Test** reminds the teacher that other apps close.
+
+### Changed
+
+- On Linux, ClassGuard now also finds the apps whose windows don't say which program they belong to. Before, blocking those apps didn't work.
+- The Mac app's setup screen says **Website Filter** in Title Case.
+
+### Upgrade notes
+
+- Two migrations (380 and 381). The second one updates the help article **Lockdown Tests**.
+- This comes with Mac app 0.6.0 and Windows and Linux app 0.2.0. Computers update by themselves. Until then, a test closes other browsers only, as before.
+- One new permission, **Apps During Lockdown Tests**, which district administrators have. Add it to other roles that should change the list.
+- Nothing changes for staff, for administrators of a computer, on a computer without Google Chrome, or while Safe Exam Browser runs. Screen readers and other accessibility tools stay open.
+- Chromebooks don't need this: the lockdown test there is in the Chrome extension.
+
+---
+
 ## [0.84.0] - 2027-01-02
 
 Young students join ClassPulse lessons on an iPad without typing.
