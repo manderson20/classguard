@@ -3,10 +3,11 @@ import ClassGuardCore
 import Security
 
 /// Quits the apps a teacher has blocked, and browsers other than Chrome when the
-/// school wants that, now and whenever they are opened.
+/// school wants that, now and whenever they are opened. During a lockdown test,
+/// every app except Chrome.
 @MainActor
 final class AppBlocker {
-    private static let chrome = "com.google.chrome"
+    private static let chrome = LockdownTest.chrome
 
     private var list = BlockList()
     private var chromeOnly = false
@@ -14,6 +15,15 @@ final class AppBlocker {
     private var closing: Set<pid_t> = []
     private var timer: Timer?
     private let notice = Notice()
+
+    private var test: LockdownTest?
+    private var testTimer: Timer?
+    /// What ran when the test started. These apps can have unsaved work in them, so
+    /// they are never ended, only asked to quit or hidden.
+    private var openBefore: Set<pid_t> = []
+    private var askedToQuit: [pid_t: Date] = [:]
+    private var hidden: Set<pid_t> = []
+    private var signedAs: [pid_t: String?] = [:]
 
     /// Whether blocks don't count for whoever is using this Mac.
     var isExempt: () -> Bool = { false }
@@ -28,10 +38,16 @@ final class AppBlocker {
                 guard let self else { return }
                 // It may be a browser that was only just installed.
                 self.findBrowsers()
-                guard self.isBlocked(app) else { return }
+                self.keepToTest(app)
+                guard !app.isTerminated, self.isBlocked(app) else { return }
                 app.forceTerminate()
                 self.explain(app)
             }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            MainActor.assumeIsolated { self?.keepToTest(app) }
         }
         // For apps that refuse to quit or were missed when they opened.
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
@@ -39,12 +55,107 @@ final class AppBlocker {
         }
     }
 
-    func apply(_ apps: [LiveAnswer.BlockedApp], chromeOnly: Bool) {
+    func apply(_ apps: [LiveAnswer.BlockedApp], chromeOnly: Bool, test: LiveAnswer.Test?) {
         list.replace(with: apps)
-        self.chromeOnly = chromeOnly
+        // A test closes other browsers too.
+        self.chromeOnly = chromeOnly && test == nil
+        apply(test)
         findBrowsers()
         quitBlockedApps()
     }
+
+    // MARK: - A lockdown test
+
+    private func apply(_ new: LiveAnswer.Test?) {
+        guard let new else { return endTest() }
+        if test?.id == new.id {
+            test?.update(new)
+            return
+        }
+        endTest()
+        // Without Chrome there is no test on this Mac.
+        guard !isExempt(), NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.chrome) != nil else { return }
+        test = LockdownTest(new)
+        let running = NSWorkspace.shared.runningApplications
+        openBefore = Set(running.map(\.processIdentifier))
+        if running.contains(where: { closesInTest($0) }) {
+            notice.show("Your test is starting. Your other apps close in \(Int(LockdownTest.warning)) seconds, so save your work now.")
+        }
+        testTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keepToTest() }
+        }
+    }
+
+    private func endTest() {
+        testTimer?.invalidate()
+        testTimer = nil
+        test = nil
+        for app in NSWorkspace.shared.runningApplications where hidden.contains(app.processIdentifier) { app.unhide() }
+        openBefore = []
+        askedToQuit = [:]
+        hidden = []
+        signedAs = [:]
+    }
+
+    private func keepToTest() {
+        guard let test else { return }
+        guard test.isOn() else { return endTest() }
+        let running = NSWorkspace.shared.runningApplications
+        running.forEach { keepToTest($0) }
+        guard test.hasWarned(), !isExempt() else { return }
+        let withWindows = Self.appsWithWindows()
+        for app in running where app.activationPolicy == .accessory && withWindows.contains(app.processIdentifier)
+            && test.hides(toolNamed: app.bundleIdentifier, path: app.bundleURL?.path) { hide(app) }
+    }
+
+    private func keepToTest(_ app: NSRunningApplication) {
+        guard let test, test.isOn(), test.hasWarned(), !isExempt() else { return }
+        if app.bundleIdentifier?.lowercased() == LockdownTest.finder { return hide(app) }
+        guard closesInTest(app) else { return }
+        let pid = app.processIdentifier
+        if !openBefore.contains(pid) {
+            app.forceTerminate()
+            notice.show("\(app.localizedName ?? "This app") can't be open during your test.")
+        } else if let asked = askedToQuit[pid] {
+            // It may be asking what to do with unsaved work. That can wait.
+            if Date().timeIntervalSince(asked) > LockdownTest.grace { hide(app) }
+        } else {
+            askedToQuit[pid] = Date()
+            app.terminate()
+        }
+    }
+
+    private func hide(_ app: NSRunningApplication) {
+        guard !app.isHidden else { return }
+        hidden.insert(app.processIdentifier)
+        app.hide()
+    }
+
+    private func closesInTest(_ app: NSRunningApplication) -> Bool {
+        guard let test, app.activationPolicy == .regular else { return false }
+        let pid = app.processIdentifier
+        var signature: String?
+        if app.bundleIdentifier?.lowercased() == Self.chrome {
+            signature = signedAs[pid] ?? Self.signingID(of: app)
+            signedAs[pid] = .some(signature)
+        }
+        return test.closes(app.bundleIdentifier, signedAs: signature, path: app.bundleURL?.path)
+    }
+
+    /// Apps with a window on the screen that is more than an icon in the menu bar.
+    private static func appsWithWindows() -> Set<pid_t> {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return Set(windows.compactMap { window in
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  window[kCGWindowLayer as String] as? Int != Int(CGWindowLevelForKey(.statusWindow)),
+                  window[kCGWindowAlpha as String] as? Double ?? 1 > 0,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Double],
+                  bounds["Height"] ?? 0 > 60 else { return nil }
+            return pid
+        })
+    }
+
+    // MARK: - Blocked apps
 
     /// Every app that says it opens web pages, so there is no list to keep up to
     /// date. Without Chrome, a student would have no browser left.

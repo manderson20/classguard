@@ -8,6 +8,7 @@ import (
 	"image"
 	"log"
 	"os/user"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -181,6 +182,21 @@ func (d *Desk) AskToClose(pid int) {
 		d.x.tellManager(w, "_NET_CLOSE_WINDOW", 0, 2)
 	}
 }
+
+func (d *Desk) Minimize(pid int) {
+	d.mu.Lock()
+	windows := d.windows[pid]
+	d.mu.Unlock()
+	hidden := uint32(d.x.atom("_NET_WM_STATE_HIDDEN"))
+	for _, w := range windows {
+		if !slices.Contains(d.x.numbers(w, "_NET_WM_STATE"), hidden) {
+			d.x.tellManager(w, "WM_CHANGE_STATE", 3)
+		}
+	}
+}
+
+// Linux file managers that are also the desktop stay open.
+func (d *Desk) CloseFolders() {}
 
 func (x *display11) tellManager(w xproto.Window, name string, data ...uint32) {
 	event := xproto.ClientMessageEvent{Format: 32, Window: w, Type: x.atom(name), Data: xproto.ClientMessageDataUnionData32New(append(data, make([]uint32, 5-len(data))...))}

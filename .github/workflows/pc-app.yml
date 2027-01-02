@@ -37,12 +37,6 @@ jobs:
           test -z "$(gofmt -l .)"
           go vet ./... && GOOS=windows go vet ./...
           go test -race ./...
-      - name: The programs in the server are built from this source
-        run: |
-          if [ ! -e ../backend/src/data/pc-app/release.json ]; then echo "::notice::The server doesn't include the app yet."; exit 0; fi
-          ./build.sh /tmp/release
-          for f in classguard classguard.exe; do cmp "/tmp/release/$f" "../backend/src/data/pc-app/$f"; done
-          if [ -e release-key.pub ]; then go run ./release check ../backend/src/data/pc-app; fi
       - name: Build what the tests install
         run: |
           go run ./release key > /tmp/key
@@ -71,6 +65,27 @@ jobs:
           path: /tmp/build
           retention-days: 5
 
+  # Apart from the tests, so that those also run before a release is signed.
+  release:
+    name: Windows and Linux app — the signed release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pc-app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: pc-app/go.mod
+          cache-dependency-path: pc-app/go.sum
+      - name: The programs in the server are built from this source
+        run: |
+          if [ ! -e ../backend/src/data/pc-app/release.json ]; then echo "::notice::The server doesn't include the app yet."; exit 0; fi
+          ./build.sh /tmp/release
+          for f in classguard classguard.exe; do cmp "/tmp/release/$f" "../backend/src/data/pc-app/$f"; done
+          if [ -e release-key.pub ]; then go run ./release check ../backend/src/data/pc-app; fi
+
   linux:
     name: Windows and Linux app — try it on Linux
     needs: build
@@ -86,7 +101,7 @@ jobs:
         run: |
           sudo apt-get update -q >/dev/null
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends lightdm xserver-xorg-core xserver-xorg-video-dummy \
-            xserver-xorg-input-libinput openbox xterm xdotool imagemagick jq x11-utils xauth >/dev/null
+            xserver-xorg-input-libinput openbox xterm xdotool imagemagick jq x11-utils x11-apps python3-tk xauth >/dev/null
           sudo useradd -m -s /bin/bash student
           sudo tee /etc/X11/xorg.conf >/dev/null <<'E'
           Section "Device"

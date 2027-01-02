@@ -88,7 +88,35 @@ tell '{"control":{"chrome_only":true}}'
 wait_for 40 'it closes when only Chrome is allowed' not pgrep -u "$student" -x 'firefox|firefox-bin'
 wait_for 2 'Chrome stays open' pgrep -u "$student" -x chrome
 tell '{"control":{"chrome_only":false}}'
-pkill -u "$student" -x chrome || true
+
+# A lockdown test closes everything else. "essay" has unsaved work and won't close.
+cat > /tmp/essay.py <<'PY'
+import tkinter
+window = tkinter.Tk(className='Essay')
+window.geometry('400x200+500+300')
+window.protocol('WM_DELETE_WINDOW', lambda: None)
+window.mainloop()
+PY
+minimized() { xprop -id "$(xdotool search --class "$1" | tail -1)" WM_STATE | grep -q Iconic; }
+pkill -u "$student" -x xterm || true
+as_student xterm & as_student xcalc & as_student python3 /tmp/essay.py & sleep 3
+wait_for 5 'an app with unsaved work opens' xdotool search --onlyvisible --class Essay
+tell '{"control":{"test":{"id":"t1","seconds":600,"allowed_apps":["xcalc"]}}}'
+sleep 2; picture test-warning
+wait_for 1 'the student gets time to save' pgrep -u "$student" -x xterm
+wait_for 20 'then other apps close' not pgrep -u "$student" -x xterm
+wait_for 25 'unsaved work is out of sight' minimized Essay
+wait_for 2 'and still open' pgrep -u "$student" -f essay.py
+xdotool windowmap "$(xdotool search --class Essay | tail -1)" || true
+wait_for 5 'also after the student opens it again' minimized Essay
+as_student xterm & sleep 1
+wait_for 5 'a new app closes at once' not pgrep -u "$student" -x xterm
+picture during-test
+wait_for 2 'Chrome and the calculator stay open' eval 'pgrep -u "$student" -x chrome && pgrep -u "$student" -x xcalc'
+tell '{"control":{"test":null}}'; sleep 2
+as_student xterm & sleep 3
+wait_for 2 'apps open again after the test' pgrep -u "$student" -x xterm
+pkill -u "$student" -x 'chrome|xcalc' || true; pkill -u "$student" -f essay.py || true
 
 kill "$(pgrep -f 'classguard agent' | head -1)"
 lock 3

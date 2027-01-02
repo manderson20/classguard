@@ -37,6 +37,19 @@ public struct LiveAnswer: Codable, Equatable {
         public var seconds: Double
     }
 
+    /// A lockdown test in Chrome. Every other app closes while it goes on.
+    public struct Test: Codable, Equatable {
+        public var id: String
+        public var seconds: Double
+        /// Apps that the school lets stay open, such as a calculator.
+        public var allowedApps: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case id, seconds
+            case allowedApps = "allowed_apps"
+        }
+    }
+
     public enum ScreenSize: String, Codable { case full, thumb }
 
     public var rev: String
@@ -44,13 +57,14 @@ public struct LiveAnswer: Codable, Equatable {
     public var blockedApps: [BlockedApp]
     /// Close every browser except Google Chrome.
     public var chromeOnly: Bool
+    public var test: Test?
     public var sendScreen: ScreenSize?
     public var sendApps: Bool
     /// A message to show once.
     public var notice: String?
 
     enum CodingKeys: String, CodingKey {
-        case rev, lock, notice
+        case rev, lock, notice, test
         case blockedApps = "blocked_apps"
         case chromeOnly = "chrome_only"
         case sendScreen = "send_screen"

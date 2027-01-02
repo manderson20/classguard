@@ -5,6 +5,7 @@ package agent
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"io"
@@ -44,6 +45,10 @@ type Desk interface {
 	InExam() bool
 	AskToClose(pid int)
 	Kill(pid int)
+	// Out of sight, with everything in it still open.
+	Minimize(pid int)
+	// The windows of the file manager that is also the desktop.
+	CloseFolders()
 	// One picture for each display, from left to right, or only the main one.
 	Pictures(mainOnly bool) ([]image.Image, error)
 	// ShowLock covers every display until HideLock. It can be called again.
@@ -58,6 +63,9 @@ type Desk interface {
 const (
 	// How long a blocked app has to save and close by itself.
 	graceTime = 15 * time.Second
+	// How long a student has to save after a lockdown test starts, before other
+	// apps are asked to close.
+	testWarning = 10 * time.Second
 	// How long after the last picture the icon goes on showing an eye.
 	watchedFor = 15 * time.Second
 )
@@ -81,6 +89,17 @@ type Agent struct {
 	// gets no time to save.
 	blockedAt time.Time
 	explained map[string]time.Time
+	test      *test
+}
+
+// test is a lockdown test that goes on.
+type test struct {
+	id      string
+	started time.Time
+	// What ran when it started. These apps can have unsaved work in them, so they
+	// are never ended, only closed or minimized.
+	before map[int]bool
+	asked  map[int]time.Time
 }
 
 // Run works until the service is gone.
@@ -196,14 +215,24 @@ func (a *Agent) update() {
 }
 
 func (a *Agent) closeBlocked() {
-	if len(a.state.Blocked) == 0 && !a.state.ChromeOnly {
+	if a.state.Test == nil {
+		a.test = nil
+	}
+	if len(a.state.Blocked) == 0 && !a.state.ChromeOnly && a.state.Test == nil {
 		clear(a.closing)
 		return
 	}
 	now := time.Now()
-	chromeOnly := a.state.ChromeOnly && a.desk.HasChrome()
+	// Without Chrome, a student would have no browser left, and no test.
+	chrome := a.desk.HasChrome()
+	programs := a.desk.Programs()
+	if a.state.Test != nil && chrome && !a.desk.InExam() {
+		a.closeForTest(programs, now)
+	}
+	// A test closes other browsers too.
+	chromeOnly := a.state.ChromeOnly && a.state.Test == nil && chrome
 	running := map[int]bool{}
-	for _, p := range a.desk.Programs() {
+	for _, p := range programs {
 		running[p.PID] = true
 		names := p.names()
 		blocked := core.IsBlocked(a.state.Blocked, names...)
@@ -240,6 +269,46 @@ func (a *Agent) closeBlocked() {
 	for pid := range a.closing {
 		if !running[pid] {
 			delete(a.closing, pid)
+		}
+	}
+}
+
+// closeForTest leaves only Chrome and the apps that the school allows.
+func (a *Agent) closeForTest(programs []Program, now time.Time) {
+	var open []Program
+	for _, p := range programs {
+		if p.Visible && core.ClosesInTest(a.state.Test.Allowed, p.ID, p.Original) {
+			open = append(open, p)
+		}
+	}
+	if a.test == nil || a.test.id != a.state.Test.ID {
+		a.test = &test{id: a.state.Test.ID, started: now, before: map[int]bool{}, asked: map[int]time.Time{}}
+		for _, p := range programs {
+			a.test.before[p.PID] = true
+		}
+		if len(open) > 0 {
+			a.desk.ShowNotice(fmt.Sprintf("Your test is starting. Your other apps close in %d seconds, so save your work now.", testWarning/time.Second))
+		}
+	}
+	if now.Sub(a.test.started) < testWarning {
+		return
+	}
+	a.desk.CloseFolders()
+	for _, p := range open {
+		asked, known := a.test.asked[p.PID]
+		switch {
+		case !a.test.before[p.PID]:
+			a.desk.Kill(p.PID)
+			if now.Sub(a.explained[p.ID]) > 10*time.Second {
+				a.explained[p.ID] = now
+				a.desk.ShowNotice(p.Name + " can't be open during your test.")
+			}
+		case !known:
+			a.test.asked[p.PID] = now
+			a.desk.AskToClose(p.PID)
+		case now.Sub(asked) > graceTime:
+			// It may be asking what to do with unsaved work. That can wait.
+			a.desk.Minimize(p.PID)
 		}
 	}
 }

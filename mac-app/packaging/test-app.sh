@@ -277,9 +277,33 @@ if [ -d "/Applications/Google Chrome.app" ]; then
   until_ok 10 "Safari is closed again when it is opened" not running Safari
   running "Google Chrome" || fail "Chrome was closed too"
   running TextEdit || fail "an app that is no browser was closed"
-  pkill -x "Google Chrome" || true
-  live "{\"rev\":\"any\",$quiet}"
+
+  echo "== A lockdown test"
+  hidden() { [ "$(osascript -e "tell application \"System Events\" to visible of process \"$1\"")" = false ]; }
+  # TextEdit has unsaved work, so it asks instead of quitting.
+  osascript -e 'tell application "TextEdit" to make new document with properties {text:"my essay"}' >/dev/null || true
+  open -a Notes; open -b "$game"
+  until_ok 20 "Notes opens" running Notes
+  live "{\"rev\":\"test\",\"lock\":null,\"blocked_apps\":[],\"chrome_only\":true,\"test\":{\"id\":\"t1\",\"seconds\":600,\"allowed_apps\":[\"$game\"]},\"send_screen\":null,\"send_apps\":false}"
+  sleep 3
+  screencapture -x "$shots/test-warning.png"
+  running Notes || fail "the student got no time to save"
+  until_ok 20 "other apps close" not running Notes
+  sleep 20
+  if running TextEdit; then until_ok 5 "unsaved work is hidden, and still open" hidden TextEdit; fi
+  open -a Notes || true
   sleep 1
+  screencapture -x "$shots/test.png"
+  until_ok 10 "a new app closes at once" not running Notes
+  running "Google Chrome" || fail "Chrome was closed"
+  running Calculator || fail "an app that may stay open was closed"
+  live "{\"rev\":\"over\",$quiet}"
+  sleep 2
+  open -a Notes
+  sleep 6
+  running Notes || fail "Notes still can't open after the test"
+  pkill -x Notes || true; pkill -x Calculator || true; pkill -x "Google Chrome" || true
+  open -a TextEdit
 else
   echo "::warning::Chrome is not installed here, so closing other browsers was not tried."
 fi

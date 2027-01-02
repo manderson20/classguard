@@ -10,7 +10,7 @@ import (
 var chrome = []string{"chrome.exe", "chrome", "google-chrome"}
 
 // Closing these would break the PC, sign the student out or take away
-// accessibility tools. The server has the same list (pcApps.js).
+// accessibility tools. The server has the same list (macControl.js).
 var neverBlock = []string{
 	// Windows
 	"classguard.exe", "explorer.exe", "dwm.exe", "winlogon.exe", "csrss.exe", "lsass.exe", "services.exe", "svchost.exe",
@@ -18,13 +18,14 @@ var neverBlock = []string{
 	"shellexperiencehost.exe", "startmenuexperiencehost.exe", "searchhost.exe", "textinputhost.exe", "runtimebroker.exe",
 	"applicationframehost.exe", "lockapp.exe", "systemsettings.exe", "taskmgr.exe", "userinit.exe", "rdpclip.exe",
 	"msedgewebview2.exe", "narrator.exe", "magnify.exe", "osk.exe", "tabtip.exe", "voiceaccess.exe",
-	"safeexambrowser.exe", "safeexambrowser.client.exe",
+	"safeexambrowser.exe", "safeexambrowser.client.exe", "pickerhost.exe", "consent.exe", "credentialuibroker.exe",
 	// Linux
 	"classguard", "systemd", "xorg", "xwayland", "dbus-daemon", "dbus-broker", "pipewire", "wireplumber", "pulseaudio",
 	"gnome-shell", "gnome-session-binary", "gnome-control-center", "gsd-xsettings", "cinnamon", "cinnamon-session", "nemo-desktop",
 	"plasmashell", "kwin_x11", "ksmserver", "systemsettings", "mate-session", "mate-panel", "marco", "caja",
 	"xfce4-session", "xfce4-panel", "xfwm4", "xfdesktop", "xfsettingsd", "lxqt-session", "lxqt-panel", "pcmanfm-qt", "openbox", "muffin",
 	"lightdm", "gdm-x-session", "sddm", "ibus-daemon", "fcitx5", "orca", "onboard", "at-spi-bus-launcher", "at-spi2-registryd", "speech-dispatcher",
+	"xdg-desktop-portal-gtk", "xdg-desktop-portal-gnome", "xdg-desktop-portal-kde", "zenity", "nm-applet", "polkit-gnome-authentication-agent-1",
 	"bash", "sh", "dash", "zsh", "python3", "sudo", "su",
 }
 
@@ -45,6 +46,17 @@ func IsChrome(id string) bool { return slices.Contains(chrome, strings.ToLower(i
 // what every open program is for.
 func IsOtherBrowser(ids ...string) bool {
 	return slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(otherBrowsers, strings.ToLower(id)) })
+}
+
+// ClosesInTest says whether a program closes during a lockdown test. id is its
+// file, original the name it was built with, so that renaming another app to
+// Chrome doesn't help.
+func ClosesInTest(allowed []string, id, original string) bool {
+	id, original = strings.ToLower(id), strings.ToLower(original)
+	if IsChrome(id) && (original == "" || IsChrome(original)) || !CanBlock(id) || original != "" && !CanBlock(original) {
+		return false
+	}
+	return !slices.ContainsFunc(allowed, func(a string) bool { return strings.EqualFold(a, id) })
 }
 
 // IsBlocked takes the names one program goes by: its file, and the name it was

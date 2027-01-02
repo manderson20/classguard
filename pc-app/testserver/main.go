@@ -29,7 +29,7 @@ type object = map[string]any
 var (
 	mu       sync.Mutex
 	rev      int
-	control  = object{"lock": nil, "blocked_apps": []any{}, "chrome_only": false}
+	control  = object{"lock": nil, "blocked_apps": []any{}, "chrome_only": false, "test": nil}
 	wanted   = object{}
 	offer    = object{"version": nil}
 	files    = map[string]string{}

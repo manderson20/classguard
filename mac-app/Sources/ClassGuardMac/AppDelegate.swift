@@ -68,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addCheck("Location: \(locationStatus)", isOn: location.status.map { $0 == .granted },
                  turnOn: location.status == .notAsked ? .askLocation : .turnOnLocation, to: menu)
         if let isLoaded = siteFilter.isLoaded {
-            addCheck("Website filter: \(isLoaded ? "On" : "Not allowed yet")", isOn: isLoaded, turnOn: .allowFilter, to: menu)
+            addCheck("Website Filter: \(isLoaded ? "On" : "Not allowed yet")", isOn: isLoaded, turnOn: .allowFilter, to: menu)
         }
         if siteFilter.needsRestart {
             menu.addItem(withTitle: "Restart this Mac when it suits you, to finish updating the website filter", action: nil, keyEquivalent: "")

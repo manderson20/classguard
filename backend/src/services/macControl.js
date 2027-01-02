@@ -32,12 +32,14 @@ const PC_NEVER_BLOCK = [
   'shellexperiencehost.exe', 'startmenuexperiencehost.exe', 'searchhost.exe', 'textinputhost.exe', 'runtimebroker.exe',
   'applicationframehost.exe', 'lockapp.exe', 'systemsettings.exe', 'taskmgr.exe', 'userinit.exe', 'rdpclip.exe',
   'msedgewebview2.exe', 'narrator.exe', 'magnify.exe', 'osk.exe', 'tabtip.exe', 'voiceaccess.exe', 'safeexambrowser.exe',
-  'safeexambrowser.client.exe', 'classguard', 'systemd', 'xorg', 'xwayland', 'dbus-daemon', 'dbus-broker', 'pipewire',
+  'safeexambrowser.client.exe', 'pickerhost.exe', 'consent.exe', 'credentialuibroker.exe', 'classguard', 'systemd', 'xorg', 'xwayland', 'dbus-daemon', 'dbus-broker', 'pipewire',
   'wireplumber', 'pulseaudio', 'gnome-shell', 'gnome-session-binary', 'gnome-control-center', 'gsd-xsettings', 'cinnamon',
   'cinnamon-session', 'nemo-desktop', 'plasmashell', 'kwin_x11', 'ksmserver', 'systemsettings', 'mate-session', 'mate-panel',
   'marco', 'caja', 'xfce4-session', 'xfce4-panel', 'xfwm4', 'xfdesktop', 'xfsettingsd', 'lxqt-session', 'lxqt-panel',
   'pcmanfm-qt', 'openbox', 'muffin', 'lightdm', 'gdm-x-session', 'sddm', 'ibus-daemon', 'fcitx5', 'orca', 'onboard',
-  'at-spi-bus-launcher', 'at-spi2-registryd', 'speech-dispatcher', 'bash', 'sh', 'dash', 'zsh', 'python3', 'sudo', 'su',
+  'at-spi-bus-launcher', 'at-spi2-registryd', 'speech-dispatcher',
+  'xdg-desktop-portal-gtk', 'xdg-desktop-portal-gnome', 'xdg-desktop-portal-kde', 'zenity', 'nm-applet', 'polkit-gnome-authentication-agent-1',
+  'bash', 'sh', 'dash', 'zsh', 'python3', 'sudo', 'su',
 ];
 const NEVER_BLOCK = new Set([
   'org.classguard.mac', 'com.apple.finder', 'com.apple.dock', 'com.apple.loginwindow',
@@ -90,7 +92,21 @@ function notify(serial, text) {
   mac.wake?.();
 }
 
-const NOTHING = { lock: null, blocked_apps: [], chrome_only: false };
+const NOTHING = { lock: null, blocked_apps: [], chrome_only: false, test: null };
+// A test without an end time. Computers that stay connected hear again every hour.
+const OPEN_TEST_SECONDS = 3 * 3600;
+
+// Besides Chrome, what stays open on this system during a lockdown test.
+async function allowedInTests(system) {
+  const { rows } = await query('SELECT app_id FROM lockdown_test_apps ORDER BY app_id');
+  return [...new Set(rows.flatMap(r => idsFor(r.app_id, system)))];
+}
+
+// The list changed: computers in a test hear it now.
+async function testAppsChanged() {
+  const { rows } = await query("SELECT DISTINCT student_id FROM lockdown_sessions WHERE status = 'active'");
+  rows.forEach(r => wake(r.student_id));
+}
 
 async function desiredState(serial) {
   const { rows: [mac] } = await query('SELECT never_cover, system FROM mac_app_devices WHERE serial_number = $1', [serial]);
@@ -108,19 +124,26 @@ async function desiredState(serial) {
   );
   const system = mac?.system || 'mac';
   const { rows: [config] } = await query(
-    `SELECT chrome_only, EXISTS (SELECT 1 FROM lockdown_sessions WHERE student_id = $1 AND status = 'active' AND (ends_at IS NULL OR ends_at > NOW())) AS in_test
-     FROM ${system === 'mac' ? 'mac_app_config' : 'pc_app_config'}`, [user.id]
+    `SELECT chrome_only FROM ${system === 'mac' ? 'mac_app_config' : 'pc_app_config'}`);
+  const { rows: [session] } = await query(
+    `SELECT id, ends_at, CEIL(EXTRACT(EPOCH FROM ends_at - NOW()))::int AS seconds FROM lockdown_sessions
+     WHERE student_id = $1 AND status = 'active' AND (ends_at IS NULL OR ends_at > NOW()) ORDER BY started_at DESC LIMIT 1`, [user.id]
   );
+  const test = session ? {
+    id: session.id, seconds: session.seconds ?? OPEN_TEST_SECONDS, allowed_apps: await allowedInTests(system),
+    expires_at: session.ends_at || Math.floor(Date.now() / 3_600_000),
+  } : null;
   // Passive mode stops what happens by itself, not what a teacher started.
   const blockedHere = blocks.flatMap(b => idsFor(b.id, system).map(id => ({ ...b, id })));
-  // The extension keeps a lockdown test in Chrome, so other browsers close during one.
-  const chromeOnly = config.in_test || (config.chrome_only && !(await isOn(user.id)));
-  return { studentId: user.id, lock: lock || null, blocked_apps: blockedHere, chrome_only: chromeOnly };
+  // Apps from before `test` close only other browsers during a lockdown test.
+  const chromeOnly = !!test || (config.chrome_only && !(await isOn(user.id)));
+  return { studentId: user.id, lock: lock || null, blocked_apps: blockedHere, chrome_only: chromeOnly, test };
 }
 
-const revision = ({ lock, blocked_apps, chrome_only }) =>
+const revision = ({ lock, blocked_apps, chrome_only, test }) =>
   crypto.createHash('sha256').update(JSON.stringify([
     lock && [lock.id, lock.by, lock.message, lock.expires_at], blocked_apps.map(b => [b.id, b.name, b.expires_at]), chrome_only,
+    test && [test.id, test.expires_at, test.allowed_apps],
   ])).digest('hex').slice(0, 16);
 
 // Resolves with what to tell the Mac, or null when the Mac hung up (`closed` is
@@ -151,6 +174,7 @@ async function waitForChange(serial, known, closed, waitMs = WAIT_MS) {
       const strip = ({ expires_at, ...rest }) => rest;
       return {
         rev, lock: state.lock && strip(state.lock), blocked_apps: state.blocked_apps.map(strip), chrome_only: state.chrome_only,
+        test: state.test && strip(state.test),
         send_screen: wanted.frame || null, send_apps: !!wanted.apps,
         notice: wanted.notice || null,
       };
@@ -271,5 +295,5 @@ events.on('policy:updated', ({ studentId }) => { if (studentId) wake(studentId);
 events.on('admin:liveview_request', ({ studentId, size }) => ask(studentId, { frame: size === 'thumb' ? 'thumb' : 'full' }));
 
 module.exports = {
-  LOCK_ID, canBlock, clean, isConnected, waitForChange, receive, openApps, lock, unlock, blockApp, unblockApps, notify, prune,
+  LOCK_ID, canBlock, clean, isConnected, waitForChange, receive, openApps, lock, unlock, blockApp, unblockApps, notify, prune, testAppsChanged,
 };

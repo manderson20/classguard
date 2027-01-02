@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import InstructionsLink from '../components/InstructionsLink';
+import LockdownApps from '../components/LockdownApps';
 
 function timeSince(dateStr) {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -103,9 +104,11 @@ export default function LockdownTests() {
         </div>
       )}
 
+      <LockdownApps />
+
       <p className="text-xs text-slate-400 mt-4">
         Releases a student whose lockdown gets stuck or has to end early. The test stays in front in
-        Chrome. Other apps can still open, and that counts as an escape attempt. <InstructionsLink to="lockdown-tests" />
+        Chrome, and leaving it counts as an escape attempt. <InstructionsLink to="lockdown-tests" />
       </p>
     </div>
   );

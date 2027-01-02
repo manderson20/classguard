@@ -27,8 +27,15 @@ type State struct {
 	Lock       *core.Lock `json:"lock"`
 	Blocked    []string   `json:"blocked"`
 	ChromeOnly bool       `json:"chrome_only"`
+	Test       *Test      `json:"test"`
 	// What the school can see, for whoever asks the icon.
 	About string `json:"about"`
+}
+
+// Test is a lockdown test that goes on.
+type Test struct {
+	ID      string   `json:"id"`
+	Allowed []string `json:"allowed"`
 }
 
 type CodeResult struct {

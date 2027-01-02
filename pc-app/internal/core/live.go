@@ -21,6 +21,14 @@ type BlockedApp struct {
 	Seconds float64 `json:"seconds"`
 }
 
+// Test is a lockdown test in Chrome. Every other app closes while it goes on.
+type Test struct {
+	ID      string  `json:"id"`
+	Seconds float64 `json:"seconds"`
+	// Apps that the school lets stay open, such as a calculator.
+	Allowed []string `json:"allowed_apps"`
+}
+
 // LiveAnswer is everything a teacher has turned on for this PC, and what the
 // server wants back right now.
 type LiveAnswer struct {
@@ -29,6 +37,7 @@ type LiveAnswer struct {
 	Blocked []BlockedApp `json:"blocked_apps"`
 	// Close every browser except Google Chrome.
 	ChromeOnly bool   `json:"chrome_only"`
+	Test       *Test  `json:"test"`
 	SendScreen string `json:"send_screen"` // "full", "thumb" or ""
 	SendApps   bool   `json:"send_apps"`
 	Notice     string `json:"notice"`
@@ -43,6 +52,8 @@ type Control struct {
 	lock      *Lock
 	lockUntil time.Time
 	blocked   map[string]time.Time
+	test      *Test
+	testUntil time.Time
 	// The lock that a code ended.
 	ended string
 }
@@ -52,6 +63,10 @@ func (c *Control) Apply(a LiveAnswer, now time.Time) {
 	c.Rev, c.ChromeOnly, c.lock, c.blocked = a.Rev, a.ChromeOnly, nil, map[string]time.Time{}
 	if a.Lock != nil {
 		c.lock, c.lockUntil = a.Lock, now.Add(seconds(a.Lock.Seconds))
+	}
+	c.test = a.Test
+	if a.Test != nil {
+		c.testUntil = now.Add(seconds(a.Test.Seconds))
 	}
 	for _, app := range a.Blocked {
 		if id := strings.ToLower(app.ID); CanBlock(id) {
@@ -69,6 +84,14 @@ func (c *Control) Lock(now time.Time) *Lock {
 		return nil
 	}
 	return c.lock
+}
+
+// Test is the test that goes on, or nil.
+func (c *Control) Test(now time.Time) *Test {
+	if c.test == nil || !now.Before(c.testUntil) {
+		return nil
+	}
+	return c.test
 }
 
 func (c *Control) EndLock(id string) { c.ended = id }

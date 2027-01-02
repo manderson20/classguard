@@ -55,7 +55,7 @@ final class LiveControl {
         if answer.rev != rev {
             rev = answer.rev
             gate.lock = answer.lock.map { ScreenLock($0) }
-            blocker.apply(answer.blockedApps, chromeOnly: answer.chromeOnly)
+            blocker.apply(answer.blockedApps, chromeOnly: answer.chromeOnly, test: answer.test)
         }
         if let notice = answer.notice { blocker.show(notice) }
         if answer.sendApps {

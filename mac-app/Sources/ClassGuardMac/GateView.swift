@@ -249,7 +249,7 @@ struct CoverText: Equatable {
                 reason = alwaysReporting ? "Lets \(organization) see where this Mac is, and find it if it's lost."
                                          : "Lets \(organization) find this Mac if it's marked lost."
             case .siteFilter:
-                name = "Website filter"
+                name = "Website Filter"
                 reason = "Checks websites in every app."
             }
             guard let missing = item.missing else { return Row(name: name, reason: reason, missing: nil) }

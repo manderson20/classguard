@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { classTitle, clockTime, endChoices } from '../../lib/classes';
+import { useLockdownApps } from '../../lib/lockdownApps';
 import { nameOf, penaltyNote } from '../../lib/live';
 import Modal from '../Modal';
 
@@ -137,6 +138,7 @@ export function MessageModal({ who, ids, classId, onGroup, onClose }) {
 export function LockdownModal({ who, ids, classId, onClose, onDone }) {
   const [url, setUrl] = useState('');
   const [minutes, setMinutes] = useState('');
+  const allowed = useLockdownApps().data?.apps || [];
   const start = useMutation({
     mutationFn: () => api.post('/lockdown', { student_ids: ids, class_id: classId, target_url: url.trim(), duration_minutes: minutes ? parseInt(minutes, 10) : null }), onSuccess: onDone,
   });
@@ -147,6 +149,10 @@ export function LockdownModal({ who, ids, classId, onClose, onDone }) {
       <label className="label mt-4" htmlFor="test-minutes">Minutes <span className="font-normal text-slate-500">(Optional)</span></label>
       <input id="test-minutes" type="number" min="1" className="input w-32" value={minutes} onChange={e => setMinutes(e.target.value)} />
       <p className="text-sm text-slate-600 mt-2">Students can only use this page until you end the test or the time is up.</p>
+      <p className="text-sm text-slate-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-3">
+        Ask students on Macs and PCs to save their work first. Their other apps close
+        {allowed.length > 0 && <>, except {allowed.map(a => a.name).join(', ')}</>}.
+      </p>
       <Problem error={start.error} />
     </Modal>
   );
