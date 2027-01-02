@@ -27,7 +27,7 @@ http.createServer((req, res) => {
   if (server.off) { req.socket.destroy(); return; }
   let body = '';
   req.on('data', d => { body += d; }).on('end', () => {
-    if (/\/lockdown\/.+\/event/.test(req.url)) server.events.push(JSON.parse(body));
+    if (req.url.startsWith('/api/v1/extension/lockdown/')) server.events.push(JSON.parse(body));
     res.setHeader('content-type', 'application/json');
     res.setHeader('access-control-allow-origin', '*');
     res.end(JSON.stringify(req.url.includes('effective-policy') ? server.policy : req.url.includes('keywords') ? [] : {}));
@@ -37,7 +37,7 @@ const website = (req, res) => {
   const host = req.headers.host;
   if (host === 'go.example') { res.writeHead(302, { location: FORM }).end(); return; }
   if (req.url.endsWith('.js')) { res.setHeader('content-type', 'text/javascript'); res.end('window.loaded = true'); return; }
-  if (host.endsWith('googleusercontent.com')) { res.setHeader('content-type', 'image/svg+xml'); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="5" height="5"/>'); return; }
+  if (host === 'lh3.googleusercontent.com') { res.setHeader('content-type', 'image/svg+xml'); res.end('<svg xmlns="http://www.w3.org/2000/svg" width="5" height="5"/>'); return; }
   res.setHeader('content-type', 'text/html');
   res.end(`<!doctype html><title>${host}</title><h1>${host}</h1><textarea id="answer"></textarea>
     <script src="/static/app.js"></script><img id="picture" src="https://lh3.googleusercontent.com/x">

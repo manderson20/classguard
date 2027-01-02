@@ -34,7 +34,7 @@ test('a quiz on another website opens with its folder, over https too', () => {
 });
 
 test('the test page loads its own files, but shows no other website in a frame', () => {
-  const rule = buildRules({ mode: 'lockdown', lockdownTargetUrl: FORM }).find(r => r.condition.initiatorDomains?.includes('docs.google.com'));
+  const rule = buildRules({ mode: 'lockdown', lockdownTargetUrl: FORM }).find(r => r.condition.initiatorDomains?.some(d => d === 'docs.google.com'));
   assert.ok(rule.condition.resourceTypes.includes('image') && rule.condition.resourceTypes.includes('script'));
   assert.ok(!['main_frame', 'sub_frame', 'object'].some(type => rule.condition.resourceTypes.includes(type)));
 });

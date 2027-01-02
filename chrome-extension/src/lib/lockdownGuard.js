@@ -131,7 +131,9 @@ async function release(state) {
   timer = null;
   const win = await chrome.windows.get(state.windowId).catch(() => null);
   if (win?.state === 'fullscreen' && state.before !== 'fullscreen') {
-    await chrome.windows.update(win.id, { state: state.before || 'maximized' }).catch(() => {});
+    // In two steps: on Windows, a full-screen window doesn't go straight to maximized.
+    await chrome.windows.update(win.id, { state: 'normal' }).catch(() => {});
+    if (state.before === 'maximized') await chrome.windows.update(win.id, { state: 'maximized' }).catch(() => {});
   }
 }
 
