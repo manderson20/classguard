@@ -97,7 +97,7 @@ const TABLES = [
   'passive_test_classes', 'lockdown_test_apps',
   // Lessons without their imported slide pictures, which are files on disk.
   'classpulse_lessons', 'classpulse_lesson_shares', 'classpulse_pages',
-  'classpulse_questions', 'classpulse_question_options', 'classpulse_cards',
+  'classpulse_questions', 'classpulse_question_options', 'classpulse_cards', 'classpulse_ready_slides',
 ];
 
 const NOT_BACKED_UP = [

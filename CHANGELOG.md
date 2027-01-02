@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.91.0] - 2027-01-02
+## [0.92.0] - 2027-01-02
 
 During a lockdown test, Macs and Windows and Linux computers close every app except Google Chrome.
 
@@ -34,6 +34,53 @@ During a lockdown test, Macs and Windows and Linux computers close every app exc
 - One new permission, **Apps During Lockdown Tests**, which district administrators have. Add it to other roles that should change the list.
 - Nothing changes for staff, for administrators of a computer, on a computer without Google Chrome, or while Safe Exam Browser runs. Screen readers and other accessibility tools stay open.
 - Chromebooks don't need this: the lockdown test there is in the Chrome extension.
+
+## [0.90.0] - 2027-01-02
+
+Help opens in a panel over the page, so you never lose your place.
+
+### Changed
+
+- **Every Help link** opens a panel on the right instead of leaving the page: the Help button, **Instructions** and **Learn More** links, and **Help Center** in the menu. The page under it keeps its place and everything typed on it.
+- **Close it** with the X, by clicking or tapping beside it, with Escape, or with the browser's or phone's Back button. Back closes it at once, even after reading several guides.
+- **All Guides** in the panel lists and searches every guide. **Open Full Page** goes to the Help Center, where guides are edited.
+- Links in a guide to other websites open in a new tab.
+
+## [0.89.0] - 2027-01-02
+
+Questions written inside Google Slides.
+
+### Added
+
+- **Google Slides Panel**: teachers add questions beside their slides, without leaving Google Slides. **Open in ClassGuard** makes the lesson, or updates the one they have.
+- An update from Google Slides brings changed questions too. Questions written in ClassGuard are never replaced.
+- **Policies & Safety** > **ClassPulse** has the files and pictures for setting the panel up in Google. The help article **ClassGuard Panel in Google Slides** has every step.
+
+### Upgrade notes
+
+- The panel needs a one-time setup in Google Cloud and Google Admin by a super administrator. Everything else works without it.
+
+## [0.88.0] - 2027-01-02
+
+Ready-Made Slides, and a new start page for ClassPulse.
+
+### Added
+
+- **Ready-Made Slides**: 34 slides for the beginning, middle and end of a lesson, also by subject. Check several and add them at once, then change any word.
+- **Save as a Ready-Made Slide** shares one of your own slides with all staff.
+- **Use a PDF**: each page becomes a slide.
+- **Ask One Question** during class, without making a lesson first.
+- A website on a slide, which opens in a new tab, and a sound.
+- Search old sessions by lesson or class, and **Archive** the ones you're done with.
+
+### Changed
+
+- The ClassPulse start page begins with four ways to make a lesson. The published lessons and the numbers that were there are in the **Lesson Library**.
+
+### Upgrade notes
+
+- One migration (369), which also updates the help article.
+- New permissions **Share Ready-Made Slides**, which the built-in teacher role gets, and **Remove Shared Ready-Made Slides**. Adding them to a lesson only needs **ClassPulse lessons**.
 
 ## [0.87.0] - 2027-01-02
 

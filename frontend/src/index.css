@@ -168,3 +168,9 @@
     box-shadow: -6px 0 6px -6px rgb(15 23 42 / 0.25);
   }
 }
+
+/* The help panel slides in from the right. */
+@media (prefers-reduced-motion: no-preference) {
+  .help-panel[open] { animation: help-panel-in 0.2s ease-out; }
+}
+@keyframes help-panel-in { from { transform: translateX(100%); } }

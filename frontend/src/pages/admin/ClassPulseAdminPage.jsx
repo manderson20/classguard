@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import api from '../../lib/api';
 import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
+import SlidesPanelSetup from '../../components/classpulse/SlidesPanelSetup';
 
 const DEFAULTS = {
   classpulse_response_retention_days: '400',
@@ -131,6 +132,7 @@ export default function ClassPulseAdminPage() {
           {error && <span className="text-sm text-red-700">{error}</span>}
         </div>
       </form>
+      <SlidesPanelSetup />
     </div>
   );
 }

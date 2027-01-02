@@ -1,5 +1,5 @@
 -- Import-from-Google-Slides for ClassPulse lessons: imported decks become
--- image content-pages (Formative-style — slides render as images, questions
+-- image content-pages (slides render as images, questions
 -- interleave as separate pages), so teachers keep full creative control of
 -- the deck in Google Slides.
 ALTER TABLE classpulse_pages

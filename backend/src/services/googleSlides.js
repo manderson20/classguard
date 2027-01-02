@@ -3,7 +3,8 @@
 // presentations.readonly + drive.readonly, see google.js's setup header) and
 // converts each slide to a PNG stored on the screenshots volume. Slides
 // become pictures, and teachers add questions to them. Each page remembers its
-// slide, so that the lesson can be updated after the deck changes.
+// slide, so that the lesson can be updated after the deck changes. Questions that
+// were added in Google Slides come along (slidesPanel.js).
 
 const fs   = require('fs');
 const path = require('path');
@@ -11,6 +12,8 @@ const crypto = require('crypto');
 const { google } = require('googleapis');
 const { getImpersonatedAuth } = require('./google');
 const { query, withTransaction } = require('../db');
+const panel = require('./slidesPanel');
+const { drawingAllowed } = require('./classpulseQuestions');
 
 const SLIDES_SCOPES = ['https://www.googleapis.com/auth/presentations.readonly'];
 const DRIVE_SCOPES  = ['https://www.googleapis.com/auth/drive.readonly'];
@@ -56,7 +59,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // inside SLIDE_IMAGE_DIR (path.resolve + startsWith is the barrier CodeQL's
 // path-injection query recognizes; the regex alone is not).
 function resolveLessonDir(lessonId) {
-  if (!UUID_RE.test(String(lessonId))) throw new Error('Invalid lesson id');
+  // 'ready': slides that staff saved for everyone (readySlides.js)
+  if (lessonId !== 'ready' && !UUID_RE.test(String(lessonId))) throw new Error('Invalid lesson id');
   const dir = path.resolve(SLIDE_IMAGE_DIR, String(lessonId));
   if (!dir.startsWith(SLIDE_IMAGE_DIR + path.sep)) throw new Error('Invalid lesson id');
   return dir;
@@ -70,11 +74,12 @@ async function slidesFor(teacherEmail) {
 }
 
 async function readDeck(slides, presentationId) {
-  const { data } = await slides.presentations.get({ presentationId, fields: 'title,slides(objectId)' });
+  const { data } = await slides.presentations.get({ presentationId, fields: 'title,slides(objectId,pageElements(title,description))' });
   const ids = (data.slides || []).map(s => s.objectId);
   if (!ids.length) throw new Error('That presentation has no slides');
   if (ids.length > MAX_SLIDES) throw new Error(`This presentation has ${ids.length} slides, and ${MAX_SLIDES} is the most. Split it into parts.`);
-  return { title: data.title, ids };
+  const drawing = await drawingAllowed();
+  return { title: data.title, ids, questions: new Map(data.slides.map(s => [s.objectId, panel.questionOf(s, drawing)])) };
 }
 
 async function slidePicture(slides, presentationId, pageObjectId) {
@@ -98,20 +103,25 @@ const addPage = async (client, lessonId, position, presentationId, slideId, pict
 // the lesson stays as it was.
 async function importPresentation(teacherEmail, presentationId, lessonId, slides) {
   slides ||= await slidesFor(teacherEmail);
-  const { title, ids } = await readDeck(slides, presentationId);
+  const { title, ids, questions } = await readDeck(slides, presentationId);
   const pictures = [];
   for (const id of ids) pictures.push(await slidePicture(slides, presentationId, id));
 
+  const skipped = [];
   const pages = await withTransaction(async (client) => {
     const { rows: [{ last }] } = await client.query(
       'SELECT COALESCE(MAX(position), 0)::int AS last FROM classpulse_pages WHERE lesson_id = $1', [lessonId]);
     const created = [];
-    for (const [i, id] of ids.entries()) created.push(await addPage(client, lessonId, last + i + 1, presentationId, id, pictures[i]));
+    for (const [i, id] of ids.entries()) {
+      const page = await addPage(client, lessonId, last + i + 1, presentationId, id, pictures[i]);
+      if (await panel.sync(client, page.id, questions.get(id)) === 'skipped') skipped.push(page.position);
+      created.push(page);
+    }
     await client.query(
       'UPDATE classpulse_lessons SET google_presentation_id = $2, updated_at = now() WHERE id = $1', [lessonId, presentationId]);
     return created;
   });
-  return { title, imported: pages.length, pages };
+  return { title, imported: pages.length, skipped, pages };
 }
 
 // Brings a lesson up to date with the presentations it came from. Each slide gets
@@ -130,14 +140,14 @@ async function updateFromGoogle(teacherEmail, lessonId, slides) {
   slides ||= await slidesFor(teacherEmail);
   const work = [];
   for (const deck of decks) {
-    const { ids } = await readDeck(slides, deck);
+    const { ids, questions } = await readDeck(slides, deck);
     if (old.length) {
       if (old.length !== ids.length) {
         throw Object.assign(new Error('This lesson came from an older version of ClassGuard, and its slides no longer match the presentation one to one. Add the presentation again under Add Slide.'), { status: 409 });
       }
       old.forEach((p, i) => Object.assign(p, { google_presentation_id: deck, google_slide_id: ids[i] }));
     }
-    for (const id of ids) work.push({ deck, id, picture: await slidePicture(slides, deck, id) });
+    for (const id of ids) work.push({ deck, id, picture: await slidePicture(slides, deck, id), question: questions.get(id) });
   }
 
   const same = page => {
@@ -145,10 +155,11 @@ async function updateFromGoogle(teacherEmail, lessonId, slides) {
     return abs && fs.existsSync(abs) ? fs.readFileSync(abs) : null;
   };
   const order = [...pages];
-  let changed = 0, added = 0;
+  let changed = 0, added = 0, asked = 0;
+  const skipped = [];
   await withTransaction(async (client) => {
     let before = null; // the slide before this one in the presentation
-    for (const { deck, id, picture } of work) {
+    for (const { deck, id, picture, question } of work) {
       if (before?.google_presentation_id !== deck) before = null;
       let page = order.find(p => p.google_presentation_id === deck && p.google_slide_id === id);
       if (page) {
@@ -163,6 +174,9 @@ async function updateFromGoogle(teacherEmail, lessonId, slides) {
         const first = order.findIndex(p => p.google_presentation_id === deck);
         order.splice(before ? order.indexOf(before) + 1 : Math.max(first, 0), 0, page);
       }
+      const did = await panel.sync(client, page.id, question);
+      if (did === 'changed') asked += 1;
+      if (did === 'skipped') skipped.push(page);
       before = page;
     }
     if (added) {
@@ -175,7 +189,7 @@ async function updateFromGoogle(teacherEmail, lessonId, slides) {
     await client.query('UPDATE classpulse_lessons SET updated_at = now() WHERE id = $1', [lessonId]);
   });
   const gone = pages.filter(p => p.google_slide_id && !work.some(w => w.deck === p.google_presentation_id && w.id === p.google_slide_id));
-  return { changed, added, gone: gone.map(p => ({ id: p.id, number: order.indexOf(p) + 1 })) };
+  return { changed, added, questions: asked, skipped: skipped.map(p => order.indexOf(p) + 1), gone: gone.map(p => ({ id: p.id, number: order.indexOf(p) + 1 })) };
 }
 
 // Absolute path for serving a stored slide image; null if the stored value
