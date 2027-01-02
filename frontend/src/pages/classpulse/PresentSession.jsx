@@ -12,6 +12,7 @@ import { CardsOnScreen } from '../../components/classpulse/CardsBoard';
 import JoinCode from '../../components/classpulse/JoinCode';
 import { VideoOnScreen } from '../../components/classpulse/ClassVideo';
 import { VideoOff } from '../../components/classpulse/VideoPlayer';
+import SlideExtras from '../../components/classpulse/SlideExtras';
 import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
 // Classroom display screen view ("Show to Class") — a clean, anonymous, full-screen results
@@ -237,6 +238,7 @@ export default function PresentSession() {
 
         {!filmed && chosen && <OneAnswer {...chosen} picture={slide} />}
 
+        {!chosen && <SlideExtras page={currentPage} className="bg-white rounded-3xl shadow-sm border border-slate-200 px-5 sm:px-8 py-4" />}
         {!chosen && !filmed && currentPage && (currentPage.title || currentPage.body || !answersOnSlide || ink.length > 0) && (
           <div className="bg-white rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
             {currentPage.title && (

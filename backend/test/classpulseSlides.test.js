@@ -1,6 +1,5 @@
 /* global Response */
 // A lesson that is updated after its Google Slides presentation changed.
-/* global Response */
 process.env.JWT_SECRET ||= 'test-secret';
 const HAS_DB = !!process.env.DATABASE_URL;
 process.env.DATABASE_URL ||= 'postgresql://nobody@127.0.0.1:1/none';
@@ -41,10 +40,10 @@ test('an update keeps the questions, the order and what is gone in Google Slides
   const [, b, c] = await look();
   await query("INSERT INTO classpulse_questions (page_id, question_type, prompt, position) VALUES ($1, 'draw', 'Draw', 1)", [b.id]);
 
-  assert.deepEqual(await update(), { changed: 0, added: 0, gone: [] });
+  assert.deepEqual(await update(), { changed: 0, added: 0, questions: 0, skipped: [], gone: [] });
 
   deck = { z: 'zero', a: 'one', b: 'two, better', x: 'between', y: 'and more' }; // c is gone
-  assert.deepEqual(await update(), { changed: 1, added: 3, gone: [{ id: c.id, number: 6 }] });
+  assert.deepEqual(await update(), { changed: 1, added: 3, questions: 0, skipped: [], gone: [{ id: c.id, number: 6 }] });
   assert.deepEqual(await sees(), ['zero', 'one', 'two, better', 'between', 'and more', 'three', 'My own slide']);
   const pages = await look();
   assert.deepEqual(pages.map(p => p.position), [1, 2, 3, 4, 5, 6, 7]);
@@ -57,7 +56,7 @@ test('an update keeps the questions, the order and what is gone in Google Slides
   await forget();
   await assert.rejects(update(), /no longer match/);
   deck = { z: 'zero', a: 'one', b: 'two', x: 'between', y: 'and more', n: 'three' };
-  assert.deepEqual(await update(), { changed: 1, added: 0, gone: [] });
+  assert.deepEqual(await update(), { changed: 1, added: 0, questions: 0, skipped: [], gone: [] });
 
   // Google failing halfway changes nothing
   const before = await sees();
