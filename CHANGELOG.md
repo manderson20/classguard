@@ -12,6 +12,21 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.99.1] - 2027-01-02
+
+What the Chrome extension sees is **only saved for students**, also when the extension is installed for staff.
+
+### Changed
+
+- Pages, screenshots, Live View pictures and screen time from Chrome are saved or shown only for student accounts. Staff, teachers and administrators are left out, at school and away.
+- Chrome no longer looks for flagged words on the pages staff open, so those pages can't cause a safety alert.
+- Nothing changes for students. AI chats of staff still follow their own switch, which is off unless you turned it on. Website lookups on the school network are still logged for every device.
+
+### Upgrade notes
+
+- One migration (440), for the help article.
+- The update deletes nothing that was saved earlier. Older history and screenshots go when the times you chose for them are over.
+
 ## [0.99.0] - 2027-01-02
 
 **Web Activity** shows the sites, searches and videos that most students used, for one school or for all of them.
