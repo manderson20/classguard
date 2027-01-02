@@ -63,6 +63,8 @@ const ROUTES = {
   'GET parentReport/:studentId':         'one',
   'GET studentHistory/:studentId':       'one',
   'GET studentHistory/:studentId/export': 'one',
+  'GET webActivity/':                   'list',
+  'GET webActivity/export':             'list',
   'POST liveView/:studentId/start':      'one',
   'POST liveView/:studentId/stop':       'one',
   'POST liveView/:studentId/frame':      'one',
@@ -300,6 +302,13 @@ for (const who of ['bySchool', 'byOu']) {
     const { rows: [theirs] } = await query('SELECT id FROM generated_reports WHERE generated_by = $1 ORDER BY generated_at DESC LIMIT 1', [P.boss.id]);
     assert.equal((await go('GET reports/:id/download', 'GET', `/reports/${theirs.id}/download`)).status, 404);
     assert.equal((await call(who, 'GET', `/reports/${history[0].id}/download`)).status, 200);
+
+    // Top sites, searches and videos. More about them in webActivity.test.js.
+    for (const [route, url] of [['GET webActivity/', '/webActivity?kind=sites'], ['GET webActivity/export', '/webActivity/export?format=csv']]) {
+      const { status, text } = await go(route, 'GET', `${url}&from=${today}&to=${today}`);
+      assert.equal(status, 200, `${route}: ${text}`);
+      assert.doesNotMatch(text, /middle|sneaky|nowhere/i, route);
+    }
 
     // How staff use ClassGuard: only the staff of High.
     for (const [route, url] of [['GET analytics/usage', '/analytics/usage?days=7'], ['GET analytics/usage/people', '/analytics/usage/people?days=7'], ['GET analytics/usage/export.csv', '/analytics/usage/export.csv?tab=people']]) {

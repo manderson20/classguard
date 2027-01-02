@@ -54,7 +54,7 @@ const PAGES = {
   '/admin/policies': 'Policies', '/admin/policy-map': 'Policy Map', '/admin/filter-groups': 'Filter Groups', '/admin/groups': 'Groups',
   '/admin/blocklists': 'Blocklists', '/admin/categories': 'Categories', '/admin/import-websites': 'Import Website List', '/admin/site-review': 'Site Review',
   '/admin/unblurred-pictures': 'Unblurred Pictures', '/admin/passive-mode': 'Passive Mode', '/admin/screenshots': 'Screenshots',
-  '/admin/browser-history': 'Browser History', '/admin/chat': 'Chat Audit', '/admin/ai-chats': 'AI Chats', '/admin/device-view-audit': 'Device View Audit',
+  '/admin/browser-history': 'Browser History', '/admin/web-activity': 'Web Activity', '/admin/chat': 'Chat Audit', '/admin/ai-chats': 'AI Chats', '/admin/device-view-audit': 'Device View Audit',
   '/admin/impersonation-audit': 'Impersonation Audit', '/admin/ai': 'AI Classifier', '/admin/safety-alerts': 'Safety Alerts',
   '/admin/filter-bypass': 'Filter Bypass Alerts', '/admin/school-filters': 'School Filters', '/admin/unblock-requests': 'Unblock Requests',
   '/admin/infoseciq': 'Infosec IQ', '/admin/classpulse': 'WingBeat Admin', '/admin/student-cards': 'Student Cards',

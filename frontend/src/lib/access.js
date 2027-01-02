@@ -56,6 +56,7 @@ export const PAGE_ACCESS = {
   '/admin/passive-mode':        'passive_results.view',
   '/admin/screenshots':         'screenshots.view',
   '/admin/browser-history':     'browser_history.view',
+  '/admin/web-activity':        'web_activity.view',
   '/admin/chat':                'chat_audit.view',
   '/admin/ai-chats':            ['ai_chats.view', 'ai_chats_staff.view', 'ai_chat_settings.view'],
   '/admin/ai-chats/:id':        ['ai_chats.view', 'ai_chats_staff.view'],
@@ -194,7 +195,7 @@ export const PAGES_IN_PLACES = new Set([
   '/penalty-box', '/admin/users', '/admin/users/:userId', '/admin/unblock-requests', '/admin/screenshots',
   '/admin/filter-bypass', '/admin/ai-chats', '/admin/ai-chats/:id', '/admin/browser-history', '/admin/screen-time',
   '/classes', '/classes/:classId', '/classes/:classId/lesson', '/admin', '/admin/chat', '/fleet/mac-app-use', '/admin/reports',
-  '/admin/usage',
+  '/admin/usage', '/admin/web-activity',
 ]);
 
 // The same as can(), or through a limited role.
