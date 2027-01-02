@@ -56,27 +56,31 @@ async function open() {
     args: ['--no-proxy-server', '--no-sandbox', '--host-resolver-rules=MAP *:80 127.0.0.1:4556, MAP *:443 127.0.0.1:4557, EXCLUDE 127.0.0.1',
       '--ignore-certificate-errors', `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
   });
+  chrome.setDefaultTimeout(5000);
   worker = chrome.serviceWorkers()[0] || await chrome.waitForEvent('serviceworker');
   await sleep(2);
   const token = `x.${Buffer.from(JSON.stringify({ exp: 4e9 })).toString('base64')}.x`;
   await worker.evaluate(cg_jwt => self.chrome.storage.local.set({ cg_jwt, cg_user: { id: 'u', role: 'student' } }), token);
 }
 const sync = () => worker.evaluate(() => { self.chrome.alarms.onAlarm.dispatch({ name: 'cg-policy-sync' }); });
-const act  = (f, arg) => worker.evaluate(f, arg);
+// Chrome doesn't always answer, such as while a window is changing.
+const inTime = (work) => Promise.race([work, sleep(5).then(() => { throw new Error('no answer'); })]);
+const act  = (f, arg) => inTime(worker.evaluate(f, arg));
 const windows = () => act(async () => (await self.chrome.windows.getAll({ populate: true }))
   .map(w => ({ id: w.id, state: w.state, focused: w.focused, tabs: w.tabs.map(t => t.pendingUrl || t.url) })));
 const page = (address) => chrome.pages().find(p => p.url().startsWith(address));
 
 // ---- Results ----
 let failed = 0;
+setTimeout(() => { console.log('Took too long'); process.exit(1); }, 300_000).unref();
 async function check(what, test, seconds = 15) {
   let good = false;
   for (let i = 0; i < seconds * 4 && !good; i++) {
-    good = await Promise.resolve().then(test).catch(() => false);
+    good = await Promise.resolve().then(() => inTime(Promise.resolve(test()))).catch(() => false);
     if (!good) await sleep(0.25);
   }
   if (!good) failed++;
-  console.log(`${good ? 'ok    ' : 'FAILED'} ${what}`);
+  console.log(`${good ? 'ok    ' : 'FAILED'} ${what} (${Math.round(performance.now() / 1000)} s)`);
   if (!good) console.log('      ', JSON.stringify(await windows().catch(() => null)), JSON.stringify(server.events.map(e => `${e.event_type} ${e.detail}`)));
 }
 // One window with one tab, on the test, over the whole screen and in front.
