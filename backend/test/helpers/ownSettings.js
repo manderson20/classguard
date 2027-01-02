@@ -4,8 +4,8 @@
 const db = require('../../src/db');
 
 module.exports = values => {
-  const real = db.query;
-  db.query = (sql, params) => {
+  const real = db.pool.query.bind(db.pool); // db.query goes through it too
+  db.pool.query = (sql, params) => {
     const key = typeof sql === 'string' && /FROM settings WHERE key = /i.test(sql) ? sql.match(/key = '([^']+)'/)?.[1] || params?.[0] : null;
     return key && Object.hasOwn(values, key)
       ? Promise.resolve({ rows: values[key] === null ? [] : [{ key, value: values[key] }] }) : real(sql, params);

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_blank">
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 14px; font: 14px/1.45 Roboto, Arial, sans-serif; color: #0f172a; }
+  h1 { font-size: 16px; margin: 0 0 2px; }
+  p { margin: 0 0 12px; color: #475569; }
+  .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 14px; }
+  button, .open { font: inherit; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; padding: 8px 10px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #1d4ed8; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 1px; }
+  button:disabled { opacity: .55; cursor: default; }
+  .kinds button { text-align: left; font-weight: 500; }
+  .kinds button[aria-pressed=true] { background: #dbeafe; border-color: #1d4ed8; color: #1e3a8a; }
+  label, .name { display: block; font-weight: 500; margin: 0 0 4px; }
+  input[type=text], input[type=number], textarea { font: inherit; width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 9px; margin-bottom: 12px; background: #fff; color: inherit; }
+  textarea { min-height: 62px; resize: vertical; }
+  .row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .row input[type=text] { margin: 0; flex: 1; min-width: 0; }
+  .row input[type=radio] { width: 18px; height: 18px; margin: 0; accent-color: #15803d; }
+  .row button { padding: 5px 9px; border: 0; }
+  .link { border: 0; padding: 4px 0; color: #1d4ed8; background: none; margin-bottom: 10px; }
+  .main { background: #1d4ed8; border-color: #1d4ed8; color: #fff; font-weight: 500; }
+  .wide { width: 100%; margin-bottom: 8px; }
+  .open { display: block; text-align: center; text-decoration: none; margin-top: 10px; color: #1d4ed8; font-weight: 500; }
+  #message { min-height: 21px; margin: 4px 0 8px; }
+  #message.bad { color: #b91c1c; }
+  #message.good { color: #15803d; }
+  hr { border: 0; border-top: 1px solid #e2e8f0; margin: 12px 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1 id="title">Question for This Slide</h1>
+<p id="where">Click a slide to begin.</p>
+<form id="form" hidden>
+  <span class="name" id="how">How Students Answer</span>
+  <div class="kinds" id="kinds" role="group" aria-labelledby="how"></div>
+  <div id="fields" hidden>
+    <label for="prompt">Question</label>
+    <textarea id="prompt" maxlength="2000"></textarea>
+    <div id="choices"></div>
+    <div id="numbers" hidden>
+      <label for="answer">Right Answer (Optional)</label><input id="answer" type="text" inputmode="decimal">
+      <label for="margin">Also Right Within (Optional)</label><input id="margin" type="text" inputmode="decimal">
+    </div>
+    <div id="words" hidden><label for="accept">Right Answers (Optional, One on Each Line)</label><textarea id="accept"></textarea></div>
+    <div id="worth"><label for="points">Points (Optional)</label><input id="points" type="number" min="0" max="1000" step="any"></div>
+    <button class="main wide" id="save">Add to This Slide</button>
+    <button type="button" class="wide" id="cancel" hidden>Cancel</button>
+    <button type="button" class="wide" id="remove" hidden>Remove Question</button>
+  </div>
+</form>
+<div id="message" role="status"></div>
+<hr>
+<p>When your questions are ready, open the presentation in ClassGuard. It makes a lesson, or updates the one you have.</p>
+<a class="open" id="open" href="<?= link ?>" rel="noopener">Open in ClassGuard</a>
+<script>
+  var KINDS = [
+    ['multiple_choice', 'Multiple Choice', 'Choose the right answer.'], ['true_false', 'True / False', 'True or false?'],
+    ['short_answer', 'Short Answer', 'Type your answer.'], ['number', 'Number', 'Type a number.'],
+    ['draw', 'Draw', 'Draw your answer on the slide.'], ['drag', 'Drag', 'Drag the marker to your answer.'],
+    ['poll', 'Poll', 'What do you think?']];
+  var MOST = 8;
+  var slide = null, kind = null, choices = [], dirty = false, busy = false;
+  var $ = function (id) { return document.getElementById(id); };
+  var named = function (value) { return KINDS.filter(function (k) { return k[0] === value; })[0]; };
+  var hasChoices = function () { return ['multiple_choice', 'true_false', 'poll'].indexOf(kind) >= 0; };
+
+  function say(text, how) { $('message').textContent = text; $('message').className = how || ''; }
+  function touched() { dirty = true; $('cancel').hidden = false; say('Slide ' + slide.number + ' isn’t saved yet.'); }
+  function make(tag, props) { return Object.assign(document.createElement(tag), props); }
+
+  function drawChoices() {
+    var box = $('choices'), fixed = kind === 'true_false';
+    box.textContent = '';
+    if (!hasChoices()) return;
+    box.appendChild(make('span', { className: 'name', textContent: kind === 'poll' ? 'Choices' : 'Choices (Mark the Right One)' }));
+    choices.forEach(function (c, i) {
+      var row = make('div', { className: 'row' });
+      if (kind !== 'poll') {
+        var mark = make('input', { type: 'radio', name: 'right', checked: c.right });
+        mark.setAttribute('aria-label', 'Choice ' + (i + 1) + ' is right');
+        mark.onchange = function () { choices.forEach(function (x) { x.right = x === c; }); touched(); };
+        row.appendChild(mark);
+      }
+      var text = make('input', { type: 'text', value: c.text, maxLength: 300, readOnly: fixed, placeholder: 'Choice ' + (i + 1) });
+      text.setAttribute('aria-label', 'Choice ' + (i + 1));
+      text.oninput = function () { c.text = text.value; touched(); };
+      row.appendChild(text);
+      if (!fixed && choices.length > 2) {
+        var out = make('button', { type: 'button', textContent: '×', title: 'Remove' });
+        out.setAttribute('aria-label', 'Remove choice ' + (i + 1));
+        out.onclick = function () { choices.splice(i, 1); touched(); drawChoices(); };
+        row.appendChild(out);
+      }
+      box.appendChild(row);
+    });
+    if (!fixed && choices.length < MOST) {
+      var more = make('button', { type: 'button', className: 'link', textContent: 'Add a Choice' });
+      more.onclick = function () { choices.push({ text: '', right: false }); drawChoices(); box.querySelectorAll('.row input[type=text]')[choices.length - 1].focus(); };
+      box.appendChild(more);
+    }
+  }
+
+  function choose(value) {
+    var before = named(kind), prompt = $('prompt').value.trim();
+    if (!prompt || (before && prompt === before[2])) $('prompt').value = named(value)[2];
+    if (value === 'true_false') choices = [{ text: 'True', right: false }, { text: 'False', right: false }];
+    else if (kind === 'true_false' || choices.length < 2) choices = [{ text: '', right: false }, { text: '', right: false }];
+    kind = value;
+    show();
+  }
+
+  function show() {
+    KINDS.forEach(function (k) { $('kind-' + k[0]).setAttribute('aria-pressed', String(k[0] === kind)); });
+    $('fields').hidden = !kind;
+    $('numbers').hidden = kind !== 'number';
+    $('words').hidden = kind !== 'short_answer';
+    $('worth').hidden = kind === 'poll';
+    drawChoices();
+  }
+
+  function load(next) {
+    slide = next; dirty = false; $('cancel').hidden = true;
+    $('form').hidden = !next;
+    $('where').textContent = next ? 'Slide ' + next.number : 'Click a slide to begin.';
+    if (!next) return;
+    var q = next.question || {};
+    kind = named(q.kind) ? q.kind : null;
+    choices = (q.choices || []).map(function (c) { return { text: c.text, right: c.right === true }; });
+    $('prompt').value = q.prompt || '';
+    $('answer').value = q.answer === undefined ? '' : q.answer;
+    $('margin').value = q.margin === undefined ? '' : q.margin;
+    $('accept').value = (q.accept || []).join('\n');
+    $('points').value = q.points === undefined ? '' : q.points;
+    $('save').textContent = next.question ? 'Save Changes' : 'Add to This Slide';
+    $('remove').hidden = !next.question;
+    show();
+  }
+
+  function work(on) { busy = on; $('save').disabled = $('remove').disabled = on; }
+  function failed(e) { work(false); say(e.message || 'Google Slides didn’t answer. Try again.', 'bad'); }
+
+  // Which slide is open only Google knows, so ask when the teacher comes back to the panel
+  function look(force) {
+    if (busy || (dirty && !force)) return;
+    busy = true;
+    google.script.run.withFailureHandler(failed).withSuccessHandler(function (next) {
+      busy = false;
+      if (dirty && !force) return;
+      if (force || !slide || !next || next.id !== slide.id || JSON.stringify(next.question) !== JSON.stringify(slide.question)) {
+        if (!force) say('');
+        load(next);
+      } else if (next.number !== slide.number) { slide.number = next.number; $('where').textContent = 'Slide ' + next.number; }
+    }).current();
+  }
+
+  function question() {
+    var q = { version: 1, kind: kind, prompt: $('prompt').value.trim() };
+    if (!q.prompt) throw new Error('Write your question first.');
+    if (hasChoices()) {
+      q.choices = choices.map(function (c) { return { text: c.text.trim(), right: kind !== 'poll' && c.right }; }).filter(function (c) { return c.text; });
+      if (q.choices.length < 2) throw new Error('Write at least two choices.');
+    }
+    var number = function (id, name) {
+      var text = $(id).value.trim();
+      if (!text) return undefined;
+      if (!isFinite(Number(text))) throw new Error(name + ' has to be a number.');
+      return Number(text);
+    };
+    if (kind === 'number') { q.answer = number('answer', 'The right answer'); q.margin = number('margin', 'The second field'); }
+    if (kind === 'short_answer') q.accept = $('accept').value.split('\n').map(function (t) { return t.trim(); }).filter(Boolean);
+    if (kind !== 'poll') q.points = number('points', 'Points');
+    return JSON.parse(JSON.stringify(q)); // without what wasn't filled in
+  }
+
+  KINDS.forEach(function (k) {
+    var b = make('button', { type: 'button', id: 'kind-' + k[0], textContent: k[1] });
+    b.onclick = function () { choose(k[0]); touched(); };
+    $('kinds').appendChild(b);
+  });
+  $('form').addEventListener('input', touched);
+  $('cancel').onclick = function () { say(''); look(true); };
+  $('form').onsubmit = function (e) {
+    e.preventDefault();
+    var q;
+    try { q = question(); } catch (err) { return say(err.message, 'bad'); }
+    work(true); say('Saving…');
+    google.script.run.withFailureHandler(failed).withSuccessHandler(function () {
+      work(false); dirty = false; say('Saved on slide ' + slide.number + '.', 'good'); look(true);
+    }).save(slide.id, q, 'ClassGuard: ' + named(kind)[1] + '\n' + q.prompt.slice(0, 80));
+  };
+  $('remove').onclick = function () {
+    work(true); say('Removing…');
+    google.script.run.withFailureHandler(failed).withSuccessHandler(function () {
+      work(false); say('Removed.', 'good'); look(true);
+    }).remove(slide.id);
+  };
+  window.addEventListener('focus', function () { look(); });
+  document.body.addEventListener('mouseenter', function () { look(); });
+  look();
+</script>
+</body>
+</html>

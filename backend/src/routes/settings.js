@@ -14,6 +14,7 @@ const teacherUtilization  = require('../services/teacherUtilization');
 const evidenceRetention   = require('../services/evidenceRetention');
 const { SECRET_KEY }      = require('../services/storedSecrets');
 const signIns             = require('../services/signIns');
+const slidesPanel         = require('../services/slidesPanel');
 const usageRetention      = require('../services/usageRetention');
 const { hasControl, isServerList } = require('../services/hostConfig');
 
@@ -397,6 +398,14 @@ router.get('/classpulse-admin', ...classpulseAuth, async (req, res) => {
   } catch (err) {
     console.error('[settings] classpulse GET error:', err);
     res.status(500).json({ error: 'Failed to load ClassPulse settings' });
+  }
+});
+
+// The files and address for setting up the panel in Google Slides
+router.get('/slides-panel', ...classpulseAuth, async (req, res) => {
+  try { res.json(await slidesPanel.files()); } catch (err) {
+    console.error('[settings] slides panel error:', err);
+    res.status(500).json({ error: 'The files couldn’t be made' });
   }
 });
 
