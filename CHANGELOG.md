@@ -22,6 +22,7 @@ A new page moves your ClassHawk to another **web address** without cutting anyon
 - Before the switch, ClassHawk checks that the new name leads to the same server with a trusted certificate. If the current name is in ClassHawk's own DNS, one click adds the new one there.
 - **Devices and People** counts who uses which address, and lists the devices that still use the old one.
 - Chrome (extension 0.0.52) moves to the new address by itself. If it can't reach that address, it stays on the old one.
+- It finds DHCP options and DNS records in which someone typed the old address, and says what changes for Wi-Fi. NAS clients, their secrets and the UniFi profile stay the same.
 - Staff who still open the old address see a bar with the new one.
 - Permission **Site Address**, to view or edit. Super admins have it. Add it to other roles yourself.
 

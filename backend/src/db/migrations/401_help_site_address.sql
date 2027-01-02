@@ -19,12 +19,18 @@ Open **High Availability > Site Address**. With more than one server, every serv
    - **Google Admin:** the installation URL and the policy of the Chrome extension.
    - **Macs:** the new profile for your MDM.
    - **Windows and Linux:** run the new installer over the app that is there.
-   - **Wi-Fi and VPN:** the new profile, or the new name.
+   - **Wi-Fi and VPN:** the new profile, or the new name where someone typed a **Domain** in Google Admin, your MDM or on a device.
    - **Printed student cards:** they keep working on the My Lesson page. Only iPads that open a card with the Camera app need the old address.
 7. **Devices and People** counts who uses which address. **Show What Is Left** has the names. **Not Seen Yet** means that a device was in use in the month before the change, but not since then, such as a Chromebook in a drawer.
-8. **Remove the Old Address** when nothing uses it any more. This can't be undone. Then you can delete its DNS record.
+8. **Remove the Old Address** when nothing uses it any more. It lists DHCP options and DNS records in which someone typed the old name: change those first. This can't be undone. Then you can delete its DNS record.
 
 **Going back:** **Go Back to the Old Address** undoes the switch at any time before you remove the old address. Before the switch, **Cancel Change** ends it.
+
+**Network Access (RADIUS), DHCP and DNS**
+- NAS clients, their secrets and the UniFi profile stay the same. They use IP addresses.
+- Your Wi-Fi certificate authority and the certificates of your devices stay the same.
+- The Wi-Fi sign-in uses the same certificate as the website. iPhones that joined by hand may ask once to trust the new one, as they do after a renewal.
+- DHCP gives out IP addresses, so devices keep the same DNS servers.
 
 **Good to know**
 - Screens, bookmarks and other programs that someone set up with the old address have to be changed by hand. Zabbix usually connects to the server's IP address, which stays the same.

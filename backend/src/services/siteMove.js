@@ -346,6 +346,20 @@ async function byHand() {
   return Object.keys(has).filter(key => has[key]);
 }
 
+// DHCP options and DNS records in which someone typed the old name. The record of
+// the old name itself isn't one of them: it stays until the end. Both can hold a name
+// with a dot at the end, in capitals or in a longer value such as a web address.
+async function typedIn(row) {
+  const { rows } = await query(
+    `SELECT 'dhcp' AS place, COALESCE(option_label, option_name) AS name, option_data AS value FROM dhcp_options WHERE is_active
+     UNION ALL SELECT 'dhcpv6', COALESCE(option_label, option_name), option_data FROM dhcp_options_v6 WHERE is_active
+     UNION ALL SELECT 'dns', CASE WHEN r.name = '@' THEN z.name ELSE r.name || '.' || z.name END, r.value
+       FROM dns_zone_records r JOIN dns_zones z ON z.id = r.zone_id WHERE r.is_active AND z.is_active AND r.type <> 'A' AND r.type <> 'AAAA'`);
+  return rows.filter(r => holdsName(r.value, row.move_from));
+}
+// Not in a longer name, such as old.example.org in my-old.example.org.
+const holdsName = (value, name) => (String(value).toLowerCase().match(/[a-z0-9.-]+/g) || []).some(word => word.replace(/^\.+|\.+$/g, '') === name);
+
 const TICKS = ['google_sign_in', 'google_admin', 'mac_profile', 'pc_installer', 'wifi_profile', 'wifi_password', 'vpn_profile', 'student_cards'];
 async function tick(key, done) {
   if (!TICKS.includes(key)) throw new MoveError('Unknown step');
@@ -373,7 +387,7 @@ async function status() {
   };
   if (!row.move_to) return { ...base, move: null };
   const { getGoogleConfig } = require('./googleSignIn');
-  const [google, hand, uses, servers] = await Promise.all([getGoogleConfig(), byHand(), counts(row), serversOnOldName(row)]);
+  const [google, hand, uses, servers, typed] = await Promise.all([getGoogleConfig(), byHand(), counts(row), serversOnOldName(row), typedIn(row)]);
   const covered = certificateNames(row.cert_pem);
   return {
     ...base,
@@ -382,13 +396,13 @@ async function status() {
       certificate: covered.includes(row.move_from) && covered.includes(row.move_to),
       provider: row.provider, error: row.last_error,
       records: (row.manual_challenge?.records || []).map(({ recordName, recordValue }) => ({ recordName, recordValue })),
-      google: !!google.clientId, done: row.move_done, by_hand: hand, uses, servers_on_old_name: servers,
+      google: !!google.clientId, done: row.move_done, by_hand: hand, typed_in: typed, uses, servers_on_old_name: servers,
     },
   };
 }
 
 module.exports = {
-  MoveError, cleanDomain, hostOf, parentOf, names, namesOf, certNames, certificateNames, forDevices, current, forget,
+  MoveError, cleanDomain, hostOf, parentOf, names, namesOf, certNames, certificateNames, holdsName, forDevices, current, forget,
   start, checkDns, compareDns, reach, isToken, addOwnRecord, switchTo, goBack, cancel, finish,
   watch, callerOf, remaining, tick, googleWorked, status,
 };

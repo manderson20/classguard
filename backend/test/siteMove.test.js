@@ -68,6 +68,11 @@ test('the new name has to lead to where the old one does', () => {
   assert.equal(move.compareDns([outside(null, null)]).ok, false);
 });
 
+test('the old name is found in what someone typed, and not in longer names', () => {
+  for (const value of [OLD, `${OLD}.`, OLD.toUpperCase(), `https://${OLD}/wpad.dat`, `10.0.0.1, ${OLD}`, `0 5 443 ${OLD}.`]) assert.ok(move.holdsName(value, OLD), value);
+  for (const value of ['10.0.0.1', `my-${OLD}`, `www.${OLD}`, `${OLD}.net`, 'example.org', '', null]) assert.ok(!move.holdsName(value, OLD), String(value));
+});
+
 test('a request is counted for the device or person it came from', () => {
   const ask = (originalUrl, { body, user, origin } = {}) => move.callerOf({ originalUrl, body, user, get: () => origin });
   assert.deepEqual(ask('/api/v1/extension/heartbeat', { body: { device_id: 'abc-1' }, user: { userId: 'u1' } }), ['chromebook', 'abc-1']);

@@ -89,6 +89,9 @@ function CertificateStep({ move, may, requesting }) {
     <Step number={2} title="Certificate for Both Addresses" done={move.certificate}
       status={<Status kind={move.certificate ? 'good' : 'off'}>{move.certificate ? 'Ready' : 'Not Yet'}</Status>}>
       {!move.certificate && <Text>One free certificate with both names, for every server. The current one stays until it is there.</Text>}
+      {!move.certificate && move.by_hand.some(k => k.startsWith('wifi_')) && (
+        <Text>Wi-Fi sign-in uses this certificate, too. iPhones that joined by hand may ask once to trust it, now and when you remove the old address. NAS clients, their secrets and the UniFi profile stay the same.</Text>
+      )}
       {!move.certificate && move.records.length > 0 && (
         <>
           <Text>Add {move.records.length === 1 ? 'this TXT record' : 'these TXT records'} to your public DNS. Then wait a few minutes.</Text>
@@ -173,7 +176,7 @@ const PLACES = {
   mac_profile: ['Macs: Profile in Your MDM', () => <Text>Download the profile again from <Link to="/fleet/mac-app" className="text-primary-700 underline">Mac App</Link> and replace the one in Mosyle or your other MDM. Macs move over when they get it. If you installed by script, run the new script.</Text>],
   pc_installer: ['Windows and Linux: Installer', () => <Text>Download it again from <Link to="/fleet/pc-app" className="text-primary-700 underline">Windows &amp; Linux App</Link> and run it on each computer, over the app that is there.</Text>],
   wifi_profile: ['Wi-Fi With Certificates: Profile in Your MDM', () => <Text>Download the profile again from <Link to="/admin/radius" className="text-primary-700 underline">Network Access</Link> and replace the one in your MDM. Do it while both addresses work: the new one accepts both names.</Text>],
-  wifi_password: ['Wi-Fi With a Password', move => <Text>On phones and laptops where someone typed a <strong>Domain</strong> for the Wi-Fi, change it to {move.to}. It changes when you remove the old address.</Text>],
+  wifi_password: ['Wi-Fi With a Password', move => <Text>In Wi-Fi settings in Google Admin, in your MDM or on a device where someone typed a <strong>Domain</strong> or server name, change it to {move.to}. Both names work until you remove the old address.</Text>],
   vpn_profile: ['VPN: Certificate Address', move => <><Text>Change the SCEP address in your MDM&apos;s VPN profile.</Text><Value>{`https://${move.to}/scep/`}</Value></>],
   student_cards: ['Printed Student Cards', () => <Text>Cards keep working on the My Lesson page. Only iPads that open a card with the Camera app need the old address. You can keep it until the cards end, or print new ones under <Link to="/admin/student-cards" className="text-primary-700 underline">Student Cards</Link>.</Text>],
 };
@@ -256,15 +259,19 @@ function DevicesStep({ number, move }) {
   );
 }
 
+const TYPED = { dhcp: ['DHCP Option', '/admin/dhcp'], dhcpv6: ['DHCPv6 Option', '/admin/dhcpv6'], dns: ['DNS Record', '/admin/dns/records'] };
+
 function RemoveStep({ number, move, may }) {
   const finish = useDo('finish');
   const uses = Object.values(move.uses);
   const old = uses.reduce((n, u) => n + u.old, 0), unseen = uses.reduce((n, u) => n + u.unseen, 0);
   const open = move.by_hand.filter(k => !move.done[k]).map(k => PLACES[k][0]);
+  const typed = move.typed_in.length;
   const remove = async () => {
     const left = [
       old && `${old} still ${old === 1 ? 'uses' : 'use'} the old address.`,
       unseen && `${unseen} ${unseen === 1 ? "hasn't" : "haven't"} been seen since the change began.`,
+      typed && `${typed} DHCP or DNS ${typed === 1 ? 'setting has' : 'settings have'} the old address.`,
       open.length && `Not checked off: ${open.join(', ')}.`,
     ].filter(Boolean);
     if (await ask({
@@ -280,7 +287,17 @@ function RemoveStep({ number, move, may }) {
     <Step number={number} title="Remove the Old Address" later={!move.switched_at}>
       <Text>There is no hurry. Wait until nothing uses it, for a few weeks if you can. Afterwards, you can delete its DNS record.</Text>
       {move.servers_on_old_name.length > 0 && <p className="text-sm text-amber-700">Keep the old DNS record: {move.servers_on_old_name.join(', ')} uses it to connect to your other servers.</p>}
-      {may && move.switched_at && <div><button type="button" className={old || unseen || open.length ? 'btn-secondary' : 'btn-danger'} disabled={finish.isPending} onClick={remove}>{finish.isPending ? 'Removing…' : 'Remove Old Address'}</button></div>}
+      {move.switched_at && move.typed_in.length > 0 && (
+        <div className="flex flex-col gap-2 text-sm">
+          <p className="text-amber-700">Change these first. Someone typed the old address there:</p>
+          <ul className="flex flex-col gap-1 text-slate-700">
+            {move.typed_in.map(t => (
+              <li key={`${t.place} ${t.name} ${t.value}`} className="break-words"><Link to={TYPED[t.place][1]} className="tap text-primary-700 underline">{TYPED[t.place][0]}</Link>: {t.name}, {t.value}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {may && move.switched_at && <div><button type="button" className={typed || old || unseen || open.length ? 'btn-secondary' : 'btn-danger'} disabled={finish.isPending} onClick={remove}>{finish.isPending ? 'Removing…' : 'Remove Old Address'}</button></div>}
       <Failed error={finish.error} />
     </Step>
   );
