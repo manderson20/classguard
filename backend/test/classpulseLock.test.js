@@ -99,11 +99,11 @@ test('what students can do besides the lesson', { skip: !HAS_DB }, async t => {
   await pulse.setAccess(made, picked, who);
   let got = await policy();
   assert.equal(got.mode, 'lesson');
-  assert.ok(got.resolvedAllowDomains.includes('book.example.org'));
+  assert.ok(got.resolvedAllowDomains.some(d => d === 'book.example.org'));
   assert.ok(got.lessonOpenUrls.some(u => u.includes('/pulse/')));
   assert.equal((await pulse.lastAccess(teacher.id)).access, 'websites');
   await allowSite(cls.id, { site: 'notes.example.org' });
-  assert.ok((await policy()).resolvedAllowDomains.includes('notes.example.org'), 'Allow in Class');
+  assert.ok((await policy()).resolvedAllowDomains.some(d => d === 'notes.example.org'), 'Allow in Class');
   await pulse.setAccess(await now(), await read({ access: 'tab' }), who);
   assert.equal((await policy()).mode, 'standard', 'the class’s own filter is back');
   await pulse.setAccess(await now(), picked, who);
