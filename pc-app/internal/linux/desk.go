@@ -18,6 +18,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/dpms"
 	"github.com/jezek/xgb/randr"
+	"github.com/jezek/xgb/res"
 	"github.com/jezek/xgb/screensaver"
 	"github.com/jezek/xgb/xproto"
 
@@ -59,7 +60,7 @@ func connect() (*display11, error) {
 		conn.Close()
 		return nil, fmt.Errorf("a screen with %d bits of color", info.RootDepth)
 	}
-	for _, init := range []func(*xgb.Conn) error{randr.Init, screensaver.Init, dpms.Init} {
+	for _, init := range []func(*xgb.Conn) error{randr.Init, screensaver.Init, dpms.Init, res.Init} {
 		_ = init(conn) // has() says later whether it's there
 	}
 	return &display11{Conn: conn, root: info.Root, info: info, atoms: map[string]xproto.Atom{}}, nil
@@ -141,7 +142,19 @@ func (d *Desk) class(w xproto.Window) string {
 	return ""
 }
 
+// pid asks the X server whose window it is. Windows say so themselves too, but
+// not those of every app.
 func (d *Desk) pid(w xproto.Window) int {
+	if d.x.has("X-Resource") {
+		ask := []res.ClientIdSpec{{Client: uint32(w), Mask: res.ClientIdMaskLocalClientPID}}
+		if reply, err := res.QueryClientIds(d.x.Conn, 1, ask).Reply(); err == nil {
+			for _, id := range reply.Ids {
+				if len(id.Value) > 0 && id.Value[0] != 0 {
+					return int(id.Value[0])
+				}
+			}
+		}
+	}
 	if n := d.x.numbers(w, "_NET_WM_PID"); len(n) > 0 {
 		return int(n[0])
 	}

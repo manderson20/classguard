@@ -190,27 +190,26 @@ AsStudent 'cmd /c start chrome --no-first-run about:blank'; Start-Sleep 8
 WaitFor 2 'Chrome stays open' { (Theirs 'chrome.exe') -ge 1 }
 Tell @{ control = @{ chrome_only = $false } }
 
-# A lockdown test closes everything else. Notepad has unsaved work, so it asks.
-AsStudent 'notepad.exe'; AsStudent 'mspaint.exe'; AsStudent 'calc.exe'; AsStudent 'explorer.exe C:\try'; Start-Sleep 6
+# A lockdown test closes everything else. Paint has an unsaved drawing, so it asks.
+AsStudent 'notepad.exe'; AsStudent 'calc.exe'; AsStudent 'explorer.exe C:\try'; Start-Sleep 4; AsStudent 'mspaint.exe'; Start-Sleep 6
 WaitFor 20 'apps open before the test' { (Theirs 'notepad.exe') -ge 1 -and (Theirs 'mspaint.exe') -ge 1 }
-AsStudent 'notepad.exe'; Start-Sleep 4
-Click 400 300; TypeText 'my essay'; Start-Sleep 1; Picture before-test
+Click 400 300; Start-Sleep 1; Picture before-test
 $calculator = Get-Process -IncludeUserName | Where-Object { $_.UserName -like '*\student' -and $_.ProcessName -match '^(calc|win32calc|CalculatorApp)$' } | Select-Object -First 1
 Write-Host "calculator: $($calculator.ProcessName)"
 Tell @{ control = @{ test = @{ id = 't1'; seconds = 600; allowed_apps = @('calc.exe', 'win32calc.exe', 'calculatorapp.exe') } } }
 Start-Sleep 3; Picture test-warning
-WaitFor 1 'the student gets time to save' { (Theirs 'mspaint.exe') -ge 1 }
-WaitFor 25 'then other apps close' { (Theirs 'mspaint.exe') -eq 0 }
+WaitFor 1 'the student gets time to save' { (Theirs 'notepad.exe') -ge 1 }
+WaitFor 25 'then other apps close' { (Theirs 'notepad.exe') -eq 0 }
 Picture test-asking
 Start-Sleep 18; Picture during-test
-WaitFor 2 'unsaved work stays open, out of sight' { (Theirs 'notepad.exe') -ge 1 }
-AsStudent 'mspaint.exe'; Start-Sleep 5
-WaitFor 5 'a new app closes at once' { (Theirs 'mspaint.exe') -eq 0 }
+WaitFor 2 'unsaved work stays open, out of sight' { (Theirs 'mspaint.exe') -ge 1 }
+AsStudent 'notepad.exe'; Start-Sleep 5
+WaitFor 5 'a new app closes at once' { (Theirs 'notepad.exe') -eq 0 }
 WaitFor 2 'Chrome stays open' { (Theirs 'chrome.exe') -ge 1 }
 if ($calculator) { WaitFor 2 'the calculator stays open' { (Theirs $calculator.ProcessName) -ge 1 } }
 Tell @{ control = @{ test = $null } }; Start-Sleep 2
-AsStudent 'mspaint.exe'; Start-Sleep 5
-WaitFor 10 'apps open again after the test' { (Theirs 'mspaint.exe') -ge 1 }
+AsStudent 'notepad.exe'; Start-Sleep 5
+WaitFor 10 'apps open again after the test' { (Theirs 'notepad.exe') -ge 1 }
 Get-Process mspaint, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force
 
