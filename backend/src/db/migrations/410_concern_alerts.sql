@@ -37,9 +37,3 @@ CREATE TABLE IF NOT EXISTS safety_matches (
 );
 CREATE INDEX IF NOT EXISTS safety_matches_alert ON safety_matches (screenshot_id, created_at);
 CREATE INDEX IF NOT EXISTS safety_matches_rule  ON safety_matches (rule, created_at);
-
-ALTER TABLE device_view_audit DROP CONSTRAINT IF EXISTS device_view_audit_action_check;
-ALTER TABLE device_view_audit ADD CONSTRAINT device_view_audit_action_check CHECK (action IN (
-  'live_view_started', 'live_view_stopped', 'screenshot_viewed', 'screenshot_list_viewed',
-  'ai_chat_viewed', 'ai_chat_reviewed', 'ai_chat_deleted', 'concern_viewed'
-));

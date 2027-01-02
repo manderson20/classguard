@@ -28,8 +28,9 @@ Safety alerts now go out even when there is **no screenshot**, and the groundwor
 
 ### Upgrade notes
 
-- Two migrations (410 and 411). Nothing to set up.
+- Three migrations (410, 411 and 424). Nothing to set up.
 - The screenshots backup also keeps alerts without a picture.
+
 ## [0.95.0] - 2027-01-02
 
 Save one student's **browsing history** as a file, for investigations and records requests.
