@@ -7,6 +7,7 @@ const CHOICES = [[90, '90 days'], [180, '180 days'], [365, '1 year'], [730, '2 y
 const length  = (days) => (days === 0 ? Infinity : days);
 
 // How long something is kept. `path` is the setting, such as usage-retention.
+// `children` can be a function of the setting and the days chosen in the list.
 export default function KeepTime({ path, label, hint, what, children }) {
   const qc = useQueryClient();
   const { can } = useAuth();
@@ -37,7 +38,7 @@ export default function KeepTime({ path, label, hint, what, children }) {
         Anything older is deleted each night and can&apos;t be brought back.
         {waiting && <strong> Nothing is deleted before {waiting}, so you have time to choose.</strong>}
       </p>
-      {children}
+      {typeof children === 'function' ? children(data, chosen ?? data.keep_days) : children}
       {shorter && (
         <p role="alert" className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-3">
           This is shorter than now. Once you save, older {what} deleted {waiting ? `from ${waiting}` : 'tonight'}.

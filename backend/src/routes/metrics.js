@@ -146,7 +146,8 @@ async function collectMetrics() {
   const { rows: storageRows } = await pool.query(`
     SELECT pg_database_size(current_database())                      AS db_bytes,
            hypertable_size('dns_logs')                               AS dns_logs_bytes,
-           EXTRACT(DAY FROM NOW() - (SELECT MIN(queried_at) FROM dns_logs))::int AS dns_logs_oldest_days
+           EXTRACT(DAY FROM NOW() - (SELECT MIN(range_start) FROM timescaledb_information.chunks
+                                     WHERE hypertable_name = 'dns_logs'))::int AS dns_logs_oldest_days
   `).catch(() => ({ rows: [{}] }));
   const storage = storageRows[0] || {};
 
@@ -279,8 +280,8 @@ async function collectMetrics() {
     pg_connections_idle:     parseInt(pg.idle_connections, 10)   || 0,
 
     // Storage growth — watch data volume, not just disk %. dns_logs_oldest_age_days
-    // should stay at or below dns_log_retention_days once retention runs; a value
-    // climbing past it means the retention job isn't pruning.
+    // stays near history_keep_days (services/historyRetention.js); a value
+    // climbing past it means the nightly job isn't deleting.
     db_size_bytes:            parseInt(storage.db_bytes, 10)        || 0,
     dns_logs_bytes:           parseInt(storage.dns_logs_bytes, 10)  || 0,
     dns_logs_oldest_age_days: storage.dns_logs_oldest_days != null ? parseInt(storage.dns_logs_oldest_days, 10) : null,

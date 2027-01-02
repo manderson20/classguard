@@ -16,6 +16,7 @@ const { SECRET_KEY }      = require('../services/storedSecrets');
 const signIns             = require('../services/signIns');
 const slidesPanel         = require('../services/slidesPanel');
 const usageRetention      = require('../services/usageRetention');
+const historyRetention    = require('../services/historyRetention');
 const { hasControl, isServerList } = require('../services/hostConfig');
 
 const auth = [authenticate, requirePermission('settings')];
@@ -34,7 +35,7 @@ const ALLOWED_KEYS = new Set([
   // requires an "Chrome Extension"-type client tied to the extension's ID,
   // not the "Web application"-type client used for admin/teacher SSO login.
   'extension_oauth_client_id', 'extension_public_url',
-  'default_policy_id', 'blocklist_sync_cron', 'dns_log_retention_days',
+  'default_policy_id', 'blocklist_sync_cron',
   'last_google_sync', 'google_ous', 'google_ou_role_rules',
   // Zabbix agent auto-install — when set, every node's minutely
   // sync-zabbix-agent.sh installs/points zabbix-agent2 at this address.
@@ -284,6 +285,21 @@ router.put('/evidence-retention', ...auth, async (req, res) => {
   if (!evidenceRetention.CHOICES.includes(days)) return res.status(400).json({ error: 'Choose a time from the list' });
   await evidenceRetention.set(days, req.user);
   res.json(await evidenceRetention.get());
+});
+
+// How long browsing history and website lookups are kept, and the disk space that
+// takes. Same rule about ALLOWED_KEYS.
+const historyAnswer = async () => ({ ...await historyRetention.get(), storage: await historyRetention.storage() });
+
+router.get('/history-retention', ...auth, async (req, res) => {
+  res.json(await historyAnswer());
+});
+
+router.put('/history-retention', ...auth, async (req, res) => {
+  const days = req.body?.keep_days;
+  if (!historyRetention.CHOICES.includes(days)) return res.status(400).json({ error: 'Choose a time from the list' });
+  await historyRetention.set(days, req.user);
+  res.json(await historyAnswer());
 });
 
 // Password sign-in for everyone who has one, or for the emergency account only.
