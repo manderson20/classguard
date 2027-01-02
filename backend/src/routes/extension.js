@@ -640,6 +640,7 @@ router.get('/browser-history', authenticate, requirePermission('browser_history.
 
   conditions.push(`visited_at >= $${values.length + 1}`); values.push(fromTs);
   conditions.push(`visited_at <= $${values.length + 1}`); values.push(toTs);
+  conditions.push('closed IS NOT TRUE'); // closing a page isn't another visit
 
   if (student_id) {
     conditions.push(`user_id = $${values.length + 1}`);

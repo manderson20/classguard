@@ -12,6 +12,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.95.0] - 2027-01-02
+
+Save one student's **browsing history** as a file, for investigations and records requests.
+
+### Added
+
+- **Export History**, under **More Actions** on a student's page. Choose the days, see how many pages there are, and download a PDF to hand over or a spreadsheet to sort and search. It lists every page with its date, time, title and full address, whether it was opened or blocked, and why.
+- The window and the PDF say when ClassHawk has no history from before a certain day, so nobody takes missing days for days without browsing.
+- Every export is recorded in the **Device View Audit**: who made it, when, about which student, and for which days. Without that record, no file is made.
+- Permission **Export Student History**. Super admins have it. Add it to other roles yourself. In a role limited to some schools, it only works for the students of those schools.
+
+### Fixed
+
+- **Browser History** no longer lists a page a second time when a student closes it. This counts from the update on. In exports, older lines where ClassHawk can't tell say "Opened or closed".
+
+### Upgrade notes
+
+- Two migrations (420 and 421).
+
 ## [0.94.0] - 2027-01-02
 
 A new page moves your ClassHawk to another **web address** without cutting anyone off.
