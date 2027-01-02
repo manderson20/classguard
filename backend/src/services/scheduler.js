@@ -33,6 +33,7 @@ const macLocation = require('./macLocation');
 const macControl = require('./macControl');
 const { adopt, endForClass } = require('./classpulseClass');
 const { endOverdue } = require('./classpulseRun');
+const { keepEnded } = require('./classpulseTaught');
 const lessonFiles = require('./lessonFiles');
 const staffCodes = require('./staffCodes');
 const lockHistory = require('./lockHistory');
@@ -801,8 +802,9 @@ function startScheduler() {
       // A practice run that was left open
       await query("DELETE FROM classpulse_sessions WHERE is_practice AND started_at < NOW() - INTERVAL '12 hours'");
       const days = parseInt(rows[0]?.value, 10);
+      await keepEnded();
       if (!days || days <= 0) return;
-      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples', 'classpulse_checks', 'classpulse_video_progress', 'classpulse_video_runs']) await query(
+      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples', 'classpulse_checks', 'classpulse_video_progress', 'classpulse_video_runs', 'classpulse_scores', 'classpulse_notes', 'classpulse_ink']) await query(
         `DELETE FROM ${table}
          WHERE session_id IN (
            SELECT id FROM classpulse_sessions

@@ -441,22 +441,6 @@ async function generateClasspulseSession({ session_id }) {
 
   const { session, participation, students, questions, total_responses, flagged_count } = data;
 
-  // Fetch option text for all MC/TF questions in this session's lesson
-  const { rows: optionRows } = await query(
-    `SELECT o.id, o.text, o.is_correct, o.question_id
-     FROM classpulse_question_options o
-     JOIN classpulse_questions q  ON q.id  = o.question_id
-     JOIN classpulse_pages p      ON p.id  = q.page_id
-     JOIN classpulse_sessions s   ON s.lesson_id = p.lesson_id
-     WHERE s.id = $1
-     ORDER BY o.question_id, o.position`,
-    [session_id]
-  );
-  const optionsByQ = {};
-  for (const o of optionRows) {
-    (optionsByQ[o.question_id] ||= []).push(o);
-  }
-
   const doc = new PDFDocument({ margin: 50 });
   renderHeader(doc, 'ClassPulse Session Report', `${session.lesson_title || 'Untitled lesson'}${session.class_name ? ' — ' + session.class_name : ''}`);
 
@@ -494,7 +478,7 @@ async function generateClasspulseSession({ session_id }) {
     doc.font('Helvetica').fillColor('#555').text(`Page: ${q.page_title || '—'}  |  ${q.responses.length} response(s)`).fillColor('#000');
     doc.moveDown(0.3);
 
-    const options = optionsByQ[q.question_id] || [];
+    const { options } = q;
     if (['multiple_choice', 'true_false', 'poll'].includes(q.question_type) && options.length > 0) {
       const total = q.responses.length;
       for (const opt of options) {

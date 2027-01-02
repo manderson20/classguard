@@ -50,7 +50,7 @@ test('an update keeps the questions, the order and what is gone in Google Slides
   assert.deepEqual(pages.map(p => p.position), [1, 2, 3, 4, 5, 6, 7]);
   assert.equal(pages[2].id, b.id);
   assert.equal((await query('SELECT COUNT(*)::int AS n FROM classpulse_questions WHERE page_id = $1', [b.id])).rows[0].n, 1);
-  assert.equal(fs.existsSync(resolveSlideImagePath(b.image_url)), false);
+  assert.equal(fs.existsSync(resolveSlideImagePath(b.image_url)), true); // a class that had the lesson may still show it; the daily clean-up removes it if not
 
   // A lesson from before pages remembered their slide
   const forget = () => query('UPDATE classpulse_pages SET google_presentation_id = NULL, google_slide_id = NULL WHERE lesson_id = $1', [lesson]);

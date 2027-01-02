@@ -63,5 +63,5 @@ INSERT INTO dns_logs (user_id, domain, action, queried_at, source_ip)
 // For the addresses of pages about one thing, by the name App.jsx gives it.
 console.log(JSON.stringify({
   classId: schoolClass.id, userId: student.id, policyId: policy.id, mac: '02:00:00:00:00:01', slug: 'settings',
-  '/classpulse/lessons/:id': lesson.id, '/classpulse/sessions/:id': session, '/admin/ai-chats/:id': aiChat, '/admin/infoseciq/campaigns/:id': 'campaign-1',
+  '/classpulse/lessons/:id': lesson.id, '/classpulse/sessions/:id': session, '/pulse/notes/:id': session, '/admin/ai-chats/:id': aiChat, '/admin/infoseciq/campaigns/:id': 'campaign-1',
 }));

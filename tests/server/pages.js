@@ -19,6 +19,8 @@ const REDIRECTS = {
 };
 // API errors a page expects. Each needs a reason.
 const EXPECTED = [
+  // Notes of a lesson are only for the students of its class.
+  /^404 .*\/lesson-notes\/[^/]+$/,
   // This person has no security training record.
   /^404 .*\/infoseciq\/learners\/by-email\//,
   // Asks the real GitHub for the newest version.

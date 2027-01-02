@@ -13,6 +13,7 @@ const SCOPES = [
   'admin.directory.device.chromeos.readonly',
   'presentations.readonly',
   'drive.readonly',
+  'drive.file',
   'chrome.management.policy.readonly',
 ].map(s => `https://www.googleapis.com/auth/${s}`);
 
