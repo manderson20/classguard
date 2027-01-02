@@ -7,6 +7,7 @@ const PDFDocument = require('pdfkit');
 const { query } = require('../db');
 const config = require('../config');
 const { buildSessionReport } = require('./classpulse');
+const { peopleIn } = require('./places');
 const { getTimeZone, formatDate, formatTime, formatDateTime } = require('./schoolTime');
 
 function renderHeader(doc, title, subtitle) {
@@ -102,35 +103,39 @@ const REASONS = {
 };
 const reasonText = r => (r.startsWith('category:') ? `Category: ${r.slice(9).replace(/_/g, ' ')}` : REASONS[r] || r);
 
-async function generateDnsFiltering({ from, to }) {
+async function generateDnsFiltering({ from, to, places }) {
+  // For a role limited to some places: only what the people there did, and nothing
+  // about the setup of the whole filter.
+  const values = [from, to];
+  const theirs = places ? `user_id IN ${peopleIn(places, values)}` : 'true';
   const zone = await getTimeZone();
   const [{ rows: perDay }, { rows: topDomains }, { rows: topReasons }, { rows: cacheRow }, { rows: pageSites }, { rows: lists }, { rows: categories }] = await Promise.all([
-    query(`SELECT action, (queried_at AT TIME ZONE $3)::date::text AS day, COUNT(*)::int AS count, COUNT(*) FILTER (WHERE dry_run)::int AS passive
-           FROM dns_logs WHERE queried_at >= $1 AND queried_at < $2 GROUP BY 1, 2`, [from, to, zone]),
+    query(`SELECT action, (queried_at AT TIME ZONE $${values.length + 1})::date::text AS day, COUNT(*)::int AS count, COUNT(*) FILTER (WHERE dry_run)::int AS passive
+           FROM dns_logs WHERE queried_at >= $1 AND queried_at < $2 AND ${theirs} GROUP BY 1, 2`, [...values, zone]),
     query(
       `SELECT domain, COUNT(*)::int AS count FROM dns_logs
-       WHERE action = 'blocked' AND queried_at >= $1 AND queried_at < $2
+       WHERE action = 'blocked' AND queried_at >= $1 AND queried_at < $2 AND ${theirs}
        GROUP BY domain ORDER BY count DESC LIMIT 15`,
-      [from, to]
+      values
     ),
     query(
       `SELECT COALESCE(block_reason, 'unspecified') AS reason, COUNT(*)::int AS count FROM dns_logs
-       WHERE action = 'blocked' AND queried_at >= $1 AND queried_at < $2
+       WHERE action = 'blocked' AND queried_at >= $1 AND queried_at < $2 AND ${theirs}
        GROUP BY reason ORDER BY count DESC`,
-      [from, to]
+      values
     ),
     query(
       `SELECT COUNT(*) FILTER (WHERE cache_hit = true)::int AS hits, COUNT(*) FILTER (WHERE cache_hit = false)::int AS misses
-       FROM dns_logs WHERE queried_at >= $1 AND queried_at < $2`,
-      [from, to]
+       FROM dns_logs WHERE queried_at >= $1 AND queried_at < $2 AND ${theirs}`,
+      values
     ),
     // Chrome stops these before there is a lookup, also away from school.
     query(
       `SELECT lower(substring(url from '^https?://(?:www\\.)?([^/:?#]+)')) AS site, COUNT(*)::int AS count,
               SUM(COUNT(*)) OVER ()::int AS total
-       FROM browser_history WHERE action = 'blocked' AND visited_at >= $1 AND visited_at < $2
+       FROM browser_history WHERE action = 'blocked' AND visited_at >= $1 AND visited_at < $2 AND ${theirs}
        GROUP BY site ORDER BY count DESC LIMIT 15`,
-      [from, to]
+      values
     ),
     query(`SELECT name, domain_count, last_synced_at FROM blocklist_sources WHERE is_active ORDER BY name`),
     query(`SELECT name FROM website_categories WHERE is_blocked_default ORDER BY sort_order, name`),
@@ -151,6 +156,11 @@ async function generateDnsFiltering({ from, to }) {
   const doc = new PDFDocument({ margin: 50 });
   renderHeader(doc, 'DNS Filtering Report', `${formatDate(from)} – ${formatDate(to - 1)}`);
 
+  if (places) {
+    doc.fontSize(11).font('Helvetica-Bold').text(`Covers: ${places.names.join(', ')}`);
+    doc.fontSize(10).font('Helvetica').text('Only people there who were signed in are counted.');
+    doc.moveDown(0.5);
+  }
   doc.fontSize(10).font('Helvetica').text(
     `ClassGuard ${config.version} filters the internet for this school. It checks every website lookup on the school network, ` +
     'and the pages students open in Chrome, against the school\'s policies, blocked categories and blocklists.');
@@ -163,7 +173,7 @@ async function generateDnsFiltering({ from, to }) {
   }
   doc.fontSize(11).font('Helvetica-Bold').text(`Total queries: ${totalQueries.toLocaleString()}`);
   doc.font('Helvetica').text(`Blocked: ${blocked.toLocaleString()} (${blockRate}%)`);
-  if (cacheHitRate != null) doc.text(`Cache hit rate: ${cacheHitRate}%`);
+  if (cacheHitRate != null && !places) doc.text(`Cache hit rate: ${cacheHitRate}%`);
   doc.moveDown(1);
 
   doc.fontSize(13).font('Helvetica-Bold').text('Block Reasons');
@@ -189,20 +199,22 @@ async function generateDnsFiltering({ from, to }) {
   doc.fontSize(10).font('Helvetica').text(`${pagesBlocked.toLocaleString()} times, at school and away from it.`);
   if (pageSites.length) renderTable(doc, ['Site', 'Count'], pageSites.map(s => [s.site || 'unknown', s.count]), [350, 100]);
 
-  doc.moveDown(1);
+  if (!places) {
+    doc.moveDown(1);
 
-  doc.fontSize(13).font('Helvetica-Bold').text('Filter Setup When This Report Was Made');
-  doc.moveDown(0.3);
-  doc.fontSize(10).font('Helvetica').text(`Categories blocked by default: ${categories.map(c => c.name).join(', ') || 'none'}.`);
-  doc.moveDown(0.5);
-  if (lists.length) {
-    renderTable(doc, ['Blocklist', 'Sites', 'Last Updated'],
-      lists.map(l => [l.name, (l.domain_count || 0).toLocaleString(), l.last_synced_at ? formatDate(l.last_synced_at) : 'never']), [270, 80, 100]);
+    doc.fontSize(13).font('Helvetica-Bold').text('Filter Setup When This Report Was Made');
+    doc.moveDown(0.3);
+    doc.fontSize(10).font('Helvetica').text(`Categories blocked by default: ${categories.map(c => c.name).join(', ') || 'none'}.`);
+    doc.moveDown(0.5);
+    if (lists.length) {
+      renderTable(doc, ['Blocklist', 'Sites', 'Last Updated'],
+        lists.map(l => [l.name, (l.domain_count || 0).toLocaleString(), l.last_synced_at ? formatDate(l.last_synced_at) : 'never']), [270, 80, 100]);
+    }
   }
 
   const pdfBuffer = await pdfToBuffer(doc);
   return {
-    summary: { days, active_days: activeDays, passive, total_queries: totalQueries, blocked, pages_blocked_in_chrome: pagesBlocked, block_rate_pct: blockRate, cache_hit_rate_pct: cacheHitRate },
+    summary: { days, active_days: activeDays, passive, total_queries: totalQueries, blocked, pages_blocked_in_chrome: pagesBlocked, block_rate_pct: blockRate, cache_hit_rate_pct: places ? null : cacheHitRate },
     pdfBuffer,
   };
 }
@@ -545,6 +557,7 @@ const REPORT_TYPES = {
     label: 'DNS Filtering Report',
     description: 'Query volume, block rate, top block reasons and domains, and cache hit rate for a date range — suitable for CIPA/E-rate documentation.',
     params: ['from', 'to'],
+    places: true, // a role limited to some schools or OUs can make it
     generate: generateDnsFiltering,
   },
   device_fleet_health: {
@@ -563,6 +576,7 @@ const REPORT_TYPES = {
     label: 'ClassPulse Session Summary',
     description: 'Per-session participation rate, per-question response breakdown, flagged responses, and student roster — suitable for instructional documentation.',
     params: ['session_id'],
+    places: true,
     generate: generateClasspulseSession,
   },
 };

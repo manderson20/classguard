@@ -1,9 +1,11 @@
-// Reports on the apps used on Macs. Teachers only see their own students.
+// Reports on the apps used on Macs. Teachers only see their own students, and
+// a role limited to some schools or OUs only the people there.
 const { Router } = require('express');
 const { query }  = require('../db');
 const { authenticate }      = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can }    = require('../services/permissions');
+const { limitsOf, personIn } = require('../services/places');
 
 const { joinSessions } = require('../services/macAppUse');
 
@@ -24,7 +26,9 @@ function scope(req, res, asked = req.query) {
   const where  = ['a.day BETWEEN $1::date AND $2::date'];
   const add = (sql, value) => { params.push(value); where.push(sql.replace('?', `$${params.length}`)); };
   if (!can(req.user, 'mac_app_use.view')) {
-    add(`a.user_id IN (SELECT cm.student_id FROM class_members cm JOIN classes c ON c.id = cm.class_id WHERE c.id IN (SELECT class_id FROM class_staff WHERE user_id = ?))`, req.user.userId);
+    params.push(can(req.user, 'class_activity.view') ? req.user.userId : null);
+    where.push(`(a.user_id IN (SELECT cm.student_id FROM class_members cm JOIN class_staff cs ON cs.class_id = cm.class_id WHERE cs.user_id = $${params.length})
+      OR ${personIn(limitsOf(req.user, 'mac_app_use.view'), 'a.user_id', params)})`);
   }
   if (school_id)  add('a.user_id IN (SELECT user_id FROM user_schools WHERE school_id = ?)', school_id);
   if (class_id)   add('a.user_id IN (SELECT student_id FROM class_members WHERE class_id = ?)', class_id);
@@ -32,7 +36,7 @@ function scope(req, res, asked = req.query) {
   if (serial)     add('a.user_id IS NULL AND a.serial_number = ?', String(serial));
   return { params, filter: where.join(' AND ') };
 }
-const mayView = [authenticate, requirePermission('mac_app_use.view', 'class_activity.view')];
+const mayView = [authenticate, requirePermission('mac_app_use.view', 'class_activity.view', { places: true })];
 
 // GET /summary?from=2026-12-01&to=2026-12-07&school_id=&class_id=&student_id=&serial=
 // seconds: in front. background_seconds: open behind another app, which never

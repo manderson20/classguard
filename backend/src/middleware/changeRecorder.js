@@ -130,7 +130,7 @@ function describe(method, base, route, name, body) {
 const baseOf = (req) => req.baseUrl.split('/').pop();
 
 function areaFor(req) {
-  const allowed = req.allowedBy; // set by the guards in permissions.js and roles.js
+  const allowed = [req.allowedBy].flat()[0]; // set by the guards in permissions.js and roles.js
   if (!allowed) return null;
   if (allowed === 'superadmin') return SUPER[baseOf(req)] || 'servers';
   const [key, action] = allowed.split('.');

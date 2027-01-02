@@ -2,11 +2,11 @@ const express  = require('express');
 const router   = express.Router();
 const { pool } = require('../db');
 const { authenticate, loadUser } = require('../middleware/auth');
-const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
 const zammad   = require('../services/zammad');
 const { grantApprovedPenaltyRequest } = require('../services/penaltyGrants');
 const { can } = require('../services/permissions');
-const { teachesClass } = require('../services/teacherRoster');
+const { mayActIn } = require('../services/classReach');
 const pictureExceptions = require('../services/pictureExceptions');
 const siteAccess = require('../services/siteAccess');
 const places = require('../services/places');
@@ -84,7 +84,7 @@ router.post('/', async (req, res) => {
     try {
       domain = pictureExceptions.siteOf(domain);
       if (pictures && !String(reason || '').trim()) throw Object.assign(new Error('Say what the pictures are for'), { status: 400 });
-      await checkRequester(claims, { method: req.method, classId, forStudent, pictures });
+      await checkRequester(claims, { classId, forStudent, pictures });
     } catch (err) {
       if (!err.status) throw err;
       return res.status(err.status).json({ error: err.message });
@@ -139,7 +139,7 @@ router.post('/', async (req, res) => {
 });
 
 // A student asks for themselves. Staff ask for a class they may change.
-async function checkRequester(claims, { method, classId, forStudent, pictures }) {
+async function checkRequester(claims, { classId, forStudent, pictures }) {
   const user = await loadUser(claims);
   const refuse = (status, message) => { throw Object.assign(new Error(message), { status }); };
   if (!user) refuse(401, 'Account is no longer active');
@@ -150,7 +150,7 @@ async function checkRequester(claims, { method, classId, forStudent, pictures })
   const permission = pictures ? 'my_classes.edit' : 'class_unblock.edit';
   if (!can(user, permission)) refuse(403, 'Insufficient permissions');
   const { rows: [cls] } = await pool.query('SELECT 1 FROM classes WHERE id::text = $1', [String(classId)]);
-  if (!cls || (ownClassesOnly({ user, method, ownClasses: user.ownClasses.has(permission) }) && !(await teachesClass(user.userId, classId)))) refuse(404, 'Choose one of your classes');
+  if (!cls || !(await mayActIn(user, classId, permission))) refuse(404, 'Choose one of your classes');
   if (!forStudent) return;
   const { rows } = await pool.query('SELECT 1 FROM class_members WHERE class_id = $1 AND student_id::text = $2', [classId, String(forStudent)]);
   if (!rows[0]) refuse(404, 'That student is not in this class');

@@ -92,7 +92,7 @@ export function GroupsTab({ cls, classId }) {
 
 // --- Teachers ---------------------------------------------------------------------
 export function TeachersTab({ cls, classId }) {
-  const { can, user } = useAuth();
+  const { can, canHere, user } = useAuth();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const term = search.trim();
@@ -102,7 +102,7 @@ export function TeachersTab({ cls, classId }) {
   });
   const add = useChange(classId, id => api.post(`/classes/${classId}/teachers`, { user_id: id }), () => setSearch(''));
   const remove = useChange(classId, id => api.delete(`/classes/${classId}/teachers/${id}`));
-  const take = id => remove.mutate(id, { onSuccess: () => id === user.id && !can('classes.view') && navigate('/classes') });
+  const take = id => remove.mutate(id, { onSuccess: () => id === user.id && !canHere('classes.view') && navigate('/classes') });
   return (
     <div className="max-w-2xl">
       <ul className="card divide-y divide-slate-100">

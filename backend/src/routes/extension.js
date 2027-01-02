@@ -13,11 +13,12 @@ const { requireSuperadmin }  = require('../middleware/roles');
 const { can } = require('../services/permissions');
 const { Allowance, roomOnDisk, firstAlert, forgetAlert } = require('../services/fairUse');
 const places = require('../services/places');
-const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
+const { requirePermission } = require('../middleware/permissions');
 const deviceProtection = require('../services/deviceProtection');
 const unblockNotices = require('../services/unblockNotices');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
+const { reachesStudents } = require('../services/classReach');
 const liveClass = require('../services/liveClass');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
 const { logDeviceView }   = require('../services/deviceViewAudit');
@@ -1271,11 +1272,9 @@ async function targets(req, res) {
     res.status(400).json({ error: 'student_id required' });
     return null;
   }
-  for (const id of ids) {
-    if (ownClassesOnly(req) && !(await teacherOwnsStudent(req.user.userId, id))) {
-      res.status(403).json({ error: 'This student is not on one of your rosters' });
-      return null;
-    }
+  if (!(await reachesStudents(req, ids))) {
+    res.status(403).json({ error: 'This student is not on one of your rosters' });
+    return null;
   }
   return { ids: [...new Set(ids)], group };
 }

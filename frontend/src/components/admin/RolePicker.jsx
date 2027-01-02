@@ -32,7 +32,7 @@ function Covers({ role, places, onChange }) {
 // value: { role, account_type_id, role_ids: [], limits: { <role id>: places } },
 // where a role without places covers the whole district (lib/places.js).
 export default function RolePicker({ value, onChange }) {
-  const { data: roles = [] } = useQuery({
+  const { data: roles = [], isPending, error } = useQuery({
     queryKey: ['custom-roles'],
     queryFn:  () => api.get('/custom-roles'),
   });
@@ -71,7 +71,9 @@ export default function RolePicker({ value, onChange }) {
       {takesExtra && (
         <fieldset>
           <legend className="label">Extra Roles</legend>
-          {extra.length === 0 ? (
+          {isPending ? <p className="text-sm text-slate-500">Loading…</p>
+          : error ? <p role="alert" className="text-sm text-red-600">The roles couldn’t be loaded: {error.message}</p>
+          : extra.length === 0 ? (
             <p className="text-sm text-slate-500">No extra roles yet. Create one under Roles &amp; Permissions.</p>
           ) : (
             <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-56 overflow-y-auto">
