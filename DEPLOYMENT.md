@@ -376,8 +376,8 @@ standby server switches to the same version by itself within a few minutes.
 - If the primary is lost, promote a standby under **High Availability**. After a
   few minutes its copies can be restored there, on the page or with the commands
   above. Never do this while the old primary still runs.
-- `.env`, DHCP leases, screenshots, chat files and videos uploaded for
-  ClassPulse aren't part of it and stay as they are.
+- `.env`, DHCP leases, screenshots, chat files and the pictures and videos of
+  ClassPulse lessons aren't part of it and stay as they are.
 - An update stops if its restore point can't be made. To update without one:
   `sudo CLASSGUARD_SKIP_RESTORE_POINT=1 bash install.sh`
 - A restore refuses to run when the database or DHCP server version differs

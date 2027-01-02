@@ -1,5 +1,6 @@
 /* global Response */
 // A lesson that is updated after its Google Slides presentation changed.
+/* global Response */
 process.env.JWT_SECRET ||= 'test-secret';
 const HAS_DB = !!process.env.DATABASE_URL;
 process.env.DATABASE_URL ||= 'postgresql://nobody@127.0.0.1:1/none';

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { can } from '../../lib/access';
 import { ask } from '../../lib/ask';
+import api from '../../lib/api';
 import PageHeader from '../../components/page/PageHeader';
 import RowMenu from '../../components/page/RowMenu';
 import Tabs from '../../components/page/Tabs';
@@ -75,6 +76,18 @@ function ScheduledSection() {
       if (!res.ok) throw new Error(json.error || 'Failed to save');
       setPassphrase('');
       setSaved(true);
+      await load();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function includeVideos(on) {
+    setBusy(true); setError('');
+    try {
+      await api.put('/settings', { backup_classpulse_videos: String(on) });
       await load();
     } catch (e) {
       setError(e.message);
@@ -246,11 +259,21 @@ function ScheduledSection() {
         data && <p className="text-xs text-slate-500">No scheduled backups yet.</p>
       )}
 
-      <h3 className="font-semibold text-slate-900 mt-6 mb-1">Screenshots</h3>
+      <h3 className="font-semibold text-slate-900 mt-6 mb-1">Screenshots and Lesson Files</h3>
       <p className="text-xs text-slate-500 mb-2">
         Made together with each backup, with the same passphrase. Only the newest two are kept, because each one holds
-        all screenshots. Pictures of blocked pages that nobody started to review are left out.
+        all of them. Pictures of blocked pages that nobody started to review are left out.
       </p>
+      {data?.lessonFiles && (
+        <div className="text-sm text-slate-700 mb-3 space-y-1">
+          <p>Slide pictures of ClassPulse lessons: {data.lessonFiles.pictures.count.toLocaleString()}, {fmtSize(data.lessonFiles.pictures.bytes)}. Always included.</p>
+          <p>Uploaded lesson videos: {data.lessonFiles.videos.count.toLocaleString()}, {fmtSize(data.lessonFiles.videos.bytes)}. {data.lessonFiles.videos.included ? 'Included.' : 'Not included.'}</p>
+          <label className="inline-flex items-center gap-2 pointer-coarse:min-h-11">
+            <input type="checkbox" className="w-4 h-4 accent-primary-600" checked={data.lessonFiles.videos.included} disabled={busy} onChange={e => includeVideos(e.target.checked)} />
+            Include Lesson Videos
+          </label>
+        </div>
+      )}
       {data?.screenshotsProblem && (
         <p role="alert" className="text-xs text-red-700 mb-2">The last one failed: {data.screenshotsProblem}</p>
       )}
@@ -267,7 +290,7 @@ function ScheduledSection() {
           </span>
         </div>
       ))}
-      {data && !data.screenshotFiles?.length && <p className="text-xs text-slate-500">No screenshots backed up yet.</p>}
+      {data && !data.screenshotFiles?.length && <p className="text-xs text-slate-500">Nothing backed up yet.</p>}
 
       {data && <SftpBackup scheduleOn={data.schedule.schedule !== 'off'} />}
     </div>

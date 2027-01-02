@@ -1,4 +1,5 @@
 // Questions inside a video, and tries with points off.
+/* global FormData, Blob */
 process.env.JWT_SECRET ||= 'test-secret';
 const os = require('node:os');
 const fs = require('node:fs');
@@ -184,8 +185,8 @@ test('a class and students watch a video', { skip: !HAS_DB }, async t => {
     const before = new Date(Date.now() - 2 * 86_400_000);
     fs.utimesSync(path.join(video.VIDEO_DIR, name), before, before);
     await call(teacher, 'DELETE', `/pages/${page.id}/video`);
-    assert.equal(await video.sweep(), 0);
+    assert.equal(await require('../src/services/lessonFiles').sweep(), 0);
     await call(teacher, 'DELETE', `/lessons/${copy.id}`);
-    assert.equal(await video.sweep(), 1);
+    assert.equal(await require('../src/services/lessonFiles').sweep(), 1);
   });
 });

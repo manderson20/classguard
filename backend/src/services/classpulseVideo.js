@@ -124,7 +124,7 @@ async function keepFile(upload, original) {
   const { name, error } = await inspect(upload);
   if (error) return { error };
   await fs.promises.rename(upload, path.join(VIDEO_DIR, name));
-  await fs.promises.utimes(path.join(VIDEO_DIR, name), new Date(), new Date()); // see sweep()
+  await fs.promises.utimes(path.join(VIDEO_DIR, name), new Date(), new Date()); // see sweep() in lessonFiles.js
   return { kind: 'file', file: name, title: String(original || 'Video').replace(/\.\w{2,5}$/, '').slice(0, 200) };
 }
 
@@ -134,22 +134,6 @@ async function hasRoom(bytes) {
 }
 
 const pathOf = video => (/^[\da-f]{64}\.(mp4|webm)$/.test(video?.file || '') ? path.join(VIDEO_DIR, video.file) : null);
-
-// Files that no lesson uses any more, and uploads that broke off. Not new ones: a
-// lesson may be about to use them.
-async function sweep() {
-  const files = await fs.promises.readdir(VIDEO_DIR).catch(() => []);
-  if (!files.length) return 0;
-  const { rows } = await query("SELECT DISTINCT video->>'file' AS file FROM classpulse_pages WHERE video->>'kind' = 'file'");
-  const used = new Set(rows.map(r => r.file));
-  let gone = 0;
-  for (const name of files.filter(f => !used.has(f))) {
-    const full = path.join(VIDEO_DIR, name);
-    const stat = await fs.promises.stat(full).catch(() => null);
-    if (stat?.isFile() && Date.now() - stat.mtimeMs > 86_400_000) { await fs.promises.unlink(full).catch(() => {}); gone += 1; }
-  }
-  return gone;
-}
 
 // A video tag can't send who is signed in, so its address carries a key for this one
 // page. It stays the same for half a day, or the browser would load the video again.
@@ -300,4 +284,4 @@ async function toOpen(sessionId) {
   return rows;
 }
 
-module.exports = { HOSTS, VIDEO_DIR, seconds, allowed, readLink, lookUp, ownPlayer, cleanOptions, inspect, keepFile, hasRoom, pathOf, sweep, keyFor, mayWatch, forPlayer, runOf, openQuestion, control, progressOf, saveProgress, skipped, toOpen };
+module.exports = { HOSTS, VIDEO_DIR, seconds, allowed, readLink, lookUp, ownPlayer, cleanOptions, inspect, keepFile, hasRoom, pathOf, keyFor, mayWatch, forPlayer, runOf, openQuestion, control, progressOf, saveProgress, skipped, toOpen };

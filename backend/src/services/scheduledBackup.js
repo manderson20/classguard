@@ -99,7 +99,7 @@ function backUpScreenshots(passphrase) {
     try {
       const made = await screenshotBackup.create(passphrase, BACKUP_DIR);
       fs.rmSync(PROBLEM_FILE, { force: true });
-      if (made) console.log(`[backup] wrote ${made.name} (${made.pictures} screenshots, ${made.missing} without a picture)`);
+      if (made) console.log(`[backup] wrote ${made.name} (${made.pictures} screenshots, ${made.lesson_files} lesson files, ${made.missing} missing)`);
       return made;
     } catch (err) {
       console.error('[backup] screenshots error:', err.message);

@@ -288,7 +288,7 @@ async function workOutPolicy(studentId, location, isCurrent) {
   if (lesson) await applyLesson(result, lesson);
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;
-    if (pulse) applyPulse(result, pulse);
+    if (pulse) await applyPulse(result, pulse).catch(() => {});
   }
   if (policy?.limit_google_accounts) {
     const { rows } = await query('SELECT email FROM users WHERE id = $1', [studentId]);
@@ -345,7 +345,7 @@ async function blockedBySchool(hosts, policy) {
 
 // A ClassPulse lesson that runs in this class opens first, and ClassGuard's own
 // pages get through whatever the class allows or blocks.
-function applyPulse(policy, open) {
+async function applyPulse(policy, open) {
   policy.lessonOpenUrls = [open.url, ...(policy.lessonOpenUrls || [])];
   // Its videos play in the lesson, whatever the class opens or blocks, unless the
   // school blocks them. Only inside ClassGuard's page: see pulseVideoRules() in

@@ -33,7 +33,7 @@ const macLocation = require('./macLocation');
 const macControl = require('./macControl');
 const { adopt, endForClass } = require('./classpulseClass');
 const { endOverdue } = require('./classpulseRun');
-const { sweep: sweepVideos } = require('./classpulseVideo');
+const lessonFiles = require('./lessonFiles');
 const staffCodes = require('./staffCodes');
 const lockHistory = require('./lockHistory');
 const schoolTime = require('./schoolTime');
@@ -552,6 +552,15 @@ function startScheduler() {
     require('./screenshotCopies').copyMissing().catch(err => console.error('[scheduler] screenshot copies error:', err.message));
   });
 
+  // Slide pictures and videos of ClassPulse lessons — every node: what it doesn't
+  // have yet, and what no lesson uses any more.
+  cron.schedule('* * * * *', () => {
+    lessonFiles.copyMissing().catch(err => console.error('[scheduler] lesson files error:', err.message));
+  });
+  cron.schedule('40 3 * * *', () => {
+    lessonFiles.sweep().catch(err => console.error('[scheduler] lesson file clean-up error:', err.message));
+  });
+
   // Chat files the school no longer keeps — every node, each its own files.
   cron.schedule('50 4 * * *', () => {
     require('./evidenceRetention').removeChatFiles().catch(err => console.error('[scheduler] chat file clean-up error:', err.message));
@@ -782,9 +791,6 @@ function startScheduler() {
   cron.schedule('* * * * *', () => {
     endOverdue().catch(err => console.error('[scheduler] classpulse-due error:', err.message));
   });
-
-  // Videos that no ClassPulse lesson uses any more
-  nightly('03:40', () => sweepVideos().catch(err => console.error('[scheduler] classpulse-video error:', err.message)));
 
   // ClassPulse response retention purge — daily 3:30am.
   // Deletes responses for sessions that ended more than classpulse_response_retention_days

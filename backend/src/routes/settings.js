@@ -43,7 +43,7 @@ const ALLOWED_KEYS = new Set([
   // other credentials in this list; the backup files themselves are
   // superadmin-only (see routes/backup.js).
   'backup_schedule', 'backup_schedule_time', 'backup_schedule_day',
-  'backup_retention_count', 'backup_passphrase',
+  'backup_retention_count', 'backup_passphrase', 'backup_classpulse_videos',
   // Integrations
   'zammad_url', 'zammad_token',
   // mosyle_email/password: Mosyle Manager's token-only auth is deprecated;

@@ -20,8 +20,8 @@ export default function ScreenshotRestore() {
 
   return (
     <div className="card p-5">
-      <h2 className="font-semibold text-slate-900 mb-1">Restore Screenshots</h2>
-      <p className="text-sm text-slate-500 mb-4">Adds missing screenshots from a <code>.cgshots</code> file. Nothing is replaced or deleted. On a new server, restore the backup above first.</p>
+      <h2 className="font-semibold text-slate-900 mb-1">Restore Screenshots and Lesson Files</h2>
+      <p className="text-sm text-slate-500 mb-4">Adds missing screenshots and files of ClassPulse lessons from a <code>.cgshots</code> file. Nothing is replaced or deleted. On a new server, restore the backup above first.</p>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => { e.preventDefault(); restore.mutate(); }}
@@ -35,7 +35,7 @@ export default function ScreenshotRestore() {
           <input id="shots-pass" type="password" autoComplete="off" className="input" value={passphrase} onChange={e => setPassphrase(e.target.value)} />
         </div>
         <button type="submit" className="btn-primary" disabled={!file || !passphrase || restore.isPending}>
-          {restore.isPending ? 'Restoring…' : 'Restore Screenshots'}
+          {restore.isPending ? 'Restoring…' : 'Restore'}
         </button>
       </form>
       {restore.isPending && <p role="status" className="text-xs text-slate-500 mt-3">Keep this page open. A large file can take several minutes.</p>}
@@ -45,6 +45,7 @@ export default function ScreenshotRestore() {
       {r && (
         <div role="status" className="text-xs text-green-800 bg-green-50 border border-green-200 rounded-lg p-3 mt-3">
           <p>{some(r.restored, 'screenshot was', 'screenshots were')} restored.{r.already_there > 0 && ` ${some(r.already_there, 'was', 'were')} already here.`}</p>
+          {r.lesson_files > 0 && <p>{some(r.lesson_files, 'lesson file was', 'lesson files were')} restored.</p>}
           {r.no_student > 0 && (
             <p className="text-amber-900 mt-1">
               {some(r.no_student, 'was', 'were')} skipped, because this server doesn&apos;t know the student. Restore the backup or sync your students, and then try again.
