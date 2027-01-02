@@ -152,7 +152,9 @@ await start('http://go.example/abc');
 await check('a short link opens the form it leads to', onTest());
 
 await start(FORM, new Date(Date.now() + 8000).toISOString());
-await check('a test with an end time opens', onTest());
+// The same page as before, so look for the new test itself.
+const arrived = async () => (await act(() => self.chrome.storage.local.get('cg_lockdown'))).cg_lockdown?.sessionId === `s${number}`;
+await check('a test with an end time opens', async () => await arrived() && onTest()());
 server.off = true;
 await check('it ends by itself without the server, and the window is normal again', async () => (await windows())[0].state !== 'fullscreen', 20);
 server.off = false;
