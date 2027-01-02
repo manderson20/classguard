@@ -110,7 +110,7 @@ test('every route for limited roles is on the list above', () => {
 const tag = `pl${Date.now().toString(36)}`;
 const P = {};
 const roleIds = [];
-let base, server, query, redis, jwt, config, places, events;
+let turn, base, server, query, redis, jwt, config, places, events;
 
 const insert = async (table, row) => (await query(
   `INSERT INTO ${table} (${Object.keys(row)}) VALUES (${Object.keys(row).map((_, i) => `$${i + 1}`)}) RETURNING *`, Object.values(row))).rows[0];
@@ -176,7 +176,12 @@ async function dataAbout(name) {
 
 before(async () => {
   if (!HAS_DB) return;
-  ({ query } = require('../src/db'));
+  const db = require('../src/db');
+  ({ query } = db);
+  // Checking a website for a class keeps the network's policy in Redis for a while, so
+  // take turns with the tests that change that policy.
+  turn = await db.pool.connect();
+  await turn.query(`SELECT pg_advisory_lock(hashtext('test:policy_inheritance'))`);
   redis  = require('../src/redis');
   jwt    = require('jsonwebtoken');
   config = require('../src/config');
@@ -223,6 +228,8 @@ after(async () => {
   await query('UPDATE users SET is_active = false WHERE id = ANY($1)', [ids]);
   await query('DELETE FROM custom_roles WHERE id = ANY($1)', [roleIds]);
   await query('DELETE FROM schools WHERE name LIKE $1', [`%${tag}`]);
+  await turn.query(`SELECT pg_advisory_unlock(hashtext('test:policy_inheritance'))`);
+  turn.release();
   server.close();
 });
 
