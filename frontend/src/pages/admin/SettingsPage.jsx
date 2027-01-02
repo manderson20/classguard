@@ -593,7 +593,7 @@ export default function SettingsPage({ page }) {
           <div className="text-sm text-slate-700">AGPLv3</div>
         </Field>
         <Field label="GitHub">
-          <div className="text-sm font-mono text-primary-600">manderson20/classguard</div>
+          <div className="text-sm font-mono text-primary-600">manderson20/classhawk</div>
         </Field>
         <Field label="Support">
           <div className="text-sm text-slate-500">Open an issue on GitHub</div>

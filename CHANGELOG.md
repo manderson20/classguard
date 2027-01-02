@@ -35,6 +35,20 @@ You can now choose **how long browsing history is kept**, from 90 days to foreve
 - Going back to a version before this one brings back the fixed 90 days.
 - Import the Zabbix template again to get the new items.
 
+## [0.97.1] - 2027-01-02
+
+The code on GitHub has a new address: [manderson20/classhawk](https://github.com/manderson20/classhawk).
+
+### Changed
+
+- Links to the wiki, the releases and the code go to the new address, in the app, the guides and the wiki. GitHub forwards the old links.
+- Servers look for updates at the new address first, and then at the old one.
+
+### Upgrade notes
+
+- Nothing to do. The folder on the server stays `/opt/classguard`.
+- A **GitHub Token** under **System > System Updates** keeps working.
+
 ## [0.97.0] - 2027-01-02
 
 **Self-harm detection** can now be turned on: it checks what students type and search for, tells the people you chose, and keeps asking until someone responds. It is **off** until an administrator accepts the notice.

@@ -1097,9 +1097,8 @@ router.post('/self-report', authenticate, requireSuperadmin, async (req, res) =>
 // the CHANGELOG.md sections of every version the update brings. Pure read, no relay
 // needed — every node can check this independently.
 // ---------------------------------------------------------------------------
-// The repository's name, and the one it gets later. GitHub forwards the old one
-// after that, so the second is only for when that stops.
-const GITHUB_REPOS = ['manderson20/classguard', 'manderson20/classhawk'];
+// The repository's name, and the one it had before 0.97.1.
+const GITHUB_REPOS = ['manderson20/classhawk', 'manderson20/classguard'];
 
 // This host's outbound DNS resolution to api.github.com has been observed to
 // fail intermittently (EAI_AGAIN) even at the OS level, independent of

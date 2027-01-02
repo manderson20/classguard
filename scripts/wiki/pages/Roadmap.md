@@ -1,6 +1,6 @@
 # Roadmap
 
-Where active work stands and what's next. The live, itemized backlog lives in the [issue tracker](https://github.com/manderson20/classguard/issues) and the project board; this page is the narrative overview. Work is grouped by area (matching the issue labels).
+Where active work stands and what's next. The live, itemized backlog lives in the [issue tracker](https://github.com/manderson20/classhawk/issues) and the project board; this page is the narrative overview. Work is grouped by area (matching the issue labels).
 
 ## 🌐 Network Access (RADIUS)
 
@@ -47,7 +47,7 @@ The app ships with the server and keeps itself up to date. It handles the Screen
 
 ## How this maps to issues
 
-Each area above is an issue **label**. Milestones group issues into phases. Open the [project board](https://github.com/manderson20/classguard/projects) to see status at a glance, or filter issues by label:
+Each area above is an issue **label**. Milestones group issues into phases. Open the [project board](https://github.com/manderson20/classhawk/projects) to see status at a glance, or filter issues by label:
 
 - `area:radius` · `area:monitoring` · `area:extension` · `area:platform` · `area:docs`
 

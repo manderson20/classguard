@@ -16,7 +16,7 @@ const writeAuth = [authenticate, requirePermission('knowledge_base')];
 // The public wiki mirrors these articles (see scripts/wiki/). Each article
 // links out to its wiki page; the base is overridable via the wiki_base_url
 // setting so a fork/self-host can point at its own wiki.
-const DEFAULT_WIKI_BASE = 'https://github.com/manderson20/classguard/wiki';
+const DEFAULT_WIKI_BASE = 'https://github.com/manderson20/classhawk/wiki';
 
 // Mirror scripts/wiki/generate.mjs pageName() so the URL matches the actual
 // generated page, then apply GitHub's space->hyphen wiki-URL form. Kept in
