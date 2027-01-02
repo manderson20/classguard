@@ -36,6 +36,20 @@ Every page fits an iPhone and an iPad, upright and sideways.
 
 - The full server check on GitHub also opens every page in Safari's engine at the sizes of an iPhone and an iPad, upright and sideways. It fails when something doesn't fit.
 
+## [0.89.0] - 2027-01-02
+
+Questions written inside Google Slides.
+
+### Added
+
+- **Google Slides Panel**: teachers add questions beside their slides, without leaving Google Slides. **Open in ClassGuard** makes the lesson, or updates the one they have.
+- An update from Google Slides brings changed questions too. Questions written in ClassGuard are never replaced.
+- **Policies & Safety** > **ClassPulse** has the files and pictures for setting the panel up in Google. The help article **ClassGuard Panel in Google Slides** has every step.
+
+### Upgrade notes
+
+- The panel needs a one-time setup in Google Cloud and Google Admin by a super administrator. Everything else works without it.
+
 ## [0.88.0] - 2027-01-02
 
 Ready-Made Slides, and a new start page for ClassPulse.
