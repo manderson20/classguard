@@ -148,7 +148,7 @@ export default function SystemHealthPage() {
       <div className="mt-8">
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-semibold text-slate-900">External Integrations</h2>
-          <Link to="/admin/integrations" className="text-sm font-medium text-primary-700 hover:underline">
+          <Link to="/admin/integrations" className="tap text-sm font-medium text-primary-700 hover:underline">
             Full Integrations Page
           </Link>
         </div>

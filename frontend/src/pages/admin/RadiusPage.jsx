@@ -109,7 +109,7 @@ function OverviewTab() {
           <h2 className="font-semibold text-slate-900">Recent Authenticated Activity</h2>
           <span className="text-xs text-slate-500">auto-refreshes every 10s</span>
         </div>
-        <div className="table-card">
+        <div className="table-card table-stack">
           <table>
             <thead>
               <tr>{['Date & Time','User / MAC','SSID','Authentication Type','Result','Reason'].map(h=>
@@ -119,11 +119,11 @@ function OverviewTab() {
               {logData.map(r => (
                 <tr key={r.id}>
                   <td className="text-slate-500 whitespace-nowrap">{new Date(r.logged_at).toLocaleString()}</td>
-                  <td className="font-mono text-xs text-slate-700">{r.username || r.mac_address || '—'}</td>
-                  <td>{r.ssid || '—'}</td>
-                  <td className="text-slate-500">{r.auth_type || '—'}</td>
-                  <td><ResultBadge result={r.result}/></td>
-                  <td className="text-slate-500 truncate max-w-xs">{r.reject_reason || '—'}</td>
+                  <td data-label="User / MAC" className="font-mono text-xs text-slate-700">{r.username || r.mac_address || '—'}</td>
+                  <td data-label="SSID">{r.ssid || '—'}</td>
+                  <td data-label="Authentication Type" className="text-slate-500">{r.auth_type || '—'}</td>
+                  <td data-label="Result"><ResultBadge result={r.result}/></td>
+                  <td data-label="Reason" className="text-slate-500 truncate max-w-xs">{r.reject_reason || '—'}</td>
                 </tr>
               ))}
               {!logData.length && <tr><td colSpan={6} className="text-center text-slate-500">No authentication activity yet</td></tr>}
@@ -390,7 +390,7 @@ function NasTab() {
         )}
         <button onClick={()=>{setForm(EMPTY_NAS);setModal('add')}} className="btn-primary">Add NAS Client</button>
       </>}>The access points and switches that ask ClassGuard.</SectionHeader>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['Name','IP Address','Vendor','Default VLAN','Status',''].map(h=><th key={h}>{h}</th>)}</tr>
@@ -402,10 +402,10 @@ function NasTab() {
                   <div className="font-medium text-slate-800">{n.name}</div>
                   <div className="text-xs text-slate-400">{n.shortname}</div>
                 </td>
-                <td className="font-mono text-xs">{n.ip_address}</td>
-                <td className="capitalize text-slate-500">{n.vendor}</td>
-                <td className="text-slate-500">{n.default_vlan || '—'}</td>
-                <td>
+                <td data-label="IP Address" className="font-mono text-xs">{n.ip_address}</td>
+                <td data-label="Vendor" className="capitalize text-slate-500">{n.vendor}</td>
+                <td data-label="Default VLAN" className="text-slate-500">{n.default_vlan || '—'}</td>
+                <td data-label="Status">
                   {n.is_active ? <Status kind="good">Active</Status> : <Status kind="off">Inactive</Status>}
                 </td>
                 <td className="text-right">
@@ -649,33 +649,38 @@ function DevicesTab() {
 
       {/* Bulk actions on selected rows (current page) */}
       {selected.size > 0 && (
-        <div className="flex items-center gap-3 mb-3 bg-primary-50 border border-primary-200 rounded-lg px-4 py-2">
+        <div className="flex flex-wrap items-center gap-3 mb-3 bg-primary-50 border border-primary-200 rounded-lg px-4 py-2">
           <span className="text-sm font-medium text-primary-800">{selected.size} selected</span>
-          <button onClick={()=>bulk.mutate('approved')} className="text-xs text-green-700 hover:underline font-semibold">Approve All</button>
-          <button onClick={()=>bulk.mutate('blocked')}  className="text-xs text-red-700 hover:underline font-semibold">Block All</button>
-          <button onClick={selNone} className="text-xs text-slate-500 hover:underline ml-auto">Clear Selection</button>
+          <button onClick={()=>bulk.mutate('approved')} className="tap text-xs text-green-700 hover:underline font-semibold">Approve All</button>
+          <button onClick={()=>bulk.mutate('blocked')}  className="tap text-xs text-red-700 hover:underline font-semibold">Block All</button>
+          <button onClick={selNone} className="tap text-xs text-slate-500 hover:underline ml-auto">Clear Selection</button>
         </div>
       )}
 
       {/* Bulk action across every device matching the filters above, not just this page */}
       {hasActiveFilter && (
-        <div className="flex items-center gap-3 mb-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2">
+        <div className="flex flex-wrap items-center gap-3 mb-3 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2">
           <span className="text-sm font-medium text-amber-800">
             Apply to ALL devices matching this filter ({data.total} total, not just the {data.devices.length} shown)
           </span>
           <button onClick={async ()=>{ if (await ask({ title: `Approve all ${data.total} matching devices?`, action: 'Approve All', danger: false })) bulkByFilter.mutate('approved'); }}
-            disabled={bulkByFilter.isPending} className="text-xs text-green-700 hover:underline font-semibold">
+            disabled={bulkByFilter.isPending} className="tap text-xs text-green-700 hover:underline font-semibold">
             Approve All Matching
           </button>
           <button onClick={async ()=>{ if (await ask({ title: `Block all ${data.total} matching devices?`, action: 'Block All', danger: true })) bulkByFilter.mutate('blocked'); }}
-            disabled={bulkByFilter.isPending} className="text-xs text-red-700 hover:underline font-semibold">
+            disabled={bulkByFilter.isPending} className="tap text-xs text-red-700 hover:underline font-semibold">
             Block All Matching
           </button>
           {filterBulkMsg && <span className="text-xs text-amber-700 ml-auto">{filterBulkMsg}</span>}
         </div>
       )}
 
-      <div className="table-card">
+      {data.devices.length > 0 && (
+        <label className="md:hidden flex items-center gap-2 mb-2 pointer-coarse:min-h-11 text-sm text-slate-700">
+          <input type="checkbox" onChange={e=>e.target.checked?selAll():selNone()} checked={selected.size===data.devices.length}/>Select All on This Page
+        </label>
+      )}
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -694,13 +699,13 @@ function DevicesTab() {
                   {d.assigned_user_name && <div className="text-xs text-slate-400">{d.assigned_user_name}</div>}
                   {d.notes && <div className="text-xs text-slate-400 italic truncate max-w-xs">{d.notes}</div>}
                 </td>
-                <td className="text-slate-500 capitalize">{d.device_type}</td>
-                <td className="max-w-xs"><SourcesList sources={d.sources||[]}/></td>
-                <td><StatusBadge status={d.status}/></td>
-                <td className="text-slate-500">
+                <td data-label="Type" className="text-slate-500 capitalize">{d.device_type}</td>
+                <td data-label="Data Sources" className="max-w-xs"><SourcesList sources={d.sources||[]}/></td>
+                <td data-label="Status"><StatusBadge status={d.status}/></td>
+                <td data-label="Last Seen" className="text-slate-500">
                   {d.last_seen ? new Date(d.last_seen).toLocaleDateString() : '—'}
                 </td>
-                <td><ResultBadge result={d.last_auth_result}/></td>
+                <td data-label="Authentication"><ResultBadge result={d.last_auth_result}/></td>
                 <td>
                   <button onClick={()=>setEditModal(d)} className="font-medium text-primary-700 hover:underline">Edit</button>
                 </td>
@@ -907,7 +912,7 @@ function PoliciesTab() {
         Decides who can join which Wi-Fi network with a Google account, and which VLAN they get.
         Devices that sign in by MAC address follow Devices / NAC instead. <InstructionsLink to="radius" />
       </SectionHeader>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['Applies To','SSID','VLAN','Access','Priority','Notes',''].map(h=><th key={h}>{h}</th>)}</tr>
@@ -916,13 +921,13 @@ function PoliciesTab() {
             {policies.map(p=>(
               <tr key={p.id}>
                 <td className="text-slate-800">{targetLabel(p)}</td>
-                <td className="font-mono text-xs">{p.ssid || 'All SSIDs'}</td>
-                <td className="text-slate-500">{p.vlan ?? '—'}</td>
-                <td>
+                <td data-label="SSID" className="font-mono text-xs">{p.ssid || 'All SSIDs'}</td>
+                <td data-label="VLAN" className="text-slate-500">{p.vlan ?? '—'}</td>
+                <td data-label="Access">
                   {p.can_access ? <Status kind="good">Allow</Status> : <Status kind="bad">Deny</Status>}
                 </td>
-                <td className="text-slate-500">{p.priority}</td>
-                <td className="text-slate-500">{p.notes || '—'}</td>
+                <td data-label="Priority" className="text-slate-500">{p.priority}</td>
+                <td data-label="Notes" className="text-slate-500">{p.notes || '—'}</td>
                 <td className="text-right">
                   <RowMenu label={targetLabel(p)} items={[
                     { label: 'Edit', onClick: () => setModal({ mode:'edit', policy:p }) },
@@ -974,7 +979,7 @@ function LogTab() {
         <input type="search" className="input !w-72" value={search} onChange={e=>setSearch(e.target.value)}
           placeholder="Filter by user or MAC…" aria-label="Filter by user or MAC"/>
       </div>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['Time','User / MAC','NAS IP','SSID','Authentication Type','VLAN','Result','Reason'].map(h=>
@@ -984,13 +989,13 @@ function LogTab() {
             {log.map(r=>(
               <tr key={r.id}>
                 <td className="text-slate-500 whitespace-nowrap">{new Date(r.logged_at).toLocaleString()}</td>
-                <td className="font-mono text-xs text-slate-700">{r.username || r.mac_address || '—'}</td>
-                <td className="font-mono text-xs text-slate-500">{r.nas_ip || '—'}</td>
-                <td>{r.ssid || '—'}</td>
-                <td className="text-slate-500">{r.auth_type || '—'}</td>
-                <td className="text-slate-500">{r.vlan_assigned || '—'}</td>
-                <td><ResultBadge result={r.result}/></td>
-                <td className="text-slate-500 max-w-xs truncate">{r.reject_reason || '—'}</td>
+                <td data-label="User / MAC" className="font-mono text-xs text-slate-700">{r.username || r.mac_address || '—'}</td>
+                <td data-label="NAS IP" className="font-mono text-xs text-slate-500">{r.nas_ip || '—'}</td>
+                <td data-label="SSID">{r.ssid || '—'}</td>
+                <td data-label="Authentication Type" className="text-slate-500">{r.auth_type || '—'}</td>
+                <td data-label="VLAN" className="text-slate-500">{r.vlan_assigned || '—'}</td>
+                <td data-label="Result"><ResultBadge result={r.result}/></td>
+                <td data-label="Reason" className="text-slate-500 max-w-xs truncate">{r.reject_reason || '—'}</td>
               </tr>
             ))}
             {!log.length && <tr><td colSpan={8} className="text-center text-slate-500">No log entries yet</td></tr>}
@@ -1051,7 +1056,7 @@ function SessionsTab() {
         </div>
       )}
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['Device','User','IP','SSID','NAS IP','Connected Since',''].map(h=>
@@ -1064,11 +1069,11 @@ function SessionsTab() {
                   <div className="text-xs text-slate-700">{s.device_name || '—'}</div>
                   <div className="font-mono text-xs text-slate-400">{s.mac_address || '—'}</div>
                 </td>
-                <td className="text-slate-700">{s.username || '—'}</td>
-                <td className="font-mono text-xs">{s.ip_address || '—'}</td>
-                <td className="text-slate-500">{s.ssid || '—'}</td>
-                <td className="font-mono text-xs text-slate-500">{s.nas_ip || '—'}</td>
-                <td className="text-slate-500 whitespace-nowrap">{new Date(s.started_at).toLocaleString()}</td>
+                <td data-label="User" className="text-slate-700">{s.username || '—'}</td>
+                <td data-label="IP" className="font-mono text-xs">{s.ip_address || '—'}</td>
+                <td data-label="SSID" className="text-slate-500">{s.ssid || '—'}</td>
+                <td data-label="NAS IP" className="font-mono text-xs text-slate-500">{s.nas_ip || '—'}</td>
+                <td data-label="Connected Since" className="text-slate-500 whitespace-nowrap">{new Date(s.started_at).toLocaleString()}</td>
                 <td className="text-right">
                   <button onClick={() => end.mutate({ session: s })} disabled={end.isPending}
                     className="font-medium text-red-700 hover:underline disabled:opacity-50 disabled:no-underline whitespace-nowrap">
@@ -1117,7 +1122,7 @@ function UserDevicesTab() {
           A phone can appear once per network, because phones use a different MAC address on each.
         </p>
       </div>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['User','Device MAC','SSIDs','Last VLAN','Accepted','Rejected','First Seen','Last Seen'].map(h=>
@@ -1127,13 +1132,13 @@ function UserDevicesTab() {
             {rows.map(r=>(
               <tr key={`${r.username}|${r.mac_address}`}>
                 <td className="text-slate-700">{r.username}</td>
-                <td className="font-mono text-xs">{r.mac_address}</td>
-                <td className="text-slate-500">{(r.ssids || []).join(', ') || '—'}</td>
-                <td className="text-slate-500">{r.last_vlan ?? '—'}</td>
-                <td className="text-green-700">{r.accepts}</td>
-                <td className="text-red-600">{r.rejects}</td>
-                <td className="text-slate-500 whitespace-nowrap">{shortTime(r.first_seen)}</td>
-                <td className="text-slate-500 whitespace-nowrap">{shortTime(r.last_seen)}</td>
+                <td data-label="Device MAC" className="font-mono text-xs">{r.mac_address}</td>
+                <td data-label="SSIDs" className="text-slate-500">{(r.ssids || []).join(', ') || '—'}</td>
+                <td data-label="Last VLAN" className="text-slate-500">{r.last_vlan ?? '—'}</td>
+                <td data-label="Accepted" className="text-green-700">{r.accepts}</td>
+                <td data-label="Rejected" className="text-red-600">{r.rejects}</td>
+                <td data-label="First Seen" className="text-slate-500 whitespace-nowrap">{shortTime(r.first_seen)}</td>
+                <td data-label="Last Seen" className="text-slate-500 whitespace-nowrap">{shortTime(r.last_seen)}</td>
               </tr>
             ))}
             {!rows.length && <tr><td colSpan={8} className="text-center text-slate-500">No user authentications logged yet</td></tr>}
@@ -1391,7 +1396,7 @@ function UnifiSetup() {
       </div>
 
       {/* WLANs */}
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -1410,20 +1415,20 @@ function UnifiSetup() {
                   {i === 0 && g.wlans.length > 1 && <span className="ml-2 text-xs text-slate-400">×{g.wlans.length} (per building)</span>}
                   {!w.enabled && <span className="ml-2 text-xs text-slate-400">disabled</span>}
                 </td>
-                <td><SecurityBadge security={w.security}/></td>
-                <td>
+                <td data-label="Security"><SecurityBadge security={w.security}/></td>
+                <td data-label="MAC Authentication">
                   {w.macauth_enabled
                     ? <span className="text-green-700 font-semibold">on <span className="font-mono font-normal text-slate-400">({MAC_FORMAT_LABELS[w.radius_mac_auth_format] || w.radius_mac_auth_format})</span></span>
                     : <span className="text-slate-400">off</span>}
                 </td>
-                <td>
+                <td data-label="RADIUS Profile">
                   {w.uses_classguard
                     ? <span className="text-green-700 font-semibold">ClassGuard</span>
                     : w.radiusprofile_id
                       ? <span className="text-slate-500">{(data.other_profiles.find(p=>p._id===w.radiusprofile_id)||{}).name || 'other'}</span>
                       : <span className="text-slate-400">—</span>}
                 </td>
-                <td className="text-right whitespace-nowrap">
+                <td data-label="Actions" className="text-right whitespace-nowrap">
                   {w.security === 'wpapsk' && !w.macauth_enabled && (
                     <button disabled={!cg || wlanMut.isPending}
                       onClick={async ()=>{ if (i === 0 && g.wlans.length > 1) { applyAll(g.wlans.filter(x=>x.security==='wpapsk' && !x.macauth_enabled), 'enable_macauth', 'Enable MAC authentication'); } else if (await ask({ title: `Enable MAC authentication on "${w.name}"?`, text: 'Unapproved devices will be kicked off this WLAN.', action: 'Enable' })) wlanMut.mutate({ id: w._id, action: 'enable_macauth' }); }}
@@ -1598,7 +1603,7 @@ function CertificatesTab() {
           </p>
           {cfg.scep_challenge && cfg.scep_url && (
             <details className="mt-3 text-xs text-slate-600">
-              <summary className="cursor-pointer text-primary-600">Setting it up by hand, or for other kinds of devices</summary>
+              <summary className="cursor-pointer text-primary-600 pointer-coarse:py-3">Setting it up by hand, or for other kinds of devices</summary>
               <div className="bg-slate-50 rounded-lg p-3 mt-2 space-y-1 font-mono break-all">
                 <div>SCEP URL: {cfg.scep_url}</div>
                 <div>Challenge: {cfg.scep_challenge}</div>
@@ -1621,7 +1626,7 @@ function CertificatesTab() {
           certificate. A new one is normal after a device is wiped. Several for one device that wasn't
           can mean that something else is using its serial number.
         </p>
-        <div className="table-card">
+        <div className="table-card table-stack">
           <table>
             <thead><tr>
               <th>Time</th><th>Device</th><th>Serial Number</th>
@@ -1631,12 +1636,12 @@ function CertificatesTab() {
               {cfg.requests.map(r => (
                 <tr key={r.id}>
                   <td className="whitespace-nowrap text-slate-500">{new Date(r.created_at).toLocaleString()}</td>
-                  <td>{r.device_name || '—'} {r.device_status && <StatusBadge status={r.device_status}/>}</td>
-                  <td className="font-mono text-xs">{r.serial_number}</td>
-                  <td>{r.result === 'issued'
+                  <td data-label="Device">{r.device_name || '—'} {r.device_status && <StatusBadge status={r.device_status}/>}</td>
+                  <td data-label="Serial Number" className="font-mono text-xs">{r.serial_number}</td>
+                  <td data-label="Result">{r.result === 'issued'
                     ? <span className="text-green-700">Issued</span>
                     : <span className="text-red-700">Refused: {r.reason}</span>}</td>
-                  <td>{r.issued_count}</td>
+                  <td data-label="Issued So Far">{r.issued_count}</td>
                 </tr>
               ))}
               {!cfg.requests.length && <tr><td colSpan={5} className="text-center text-slate-500">No requests yet</td></tr>}

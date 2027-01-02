@@ -11,16 +11,16 @@ function Ports({ title, text, rows }) {
     <div>
       <h3 className="font-semibold text-slate-900">{title}</h3>
       <p className="text-sm text-slate-600 mt-0.5 mb-3 max-w-3xl">{text}</p>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead><tr><th>Port</th><th>Used For</th>{withNeed && <th>Open It?</th>}<th>Notes</th></tr></thead>
           <tbody>
             {rows.map(r => (
               <tr key={r.port}>
                 <td className="font-medium text-slate-900 whitespace-nowrap">{r.port}</td>
-                <td className="min-w-48">{r.use}</td>
-                {withNeed && <td><Status kind={r.needed ? 'good' : 'off'}>{r.needed ? 'Yes' : r.optional ? 'Optional' : 'No'}</Status></td>}
-                <td className="min-w-56">{r.note}</td>
+                <td data-label="Used For" className="min-w-48">{r.use}</td>
+                {withNeed && <td data-label="Open It?"><Status kind={r.needed ? 'good' : 'off'}>{r.needed ? 'Yes' : r.optional ? 'Optional' : 'No'}</Status></td>}
+                <td data-label="Notes" className="min-w-56">{r.note}</td>
               </tr>
             ))}
           </tbody>

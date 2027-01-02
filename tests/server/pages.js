@@ -2,11 +2,9 @@
 // page in App.jsx, clicks every link in the menu, and lets the teacher start
 // and end a class. A page fails when its script stops, when the API answers
 // with an error, or when it is empty or sends the person elsewhere.
-import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { check, finish, ADMIN, TEACHER, PASSWORD, BASE } from './lib.js';
-
-const ids = JSON.parse(process.env.EXAMPLES);
+import { ids, pages } from './addresses.js';
 
 // Pages that go somewhere else on purpose.
 const REDIRECTS = {
@@ -26,16 +24,6 @@ const EXPECTED = [
   // Asks the real GitHub for the newest version.
   /^502 .*\/ha\/check-update$/,
 ];
-
-const source = readFileSync(new URL('../../frontend/src/App.jsx', import.meta.url), 'utf8');
-const routes = [...source.matchAll(/<Route path="([^"]+)"/g)].map(m => m[1])
-  .filter(path => path !== '*' && !/^\/(setup|login|auth\/callback|wizard|pulse\/:code)$/.test(path));
-// A new kind of page about one thing needs an example in seed.js.
-const address = route => route.replace(/^(.*?)\/:(\w+)/, (part, start, name) => {
-  const id = ids[part] ?? ids[name];
-  if (!id) throw new Error(`No example for ${route}: add one in tests/server/seed.js`);
-  return `${start}/${id}`;
-});
 
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }), args: ['--no-sandbox'],
@@ -144,10 +132,9 @@ async function runClass({ page, problems }) {
   check('teacher starts and ends a class', !wrong.length, wrong.join('; '));
 }
 
-const all = [...new Set(routes)].map(address);
 await Promise.all([
-  visit(ADMIN, all),
-  visit(TEACHER, all.filter(path => !/^\/(admin|fleet|wallboard)/.test(path)))
+  visit(ADMIN, pages('admin')),
+  visit(TEACHER, pages('teacher'))
     .then(runClass).catch(err => check('teacher', false, err.message)),
 ]).catch(err => check('admin', false, err.message));
 await browser.close();

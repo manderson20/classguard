@@ -28,7 +28,7 @@ function StepBar({ current }) {
               : 'bg-slate-200 text-slate-500'}`}>
               {s.id < current ? '✓' : s.id}
             </div>
-            <span className={`text-[10px] font-medium whitespace-nowrap ${s.id === current ? 'text-primary-600' : 'text-slate-400'}`}>
+            <span className={`text-[10px] font-medium whitespace-nowrap ${s.id === current ? 'text-primary-600' : 'text-slate-400 max-sm:invisible max-sm:w-0'}`}>
               {s.label}
             </span>
           </div>

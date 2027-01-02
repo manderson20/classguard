@@ -29,7 +29,7 @@ function Picks({ label, options, picked, onChange, empty }) {
         <div className="flex flex-wrap gap-1.5 mt-2">
           {picked.map(p => (
             <button key={p.id} type="button" onClick={() => onChange(picked.filter(x => x.id !== p.id))} aria-label={`Remove ${p.name}`}
-              className="bg-slate-100 text-slate-800 text-sm rounded-md px-2.5 py-1 hover:bg-rose-50 hover:text-rose-700">{p.name} ✕</button>
+              className="bg-slate-100 text-slate-800 text-sm rounded-md px-2.5 py-1 pointer-coarse:py-2.5 text-left hover:bg-rose-50 hover:text-rose-700">{p.name} ✕</button>
           ))}
         </div>
       )}
@@ -100,7 +100,7 @@ export default function FilterEditor({ filter: start, back, backLabel, save, act
 
   return (
     <form onSubmit={submit} className="p-6 max-w-7xl mx-auto">
-      <button type="button" onClick={back} className="text-sm text-primary-700 font-semibold mb-1 hover:underline">{backLabel}</button>
+      <button type="button" onClick={back} className="tap text-sm text-primary-700 font-semibold mb-1 hover:underline">{backLabel}</button>
       <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
         <h1 className="text-2xl font-bold text-slate-900">{start.id ? start.name : 'New Filter'}</h1>
         <div className="flex gap-2">

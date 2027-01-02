@@ -263,7 +263,7 @@ function PeriodsSection({ scheduleId }) {
           <div className="text-sm">No periods configured yet.</div>
         </div>
       ) : (
-        <div className="table-card">
+        <div className="table-card table-stack">
           <table>
             <thead>
               <tr>
@@ -279,16 +279,16 @@ function PeriodsSection({ scheduleId }) {
               {periods.map(p => (
                 <tr key={p.id}>
                   <td className="font-mono font-medium text-slate-800">{p.period_label}</td>
-                  <td>{p.name || <span className="text-slate-300">—</span>}</td>
-                  <td>
+                  <td data-label="Name">{p.name || <span className="text-slate-300">—</span>}</td>
+                  <td data-label="Start">
                     <input type="time" className="input text-xs !px-2 w-26" defaultValue={p.start_time}
                       onBlur={e => update.mutate({ id: p.id, start_time: e.target.value })} />
                   </td>
-                  <td>
+                  <td data-label="End">
                     <input type="time" className="input text-xs !px-2 w-26" defaultValue={p.end_time}
                       onBlur={e => update.mutate({ id: p.id, end_time: e.target.value })} />
                   </td>
-                  <td>
+                  <td data-label="Days">
                     <DayPicker value={p.days_of_week} onChange={d => update.mutate({ id: p.id, days_of_week: d })} />
                   </td>
                   <td className="text-right">
@@ -420,11 +420,11 @@ export default function BellSchedulePage() {
                 </div>
                 {!schedule.is_default && (
                   <div className="flex items-center gap-3">
-                    <button className="text-sm font-medium text-primary-700 hover:underline" onClick={() => setDefault.mutate(schedule.id)}>
+                    <button className="tap text-sm font-medium text-primary-700 hover:underline" onClick={() => setDefault.mutate(schedule.id)}>
                       Set as Default
                     </button>
                     <button
-                      className="text-sm font-medium text-red-700 hover:underline"
+                      className="tap text-sm font-medium text-red-700 hover:underline"
                       onClick={async () => { if (await ask({ title: 'Delete this schedule and its periods/assignments?', text: 'Affected students fall back to the default schedule.' })) deleteSchedule.mutate(schedule.id); }}
                     >
                       Delete

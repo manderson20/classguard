@@ -41,7 +41,7 @@ export default function FailoverPriorityList() {
                 type="number"
                 aria-label={`Priority of ${n.hostname || n.node_id}`}
                 disabled={!isSuperAdmin}
-                className="border border-slate-300 rounded-lg px-2 py-1 text-xs w-20 text-right focus:outline-none focus:ring-1 focus:ring-primary-500"
+                className="border border-slate-300 rounded-lg px-2 py-1 pointer-coarse:min-h-11 text-xs w-20 text-right focus:outline-none focus:ring-1 focus:ring-primary-500"
                 defaultValue={n.failover_priority ?? 100}
                 min={1}
                 max={255}

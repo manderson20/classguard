@@ -289,7 +289,7 @@ function Bookmarks({ policy, policyId, map }) {
         {problem && <BookmarksProblem message={problem} setup={sync.data?.setup} />}
         {google?.units.map(({ ou, sites }) => (
           <details key={ou} open={ou === unit}>
-            <summary className="cursor-pointer text-sm font-medium text-slate-800">{ou} ({count(sites.length, 'website')})</summary>
+            <summary className="cursor-pointer text-sm font-medium text-slate-800 pointer-coarse:py-3">{ou} ({count(sites.length, 'website')})</summary>
             <div className="mt-2"><Sites rows={sites.map(s => ({ key: s.domain, name: s.domain, note: <span className="block text-xs text-slate-600">{s.urls.join(', ')}</span> }))} /></div>
           </details>
         ))}
@@ -514,7 +514,7 @@ function GoGuardianImportModal({ policyId, onClose }) {
             Upload a GoGuardian policy export (.csv). Rules for single pages work only with the Chrome extension.{' '}
             <InstructionsLink to="policies" />
           </p>
-          <input type="file" accept=".csv,.txt" aria-label="CSV file" className="block w-full"
+          <input type="file" accept=".csv,.txt" aria-label="CSV file" className="block w-full min-w-0"
             onChange={e => { setFile(e.target.files[0] || null); setPreview(null); setError(''); }} />
           {error && <p role="alert" className="text-red-600">{error}</p>}
           {preview && (

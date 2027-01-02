@@ -226,7 +226,7 @@ function ScheduledSection() {
       {error && <p className="text-xs text-red-600 mb-3">{error}</p>}
 
       {data?.files?.length > 0 ? (
-        <div className="table-card">
+        <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -241,9 +241,9 @@ function ScheduledSection() {
             {data.files.map(f => (
               <tr key={f.name}>
                 <td className="font-mono">{f.name}</td>
-                <td>{f.createdAt ? new Date(f.createdAt).toLocaleString() : '—'}</td>
-                <td>{fmtSize(f.size)}</td>
-                <td>{f.classguardVersion || '—'}</td>
+                <td data-label="Created">{f.createdAt ? new Date(f.createdAt).toLocaleString() : '—'}</td>
+                <td data-label="Size">{fmtSize(f.size)}</td>
+                <td data-label="Version">{f.classguardVersion || '—'}</td>
                 <td className="text-right whitespace-nowrap">
                   <RowMenu label={f.name} items={[
                     { label: 'Download', onClick: () => download(f.name) },
@@ -452,7 +452,7 @@ function RestoreSection() {
           <input
             type="file"
             accept=".cgbk"
-            className="text-sm"
+            className="text-sm max-w-full"
             onChange={e => e.target.files[0] && handleFile(e.target.files[0])}
           />
 
@@ -551,7 +551,7 @@ export default function BackupPage() {
 
       {tab === 'Restore Points' && <div className="space-y-5"><RestorePoints /></div>}
       {tab === 'Backup File' && (
-        <div className="grid lg:grid-cols-2 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
           {mayExport && <ExportSection />}
           {isSuperAdmin ? (
             <>

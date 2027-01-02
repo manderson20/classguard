@@ -189,7 +189,7 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
           {file.table.slice(0, Math.max(10, headerRow + 1)).map((r, i) => <option key={i} value={i}>row {i + 1}: {r.filter(Boolean).join(', ').slice(0, 60)}</option>)}
         </select>
       </label>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{headers.map((h, i) => (
@@ -200,7 +200,7 @@ function CheckColumns({ file, categories, onBack, onNext, busy, error }) {
           </thead>
           <tbody>
             {rows.slice(0, 5).map((r, i) => (
-              <tr key={i}>{headers.map((_, j) => <td key={j} className="text-slate-600 max-w-xs truncate">{r[j]}</td>)}</tr>
+              <tr key={i}>{headers.map((h, j) => <td key={j} data-label={`${h} (${role(j)})`} className="text-slate-600 max-w-xs truncate">{r[j]}</td>)}</tr>
             ))}
           </tbody>
         </table>
@@ -402,7 +402,7 @@ function Review({ rows, setRows, view, setView, invalid, countLabel, categories,
       <Pager page={at + 1} pages={lastPage + 1} onChange={p => show({ page: p - 1 })} />
       {invalid.length > 0 && (
         <details className="text-sm text-slate-600">
-          <summary className="cursor-pointer">{n(invalid.length)} {invalid.length === 1 ? 'row isn’t a website and was' : 'rows aren’t websites and were'} skipped</summary>
+          <summary className="cursor-pointer pointer-coarse:py-3">{n(invalid.length)} {invalid.length === 1 ? 'row isn’t a website and was' : 'rows aren’t websites and were'} skipped</summary>
           <ul className="mt-2 ml-5 list-disc">{invalid.slice(0, 100).map(i => <li key={i.value}><span className="font-mono">{i.value}</span>: {i.reason}</li>)}</ul>
         </details>
       )}

@@ -49,7 +49,7 @@ export default function SharedAddressStatus() {
         </p>
       )}
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>
@@ -67,16 +67,16 @@ export default function SharedAddressStatus() {
                   <td colSpan={2} className="text-amber-700">{NO_REPORT[n.status]}</td>
                 ) : (
                   <>
-                    <td>
+                    <td data-label="Shared Address">
                       {n.holds ? <Status kind="good">Holds it</Status> : n.running ? <Status kind="wait">Standing by</Status> : <Status kind="bad">Can't take over</Status>}
                     </td>
-                    <td className={`${SETTINGS[n.settings].color}`}>
+                    <td data-label="Settings and Password" className={`${SETTINGS[n.settings].color}`}>
                       {SETTINGS[n.settings].text}
                       {n.differences.length > 0 && <span className="font-normal"> ({n.differences.join(', ')})</span>}
                     </td>
                   </>
                 )}
-                <td className="text-slate-500 whitespace-nowrap">{n.age_seconds == null ? '—' : ago(n.age_seconds)}</td>
+                <td data-label="Last Report" className="text-slate-500 whitespace-nowrap">{n.age_seconds == null ? '—' : ago(n.age_seconds)}</td>
               </tr>
             ))}
           </tbody>

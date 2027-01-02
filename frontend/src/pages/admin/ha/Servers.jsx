@@ -224,7 +224,7 @@ function Overview() {
         <li key={page} className="px-4 py-3 grid grid-cols-[1fr_auto] sm:grid-cols-[12rem_1fr_auto] items-center gap-x-4 gap-y-1">
           <span className="font-medium text-slate-900 row-start-1">{name}</span>
           <span className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-1 sm:col-start-2 [&>span]:whitespace-normal"><Status kind={kind}>{text}</Status></span>
-          <Link to={`/admin/ha/${page}`} className="font-medium text-primary-700 hover:underline row-start-1 col-start-2 sm:col-start-3">{text === 'Not Set Up' ? 'Set Up' : 'Open'}</Link>
+          <Link to={`/admin/ha/${page}`} className="tap font-medium text-primary-700 hover:underline row-start-1 col-start-2 sm:col-start-3">{text === 'Not Set Up' ? 'Set Up' : 'Open'}</Link>
         </li>
       ))}
     </ul>
@@ -290,7 +290,7 @@ export default function Servers({ may }) {
         </div>
       )}
 
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead><tr><th>Server</th><th>Status</th><th>Role</th><th>Connection</th><th>Takes Over</th><th>Database Lag</th><th>Version</th><th><span className="sr-only">Actions</span></th></tr></thead>
           <tbody>
@@ -307,12 +307,12 @@ export default function Servers({ may }) {
                     </div>
                   </div>
                 </td>
-                <td className="whitespace-nowrap"><ServerStatus node={n} /></td>
-                <td className="whitespace-nowrap">{ROLE_LABEL[n.ha_role] || n.ha_role}</td>
-                <td><Connection link={n.link} /></td>
-                <td className="whitespace-nowrap">{n.ha_role === 'primary' ? 'Always first' : ORDER[i] || `#${i + 1}`}</td>
-                <td className="whitespace-nowrap">{n.ha_role === 'primary' && n.db_lag_bytes == null ? '—' : formatBytes(n.db_lag_bytes)}</td>
-                <td>{n.probe?.version || '—'}</td>
+                <td data-label="Status" className="whitespace-nowrap"><ServerStatus node={n} /></td>
+                <td data-label="Role" className="whitespace-nowrap">{ROLE_LABEL[n.ha_role] || n.ha_role}</td>
+                <td data-label="Connection"><Connection link={n.link} /></td>
+                <td data-label="Takes Over" className="whitespace-nowrap">{n.ha_role === 'primary' ? 'Always first' : ORDER[i] || `#${i + 1}`}</td>
+                <td data-label="Database Lag" className="whitespace-nowrap">{n.ha_role === 'primary' && n.db_lag_bytes == null ? '—' : formatBytes(n.db_lag_bytes)}</td>
+                <td data-label="Version">{n.probe?.version || '—'}</td>
                 <td className="text-right">
                   {may && <RowMenu label={n.hostname} items={[
                     { label: 'Change Role', onClick: () => setChanging(n) },
@@ -331,15 +331,15 @@ export default function Servers({ may }) {
       {invites.length > 0 && (
         <div>
           <h3 className="font-semibold text-slate-900 mb-2">Pending Invites</h3>
-          <div className="table-card">
+          <div className="table-card table-stack">
             <table>
               <thead><tr><th>Label</th><th>Created By</th><th>Expires</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {invites.map(inv => (
                   <tr key={inv.id}>
                     <td className="font-medium text-slate-900">{inv.label || 'No label'}</td>
-                    <td>{inv.created_by_name || 'Admin'}</td>
-                    <td>{new Date(inv.expires_at).toLocaleDateString()}</td>
+                    <td data-label="Created By">{inv.created_by_name || 'Admin'}</td>
+                    <td data-label="Expires">{new Date(inv.expires_at).toLocaleDateString()}</td>
                     <td className="text-right">
                       <button type="button" className="font-medium text-red-700 hover:underline" onClick={async () => {
                         if (await ask({ title: 'Revoke this invite?', text: 'Nobody can join with its token any more.', action: 'Revoke' })) revoke.mutate(inv.id);

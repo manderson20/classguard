@@ -122,7 +122,7 @@ export default function MacAppDevices({ version, autoUpdate, siteFilter }) {
           {restart.length > 0 && (
             <p>
               {restart.length} {restart.length === 1 ? 'Mac is' : 'Macs are'} waiting for a restart to finish updating the website filter.{' '}
-              <button type="button" className="text-primary-700 hover:underline" aria-pressed={onlyRestart} onClick={() => setOnlyRestart(!onlyRestart)}>
+              <button type="button" className="tap text-primary-700 hover:underline" aria-pressed={onlyRestart} onClick={() => setOnlyRestart(!onlyRestart)}>
                 {onlyRestart ? 'Show All Macs' : 'Show Only These'}
               </button>
             </p>

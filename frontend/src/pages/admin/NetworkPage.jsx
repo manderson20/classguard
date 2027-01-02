@@ -179,7 +179,7 @@ function ControllersTab() {
         <button onClick={syncAll} className="btn-secondary">Sync All</button>
         <button onClick={()=>setModal('add')} className="btn-primary">Add Controller</button>
       </PageActions>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['Name','Vendor','Clients','Last Sync','Status',''].map(h=><th key={h}>{h}</th>)}</tr>
@@ -191,10 +191,10 @@ function ControllersTab() {
                   <div className="font-semibold text-slate-900">{c.name}</div>
                   <div className="text-xs text-slate-500">{c.base_url||'Cloud API'}{c.site_id?`, site ${c.site_id}`:''}</div>
                 </td>
-                <td>{VENDOR_LABELS[c.vendor]||c.vendor}</td>
-                <td>{c.client_count||0}</td>
-                <td className="whitespace-nowrap">{c.last_sync ? new Date(c.last_sync).toLocaleString() : 'Never'}</td>
-                <td>
+                <td data-label="Vendor">{VENDOR_LABELS[c.vendor]||c.vendor}</td>
+                <td data-label="Clients">{c.client_count||0}</td>
+                <td data-label="Last Sync" className="whitespace-nowrap">{c.last_sync ? new Date(c.last_sync).toLocaleString() : 'Never'}</td>
+                <td data-label="Status">
                   <ControllerStatus controller={c} testing={testing===c.id} test={testResult[c.id]}/>
                 </td>
                 <td className="text-right">
@@ -285,7 +285,7 @@ function ClientsTab() {
         </select>
         <span className="text-sm text-slate-500 self-center">{resp?.total||0} clients</span>
       </div>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['MAC','IP','Hostname','AP / Switch','SSID / Port','VLAN','Signal','Type','Vendor','Last Seen',''].map(h=>(
@@ -296,22 +296,22 @@ function ClientsTab() {
             {clients.map(c=>(
               <tr key={c.id}>
                 <td className="font-mono text-xs text-slate-800">{c.mac}</td>
-                <td className="font-mono text-xs">{c.ip_address||'—'}</td>
-                <td className="text-slate-700">{c.hostname||'—'}</td>
-                <td>{c.ap_name||c.switch_name||'—'}</td>
-                <td className="text-slate-500">{c.ssid||c.switch_port||'—'}</td>
-                <td>
+                <td data-label="IP" className="font-mono text-xs">{c.ip_address||'—'}</td>
+                <td data-label="Hostname" className="text-slate-700">{c.hostname||'—'}</td>
+                <td data-label="AP / Switch">{c.ap_name||c.switch_name||'—'}</td>
+                <td data-label="SSID / Port" className="text-slate-500">{c.ssid||c.switch_port||'—'}</td>
+                <td data-label="VLAN">
                   {c.vlan
                     ? <button onClick={()=>setVlanInfo({ vlan: c.vlan, controller_id: c.controller_id })}
                         className="text-primary-600 hover:underline">{c.vlan}</button>
                     : <span className="text-slate-500">—</span>}
                 </td>
-                <td>{rssiBar(c.rssi)}</td>
-                <td>
+                <td data-label="Signal">{rssiBar(c.rssi)}</td>
+                <td data-label="Type">
                   {c.connection_type==='wireless' ? 'Wireless' : c.connection_type==='wired' ? 'Wired' : c.connection_type||'—'}
                 </td>
-                <td className="text-slate-500">{c.vendor_oui||c.controller_name}</td>
-                <td className="text-slate-500">{c.last_seen ? new Date(c.last_seen).toLocaleTimeString() : '—'}</td>
+                <td data-label="Vendor" className="text-slate-500">{c.vendor_oui||c.controller_name}</td>
+                <td data-label="Last Seen" className="text-slate-500">{c.last_seen ? new Date(c.last_seen).toLocaleTimeString() : '—'}</td>
                 <td>
                   <Link to={`/admin/network/device/${c.mac}`} className="font-medium text-primary-700 hover:underline">Details</Link>
                 </td>
@@ -339,7 +339,7 @@ function ApsTab() {
   });
 
   return (
-    <div className="table-card">
+    <div className="table-card table-stack">
       <table>
         <thead>
           <tr>{['AP Name','Controller','Vendor','Online Clients','Total Clients','Average Signal','Last Activity'].map(h=>(
@@ -350,12 +350,12 @@ function ApsTab() {
           {aps.map((a,i)=>(
             <tr key={i}>
               <td className="font-semibold text-slate-800">{a.ap_name}</td>
-              <td className="text-slate-500">{a.controller_name}</td>
-              <td>{VENDOR_LABELS[a.vendor]||a.vendor}</td>
-              <td className="font-bold text-slate-800">{a.online_clients}</td>
-              <td className="text-slate-500">{a.total_clients}</td>
-              <td className="text-xs font-mono">{a.avg_rssi ? `${parseFloat(a.avg_rssi).toFixed(0)} dBm` : '—'}</td>
-              <td className="text-slate-500">{a.last_activity ? new Date(a.last_activity).toLocaleString() : '—'}</td>
+              <td data-label="Controller" className="text-slate-500">{a.controller_name}</td>
+              <td data-label="Vendor">{VENDOR_LABELS[a.vendor]||a.vendor}</td>
+              <td data-label="Online Clients" className="font-bold text-slate-800">{a.online_clients}</td>
+              <td data-label="Total Clients" className="text-slate-500">{a.total_clients}</td>
+              <td data-label="Average Signal" className="text-xs font-mono">{a.avg_rssi ? `${parseFloat(a.avg_rssi).toFixed(0)} dBm` : '—'}</td>
+              <td data-label="Last Activity" className="text-slate-500">{a.last_activity ? new Date(a.last_activity).toLocaleString() : '—'}</td>
             </tr>
           ))}
           {isLoading && <tr><td colSpan={7} className="text-center text-slate-500">Loading…</td></tr>}
@@ -425,7 +425,7 @@ function ForwardZonesTab() {
           {add.isError && <p className="text-red-700 text-sm mt-3">{add.error.message}</p>}
         </Modal>
       )}
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['Domain','Forward To','Description','Status',''].map(h=><th key={h}>{h}</th>)}</tr>
@@ -434,9 +434,9 @@ function ForwardZonesTab() {
             {zones.map(z=>(
               <tr key={z.id}>
                 <td className="font-mono font-semibold text-slate-800">{z.domain}</td>
-                <td className="font-mono text-xs">{[z.forward_to, ...(z.forward_to_backup || [])].join(', ')}</td>
-                <td className="text-slate-500">{z.description||'—'}</td>
-                <td>
+                <td data-label="Forward To" className="font-mono text-xs">{[z.forward_to, ...(z.forward_to_backup || [])].join(', ')}</td>
+                <td data-label="Description" className="text-slate-500">{z.description||'—'}</td>
+                <td data-label="Status">
                   {z.is_active ? <Status kind="good">On</Status> : <Status kind="off">Off</Status>}
                 </td>
                 <td className="text-right">

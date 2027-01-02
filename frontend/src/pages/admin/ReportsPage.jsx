@@ -77,7 +77,7 @@ export default function ReportsPage() {
         <div className="card p-4 mb-6 space-y-3">
           <div className="font-medium text-sm text-slate-700">{selectedType.label}</div>
           {selectedType.params.includes('from') && (
-            <div className="flex items-center gap-2">
+            <div className="flex max-sm:flex-wrap items-center gap-2">
               <input type="date" className="input text-xs" value={from} onChange={e => setFrom(e.target.value)} />
               <span className="text-slate-500 text-xs">to</span>
               <input type="date" className="input text-xs" value={to} onChange={e => setTo(e.target.value)} />
@@ -108,7 +108,7 @@ export default function ReportsPage() {
       {can('reports.view') && <MonthlyFilteringReport />}
 
       <h2 className="font-semibold text-slate-900 mb-3">Recent Reports</h2>
-      <div className="table-card">
+      <div className="table-card table-stack">
         {!history.length ? (
           <div className="p-8 text-center text-slate-500 text-sm">No reports generated yet.</div>
         ) : (
@@ -125,8 +125,8 @@ export default function ReportsPage() {
               {history.map(h => (
                 <tr key={h.id}>
                   <td className="text-slate-700">{types.find(t => t.key === h.report_type)?.label || h.report_type}</td>
-                  <td className="text-slate-500">{new Date(h.generated_at).toLocaleString()}</td>
-                  <td className="text-slate-500">{h.generated_by_name || '—'}</td>
+                  <td data-label="Generated" className="text-slate-500">{new Date(h.generated_at).toLocaleString()}</td>
+                  <td data-label="By" className="text-slate-500">{h.generated_by_name || '—'}</td>
                   <td className="text-right">
                     <button className="font-medium text-primary-700 hover:underline" onClick={() => downloadPast(h.id, h.report_type)}>
                       Download

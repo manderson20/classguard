@@ -97,7 +97,7 @@ function Sessions({ classId, students }) {
 
   return (
     <div>
-      <div className="card overflow-x-auto">
+      <div className="card table-stack overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
             <tr>{['Date', 'Time', 'Length', 'Filter', 'Students', 'Blocked', ''].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
@@ -113,13 +113,13 @@ function Sessions({ classId, students }) {
                       <span className="font-medium text-slate-900 whitespace-nowrap">{new Date(lesson.started_at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</span>
                       {lesson.name && <span className="block text-xs text-slate-500">{lesson.name}</span>}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">{clockTime(lesson.started_at)}{lesson.ended_at && ` to ${clockTime(lesson.ended_at)}`}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">{lesson.is_active ? <span className="badge-green">In Session</span> : formatDuration(lesson.started_at, lesson.ended_at)}</td>
-                    <td className="px-4 py-3">{lessonSummary(lesson)}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">{lesson.participant_count} of {students}</td>
-                    <td className="px-4 py-3">{blocked > 0 ? <span className="badge-red">{blocked}</span> : <span className="text-slate-500">0</span>}</td>
+                    <td data-label="Time" className="px-4 py-3 whitespace-nowrap">{clockTime(lesson.started_at)}{lesson.ended_at && ` to ${clockTime(lesson.ended_at)}`}</td>
+                    <td data-label="Length" className="px-4 py-3 whitespace-nowrap">{lesson.is_active ? <span className="badge-green">In Session</span> : formatDuration(lesson.started_at, lesson.ended_at)}</td>
+                    <td data-label="Filter" className="px-4 py-3">{lessonSummary(lesson)}</td>
+                    <td data-label="Students" className="px-4 py-3 whitespace-nowrap">{lesson.participant_count} of {students}</td>
+                    <td data-label="Blocked" className="px-4 py-3">{blocked > 0 ? <span className="badge-red">{blocked}</span> : <span className="text-slate-500">0</span>}</td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : lesson.id)} className="text-primary-700 font-semibold hover:underline">{open ? 'Hide Session' : 'View Session'}</button>
+                      <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : lesson.id)} className="tap text-primary-700 font-semibold hover:underline">{open ? 'Hide Session' : 'View Session'}</button>
                     </td>
                   </tr>
                   {open && <tr className="bg-slate-50"><td colSpan={7} className="px-2"><LessonActivity lesson={lesson} /></td></tr>}
@@ -227,11 +227,11 @@ function StudentRow({ student, activity, onPlace, onAsk, onRelease, penaltyLoadi
         <div className="font-medium text-sm text-slate-900">{student.full_name || student.email}</div>
         <div className="text-xs text-slate-400">{student.email}</div>
       </td>
-      <td className="px-4 py-3 text-sm text-slate-600">{DEVICES.find(([key]) => key === student.device_type)?.[1] || ''}</td>
-      <td className="px-4 py-3">
+      <td data-label="Device" className="px-4 py-3 text-sm text-slate-600">{DEVICES.find(([key]) => key === student.device_type)?.[1] || ''}</td>
+      <td data-label="Status" className="px-4 py-3">
         <PolicyBadge mode={student.policy_mode || 'standard'} />
       </td>
-      <td className="px-4 py-3 max-w-xs">
+      <td data-label="Current Site" className="px-4 py-3 max-w-xs">
         {hostname ? (
           <div>
             <div className="text-sm text-slate-700 truncate">{hostname}</div>
@@ -246,7 +246,7 @@ function StudentRow({ student, activity, onPlace, onAsk, onRelease, penaltyLoadi
         )}
       </td>
       <td className="px-4 py-3 text-right">
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center md:justify-end gap-2">
           {onRelease && inPenaltyBox(student) && (
             <button onClick={() => onRelease(student.id)} disabled={penaltyLoading} className="btn btn-sm btn-secondary">Release</button>
           )}
@@ -311,15 +311,15 @@ function Students({ cls, classId }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <input type="search" className="input !w-72" placeholder="Search students" aria-label="Search students" value={search} onChange={e => setSearch(e.target.value)} />
-        <div className="flex items-center gap-3">
-          <p className="text-sm text-slate-500">{many(cls.members.length, 'student')}</p>
+        <input type="search" className="input sm:!w-72" placeholder="Search students" aria-label="Search students" value={search} onChange={e => setSearch(e.target.value)} />
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm text-slate-500 whitespace-nowrap">{many(cls.members.length, 'student')}</p>
           {(can('student_cards.edit') || (can('class_cards.edit') && cls.may_teach)) && cls.members.length > 0 && <button onClick={() => setCards(true)} className="btn-secondary">Student Cards</button>}
           {can('classes.edit') && <button onClick={() => setAdding(true)} className="btn-secondary">+ Add Students</button>}
         </div>
       </div>
       {error && <p role="alert" className="text-sm text-rose-700 mb-3">{error.message}</p>}
-      <div className="card overflow-x-auto">
+      <div className="card table-stack overflow-x-auto">
         {shown.length === 0 ? <p className="p-10 text-center text-slate-500">{term ? 'No student has that name.' : 'No students in this class'}</p> : (
           <table className="w-full text-left">
             <thead>
@@ -371,7 +371,7 @@ export default function ClassDetail() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <Link to="/classes" className="text-sm text-primary-700 font-semibold hover:underline">My Classes</Link>
+      <Link to="/classes" className="tap text-sm text-primary-700 font-semibold hover:underline">My Classes</Link>
       <div className="flex flex-wrap items-baseline gap-x-3 mt-1 mb-4">
         <h1 className="text-2xl font-bold text-slate-900">{classTitle(cls)}</h1>
         {cls.school_name && <span className="text-sm text-slate-500">{cls.school_name}</span>}

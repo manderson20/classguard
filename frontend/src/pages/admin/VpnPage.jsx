@@ -435,7 +435,7 @@ function ProfilesSection() {
     <div>
       <PageActions><button onClick={() => setModal({ mode: 'create' })} className="btn-primary">New Profile</button></PageActions>
       <p className="text-sm text-slate-500 mb-4">Gives different people access to different subnets.</p>
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead>
             <tr>{['Name', 'Restricted Subnets', 'Assigned', ''].map(h => <th key={h}>{h}</th>)}</tr>
@@ -447,10 +447,10 @@ function ProfilesSection() {
                   {p.name}
                   {p.is_default && <span className="ml-2 font-normal text-slate-500">Default</span>}
                 </td>
-                <td>
+                <td data-label="Restricted Subnets">
                   {p.restrict_to_subnets?.length ? <span className={MONO}>{p.restrict_to_subnets.join(', ')}</span> : 'Full network access'}
                 </td>
-                <td>
+                <td data-label="Assigned">
                   {p.is_default ? 'Everyone else' : `${p.assignment_count} ${p.assignment_count === '1' ? 'assignment' : 'assignments'}`}
                 </td>
                 <td className="text-right">
@@ -566,7 +566,7 @@ export default function VpnPage() {
 
       <div>
         <SectionHeader title="Sessions">{isFetching ? 'Refreshing…' : `${active.length} active`}</SectionHeader>
-        <div className="table-card">
+        <div className="table-card table-stack">
           <table>
             <thead>
               <tr>{['Identity', 'Profile', 'IP', 'Status', 'Connected', 'Bytes In/Out'].map(h => <th key={h}>{h}</th>)}</tr>
@@ -575,13 +575,13 @@ export default function VpnPage() {
             {sessions.map(s => (
               <tr key={s.id}>
                 <td className={MONO}>{s.cert_cn}</td>
-                <td>{s.profile_name || '—'}</td>
-                <td className={MONO}>{s.assigned_ip || '—'} <span className="text-slate-500">({s.real_ip || '—'})</span></td>
-                <td>
+                <td data-label="Profile">{s.profile_name || '—'}</td>
+                <td data-label="IP" className={MONO}>{s.assigned_ip || '—'} <span className="text-slate-500">({s.real_ip || '—'})</span></td>
+                <td data-label="Status">
                   {s.disconnected_at ? <Status kind="off">Disconnected</Status> : <Status kind="good">Connected</Status>}
                 </td>
-                <td className="text-slate-500">{new Date(s.connected_at).toLocaleString()}</td>
-                <td className={MONO}>{s.bytes_in} / {s.bytes_out}</td>
+                <td data-label="Connected" className="text-slate-500">{new Date(s.connected_at).toLocaleString()}</td>
+                <td data-label="Bytes In/Out" className={MONO}>{s.bytes_in} / {s.bytes_out}</td>
               </tr>
             ))}
             {!sessions.length && (

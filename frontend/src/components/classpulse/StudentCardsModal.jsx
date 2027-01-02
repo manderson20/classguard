@@ -40,7 +40,7 @@ export default function StudentCardsModal({ classId, onClose }) {
         Students hold their card up to the camera on the My Lesson page of an iPad. {data && <>Cards work until {longDate(data.ends_on)}.</>} Printing again doesn’t change a card.
       </p>
       {problem && <p role="alert" className="text-sm text-red-700 mb-3">{problem.message}</p>}
-      <div className="table-card">
+      <div className="table-card table-stack">
         <table>
           <thead><tr><th>Student</th><th>Card</th><th>Last Used</th><th /></tr></thead>
           <tbody>
@@ -52,8 +52,8 @@ export default function StudentCardsModal({ classId, onClose }) {
                     <span className="font-medium text-slate-900">{s.name}</span>
                   </label>
                 </td>
-                <td>{s.has_card ? `Since ${new Date(s.created_at).toLocaleDateString()}` : <span className="text-slate-500">Not Made Yet</span>}</td>
-                <td>{s.last_used_at ? new Date(s.last_used_at).toLocaleDateString() : <span className="text-slate-500">Never</span>}</td>
+                <td data-label="Card">{s.has_card ? `Since ${new Date(s.created_at).toLocaleDateString()}` : <span className="text-slate-500">Not Made Yet</span>}</td>
+                <td data-label="Last Used">{s.last_used_at ? new Date(s.last_used_at).toLocaleDateString() : <span className="text-slate-500">Never</span>}</td>
                 <td>
                   {s.has_card && <RowMenu label={s.name} items={[
                     { label: 'Print This Card', onClick: () => print.mutate([s.id]) },

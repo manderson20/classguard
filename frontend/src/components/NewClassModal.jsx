@@ -31,7 +31,7 @@ export default function NewClassModal({ onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+      <div role="dialog" aria-modal="true" aria-label="New Class" className="bg-white rounded-2xl shadow-2xl max-h-full overflow-y-auto w-full max-w-md">
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <h2 className="font-semibold text-slate-900 text-lg">New Class</h2>
           <button onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700 text-xl leading-none">✕</button>
@@ -47,7 +47,7 @@ export default function NewClassModal({ onClose }) {
             {teacher ? (
               <div className="flex items-center justify-between text-sm text-slate-700">
                 <span>{teacher.label}</span>
-                <button className="text-primary-600 hover:underline" onClick={() => setTeacher(null)}>Change</button>
+                <button className="tap text-primary-600 hover:underline" onClick={() => setTeacher(null)}>Change</button>
               </div>
             ) : (
               <>
