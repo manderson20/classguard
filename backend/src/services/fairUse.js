@@ -26,7 +26,7 @@ class Allowance {
 
 // Requests from a student. A large one counts for more: 1 for each 50 KB.
 const requests = new Allowance({ burst: 1500, perSecond: 10 });
-// Asking whether a site may open and sending a safety picture have their own, so
+// Asking whether a site may open and sending a safety picture or alert have their own, so
 // that nothing else uses them up.
 const opening  = new Allowance({ burst: 600, perSecond: 5 });
 const pictures = new Allowance({ burst: 1500, perSecond: 5 });
@@ -37,7 +37,7 @@ const costOf = (req) => {
 function studentLimit(claims, req, res, next) {
   if (claims?.role !== 'student') return next();
   const bucket = req.path.endsWith('/extension/may-open') ? opening
-    : req.path.endsWith('/extension/screenshot') ? pictures : requests;
+    : /\/extension\/(?:screenshot|concern)$/.test(req.path) ? pictures : requests;
   if (bucket.take(claims.userId, costOf(req))) return next();
   res.set('Retry-After', '10').status(429).json({ error: 'That was a lot at once. Wait a few seconds, then try again.' });
 }

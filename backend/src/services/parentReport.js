@@ -41,14 +41,15 @@ async function getStudent(studentId) {
 
 // What staff would take seriously: a score of 60 or more ("needs review" in
 // riskScoring.js) or a second opinion from an AI service. Left out: what staff
-// dismissed, and sites that Site Review only suspects.
+// dismissed, sites that Site Review only suspects, and what a student typed or
+// searched for (concerns.js): staff decide when and how a family hears about that.
 const LISTED_FROM = 60;
 async function getSafetyEvents(studentId, from, to) {
   const { rows } = await query(
     `SELECT created_at, COALESCE(risk_category, ai_category) AS risk_category, risk_score, status
      FROM screenshots s
      WHERE student_id = $1 AND (ai_flagged = true OR risk_score >= $4)
-       AND status <> 'dismissed'
+       AND status <> 'dismissed' AND trigger <> 'concern'
        AND NOT EXISTS (SELECT 1 FROM site_reviews r WHERE r.screenshot_id = s.id AND r.status <> 'blocked')
        AND created_at >= $2 AND created_at < $3
      ORDER BY created_at DESC`,

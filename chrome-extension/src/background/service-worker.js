@@ -18,6 +18,8 @@ import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend }
 import { deviceId } from '../lib/deviceId.js';
 import { showUnblockAnswers } from '../lib/unblockAnswers.js';
 import { limitTabs, openClassPages, openTab as createTab, showTab } from '../lib/classTools.js';
+import { flushAlerts, sendAlert } from '../lib/alertQueue.js';
+import { compile, findConcern, searchIn } from '../lib/concernCheck.js';
 import { queueAiTurn, flushAiTurns, clearAiTurns } from '../lib/aiChatQueue.js';
 
 const POLICY_CACHE_KEY   = 'cg_policy';
@@ -58,8 +60,13 @@ chrome.webNavigation.onBeforeNavigate.addListener(onBeforeNavigate);
 chrome.webNavigation.onCommitted.addListener(checkSearchUrl, SEARCH_HOSTS);
 chrome.webNavigation.onCommitted.addListener(checkSiteLists, { url: [{ schemes: ['http', 'https'] }] });
 chrome.webNavigation.onHistoryStateUpdated.addListener(checkSearchUrl, SEARCH_HOSTS);
+chrome.webNavigation.onBeforeNavigate.addListener(checkSearch, { url: [{ schemes: ['https', 'http'] }] });
 registerLockdownListeners();
 chrome.webNavigation.onCommitted.addListener((details) => { checkOpened(details).catch(() => {}); });
+// Also a search that was loaded ahead of time, or without loading a page.
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.url) checkSearch({ tabId, frameId: 0, url: change.url });
+});
 chrome.tabs.onActivated.addListener(() => holdLock(createTab));
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (tab.active && (change.url || change.status === 'complete')) holdLock(createTab);
@@ -276,10 +283,14 @@ async function syncKeywords(jwtOverride) {
 // ---------------------------------------------------------------------------
 // Screenshot capture — called for teacher requests or content violations
 // ---------------------------------------------------------------------------
-async function captureAndUpload({ trigger = 'manual', triggerDetail = null, tabId, siteReview } = {}) {
+// A flagged page is reported even when there can't be a picture: the tab was
+// closed or is behind another one, or the picture couldn't be sent.
+async function captureAndUpload({ trigger = 'manual', triggerDetail = null, tabId, siteReview, alertId, page } = {}) {
+  const flagged = !siteReview && ['content_violation', 'risky_category'].includes(trigger);
   const jwt = await getStoredJWT();
-  if (!jwt) return;
+  if (!jwt && !flagged) return;
 
+  let sent = false;
   try {
     // Get the active tab if no specific tabId
     let targetTab;
@@ -290,7 +301,10 @@ async function captureAndUpload({ trigger = 'manual', triggerDetail = null, tabI
       targetTab = tab;
     }
 
-    if (!targetTab || !targetTab.url?.startsWith('http')) return;
+    if (targetTab?.url?.startsWith('http')) page = { url: targetTab.url, title: targetTab.title || '', ...page };
+    else if (!flagged) return;
+    // The picture is always of the tab in front.
+    if (!targetTab || ((flagged || alertId) && !targetTab.active)) throw new Error('the page is not in front');
 
     // captureVisibleTab requires the window context
     const windowId = targetTab.windowId;
@@ -303,16 +317,61 @@ async function captureAndUpload({ trigger = 'manual', triggerDetail = null, tabI
       jwt,
       body: {
         data_url:       dataUrl,
-        url:            targetTab.url,
-        title:          targetTab.title || '',
+        url:            page.url,
+        title:          page.title || '',
         trigger,
         trigger_detail: triggerDetail,
         site_review:    siteReview,
+        alert_id:       alertId,
       },
     });
+    sent = true;
   } catch (err) {
-    console.error('[ClassHawk] Screenshot capture failed:', err.message);
+    console.warn('[ClassHawk] No screenshot:', err.message);
   }
+  if (!sent && flagged && page) {
+    await sendAlert('/extension/screenshot', { data_url: null, url: page.url, title: page.title || '', trigger, trigger_detail: triggerDetail });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Signs of self-harm in what a student types or searches for. The rules are
+// there only while the school has this turned on, and only for students.
+// ---------------------------------------------------------------------------
+const CONCERN_KEY = 'cg_concern';
+
+// version: undefined when the server couldn't say, null when it is off.
+async function followConcernRules(version, jwt) {
+  if (version === undefined) return;
+  const { [CONCERN_KEY]: saved } = await chrome.storage.local.get(CONCERN_KEY);
+  if ((saved?.version || null) === version) return;
+  if (!version) { await chrome.storage.local.remove(CONCERN_KEY); return; }
+  const rules = await apiFetch('/extension/concern-rules', { jwt });
+  if (rules?.version) await chrome.storage.local.set({ [CONCERN_KEY]: rules });
+}
+
+const searched = new Map(); // tab and words -> when
+async function checkSearch({ tabId, frameId, url, documentLifecycle }) {
+  if (frameId !== 0 || documentLifecycle === 'prerender') return;
+  const words = searchIn(url);
+  if (!words) return;
+  const key = `${tabId} ${words}`;
+  if (Date.now() - (searched.get(key) || 0) < 60_000) return;
+  searched.set(key, Date.now());
+  if (searched.size > 100) searched.delete(searched.keys().next().value);
+
+  const { [CONCERN_KEY]: saved } = await chrome.storage.local.get(CONCERN_KEY);
+  const found = saved && findConcern(compile(saved), words, 'search');
+  // All of it, since a search is short and the rest of it tells staff more.
+  if (found) await reportConcern({ source: 'search', text: words, url, tabId });
+}
+
+async function reportConcern({ source, text, url, title = '', tabId }) {
+  const answer = await sendAlert('/extension/concern', { source, text, url, title });
+  if (!answer?.picture) return;
+  // A search page needs a moment to show.
+  if (source === 'search') await new Promise(done => { setTimeout(done, 1500); });
+  await captureAndUpload({ trigger: 'concern', alertId: answer.id, tabId });
 }
 
 // ---------------------------------------------------------------------------
@@ -743,6 +802,8 @@ async function sendHeartbeat() {
     });
     await screenTimeSent(screenTime, reply);
     await setAiChatRecording(reply?.record_ai_chats === true);
+    await followConcernRules(reply?.concern_rules, jwt).catch(() => {});
+    await flushAlerts();
     await showUnblockAnswers(reply?.unblock_answers);
     if (await followServer(reply?.addresses)) await onNewAddress();
   } catch (err) {
@@ -860,7 +921,14 @@ async function handleMessage(msg, sender) {
     case 'CG_KEYWORD_VIOLATION': {
       const { keyword, category, tabId } = msg;
       const detail = `keyword:${keyword} (${category})`;
+      const page = { url: sender?.tab?.url || msg.url, title: sender?.tab?.title || msg.title };
+      // With the newer checks on, these words on a page are only noted.
+      if (category === 'self_harm' && (await chrome.storage.local.get(CONCERN_KEY))[CONCERN_KEY]) {
+        await reportConcern({ source: 'page', text: keyword, ...page, tabId: sender?.tab?.id });
+        return { ok: true };
+      }
       captureAndUpload({
+        page,
         trigger:       'content_violation',
         triggerDetail: detail,
         tabId:         sender?.tab?.id || tabId,
@@ -1029,6 +1097,11 @@ async function handleMessage(msg, sender) {
 
     case 'CG_ASK_PICTURES':
       return await askForPictures(msg, sender);
+
+    case 'CG_CONCERN':
+      if (!sender?.tab) return { ok: false };
+      await reportConcern({ source: 'typed', text: String(msg.text).slice(0, 1000), url: sender.tab.url, title: sender.tab.title, tabId: sender.tab.id });
+      return { ok: true };
 
     case 'CG_AI_CHAT':
       await queueAiTurn(msg.turn);

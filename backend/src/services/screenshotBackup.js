@@ -31,7 +31,8 @@ const WRONG   = 'Wrong passphrase, or the file is damaged';
 
 const COLUMNS = ['id', 'student_id', 'url', 'page_title', 'trigger', 'trigger_detail', 'file_path', 'file_size', 'ai_flagged',
   'ai_category', 'ai_confidence', 'ai_reasoning', 'reviewed_by', 'reviewed_at', 'created_at', 'risk_score', 'risk_category',
-  'status', 'assigned_to', 'resolution_notes', 'resolved_by', 'resolved_at', 'alerted_at'];
+  'status', 'assigned_to', 'resolution_notes', 'resolved_by', 'resolved_at', 'alerted_at', 'repeats', 'last_repeat_at'];
+const MATCH_COLUMNS = 'id, screenshot_id, level, source, rule, url, page_title, excerpt, repeats, created_at, last_at';
 const PEOPLE  = ['reviewed_by', 'assigned_to', 'resolved_by'];
 
 const deriveKey = (passphrase, salt) => new Promise((resolve, reject) =>
@@ -41,7 +42,8 @@ async function* keptScreenshots() {
   let after = null;
   for (;;) {
     const { rows } = await query(
-      `SELECT ${COLUMNS.map(c => `s.${c}`).join(', ')}, u.email AS student_email
+      `SELECT ${COLUMNS.map(c => `s.${c}`).join(', ')}, u.email AS student_email,
+              (SELECT json_agg(m) FROM safety_matches m WHERE m.screenshot_id = s.id) AS matches
        FROM screenshots s JOIN users u ON u.id = s.student_id
        WHERE ($1::uuid IS NULL OR s.id > $1) AND (s.trigger <> 'policy_block' OR s.status <> 'new')
        ORDER BY s.id LIMIT 200`, [after]);
@@ -67,6 +69,7 @@ async function create(passphrase, backupDir, { dir = files.SCREENSHOT_DIR, scree
   const write = async (buffer) => { if (!out.write(buffer)) await Promise.race([once(out, 'drain'), failed]); };
 
   let pictures = 0;
+  let alerts = 0; // without a picture
   let missing = 0;
   let fromLessons = 0;
   let room = await files.room(backupDir);
@@ -83,9 +86,11 @@ async function create(passphrase, backupDir, { dir = files.SCREENSHOT_DIR, scree
     for await (const row of screenshots()) {
       const full = files.fullPath(row.file_path, dir);
       const picture = full && await fs.promises.readFile(full).catch(() => null);
-      if (!picture) { missing += 1; continue; }
-      await add(row, picture);
-      pictures += 1;
+      if (!picture && row.file_path) missing += 1;
+      // An alert is worth keeping without its picture.
+      if (!picture && !row.matches && row.file_path) continue;
+      await add(row, picture || Buffer.alloc(0));
+      if (picture) pictures += 1; else alerts += 1;
     }
     for (const name of await lessons()) {
       const handle = await fs.promises.open(lessonFiles.place(name, dir)).catch(() => null);
@@ -104,7 +109,7 @@ async function create(passphrase, backupDir, { dir = files.SCREENSHOT_DIR, scree
     cipher.final();
     out.end(cipher.getAuthTag());
     await Promise.race([once(out, 'close'), failed]);
-    if (!pictures && !fromLessons) { await fs.promises.rm(`${dest}.tmp`, { force: true }); return null; }
+    if (!pictures && !alerts && !fromLessons) { await fs.promises.rm(`${dest}.tmp`, { force: true }); return null; }
     await fs.promises.rename(`${dest}.tmp`, dest);
   } catch (err) {
     out.destroy();
@@ -217,11 +222,14 @@ async function restoreFrom(handle, passphrase, { dir = files.SCREENSHOT_DIR } = 
     for (const p of PEOPLE) if (!ids.has(row[p])) row[p] = null;
     row.student_id = student.id;
 
-    const hadPicture = await files.has(row, dir);
+    const hadPicture = !picture.length || await files.has(row, dir);
     if (!hadPicture) await files.save(row.file_path, picture, dir);
     const { rowCount } = await query(
       `INSERT INTO screenshots (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map((_, i) => `$${i + 1}`).join(', ')}) ON CONFLICT (id) DO NOTHING`,
-      COLUMNS.map(c => row[c] ?? null));
+      COLUMNS.map(c => row[c] ?? (c === 'repeats' ? 0 : null)));
+    if (rowCount && row.matches) {
+      await query(`INSERT INTO safety_matches (${MATCH_COLUMNS}) SELECT ${MATCH_COLUMNS} FROM json_populate_recordset(NULL::safety_matches, $1) ON CONFLICT (id) DO NOTHING`, [JSON.stringify(row.matches)]);
+    }
     if (rowCount || !hadPicture) result.restored += 1; else result.already_there += 1;
   }
   return result;

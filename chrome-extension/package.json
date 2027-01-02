@@ -1,6 +1,6 @@
 {
   "name": "classguard-extension",
-  "version": "0.0.52",
+  "version": "0.0.53",
   "private": true,
   "description": "ClassHawk Chrome Extension — student device monitoring and policy enforcement",
   "scripts": {

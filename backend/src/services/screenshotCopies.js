@@ -33,7 +33,7 @@ async function scan(full, dir) {
   for (;;) {
     const { rows } = await pool.query(
       `SELECT id, file_path, file_size FROM screenshots
-       WHERE ($1::uuid IS NULL OR id > $1) ${full ? '' : `AND created_at > ${RECENT}`}
+       WHERE ($1::uuid IS NULL OR id > $1) AND file_path IS NOT NULL ${full ? '' : `AND created_at > ${RECENT}`}
        ORDER BY id LIMIT ${BATCH}`, [after]);
     for (const row of rows) {
       if (await files.has(row, dir)) continue;
@@ -142,7 +142,7 @@ async function copyMissing({ dir = files.SCREENSHOT_DIR, from = sources } = {}) 
 // looked once. `gone` are pictures no server has any more.
 async function status() {
   if (!finished) return null;
-  const { rows: [{ total }] } = await pool.query('SELECT COUNT(*)::int AS total FROM screenshots');
+  const { rows: [{ total }] } = await pool.query('SELECT COUNT(file_path)::int AS total FROM screenshots');
   const gone = [...missing.values()].filter(m => m.gone).length;
   return { total, gone, missing: missing.size - gone, problem };
 }

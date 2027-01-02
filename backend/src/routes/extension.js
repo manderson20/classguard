@@ -30,6 +30,7 @@ const { sendSafetyAlert } = require('../services/mailer');
 const events              = require('../events');
 const zammad              = require('../services/zammad');
 const aiChats             = require('../services/aiChats');
+const concerns            = require('../services/concerns');
 const { forChrome, isOn } = require('../services/dryRun');
 const { locationOf } = require('../services/studentLocation');
 const passiveMode         = require('../services/passiveMode');
@@ -230,7 +231,11 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   // Tells the extension whether to read AI chats for this person. Anything
   // going wrong here means no.
   const recordAiChats = await aiChats.isRecording(req.user.role).catch(() => false);
+  const checkConcerns = await concerns.appliesTo(req.user).catch(() => undefined);
   res.json({
+    // Which rules to check with (GET /concern-rules), or null. Left out when it
+    // couldn't be read: Chrome goes on with what it had.
+    concern_rules: checkConcerns === undefined ? undefined : checkConcerns ? concerns.rules.version : null,
     ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime,
     addresses: await siteMove.forDevices().catch(() => undefined),
     unblock_answers: await unblockNotices.answersFor(studentId).catch(() => []),
@@ -254,6 +259,31 @@ router.post('/ai-chat', authenticate, async (req, res) => {
     throw err;
   }
   res.json({ recorded: true });
+});
+
+// ---------------------------------------------------------------------------
+// Signs of self-harm in what a student types or searches for (services/concerns.js).
+// GET  /api/v1/extension/concern-rules   the rules, checked on the device
+// POST /api/v1/extension/concern         a passage that met one
+//   Body: { source, text, url, title? }  Answer: { id, picture }
+// ---------------------------------------------------------------------------
+router.get('/concern-rules', authenticate, async (req, res) => {
+  res.json(await concerns.appliesTo(req.user) ? concerns.rules : { version: null, rules: [] });
+});
+
+// About what a student who keeps typing such things causes in a busy hour.
+const concernPosts = new Allowance({ burst: 120, perSecond: 0.1 });
+router.post('/concern', authenticate, async (req, res) => {
+  if (!req.user.userId || !(await concerns.appliesTo(req.user))) return res.json({ id: null, picture: false });
+  if (!concernPosts.take(req.user.userId)) return res.status(429).json({ error: 'That was a lot at once.' });
+  try {
+    const kept = await concerns.record(req.user.userId, req.body);
+    // The student's device isn't told how serious it is.
+    res.json({ id: kept?.id || null, picture: !!kept?.picture });
+  } catch (err) {
+    if (err instanceof concerns.BadConcern) return res.status(400).json({ error: err.message });
+    throw err;
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -809,29 +839,40 @@ router.delete('/keywords/:id', authenticate, requirePermission('safety_alerts'),
 // ---------------------------------------------------------------------------
 // POST /api/v1/extension/screenshot
 // Receives a screenshot (PNG data URL) from the extension.
-// Body: { data_url, url, title, trigger, trigger_detail, site_review? }
+// Body: { data_url, url, title, trigger, trigger_detail, site_review?, alert_id? }
+// data_url may be null for a flagged page that Chrome couldn't take a picture of.
+// alert_id adds the picture to an alert from POST /concern.
 // site_review is the host, when the picture is for the Site Review page.
 // ---------------------------------------------------------------------------
 // About what a page with flagged words on every visit causes in a busy hour.
 const pictures = new Allowance({ burst: 40, perSecond: 0.05 });
 
 router.post('/screenshot', authenticate, async (req, res) => {
-  const { data_url, url, title, trigger = 'manual', trigger_detail, site_review } = req.body;
+  const { data_url, url, title, trigger = 'manual', trigger_detail, site_review, alert_id } = req.body;
+  const noPicture = data_url === null && !site_review && !alert_id && ['content_violation', 'risky_category'].includes(trigger);
 
-  if (typeof data_url !== 'string' || typeof url !== 'string' || !data_url || !url) return res.status(400).json({ error: 'data_url and url required' });
+  if (typeof url !== 'string' || !url || (!noPicture && (typeof data_url !== 'string' || !data_url))) return res.status(400).json({ error: 'data_url and url required' });
+  if (trigger === 'concern' && !alert_id) return res.status(400).json({ error: 'alert_id required' });
+
+  // With the newer checks on, words on a page are only kept as background.
+  if (trigger === 'content_violation' && /\(self_harm\)\s*$/.test(trigger_detail || '') && await concerns.appliesTo(req.user)) {
+    const text = String(trigger_detail).match(/^keyword:(.+) \(self_harm\)\s*$/)?.[1];
+    await concerns.record(req.user.userId, { source: 'page', text, url, title });
+    return res.json({ ok: true, id: null, kept: false });
+  }
 
   // Strip the data URL header and decode
-  const matches = data_url.match(/^data:image\/(png|jpeg|webp);base64,(.+)$/);
-  if (!matches) return res.status(400).json({ error: 'invalid data_url format' });
+  const matches = noPicture ? null : data_url.match(/^data:image\/(png|jpeg|webp);base64,(.+)$/);
+  if (!matches && !noPicture) return res.status(400).json({ error: 'invalid data_url format' });
 
-  const ext    = matches[1];
-  const buffer = Buffer.from(matches[2], 'base64');
+  const ext    = matches?.[1];
+  const buffer = matches ? Buffer.from(matches[2], 'base64') : null;
 
   // The start of a PNG, JPEG or WebP file, so that nothing else ends up on the disk.
-  if (!/^(89504e47|ffd8ff|52494646)/.test(buffer.toString('hex', 0, 4))) return res.status(400).json({ error: 'not a picture' });
+  if (buffer && !/^(89504e47|ffd8ff|52494646)/.test(buffer.toString('hex', 0, 4))) return res.status(400).json({ error: 'not a picture' });
 
   const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024; // 10 MB
-  if (buffer.length > MAX_SCREENSHOT_BYTES) {
+  if (buffer?.length > MAX_SCREENSHOT_BYTES) {
     return res.status(400).json({ error: 'Screenshot too large (max 10 MB)' });
   }
 
@@ -842,11 +883,24 @@ router.post('/screenshot', authenticate, async (req, res) => {
     String(now.getMonth() + 1).padStart(2, '0'),
     String(now.getDate()).padStart(2, '0')
   );
-  fs.mkdirSync(dateDir, { recursive: true });
-
   const filename  = `${Date.now()}-${req.user.userId.slice(0, 8)}-${crypto.randomBytes(3).toString('hex')}.${ext}`;
   const filePath  = path.join(dateDir, filename);
-  const relPath   = path.relative(SCREENSHOT_DIR, filePath);
+  let   relPath   = buffer ? path.relative(SCREENSHOT_DIR, filePath) : null;
+  const write = async () => {
+    await fs.promises.mkdir(dateDir, { recursive: true });
+    await fs.promises.writeFile(filePath, buffer);
+  };
+
+  // The picture for something the student typed. Goes only to their own alert, once.
+  if (alert_id) {
+    const { rows: [waiting] } = await query(
+      `SELECT id FROM screenshots WHERE id::text = $1 AND student_id = $2 AND trigger = 'concern' AND file_path IS NULL
+         AND COALESCE(last_repeat_at, created_at) > NOW() - INTERVAL '10 minutes'`, [String(alert_id), req.user.userId]);
+    if (!waiting || !await roomOnDisk(req.user.userId, buffer.length).catch(() => true)) return res.json({ ok: true, id: null, kept: false });
+    await write();
+    await query('UPDATE screenshots SET file_path = $2, file_size = $3 WHERE id = $1', [waiting.id, relPath, buffer.length]);
+    return res.json({ ok: true, id: waiting.id });
+  }
 
   // Rule-based risk score — works with zero AI configured. content_violation's
   // category is embedded in trigger_detail as "keyword:foo (category)";
@@ -882,18 +936,27 @@ router.post('/screenshot', authenticate, async (req, res) => {
       await query('UPDATE screenshots SET repeats = repeats + 1, last_repeat_at = NOW() WHERE id = $1', [last.id]);
     }
   }
+  // Without a picture, a page that is only unknown says nothing.
+  if (!alert && noPicture && trigger === 'risky_category') return res.json({ ok: true, id: null, kept: false });
   if (!alert) {
-    const fits = pictures.take(req.user.userId) && await roomOnDisk(req.user.userId, buffer.length).catch(() => true);
+    const fits = pictures.take(req.user.userId) && await roomOnDisk(req.user.userId, buffer?.length || 0).catch(() => true);
     if (!fits) return res.json({ ok: true, id: null, kept: false });
   }
 
-  fs.writeFileSync(filePath, buffer);
+  // A full disk must not cost an alert.
+  if (buffer) {
+    await write().catch((err) => {
+      if (!alert) throw err;
+      console.error('[screenshot] alert kept without its picture:', err.message);
+      relPath = null;
+    });
+  }
   const { rows } = await query(
     `INSERT INTO screenshots
        (student_id, url, page_title, trigger, trigger_detail, file_path, file_size, risk_score, risk_category, alerted_at)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $10 THEN NOW() END) RETURNING id, created_at`,
     [req.user.userId, url.substring(0, 2000), title?.substring(0, 500) || null,
-     trigger, trigger_detail || null, relPath, buffer.length, riskScore, riskCategory, alert]
+     trigger, trigger_detail || null, relPath, relPath ? buffer.length : null, riskScore, riskCategory, alert]
   ).catch(async (err) => {
     // So that the next try alerts.
     if (alert) await forgetAlert(req.user.userId, subject);
@@ -936,7 +999,7 @@ router.post('/screenshot', authenticate, async (req, res) => {
   });
 
   // Kick off async AI analysis for violation triggers
-  if (trigger === 'content_violation' || trigger === 'policy_block') {
+  if (relPath && (trigger === 'content_violation' || trigger === 'policy_block')) {
     analyseScreenshot(screenshot.id, filePath, buffer).catch(() => {});
   }
 
@@ -1009,11 +1072,15 @@ async function mayReview(req, permission, studentId) {
   return can(req.user, `class_screens.${permission.split('.')[1]}`) && teacherOwnsStudent(req.user.userId, studentId);
 }
 
+// An alert about what a student typed isn't for every teacher who has them in class.
+const mayHandle = (req, permission, shot) => (shot.trigger === 'concern'
+  ? places.reaches(req.user, shot.student_id, permission) : mayReview(req, permission, shot.student_id));
+
 // ---------------------------------------------------------------------------
 // GET /api/v1/extension/screenshots  — admin/teacher list
 // ---------------------------------------------------------------------------
 router.get('/screenshots', authenticate, requirePermission('screenshots.view', 'class_screens.view', { places: true }), async (req, res) => {
-  const { student_id, class_id, from, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
+  const { id, student_id, class_id, from, trigger, flagged, status, limit = 50, offset = 0 } = req.query;
 
   // A teacher could previously browse ANY student's screenshots, not just
   // their own roster — the old role check only looked at role, never
@@ -1033,6 +1100,7 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
   const conditions = [];
   const params     = [];
 
+  if (id) { conditions.push(`s.id::text = $${params.length+1}`); params.push(String(id)); }
   if (student_id) { conditions.push(`s.student_id = $${params.length+1}`); params.push(student_id); }
   if (class_id)   { conditions.push(`s.student_id IN (SELECT student_id FROM class_members WHERE class_id::text = $${params.length+1})`); params.push(String(class_id)); }
   if (from && !Number.isNaN(Date.parse(from))) { conditions.push(`s.created_at >= $${params.length+1}`); params.push(new Date(from)); }
@@ -1051,6 +1119,14 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
     ))`);
     params.push(req.user.userId);
   }
+
+  // What a student typed is for the people who handle safety alerts, not for
+  // every teacher who has them in class.
+  if (!can(req.user, 'screenshots.view')) {
+    conditions.push(`(s.trigger <> 'concern' OR ${places.personIn(places.limitsOf(req.user, 'screenshots.view'), 's.student_id', params)})`);
+  }
+  // Background only on request.
+  if (!status && !id) conditions.push(`s.status <> 'background'`);
 
   const where = conditions.length ? 'WHERE ' + conditions.join(' AND ') : '';
   const { rows } = await pool.query(
@@ -1076,17 +1152,30 @@ router.get('/screenshots', authenticate, requirePermission('screenshots.view', '
     }).catch(err => console.error('[device-view-audit] log failed:', err.message));
   }
 
-  res.json(rows);
+  res.json(rows.map(({ file_path, ...s }) => ({ ...s, has_picture: !!file_path })));
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/v1/extension/screenshots/:id/matches — what the student typed or
+// searched for. Only here, and each reading is recorded.
+// ---------------------------------------------------------------------------
+router.get('/screenshots/:id/matches', authenticate, requirePermission('screenshots.view', { places: true }), async (req, res) => {
+  const { rows: [alert] } = await query('SELECT id, student_id, created_at FROM screenshots WHERE id::text = $1', [req.params.id]);
+  if (!alert) return res.status(404).json({ error: 'not found' });
+  if (!(await places.reaches(req.user, alert.student_id, 'screenshots.view'))) return res.status(403).json({ error: 'This student is not in your schools' });
+  const matches = await concerns.matchesOf(alert);
+  await logDeviceView({ viewerId: req.user.userId, studentId: alert.student_id, action: 'concern_viewed', detail: { alert_id: alert.id } });
+  res.json({ matches });
 });
 
 // ---------------------------------------------------------------------------
 // GET /api/v1/extension/screenshots/:id/image  — stream the PNG file
 // ---------------------------------------------------------------------------
 router.get('/screenshots/:id/image', authenticate, requirePermission('screenshots.view', 'class_screens.view', { places: true }), async (req, res) => {
-  const { rows } = await pool.query('SELECT file_path, student_id FROM screenshots WHERE id = $1', [req.params.id]);
-  if (!rows.length) return res.status(404).json({ error: 'not found' });
+  const { rows } = await pool.query('SELECT file_path, student_id, trigger FROM screenshots WHERE id = $1', [req.params.id]);
+  if (!rows.length || !rows[0].file_path) return res.status(404).json({ error: 'not found' });
 
-  if (!(await mayReview(req, 'screenshots.view', rows[0].student_id))) {
+  if (!(await mayHandle(req, 'screenshots.view', rows[0]))) {
     return res.status(403).json({ error: 'This student is not on one of your rosters' });
   }
 
@@ -1121,9 +1210,9 @@ router.patch('/screenshots/:id', authenticate, requirePermission('screenshots.ed
   }
 
   if (!can(req.user, 'screenshots.edit')) {
-    const { rows: [shot] } = await pool.query('SELECT student_id FROM screenshots WHERE id = $1', [req.params.id]);
+    const { rows: [shot] } = await pool.query('SELECT student_id, trigger FROM screenshots WHERE id = $1', [req.params.id]);
     if (!shot) return res.status(404).json({ error: 'not found' });
-    if (!(await mayReview(req, 'screenshots.edit', shot.student_id))) {
+    if (!(await mayHandle(req, 'screenshots.edit', shot))) {
       return res.status(403).json({ error: 'This student is not on one of your rosters' });
     }
   }
