@@ -56,6 +56,13 @@ jobs:
         run: packaging/test-app.sh
       - name: Install and update the signed package
         run: packaging/test-update.sh
+      - name: The pictures, small, for whoever can only read this log
+        if: always()
+        run: |
+          for f in dist/*.png; do
+            sips -Z 1400 -s format jpeg -s formatOptions 70 "$f" --out /tmp/picture.jpg >/dev/null || continue
+            echo "picture $(basename "$f") $(base64 -i /tmp/picture.jpg | tr -d '\n')"
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:

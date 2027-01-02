@@ -1,13 +1,11 @@
 {
-  "files" : {
-    "linux-amd64" : {
-      "sha256" : "04ce5fcaaa24d998a344abd40ccef9435b07fecf993a3874d878f96fe2c3647d",
-      "signature" : "0AD/Km3wEPabr8CfMXaGZOwSex41LH5bGzNIVwLp0CEWQbDuS1wI9gYn/HNqLd1Rc8EXV0yzIewkb3IXGY0sDw=="
+  "files": {
+    "linux-amd64": {
+      "sha256": "cf4ccc5c50cb42369db56185b8d8d292441edfb28de4b712177652c4ba79a9f2"
     },
-    "windows-amd64" : {
-      "sha256" : "1cf054ee7e2dc617878cce596e0ec518d84508653eaea871177e068cb663fcf8",
-      "signature" : "aLo7pqVTVYnN5nCBYFyKgxQ9tiG3koNHj2sr1DxsDJpFvaEv3SKpCAqkLd1PNtc7IrSf549+2g6dyMQpxMveBQ=="
+    "windows-amd64": {
+      "sha256": "bc1060394195ae79230fc71a6220d1292e3392c516b1fb33a166f6330b729a62"
     }
   },
-  "version" : "0.2.0"
+  "version": "0.2.0"
 }

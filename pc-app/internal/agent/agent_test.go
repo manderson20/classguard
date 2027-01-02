@@ -204,3 +204,16 @@ func TestLockdownTest(t *testing.T) {
 		t.Error("folders stay open")
 	}
 }
+
+func TestBlockedWhileStarting(t *testing.T) {
+	desk := &fakeDesk{programs: []Program{{PID: 1, App: core.App{ID: "game", Name: "Game"}}}}
+	a := &Agent{desk: desk, explained: map[string]time.Time{}, closing: map[int]closing{}, blockedAt: time.Now()}
+	a.state.Blocked = []string{"game"}
+	a.closeBlocked()
+	desk.programs[0].Visible = true
+	a.closeBlocked()
+	a.closeBlocked()
+	if !slices.Equal(desk.asked, []int{1, 1}) || desk.killed != nil {
+		t.Errorf("asked %v, killed %v", desk.asked, desk.killed)
+	}
+}

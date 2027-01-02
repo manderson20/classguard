@@ -73,6 +73,8 @@ const (
 type closing struct {
 	id    string
 	asked time.Time
+	// Whether it had a window by then. Without one, asking does nothing.
+	visible bool
 }
 
 type Agent struct {
@@ -245,10 +247,10 @@ func (a *Agent) closeBlocked() {
 		switch {
 		case !known:
 			// Ask first, so that the student can save, then insist.
-			a.closing[p.PID] = closing{p.ID, now}
+			a.closing[p.PID] = closing{p.ID, now, p.Visible}
 			if open := a.askedToClose(p.ID, p.PID); now.Sub(a.blockedAt) < 3*time.Second || !open.IsZero() {
 				if !open.IsZero() {
-					a.closing[p.PID] = closing{p.ID, open}
+					a.closing[p.PID] = closing{p.ID, open, p.Visible}
 				}
 				a.desk.AskToClose(p.PID)
 			} else {
@@ -264,6 +266,11 @@ func (a *Agent) closeBlocked() {
 			}
 		case now.Sub(this.asked) > graceTime:
 			a.desk.Kill(p.PID)
+		case p.Visible && !this.visible:
+			// It was only starting, and had no window yet that could be asked.
+			this.visible = true
+			a.closing[p.PID] = this
+			a.desk.AskToClose(p.PID)
 		}
 	}
 	for pid := range a.closing {
