@@ -132,7 +132,8 @@ function RequireAuth({ children, path }) {
     );
   }
 
-  if (!user) return <Navigate to="/login" replace />;
+  // The link in the Google Slides panel has to survive signing in
+  if (!user) return <Navigate to={location.pathname === '/classpulse/lessons/new' ? `/login?next=${encodeURIComponent(location.pathname + location.search)}` : '/login'} replace />;
   if (user.role === 'student') return <Navigate to="/login?error=insufficient_role" replace />;
 
   // Redirect superadmins through the setup wizard on first login

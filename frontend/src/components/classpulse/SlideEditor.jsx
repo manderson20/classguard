@@ -3,6 +3,9 @@ import api from '../../lib/api';
 import { ask, tell } from '../../lib/ask';
 import useAutosave from '../../lib/useAutosave';
 import RowMenu from '../page/RowMenu';
+import { useAuth } from '../../contexts/AuthContext';
+import ExtrasEditor from './ExtrasEditor';
+import { SaveReadySlideModal } from './ReadySlidesModal';
 import QuestionEditor from './QuestionEditor';
 import { VideoModal, VideoOptions, VideoQuestions } from './VideoEditor';
 import SlideBox, { useSlidePicture } from './SlideBox';
@@ -15,6 +18,8 @@ const MAX_PICTURE = 10 * 1024 * 1024;
 // One slide of a lesson: what is on it, and how students answer. Texts save by themselves.
 export default function SlideEditor({ page, number, count, lessonId, drawingAllowed, videosAllowed, onPage, onDeleted, onMove }) {
   const picture = useSlidePicture(page);
+  const { can } = useAuth();
+  const [sharing, setSharing] = useState(false);
   const file = useRef(null);
   const [busy, setBusy] = useState(false);
   const [chosen, setChosen] = useState({ id: page.questions?.[0]?.id });
@@ -83,6 +88,7 @@ export default function SlideEditor({ page, number, count, lessonId, drawingAllo
               page.video && { label: 'Remove Video', onClick: removeVideo },
               !page.video && { label: page.image_url ? 'Change Picture' : 'Add Picture', onClick: () => file.current.click() },
               page.image_url && { label: 'Remove Picture', onClick: removePicture },
+              !page.video && can('ready_slides.edit') && { label: 'Save as a Ready-Made Slide', onClick: () => flush().then(() => setSharing(true)) },
               { label: 'Move Up', disabled: number === 1, onClick: () => onMove(-1) },
               { label: 'Move Down', disabled: number === count, onClick: () => onMove(1) },
               { label: 'Delete Slide', danger: true, onClick: remove },
@@ -110,12 +116,14 @@ export default function SlideEditor({ page, number, count, lessonId, drawingAllo
         )}
         <label className="block"><span className="label">Teacher Notes (Not Shown to Students)</span>
           <textarea rows={2} className="input resize-y" placeholder="Optional" {...field('teacher_notes')} /></label>
+        <ExtrasEditor page={page} onPage={onPage} />
       </div>
       <div ref={side} className="space-y-5 min-w-0 scroll-mt-20">
         <QuestionEditor key={page.video ? chosen.id || `new-${chosen.at}` : 'slide'} page={page} drawingAllowed={drawingAllowed} chosen={chosen} onChoose={setChosen}
           onQuestions={change => onPage(p => ({ ...p, questions: p.video ? inOrder(change(p.questions || [])) : change(p.questions || []) }))} />
         {page.video && <VideoOptions page={page} allowed={videosAllowed} onVideo={onVideo} />}
       </div>
+      {sharing && <SaveReadySlideModal page={page} onClose={() => setSharing(false)} />}
       {changing && <VideoModal title="Change Video" allowed={videosAllowed} getPage={() => page} onClose={() => setChanging(false)}
         onDone={(_, video) => { onVideo(() => video); setVersion(v => v + 1); setChanging(false); }} />}
     </div>

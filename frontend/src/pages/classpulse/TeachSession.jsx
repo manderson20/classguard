@@ -19,6 +19,7 @@ import { AnswerControls, ClassTools, dueText, OwnPace, PaceModal } from '../../c
 import { VideoControls } from '../../components/classpulse/ClassVideo';
 import { VideoOff } from '../../components/classpulse/VideoPlayer';
 import { DrawAnswer } from '../../components/classpulse/SlideAnswers';
+import SlideExtras from '../../components/classpulse/SlideExtras';
 import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
 const ICON_BUTTON = 'inline-flex items-center justify-center rounded-lg p-1.5 -m-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900 flex-shrink-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11';
@@ -826,6 +827,7 @@ export default function TeachSession({ sessionId: given, practice }) {
               )}
 
               {/* Slide body — what the students are reading right now */}
+              <SlideExtras page={currentPage} className="px-5 py-3 border-b border-slate-100" />
               {currentPage.body && (
                 <div className="px-5 py-4">
                   <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">{currentPage.body}</p>

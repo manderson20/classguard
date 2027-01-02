@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import api from '../../lib/api';
 import StartPulseSessionModal from '../StartPulseSessionModal';
 import EmptyRow from '../page/EmptyRow';
+import QuickQuestionModal from '../classpulse/QuickQuestionModal';
 import SessionTable from '../classpulse/SessionTable';
 
 // Start a ClassPulse lesson in this class. It opens on the students' devices by
@@ -20,12 +21,14 @@ export default function PulseTab({ classId, mayLaunch }) {
     staleTime: 0, // one that was started a moment ago has to show
     refetchOnMount: 'always',
   });
+  const [asking, setAsking] = useState(false);
   const live = sessions.find(s => s.status === 'active' && !s.due_at);
   const earlier = sessions.filter(s => s !== live);
 
   return (
     <div className="space-y-6">
       {starting && <StartPulseSessionModal lesson={starting} inClass={classId} onClose={() => setStarting(null)} />}
+      {asking && <QuickQuestionModal onClose={() => setAsking(false)} onReady={lesson => { setAsking(false); setStarting(lesson); }} />}
       {live && (
         <div className="rounded-xl border border-green-200 bg-green-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 text-sm text-green-900">
@@ -41,7 +44,10 @@ export default function PulseTab({ classId, mayLaunch }) {
             <h2 className="text-lg font-bold text-slate-900">Start a Lesson</h2>
             <p className="text-sm text-slate-600">It opens by itself on every student’s device.{live && ' The lesson that is live now ends.'}</p>
           </div>
-          <Link to="/classpulse/lessons" className="text-sm font-medium text-primary-700 hover:underline inline-flex items-center pointer-coarse:min-h-11">Lesson Library</Link>
+          <span className="inline-flex items-center gap-4">
+            <Link to="/classpulse/lessons" className="text-sm font-medium text-primary-700 hover:underline inline-flex items-center pointer-coarse:min-h-11">Lesson Library</Link>
+            {mayLaunch && <button type="button" className="btn-secondary" onClick={() => setAsking(true)}>Ask One Question</button>}
+          </span>
         </div>
         <div className="table-card table-stack">
           <table>
