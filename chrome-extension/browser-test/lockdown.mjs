@@ -50,19 +50,23 @@ https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, w
 
 // ---- The browser ----
 let chrome, worker;
+const say = (text) => console.log(`       ${text} (${Math.round(performance.now() / 1000)} s)`);
 async function open() {
   chrome = await chromium.launchPersistentContext(PROFILE, {
     headless: false, viewport: null, ignoreHTTPSErrors: true, executablePath: process.env.CHROME || undefined,
     args: ['--no-proxy-server', '--no-sandbox', '--host-resolver-rules=MAP *:80 127.0.0.1:4556, MAP *:443 127.0.0.1:4557, EXCLUDE 127.0.0.1',
       '--ignore-certificate-errors', `--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
   });
+  say('Chrome is open');
   chrome.setDefaultTimeout(5000);
-  worker = chrome.serviceWorkers()[0] || await chrome.waitForEvent('serviceworker');
+  worker = chrome.serviceWorkers()[0] || await chrome.waitForEvent('serviceworker', { timeout: 30_000 });
+  say(`the extension runs: ${worker.url()}`);
   await sleep(2);
   const token = `x.${Buffer.from(JSON.stringify({ exp: 4e9 })).toString('base64')}.x`;
-  await worker.evaluate(cg_jwt => self.chrome.storage.local.set({ cg_jwt, cg_user: { id: 'u', role: 'student' } }), token);
+  await act(cg_jwt => self.chrome.storage.local.set({ cg_jwt, cg_user: { id: 'u', role: 'student' } }), token);
+  say('a student is signed in');
 }
-const sync = () => worker.evaluate(() => { self.chrome.alarms.onAlarm.dispatch({ name: 'cg-policy-sync' }); });
+const sync = () => act(() => { self.chrome.alarms.onAlarm.dispatch({ name: 'cg-policy-sync' }); });
 // Chrome doesn't always answer, such as while a window is changing.
 const inTime = (work) => Promise.race([work, sleep(5).then(() => { throw new Error('no answer'); })]);
 const act  = (f, arg) => inTime(worker.evaluate(f, arg));
@@ -72,7 +76,7 @@ const page = (address) => chrome.pages().find(p => p.url().startsWith(address));
 
 // ---- Results ----
 let failed = 0;
-setTimeout(() => { console.log('Took too long'); process.exit(1); }, 300_000).unref();
+setTimeout(() => { console.log('Took too long'); process.exit(1); }, 180_000).unref();
 async function check(what, test, seconds = 15) {
   let good = false;
   for (let i = 0; i < seconds * 4 && !good; i++) {

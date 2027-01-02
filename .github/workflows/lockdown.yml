@@ -45,3 +45,8 @@ jobs:
           DISPLAY=:99 node browser-test/lockdown.mjs
       - if: matrix.system != 'Linux'
         run: node browser-test/lockdown.mjs
+      - name: The screen, small, for whoever can only read this log
+        if: failure() && matrix.system == 'macOS'
+        run: |
+          screencapture -x /tmp/screen.png && sips -Z 900 -s format jpeg -s formatOptions 50 /tmp/screen.png --out /tmp/screen.jpg >/dev/null
+          echo "picture $(base64 -i /tmp/screen.jpg)"
