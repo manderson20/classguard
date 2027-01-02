@@ -54,6 +54,9 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'target_ou required for OU assignments' });
   }
 
+  const { rows: [policy] } = await query('SELECT for_staff FROM policies WHERE id = $1', [policy_id]);
+  if (policy?.for_staff) return res.status(400).json({ error: 'That policy is for staff. Apply it under Policies.' });
+
   // Upsert logic differs: student/group use target_id; OU uses target_ou. A
   // target has one policy per location, so a new one replaces it.
   let rows;

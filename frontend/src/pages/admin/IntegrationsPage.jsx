@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { Icon } from '@mdi/react';
-import { mdiArrowLeft, mdiChartLine, mdiKeyOutline, mdiMonitorDashboard, mdiPuzzleOutline, mdiTelevision } from '@mdi/js';
+import { mdiArrowLeft, mdiChartLine, mdiKeyOutline, mdiLaptop, mdiMonitorDashboard, mdiPuzzleOutline, mdiTelevision } from '@mdi/js';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import LdapCertificateNotice from '../../components/LdapCertificateNotice';
 import api from '../../lib/api';
@@ -1261,6 +1261,11 @@ function ExtensionOAuthSection({ extensionId }) {
   );
 }
 
+const STAFF_COMPUTERS = [
+  ['Chromebooks', 'Nothing to do. Managed Chromebooks are recognized.'],
+  ['Macs', 'Send this profile to the school’s staff Macs with your device management, such as Mosyle.', 'mac', 'ClassHawk_School_Computer.mobileconfig'],
+  ['Windows PCs', 'Add this registry file to the school’s staff PCs, as an administrator or with Group Policy.', 'windows', 'ClassHawk_School_Computer.reg'],
+];
 function ExtensionSection() {
   const [copied, setCopied] = useState('');
   const [extensionId, setExtensionId] = useState(null);
@@ -1319,6 +1324,18 @@ function ExtensionSection() {
 
           <div className="bg-green-50 border border-green-200 rounded p-3 text-xs text-green-800">Chrome installs new versions by itself, usually within a few hours of a ClassHawk update.</div>
         </div>
+      </Card>
+
+      <Card title="Staff Computers" icon={mdiLaptop} subtitle="Only for policies that apply to staff">
+        <p className="text-sm text-slate-600 mb-1">Staff may also sign in on a computer of their own, so their policy only works on computers known to be the school’s.</p>
+        <ul className="divide-y divide-slate-100">
+          {STAFF_COMPUTERS.map(([title, text, system, name]) => (
+            <li key={title} className="py-3 flex flex-wrap items-center justify-between gap-3">
+              <span className="min-w-0 flex-1 basis-60"><span className="block text-sm font-semibold text-slate-900">{title}</span><span className="block text-sm text-slate-600">{text}</span></span>
+              {system ? <button type="button" className="btn-secondary" onClick={() => downloadFile(`/extension/school-computer/${system}`, name).catch(err => tell(err.message))}>Download</button> : <Status kind="good">Automatic</Status>}
+            </li>
+          ))}
+        </ul>
       </Card>
     </div>
   );

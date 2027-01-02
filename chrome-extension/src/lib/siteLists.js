@@ -62,9 +62,9 @@ export async function forgetIfChanged(before, after) {
 }
 
 const asking = new Map();
-function ask(host, url) {
+function ask(host, url, policy) {
   if (!asking.has(host)) {
-    asking.set(host, apiFetch('/extension/may-open', { method: 'POST', body: { url: url.slice(0, 2000) }, signal: AbortSignal.timeout(TIMEOUT_MS) })
+    asking.set(host, apiFetch('/extension/may-open', { method: 'POST', body: { url: policy.staff ? `${new URL(url).origin}/` : url.slice(0, 2000) }, signal: AbortSignal.timeout(TIMEOUT_MS) })
       .finally(() => asking.delete(host)));
   }
   return asking.get(host);
@@ -76,7 +76,7 @@ async function isListed(host, url, policy) {
   // An allowed web address says nothing about the rest of its site.
   const remember = !(policy.resolvedUrlRules || []).some(r => r.rule_type !== 'deny');
   if (remember && open[host] > Date.now()) return false;
-  const { blocked, byTeacher, seconds } = await ask(host, url);
+  const { blocked, byTeacher, seconds } = await ask(host, url, policy);
   if (blocked) return { byTeacher };
   if (remember && seconds) {
     const now = Date.now();

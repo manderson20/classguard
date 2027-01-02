@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import EmailAlerts, { EmailProblem } from '../../components/admin/EmailAlerts';
+import StaffRequests from '../../components/admin/StaffRequests';
 import PictureTarget from '../../components/admin/PictureTarget';
 import Modal from '../../components/Modal';
 import PageHeader from '../../components/page/PageHeader';
@@ -351,13 +352,15 @@ const Small = ({ children, title }) => <div className="text-xs text-slate-500 mt
 export default function UnblockRequestsPage() {
   const { can, canHere } = useAuth();
   const qc = useQueryClient();
-  const [statusFilter, setStatusFilter] = useState('pending');
+  const students = canHere('unblock_requests.view'), staff = can('staff_unblock.view');
+  const [chosen, setStatusFilter] = useState('pending');
+  const statusFilter = students ? chosen : 'staff';
   const [modal, setModal] = useState(null); // { type: 'open'|'pictures'|'override'|'deny', request }
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['unblock-requests', statusFilter],
     queryFn:  () => api.get(`/unblock-requests?status=${statusFilter}`),
-    enabled:  statusFilter !== 'open',
+    enabled:  !['open', 'staff'].includes(statusFilter),
     refetchInterval: statusFilter === 'pending' ? 30_000 : false,
   });
 
@@ -373,17 +376,17 @@ export default function UnblockRequestsPage() {
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto">
-      <PageHeader title="Unblock Requests" actions={everywhere && (
+      <PageHeader title="Unblock Requests" actions={everywhere && statusFilter !== 'staff' && (
         <EmailAlerts url="/unblock-requests/notices" permission="unblock_requests.edit">It names the person who asked, so only add people who may know that.</EmailAlerts>
       )}>
         Requests to open a blocked site or to show pictures ClassHawk blurred
       </PageHeader>
-      {everywhere && <EmailProblem url="/unblock-requests/notices" />}
+      {everywhere && statusFilter !== 'staff' && <EmailProblem url="/unblock-requests/notices" />}
 
-      <Tabs tabs={[['pending', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['open', 'Open Now']]} value={statusFilter} onChange={setStatusFilter} />
+      <Tabs tabs={[...(students ? [['pending', 'Pending'], ['approved', 'Approved'], ['denied', 'Denied'], ['open', 'Open Now']] : []), ...(staff ? [['staff', 'Staff']] : [])]} value={statusFilter} onChange={setStatusFilter} />
       {approve.error && <p role="alert" className="text-red-600 text-sm mb-3">{approve.error.message}</p>}
 
-      {statusFilter === 'open' ? <OpenSites canClose={mayAnswer} canCloseWide={can('policies.edit')} /> : isLoading ? (
+      {statusFilter === 'staff' ? <StaffRequests mayEdit={can('staff_unblock.edit')} /> : statusFilter === 'open' ? <OpenSites canClose={mayAnswer} canCloseWide={can('policies.edit')} /> : isLoading ? (
         <p className="text-slate-500 text-sm">Loading…</p>
       ) : error ? (
         <p role="alert" className="text-red-600 text-sm">{error.message}</p>

@@ -25,7 +25,7 @@ function summary(p) {
 function PolicyTag({ policy }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
-      <span className="badge-blue text-xs">{policy.name}</span>
+      <span className={`${policy.for_staff ? 'badge-purple' : 'badge-blue'} text-xs`}>{policy.for_staff && 'Staff: '}{policy.name}</span>
       <span className="text-xs text-slate-600">{summary(policy)}{policy.place && policy.place !== 'any' && `, ${PLACES[policy.place]}`}</span>
     </span>
   );
@@ -60,6 +60,10 @@ function MoveDialog({ item, policies, onClose }) {
   );
 }
 
+// How many people are in an OU. Staff are only counted where there are no students,
+// or where a policy for staff makes it matter.
+const who = o => [(o.students > 0 || !o.staff) && count(o.students, 'student'), o.staff > 0 && (!o.students || o.policies.some(p => p.for_staff)) && `${o.staff.toLocaleString()} staff`].filter(Boolean).join(', ');
+
 // All School Networks, and each network under it. Networks with the DNS of the
 // school but no policy are there too, as they are in IP Address Management.
 const networkNodes = map => [
@@ -71,24 +75,29 @@ const networkNodes = map => [
 function Panel({ node, map }) {
   const { can } = useAuth();
   const [onlyHere, setOnlyHere] = useState(false);
-  const [place, setPlace] = useState('on_campus');
   const [moving, setMoving] = useState(null);
   const isDistrict = node === map.district, network = node.kind === 'network';
-  const byPlace = !network && map.ous.some(o => o.policies.some(p => p.place !== 'any'));
+  // In an OU, students and staff each have their own policies.
+  const [params] = useSearchParams();
+  const both = !isDistrict && !network && (node.staff > 0 || node.policies.some(p => p.for_staff));
+  const [staff, setStaff] = useState(both && (params.get('for') === 'staff' || !node.students));
+  const [picked, setPlace] = useState(null);
+  const place = picked || (staff ? 'off_campus' : 'on_campus'); // at school, DNS filters staff already
+  const byPlace = !network && !isDistrict && map.ous.some(o => o.policies.some(p => p.place !== 'any' && !!p.for_staff === staff));
   const { data, error, isLoading } = useQuery({
-    queryKey: ['policy-map', isDistrict ? 'district' : network ? `network ${node.subnet}` : node.path, byPlace && place],
-    queryFn: () => api.get(isDistrict ? `/policies/map/policy/${node.id}` : network ? `/policies/map/network${node.subnet ? `?address=${encodeURIComponent(node.subnet)}` : ''}` : `/policies/map/ou?path=${encodeURIComponent(node.path)}&place=${byPlace ? place : 'any'}`),
+    queryKey: ['policy-map', isDistrict ? 'district' : network ? `network ${node.subnet}` : node.path, byPlace && place, staff],
+    queryFn: () => api.get(isDistrict ? `/policies/map/policy/${node.id}` : network ? `/policies/map/network${node.subnet ? `?address=${encodeURIComponent(node.subnet)}` : ''}` : `/policies/map/ou?path=${encodeURIComponent(node.path)}&place=${byPlace ? place : 'any'}${staff ? '&for=staff' : ''}`),
   });
-  const here = data ? setHere(data) : 0;
-  const policies = isDistrict ? [node] : node.policies;
-  const targets = [...map.ous.flatMap(o => o.policies.map(p => ({ id: p.id, name: p.name, where: p.place && p.place !== 'any' ? `${o.path}, ${PLACES[p.place]}` : o.path }))), ...networkNodes(map).flatMap(n => n.policies.map(p => ({ id: p.id, name: p.name, where: n.subnet || n.name })))].filter((p, i, all) => p.id !== map.district?.id && all.findIndex(x => x.id === p.id) === i);
+  const here = data && !data.unfiltered ? setHere(data) : 0;
+  const policies = isDistrict ? [node] : node.policies.filter(p => !!p.for_staff === staff);
+  const targets = [...map.ous.flatMap(o => o.policies.filter(p => !p.for_staff).map(p => ({ id: p.id, name: p.name, where: p.place && p.place !== 'any' ? `${o.path}, ${PLACES[p.place]}` : o.path }))), ...networkNodes(map).flatMap(n => n.policies.map(p => ({ id: p.id, name: p.name, where: n.subnet || n.name })))].filter((p, i, all) => p.id !== map.district?.id && all.findIndex(x => x.id === p.id) === i);
   return (
     <section aria-label={node.name} className="card overflow-hidden">
       <div className="p-4 pb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
           {!isDistrict && <p className="text-xs text-slate-600 break-words">{[map.district?.name, ...(network ? [node.subnet && 'All School Networks', node.subnet] : node.path.split('/'))].filter(Boolean).join(' › ')}</p>}
           <h2 className="text-lg font-bold text-slate-900 mt-0.5">{node.name}</h2>
-          <p className="text-sm text-slate-600">{network ? 'Every device, staff and guests included' : isDistrict ? `Every network, ${count(map.students, 'student')}` : count(node.students, 'student')}</p>
+          <p className="text-sm text-slate-600">{network ? 'Every device, staff and guests included' : isDistrict ? `Every network, ${count(map.students, 'student')}` : staff ? `${node.staff.toLocaleString()} staff, in Chrome on school computers` : count(node.students, 'student')}</p>
         </div>
         <span className="flex flex-col gap-1.5 items-end">
           {[...new Map(policies.map(p => [p.id, p])).values()].map(p => (
@@ -98,8 +107,9 @@ function Panel({ node, map }) {
         </span>
       </div>
       <div className="px-4 pb-3 flex flex-wrap gap-2 items-center">
-        {!isDistrict && <PageChoice label="Show" value={onlyHere} onChange={setOnlyHere} options={[[false, 'Everything'], [true, `Set Here (${here})`]]} />}
-        {!isDistrict && byPlace && (
+        {both && <div className="basis-full"><PageChoice label="Policies For" value={staff} onChange={setStaff} options={[[false, 'Students'], [true, 'Staff']]} /></div>}
+        {!isDistrict && !data?.unfiltered && <PageChoice label="Show" value={onlyHere} onChange={setOnlyHere} options={[[false, 'Everything'], [true, `Set Here (${here})`]]} />}
+        {byPlace && (
           <select aria-label="Location" className="input w-auto! sm:ml-auto" value={place} onChange={e => setPlace(e.target.value)}>
             <option value="on_campus">At School</option><option value="off_campus">Away From School</option>
           </select>
@@ -107,7 +117,8 @@ function Panel({ node, map }) {
       </div>
       <div className="px-4"><ErrorNote error={error} /></div>
       {isLoading && <p className="px-4 pb-4 text-sm text-slate-600">Loading…</p>}
-      {data && <Result data={data} onlyHere={onlyHere && !isDistrict} onMove={isDistrict && can('policies.edit') ? setMoving : undefined} />}
+      {data?.unfiltered && <p className="px-4 pb-4 text-sm text-slate-600">No staff policy applies here, so nothing is filtered for staff in Chrome.</p>}
+      {data && !data.unfiltered && <Result data={data} onlyHere={onlyHere && !isDistrict} onMove={isDistrict && can('policies.edit') ? setMoving : undefined} />}
       {moving && <MoveDialog item={moving} policies={targets} onClose={() => setMoving(null)} />}
     </section>
   );
@@ -119,7 +130,7 @@ function Units({ map, search }) {
   const [all, setAll] = useState(false);
   const chosen = map.ous.find(o => o.path === params.get('ou')) || map.district;
   const choose = path => setParams(path ? { tab: 'units', ou: path } : { tab: 'units' }, { replace: true });
-  const used = o => o.students > 0 || map.ous.some(x => x.policies.length && (x === o || x.path.startsWith(`${o.path}/`)));
+  const used = o => o.students > 0 || o === chosen || map.ous.some(x => x.policies.length && (x === o || x.path.startsWith(`${o.path}/`)));
   const text = search.trim().toLowerCase();
   const fits = o => [o.name, ...o.policies.map(p => p.name)].some(t => t.toLowerCase().includes(text));
   const listed = map.ous.filter(o => all || used(o));
@@ -150,7 +161,7 @@ function Units({ map, search }) {
                     {o.policies.map((p, i) => <PolicyTag key={i} policy={p} />)}
                     {!o.policies.length && <span className="text-xs text-slate-500">Inherits Everything</span>}
                   </span>
-                  <span className="text-xs text-slate-600 whitespace-nowrap">{count(o.students, 'student')}</span>
+                  <span className="text-xs text-slate-600 whitespace-nowrap">{who(o)}</span>
                 </button>
               </li>
             );
@@ -209,7 +220,7 @@ function District({ map, chosen, onClick }) {
       <Icon path={mdiShieldOutline} size={1} className="text-primary-600" />
       <span className="flex-1 min-w-0">
         <span className="block font-semibold text-slate-900">{d.name}</span>
-        <span className="block text-xs text-slate-600">District Policy. Blocks {d.categories.toLocaleString()} {d.categories === 1 ? 'category' : 'categories'}, {count(d.sites, 'website')} and {count(d.blocklists, 'blocklist')} on every network and for every student.</span>
+        <span className="block text-xs text-slate-600">District Policy. Blocks {d.categories.toLocaleString()} {d.categories === 1 ? 'category' : 'categories'}, {count(d.sites, 'website')} and {count(d.blocklists, 'blocklist')} on every network, for every student and for staff with a policy.</span>
       </span>
     </button>
   );
@@ -289,7 +300,7 @@ function Everything({ map }) {
                 {o.policies.map((p, i) => <PolicyTag key={i} policy={p} />)}
                 {!o.policies.length && <span className="text-xs text-slate-500">Inherits Everything</span>}
               </span>
-              <span className="text-xs text-slate-600 whitespace-nowrap">{count(o.students, 'student')}</span>
+              <span className="text-xs text-slate-600 whitespace-nowrap">{who(o)}</span>
             </button>
           </li>
         )) : <li className="p-8 text-center text-sm text-slate-600">No OUs yet. Sync Google first.</li>, map.ous.filter(o => o.students > 0 && !ous.includes(o)).length, 'units')}
@@ -323,7 +334,7 @@ export default function PolicyMapPage() {
       <Tabs tabs={tabs} value={tab} onChange={id => setParams(id === 'everything' ? {} : { tab: id })} />
       {map && !map.on && tab !== 'inheritance' && (
         <p className="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-2.5 text-sm mb-5">
-          Inheritance is off, so students and networks get only their closest policy. {tab === 'check' ? '' : 'This map shows how it will work. '}
+          Inheritance is off, so students, staff and networks get only their closest policy. {tab === 'check' ? '' : 'This map shows how it will work. '}
           {canInherit && <button className="tap font-medium underline" onClick={() => setParams({ tab: 'inheritance' })}>See What Would Change</button>}
         </p>
       )}

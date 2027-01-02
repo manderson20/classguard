@@ -944,7 +944,13 @@ export default function Layout() {
     enabled:  can('site_reviews.view'),
     refetchInterval: 60_000,
   });
-  const badgeCounts = { unblock: pendingData?.count || 0, sites: siteData?.count || 0, aiChats: aiChatData?.count || 0, penalty: penaltyData?.count || 0 };
+  const { data: staffData } = useQuery({
+    queryKey: ['staff-requests', 'waiting-count'],
+    queryFn:  () => api.get('/staff-requests/waiting-count'),
+    enabled:  can('staff_unblock.view'),
+    refetchInterval: 60_000,
+  });
+  const badgeCounts = { unblock: (pendingData?.count || 0) + (staffData?.count || 0), sites: siteData?.count || 0, aiChats: aiChatData?.count || 0, penalty: penaltyData?.count || 0 };
 
   const navSections = sectionsByView[currentNavView].map(section => ({
     ...section,

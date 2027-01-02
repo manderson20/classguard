@@ -93,6 +93,7 @@ const SAID = {
   'POST backup/screenshots/restore': 'Restored screenshots', 'POST backup/scheduled/run': 'Ran the planned backup', 'DELETE backup/scheduled/:name': 'Deleted a backup',
   'POST backup/restore-points/:id/restore': 'Went back to a restore point', 'POST security/scan/run': 'Ran a security scan', 'POST reports/filtering/send': 'Sent the filtering report',
   'PUT reports/filtering': 'Changed who gets the filtering report', 'POST lost-mode/:key/action': 'Changed Lost Mode', 'POST filter-bypass/:id/resolve': 'Resolved a filter bypass alert', 'POST filter-bypass/run': 'Checked for filter bypass',
+  'DELETE staff-requests/:id/open': 'Closed a site that was open for a staff member', 'PUT staff-requests/notices': 'Changed who is emailed about staff requests',
   'PUT lockdown/apps': 'Changed which apps stay open during a lockdown test',
   'POST api-tokens/:id/regenerate': 'Replaced an API token', 'POST mac-app/devices/update': 'Updated Macs', 'POST pc-app/devices/update': 'Updated PCs',
   'POST mac-app/devices/:serial/reset-key': 'Reset the key of a Mac', 'POST pc-app/devices/:serial/reset-key': 'Reset the key of a PC',

@@ -180,8 +180,10 @@ function SettingsTab({ policy, policyId, map, mayEdit }) {
     limit_google_accounts:  policy.limit_google_accounts  || false,
     google_account_domains: policy.google_account_domains || [],
     is_default:         policy.is_default         || false,
+    for_staff:          policy.for_staff          || false,
   });
   const [saved, setSaved] = useState(false);
+  const everyone = policy.is_default || policy.is_network_policy; // no choice there
   const f = v => setForm(p => ({ ...p, ...v }));
   const { on, shown, inherit, toSave } = useInherit(policy, map, form, setForm);
   const check = (name, text, hint) => (
@@ -214,6 +216,19 @@ function SettingsTab({ policy, policyId, map, mayEdit }) {
         <Field label="Description">
           <input className="input" aria-label="Description" value={form.description} onChange={e => f({ description: e.target.value })} />
         </Field>
+      </div>
+
+      <div className="card p-4 space-y-2">
+        <h3 className="font-semibold text-slate-900">Applies To</h3>
+        {everyone ? <p className="text-sm text-slate-700">{policy.is_default ? 'Everyone. This is the District policy.' : 'Every device on the school networks.'}</p> : (<>
+          <PageChoice label="Applies To" value={form.for_staff} onChange={v => f({ for_staff: v })} options={[[false, 'Students'], [true, 'Staff']]} />
+          <p className="text-sm text-slate-600">
+            {form.for_staff
+              ? 'Only staff in its OUs, in Chrome on the school’s computers. Staff are never locked, and what they open isn’t saved.'
+              : 'Only students. It never reaches staff, even in the same OU.'}{' '}
+            <Link to="/help/staff-policies" className="text-primary-700 hover:underline">Learn More</Link>
+          </p>
+        </>)}
       </div>
 
       <div className="card p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
@@ -249,18 +264,18 @@ function SettingsTab({ policy, policyId, map, mayEdit }) {
         </Setting>
         {GOOGLE_AI_SWITCHES.map(({ key, label, hint }) => <Setting key={key} name={key} label={label.replace('Block ', '')} inherit={inherit}>{check(key, label, hint)}</Setting>)}
         <Setting name="block_direct_ip" label="Addresses Made of Numbers" inherit={inherit}>{check('block_direct_ip', 'Block Addresses Like 203.0.113.7', 'School network addresses stay open.')}</Setting>
-        <Setting name="google_accounts" label="Google Accounts" inherit={inherit} col2>
+        {!form.for_staff && <Setting name="google_accounts" label="Google Accounts" inherit={inherit} col2>
           <GoogleAccountsField on={shown.limit_google_accounts} domains={shown.google_account_domains || []} onChange={f} />
-        </Setting>
+        </Setting>}
         <p className="text-xs text-slate-600 sm:col-span-2">The Chrome extension enforces these. <Link to="/help/policies" className="text-primary-700 hover:underline">Learn More</Link></p>
       </div>
 
-      <div className="card p-4 space-y-4">
+      {!form.for_staff && <div className="card p-4 space-y-4">
         <h3 className="font-semibold text-slate-900">Where It Applies</h3>
         <div>
           {check('is_default', 'District Default Policy', on || map?.district ? 'The top level, for every network and every student. What it blocks stays blocked at every level.' : 'For every student with no other policy.')}
         </div>
-      </div>
+      </div>}
 
       </fieldset>
 
@@ -703,6 +718,7 @@ function VideoRulesPanel({ policy, policyId, mayEdit }) {
 // ---------------------------------------------------------------------------
 const ASSIGN_TYPE_LABEL = {
   ou:      'Organizational Unit (OU)',
+  staff_ou: 'Staff in an OU',
   group:   'Group',
   student: 'Student',
   network: 'All School Networks',
@@ -718,7 +734,7 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
   const [subnet,     setSubnet]     = useState('');
   const [studentId,  setStudentId]  = useState('');
   const [groupId,    setGroupId]    = useState('');
-  const [location,   setLocation]   = useState('any');
+  const [location,   setLocation]   = useState(policy.for_staff ? 'off_campus' : 'any'); // at school, DNS filters staff already
   const [addError,   setAddError]   = useState('');
 
   const { data: ouList = [] } = useQuery({
@@ -805,7 +821,7 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
   return (
     <div className="space-y-6">
       <p className="text-sm text-slate-600">
-        {map?.on ? 'Students: District, then OUs, groups and the student. Networks: District, then all networks and each network. The closest level wins.' : 'The closest policy wins: student, then group, then OU, then the District default.'}{' '}
+        {policy.for_staff ? (map?.on ? 'Staff get the District policy, then the staff policies of their OUs. District blocks are final.' : 'The staff policy of the closest OU counts.') : map?.on ? 'Students: District, then OUs, groups and the student. Networks: District, then all networks and each network. The closest level wins.' : 'The closest policy wins: student, then group, then OU, then the District default.'}{' '}
         <Link to="/help/policies" className="text-primary-700 hover:underline">Learn More</Link>
       </p>
       {/* Add new assignment panel */}
@@ -813,11 +829,11 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
         <h3 className="font-semibold text-slate-900">Apply To</h3>
 
         {/* Type selector */}
-        <label className="block sm:max-w-sm"><span className="sr-only">Type</span>
+        {policy.for_staff ? <p className="text-sm text-slate-600">Staff in an OU, and in every OU below it.</p> : <label className="block sm:max-w-sm"><span className="sr-only">Type</span>
           <select className="input" value={addType} onChange={e => { setAddType(e.target.value); setAddError(''); }}>
-            {Object.entries(ASSIGN_TYPE_LABEL).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+            {Object.entries(ASSIGN_TYPE_LABEL).filter(([type]) => type !== 'staff_ou').map(([type, label]) => <option key={type} value={type}>{label}</option>)}
           </select>
-        </label>
+        </label>}
 
         {/* OU input */}
         {addType === 'ou' && (
@@ -827,7 +843,7 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
             </label>
             <div className="flex gap-2">
               <div className="flex-1 relative">
-                <input className="input" placeholder="/Students/9th Grade"
+                <input className="input" placeholder={policy.for_staff ? '/Staff' : '/Students/9th Grade'}
                   list="ou-datalist"
                   value={ouPath} onChange={e => setOuPath(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleAdd()} />
@@ -849,7 +865,7 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
                 <div className="max-h-48 overflow-y-auto divide-y divide-slate-100">
                   {ouTree.map(p => {
                     const depth   = (p.match(/\//g) || []).length - 1;
-                    const already = assignments.some(a => a.target_ou === p && a.target_type === 'ou' && (a.location || 'any') === location);
+                    const already = assignments.some(a => a.target_ou === p && (a.location || 'any') === location);
                     return (
                       <button key={p} disabled={already}
                         onClick={() => { setOuPath(p); }}
@@ -977,7 +993,7 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
           <table>
             <thead><tr><th>Target</th><th>Type</th><th>Location</th><th>Assigned</th><th /></tr></thead>
             <tbody>
-              {!places && <EmptyRow columns={5}>{map?.district ? 'Every Network and Every Student' : 'Not Applied Yet'}</EmptyRow>}
+              {!places && <EmptyRow columns={5}>{map?.district ? 'Every Network, Every Student and Staff With a Policy' : 'Not Applied Yet'}</EmptyRow>}
               {policy.is_network_policy && (
                 <tr>
                   <td className="font-medium text-slate-900">All School Networks</td>
@@ -989,12 +1005,12 @@ function AssignmentsTab({ policy, policyId, map, mayEdit }) {
               )}
               {assignments.map((a) => {
                 const subnet = a.target_type === 'subnet' && (a.target_subnet_str || a.target_name);
-                const name = subnet || (a.target_type === 'ou' && a.target_ou) || a.target_name || a.target_ou || a.target_id;
+                const name = subnet || a.target_name || a.target_ou || a.target_id;
                 return (
                   <tr key={a.id}>
                     <td>
                       <span className="font-medium text-slate-900 break-words">{name}</span>
-                      {a.target_type === 'ou' && <span className="block text-slate-500">Applies to this OU and all sub-OUs below it</span>}
+                      {['ou', 'staff_ou'].includes(a.target_type) && <span className="block text-slate-500">Applies to this OU and all sub-OUs below it</span>}
                       {subnet && <span className="block text-slate-500">{whole?.subnets.find(n => n.subnet === subnet)?.name || 'Filtered by DNS, for every device'}</span>}
                     </td>
                     <td data-label="Type">{ASSIGN_TYPE_LABEL[a.target_type] || a.target_type}</td>
@@ -1046,11 +1062,12 @@ export default function PolicyEditor() {
           {policy.name}
           {policy.is_default && <span className="badge-blue">District</span>}
           {policy.is_network_policy && <span className="badge-slate">All School Networks</span>}
+          {policy.for_staff && <span className="badge-purple">Staff</span>}
         </span>
       )} actions={(
         <>
           <Link to="/admin/policy-map?tab=check" className="btn-secondary">Check a Website</Link>
-          <Link to={`/admin/policy-map${place?.kind === 'ou' ? `?tab=units&ou=${encodeURIComponent(place.name)}` : ['network', 'subnet'].includes(place?.kind) ? `?tab=networks&network=${encodeURIComponent(place.id)}` : ''}`} className="btn-secondary">Show on the Map</Link>
+          <Link to={`/admin/policy-map${place?.kind === 'ou' ? `?tab=units&ou=${encodeURIComponent(place.name)}${policy.for_staff ? '&for=staff' : ''}` : ['network', 'subnet'].includes(place?.kind) ? `?tab=networks&network=${encodeURIComponent(place.id)}` : ''}`} className="btn-secondary">Show on the Map</Link>
         </>
       )}>{policy.description}</PageHeader>
       {map && (
@@ -1068,7 +1085,7 @@ export default function PolicyEditor() {
               {map.assignments.map(a => <option key={a.id} value={a.id}>{a.name}{a.place !== 'any' ? ` (${PLACES[a.place]})` : ''}</option>)}
             </select>
           )}
-          {map.on && !['network', 'subnet'].includes(place?.kind) && <span>Reaches {count(map.students, 'student')}</span>}
+          {map.on && !['network', 'subnet'].includes(place?.kind) && <span>Reaches {map.for_staff ? `${map.students.toLocaleString()} staff` : count(map.students, 'student')}</span>}
         </div>
       )}
       {mapError && <p role="alert" className="text-sm text-red-600 mb-4">The levels above couldn’t be loaded: {mapError.message}</p>}

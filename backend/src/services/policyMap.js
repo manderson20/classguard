@@ -4,7 +4,7 @@
 // While inheritance is off it shows what switching it on would give.
 const net = require('net');
 const { query, withTransaction } = require('../db');
-const { SETTINGS, levelsOf, merge, settle, everyonesLevels, everyNetwork, networkLevels, withBookmarks, blame } = require('./policyLevels');
+const { SETTINGS, levelsOf, merge, settle, everyonesLevels, everyStaffLevels, everyNetwork, networkLevels, withBookmarks, blame } = require('./policyLevels');
 const { siteRule, districtBlock, closest } = require('./siteRules');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { asInherited, show } = require('./policyInheritance');
@@ -24,19 +24,20 @@ async function ouPaths() {
   const { rows } = await query(`
     SELECT value AS tree, NULL AS path FROM settings WHERE key = 'google_ous'
     UNION ALL SELECT DISTINCT NULL, google_ou FROM users WHERE google_ou <> ''
-    UNION ALL SELECT DISTINCT NULL, target_ou FROM policy_assignments WHERE target_type = 'ou' AND target_ou IS NOT NULL`);
+    UNION ALL SELECT DISTINCT NULL, target_ou FROM policy_assignments WHERE target_type IN ('ou', 'staff_ou') AND target_ou IS NOT NULL`);
   let synced = [];
   try { synced = JSON.parse(rows.find(r => r.tree)?.tree || '[]').map(ou => ou.path); } catch { /* not synced yet */ }
   return [...new Set([...synced, ...rows.map(r => r.path)].filter(Boolean))].sort();
 }
 
+const isOu = a => a.kind === 'ou' || a.kind === 'staff_ou'; // staff_ou: a staff policy
 const assignments = async () => (await query(`
   SELECT pa.id, pa.policy_id, pa.target_type AS kind, pa.target_id, pa.target_ou, pa.location AS place, COALESCE(pa.priority, 0) AS priority,
          COALESCE(g.name, u.full_name, u.email) AS name
   FROM policy_assignments pa
   LEFT JOIN groups g ON pa.target_type = 'group' AND g.id = pa.target_id
   LEFT JOIN users  u ON pa.target_type = 'student' AND u.id = pa.target_id
-  WHERE pa.target_type IN ('ou', 'group', 'student')`)).rows.map(a => (a.kind === 'ou' ? { ...a, target_ou: clean(a.target_ou) } : a));
+  WHERE pa.target_type IN ('ou', 'staff_ou', 'group', 'student')`)).rows.map(a => (isOu(a) ? { ...a, target_ou: clean(a.target_ou) } : a));
 
 // What a policy sets by itself, in numbers.
 function sums(policy, isDistrict) {
@@ -67,10 +68,11 @@ const isNetworkPolicy = async id => !!(await query('SELECT 1 FROM policies WHERE
 // The OU tree with its policies, the networks with theirs, and the groups and students that have one.
 // names: may the students without an OU policy be named?
 async function map({ names = false } = {}) {
-  const [r, all, paths, chains, { rows: subnets }, { rows: counts }, { rows: members }] = await Promise.all([asInherited(), assignments(), ouPaths(), everyNetwork(), query(SUBNETS),
+  const [r, all, paths, chains, { rows: subnets }, { rows: counts }, { rows: members }, { rows: staff }] = await Promise.all([asInherited(), assignments(), ouPaths(), everyNetwork(), query(SUBNETS),
     query(`SELECT google_ou AS ou, COUNT(*)::int AS students FROM users WHERE role = 'student' AND is_active IS NOT FALSE GROUP BY 1`),
     query(`SELECT gm.group_id, COUNT(*)::int AS students FROM group_members gm JOIN users u ON u.id = gm.user_id AND u.role = 'student' AND u.is_active IS NOT FALSE
-           WHERE gm.group_id IN (SELECT target_id FROM policy_assignments WHERE target_type = 'group') GROUP BY 1`)]);
+           WHERE gm.group_id IN (SELECT target_id FROM policy_assignments WHERE target_type = 'group') GROUP BY 1`),
+    query(`SELECT google_ou AS ou, COUNT(*)::int AS staff FROM users WHERE role <> 'student' AND is_active IS NOT FALSE AND google_ou <> '' GROUP BY 1`)]);
   const policies = new Map([...r.data.policies].map(([id, p]) => [id, sums(p, id === r.district?.id)]));
   const top = r.district && policies.get(r.district.id);
   if (top && !top.open) { // the always-blocked categories count as blocked there
@@ -80,17 +82,18 @@ async function map({ names = false } = {}) {
   const ous = new Map();
   for (const path of ['/', ...paths.map(clean)]) {
     const parts = path.split('/').filter(Boolean);
-    for (let i = 1; i <= parts.length; i++) ous.set(`/${parts.slice(0, i).join('/')}`, { path: `/${parts.slice(0, i).join('/')}`, name: parts[i - 1], depth: i - 1, students: 0, policies: [] });
+    for (let i = 1; i <= parts.length; i++) ous.set(`/${parts.slice(0, i).join('/')}`, { path: `/${parts.slice(0, i).join('/')}`, name: parts[i - 1], depth: i - 1, students: 0, staff: 0, policies: [] });
   }
   const at = ({ policy_id, place }) => ({ ...policies.get(policy_id), place });
-  if (all.some(a => a.kind === 'ou' && a.target_ou === '/')) ous.set('/', { path: '/', name: 'Whole Organization', depth: 0, students: 0, policies: [] });
-  for (const a of all) if (a.kind === 'ou') ous.get(a.target_ou).policies.push(at(a));
+  if (all.some(a => isOu(a) && a.target_ou === '/')) ous.set('/', { path: '/', name: 'Whole Organization', depth: 0, students: 0, staff: 0, policies: [] });
+  for (const a of all) if (isOu(a)) ous.get(a.target_ou).policies.push({ ...at(a), ...(a.kind === 'staff_ou' && { for_staff: true }) });
+  for (const { ou, staff: n } of staff) for (const node of ous.values()) if (within(clean(ou), node.path)) node.staff += n;
   let students = 0, uncovered = 0;
   for (const { ou, students: n } of counts) {
     students += n;
     const path = ou ? clean(ou) : null;
     let covered = false;
-    for (const node of path ? ous.values() : []) if (within(path, node.path)) { node.students += n; covered ||= node.policies.length > 0; }
+    for (const node of path ? ous.values() : []) if (within(path, node.path)) { node.students += n; covered ||= node.policies.some(p => !p.for_staff); }
     if (!covered) uncovered += n;
   }
   const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
@@ -118,8 +121,9 @@ async function map({ names = false } = {}) {
 
 const districtLevel = r => (r.district ? [{ kind: 'district', policy_id: r.district.id, target: null, tie: null }] : []);
 // The District policy and the OU policies down to one OU, as levelsOf() orders them.
-const levelsAt = (ou, place, all, r) => withBookmarks([...districtLevel(r), ...all
-  .filter(a => a.kind === 'ou' && within(ou, a.target_ou) && [place, 'any'].includes(a.place))
+// kind: 'ou' for students, 'staff_ou' for staff.
+const levelsAt = (ou, place, all, r, kind = 'ou') => withBookmarks([...districtLevel(r), ...all
+  .filter(a => a.kind === kind && within(ou, a.target_ou) && [place, 'any'].includes(a.place))
   .sort((a, b) => a.target_ou.length - b.target_ou.length || (a.place !== 'any') - (b.place !== 'any') || a.policy_id.localeCompare(b.policy_id))
   .map(a => ({ kind: 'ou', policy_id: a.policy_id, target: a.target_ou, tie: null, assignment: a.id }))],
 // The unit whose Google bookmarks count there: the nearest one up that has its own.
@@ -193,10 +197,11 @@ async function explain(levels, r, start = null) {
 const PLACES = ['any', 'on_campus', 'off_campus'];
 const placeOf = place => (PLACES.includes(place) ? place : 'any');
 
-async function forOu(path, place) {
+async function forOu(path, place, who) {
   const ou = clean(path);
   const [r, all] = await Promise.all([asInherited(), assignments()]);
-  const levels = levelsAt(ou, placeOf(place), all, r);
+  const levels = levelsAt(ou, placeOf(place), all, r, who === 'staff' ? 'staff_ou' : 'ou');
+  if (who === 'staff' && !levels.some(l => l.kind === 'ou')) return { on: r.now === 'on', unfiltered: true };
   const start = levels.findIndex(l => l.kind === 'ou' && l.target === ou);
   return { on: r.now === 'on', ...await explain(levels, r, start < 0 ? null : start) };
 }
@@ -229,10 +234,11 @@ async function forNetwork(address, site) {
 // A policy with the levels above it. It can be assigned in more than one place;
 // assignment chooses which.
 async function forPolicy(id, assignment) {
-  const [r, all, everyone, networks] = await Promise.all([asInherited(), assignments(), everyonesLevels(), everyNetwork()]);
+  const [r, all, everyone, staff, networks] = await Promise.all([asInherited(), assignments(), everyonesLevels(), everyStaffLevels(), everyNetwork()]);
   if (!r.data.policies.has(id)) throw fail(404, 'Policy not found');
-  const reached = new Set([...everyone].filter(([, levels]) => levels.some(l => l.policy_id === id)).map(([key]) => key.split(' ')[0])).size;
-  const order = ['ou', 'group', 'student'];
+  const forStaff = r.data.policies.get(id).for_staff;
+  const reached = new Set([...(forStaff ? staff : everyone)].filter(([, levels]) => levels.some(l => l.policy_id === id)).map(([key]) => key.split(' ')[0])).size;
+  const order = ['ou', 'staff_ou', 'group', 'student'];
   const places = all.filter(a => a.policy_id === id)
     .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || (a.target_ou || '').length - (b.target_ou || '').length || (a.name || a.target_ou).localeCompare(b.name || b.target_ou));
   // For a policy on networks, the whole chain is known already.
@@ -243,13 +249,13 @@ async function forPolicy(id, assignment) {
     }
   }
   const chosen = places.find(a => a.id === assignment) || places[0];
-  const self = { kind: chosen?.kind || 'ou', policy_id: id, target: chosen ? chosen.target_ou || chosen.name : null, tie: null };
+  const self = { kind: !chosen || isOu(chosen) ? 'ou' : chosen.kind, policy_id: id, target: chosen ? chosen.target_ou || chosen.name : null, tie: null };
   let levels;
   if (id === r.district?.id) levels = [self];
   else if (!chosen) levels = [...districtLevel(r), self];
   else if (chosen.chain) levels = chosen.chain;
-  else if (chosen.kind === 'ou') {
-    levels = levelsAt(chosen.target_ou, chosen.place, all, r);
+  else if (isOu(chosen)) {
+    levels = levelsAt(chosen.target_ou, chosen.place, all, r, chosen.kind);
     levels = levels.slice(0, levels.findIndex(l => l.assignment === chosen.id) + 1);
   } else if (chosen.kind === 'group') levels = [...levelsAt(await sharedOu(chosen.target_id), chosen.place, all, r), self];
   else {
@@ -260,8 +266,8 @@ async function forPolicy(id, assignment) {
   const isDistrict = id === r.district?.id;
   if (isDistrict) levels[0].kind = 'district';
   return {
-    on: r.now === 'on', district: isDistrict, students: reached, assignment: chosen?.id || null,
-    assignments: places.map(a => ({ id: a.id, kind: a.kind, name: a.target_ou || a.name, place: a.place })),
+    on: r.now === 'on', district: isDistrict, for_staff: forStaff, students: reached, assignment: chosen?.id || null,
+    assignments: places.map(a => ({ id: a.id, kind: isOu(a) ? 'ou' : a.kind, name: a.target_ou || a.name, place: a.place })),
     ...await explain(levels, r, isDistrict ? 0 : levels.length - 1),
   };
 }

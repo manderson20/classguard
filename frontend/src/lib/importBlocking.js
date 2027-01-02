@@ -40,7 +40,7 @@ export function reach(p) {
   const people = p.targets.filter(t => t.type !== 'subnet').map(t => `${t.name || 'someone removed'}${PLACE[t.location] || ''}`);
   if (people.length) {
     const names = `${people.slice(0, 4).join(', ')}${people.length > 4 ? ` and ${people.length - 4} more` : ''}`;
-    out.push(p.has_students ? `Students’ Chrome in ${names}` : `${names}: no student accounts there, so it changes nothing in Chrome`);
+    out.push(p.for_staff ? `Staff in Chrome in ${names}` : p.has_students ? `Students’ Chrome in ${names}` : `${names}: no student accounts there, so it changes nothing in Chrome`);
   }
   if (p.is_default) out.push('Chrome for students without another policy');
   const nets = p.targets.filter(t => t.type === 'subnet').map(t => t.name);

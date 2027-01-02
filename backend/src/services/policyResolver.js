@@ -266,12 +266,7 @@ async function workOutPolicy(studentId, location, isCurrent) {
     ? { ...policy, mode: mode || policy.mode, resolvedAllowDomains: mode ? resolvedAllowDomains : policy.resolvedAllowDomains }
     : await buildResolvedPolicy(policy, mode, resolvedAllowDomains, resolvedDenyDomains);
   if (!inherit) await withChromeSites(result);
-  // "Block by default" still opens what the school opens for everyone, and the
-  // pages that Google sign-in needs.
-  if (result.mode === 'standard' && result.defaultAction === 'block') {
-    const { rows } = await query('SELECT domain FROM allowlist_overrides');
-    result.resolvedAllowDomains = [...new Set([...result.resolvedAllowDomains, ...GOOGLE_SIGN_IN, ...rows.map(r => r.domain)])];
-  }
+  await openAlways(result);
   // Sites opened by approving an unblock request. Listed separately too: DNS
   // follows the network policy, and only opens these for this person.
   let ttl = POLICY_TTL;
@@ -307,6 +302,35 @@ async function workOutPolicy(studentId, location, isCurrent) {
   if (isCurrent()) await redis.set(policyKey(studentId, location), JSON.stringify(result), 'EX', ttl);
 
   return result;
+}
+
+// "Block by default" still opens what the school opens for everyone, and the
+// pages that Google sign-in needs.
+async function openAlways(result) {
+  if (result.mode !== 'standard' || result.defaultAction !== 'block') return;
+  const { rows } = await query('SELECT domain FROM allowlist_overrides');
+  result.resolvedAllowDomains = [...new Set([...result.resolvedAllowDomains, ...GOOGLE_SIGN_IN, ...rows.map(r => r.domain)])];
+}
+
+// The staff policy of someone who isn't a student, or null without one. No lessons,
+// Penalty Box or lockdown tests: those are for students. open: sites someone opened
+// for this person.
+async function resolveStaffPolicy(userId, location, open = []) {
+  const levels = await policyLevels.staffLevelsOf(userId, location);
+  if (!levels.length) return null;
+  const inherit = await policyLevels.isOn();
+  let result;
+  if (inherit) result = await policyLevels.policyFor(levels);
+  else {
+    const { rows } = await query('SELECT * FROM policies WHERE id = $1', [levels.at(-1).policy_id]);
+    result = await withChromeSites(await buildResolvedPolicy(rows[0]));
+    const { rows: videos } = await query('SELECT video_id, action FROM youtube_video_rules WHERE policy_id = $1', [rows[0]?.id]);
+    for (const [list, action] of [['youtubeAllowVideos', 'allow'], ['youtubeBlockVideos', 'block']]) result[list] = videos.filter(v => v.action === action).map(v => v.video_id);
+  }
+  await openAlways(result);
+  if (open.length && inherit) policyLevels.openSites(result, open);
+  else result.resolvedAllowDomains = [...new Set([...result.resolvedAllowDomains, ...open])];
+  return { ...result, limit_google_accounts: false };
 }
 
 // Adds the sites that Chrome blocks by category. policyLevels.js does it for
@@ -511,6 +535,14 @@ async function studentsPerPolicy() {
   return Object.fromEntries(rows.filter(r => r.policy_id).map(r => [r.policy_id, r.students]));
 }
 
+// The same for staff, by staff policies.
+async function staffPerPolicy() {
+  const [everyone, inherit] = await Promise.all([policyLevels.everyStaffLevels(), policyLevels.isOn()]);
+  const people = {};
+  for (const [key, levels] of everyone) for (const { policy_id: id } of inherit ? levels : levels.slice(-1)) (people[id] ||= new Set()).add(key.split(' ')[0]);
+  return Object.fromEntries(Object.entries(people).map(([id, who]) => [id, who.size]));
+}
+
 // Cached so unidentified-device DNS lookups don't hit Postgres on every query
 const DEFAULT_PASSTHROUGH_KEY = 'classguard:policy:default-passthrough';
 const DEFAULT_PASSTHROUGH_TTL = 300; // 5 minutes
@@ -690,5 +722,5 @@ module.exports = {
   blockedBySchool,
   resolvePolicy, invalidatePolicy, invalidateAllPolicies, setSignedIn, forget, policyKeys, invalidatePoliciesForClass,
   resolveNetworkPolicy, subnetPolicies, invalidateNetworkPolicy,
-  buildResolvedPolicy, withChromeSites, closestPolicies, explainPolicyChain, studentsPerPolicy, getActiveLessonSessionId,
+  buildResolvedPolicy, withChromeSites, closestPolicies, explainPolicyChain, studentsPerPolicy, staffPerPolicy, resolveStaffPolicy, getActiveLessonSessionId,
 };

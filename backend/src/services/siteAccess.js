@@ -122,7 +122,7 @@ async function policiesFor(requestId) {
                     UNION SELECT COALESCE(r.for_student_id, r.student_id) FROM unblock_requests r WHERE r.id = $1 AND r.class_id IS NULL)
      SELECT p.id, p.name, p.is_network_policy AS network, COUNT(DISTINCT o.student_id)::int AS students,
             COALESCE(bool_or(o.student_id IN (SELECT student_id FROM asked)), false) AS suggested
-     FROM policies p LEFT JOIN on_policy o ON o.policy_id = p.id
+     FROM policies p LEFT JOIN on_policy o ON o.policy_id = p.id WHERE NOT p.for_staff
      GROUP BY p.id ORDER BY suggested DESC, p.name`, [requestId]);
   return rows;
 }
@@ -257,7 +257,7 @@ async function close(id, { mayWide = false, within = null } = {}) {
 const prune = () => query(`DELETE FROM site_access WHERE expires_at < NOW()`);
 
 module.exports = {
-  CLOSEST_POLICY,
+  CLOSEST_POLICY, endOf,
   mustStayBlocked, openFor, openForPolicy, stillOpen, approve, openWithCode, list, close, prune,
   policiesFor, reach, isWide, WIDE_NEEDS,
 };

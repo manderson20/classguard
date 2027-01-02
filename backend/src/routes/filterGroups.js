@@ -6,6 +6,9 @@ const { invalidatePolicy } = require('../services/policyResolver');
 const events = require('../events');
 
 const router = Router();
+
+const FOR_STAFF = 'That policy is for staff, and filter groups are for students';
+const isForStaff = async id => !!id && !!(await query('SELECT 1 FROM policies WHERE id = $1 AND for_staff', [id])).rows[0];
 router.use(authenticate, requirePermission('filter_groups', { editPaths: [/^\/[^/]+\/(policy|members)/] }));
 
 // ---------------------------------------------------------------------------
@@ -45,6 +48,7 @@ router.post('/', async (req, res) => {
   if (!name?.trim()) return res.status(400).json({ error: 'name is required' });
 
   try {
+    if (await isForStaff(policy_id)) return res.status(400).json({ error: FOR_STAFF });
     const { rows: [group] } = await query(
       `INSERT INTO groups (name, description, group_type, created_by)
        VALUES ($1, $2, 'filter', $3)
@@ -174,6 +178,8 @@ router.put('/:id/policy', async (req, res) => {
       [req.params.id]
     );
     if (!group) return res.status(404).json({ error: 'Filter group not found' });
+
+    if (await isForStaff(policy_id)) return res.status(400).json({ error: FOR_STAFF });
 
     // Replace any existing assignment for this group
     await query(

@@ -199,9 +199,12 @@ chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding,
     el.style.display = 'block';
   }
 
+  // The staff filter has its own requests, and no codes.
+  const staff = policy?.staff === true;
+
   // Unblock request button — policy blocks only, based on OU and setting
   if (reason === 'policy') {
-    const who = branding?.unblock_requests_who || 'all';
+    const who = staff ? 'all' : branding?.unblock_requests_who || 'all';
     if (who !== 'off') {
       const studentOu = policy?.google_ou || '';
       // If "staff" mode, only show button for OUs that don't look like student OUs.
@@ -217,7 +220,7 @@ chrome.storage.local.get(['cg_branding', 'cg_policy'], ({ cg_branding: branding,
   }
 
   // A code opens what the policy blocks, not a lesson or a locked test.
-  if (reason === 'policy' && branding?.override_codes_enabled !== false) {
+  if (reason === 'policy' && !staff && branding?.override_codes_enabled !== false) {
     domainReady.then(() => { if (domain) document.getElementById('code-wrap').style.display = 'block'; });
   }
 

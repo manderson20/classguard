@@ -18,6 +18,7 @@ const places = require('../services/places');
 const { requirePermission } = require('../middleware/permissions');
 const deviceProtection = require('../services/deviceProtection');
 const unblockNotices = require('../services/unblockNotices');
+const staffFilter = require('../services/staffFilter');
 const { resolvePolicy, getActiveLessonSessionId } = require('../services/policyResolver');
 const { teacherOwnsStudent } = require('../services/teacherRoster');
 const { reachesStudents } = require('../services/classReach');
@@ -208,7 +209,7 @@ router.post('/register', authenticate, async (req, res) => {
 // POST /api/v1/extension/heartbeat
 // Periodic liveness signal from the extension (~every 30 s).
 // Also re-registers the IP → student mapping so it doesn't expire.
-// Body: { url?, title?, socket?, screen_time?, device_id?, extension_version? }
+// Body: { socket?, screen_time?, device_id?, extension_version? }
 // ---------------------------------------------------------------------------
 router.post('/heartbeat', authenticate, async (req, res) => {
   const studentId  = req.user.userId;
@@ -245,7 +246,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
     concern_rules: checkConcerns === undefined ? undefined : checkConcerns ? (await concerns.rules()).version : null,
     ok: true, record_ai_chats: recordAiChats, record_screen_time: recordScreenTime,
     addresses: await siteMove.forDevices().catch(() => undefined),
-    unblock_answers: await unblockNotices.answersFor(studentId).catch(() => []),
+    unblock_answers: await (req.user.role === 'student' ? unblockNotices : staffFilter).answersFor(studentId).catch(() => []),
     // Left out when it couldn't be read: Chrome goes on with what it had.
     screen_time_idle_minutes: await screenTimeIdle.getIdleMinutes().catch(() => undefined),
   });
@@ -551,8 +552,35 @@ router.post('/tab-event', authenticate, ofStudents({ ok: true, requestScreenshot
 router.post('/may-open', authenticate, async (req, res) => {
   const { url } = req.body;
   if (typeof url !== 'string' || !/^https?:\/\//.test(url) || !URL.canParse(url)) return res.status(400).json({ error: 'url required' });
-  if (req.user.role !== 'student') return res.json({ blocked: false, seconds: 3600 });
+  if (req.user.role !== 'student') return res.json(await staffFilter.mayOpen(req.user.userId, url.slice(0, 2000), req.ip));
   res.json(await passiveMode.mayOpen(req.user.userId, url.slice(0, 2000), req.ip));
+});
+
+// ---------------------------------------------------------------------------
+// The staff filter (services/staffFilter.js).
+// POST /api/v1/extension/staff-blocked   the block page was shown. Only counted, per day.
+//   Body: { url }   Reply: { stillBlocked }
+// POST /api/v1/extension/staff-request   asks for a blocked site
+//   Body: { domain, reason }
+// ---------------------------------------------------------------------------
+const staffPosts = new Allowance({ burst: 60, perSecond: 0.2 });
+const ofStaff = (req, res, next) => {
+  if (req.user.role === 'student') return res.status(403).json({ error: 'Only for staff' });
+  if (!staffPosts.take(req.user.userId)) return res.status(429).json({ error: 'That was a lot at once. Wait a few minutes, then try again.' });
+  next();
+};
+router.post('/staff-blocked', authenticate, ofStaff, async (req, res) => {
+  const { url } = req.body;
+  if (typeof url !== 'string' || !/^https?:\/\//.test(url) || !URL.canParse(url)) return res.status(400).json({ error: 'url required' });
+  res.json(await staffFilter.countBlock(req.user.userId, url.slice(0, 2000), req.ip));
+});
+router.post('/staff-request', authenticate, ofStaff, async (req, res) => {
+  try {
+    res.status(201).json(await staffFilter.ask(req.user.userId, { ...req.body, ip: req.ip }));
+  } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -763,6 +791,18 @@ router.get('/managed-config', (req, res) => {
 // one actually serving HTTPS, since chrome.identity/CRX downloads require it)
 // -> APP_URL as a last-resort dev fallback.
 // ---------------------------------------------------------------------------
+// The file that tells Chrome a Mac or a PC is the school's, for staff policies.
+// system: 'mac' or 'windows'.
+router.get('/school-computer/:system', authenticate, requirePermission('integrations.view'), async (req, res) => {
+  try {
+    const { name, type, content } = await staffFilter.mark(req.params.system);
+    res.attachment(name).type(type).send(content);
+  } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
+});
+
 router.get('/build-config', authenticate, requirePermission('integrations.view'), async (req, res) => {
   const { rows: [client] } = await query("SELECT value FROM settings WHERE key = 'extension_oauth_client_id'");
   const { url, source: urlSource } = await publicUrl();

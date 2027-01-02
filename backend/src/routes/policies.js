@@ -4,7 +4,7 @@ const { query, withTransaction } = require('../db');
 const { authenticate }   = require('../middleware/auth');
 const { requirePermission } = require('../middleware/permissions');
 const { can } = require('../services/permissions');
-const { invalidateAllPolicies, studentsPerPolicy, subnetPolicies } = require('../services/policyResolver');
+const { invalidateAllPolicies, studentsPerPolicy, staffPerPolicy, subnetPolicies } = require('../services/policyResolver');
 const { stillOpen } = require('../services/siteAccess');
 const { parseCsv, classifyRows, classifyUrl, isValidUrlPattern } = require('../services/goguardianImport');
 const { getCategoryForDomain, isBlocklisted } = require('../services/categoryLookup');
@@ -237,7 +237,7 @@ router.put('/inheritance', authenticate, requirePermission('policy_inheritance.e
 // Policy Map: every level, and where each part of a policy comes from
 const mapView = [authenticate, requirePermission('policies.view')];
 router.get('/map', ...mapView, answer(req => policyMap.map({ names: can(req.user, 'users.view') })));
-router.get('/map/ou', ...mapView, answer(req => policyMap.forOu(req.query.path, req.query.place)));
+router.get('/map/ou', ...mapView, answer(req => policyMap.forOu(req.query.path, req.query.place, req.query.for)));
 router.get('/map/policy/:id', ...mapView, answer(req => policyMap.forPolicy(req.params.id, req.query.assignment)));
 router.get('/map/student/:id', ...mapView, answer(req => policyMap.forStudent(req.params.id, req.query.place, req.query.site)));
 router.post('/map/move', authenticate, requirePermission('policies.edit'), answer(req => policyMap.move(req.body, req.user.userId)));
@@ -286,7 +286,7 @@ router.post('/bookmarks/sync', ...editPolicies, answer(req => bookmarks.sync(req
 // Filter Groups assigns policies, so it needs their names, but not the rest.
 router.get('/', authenticate, requirePermission('policies.view', 'filter_groups.view'), async (req, res, next) => {
   if (can(req.user, 'policies.view')) return next();
-  const { rows } = await query('SELECT id, name FROM policies ORDER BY is_default DESC, name');
+  const { rows } = await query('SELECT id, name, for_staff FROM policies ORDER BY is_default DESC, name');
   res.json(rows);
 });
 
@@ -390,8 +390,8 @@ router.get('/', async (req, res) => {
   // These block every site that isn't listed, so the page says who gets them.
   const strict = rows.filter(p => p.default_action === 'block' && p.mode === 'standard');
   if (strict.length) {
-    const students = await studentsPerPolicy();
-    for (const p of strict) p.student_count = students[p.id] || 0;
+    const [students, staff] = await Promise.all([studentsPerPolicy(), staffPerPolicy()]);
+    for (const p of strict) p.student_count = (p.for_staff ? staff : students)[p.id] || 0;
   }
   res.json(rows);
 });
@@ -474,17 +474,19 @@ router.post('/', async (req, res) => {
     block_ai_mode      = false,
     block_google_lens  = false,
     is_default        = false,
+    for_staff         = false,
   } = req.body;
+  if (for_staff === true && is_default) return res.status(400).json({ error: STAFF_ONLY_OU });
   if (!name) return res.status(400).json({ error: 'name is required' });
 
   const { rows: [policy] } = await query(
     `INSERT INTO policies
        (name, description, mode, safe_search, youtube_restricted, block_page_message,
-        block_ai_overviews, block_ai_mode, block_google_lens, created_by, inherits)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+        block_ai_overviews, block_ai_mode, block_google_lens, created_by, inherits, for_staff)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
     [name, description, mode, safe_search, youtube_restricted, block_page_message,
      block_ai_overviews, block_ai_mode, block_google_lens, req.user?.id || null,
-     Object.keys(policyLevels.SETTINGS).filter(name => !settingsIn(req.body).includes(name))]
+     Object.keys(policyLevels.SETTINGS).filter(name => !settingsIn(req.body).includes(name)), for_staff === true]
   );
 
   if (is_default) {
@@ -498,7 +500,38 @@ router.post('/', async (req, res) => {
 // ---------------------------------------------------------------------------
 // PATCH /api/v1/policies/:id  — update settings
 // ---------------------------------------------------------------------------
+// Who a policy applies to: students, or staff. Its OUs go along. Groups, single
+// students and networks only work for a student policy.
+const STAFF_ONLY_OU = 'A policy for staff can only apply to OUs. The District policy and school networks already cover everyone.';
+async function setForStaff(id, staff) {
+  await withTransaction(async (client) => {
+    const { rows: [policy] } = await client.query(
+      `SELECT for_staff, is_network_policy, id::text = (SELECT value FROM settings WHERE key = 'default_policy_id') AS district FROM policies WHERE id = $1 FOR UPDATE`, [id]);
+    if (!policy || policy.for_staff === staff) return;
+    const { rows: places } = await client.query(
+      `SELECT target_type, target_ou, EXISTS (SELECT 1 FROM policy_assignments b WHERE b.target_type = $2 AND b.target_ou = a.target_ou AND b.location = a.location) AS taken
+       FROM policy_assignments a WHERE policy_id = $1`, [id, staff ? 'staff_ou' : 'ou']);
+    const refuse = message => { throw Object.assign(new Error(message), { status: 400 }); };
+    if (staff && (policy.district || policy.is_network_policy)) refuse(STAFF_ONLY_OU);
+    if (staff && places.some(p => p.target_type !== 'ou')) refuse('Under Applied To, first remove the groups, students and networks. A policy for staff can only apply to OUs.');
+    const taken = places.find(p => p.taken);
+    if (taken) refuse(`${taken.target_ou} already has another policy for ${staff ? 'staff' : 'students'}. Remove one of them there first.`);
+    await client.query(`UPDATE policy_assignments SET target_type = $2 WHERE policy_id = $1 AND target_type IN ('ou', 'staff_ou')`, [id, staff ? 'staff_ou' : 'ou']);
+    await client.query('UPDATE policies SET for_staff = $2, updated_at = NOW() WHERE id = $1', [id, staff]);
+  });
+}
+
 router.patch('/:id', async (req, res) => {
+  try {
+    const after = typeof req.body.for_staff === 'boolean' ? req.body.for_staff : null;
+    if (after !== null) await setForStaff(req.params.id, after);
+    if ((req.body.is_default === true || req.body.is_network_policy === true)
+      && (await query('SELECT 1 FROM policies WHERE id = $1 AND for_staff', [req.params.id])).rows[0]) return res.status(400).json({ error: STAFF_ONLY_OU });
+  } catch (err) {
+    if (!err.status) throw err;
+    return res.status(err.status).json({ error: err.message });
+  }
+
   const allowed = ['name','description','mode','safe_search','youtube_restricted','block_page_message','youtube_categories','block_direct_ip','default_action',
     'block_ai_overviews','block_ai_mode','block_google_lens',
     'limit_google_accounts','google_account_domains','allow_bookmarks'];
@@ -921,6 +954,11 @@ router.post('/:id/assignments', async (req, res) => {
   if (target_type === 'ou'      && !target_ou) return res.status(400).json({ error: 'target_ou required for OU assignment' });
   if (target_type === 'subnet'  && !target_subnet) return res.status(400).json({ error: 'target_subnet (CIDR) required' });
 
+  const { rows: [owner] } = await query('SELECT for_staff FROM policies WHERE id = $1', [req.params.id]);
+  if (!owner) return res.status(404).json({ error: 'Policy not found' });
+  if (owner.for_staff && target_type !== 'ou') return res.status(400).json({ error: STAFF_ONLY_OU });
+  const kind = owner.for_staff ? 'staff_ou' : target_type;
+
   const cleanOu     = target_ou?.trim() || null;
   const cleanSubnet = target_subnet?.trim() || null;
 
@@ -941,7 +979,7 @@ router.post('/:id/assignments', async (req, res) => {
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
      ${conflictClause}
      RETURNING *`,
-    [req.params.id, target_type, target_id || null, cleanOu, cleanSubnet, priority, req.user?.id || null, location]
+    [req.params.id, kind, target_id || null, cleanOu, cleanSubnet, priority, req.user?.id || null, location]
   );
   await invalidateAllPolicies();
   res.status(201).json(assignment);

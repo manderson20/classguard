@@ -48,13 +48,13 @@ function render({ authenticated, user, policy, socketConnected, policySyncedAt, 
   }
 
   const modeCls   = policy?.mode || 'standard';
-  const modeLabel = { lesson: 'Lesson Active', penalty_box: 'Restricted', standard: 'Active' };
+  const modeLabel = policy?.staff ? { standard: 'Staff Policy', open: 'Not Filtered' } : { lesson: 'Lesson Active', penalty_box: 'Restricted', standard: 'Active' };
 
   headerSub.textContent = user.email || 'Signed in';
 
   content.innerHTML = `
     <div class="section">
-      <div class="label">Student</div>
+      <div class="label">${policy?.staff ? 'Staff' : 'Student'}</div>
       <div class="value">${esc(user.name || user.email)}</div>
       <div style="font-size:12px;color:#64748b;margin-top:2px">${esc(user.email || '')}</div>
     </div>

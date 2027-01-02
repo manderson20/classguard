@@ -633,6 +633,7 @@ function startScheduler() {
   // New unblock and Penalty Box requests by email — every minute, collected while many come in
   cron.schedule('*/1 * * * *', () => {
     require('./unblockNotices').emailNew().catch(err => console.error('[scheduler] unblock-notices error:', err.message));
+    require('./staffFilter').emailNew().catch(err => console.error('[scheduler] staff-filter error:', err.message));
     require('./penaltyRequests').emailNew().catch(err => console.error('[scheduler] penalty-requests error:', err.message));
   });
 

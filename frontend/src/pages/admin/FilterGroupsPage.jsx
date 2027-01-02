@@ -13,7 +13,7 @@ import Status from '../../components/page/Status';
 const usePolicies = () => useQuery({
   queryKey: ['policies-list'],
   queryFn:  () => api.get('/policies'),
-  select:   data => data.policies || data,
+  select:   data => (data.policies || data).filter(p => !p.for_staff), // filter groups are for students
 }).data || [];
 
 function PolicyOptions({ policies }) {

@@ -161,6 +161,7 @@ app.use('/api/v1/dhcpv6',      require('./routes/dhcpv6'));
 app.use('/api/v1/ipam',        require('./routes/ipam'));
 app.use('/api/v1/youtube',       require('./routes/youtube'));
 app.use('/api/v1/branding',         require('./routes/branding'));
+app.use('/api/v1/staff-requests', require('./routes/staffRequests'));
 app.use('/api/v1/unblock-requests', require('./routes/unblockRequests'));
 app.use('/api/v1/mac-control',      require('./routes/macControl'));
 app.use('/api/v1/mac-app-use',      require('./routes/macAppUse'));
