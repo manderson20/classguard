@@ -65,13 +65,22 @@ async function notThere(session) {
   return rows.map(s => ({ ...s, online: !!students[s.id]?.online }));
 }
 
+// Students with a lock that a teacher set for another reason. A lesson leaves it alone.
+async function lockedByOthers(students) {
+  const { rows } = await query('SELECT student_id FROM screen_lock_history WHERE ended_at IS NULL AND NOT classpulse AND student_id = ANY($1)', [students]);
+  return new Set(rows.map(r => r.student_id));
+}
+
 // Keeps students on the lesson. Not those in a locked test, in the Penalty Box or in
-// another class that is going on: what they are in comes first. only: these students.
+// another class that is going on, or locked by a teacher already: that comes first.
+// only: these students.
 async function lock(session, who, only) {
   const { resolvePolicy } = require('./policyResolver');
   const lockedBy = await lockerName(who.staffId);
+  const students = only || await studentsOf(session);
+  const others = await lockedByOthers(students);
   let count = 0;
-  for (const studentId of only || await studentsOf(session)) {
+  for (const studentId of students.filter(id => !others.has(id))) {
     const { mode, lessonSessionId } = await resolvePolicy(studentId);
     if (['lockdown', 'penalty_box'].includes(mode) || (lessonSessionId && lessonSessionId !== session.lesson_session_id)) continue;
     // allowPulse tells the extension to open the lesson and keep it free of the
@@ -85,11 +94,9 @@ async function lock(session, who, only) {
   return count;
 }
 
-// A lock that a teacher set for another reason stays.
 async function releaseLock(session, who = {}) {
   const students = await studentsOf(session);
-  const { rows } = await query('SELECT student_id FROM screen_lock_history WHERE ended_at IS NULL AND NOT classpulse AND student_id = ANY($1)', [students]);
-  const others = new Set(rows.map(r => r.student_id));
+  const others = await lockedByOthers(students);
   for (const studentId of students) if (!others.has(studentId)) events.emit('teacher:unlock_request', { studentId, how: 'classpulse', ...who });
 }
 

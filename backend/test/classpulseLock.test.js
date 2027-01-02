@@ -47,6 +47,7 @@ test('a lesson locks only students who are free for it', { skip: !HAS_DB }, asyn
   assert.deepEqual(await during('teacher:lock_request', () => pulse.lock(session, { staffId: teacher.id }, [people.box])), []);
   await insert('screen_lock_history', { student_id: people.locked, staff_id: other.id, classpulse: false });
   assert.deepEqual(await during('teacher:unlock_request', () => pulse.releaseLock(session)), ['box', 'elsewhere', 'free', 'test']);
+  assert.deepEqual(await during('teacher:lock_request', () => pulse.lock(session, { staffId: teacher.id })), ['free']); // the other teacher's lock was there first
   const absent = Object.fromEntries((await pulse.notThere(session)).map(s => [s.full_name, [s.in_test, s.penalty_box]]));
   assert.deepEqual([absent.test, absent.box, absent.free], [[true, false], [false, true], [false, false]]);
 });
