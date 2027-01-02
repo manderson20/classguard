@@ -82,7 +82,7 @@ export default function Certificate({ may }) {
       <Form may={may}>
         <div className="grid md:grid-cols-2 gap-4">
           <Field label="Domain" hint={inUse ? <>In use. Change it under <Link to="/admin/ha/site-address" className="text-primary-700 underline">Site Address</Link>, so that devices keep working.</> : 'The public name of the shared address'}>
-            <input className="input" disabled={inUse} value={cfg.domain || ''} onChange={e => set('domain', e.target.value)} placeholder="classguard.district.org" />
+            <input className="input" disabled={inUse} value={cfg.domain || ''} onChange={e => set('domain', e.target.value)} placeholder="classhawk.example.org" />
           </Field>
           <Field label="Contact Email" hint="Where Let's Encrypt sends expiry notices">
             <input className="input" value={cfg.acme_email || ''} onChange={e => set('acme_email', e.target.value)} placeholder="it@district.org" />

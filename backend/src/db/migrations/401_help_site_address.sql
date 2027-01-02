@@ -1,7 +1,7 @@
 -- Help for changing the address (0.94.0).
 INSERT INTO kb_articles (slug, title, category, content, page_paths, content_version) VALUES (
   'site-address', 'Change the Site Address', 'System',
-  $kb$Moves your ClassHawk to another name, such as from `classguard.example.org` to `classhawk.example.org`. Both names work at the same time, so nobody is cut off, and you can go back until you remove the old one.
+  $kb$Moves your ClassHawk to another name, such as from `filter.example.org` to `classhawk.example.org`. Both names work at the same time, so nobody is cut off, and you can go back until you remove the old one.
 
 Open **High Availability > Site Address**. With more than one server, every server follows by itself.
 
