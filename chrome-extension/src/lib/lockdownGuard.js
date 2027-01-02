@@ -38,11 +38,14 @@ function isPastEnd(endsAt) {
 const getState = async () => (await chrome.storage.local.get(STATE_KEY))[STATE_KEY] || null;
 const setState = (state) => chrome.storage.local.set({ [STATE_KEY]: state });
 
-// One at a time, so that two events never repair the same thing twice.
+// One at a time, so that two events never repair the same thing twice. Chrome
+// doesn't always answer while a window is changing, and the next check must not
+// wait for that.
+const TURN_MS = 5000;
 let queue = Promise.resolve();
 function inTurn(work) {
   const result = queue.then(work);
-  queue = result.catch(() => {});
+  queue = queue.then(() => Promise.race([result.catch(() => {}), new Promise(done => { setTimeout(done, TURN_MS); })]));
   return result;
 }
 

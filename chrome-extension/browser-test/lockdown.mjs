@@ -70,6 +70,8 @@ const sync = () => act(() => { self.chrome.alarms.onAlarm.dispatch({ name: 'cg-p
 // Chrome doesn't always answer, such as while a window is changing.
 const inTime = (work) => Promise.race([work, sleep(5).then(() => { throw new Error('no answer'); })]);
 const act  = (f, arg) => inTime(worker.evaluate(f, arg));
+// On a Mac, the answer to this can stay away although the window is there.
+const openWindow = (url) => act(address => { self.chrome.windows.create({ url: address }); }, url);
 const windows = () => act(async () => (await self.chrome.windows.getAll({ populate: true }))
   .map(w => ({ id: w.id, state: w.state, focused: w.focused, tabs: w.tabs.map(t => t.pendingUrl || t.url) })));
 const page = (address) => chrome.pages().find(p => p.url().startsWith(address));
@@ -100,7 +102,7 @@ async function start(address = FORM, ends = null) {
 }
 
 await open();
-await act(url => self.chrome.windows.create({ url }), OTHER);
+await openWindow(OTHER);
 await sleep(1);
 await start();
 await check('the test opens by itself, and everything else closes', onTest());
@@ -109,7 +111,7 @@ await page(FORM).fill('#answer', 'my answer');
 
 await act(url => self.chrome.tabs.create({ url }), OTHER);
 await check('a new tab closes', async () => told('new_tab')() && onTest()());
-await act(url => self.chrome.windows.create({ url }), OTHER);
+await openWindow(OTHER);
 await check('a new window closes', async () => told('new_window')() && onTest()());
 await act(() => self.chrome.windows.getAll().then(([w]) => self.chrome.windows.update(w.id, { state: 'minimized' })));
 await check('a minimized window comes back', async () => told('focus_loss')() && onTest()());
