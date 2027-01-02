@@ -25,6 +25,7 @@
     "dotenv": "^18.0.10",
     "mini-css-extract-plugin": "^2.9.0",
     "nsfwjs": "4.4.0",
+    "playwright-core": "^1.66.1",
     "style-loader": "^4.0.0",
     "webpack": "^5.114.5",
     "webpack-cli": "^8.0.0"

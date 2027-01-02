@@ -227,3 +227,32 @@ test('needs the Mac\'s own key, and a newer request replaces an older one', opti
   hangUp.abort();
   assert.equal(await newer, 'closed');
 });
+
+test('a lockdown test closes other browsers on that student\'s computers, and what happened offline counts', options, async () => {
+  await lockMacAppConfig(pool);
+  const { rows: [saved] } = await pool.query('SELECT chrome_only FROM mac_app_config');
+  await pool.query('UPDATE mac_app_config SET chrome_only = false');
+  const { rev, chrome_only } = await live('KID');
+  assert.equal(chrome_only, false);
+  const open = live('KID', rev);
+  await settle();
+  const { rows: [{ id }] } = await pool.query(
+    "INSERT INTO lockdown_sessions (student_id, teacher_id, target_url) VALUES ($1, $2, 'https://docs.google.com/forms/d/e/x/viewform') RETURNING id",
+    [people.kid.id, people.teacher.id]);
+  events.emit('policy:updated', { studentId: people.kid.id });
+  const started = await open;
+  assert.equal(started.chrome_only, true, 'without waiting for the next round');
+  assert.equal((await live('KID2')).chrome_only, false);
+
+  const report = (body) => call('kid', 'POST', `/extension/lockdown/${id}/event`, body);
+  const during = new Date().toISOString();
+  assert.equal((await report({ event_type: 'left_page', detail: 'https://example.com/', occurred_at: during })).status, 200);
+  await pool.query("UPDATE lockdown_sessions SET status = 'ended', ended_at = NOW() WHERE id = $1", [id]);
+  assert.equal((await live('KID', started.rev)).chrome_only, false);
+  assert.equal((await report({ event_type: 'new_tab', occurred_at: during })).status, 200);
+  assert.equal((await report({ event_type: 'new_tab', occurred_at: '2020-01-01T00:00:00Z' })).status, 404);
+  const { rows } = await pool.query('SELECT event_type, occurred_at FROM lockdown_events WHERE lockdown_session_id = $1 ORDER BY event_type', [id]);
+  assert.deepEqual(rows.map(r => [r.event_type, r.occurred_at.toISOString()]), [['left_page', during], ['new_tab', during]]);
+  await pool.query('UPDATE mac_app_config SET chrome_only = $1', [saved.chrome_only]);
+  unlockMacAppConfig();
+});

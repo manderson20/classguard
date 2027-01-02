@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.81.0] - 2027-01-01
+## [0.81.0] - 2027-01-02
 
 ClassPulse lessons are interactive slideshows now: students draw, drag and answer on the slide, and a lesson opens by itself on your class's devices.
 
@@ -55,6 +55,45 @@ ClassPulse lessons are interactive slideshows now: students draw, drag and answe
 - Three migrations (360 to 362), which also update the help article. Chrome extension 0.0.49.
 - **Drawing** under **Policies & Safety > ClassPulse** is on after the update. Turn it off there if your school doesn't want it.
 - No new permissions: **ClassPulse lessons** covers all of this, and the Zabbix template stays the same.
+
+---
+
+## [0.80.4] - 2027-01-02
+
+Lockdown tests work with more kinds of tests, and the same way on Chromebooks, Macs, Windows and Linux.
+
+### Changed
+
+- A lockdown test fills the screen, and comes back in front when something else covers it.
+- On Macs, Windows and Linux computers with the ClassGuard app, browsers other than Chrome close during a lockdown test.
+- Each escape attempt counts once. What happens while a device is offline is counted when it's back.
+
+### Fixed
+
+- Short Google Forms links (`forms.gle`) and other links that lead to the test now open.
+- Pictures in questions, and tests on websites other than Google Forms, now load.
+- A form that asks the student to sign in to Google shows the sign-in page.
+- The test comes back after Chrome is closed and opened again.
+- The window goes back to how it was when the test ends.
+
+### Upgrade notes
+
+- One migration (358), which updates the **Lockdown Tests** help article.
+- Chromebooks and computers need version 0.0.48 of the Chrome extension, which Chrome installs by itself within a few hours.
+
+---
+
+## [0.80.3] - 2027-01-02
+
+The website stays quick when very many requests arrive at once.
+
+### Changed
+
+- The website's server keeps its connections to the API open and uses them again, instead of making a new one for each request.
+- One address can open 10,000 live connections at once, and 100 more each second. That leaves room for a whole school behind one public address.
+- The website's request log takes at most 250 MB on the disk.
+
+---
 
 ## [0.80.2] - 2027-01-01
 
