@@ -971,9 +971,9 @@ router.post('/pages/:pageId/video-file', ownPage, async (req, res, next) => {
   if (!await video.hasRoom(size)) return res.status(507).json({ error: 'The ClassGuard server is almost full. Ask whoever runs it for more room.' });
   videoUpload.single('file')(req, res, next);
 }, async (req, res) => {
-  const made = req.file ? await video.keepFile(req.file.path, req.file.originalname) : { error: 'No file uploaded' };
+  const made = req.file ? await video.keepFile(req.uploadedTo, req.file.originalname) : { error: 'No file uploaded' };
   if (made.error) {
-    if (req.file) fs.unlink(req.file.path, () => {});
+    if (req.file) fs.unlink(req.uploadedTo, () => {});
     return res.status(400).json({ error: made.error });
   }
   await saveVideo(req, res, made);

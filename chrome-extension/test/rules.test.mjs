@@ -161,7 +161,7 @@ test('a video in the open ClassPulse lesson plays inside ClassGuard only', () =>
     assert.ok(rules.every(r => r.action.type === 'allow' && r.condition.initiatorDomains.length && !r.condition.resourceTypes.includes('main_frame')));
     const all = buildRules({ ...policy, pulseVideos }, [], 'classguard.example.org');
     assert.equal(new Set(all.map(r => r.id)).size, all.length);
-    const blocks = all.filter(r => r.action.type !== 'allow' && r.condition.requestDomains?.includes('youtube-nocookie.com'));
+    const blocks = all.filter(r => r.action.type !== 'allow' && r.condition.requestDomains?.some(d => d === 'youtube-nocookie.com'));
     assert.ok(blocks.every(r => r.priority <= rules[0].priority));
   }
   for (const mode of ['lockdown', 'penalty_box']) assert.deepEqual(from(policies[mode]), []);
