@@ -5,7 +5,7 @@ import api from '../../lib/api';
 import LessonStatus from '../../components/classpulse/LessonStatus';
 import Numbers from '../../components/page/Numbers';
 import PageHeader from '../../components/page/PageHeader';
-import Status from '../../components/page/Status';
+import SessionTable from '../../components/classpulse/SessionTable';
 import StartSessionModal from '../../components/StartPulseSessionModal';
 
 const LINK = 'text-sm font-medium text-primary-700 hover:underline inline-flex items-center pointer-coarse:min-h-11';
@@ -75,7 +75,7 @@ export default function ClassPulseHub() {
             <div>
               <p className="text-green-900"><strong>{s.lesson_title || 'Live session'}</strong> is live now</p>
               <p className="text-green-800">
-                {s.class_name ? `${s.class_name} · ` : ''}Join code <strong>{s.join_code?.toUpperCase()}</strong> · {s.student_count} joined
+                {s.class_name || <>Code <strong>{s.join_code?.toUpperCase()}</strong></>} · {s.student_count} joined
               </p>
             </div>
           </div>
@@ -112,31 +112,7 @@ export default function ClassPulseHub() {
       {sessions.length > 0 && (
         <>
           <h2 className="text-lg font-bold text-slate-900 mt-8 mb-4">Recent Sessions</h2>
-          <div className="table-card table-stack">
-            <table>
-              <thead><tr><th>Lesson</th><th>Class</th><th>Started</th><th>Students</th><th>Answers</th><th><span className="sr-only">Open</span></th></tr></thead>
-              <tbody>
-                {sessions.map(s => (
-                  <tr key={s.id}>
-                    <td className="font-medium text-slate-900">
-                      <span className="inline-flex flex-wrap items-center gap-x-3">
-                        {s.lesson_title || 'Untitled lesson'}{s.status === 'active' && <Status kind="good">Live</Status>}
-                      </span>
-                    </td>
-                    <td data-label="Class">{s.class_name || '—'}</td>
-                    <td data-label="Started">{new Date(s.started_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</td>
-                    <td data-label="Students">{s.student_count}</td>
-                    <td data-label="Answers">{s.response_count}</td>
-                    <td className="md:text-right whitespace-nowrap">
-                      <Link to={`/classpulse/sessions/${s.id}/${s.status === 'active' ? 'teach' : 'results'}`} className="font-medium text-primary-700 hover:underline">
-                        {s.status === 'active' ? 'Rejoin' : 'View Results'}
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <SessionTable sessions={sessions} withClass />
         </>
       )}
 

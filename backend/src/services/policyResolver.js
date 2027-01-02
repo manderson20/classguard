@@ -8,6 +8,7 @@ const { blockedSites } = require('./blockedSites');
 const { openFor, openForPolicy, CLOSEST_POLICY } = require('./siteAccess');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const policyLevels = require('./policyLevels');
+const { openIn: pulseIn } = require('./classpulseClass');
 const { siteRule, districtBlock } = require('./siteRules');
 
 const POLICY_TTL = 60; // seconds
@@ -248,7 +249,10 @@ async function workOutPolicy(studentId, location, isCurrent) {
   // session covering this student tags their activity.
   const lessonSessionId = lessonRows[0]?.id || null;
   // Applied at the end, on top of what the school allows and blocks.
-  const lesson = !mode && lessonRows[0] && lessonRows[0].restriction_mode !== 'monitor' ? lessonRows[0] : null;
+  let lesson = !mode && lessonRows[0] && lessonRows[0].restriction_mode !== 'monitor' ? lessonRows[0] : null;
+  const pulse = !mode && lessonSessionId ? await pulseIn(lessonSessionId).catch(() => null) : null;
+  // "Lesson and These Websites" takes the place of the class's filter until the lesson is over.
+  if (pulse?.websites) lesson = { ...lessonRows[0], restriction_mode: 'focus', ...pulse.websites };
 
   // 3. The school's policies. When they inherit, every level counts
   // (policyLevels.js). Otherwise only the closest one does.
@@ -283,6 +287,7 @@ async function workOutPolicy(studentId, location, isCurrent) {
   if (lesson) await applyLesson(result, lesson);
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;
+    if (pulse) applyPulse(result, pulse);
   }
   if (policy?.limit_google_accounts) {
     const { rows } = await query('SELECT email FROM users WHERE id = $1', [studentId]);
@@ -335,6 +340,14 @@ async function schoolBlocks(host, policy) {
 async function blockedBySchool(hosts, policy) {
   const answers = await Promise.all(hosts.map(h => schoolBlocks(h, policy).catch(() => true)));
   return hosts.filter((_, i) => answers[i]);
+}
+
+// A ClassPulse lesson that runs in this class opens first, and ClassGuard's own
+// pages get through whatever the class allows or blocks.
+function applyPulse(policy, open) {
+  policy.lessonOpenUrls = [open.url, ...(policy.lessonOpenUrls || [])];
+  const list = policy.mode === 'lesson' ? 'resolvedAllowDomains' : 'lessonAllowDomains';
+  policy[list] = [...new Set([...(policy[list] || []), open.host])];
 }
 
 // What a teacher set for the class that is going on, on top of the student's

@@ -2,16 +2,20 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'react-router';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSocket } from '../../contexts/SocketContext';
+import { Icon } from '@mdi/react';
+import { mdiCheckCircleOutline, mdiHandBackRightOutline } from '@mdi/js';
 import api from '../../lib/api';
-import { QuestionRenderer } from '../../components/classpulse/QuestionRenderers';
-import AuthedImage from '../../components/AuthedImage';
+import useInk from '../../lib/useInk';
+import StudentSlide from '../../components/classpulse/StudentSlide';
 
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
 
-export default function StudentJoin() {
-  const { code } = useParams();
+// practice: the student's half of a practice run (PracticeSession.jsx), which gives the code.
+export default function StudentJoin({ code: given, practice }) {
+  const params = useParams();
+  const code = given || params.code;
   const { user, loading: authLoading, login } = useAuth();
   const { socket } = useSocket();
 
@@ -94,7 +98,10 @@ export default function StudentJoin() {
   useEffect(() => {
     if (!socket || !joined || !session) return;
 
-    socket.emit('classpulse:join_session', session.id);
+    // Also after the connection was lost, as on an iPad that went to sleep
+    const join = () => socket.emit('classpulse:join_session', session.id);
+    join();
+    socket.on('connect', join);
 
     heartbeatRef.current = setInterval(() => {
       socket.emit('classpulse:heartbeat', { sessionId: session.id });
@@ -102,6 +109,7 @@ export default function StudentJoin() {
 
     return () => {
       clearInterval(heartbeatRef.current);
+      socket.off('connect', join);
     };
   }, [socket, joined, session]);
 
@@ -116,7 +124,7 @@ export default function StudentJoin() {
         if (data.ended) { setSessionEnded(true); return; }
         if (data.page) {
           setCurrentPage(prev => {
-            if (!resetFirst && prev?.id === data.page.id) return prev;
+            if (!resetFirst && prev?.id === data.page.id) return { ...prev, ink: data.page.ink };
             return data.page;
           });
           const pre = {};
@@ -133,6 +141,9 @@ export default function StudentJoin() {
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, currentPage?.id]);
+
+  const rereadPage = useCallback(() => refreshCurrent(false), [refreshCurrent]);
+  const [ink] = useInk(session?.id, currentPage?.id, currentPage?.ink, rereadPage);
 
   // Step 4: socket event listeners + poll fallback
   useEffect(() => {
@@ -152,23 +163,31 @@ export default function StudentJoin() {
     socket.on('classpulse:page_changed', onPageChanged);
     socket.on('classpulse:session_ended', onSessionEnded);
 
-    const poll = setInterval(() => refreshCurrent(false), 10_000);
+    // Right away when the connection or the page is back, not at the next poll
+    const shown = () => { if (!document.hidden) rereadPage(); };
+    socket.on('connect', rereadPage);
+    document.addEventListener('visibilitychange', shown);
+    const poll = setInterval(rereadPage, 10_000);
 
     return () => {
       socket.off('classpulse:page_changed', onPageChanged);
       socket.off('classpulse:session_ended', onSessionEnded);
+      socket.off('connect', rereadPage);
+      document.removeEventListener('visibilitychange', shown);
       clearInterval(poll);
     };
-  }, [socket, joined, session, refreshCurrent]);
+  }, [socket, joined, session, refreshCurrent, rereadPage]);
 
   const submitResponse = useCallback(async (payload) => {
-    if (!session) return;
+    if (!session) return false;
     setSubmitError(null);
     try {
       await api.post(`/classpulse/sessions/${session.id}/response`, payload);
       setSubmitted(prev => ({ ...prev, [payload.question_id]: true }));
+      return true;
     } catch (e) {
-      setSubmitError(e.message || 'Failed to submit. Try again.');
+      setSubmitError(e.message || 'Your answer wasn\'t sent. Try again.');
+      return false;
     }
   }, [session]);
 
@@ -198,8 +217,7 @@ export default function StudentJoin() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm w-full text-center">
-          <div className="text-4xl mb-3">❌</div>
-          <h1 className="text-lg font-bold text-slate-800 mb-2">Session not found</h1>
+                    <h1 className="text-lg font-bold text-slate-800 mb-2">Lesson Not Found</h1>
           <p className="text-sm text-slate-500">{error}</p>
         </div>
       </div>
@@ -210,8 +228,7 @@ export default function StudentJoin() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm w-full text-center">
-          <div className="text-4xl mb-3">🔒</div>
-          <h1 className="text-lg font-bold text-slate-800 mb-2">Sign In to Join</h1>
+                    <h1 className="text-lg font-bold text-slate-800 mb-2">Sign In to Join</h1>
           <p className="text-sm text-slate-500 mb-4">
             Sign in with your school account so your answers are recorded under your name.
           </p>
@@ -236,9 +253,9 @@ export default function StudentJoin() {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm w-full text-center">
-          <div className="text-4xl mb-3">✅</div>
-          <h1 className="text-lg font-bold text-slate-800 mb-2">Session Ended</h1>
-          <p className="text-sm text-slate-500">Your teacher has ended the session. Great work!</p>
+          <Icon path={mdiCheckCircleOutline} size={2} className="text-green-600 mx-auto mb-3" />
+          <h1 className="text-lg font-bold text-slate-800 mb-2">The Lesson Is Over</h1>
+          <p className="text-sm text-slate-500">Thank you for your answers. You can close this tab.</p>
         </div>
       </div>
     );
@@ -248,13 +265,11 @@ export default function StudentJoin() {
   // Main session view
   // ---------------------------------------------------------------------------
 
-  const questions = currentPage?.questions || [];
-
   return (
-    <div className="min-h-screen bg-gradient-to-b from-primary-50 to-slate-50">
+    <div className={practice ? '' : 'min-h-screen bg-slate-100'}>
       {/* Header */}
       <div className="bg-white border-b border-slate-200 sticky top-0 z-10">
-        <div className="max-w-xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="min-w-0">
             <p className="text-xs text-slate-400 font-medium truncate">
               {session.class_name || 'ClassPulse'}
@@ -272,76 +287,16 @@ export default function StudentJoin() {
         </div>
       </div>
 
-      <div className="max-w-xl mx-auto px-4 py-6 space-y-4">
+      <div className="px-3 sm:px-4 py-4 sm:py-6 space-y-4">
         {/* Waiting state */}
         {!currentPage && (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-8 text-center">
-            <div className="text-3xl mb-3">⏳</div>
-            <h2 className="text-base font-semibold text-slate-700 mb-1">Waiting for teacher…</h2>
+          <div className="card p-8 text-center max-w-xl mx-auto">
+                        <h2 className="text-base font-semibold text-slate-700 mb-1">Waiting for teacher…</h2>
             <p className="text-sm text-slate-400">Your teacher will start the first slide shortly.</p>
           </div>
         )}
 
-        {/* Content slide */}
-        {currentPage && (
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-            {currentPage.title && (
-              <div className="bg-primary-600 px-5 py-4">
-                <p className="text-xs text-primary-200 font-medium mb-0.5">
-                  Slide {currentPage.position}
-                </p>
-                <h2 className="text-white font-bold text-lg leading-snug">
-                  {currentPage.title}
-                </h2>
-              </div>
-            )}
-
-            {currentPage.image_url && (
-              <AuthedImage
-                src={`/api/v1/classpulse/slide-image/${currentPage.id}`}
-                alt={currentPage.title || 'Slide'}
-                className="w-full"
-              />
-            )}
-
-            {currentPage.body && (
-              <div className="px-5 py-4">
-                <p className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                  {currentPage.body}
-                </p>
-              </div>
-            )}
-
-            {currentPage.student_instructions && (
-              <div className="mx-5 mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
-                <p className="text-xs font-semibold text-amber-700 mb-1">Instructions</p>
-                <p className="text-sm text-amber-800 leading-relaxed">
-                  {currentPage.student_instructions}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Questions */}
-        {questions.map(question => (
-          <div key={question.id} className="bg-white rounded-2xl shadow-sm border border-slate-100 px-5 py-5">
-            <p className="text-xs font-semibold text-primary-500 uppercase tracking-wide mb-2">
-              {question.question_type === 'exit_ticket' ? 'Exit Ticket' :
-               question.question_type === 'true_false'  ? 'True or False' :
-               question.question_type === 'short_answer' ? 'Short Answer' :
-               'Question'}
-            </p>
-            <p className="text-slate-800 font-semibold text-base leading-snug">
-              {question.prompt}
-            </p>
-            <QuestionRenderer
-              question={question}
-              onSubmit={submitResponse}
-              submitted={!!submitted[question.id]}
-            />
-          </div>
-        ))}
+        {currentPage && <StudentSlide key={currentPage.id} page={currentPage} ink={ink} submitted={submitted} onSubmit={submitResponse} />}
 
         {submitError && (
           <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
@@ -355,20 +310,20 @@ export default function StudentJoin() {
             <button
               onClick={sendHelp}
               disabled={helpSent || helpSending}
-              className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-slate-700 disabled:opacity-50 transition-colors"
+              className="inline-flex items-center gap-2 min-h-11 text-sm font-medium text-slate-700 hover:text-slate-900 disabled:opacity-60"
             >
-              <span>🤚</span>
-              {helpSent ? 'Help request sent!' : helpSending ? 'Sending…' : 'Raise hand for help'}
+              <Icon path={mdiHandBackRightOutline} size={0.8} />
+              {helpSent ? 'Your teacher knows' : helpSending ? 'Sending…' : 'Raise Hand for Help'}
             </button>
           </div>
         )}
 
-        {/* Join code display */}
-        <div className="text-center pb-4">
-          <p className="text-xs text-slate-300">
-            Session code: <span className="font-mono tracking-widest">{code?.toUpperCase()}</span>
+        {/* In a class it opens by itself. Without one, a student beside them may need it. */}
+        {!session.class_name && <div className="text-center pb-4">
+          <p className="text-sm text-slate-600">
+            Code: <span className="font-mono tracking-widest">{code?.toUpperCase()}</span>
           </p>
-        </div>
+        </div>}
       </div>
     </div>
   );

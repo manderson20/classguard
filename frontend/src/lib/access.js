@@ -28,7 +28,7 @@ export const PAGE_ACCESS = {
   '/classpulse/lessons':              'lessons.view',
   '/classpulse/lessons/new':          'lessons.edit',
   '/classpulse/lessons/:id/edit':     'lessons.edit',
-  '/classpulse/lessons/:id/preview':  'lessons.view',
+  '/classpulse/lessons/:id/practice': 'lessons.edit',
   '/classpulse/sessions/:id/teach':   'lessons.edit',
   '/classpulse/sessions/:id/present': 'lessons.view',
   '/classpulse/sessions/:id/results': 'lessons.view',
@@ -177,6 +177,11 @@ export function can(user, permission) {
 // places doesn't count (own_classes from /auth/me). For one class, use its may_teach.
 export const canInAnyClass = (user, permission) =>
   can(user, 'any_class.edit') && can(user, permission) && !user?.own_classes?.includes(permission);
+
+// ClassPulse works for the teachers of a class, and for roles without a limit. A role
+// for some places only doesn't see the lessons of other teachers' classes.
+export const pulseIn = (user, cls, permission) => can(user, permission) && (!!cls?.teachers?.some(t => t.id === user.id)
+  || (permission === 'lessons.view' ? can(user, 'classes.view') && !user.own_classes?.includes(permission) : canInAnyClass(user, permission)));
 
 // Pages that also work for a role limited to some schools or Google OUs. They only
 // show those people. Anything on them for the whole district uses can(), and the

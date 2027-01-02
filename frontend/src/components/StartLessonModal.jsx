@@ -6,23 +6,9 @@ import { toSite } from '../lib/filters';
 import { useAuth } from '../contexts/AuthContext';
 import Chips from './filters/Chips';
 import { Kind } from './filters/FilterCard';
+import RadioCard from './page/RadioCard';
 
 const GROUPS = [['mine', 'My Filters'], ['shared', 'Shared with Me'], ['school', 'School Filters']];
-
-function Choice({ on, pick, title, text, children }) {
-  return (
-    <div className={`rounded-xl border-2 ${on ? 'border-primary-600 bg-primary-50/50' : 'border-slate-200 hover:border-slate-300'}`}>
-      <label className="flex items-start gap-3 p-3 cursor-pointer">
-        <input type="radio" name="choice" checked={on} onChange={pick} className="mt-0.5" />
-        <span>
-          <span className="block text-sm font-semibold text-slate-800">{title}</span>
-          <span className="block text-xs text-slate-500">{text}</span>
-        </span>
-      </label>
-      {on && children && <div className="px-3 pb-3 space-y-3">{children}</div>}
-    </div>
-  );
-}
 
 // Start a class, or (with `initial`) change the filter of the one going on.
 // onStart gets what the server takes: { filter_id } for a saved filter, or a
@@ -60,9 +46,9 @@ export default function StartLessonModal({ who = null, onStart, onClose, loading
           <p className="text-sm text-slate-500 mt-0.5">{who ? `Only for ${who}, until the class ends. Blocked apps stay as they are.` : editing ? 'This changes the class right away.' : 'You can change the filter at any time during class.'}</p>
         </div>
         <form onSubmit={submit} className="px-6 py-5 space-y-3">
-          <Choice on={choice === 'none'} pick={() => setChoice('none')} title="School Filtering Only" text="You see what students do. Nothing extra is blocked." />
+          <RadioCard on={choice === 'none'} pick={() => setChoice('none')} title="School Filtering Only" text="You see what students do. Nothing extra is blocked." />
           {mayUse && (
-            <Choice on={choice === 'saved'} pick={() => setChoice('saved')} title="Use a Filter" text="One of yours, one shared with you, or a school filter.">
+            <RadioCard on={choice === 'saved'} pick={() => setChoice('saved')} title="Use a Filter" text="One of yours, one shared with you, or a school filter.">
               {filters.length === 0
                 ? <p className="text-xs text-slate-600">You have no filters yet. Make one on <Link to="/filters" className="text-primary-700 underline">My Filters</Link>.</p>
                 : (
@@ -82,9 +68,9 @@ export default function StartLessonModal({ who = null, onStart, onClose, loading
                     )}
                   </>
                 )}
-            </Choice>
+            </RadioCard>
           )}
-          <Choice on={choice === 'own'} pick={() => setChoice('own')} title="Just for This Class" text="List websites now, without saving a filter.">
+          <RadioCard on={choice === 'own'} pick={() => setChoice('own')} title="Just for This Class" text="List websites now, without saving a filter.">
             <select className="input" aria-label="What the list does" value={mode} onChange={e => setMode(e.target.value)}>
               <option value="focus">Allow Only These Websites</option>
               <option value="block">Block These Websites</option>
@@ -92,7 +78,7 @@ export default function StartLessonModal({ who = null, onStart, onClose, loading
             <Chips label="Websites" placeholder="Add a website…" clean={toSite} value={sites} onChange={setSites} />
             {mode === 'focus' && sites.length === 0 && <p className="text-xs text-amber-800">With no websites listed, students can’t open anything.</p>}
             {mode === 'focus' && <p className="text-xs text-slate-500">Sites your school blocks stay blocked, even if they are on this list.</p>}
-          </Choice>
+          </RadioCard>
           {!editing && (
             <div className="pt-1">
               <label className="text-sm font-semibold text-slate-700" htmlFor="session-name">Session Name <span className="font-normal text-slate-400">(Optional)</span></label>

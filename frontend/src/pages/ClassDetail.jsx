@@ -5,12 +5,14 @@ import api from '../lib/api';
 import { blockReason } from '../lib/blockReason';
 import { useSocket } from '../contexts/SocketContext';
 import { useAuth } from '../contexts/AuthContext';
+import { pulseIn } from '../lib/access';
 import { filterInWords, lessonSummary, many } from '../lib/filters';
 import { DEVICES, classTitle, clockTime, endChoices, endsText, periodName } from '../lib/classes';
 import { inPenaltyBox, penaltyNote } from '../lib/live';
 import AddStudentsModal from '../components/AddStudentsModal';
 import { EndsSelect, FilterSelect, StartButton, useStartClass } from '../components/classes/StartFields';
 import { GroupsTab, SettingsTab, TeachersTab } from '../components/classes/ClassTabs';
+import SessionTable from '../components/classpulse/SessionTable';
 import { useNow } from '../components/classes/ClassStrip';
 import { RequestPenaltyModal } from '../components/live/LiveModals';
 import { TraceContent } from '../components/WhyBlockedTrace';
@@ -267,6 +269,7 @@ function StudentRow({ student, activity, onPlace, onAsk, onRelease, penaltyLoadi
 }
 
 const TABS = [['sessions', 'Sessions'], ['students', 'Students'], ['groups', 'Student Groups'], ['teachers', 'Teachers'], ['settings', 'Settings']];
+const PULSE = ['classpulse', 'ClassPulse']; // between Sessions and Students, for who may see lessons
 
 function Students({ cls, classId }) {
   const { can } = useAuth();
@@ -337,15 +340,27 @@ function Students({ cls, classId }) {
   );
 }
 
+// What this class did in ClassPulse
+function PulseSessions({ classId }) {
+  const { data = [], isLoading } = useQuery({
+    queryKey: ['classpulse-sessions', classId, 'all'],
+    queryFn:  () => api.get(`/classpulse/sessions?limit=100&class_id=${classId}`),
+    refetchOnMount: 'always',
+  });
+  return <SessionTable sessions={data} loading={isLoading} empty="No ClassPulse lessons in this class yet. Start one from the class while it is in session." />;
+}
+
 export default function ClassDetail() {
   const { classId } = useParams();
   const [params, setParams] = useSearchParams();
-  const tab = TABS.some(([key]) => key === params.get('tab')) ? params.get('tab') : 'sessions';
+  const { user } = useAuth();
   const { data: cls, isLoading, error } = useQuery({
     queryKey: ['class', classId],
     queryFn:  () => api.get(`/classes/${classId}`),
     refetchInterval: 60_000,
   });
+  const tabs = pulseIn(user, cls, 'lessons.view') ? TABS.toSpliced(1, 0, PULSE) : TABS;
+  const tab = tabs.some(([key]) => key === params.get('tab')) ? params.get('tab') : 'sessions';
 
   if (isLoading) return <p className="p-6 text-slate-500">Loading…</p>;
   if (!cls) return <p role="alert" className="p-6 text-red-700">{error?.message || 'Class not found'}</p>;
@@ -359,7 +374,7 @@ export default function ClassDetail() {
         {cls.archived_at && <span className="badge-slate">{cls.merged_into ? 'Combined with another class' : 'Archived'}</span>}
       </div>
       <div role="tablist" className="flex gap-6 border-b border-slate-200 mb-5 overflow-x-auto">
-        {TABS.map(([key, label]) => (
+        {tabs.map(([key, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setParams({ tab: key }, { replace: true })}
             className={`pb-2.5 text-sm font-semibold whitespace-nowrap border-b-2 ${tab === key ? 'border-primary-600 text-primary-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}>{label}</button>
         ))}
@@ -370,6 +385,7 @@ export default function ClassDetail() {
           {!cls.archived_at && <div className="order-first lg:order-none"><StartPanel key={classId} cls={cls} classId={classId} /></div>}
         </div>
       )}
+      {tab === 'classpulse' && <PulseSessions classId={classId} />}
       {tab === 'students' && <Students cls={cls} classId={classId} />}
       {tab === 'groups' && <GroupsTab cls={cls} classId={classId} />}
       {tab === 'teachers' && <TeachersTab cls={cls} classId={classId} />}

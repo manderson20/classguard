@@ -12,7 +12,7 @@ export function HelpLink() {
   const { to, label } = useHelpArticle(pathname);
   if (pathname.startsWith('/help')) return <span data-help className="hidden" />;
   return (
-    <Link to={to} title={label} data-help className="hidden lg:inline-flex items-center gap-1.5 px-2 text-sm font-medium text-primary-700 hover:underline">
+    <Link to={to} title={label} data-help className="hidden lg:inline-flex items-center gap-1.5 px-2 pointer-coarse:min-h-11 text-sm font-medium text-primary-700 hover:underline">
       <Icon path={mdiHelpCircleOutline} size={0.7} />Help
     </Link>
   );

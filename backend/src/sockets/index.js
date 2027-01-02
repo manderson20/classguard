@@ -13,6 +13,7 @@ const { teacherOwnsStudent } = require('../services/teacherRoster');
 const places = require('../services/places');
 const { includesNeverLocked } = require('../services/neverLocked');
 const { recordScreenLock, wasUnlocked } = require('../services/screenLock');
+const { missedLock, onLesson } = require('../services/classpulseClass');
 const lockHistory = require('../services/lockHistory');
 const { maySeeClass, seesInClass } = require('../services/classReach'); // the same as routes/classes.js
 const { Allowance } = require('../services/fairUse');
@@ -94,7 +95,12 @@ const setupSockets = (io) => {
       socket.join(`account:${socket.user.impersonatedBy?.id || userId}`);
     } else {
       // In case the screen was unlocked while this device was offline.
-      wasUnlocked(userId).then(yes => { if (yes) socket.emit('lock:release'); }).catch(() => {});
+      wasUnlocked(userId).then(async (yes) => {
+        if (yes) return socket.emit('lock:release');
+        // Or locked to a ClassPulse lesson that is still going on.
+        const lock = await missedLock(userId);
+        if (lock) socket.emit('lock:engage', lock);
+      }).catch(() => {});
     }
 
     socket.join(noticeRooms(socket.user));
@@ -135,7 +141,7 @@ const setupSockets = (io) => {
         const user = await currentUser();
         if (!can(user, 'lessons.view')) return;
         const { rows: [session] } = await query(
-          `SELECT 1 FROM classpulse_sessions WHERE id = $1 AND (teacher_id = $2 OR $3)`,
+          `SELECT 1 FROM classpulse_sessions WHERE id = $1 AND (teacher_id = $2 OR $3 OR class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
           [sessionId, userId, can(user, 'classes.view') && !user.classPlaces['lessons.view']]
         );
         if (session) socket.join(`classpulse:dashboard:${sessionId}`);
@@ -322,9 +328,13 @@ const setupSockets = (io) => {
           if (!sessionId) continue;
 
           const offtaskKey = `classpulse:session:${sessionId}:offtask`;
-          const onPulsePage = typeof url === 'string' && url.includes('/pulse/');
+          const onPulsePage = onLesson(url);
+          if (event !== 'closed') io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:where', { studentId, page: onPulsePage ? null : { title, url } });
 
-          if (onPulsePage) {
+          // Students who may use other tabs are only off task on a page that
+          // counts as that in the class too
+          const { rows: [session] } = await query('SELECT classroom_lock_enabled AS locked FROM classpulse_sessions WHERE id = $1', [sessionId]);
+          if (onPulsePage || (!session?.locked && !offTaskSince)) {
             await redis.hdel(offtaskKey, studentId);
           } else {
             await redis.hset(offtaskKey, studentId, String(Date.now()));
@@ -514,9 +524,14 @@ const setupSockets = (io) => {
     io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:page_changed', { page });
   });
 
+  // The teacher wrote on the slide
+  events.on('classpulse:ink', ({ sessionId, ...ink }) => {
+    io.to([`classpulse:session:${sessionId}`, `classpulse:dashboard:${sessionId}`]).emit('classpulse:ink', ink);
+  });
+
   // New student response: push to teacher dashboard with student name,
   // then recalculate and broadcast the Pulse Score.
-  events.on('classpulse:new_response', async ({ sessionId, questionId, studentId, studentName, responseType, textValue, optionIds, responseCount }) => {
+  events.on('classpulse:new_response', async ({ sessionId, questionId, studentId, studentName, responseType, textValue, optionIds, isHidden, responseCount }) => {
     io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:response', {
       questionId,
       studentId,
@@ -524,6 +539,7 @@ const setupSockets = (io) => {
       responseType,
       textValue,
       optionIds,
+      isHidden,
       responseCount,
       ts: Date.now(),
     });
@@ -537,6 +553,11 @@ const setupSockets = (io) => {
       const score = await calcPulseScore(sessionId, focusData);
       io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:pulse_score', score);
     } catch {}
+  });
+
+  // The teacher hid or flagged an answer, or put drawings on the class screen
+  events.on('classpulse:answers_changed', ({ sessionId }) => {
+    io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:answers_changed', {});
   });
 
   // Student joined the session: notify teacher dashboard

@@ -106,7 +106,7 @@ const NO_PERMISSION_NEEDED = new Set([
 // Pages with their own sign-in or access check, for students, or the catch-all.
 const OPEN_PAGES = new Set([
   '/admin/staff-analytics', '/admin/dry-run', '/admin/policy-simulator', '/admin/policy-inheritance', '/admin/ipam/subnets/*', // old addresses, which only redirect
-  '/setup', '/login', '/auth/callback', '/wallboard', '/wizard', '/pulse/:code', '/*',
+  '/setup', '/login', '/auth/callback', '/wallboard', '/wizard', '/pulse', '/pulse/:code', '/*',
 ]);
 
 // Every route in the API with the guards that run before its handler.

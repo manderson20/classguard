@@ -1,66 +1,74 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
+import { startDefaults } from '../lib/classes';
+import { shown, toSend } from '../lib/lessonAccess';
+import LessonAccess from './classpulse/LessonAccess';
+import { useFilters } from './classes/StartFields';
 import Modal from './Modal';
 
-// Shared "Start session" modal for ClassPulse — used by the Hub, the Lesson
-// Library, and the Lesson Builder's Present button, so the launch flow is
-// identical no matter where a teacher is when they decide to go live.
-export default function StartPulseSessionModal({ lesson, onClose }) {
+// Starts a ClassPulse lesson. With `inClass`, from the live page of that class, which is
+// in session. Otherwise the teacher picks a class, and one that isn't in session starts too.
+export default function StartPulseSessionModal({ lesson, inClass = null, onClose }) {
   const navigate = useNavigate();
-  const [classId, setClassId]         = useState('');
-  const [lockEnabled, setLockEnabled] = useState(false);
-  const [starting, setStarting]       = useState(false);
-  const [error, setError]             = useState(null);
+  const qc = useQueryClient();
+  const filters = useFilters();
+  const [picked, setPicked]     = useState(null);
+  const [changed, setChanged]   = useState(null);
+  const [starting, setStarting] = useState(false);
+  const [error, setError]       = useState(null);
 
-  const { data: classes = [] } = useQuery({
-    queryKey: ['classes'],
-    queryFn:  () => api.get('/classes'),
-  });
+  const { data: classes = [] } = useQuery({ queryKey: ['classes'], queryFn: () => api.get('/classes'), enabled: !inClass });
+  const { data: last } = useQuery({ queryKey: ['classpulse-last-access'], queryFn: () => api.get('/classpulse/last-access'), staleTime: 0, gcTime: 0 });
+  const running = classes.filter(c => c.active_lesson);
+  const classId = inClass || (picked ?? (running.length === 1 ? running[0].id : ''));
+  const cls = classes.find(c => c.id === classId);
+  const access = changed || (last ? shown(last) : null);
+  // A filter that was deleted since the last time
+  if (access?.filter_id && !filters.some(f => f.id === access.filter_id)) access.filter_id = '';
+  const shownAccess = access && !classId && access.access === 'websites' ? { ...access, access: 'tab' } : access;
 
   const start = async () => {
     setStarting(true);
     setError(null);
     try {
-      const session = await api.post('/classpulse/sessions/start', {
-        lesson_id: lesson.id,
-        class_id:  classId || null,
-        mode: 'teacher_paced',
-        classroom_lock_enabled: lockEnabled,
-      });
-      if (lockEnabled) await api.post(`/classpulse/sessions/${session.id}/lock`, {});
+      if (cls && !cls.active_lesson) {
+        const { ends, filterId } = startDefaults(cls, filters);
+        await api.post(`/classes/${cls.id}/lessons`, { ends, ...(filterId ? { filter_id: filterId } : { restriction_mode: 'monitor' }) });
+      }
+      const session = await api.post('/classpulse/sessions/start', { lesson_id: lesson.id, class_id: classId || null, mode: 'teacher_paced', ...toSend(shownAccess) });
       navigate(`/classpulse/sessions/${session.id}/teach`);
     } catch (e) {
-      setError(e.message || 'Failed to start session');
+      setError(e.message || 'The lesson didn’t start. Try again.');
       setStarting(false);
     }
+    qc.invalidateQueries({ queryKey: ['classes'] });
   };
 
   return (
-    <Modal title="Start Session" onClose={onClose} footer={(
+    <Modal title="Start Lesson" onClose={onClose} footer={(
       <>
         <button type="button" onClick={onClose} className="btn-secondary" disabled={starting}>Cancel</button>
-        <button type="button" onClick={start} className="btn-primary" disabled={starting}>{starting ? 'Starting…' : 'Start'}</button>
+        <button type="button" onClick={start} className="btn-primary" disabled={starting || !shownAccess}>{starting ? 'Starting…' : 'Start'}</button>
       </>
     )}>
       <p className="font-medium text-slate-900 mb-4">{lesson.title}</p>
-      <label>
-        <span className="label">Class (Optional)</span>
-        <select value={classId} onChange={e => setClassId(e.target.value)} className="input">
-          <option value="">No Class / Open Session</option>
-          {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </label>
-      <label className="flex items-start gap-3 cursor-pointer text-sm mt-4 py-1">
-        <input type="checkbox" checked={lockEnabled} onChange={e => setLockEnabled(e.target.checked)}
-          className="mt-0.5 w-4 h-4 flex-shrink-0 accent-primary-600" />
-        <span>
-          <span className="block font-medium text-slate-800">Focus students on this session</span>
-          <span className="block text-slate-500">Opens the session on students&apos; devices and keeps them there.</span>
-        </span>
-      </label>
-      {error && <p className="text-sm text-red-700 mt-3">{error}</p>}
+      {!inClass && (
+        <label>
+          <span className="label">Class</span>
+          <select value={classId} onChange={e => setPicked(e.target.value)} className="input">
+            <option value="">No Class</option>
+            {classes.map(c => <option key={c.id} value={c.id}>{c.name}{c.active_lesson ? ' (In Session)' : ''}</option>)}
+          </select>
+        </label>
+      )}
+      <p className={`text-sm text-slate-600 mb-5 ${inClass ? '' : 'mt-2'}`}>
+        {classId ? `Opens by itself on every student’s device, and ends with the class.${cls && !cls.active_lesson ? ' The class starts too.' : ''}`
+          : 'Students join with a code, which you see after you start.'}
+      </p>
+      {shownAccess && <LessonAccess value={shownAccess} onChange={setChanged} inClass={!!classId} />}
+      {error && <p role="alert" className="text-sm text-red-700 mt-3">{error}</p>}
     </Modal>
   );
 }
