@@ -75,6 +75,7 @@ import api from '../lib/api';
 import PassiveModeBanner from './PassiveModeBanner';
 import { UpdateStatusBar } from './UpdateProgress';
 import NoAccess from './NoAccess';
+import HelpPanel from './help/HelpPanel';
 import ClassStrip from './classes/ClassStrip';
 import { PAGE_ACCESS, canHere, mayOpen } from '../lib/access';
 import useHelpArticle from '../lib/useHelpArticle';
@@ -363,7 +364,7 @@ function InternetHealthBanner({ socket, navigate }) {
 // Help Center list if nothing's linked yet for this page, or if there's
 // more than one match.
 // On small screens it sits in the top bar, where it covers nothing.
-function ContextualHelpButton({ navigate, inBar = false }) {
+function ContextualHelpButton({ inBar = false }) {
   const location = useLocation();
   const { to, label } = useHelpArticle(location.pathname);
 
@@ -375,25 +376,23 @@ function ContextualHelpButton({ navigate, inBar = false }) {
     return null;
   }
 
-  const go = () => navigate(to);
-
   if (inBar) {
     return (
-      <button type="button" onClick={go} title={`Help: ${label}`} aria-label={`Help: ${label}`} className="ml-auto p-2 text-2xl text-slate-300 hover:text-white">
+      <Link to={to} title={`Help: ${label}`} aria-label={`Help: ${label}`} className="ml-auto p-2 text-2xl text-slate-300 hover:text-white">
         <Icon path={mdiHelpCircleOutline} />
-      </button>
+      </Link>
     );
   }
 
   return (
-    <button
-      onClick={go}
+    <Link
+      to={to}
       title={`Help: ${label}`}
       className="peer-has-[[data-help]]:hidden fixed bottom-5 right-5 z-40 h-11 pl-3 pr-4 rounded-full bg-slate-800 text-white shadow-lg flex items-center gap-2 hover:bg-slate-700 max-w-[260px]"
     >
       <MdiIcon path={mdiHelpCircleOutline} size="1.3em" className="flex-shrink-0" />
       <span className="text-sm font-medium truncate">{label}</span>
-    </button>
+    </Link>
   );
 }
 
@@ -1007,7 +1006,7 @@ export default function Layout() {
             )}
           </button>
           <img src={logo} alt="ClassGuard" className="h-7 w-auto select-none" style={{ filter: 'brightness(0) invert(1)' }} draggable={false} />
-          <ContextualHelpButton navigate={navigate} inBar />
+          <ContextualHelpButton inBar />
         </header>
       )}
       {isDrawer && <div className="fixed inset-0 z-50 bg-black/50" onClick={closeDrawer} />}
@@ -1167,8 +1166,9 @@ export default function Layout() {
           <PageAccess user={user} />
         </main>
         <DeniedNotice />
-        {!isSmall && <ContextualHelpButton navigate={navigate} />}
+        {!isSmall && <ContextualHelpButton />}
       </div>
+      <HelpPanel />
     </div>
   );
 }
