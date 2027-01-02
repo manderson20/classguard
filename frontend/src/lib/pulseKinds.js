@@ -16,6 +16,10 @@ export const kindOf = value => KINDS.find(k => k.value === value) || KINDS.find(
 
 export const kindLabel = value => kindOf(value).label;
 
+// The right answer of a question without choices, as the teacher set it
+export const rightWords = ({ question_type: kind, settings = {} }) => (kind === 'number' && settings.answer !== undefined
+  ? `${settings.answer}${settings.margin ? `, give or take ${settings.margin}` : ''}` : kind === 'short_answer' && settings.accept?.length ? settings.accept.join(' or ') : null);
+
 // Answered on the picture of the slide itself
 export const ON_SLIDE = ['draw', 'drag'];
 

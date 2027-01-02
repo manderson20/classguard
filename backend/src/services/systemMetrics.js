@@ -591,7 +591,7 @@ const LISTS = {
 const NOT_MONITORED = {
   class_screens: 'live classroom use', class_activity: 'live classroom use', class_control: 'live classroom use',
   class_unblock: 'counted under unblock_requests', class_cards: 'counted under student_cards', co_teachers: 'access only', classroom_import: 'run by hand', class_chat: 'live classroom use', penalty_box_ask: 'counted under penalty_box_requests', penalty_box_release: 'access only', penalty_box_place: 'access only', class_reports: 'made on request', any_class: 'access only', mac_setup_pause: 'access only', mac_app_update: 'access only', pc_app_update: 'access only', staff_codes: 'about people', lock_history: 'about people', live_view: 'live classroom use',
-  my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', classpulse: 'settings only',
+  my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', gradebook: 'about people', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',
   passive_classes: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',

@@ -196,6 +196,8 @@ app.use('/api/v1/security',      require('./routes/security'));
 app.use('/api/v1/parent-report', require('./routes/parentReport'));
 app.use('/api/v1/reports',       require('./routes/reports'));
 app.use('/api/v1/classpulse',    require('./routes/classpulse'));
+app.use('/api/v1/lesson-notes',  require('./routes/lessonNotes'));
+app.use('/api/v1/gradebook',     require('./routes/gradebook'));
 app.use('/api/v1/my-lesson',     require('./routes/myLesson'));
 app.use('/api/v1/student-cards', require('./routes/studentCards'));
 app.use('/api/v1/lost-mode',     require('./routes/lostMode'));

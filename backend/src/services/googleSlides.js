@@ -145,7 +145,6 @@ async function updateFromGoogle(teacherEmail, lessonId, slides) {
     return abs && fs.existsSync(abs) ? fs.readFileSync(abs) : null;
   };
   const order = [...pages];
-  const replaced = [];
   let changed = 0, added = 0;
   await withTransaction(async (client) => {
     let before = null; // the slide before this one in the presentation
@@ -156,7 +155,7 @@ async function updateFromGoogle(teacherEmail, lessonId, slides) {
         const now = !same(page)?.equals(picture);
         const file = now ? saveLessonImage(lessonId, picture, 'png') : page.image_url;
         await client.query('UPDATE classpulse_pages SET image_url = $2, google_presentation_id = $3, google_slide_id = $4 WHERE id = $1', [page.id, file, deck, id]);
-        if (now) { changed += 1; if (page.image_url) replaced.push(page.image_url); }
+        if (now) changed += 1;
       } else {
         // At a place nobody has yet; the order is saved below
         page = await addPage(client, lessonId, -1 - added, deck, id, picture);
@@ -175,7 +174,6 @@ async function updateFromGoogle(teacherEmail, lessonId, slides) {
     }
     await client.query('UPDATE classpulse_lessons SET updated_at = now() WHERE id = $1', [lessonId]);
   });
-  replaced.forEach(deleteLessonImage);
   const gone = pages.filter(p => p.google_slide_id && !work.some(w => w.deck === p.google_presentation_id && w.id === p.google_slide_id));
   return { changed, added, gone: gone.map(p => ({ id: p.id, number: order.indexOf(p) + 1 })) };
 }
@@ -207,9 +205,4 @@ function copyLessonImage(relPath, lessonId) {
   return saveLessonImage(lessonId, fs.readFileSync(abs), abs.endsWith('.jpg') ? 'jpg' : 'png');
 }
 
-function deleteLessonImage(relPath) {
-  const abs = resolveSlideImagePath(relPath);
-  if (abs && fs.existsSync(abs)) fs.unlinkSync(abs);
-}
-
-module.exports = { listPresentations, importPresentation, updateFromGoogle, resolveSlideImagePath, saveLessonImage, copyLessonImage, deleteLessonImage };
+module.exports = { listPresentations, importPresentation, updateFromGoogle, resolveSlideImagePath, saveLessonImage, copyLessonImage };

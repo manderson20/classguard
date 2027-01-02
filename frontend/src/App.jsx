@@ -92,6 +92,9 @@ import LessonLibrary      from './pages/classpulse/LessonLibrary';
 import LessonBuilder      from './pages/classpulse/LessonBuilder';
 import TeachSession       from './pages/classpulse/TeachSession';
 import SessionResults     from './pages/classpulse/SessionResults';
+import Gradebook          from './pages/classpulse/Gradebook';
+import GradeAnswers       from './pages/classpulse/GradeAnswers';
+import LessonNotes        from './pages/classpulse/LessonNotes';
 import PracticeSession    from './pages/classpulse/PracticeSession';
 import JoinWithCode       from './pages/classpulse/JoinWithCode';
 import PresentSession     from './pages/classpulse/PresentSession';
@@ -186,6 +189,8 @@ export default function App() {
         <Route path="/classpulse/lessons/:id/edit"     element={<LessonBuilder />} />
         <Route path="/classpulse/sessions/:id/teach"   element={<TeachSession />} />
         <Route path="/classpulse/sessions/:id/results" element={<SessionResults />} />
+        <Route path="/classpulse/gradebook"            element={<Gradebook />} />
+        <Route path="/classpulse/sessions/:id/grade"   element={<GradeAnswers />} />
 
         {/* Admin */}
         <Route path="/admin"                        element={<AdminDashboard />} />
@@ -325,6 +330,7 @@ export default function App() {
       {/* Public student join page — outside RequireAuth, works on any Chromebook */}
       <Route path="/my-lesson" element={<MyLesson />} />
       <Route path="/pulse" element={<JoinWithCode />} />
+      <Route path="/pulse/notes/:id" element={<LessonNotes />} />
       <Route path="/pulse/:code" element={<StudentJoin />} />
 
       <Route path="/admin/ipam/subnets/*" element={<Navigate to="/admin/dhcp" replace />} />

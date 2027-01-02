@@ -64,7 +64,7 @@ export default function SlideEditor({ page, number, count, lessonId, drawingAllo
     await api.delete(`/classpulse/pages/${page.id}/video`).then(() => onPage(p => ({ ...p, video: null, questions: p.questions.map(q => ({ ...q, at_seconds: null })) })), err => tell('The video wasn’t removed', err.message));
   };
   const remove = async () => {
-    if (!await ask({ title: `Delete slide ${number}?`, text: 'Answers students gave on it in earlier lessons are deleted too.' })) return;
+    if (!await ask({ title: `Delete slide ${number}?`, text: 'The results of lessons you already taught stay.' })) return;
     await flush();
     await api.delete(`/classpulse/lessons/${lessonId}/pages/${page.id}`).then(() => onDeleted(page.id), err => tell('The slide wasn\'t deleted', err.message));
   };

@@ -4,7 +4,7 @@ import PageHeader from '../../components/page/PageHeader';
 import Status from '../../components/page/Status';
 
 const DEFAULTS = {
-  classpulse_response_retention_days: '90',
+  classpulse_response_retention_days: '400',
   classpulse_lesson_sharing: 'school_wide',
   classpulse_drawing_enabled: 'true',
   classpulse_vimeo_allowed: 'false',
@@ -61,7 +61,7 @@ export default function ClassPulseAdminPage() {
             Setting 0 disables automatic purging.
           </p>
           <label>
-            <span className="label">Response Retention Period (Days)</span>
+            <span className="label">Keep Answers and Scores (Days)</span>
             <span className="flex items-center gap-3">
               <input type="number" min="0" max="3650" className="input w-28!"
                 value={settings.classpulse_response_retention_days}

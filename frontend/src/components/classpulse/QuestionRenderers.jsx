@@ -11,16 +11,17 @@ import { DragAnswer, DrawAnswer } from './SlideAnswers';
 // ---------------------------------------------------------------------------
 
 function Choices({ question, value, onChange }) {
-  const multiple = question.question_type === 'poll' && question.settings?.multiple;
+  const several = question.settings?.pick_all;
+  const multiple = several || (question.question_type === 'poll' && question.settings?.multiple);
   const picked = value?.option_ids || [];
-  const wrong = question.result?.right === false ? question.result.tried.flatMap(t => t.option_ids || []) : [];
+  const wrong = !several && question.result?.right === false ? question.result.tried.flatMap(t => t.option_ids || []) : [];
   const pick = id => {
     const next = !multiple ? [id] : picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id];
     onChange(next.length ? { option_ids: next } : null);
   };
   return (
     <div className="space-y-2">
-      {multiple && <p className="text-sm text-slate-500">You can choose more than one.</p>}
+      {multiple && <p className="text-sm text-slate-500">{several ? 'Choose every right answer.' : 'You can choose more than one.'}</p>}
       {question.options.map(o => {
         const on = picked.includes(o.id);
         const right = question.right?.option_ids?.includes(o.id);
@@ -109,6 +110,21 @@ function Right({ question }) {
   );
 }
 
+// How they got to the answer: a note, a drawing, or both
+function Work({ value = {}, locked, onChange }) {
+  const [drawing, setDrawing] = useState(!!value.drawing);
+  const set = patch => onChange({ ...value, ...patch });
+  if (locked && !value.note && !value.drawing) return null;
+  return (
+    <div className="mt-4 rounded-xl border border-slate-200 p-3">
+      <p className="text-sm font-semibold text-slate-900 mb-2">Show Your Work</p>
+      <textarea rows={2} maxLength={1000} disabled={locked} placeholder="How did you get your answer?" aria-label="How did you get your answer?" className="input resize-y text-base!" value={value.note || ''} onChange={e => set({ note: e.target.value })} />
+      {drawing ? <div className="mt-3"><DrawAnswer picture={null} alt="" locked={locked} value={value.drawing} onChange={d => set({ drawing: d })} /></div>
+        : !locked && <button type="button" onClick={() => setDrawing(true)} className="min-h-11 font-medium text-primary-700 hover:underline">Draw It</button>}
+    </div>
+  );
+}
+
 const points = n => `${n} ${n === 1 ? 'point' : 'points'}`;
 
 // After the last try. Without `right`, the teacher hasn't said yet what is right.
@@ -127,6 +143,7 @@ function Outcome({ question: { result, worth } }) {
 // any more. drafts: a Map that keeps what wasn't handed in yet while another slide is open.
 export function QuestionCard({ question, picture, alt, ink, submitted, closed, drafts, number, onSubmit }) {
   const [value, setValue] = useState(() => drafts?.get(question.id) ?? start(question));
+  const [work, setWork] = useState(() => drafts?.get(`${question.id}-work`) ?? question.my_answer?.work ?? undefined);
   const [changing, setChanging] = useState(() => !!drafts?.get(question.id));
   const [sending, setSending] = useState(false);
   const kind = question.question_type;
@@ -139,7 +156,7 @@ export function QuestionCard({ question, picture, alt, ink, submitted, closed, d
 
   const send = async () => {
     setSending(true);
-    const ok = await onSubmit({ question_id: question.id, ...value });
+    const ok = await onSubmit({ question_id: question.id, ...value, ...(work && { work }) });
     setSending(false);
     if (!ok) return;
     drafts?.delete(question.id);
@@ -160,6 +177,7 @@ export function QuestionCard({ question, picture, alt, ink, submitted, closed, d
     <section className="card p-4 sm:p-5">
       {number && <p className="text-sm text-slate-600 mb-1">{number}</p>}
       <p className="text-lg font-semibold text-slate-900 leading-snug mb-4 whitespace-pre-wrap">{question.prompt}</p>
+      {(question.settings?.required || question.settings?.extra) && !handedIn && <p className="-mt-3 mb-3 text-sm font-medium text-slate-600">{[question.settings.required && 'Required', question.settings.extra && 'Extra credit'].filter(Boolean).join(' · ')}</p>}
       {question.turned_off ? <p className="text-slate-600">Your school has turned off drawing.</p> : (
         <>
           {result && !done && <p role="status" className="mb-3 rounded-xl bg-amber-50 border border-amber-300 px-4 py-3 font-medium text-amber-950">Not right yet. Try again.</p>}
@@ -171,6 +189,7 @@ export function QuestionCard({ question, picture, alt, ink, submitted, closed, d
               : kind === 'exit_ticket' ? <ExitTicket {...input} />
               : <Text {...input} />}
           </fieldset>
+          {question.settings?.show_work && <Work value={work} locked={locked} onChange={next => { drafts?.set(`${question.id}-work`, next); setWork(next); }} />}
           <Right question={question} />
           {done ? <Outcome question={question} /> : handedIn ? (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl bg-green-50 border border-green-200 px-4 py-2 min-h-15">

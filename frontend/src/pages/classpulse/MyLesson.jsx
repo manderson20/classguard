@@ -8,6 +8,7 @@ import api from '../../lib/api';
 import { googleSignInUrl } from '../../lib/googleSignIn';
 import { cardInAddress, thisIpad } from '../../lib/myLesson';
 import { dueText } from '../../components/classpulse/RunControls';
+import LookBack from '../../components/classpulse/LookBack';
 import CardScanner from '../../components/classpulse/CardScanner';
 import GoogleLogo from '../../components/GoogleLogo';
 import StudentJoin from './StudentJoin';
@@ -183,6 +184,7 @@ function Waiting({ ipad, onSignOut }) {
           ))}
         </div>
       )}
+      <LookBack me={me} large />
       {failed && <p className="text-slate-600">No connection. Trying again…</p>}
       <button type="button" onClick={onSignOut} className="btn-secondary min-h-12 px-6 text-base!">{switchLabel}</button>
     </Screen>

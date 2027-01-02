@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, NavLink, useNavigate, useLocation, matchPath } from 'react-router';
 import { Icon as MdiIcon } from '@mdi/react';
 import {
+  mdiClipboardListOutline,
   mdiViewDashboardOutline,
   mdiChartLine,
   mdiAccountMultipleOutline,
@@ -493,6 +494,7 @@ const TEACHER_SECTIONS = [
     items: [
       { to: '/classpulse',         icon: mdiPresentationPlay, label: 'Hub', end: true },
       { to: '/classpulse/lessons', icon: mdiBookOpenOutline,  label: 'Lesson Library' },
+      { to: '/classpulse/gradebook', icon: mdiClipboardListOutline, label: 'Gradebook' },
     ],
   },
 ];

@@ -11,6 +11,7 @@ const { publicUrl } = require('./publicUrl');
 const { lockerName } = require('./screenLock');
 const { KINDS } = require('./classpulseAnswers');
 const { HOSTS: VIDEO_HOSTS, toOpen } = require('./classpulseVideo');
+const { keep } = require('./classpulseTaught');
 const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
 
 const classKey = classId => `classpulse:class:${classId}:session`;
@@ -180,6 +181,7 @@ async function afterEnd(session, who = {}) {
   }
   // Nobody stays locked to a lesson that is over
   if (session.classroom_lock_enabled && !session.is_practice) await releaseLock(session, who);
+  if (!session.is_practice) await keep(session).catch(err => console.error('[classpulse] The lesson could not be kept as it was:', err.message));
   events.emit('classpulse:session_ended', { sessionId: session.id, classId: session.class_id });
   if (session.is_practice) await query('DELETE FROM classpulse_sessions WHERE id = $1 AND is_practice', [session.id]);
   else if (session.lesson_session_id) await tellClass(session.class_id);

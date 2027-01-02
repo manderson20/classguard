@@ -12,7 +12,7 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
-## [0.91.0] - 2027-01-02
+## [0.90.0] - 2027-01-02
 
 Help opens in a panel over the page, so you never lose your place.
 
@@ -22,6 +22,31 @@ Help opens in a panel over the page, so you never lose your place.
 - **Close it** with the X, by clicking or tapping beside it, with Escape, or with the browser's or phone's Back button. Back closes it at once, even after reading several guides.
 - **All Guides** in the panel lists and searches every guide. **Open Full Page** goes to the Help Center, where guides are edited.
 - Links in a guide to other websites open in a new tab.
+
+## [0.87.0] - 2027-01-02
+
+A gradebook for ClassPulse, sections side by side, and slides to look back at.
+
+### Added
+
+- **Gradebook** under ClassPulse: every student and lesson of a class, by date or lesson. A lesson opens with every student and question, each right, partly right, wrong, not graded yet or not answered, with its own icon.
+- **Grade Answers**: score drawings and written answers, change any score, leave a question out for a student, and write the student a note. **Hide Names** helps to grade fairly.
+- **Compare Sections**: one lesson in all your classes side by side, with the questions most students missed first.
+- **Export** to a spreadsheet file, or to a Google Sheet in the teacher's own Google Drive.
+- **Settings** of a question: several right answers, partial credit, extra credit, required, capital letters matter, show your work, and a rubric.
+- **Your Sections** at the top of a lesson: which classes had it, when, and how it went.
+- **Share Slides as Notes**: students look back at the slides you choose, without the questions, and can save them as a PDF. Absent students get them too.
+
+### Changed
+
+- A class that had a lesson keeps its questions, right answers and scores when the lesson is changed or a question is removed later. Before, removing a question also deleted its answers.
+- Answers are kept for 400 days to start with, together with the scores. It was 90. A server still on 90 changes to 400 with this update. Set it in ClassPulse Admin.
+
+### Upgrade notes
+
+- One migration (368), which also updates the help article.
+- New permission **Gradebook**, to see or to change. The built-in teacher role gets both. Teachers only see their own classes.
+- **Google Sheets need one more permission in Google Admin**, `https://www.googleapis.com/auth/drive.file`. It only reaches files that ClassGuard makes. In ClassGuard, open **Integrations > Google Workspace > Service Account** and click **Copy All**. In Google Admin, open **Security > Access and data control > API controls > Manage Domain Wide Delegation**, edit the entry of ClassGuard, and paste the whole list again. Without it, everything else works, and the spreadsheet file too.
 
 ## [0.86.0] - 2027-01-02
 
