@@ -20,7 +20,7 @@ const { LABEL, questionOf, files } = require('../src/services/slidesPanel');
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const slide = (objectId, q) => ({ objectId, ...(q && { pageElements: [{ title: 'Picture' }, { title: LABEL, description: typeof q === 'string' ? q : JSON.stringify(q) }] }) });
-const choice = (...words) => words.map(w => ({ text: w.replace('*', ''), right: w.startsWith('*') }));
+const choice = (...words) => words.map(w => ({ text: w.replace(/^\*/, ''), right: w.startsWith('*') }));
 const capital = { version: 1, kind: 'multiple_choice', prompt: 'Capital of France?', points: 2, choices: choice('*Paris', 'Rome') };
 
 test('only a proper question is read', () => {
