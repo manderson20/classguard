@@ -8,7 +8,6 @@ const pulseClass = require('../services/classpulseClass');
 const { snapshot } = require('../services/liveClass');
 const { resolvePolicy } = require('../services/policyResolver');
 const events = require('../events');
-const { lockerName } = require('../services/screenLock');
 const fs = require('fs');
 const multer = require('multer');
 const googleSlides = require('../services/googleSlides');
@@ -104,7 +103,7 @@ router.post('/join/:code', authenticate, async (req, res) => {
   const { userId } = req.user;
 
   const { rows: [session] } = await query(
-    `SELECT id, teacher_id, class_id, current_page_id, join_code, classroom_lock_enabled
+    `SELECT id, teacher_id, class_id, lesson_session_id, current_page_id, join_code, classroom_lock_enabled
      FROM classpulse_sessions
      WHERE join_code = $1 AND status = 'active' AND (NOT is_practice OR teacher_id = $2)`,
     [code.toUpperCase(), userId]
@@ -134,15 +133,7 @@ router.post('/join/:code', authenticate, async (req, res) => {
   // joiner too, or only students who were present when the teacher clicked
   // Lock would ever be locked.
   if (session.classroom_lock_enabled) {
-    events.emit('teacher:lock_request', {
-      studentId:  userId,
-      lockedBy:   await lockerName(session.teacher_id),
-      staffId:    session.teacher_id,
-      classId:    session.class_id,
-      message:    `ClassPulse session in progress — code: ${session.join_code}`,
-      targetPath: `/pulse/${session.join_code}`,
-      allowPulse: true,
-    });
+    await pulseClass.lock(session, { staffId: session.teacher_id }, [userId]);
   }
 
   res.json({ session_id: session.id, current_page_id: session.current_page_id });
@@ -1435,33 +1426,17 @@ router.post('/sessions/:id/lock', async (req, res) => {
   const { rows: [session] } = await query(
     `UPDATE classpulse_sessions SET classroom_lock_enabled = true
      WHERE id = $1 AND status = 'active' AND NOT is_practice AND (teacher_id = $2 OR $3 OR class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))
-     RETURNING id, join_code, class_id`,
+     RETURNING id, join_code, class_id, lesson_session_id`,
     [sessionId, userId, anyClass]
   );
   if (!session) return res.status(404).json({ error: 'Active session not found' });
 
   // The whole class when the session belongs to one, so that the lock reaches
-  // students who haven't opened the page yet. allowPulse tells the extension to
-  // open /pulse/<code> and keep it free of the lock, or the lock would cover the
-  // page that students answer on.
-  const targets = await pulseClass.studentsOf(session);
-
-  const lockedBy = await lockerName(userId);
-  for (const student_id of targets) {
-    events.emit('teacher:lock_request', {
-      studentId:  student_id,
-      lockedBy,
-      staffId:    userId,
-      adminId:    req.user.impersonatedBy?.id,
-      classId:    session.class_id,
-      message:    `ClassPulse session in progress — code: ${session.join_code}`,
-      targetPath: `/pulse/${session.join_code}`,
-      allowPulse: true,
-    });
-  }
+  // students who haven't opened the page yet.
+  const locked = await pulseClass.lock(session, { staffId: userId, adminId: req.user.impersonatedBy?.id });
 
   events.emit('classpulse:lock_changed', { sessionId, locked: true, joinCode: session.join_code });
-  res.json({ ok: true, locked_count: targets.length });
+  res.json({ ok: true, locked_count: locked });
 });
 
 // Release ClassPulse focus lock
@@ -1478,10 +1453,7 @@ router.post('/sessions/:id/unlock', async (req, res) => {
   );
   if (!session) return res.status(404).json({ error: 'Active session not found' });
 
-  const targets = await pulseClass.studentsOf(session); // as the lock does
-  for (const student_id of targets) {
-    events.emit('teacher:unlock_request', { studentId: student_id, how: 'classpulse', staffId: userId, adminId: req.user.impersonatedBy?.id });
-  }
+  await pulseClass.releaseLock(session, { staffId: userId, adminId: req.user.impersonatedBy?.id });
 
   events.emit('classpulse:lock_changed', { sessionId, locked: false });
   res.json({ ok: true });

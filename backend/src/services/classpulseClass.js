@@ -8,6 +8,7 @@ const { query } = require('../db');
 const redis = require('../redis');
 const events = require('../events');
 const { publicUrl } = require('./publicUrl');
+const { lockerName } = require('./screenLock');
 const { KINDS } = require('./classpulseAnswers');
 
 const classKey = classId => `classpulse:class:${classId}:session`;
@@ -54,13 +55,42 @@ async function notThere(session) {
   const [{ rows }, { students }] = await Promise.all([
     query(
       `SELECT u.id, u.full_name, EXISTS (SELECT 1 FROM penalty_box pb WHERE pb.student_id = u.id AND pb.released_at IS NULL
-                AND (pb.expires_at IS NULL OR pb.expires_at > now())) AS penalty_box
+                AND (pb.expires_at IS NULL OR pb.expires_at > now())) AS penalty_box,
+              EXISTS (SELECT 1 FROM lockdown_sessions t WHERE t.student_id = u.id AND t.status = 'active') AS in_test
        FROM class_members cm JOIN users u ON u.id = cm.student_id
        WHERE cm.class_id = $1 AND u.id NOT IN (SELECT student_id FROM classpulse_session_students WHERE session_id = $2 AND student_id IS NOT NULL)
        ORDER BY u.full_name`, [session.class_id, session.id]),
     snapshot(session.class_id),
   ]);
   return rows.map(s => ({ ...s, online: !!students[s.id]?.online }));
+}
+
+// Keeps students on the lesson. Not those in a locked test, in the Penalty Box or in
+// another class that is going on: what they are in comes first. only: these students.
+async function lock(session, who, only) {
+  const { resolvePolicy } = require('./policyResolver');
+  const lockedBy = await lockerName(who.staffId);
+  let count = 0;
+  for (const studentId of only || await studentsOf(session)) {
+    const { mode, lessonSessionId } = await resolvePolicy(studentId);
+    if (['lockdown', 'penalty_box'].includes(mode) || (lessonSessionId && lessonSessionId !== session.lesson_session_id)) continue;
+    // allowPulse tells the extension to open the lesson and keep it free of the
+    // lock, or the lock would cover the page that students answer on
+    events.emit('teacher:lock_request', {
+      studentId, lockedBy, ...who, classId: session.class_id, message: `ClassPulse session in progress — code: ${session.join_code}`,
+      targetPath: `/pulse/${session.join_code}`, allowPulse: true,
+    });
+    count += 1;
+  }
+  return count;
+}
+
+// A lock that a teacher set for another reason stays.
+async function releaseLock(session, who = {}) {
+  const students = await studentsOf(session);
+  const { rows } = await query('SELECT student_id FROM screen_lock_history WHERE ended_at IS NULL AND NOT classpulse AND student_id = ANY($1)', [students]);
+  const others = new Set(rows.map(r => r.student_id));
+  for (const studentId of students) if (!others.has(studentId)) events.emit('teacher:unlock_request', { studentId, how: 'classpulse', ...who });
 }
 
 // What is left to do for a session that was just set to 'ended'.
@@ -71,9 +101,7 @@ async function afterEnd(session, who = {}) {
     if (await redis.get(key).catch(() => null) === session.id) await redis.del(key).catch(() => {});
   }
   // Nobody stays locked to a lesson that is over
-  if (session.classroom_lock_enabled && !session.is_practice) {
-    for (const studentId of await studentsOf(session)) events.emit('teacher:unlock_request', { studentId, how: 'classpulse', ...who });
-  }
+  if (session.classroom_lock_enabled && !session.is_practice) await releaseLock(session, who);
   events.emit('classpulse:session_ended', { sessionId: session.id, classId: session.class_id });
   if (session.is_practice) await query('DELETE FROM classpulse_sessions WHERE id = $1 AND is_practice', [session.id]);
   else if (session.lesson_session_id) await tellClass(session.class_id);
@@ -193,4 +221,4 @@ async function blockedSites(lessonId, teacherId) {
   return hosts.filter(h => counts[h]).map(h => ({ host: h, students: counts[h], of: students.length }));
 }
 
-module.exports = { classKey, openIn, runningClass, adopt, tellClass, studentsOf, notThere, afterEnd, endForClass, startPractice, practiceAnswer, madeUpAnswer, blockedSites, PEOPLE };
+module.exports = { classKey, openIn, runningClass, adopt, tellClass, studentsOf, notThere, lock, releaseLock, afterEnd, endForClass, startPractice, practiceAnswer, madeUpAnswer, blockedSites, PEOPLE };

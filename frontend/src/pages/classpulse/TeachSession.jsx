@@ -652,7 +652,7 @@ export default function TeachSession({ sessionId: given, practice }) {
                 <p className="text-sm font-semibold text-slate-900 mb-2">Not in the Lesson ({absent.length})</p>
                 <ul className="space-y-1 max-h-60 overflow-y-auto">
                   {absent.map(s => (
-                    <li key={s.id} className="text-sm text-slate-800">{s.full_name} <span className="text-slate-500">{s.penalty_box ? 'Penalty Box' : s.online ? 'Online' : 'Offline'}</span></li>
+                    <li key={s.id} className="text-sm text-slate-800">{s.full_name} <span className="text-slate-500">{s.in_test ? 'Lockdown Test' : s.penalty_box ? 'Penalty Box' : s.online ? 'Online' : 'Offline'}</span></li>
                   ))}
                 </ul>
                 {session.lesson_session_id && <button type="button" onClick={openAgain} className="btn-secondary w-full justify-center mt-3">Open It for Them Again</button>}

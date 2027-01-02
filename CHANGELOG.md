@@ -43,6 +43,7 @@ ClassPulse lessons are interactive slideshows now: students draw, drag and answe
 - A student's or teacher's page that lost its connection, such as an iPad that went to sleep, gets new slides right away again.
 - Leaving the title or text of a slide empty didn't save.
 - A short answer with more than the allowed length, or an answer of the wrong kind, is refused by the server too.
+- Locking students to a lesson leaves out the ones in a lockdown test, in the Penalty Box or in another class. The lock covered what they were doing before. Unlocking no longer ends a lock that another teacher set.
 - The deployment guide had two versions of the Chrome extension steps. It now points to the **Chromebook Setup** guide.
 
 ### Upgrade notes
