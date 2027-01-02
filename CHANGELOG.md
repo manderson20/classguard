@@ -14,16 +14,17 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ## [0.100.0] - 2027-01-02
 
-**Staff Filter**: block sites for staff in Chrome when a school computer is away from school. It is off until you turn it on.
+**Policies for staff**: a policy now applies to students or to staff. One for staff filters Chrome on the school's computers, such as when a staff member takes one home.
 
 ### Added
 
-- **Policies & Safety > Staff Filter** blocks the adult category. Add more categories, block a site for all staff, or keep one open. Everything else stays open, and student policies never apply to staff.
-- It only works away from school, and only on the school's own computers. Managed Chromebooks are recognized. For Macs and Windows PCs, the **School Computers** tab has a file to send with your device management. Other computers are skipped.
+- **Applies To** in every policy: **Students** or **Staff**. Every policy you have stays one for students. Assign a policy for staff to the OU your staff are in, everywhere or only off campus. A policy for students never reaches staff, even from an OU above, and the other way around.
+- With **Policy Inheritance** on, staff with a policy also get what the District policy blocks. The **Policy Map** and the policy itself show which level each block comes from, and the **Inheritance** preview shows what would change for staff.
+- It only works on the school's own computers. Managed Chromebooks are recognized. For Macs and Windows PCs, **Integrations > Google Workspace > Chrome Extension > Staff Computers** has a file to send with your device management. Other computers are skipped.
 - It never locks anything: no lock screens, Penalty Box, lessons, tests or Live View for staff.
 - Blocked pages are only counted per day, without names or sites.
-- Staff can ask for a blocked site from the block page. Someone with permission opens it for that person for an hour, four hours, the rest of the day or 7 days, and can close it sooner. Emails about new requests don't say who asked or for which site.
-- Permissions **Staff Filter** (View, Edit) and **Staff Filter: Requests** (View, Edit). The built-in Admin role gets the first one with the update, but not the second, because it shows which staff member asked for which site. Extra roles get neither.
+- Staff can ask for a blocked site from the block page. The request is under **Unblock Requests > Staff**. Someone with permission opens the site for that person for an hour, four hours, the rest of the day or 7 days, and can close it sooner. Emails about new requests don't say who asked or for which site.
+- Permission **Staff Unblock Requests** (View, Edit). Nobody gets it with the update, not even the built-in Admin role, because it shows which staff member asked for which site. Superadmins have it, as always. Policies for staff use the **Policies** permission.
 
 ### Changed
 
@@ -31,8 +32,9 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ### Upgrade notes
 
-- Two migrations (441 and 442): the staff filter and its help article.
-- Tell your staff before you turn it on. The extension has to be installed for their accounts in Google Admin.
+- Two migrations (441 and 442): who a policy applies to, requests from staff, and a help article.
+- Nothing is filtered for staff in Chrome until you assign a policy for staff. Tell them before you do. The extension has to be installed for their accounts in Google Admin.
+- Before you turn on Policy Inheritance, look in the District policy for blocks meant only for students. Staff with a policy get those too.
 - Not tried yet on a real Chromebook, Mac or Windows PC.
 - It works in Chrome only. No setting here replaces advice from your school's attorney.
 

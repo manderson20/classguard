@@ -62,7 +62,6 @@ import {
   mdiShieldCheckOutline,
   mdiPresentationPlay, mdiCardAccountDetailsOutline,
   mdiBookOpenOutline,
-  mdiBriefcaseOutline,
   mdiChevronRight,
   mdiDockLeft,
   mdiFormatListBulleted,
@@ -563,7 +562,6 @@ const ADMIN_SECTIONS = [
       { to: '/admin/safety-alerts', group: 'Alerts & Requests', icon: mdiBellAlertOutline, label: 'Safety Alerts' },
       { to: '/admin/filter-bypass', group: 'Alerts & Requests', icon: mdiWifiAlert, label: 'Filter Bypass Alerts' },
       { to: '/admin/unblock-requests', group: 'Alerts & Requests', icon: mdiEmailOutline, label: 'Unblock Requests', badge: 'unblock' },
-      { to: '/admin/staff-filter', group: 'Websites & Pictures', icon: mdiBriefcaseOutline, label: 'Staff Filter', badge: 'staff' },
       // The same page teachers have, for who answers their requests.
       { to: '/penalty-box', group: 'Alerts & Requests', icon: mdiFlagOutline, label: 'Penalty Box', badge: 'penalty', access: 'penalty_box_requests.view' },
       { to: '/admin/infoseciq', group: 'Lessons & Training', icon: mdiShieldCheckOutline, label: 'Infosec IQ', children: [
@@ -947,12 +945,12 @@ export default function Layout() {
     refetchInterval: 60_000,
   });
   const { data: staffData } = useQuery({
-    queryKey: ['staff-filter', 'waiting-count'],
-    queryFn:  () => api.get('/staff-filter/requests/waiting-count'),
+    queryKey: ['staff-requests', 'waiting-count'],
+    queryFn:  () => api.get('/staff-requests/waiting-count'),
     enabled:  can('staff_unblock.view'),
     refetchInterval: 60_000,
   });
-  const badgeCounts = { staff: staffData?.count || 0, unblock: pendingData?.count || 0, sites: siteData?.count || 0, aiChats: aiChatData?.count || 0, penalty: penaltyData?.count || 0 };
+  const badgeCounts = { unblock: (pendingData?.count || 0) + (staffData?.count || 0), sites: siteData?.count || 0, aiChats: aiChatData?.count || 0, penalty: penaltyData?.count || 0 };
 
   const navSections = sectionsByView[currentNavView].map(section => ({
     ...section,

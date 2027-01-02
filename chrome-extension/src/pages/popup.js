@@ -48,7 +48,7 @@ function render({ authenticated, user, policy, socketConnected, policySyncedAt, 
   }
 
   const modeCls   = policy?.mode || 'standard';
-  const modeLabel = policy?.staff ? { standard: 'Staff Filter On', open: 'Not Filtered' } : { lesson: 'Lesson Active', penalty_box: 'Restricted', standard: 'Active' };
+  const modeLabel = policy?.staff ? { standard: 'Staff Policy', open: 'Not Filtered' } : { lesson: 'Lesson Active', penalty_box: 'Restricted', standard: 'Active' };
 
   headerSub.textContent = user.email || 'Signed in';
 

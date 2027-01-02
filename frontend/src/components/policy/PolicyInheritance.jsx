@@ -119,7 +119,7 @@ function Group({ group, linked }) {
         <div className="min-w-0">
           <h2 className="font-semibold text-slate-900">{group.policy || 'No Policy'}</h2>
           <p className="text-sm text-slate-600">
-            {group.subnet !== undefined ? group.subnet || 'All School Networks' : count(group.students, 'student')}{group.places?.length === 1 && `, ${PLACE[group.places[0]]}`}
+            {group.subnet !== undefined ? group.subnet || 'All School Networks' : group.staff ? `${group.students.toLocaleString()} staff` : count(group.students, 'student')}{group.places?.length === 1 && `, ${PLACE[group.places[0]]}`}
           </p>
           <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2 text-sm">
             {group.levels.map((l, i) => (
@@ -147,7 +147,7 @@ function Group({ group, linked }) {
               {isEmpty(studentChanges) ? <p className="text-sm text-slate-600">No Changes</p> : <AllChanges c={studentChanges} />}
             </div>
           )}
-          {group.id && <Visited group={group.id} />}
+          {group.id && !group.staff && <Visited group={group.id} />}
         </div>
       )}
     </section>

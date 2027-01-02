@@ -576,7 +576,7 @@ router.post('/staff-blocked', authenticate, ofStaff, async (req, res) => {
 });
 router.post('/staff-request', authenticate, ofStaff, async (req, res) => {
   try {
-    res.status(201).json(await staffFilter.ask(req.user.userId, req.body));
+    res.status(201).json(await staffFilter.ask(req.user.userId, { ...req.body, ip: req.ip }));
   } catch (err) {
     if (!err.status) throw err;
     res.status(err.status).json({ error: err.message });
@@ -791,6 +791,18 @@ router.get('/managed-config', (req, res) => {
 // one actually serving HTTPS, since chrome.identity/CRX downloads require it)
 // -> APP_URL as a last-resort dev fallback.
 // ---------------------------------------------------------------------------
+// The file that tells Chrome a Mac or a PC is the school's, for staff policies.
+// system: 'mac' or 'windows'.
+router.get('/school-computer/:system', authenticate, requirePermission('integrations.view'), async (req, res) => {
+  try {
+    const { name, type, content } = await staffFilter.mark(req.params.system);
+    res.attachment(name).type(type).send(content);
+  } catch (err) {
+    if (!err.status) throw err;
+    res.status(err.status).json({ error: err.message });
+  }
+});
+
 router.get('/build-config', authenticate, requirePermission('integrations.view'), async (req, res) => {
   const { rows: [client] } = await query("SELECT value FROM settings WHERE key = 'extension_oauth_client_id'");
   const { url, source: urlSource } = await publicUrl();

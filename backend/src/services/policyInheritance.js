@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const { query, withTransaction } = require('../db');
 const levelsService = require('./policyLevels');
-const { SETTING, SETTINGS, setting, everyonesLevels, everyNetwork, load, merge, settle, blame } = levelsService;
+const { SETTING, SETTINGS, setting, everyonesLevels, everyStaffLevels, everyNetwork, load, merge, settle, blame } = levelsService;
 const { siteRule, districtBlock } = require('./siteRules');
 const { getCategoryForDomain, isBlocklisted } = require('./categoryLookup');
 const { buildResolvedPolicy, invalidateAllPolicies, closestPolicies, withChromeSites } = require('./policyResolver');
@@ -16,10 +16,16 @@ const districtId = async () => (await query(
   `SELECT p.id, p.name FROM policies p JOIN settings s ON s.key = 'default_policy_id' AND s.value = p.id::text`)).rows[0] || null;
 
 // Students who have the same policy today and would have the same levels.
-// → [{ id, policyId, levels, places, students }]
+// → [{ id, policyId, levels, places, people, staff }]
 async function groups() {
-  const [now, next] = await Promise.all([closestPolicies(), everyonesLevels()]);
+  const [now, next, staff] = await Promise.all([closestPolicies(), everyonesLevels(), everyStaffLevels()]);
   const all = new Map();
+  for (const [who, levels] of staff) {
+    const [person, place] = who.split(' '), key = JSON.stringify(['staff', levels]);
+    if (!all.has(key)) all.set(key, { id: crypto.createHash('sha256').update(key).digest('hex').slice(0, 16), staff: true, policyId: levels.at(-1).policy_id, levels, places: new Set(), people: new Set() });
+    all.get(key).places.add(place);
+    all.get(key).people.add(person);
+  }
   for (const { student_id, place, policy_id } of now) {
     const levels = next.get(`${student_id} ${place}`) || [];
     const key = JSON.stringify([policy_id, levels]);
@@ -30,7 +36,7 @@ async function groups() {
     all.get(key).people.add(student_id);
   }
   return [...all.values()].map(g => ({ ...g, places: [...g.places].sort().reverse(), people: [...g.people] }))
-    .sort((a, b) => b.people.length - a.people.length);
+    .sort((a, b) => !!a.staff - !!b.staff || b.people.length - a.people.length);
 }
 
 // The first time, every blocklist in use goes into the District policy, where it
@@ -55,8 +61,8 @@ const distinct = (next, district) => [...new Map([...next.values()].map(l => [JS
 
 // Every set of levels in use, for students and for networks.
 const allLevels = async (district) => {
-  const [people, networks] = await Promise.all([everyonesLevels(), everyNetwork()]);
-  return distinct(new Map([...people, ...networks.map(n => [n.subnet, n.levels])]), district);
+  const [people, staff, networks] = await Promise.all([everyonesLevels(), everyStaffLevels(), everyNetwork()]);
+  return distinct(new Map([...people, ...staff, ...networks.map(n => [n.subnet, n.levels])]), district);
 };
 
 // The policies as they are, or while it is off as switching it on would make them.
@@ -164,7 +170,7 @@ async function preview(studentId = null) {
     const after = merge(g.levels, r.data);
     const changes = await compare(await today(g.policyId, context), after, context);
     found.push({
-      id: g.id, students: g.people.length, places: g.places, policy: nameOf(g.policyId),
+      id: g.id, students: g.people.length, staff: !!g.staff, places: g.places, policy: nameOf(g.policyId),
       levels: after.levels.map(({ kind, id, name, target }) => ({ kind, id, name, target })), same: isSame(changes), changes,
     });
   }

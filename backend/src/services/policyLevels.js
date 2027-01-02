@@ -46,7 +46,8 @@ const isOn = async () => (await setting()) === 'on';
 // → [{ student_id, place, kind, policy_id, target, tie, marks }]
 // marks: the organizational unit whose Google bookmarks the student has.
 // who: a condition on users u. Nothing in it may come from a person.
-const levelsSql = (who, places) => `
+// staff: the staff policies instead of the students' ones.
+const levelsSql = (who, places, staff = false) => `
   SELECT u.id AS student_id, l.place, x.kind, x.policy_id, x.target, x.tie, b.ou AS marks
   FROM users u CROSS JOIN (VALUES ${places.map(p => `('${p}')`).join(', ')}) AS l(place)
   CROSS JOIN LATERAL (
@@ -55,25 +56,33 @@ const levelsSql = (who, places) => `
     UNION ALL
     SELECT 1, 'ou', pa.policy_id, pa.target_ou, LENGTH(rtrim(pa.target_ou, '/')), pa.location <> 'any', NULL
     FROM policy_assignments pa
-    WHERE pa.target_type = 'ou' AND ${ouWithin('u.google_ou', 'pa.target_ou')} AND pa.location IN (l.place, 'any')
-    UNION ALL
+    WHERE pa.target_type = '${staff ? 'staff_ou' : 'ou'}' AND ${ouWithin('u.google_ou', 'pa.target_ou')} AND pa.location IN (l.place, 'any')
+    ${staff ? '' : `UNION ALL
     SELECT 2, 'group', pa.policy_id, g.name, COALESCE(pa.priority, 0), pa.location <> 'any', COALESCE(pa.priority, 0) * 2 + (pa.location <> 'any')::int
     FROM policy_assignments pa JOIN group_members gm ON gm.group_id = pa.target_id AND gm.user_id = u.id JOIN groups g ON g.id = pa.target_id
     WHERE pa.target_type = 'group' AND pa.location IN (l.place, 'any')
     UNION ALL
     SELECT 3, 'student', pa.policy_id, NULL, COALESCE(pa.priority, 0), pa.location <> 'any', NULL
     FROM policy_assignments pa
-    WHERE pa.target_type = 'student' AND pa.target_id = u.id AND pa.location IN (l.place, 'any')
+    WHERE pa.target_type = 'student' AND pa.target_id = u.id AND pa.location IN (l.place, 'any')`}
   ) x
   LEFT JOIN LATERAL (SELECT mb.ou FROM managed_bookmarks mb WHERE ${ouWithin('u.google_ou', 'mb.ou')} ORDER BY LENGTH(mb.ou) DESC LIMIT 1) b ON true
   WHERE ${who}
   ORDER BY u.id, l.place, x.rank, x.size, x.here, x.target, x.policy_id`;
 const EVERYONE = levelsSql(`u.role = 'student' AND u.is_active IS NOT FALSE`, ['on_campus', 'off_campus']);
+const EVERY_STAFF = levelsSql(`u.role <> 'student' AND u.is_active IS NOT FALSE`, ['on_campus', 'off_campus'], true);
 const PLACES = ['any', 'on_campus', 'off_campus'];
 
 async function levelsOf(studentId, place = 'any') {
   const { rows } = await query(levelsSql('u.id = $1', [PLACES.includes(place) ? place : 'any']), [studentId]);
   return withBookmarks(rows.map(({ kind, policy_id, target, tie, marks }) => ({ kind, policy_id, target, tie, marks })));
+}
+
+// The same for someone who isn't a student: District policy > the staff policies of
+// their OUs. None when no staff policy reaches them: they aren't filtered then.
+async function staffLevelsOf(userId, place = 'any') {
+  const { rows } = await query(levelsSql('u.id = $1', [PLACES.includes(place) ? place : 'any'], true), [userId]);
+  return rows.some(r => r.kind === 'ou') ? withBookmarks(rows.map(({ kind, policy_id, target, tie, marks }) => ({ kind, policy_id, target, tie, marks }))) : [];
 }
 
 // A student has the bookmarks of one organizational unit. They count right after
@@ -121,8 +130,11 @@ async function nearest(studentIds) {
 }
 
 // Everyone's levels at once: Map of 'studentId place' -> levels.
-async function everyonesLevels() {
-  const { rows } = await query(EVERYONE);
+const everyonesLevels = () => levelsFrom(EVERYONE);
+// Only staff that a staff policy reaches.
+const everyStaffLevels = async () => new Map([...await levelsFrom(EVERY_STAFF)].filter(([, levels]) => levels.some(l => l.kind === 'ou')));
+async function levelsFrom(sql) {
+  const { rows } = await query(sql);
   const all = new Map();
   for (const { student_id, place, ...level } of rows) {
     const key = `${student_id} ${place}`;
@@ -420,6 +432,6 @@ function blame({ from, levels, resolvedDenyDomains }, reason, host) {
 }
 
 module.exports = {
-  SETTING, SETTINGS, EVERYONE, setting, isOn, levelsOf, nearest, everyonesLevels, withBookmarks, networkLevels, assignedSubnets, everyNetwork,
+  SETTING, SETTINGS, EVERYONE, setting, isOn, levelsOf, staffLevelsOf, nearest, everyonesLevels, everyStaffLevels, withBookmarks, networkLevels, assignedSubnets, everyNetwork,
   load, merge, mergedFor, settle, policyFor, policyAlone, networkPolicyFor, openSites, decidedBy, blame, forget,
 };

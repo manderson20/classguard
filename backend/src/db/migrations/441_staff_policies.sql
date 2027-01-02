@@ -1,12 +1,7 @@
--- The filter for staff in Chrome away from school (services/staffFilter.js).
--- Whether it is on and which categories it blocks are in settings, staff_filter.
-CREATE TABLE IF NOT EXISTS staff_filter_sites (
-  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  host       VARCHAR(253) NOT NULL UNIQUE,
-  action     VARCHAR(5) NOT NULL CHECK (action IN ('block', 'allow')),
-  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+-- A policy is for students or for staff (services/staffFilter.js). Where a staff policy
+-- applies is saved as target_type 'staff_ou' instead of 'ou', so that nothing that looks
+-- for a student's policy can find it.
+ALTER TABLE policies ADD COLUMN IF NOT EXISTS for_staff BOOLEAN NOT NULL DEFAULT false;
 
 -- How many pages it blocked. Never who or which site: staff were promised that.
 CREATE TABLE IF NOT EXISTS staff_filter_days (

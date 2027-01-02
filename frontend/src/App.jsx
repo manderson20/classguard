@@ -33,7 +33,6 @@ import PoliciesPage      from './pages/admin/PoliciesPage';
 import PolicyEditor      from './pages/admin/PolicyEditor';
 import SchoolFiltersPage   from './pages/admin/SchoolFiltersPage';
 import UnblockRequestsPage from './pages/admin/UnblockRequestsPage';
-import StaffFilterPage from './pages/admin/StaffFilterPage';
 import GroupsPage          from './pages/admin/GroupsPage';
 import CustomRolesPage     from './pages/admin/CustomRolesPage';
 import FilterGroupsPage   from './pages/admin/FilterGroupsPage';
@@ -207,7 +206,6 @@ export default function App() {
         <Route path="/admin/policies/:policyId"     element={<PolicyEditor />} />
         <Route path="/admin/school-filters"          element={<SchoolFiltersPage />} />
         <Route path="/admin/unblock-requests"        element={<UnblockRequestsPage />} />
-        <Route path="/admin/staff-filter"            element={<StaffFilterPage />} />
         <Route path="/admin/groups"                 element={<GroupsPage />} />
         <Route path="/admin/filter-groups"          element={<FilterGroupsPage />} />
         <Route path="/admin/dns/logs"               element={<DnsLogs />} />

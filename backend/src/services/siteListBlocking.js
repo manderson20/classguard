@@ -34,7 +34,7 @@ async function policiesFor(hosts, db = { query }) {
                      LEFT JOIN groups g ON a.target_type = 'group' AND g.id = a.target_id
                      LEFT JOIN users u ON a.target_type = 'student' AND u.id = a.target_id
                      WHERE a.policy_id = p.id), '[]') AS targets,
-           -- Only student accounts get a policy in Chrome.
+           p.for_staff,
            EXISTS (SELECT 1 FROM policy_assignments a JOIN users u ON u.role = 'student' AND CASE a.target_type
                      WHEN 'student' THEN u.id = a.target_id
                      WHEN 'ou' THEN ${ouWithin('u.google_ou', 'a.target_ou')}

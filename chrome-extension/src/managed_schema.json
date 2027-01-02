@@ -8,7 +8,7 @@
     },
     "schoolDevice": {
       "title": "This computer belongs to the school",
-      "description": "Set to true on the school's own Macs and PCs, for the whole computer and not for an account. The staff filter only works there and on managed Chromebooks.",
+      "description": "Set to true on the school's own Macs and PCs, for the whole computer and not for an account. Policies for staff only work there and on managed Chromebooks.",
       "type": "boolean"
     }
   }

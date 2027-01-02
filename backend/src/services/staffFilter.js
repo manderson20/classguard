@@ -1,49 +1,25 @@
-// The filter for staff in Chrome away from school. At school the DNS filter does it.
+// Staff policies in Chrome, and what staff ask to have opened.
 //
-// It has nothing to do with the students' policies, and never locks anything: no
-// lessons, Penalty Box, tests or lock screens. Everyone who isn't a student counts as
-// staff. What it blocks is only counted per day, never with a name or a site. Keep it
-// that way: staff are told so.
+// A policy that applies to staff is given to a Google OU like any other, and reaches
+// everyone there who isn't a student. Student policies never reach staff. Nothing is
+// ever locked: no lessons, Penalty Box, tests or lock screens. What is blocked is only
+// counted per day, never with a name or a site. Keep it that way: staff are told so.
 //
 // Only on the school's own computers. Chrome says so itself (lib/schoolDevice.js in
 // the extension), because staff can sign in with their school account at home too.
 const { query } = require('../db');
 const events = require('../events');
 const { isOn: isPassive } = require('./dryRun');
-const { locationOf, schoolSubnets } = require('./studentLocation');
+const { locationOf } = require('./studentLocation');
 const { siteOf } = require('./pictureExceptions');
 const siteAccess = require('./siteAccess');
 const schoolTime = require('./schoolTime');
 const { requestEmails } = require('./requestEmails');
 const extensionKey = require('./extensionKey');
 
-const SETTING  = 'staff_filter';
-const ALWAYS   = 'adult'; // what the filter is for, so it can't be left out
 const KEEP_DAYS = 7;      // how long Chrome can still show an answer
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const fail = (status, message) => Object.assign(new Error(message), { status });
-
-async function getSettings() {
-  const { rows: [row] } = await query('SELECT value FROM settings WHERE key = $1', [SETTING]);
-  let saved = {};
-  try { saved = JSON.parse(row?.value || '{}') || {}; } catch { /* as if it was never set */ }
-  return { on: saved.on === true, categories: [...new Set([ALWAYS, ...(Array.isArray(saved.categories) ? saved.categories : [])])] };
-}
-
-// Only what is sent changes.
-async function saveSettings({ on, categories }) {
-  const now = await getSettings();
-  if (categories !== undefined) {
-    if (!Array.isArray(categories)) throw fail(400, 'categories must be a list');
-    const { rows } = await query('SELECT slug FROM website_categories WHERE slug = ANY($1::text[])', [categories.map(String)]);
-    if (rows.length !== new Set(categories).size) throw fail(400, 'Unknown category');
-  }
-  const next = { on: on ?? now.on, categories: [...new Set([ALWAYS, ...(categories ?? now.categories)])] };
-  await query(
-    `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, NOW())
-     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [SETTING, JSON.stringify(next)]);
-  return overview();
-}
 
 // --- What Chrome gets -------------------------------------------------------------
 // The name is shown in the extension's own window.
@@ -52,33 +28,27 @@ const OPEN = {
   blockedCategories: [], blocklistIds: [], resolvedUrlRules: [], youtubeAllowVideos: [], youtubeBlockVideos: [], imageCheck: null,
 };
 
-// Without documented school networks nobody can tell where a computer is. Then the
-// filter also works at school, next to the DNS filter.
-const isAway = async ip => (await locationOf(ip)) !== 'on_campus';
+// Without documented school networks nobody can tell where a computer is. It counts
+// as away then, so that a policy for away from school isn't silently skipped.
+const placeOf = async ip => ((await locationOf(ip)) === 'on_campus' ? 'on_campus' : 'off_campus');
 
-async function rulesFor(userId, { categories }) {
-  const { withChromeSites } = require('./policyResolver'); // it needs siteAccess.js first
-  const [{ rows: sites }, { rows: asked }, opened] = await Promise.all([
-    query('SELECT host, action FROM staff_filter_sites'),
+const openedFor = async (userId) => {
+  const [{ rows }, opened] = await Promise.all([
     query(`SELECT host FROM staff_site_requests WHERE user_id = $1 AND status = 'approved' AND open_until > NOW()`, [userId]),
     siteAccess.openFor(userId),
   ]);
-  const hosts = action => sites.filter(s => s.action === action).map(s => s.host);
-  return withChromeSites({
-    ...OPEN, name: 'Staff Filter', mode: 'standard', blockedCategories: categories, resolvedDenyDomains: hosts('block'),
-    resolvedAllowDomains: [...new Set([...hosts('allow'), ...asked.map(r => r.host), ...siteAccess.stillOpen(opened)])],
-  });
-}
+  return [...new Set([...rows.map(r => r.host), ...siteAccess.stillOpen(opened)])];
+};
 
 // schoolDevice: what Chrome says about the computer.
 async function policyFor(userId, { ip, schoolDevice }) {
-  if (!schoolDevice) return OPEN;
-  const settings = await getSettings();
-  if (!settings.on || !(await isAway(ip)) || await isPassive(userId)) return OPEN;
-  return rulesFor(userId, settings);
+  if (!schoolDevice || await isPassive(userId)) return OPEN;
+  const { resolveStaffPolicy } = require('./policyResolver'); // it needs siteAccess.js first
+  const policy = await resolveStaffPolicy(userId, await placeOf(ip), await openedFor(userId));
+  return policy ? { ...policy, staff: true, imageCheck: null } : OPEN;
 }
 
-// Chrome only asks on a school computer, and while the filter is on.
+// Chrome only asks on a school computer, and while it has a staff policy.
 async function blocks(userId, address, ip) {
   const policy = await policyFor(userId, { ip, schoolDevice: true });
   return !!await require('./passiveMode').reasonUnder(policy, address);
@@ -100,39 +70,9 @@ async function countBlock(userId, address, ip) {
   return { stillBlocked };
 }
 
-// --- The page ---------------------------------------------------------------------
-async function overview() {
-  const [settings, { rows: categories }, { rows: sites }, { rows: [count] }, passive, subnets, id] = await Promise.all([
-    getSettings(),
-    query('SELECT slug, name FROM website_categories ORDER BY name'),
-    query(`SELECT s.id, s.host, s.action, s.created_at, u.full_name AS created_by_name
-           FROM staff_filter_sites s LEFT JOIN users u ON u.id = s.created_by ORDER BY s.host`),
-    query('SELECT COALESCE(SUM(blocked), 0)::int AS blocked FROM staff_filter_days WHERE day > CURRENT_DATE - 30'),
-    isPassive(),
-    schoolSubnets(),
-    extensionId(),
-  ]);
-  return {
-    on: settings.on, blocked_30_days: count.blocked, passive, knows_school: subnets.length > 0, has_extension: !!id, sites,
-    categories: categories.map(c => ({ ...c, blocked: settings.categories.includes(c.slug), always: c.slug === ALWAYS })),
-  };
-}
-
-async function addSite({ domain, action, userId }) {
-  if (!['block', 'allow'].includes(action)) throw fail(400, 'action must be block or allow');
-  await query(
-    `INSERT INTO staff_filter_sites (host, action, created_by) VALUES ($1, $2, $3)
-     ON CONFLICT (host) DO UPDATE SET action = EXCLUDED.action, created_by = EXCLUDED.created_by, created_at = NOW()`, [siteOf(domain), action, userId]);
-  return overview();
-}
-async function removeSite(id) {
-  if (!UUID.test(id) || !(await query('DELETE FROM staff_filter_sites WHERE id = $1', [id])).rowCount) throw fail(404, 'That site is no longer in the list');
-  return overview();
-}
-
 // --- Requests ---------------------------------------------------------------------
-async function ask(userId, { domain, reason }) {
-  if (!(await getSettings()).on) throw fail(409, 'The staff filter is off');
+async function ask(userId, { domain, reason, ip }) {
+  if ((await policyFor(userId, { ip, schoolDevice: true })).mode === 'open') throw fail(409, 'Nothing is blocked for you now. Try the site again.');
   const host = siteOf(domain);
   const { rowCount } = await query(
     `INSERT INTO staff_site_requests (user_id, host, reason) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
@@ -157,7 +97,8 @@ async function requests({ status = 'pending', page = 1 }) {
             COUNT(*) OVER ()::int AS total
      FROM staff_site_requests r JOIN users u ON u.id = r.user_id LEFT JOIN users b ON b.id = r.reviewed_by
      WHERE ${WHICH[status]} ORDER BY COALESCE(r.reviewed_at, r.requested_at) DESC LIMIT ${PAGE} OFFSET $1`, [skip]);
-  return { requests: rows.map(({ total, ...r }) => r), total: rows[0]?.total || 0, page_size: PAGE };
+  const { rows: [count] } = await query('SELECT COALESCE(SUM(blocked), 0)::int AS blocked FROM staff_filter_days WHERE day > CURRENT_DATE - 30');
+  return { requests: rows.map(({ total, ...r }) => r), total: rows[0]?.total || 0, page_size: PAGE, blocked_30_days: count.blocked };
 }
 const waitingCount = async () => (await query(`SELECT COUNT(*)::int AS count FROM staff_site_requests WHERE status = 'pending'`)).rows[0];
 
@@ -215,7 +156,7 @@ const emails = requestEmails({
     const what = rows.length === 1 ? 'A staff member asked' : `${rows.length} requests from staff are waiting`;
     return {
       subject: `[ClassHawk] ${what}${rows.length === 1 ? ' for a website' : ''}`,
-      text: `${what}${rows.length === 1 ? ' for a website that is blocked away from school' : ' for websites that are blocked away from school'}.\n\nAnswer under Staff Filter > Requests in ClassHawk.`,
+      text: `${what}${rows.length === 1 ? ' for a blocked website' : ' for blocked websites'}.\n\nAnswer under Unblock Requests > Staff in ClassHawk.`,
     };
   },
 });
@@ -267,6 +208,6 @@ async function mark(system) {
 }
 
 module.exports = {
-  getSettings, saveSettings, policyFor, mayOpen, countBlock, overview, addSite, removeSite, ask, requests, waitingCount, answer, close,
+  policyFor, mayOpen, countBlock, ask, requests, waitingCount, answer, close,
   answersFor, markSeen, emailNew: emails.emailNew, emailSettings: emails.getSettings, setEmails: emails.setEmails, mark,
 };
