@@ -248,6 +248,31 @@ func (d *Desk) AskToClose(pid int) {
 	}
 }
 
+func (d *Desk) Minimize(pid int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, window := range d.windows[pid] {
+		if small, _, _ := procIsIconic.Call(window); small == 0 {
+			procShowWindowAsync.Call(window, 7) // without giving it the keyboard
+		}
+	}
+}
+
+// Explorer's folders. Explorer itself is also the desktop and the taskbar.
+func (d *Desk) CloseFolders() {
+	var folders []uintptr
+	eachWindow(0, func(window uintptr) {
+		var name [32]uint16
+		n, _, _ := procGetClassName.Call(window, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)))
+		if n > 0 && windows.UTF16ToString(name[:n]) == "CabinetWClass" {
+			folders = append(folders, window)
+		}
+	})
+	for _, window := range folders {
+		procPostMessage.Call(window, wmClose, 0, 0)
+	}
+}
+
 func (d *Desk) Kill(pid int) {
 	process, err := windows.OpenProcess(windows.PROCESS_TERMINATE, false, uint32(pid))
 	if err == nil {
@@ -580,7 +605,7 @@ func (l *lockDesktop) cover() {
 	var all []*window
 	var first uintptr
 	for _, d := range l.shown {
-		w := newWindow("ClassGuard", wsExTopmost|wsExToolWindow, d.box, l.on(d.main))
+		w := newWindow("ClassHawk", wsExTopmost|wsExToolWindow, d.box, l.on(d.main))
 		if w == nil {
 			continue
 		}

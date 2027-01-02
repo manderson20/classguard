@@ -43,8 +43,8 @@ func run(command string, args []string) {
 		fmt.Println(said)
 	case "uninstall":
 		check(linux.Uninstall())
-		fmt.Println("ClassGuard was removed.")
+		fmt.Println("ClassHawk was removed.")
 	default:
-		log.Fatal("use the installer from your ClassGuard server, under Device Fleet > Windows & Linux App")
+		log.Fatal("use the installer from your ClassHawk server, under Device Fleet > Windows & Linux App")
 	}
 }

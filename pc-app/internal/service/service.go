@@ -244,6 +244,9 @@ func (s *Service) tellAgent() {
 	if !s.session.Administrator {
 		state.Lock, state.ChromeOnly, state.Blocked = s.control.Lock(now), s.control.ChromeOnly, s.control.Blocked(now)
 		slices.Sort(state.Blocked)
+		if test := s.control.Test(now); test != nil {
+			state.Test = &link.Test{ID: test.ID, Allowed: test.Allowed}
+		}
 	}
 	if this := fingerprint(state); this != s.sent {
 		if s.agent.Send(link.ToAgent{State: &state}) == nil {
@@ -253,7 +256,7 @@ func (s *Service) tellAgent() {
 }
 
 func (s *Service) about() string {
-	about := "ClassGuard is on. During class, teachers can see this screen and lock it."
+	about := "ClassHawk is on. During class, teachers can see this screen and lock it."
 	if l := s.logs[s.session.User]; l != nil && l.Rule.Record {
 		about += " Your school can also see which apps are used, and when."
 	}

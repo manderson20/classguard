@@ -1,4 +1,4 @@
-// ClassGuard for Mac: the built-in installer, and the profile and script that
+// ClassHawk for Mac: the built-in installer, and the profile and script that
 // point a Mac at this server. The app's source is in mac-app/.
 //
 // Apple only lets a Mac with the signing certificate build the installer, so
@@ -14,8 +14,8 @@ const PACKAGE_ID   = 'org.classguard.mac.pkg';
 
 // What the downloads are called. The profile's name without underscores is also
 // what an MDM and a Mac's list of profiles show.
-const packageFile = () => `ClassGuard_Mac_App_v${release.version}.pkg`;
-const profileName = (number) => `ClassGuard_MDM_Profile_v${release.version}-${number}`;
+const packageFile = () => `ClassHawk_Mac_App_v${release.version}.pkg`;
+const profileName = (number) => `ClassHawk_MDM_Profile_v${release.version}-${number}`;
 
 // { version, team_id, sha256 }, or null in a build without the installer.
 function readRelease() {
@@ -70,7 +70,7 @@ function buildProfile({ config, teamId, name }) {
   let profile = fs.readFileSync(path.join(DATA_DIR, 'profile.mobileconfig'), 'utf8');
   // Macs only get the network filter when the school uses it.
   if (!config.site_filter) profile = profile.replace(/ *<!-- SITE FILTER -->[\s\S]*?<!-- END SITE FILTER -->\n/g, '');
-  if (name) profile = profile.replace('<string>ClassGuard for Mac</string>', `<string>${escapeXml(name.replaceAll('_', ' '))}</string>`);
+  if (name) profile = profile.replace('<string>ClassHawk for Mac</string>', `<string>${escapeXml(name.replaceAll('_', ' '))}</string>`);
   return profile
     .replace(/CLASSGUARD_[A-Z_]+/g, (name) => escapeXml(values[name]));
 }
@@ -96,7 +96,7 @@ function buildManifest({ serverUrl, version, sha256 }) {
         <key>bundle-identifier</key><string>${PACKAGE_ID}</string>
         <key>bundle-version</key><string>${escapeXml(version)}</string>
         <key>kind</key><string>software</string>
-        <key>title</key><string>ClassGuard</string>
+        <key>title</key><string>ClassHawk</string>
       </dict>
     </dict>
   </array>
@@ -109,7 +109,7 @@ function buildManifest({ serverUrl, version, sha256 }) {
 // of them can contain a quote.
 function buildInstallScript({ config, teamId }) {
   return `#!/bin/bash
-# Installs or updates ClassGuard for Mac from your ClassGuard server.
+# Installs or updates ClassHawk for Mac from your ClassHawk server.
 # By hand: sudo bash install-classguard.sh. From an MDM: run it as a command.
 # Keep this file private. It contains your enrollment key.
 set -euo pipefail
@@ -127,7 +127,7 @@ curl -fsS '${manifestUrl(config.server_url)}' -o "$work/manifest.plist"
 latest=$(plutil -extract items.0.metadata.bundle-version raw "$work/manifest.plist")
 installed=$(defaults read /Applications/ClassGuard.app/Contents/Info CFBundleShortVersionString 2>/dev/null || true)
 if [ "$installed" = "$latest" ]; then
-  echo "ClassGuard $latest is already installed."
+  echo "ClassHawk $latest is already installed."
   exit 0
 fi
 
@@ -138,7 +138,7 @@ case "$signature" in
   *) echo "The package was not signed by the expected developer."; exit 1 ;;
 esac
 installer -pkg "$work/ClassGuard.pkg" -target /
-echo "ClassGuard $latest is installed."
+echo "ClassHawk $latest is installed."
 `;
 }
 

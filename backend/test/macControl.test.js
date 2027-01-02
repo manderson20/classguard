@@ -53,6 +53,7 @@ before(async () => {
   app.use('/mac-control', require('../src/routes/macControl'));
   app.use('/extension', require('../src/routes/extension'));
   app.use('/classes', require('../src/routes/classes'));
+  app.use('/lockdown', require('../src/routes/lockdown'));
   server = app.listen(0, '127.0.0.1');
   await new Promise(done => server.once('listening', done));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -242,13 +243,34 @@ test('a lockdown test closes other browsers on that student\'s computers, and wh
   events.emit('policy:updated', { studentId: people.kid.id });
   const started = await open;
   assert.equal(started.chrome_only, true, 'without waiting for the next round');
-  assert.equal((await live('KID2')).chrome_only, false);
+  assert.deepEqual(started.test, { id, seconds: 3 * 3600, allowed_apps: [] });
+  const other = await live('KID2');
+  assert.deepEqual([other.chrome_only, other.test], [false, null]);
+
+  // Apps that may stay open, by their name on this system.
+  const before = (await call('boss', 'GET', '/lockdown/apps')).body;
+  assert.equal(before.can_edit, true);
+  assert.ok(before.choices.some(a => a.name === 'Calculator'));
+  const waiting = live('KID', started.rev);
+  await settle();
+  const apps = [{ id: 'calc.exe', name: 'Calculator' }, { id: 'com.example.reader', name: 'Reader' }];
+  assert.equal((await call('boss', 'PUT', '/lockdown/apps', { apps })).status, 200);
+  const changed = await waiting;
+  assert.deepEqual(changed.test.allowed_apps, ['com.apple.calculator', 'com.example.reader']);
+  const { body: seen } = await call('teacher', 'GET', '/lockdown/apps');
+  assert.deepEqual([seen.apps.map(a => a.name), seen.can_edit, seen.choices], [['Calculator', 'Reader'], false, undefined]);
+  assert.equal((await call('teacher', 'PUT', '/lockdown/apps', { apps: [] })).status, 403);
+  for (const bad of [null, [{ id: 'x' }], [{ id: 'com.apple.finder', name: 'Finder' }], [{ id: 'chrome.exe', name: 'Chrome' }]]) {
+    assert.equal((await call('boss', 'PUT', '/lockdown/apps', { apps: bad })).status, 400);
+  }
+  assert.equal((await call('boss', 'PUT', '/lockdown/apps', { apps: before.apps })).status, 200);
 
   const report = (body) => call('kid', 'POST', `/extension/lockdown/${id}/event`, body);
   const during = new Date().toISOString();
   assert.equal((await report({ event_type: 'left_page', detail: 'https://example.com/', occurred_at: during })).status, 200);
   await pool.query("UPDATE lockdown_sessions SET status = 'ended', ended_at = NOW() WHERE id = $1", [id]);
-  assert.equal((await live('KID', started.rev)).chrome_only, false);
+  const over = await live('KID', started.rev);
+  assert.deepEqual([over.chrome_only, over.test], [false, null]);
   assert.equal((await report({ event_type: 'new_tab', occurred_at: during })).status, 200);
   assert.equal((await report({ event_type: 'new_tab', occurred_at: '2020-01-01T00:00:00Z' })).status, 404);
   const { rows } = await pool.query('SELECT event_type, occurred_at FROM lockdown_events WHERE lockdown_session_id = $1 ORDER BY event_type', [id]);

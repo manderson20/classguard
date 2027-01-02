@@ -3,18 +3,23 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>org.classguard.mac</string>
-  <key>CFBundleName</key><string>ClassGuard</string>
+  <key>CFBundleName</key><string>ClassHawk</string>
+  <!-- People see the name in en.lproj/InfoPlist.strings. macOS only uses that
+       one when this one is the same as the file's name, which has to stay:
+       installed copies update ClassGuard.app in place. -->
   <key>CFBundleDisplayName</key><string>ClassGuard</string>
+  <key>LSHasLocalizedDisplayName</key><true/>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleExecutable</key><string>ClassGuardMac</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.5.0</string>
-  <key>CFBundleVersion</key><string>7</string>
+  <key>CFBundleShortVersionString</key><string>0.6.0</string>
+  <key>CFBundleVersion</key><string>9</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <!-- Only for a test server on this Mac itself. Config.swift allows no other. -->
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-  <key>NSScreenCaptureUsageDescription</key><string>ClassGuard lets teachers see this screen during class.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>ClassHawk lets teachers see this screen during class.</string>
   <key>NSLocationUsageDescription</key><string>Your school uses this to find this Mac if it is lost.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>Your school uses this to find this Mac if it is lost.</string>
   <key>NSLocationAlwaysAndWhenInUseUsageDescription</key><string>Your school uses this to find this Mac if it is lost.</string>

@@ -1,8 +1,10 @@
 // The same app has another ID on a Mac, a Windows PC and a Linux PC. When a
-// teacher blocks one of these in a mixed class, it is blocked on all of them.
+// teacher blocks one of these in a mixed class, it is blocked on all of them, and
+// one that may stay open during a lockdown test may on all of them.
 // Each row: Mac, Windows, Linux. Apps that aren't here are blocked by their own ID.
 const FAMILIES = [
   [['com.google.Chrome'], ['chrome.exe'], ['chrome']],
+  [['com.apple.calculator'], ['calculatorapp.exe', 'calculator.exe', 'calc.exe'], ['gnome-calculator', 'kcalc', 'mate-calc', 'galculator', 'xcalc']],
   [['org.mozilla.firefox'], ['firefox.exe'], ['firefox', 'firefox-esr', 'firefox-bin']],
   [['com.microsoft.edgemac'], ['msedge.exe'], ['msedge']],
   [['com.microsoft.Word'], ['winword.exe'], []],
@@ -28,7 +30,7 @@ const FAMILIES = [
 
 const byId = new Map(FAMILIES.flatMap(f => f.all.map(id => [id.toLowerCase(), f])));
 
-// The IDs to block on this system for what a teacher blocked.
+// The IDs on this system for an app that was chosen on any.
 function idsFor(appId, system) {
   const family = byId.get(appId.toLowerCase());
   return [...new Set([appId, ...(family?.[system] || [])])];

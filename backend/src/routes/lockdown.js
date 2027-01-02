@@ -5,6 +5,9 @@ const { requirePermission } = require('../middleware/permissions');
 const { invalidatePolicy } = require('../services/policyResolver');
 const { waysOf, everywhere, testSql, reachesStudents, reachesTest } = require('../services/classReach');
 const { NEVER_LOCKED_ERROR, includesNeverLocked } = require('../services/neverLocked');
+const { canBlock, clean, testAppsChanged } = require('../services/macControl');
+const { mainId } = require('../services/appFamilies');
+const { can } = require('../services/permissions');
 const events = require('../events');
 
 const router = Router();
@@ -46,6 +49,45 @@ router.get('/active', async (req, res) => {
 
   const { rows } = await query(sql, values);
   res.json(rows);
+});
+
+// The apps that may stay open on students' Macs and PCs during any test. Chrome
+// and what a computer itself needs always may, and aren't on the list.
+const CALCULATOR = { id: 'com.apple.calculator', name: 'Calculator' };
+const MAX_APPS = 50;
+const canChoose = (id) => canBlock(id) && mainId(id) !== 'com.google.Chrome';
+
+router.get('/apps', async (req, res) => {
+  const { rows: apps } = await query('SELECT app_id AS id, app_name AS name FROM lockdown_test_apps ORDER BY app_name');
+  const answer = { apps, can_edit: can(req.user, 'lockdown_apps.edit') };
+  if (answer.can_edit) {
+    // What students used lately, each app once.
+    const { rows } = await query(
+      `SELECT app_id, (ARRAY_AGG(app_name ORDER BY day DESC))[1] AS app_name FROM app_use
+       WHERE day > CURRENT_DATE - 60 GROUP BY app_id ORDER BY SUM(seconds) DESC LIMIT 500`);
+    const choices = new Map([[CALCULATOR.id, CALCULATOR]]);
+    for (const { app_id, app_name } of rows) {
+      const id = mainId(app_id);
+      if (canChoose(app_id) && !choices.has(id)) choices.set(id, { id, name: app_name });
+    }
+    answer.choices = [...choices.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  res.json(answer);
+});
+
+// body: { apps: [{ id, name }] }, the whole list
+router.put('/apps', requirePermission('lockdown_apps.edit'), async (req, res) => {
+  const list = Array.isArray(req.body?.apps) ? req.body.apps.map(a => ({ id: clean(a?.id, 200), name: clean(a?.name, 100) })) : null;
+  if (!list || list.length > MAX_APPS || !list.every(a => a.id && a.name && canChoose(a.id))) {
+    return res.status(400).json({ error: `apps must be a list of at most ${MAX_APPS} apps, each with an id and a name` });
+  }
+  const apps = [...new Map(list.map(a => [mainId(a.id), a.name]))];
+  await withTransaction(async (client) => {
+    await client.query('DELETE FROM lockdown_test_apps');
+    await client.query('INSERT INTO lockdown_test_apps (app_id, app_name) SELECT * FROM unnest($1::text[], $2::text[])', [apps.map(a => a[0]), apps.map(a => a[1])]);
+  });
+  await testAppsChanged();
+  res.json({ ok: true });
 });
 
 // GET /api/v1/lockdown/:id/events — escape-attempt feed for one session

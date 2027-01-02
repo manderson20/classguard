@@ -1,4 +1,4 @@
-# ClassGuard for Windows and Linux
+# ClassHawk for Windows and Linux
 
 The app for student computers that aren't Chromebooks or Macs. It does what the
 Mac app (`mac-app/`) does, except for filtering websites and finding lost
@@ -59,7 +59,7 @@ To change the icon or what Windows shows under Properties, edit `winres/` and ru
 ### Signing updates
 
 The app only installs an update signed with the key it was built with, so that
-someone who breaks into a ClassGuard server can't put their own program on every
+someone who breaks into a ClassHawk server can't put their own program on every
 computer. Without a key it never updates itself. Once, before the first real
 release:
 
@@ -102,6 +102,9 @@ Use a computer you can spare and a student account without administrator rights.
    touch gestures, a second display, and closing and opening the lid.
 3. Unlock it with your own code, also with Wi-Fi off.
 4. Block an app that is open, with unsaved work in it.
-5. Look at the screen in Live View.
-6. Restart during a lock. It should come back locked.
-7. Sign in as another student, as staff and as an administrator.
+5. Start a lockdown test with unsaved work open. Save nothing. After 25 seconds only
+   Chrome is left, the work is minimized, and a new app closes at once. End the test:
+   the work is still there.
+6. Look at the screen in Live View.
+7. Restart during a lock. It should come back locked.
+8. Sign in as another student, as staff and as an administrator.

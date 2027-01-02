@@ -54,7 +54,7 @@ func newTray(displayOff *atomic.Bool) *tray {
 	t := &tray{ready: make(chan struct{})}
 	onOwnThread(func() {
 		created, _, _ := procRegisterWindowMessage.Call(text("TaskbarCreated"))
-		t.window = newWindow("ClassGuard", wsExToolWindow, image.Rect(0, 0, 1, 1), func(message uint32, w, l uintptr) (bool, uintptr) {
+		t.window = newWindow("ClassHawk", wsExToolWindow, image.Rect(0, 0, 1, 1), func(message uint32, w, l uintptr) (bool, uintptr) {
 			switch {
 			case message == msgWork:
 				t.mu.Lock()
@@ -166,9 +166,9 @@ func (t *tray) setIcon() {
 	t.icon = makeIcon(screen.Icon(max(16, int(size)), t.watched))
 	data := notifyIconData{Window: t.window.handle, ID: trayID, Flags: 1 | 2 | 4, CallbackMessage: msgTray, Icon: t.icon}
 	data.Size = uint32(unsafe.Sizeof(data))
-	tip := "ClassGuard is on. Click to see what your school can see."
+	tip := "ClassHawk is on. Click to see what your school can see."
 	if t.watched {
-		tip = "ClassGuard: your teacher can see this screen right now."
+		tip = "ClassHawk: your teacher can see this screen right now."
 	}
 	copy(data.Tip[:127], windows.StringToUTF16(tip))
 	const add, change = 0, 1

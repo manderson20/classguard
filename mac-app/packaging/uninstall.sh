@@ -18,4 +18,4 @@ rm -rf /Library/ClassGuard
 rm -rf /Applications/ClassGuard.app
 rm -f /Library/Preferences/org.classguard.mac.plist
 pkgutil --forget org.classguard.mac.pkg >/dev/null 2>&1
-echo "ClassGuard for Mac removed. Remove its profile in your MDM too."
+echo "ClassHawk for Mac removed. Remove its profile in your MDM too."

@@ -21,8 +21,11 @@ type fakeDesk struct {
 	lock     *LockScreen
 	asked    []int
 	killed   []int
-	notices  []string
-	icon     string
+	// During a lockdown test.
+	minimized []int
+	folders   int
+	notices   []string
+	icon      string
 }
 
 func (d *fakeDesk) with(do func()) { d.mu.Lock(); defer d.mu.Unlock(); do() }
@@ -36,6 +39,8 @@ func (d *fakeDesk) HasChrome() bool     { return true }
 func (d *fakeDesk) InExam() (on bool)   { d.with(func() { on = d.exam }); return }
 func (d *fakeDesk) AskToClose(pid int)  { d.with(func() { d.asked = append(d.asked, pid) }) }
 func (d *fakeDesk) Kill(pid int)        { d.with(func() { d.killed = append(d.killed, pid) }) }
+func (d *fakeDesk) Minimize(pid int)    { d.with(func() { d.minimized = append(d.minimized, pid) }) }
+func (d *fakeDesk) CloseFolders()       { d.with(func() { d.folders++ }) }
 func (d *fakeDesk) ShowNotice(t string) { d.with(func() { d.notices = append(d.notices, t) }) }
 func (d *fakeDesk) ShowLock(s *LockScreen) {
 	s.Draw(image.Pt(1366, 768), 1, true)
@@ -154,5 +159,61 @@ func TestAgent(t *testing.T) {
 	service.Close()
 	if err := <-done; err != nil {
 		t.Error(err)
+	}
+}
+
+// The clock is given, so that nothing has to wait.
+func TestLockdownTest(t *testing.T) {
+	desk := &fakeDesk{}
+	a := &Agent{desk: desk, explained: map[string]time.Time{}}
+	a.state.Test = &link.Test{ID: "t", Allowed: []string{"CalculatorApp.exe"}}
+	app := func(pid int, id, original string, visible bool) Program {
+		return Program{PID: pid, App: core.App{ID: id, Name: id}, Original: original, Visible: visible}
+	}
+	programs := []Program{
+		app(1, "chrome.exe", "chrome.exe", true), app(2, "notepad.exe", "notepad.exe", true), app(3, "calculatorapp.exe", "", true),
+		app(4, "explorer.exe", "explorer.exe", true), app(5, "discord.exe", "", false), app(6, "chrome.exe", "notes.exe", true),
+	}
+	start := time.Now()
+	at := func(seconds int) { a.closeForTest(programs, start.Add(time.Duration(seconds)*time.Second)) }
+	check := func(what string, asked, minimized, killed []int, notices int) {
+		t.Helper()
+		if !slices.Equal(desk.asked, asked) || !slices.Equal(desk.minimized, minimized) || !slices.Equal(desk.killed, killed) || len(desk.notices) != notices {
+			t.Errorf("%s: asked %v, minimized %v, killed %v, said %v", what, desk.asked, desk.minimized, desk.killed, desk.notices)
+		}
+	}
+	at(0)
+	at(9)
+	check("time to save", nil, nil, nil, 1)
+	at(10)
+	at(20)
+	check("asked once", []int{2, 6}, nil, nil, 1)
+	// Discord comes back from the tray, and something new opens.
+	programs[4].Visible = true
+	programs = append(programs, app(7, "game.exe", "", true))
+	at(24)
+	check("new apps end at once", []int{2, 6, 5}, nil, []int{7}, 2)
+	programs = programs[:6]
+	at(26)
+	check("unsaved work is kept", []int{2, 6, 5}, []int{2, 6}, []int{7}, 2)
+	// Another test gives time to save again.
+	a.state.Test = &link.Test{ID: "u"}
+	at(30)
+	check("next test", []int{2, 6, 5}, []int{2, 6}, []int{7}, 3)
+	if desk.folders == 0 {
+		t.Error("folders stay open")
+	}
+}
+
+func TestBlockedWhileStarting(t *testing.T) {
+	desk := &fakeDesk{programs: []Program{{PID: 1, App: core.App{ID: "game", Name: "Game"}}}}
+	a := &Agent{desk: desk, explained: map[string]time.Time{}, closing: map[int]closing{}, blockedAt: time.Now()}
+	a.state.Blocked = []string{"game"}
+	a.closeBlocked()
+	desk.programs[0].Visible = true
+	a.closeBlocked()
+	a.closeBlocked()
+	if !slices.Equal(desk.asked, []int{1, 1}) || desk.killed != nil {
+		t.Errorf("asked %v, killed %v", desk.asked, desk.killed)
 	}
 }

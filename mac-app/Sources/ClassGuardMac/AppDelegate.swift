@@ -52,12 +52,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// An eye while someone is looking at this screen, so it is never a secret.
     private func showIcon() {
         let viewed = live.isBeingViewed
-        let image = NSImage(systemSymbolName: viewed ? "eye.fill" : "shield.lefthalf.filled",
-                            accessibilityDescription: viewed ? "ClassGuard: your school is viewing this screen" : "ClassGuard")
+        let image = viewed ? NSImage(systemSymbolName: "eye.fill", accessibilityDescription: nil) : NSImage(named: "mark")
+        if !viewed, let image { image.size = NSSize(width: 16 * image.size.width / image.size.height, height: 16) }
+        image?.accessibilityDescription = viewed ? "ClassHawk: your school is viewing this screen" : "ClassHawk"
         image?.isTemplate = true
         statusItem?.button?.image = image
-        // In case the symbol is missing, the menu must still be reachable.
-        statusItem?.button?.title = image == nil ? "ClassGuard" : ""
+        // In case the picture is missing, the menu must still be reachable.
+        statusItem?.button?.title = image == nil ? "ClassHawk" : ""
     }
 
     // Rebuilt each time it opens, so it always shows the current state.
@@ -68,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addCheck("Location: \(locationStatus)", isOn: location.status.map { $0 == .granted },
                  turnOn: location.status == .notAsked ? .askLocation : .turnOnLocation, to: menu)
         if let isLoaded = siteFilter.isLoaded {
-            addCheck("Website filter: \(isLoaded ? "On" : "Not allowed yet")", isOn: isLoaded, turnOn: .allowFilter, to: menu)
+            addCheck("Website Filter: \(isLoaded ? "On" : "Not allowed yet")", isOn: isLoaded, turnOn: .allowFilter, to: menu)
         }
         if siteFilter.needsRestart {
             menu.addItem(withTitle: "Restart this Mac when it suits you, to finish updating the website filter", action: nil, keyEquivalent: "")

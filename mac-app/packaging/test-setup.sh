@@ -29,7 +29,7 @@ if [ "$(id -u)" -ne 0 ]; then
   cp -R "$here/dist" "$here/packaging" "$copy/" && echo "${1:-}" > "$copy/mode" && chmod -R a+rX "$copy" || exit 1
   osascript - "$copy/packaging/test-setup.sh" "$copy/log" <<'APPLESCRIPT'
 on run {script_file, log_file}
-  do shell script "bash " & quoted form of script_file & " > " & quoted form of log_file & " 2>&1" with prompt "ClassGuard wants to test its setup screen on this Mac." with administrator privileges
+  do shell script "bash " & quoted form of script_file & " > " & quoted form of log_file & " 2>&1" with prompt "ClassHawk wants to test its setup screen on this Mac." with administrator privileges
 end run
 APPLESCRIPT
   status=$?
@@ -136,7 +136,7 @@ var count: UInt32 = 0
 CGGetActiveDisplayList(0, nil, &count)
 var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
 CGGetActiveDisplayList(count, &displays, &count)
-let covers = windows.filter { ($0[kCGWindowOwnerName as String] as? String)?.hasPrefix("ClassGuard") == true
+let covers = windows.filter { ($0[kCGWindowOwnerName as String] as? String)?.hasPrefix("ClassHawk") == true
     && ($0[kCGWindowLayer as String] as? Int ?? 0) >= NSWindow.Level.screenSaver.rawValue }
     .map { CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary) ?? .zero }
 let session = CGSessionCopyCurrentDictionary() as? [String: Any]
@@ -198,7 +198,7 @@ note "Turn on everything on the list."
 check "both permissions are on" within 540 is "True granted"
 check "the setup screen goes away by itself" within 15 uncovered
 if [ "$failures" -eq 0 ]; then
-  says "That worked. Now open System Settings > Privacy & Security > Screen & System Audio Recording and turn ClassGuard OFF. The setup screen should come back."
+  says "That worked. Now open System Settings > Privacy & Security > Screen & System Audio Recording and turn ClassHawk OFF. The setup screen should come back."
   check "the app sees that it was turned off" within 180 is "False *"
   check "the setup screen comes back" within 15 covering
   note "Turn it on again."
@@ -226,5 +226,5 @@ fi
 check "only one ClassGuard runs" test "$(pgrep -x ClassGuardMac | wc -l | tr -d ' ')" -eq 1
 echo
 if [ "$failures" -eq 0 ]; then echo "All setup checks passed."; else echo "$failures setup checks FAILED."; fi
-says "The test is finished. ClassGuard is being removed from this Mac."
+says "The test is finished. ClassHawk is being removed from this Mac."
 exit "$failures"

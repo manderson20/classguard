@@ -72,6 +72,26 @@ offer "$version" "$shipped/ClassGuard.pkg"
 curl -fsS --retry 10 --retry-connrefused --cacert "$work/cert.pem" https://localhost:8443/api/v1/mac-app/update
 sudo defaults write /Library/Preferences/org.classguard.mac ServerURL https://localhost:8443
 
+echo "== Updates the released version"
+git fetch -q --depth 1 origin main
+git show FETCH_HEAD:backend/src/data/mac-app/ClassGuard.pkg > "$work/released.pkg"
+git show FETCH_HEAD:backend/src/data/mac-app/release.json > "$work/released.json"
+if [ "$(plutil -extract version raw -o - "$work/released.json")" != "$version" ]; then
+  requirement() { codesign -d -r- "$app" 2>/dev/null; }
+  new_requirement=$(requirement)
+  sudo bash packaging/uninstall.sh
+  sudo installer -pkg "$work/released.pkg" -target /
+  sudo launchctl disable system/org.classguard.mac.updater
+  sudo launchctl bootout system/org.classguard.mac.updater 2>/dev/null || true
+  sudo defaults write /Library/Preferences/org.classguard.mac ServerURL https://localhost:8443
+  # macOS keeps the permissions of an app as long as this stays the same.
+  [ -n "$new_requirement" ] && [ "$(requirement)" = "$new_requirement" ] || fail "macOS would ask for the permissions again"
+  sudo "$updater"
+  [ "$(installed)" = "$version" ] || fail "the released version did not update itself"
+  codesign --verify --strict "$app" || fail "the updated app is damaged"
+  first_key=$(cat "$key")
+fi
+
 echo "== Updates an older version"
 make_old
 sudo "$updater"

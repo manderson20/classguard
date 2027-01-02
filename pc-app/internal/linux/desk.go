@@ -8,6 +8,7 @@ import (
 	"image"
 	"log"
 	"os/user"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/dpms"
 	"github.com/jezek/xgb/randr"
+	"github.com/jezek/xgb/res"
 	"github.com/jezek/xgb/screensaver"
 	"github.com/jezek/xgb/xproto"
 
@@ -58,7 +60,7 @@ func connect() (*display11, error) {
 		conn.Close()
 		return nil, fmt.Errorf("a screen with %d bits of color", info.RootDepth)
 	}
-	for _, init := range []func(*xgb.Conn) error{randr.Init, screensaver.Init, dpms.Init} {
+	for _, init := range []func(*xgb.Conn) error{randr.Init, screensaver.Init, dpms.Init, res.Init} {
 		_ = init(conn) // has() says later whether it's there
 	}
 	return &display11{Conn: conn, root: info.Root, info: info, atoms: map[string]xproto.Atom{}}, nil
@@ -140,7 +142,19 @@ func (d *Desk) class(w xproto.Window) string {
 	return ""
 }
 
+// pid asks the X server whose window it is. Windows say so themselves too, but
+// not those of every app.
 func (d *Desk) pid(w xproto.Window) int {
+	if d.x.has("X-Resource") {
+		ask := []res.ClientIdSpec{{Client: uint32(w), Mask: res.ClientIdMaskLocalClientPID}}
+		if reply, err := res.QueryClientIds(d.x.Conn, 1, ask).Reply(); err == nil {
+			for _, id := range reply.Ids {
+				if len(id.Value) > 0 && id.Value[0] != 0 {
+					return int(id.Value[0])
+				}
+			}
+		}
+	}
 	if n := d.x.numbers(w, "_NET_WM_PID"); len(n) > 0 {
 		return int(n[0])
 	}
@@ -181,6 +195,21 @@ func (d *Desk) AskToClose(pid int) {
 		d.x.tellManager(w, "_NET_CLOSE_WINDOW", 0, 2)
 	}
 }
+
+func (d *Desk) Minimize(pid int) {
+	d.mu.Lock()
+	windows := d.windows[pid]
+	d.mu.Unlock()
+	hidden := uint32(d.x.atom("_NET_WM_STATE_HIDDEN"))
+	for _, w := range windows {
+		if !slices.Contains(d.x.numbers(w, "_NET_WM_STATE"), hidden) {
+			d.x.tellManager(w, "WM_CHANGE_STATE", 3)
+		}
+	}
+}
+
+// Linux file managers that are also the desktop stay open.
+func (d *Desk) CloseFolders() {}
 
 func (x *display11) tellManager(w xproto.Window, name string, data ...uint32) {
 	event := xproto.ClientMessageEvent{Format: 32, Window: w, Type: x.atom(name), Data: xproto.ClientMessageDataUnionData32New(append(data, make([]uint32, 5-len(data))...))}
@@ -327,7 +356,7 @@ func (x *display11) window(parent xproto.Window, box image.Rectangle, events uin
 	err = xproto.CreateWindowChecked(x.Conn, xproto.WindowClassCopyFromParent, w, parent, int16(box.Min.X), int16(box.Min.Y), uint16(box.Dx()), uint16(box.Dy()), 0,
 		xproto.WindowClassInputOutput, x.info.RootVisual, xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask, []uint32{0x0f1a2e, 1, events}).Check()
 	if err == nil {
-		xproto.ChangeProperty(x.Conn, xproto.PropModeReplace, w, xproto.AtomWmName, xproto.AtomString, 8, 10, []byte("ClassGuard"))
+		xproto.ChangeProperty(x.Conn, xproto.PropModeReplace, w, xproto.AtomWmName, xproto.AtomString, 8, 9, []byte("ClassHawk"))
 	}
 	return w, err
 }

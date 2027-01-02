@@ -194,7 +194,7 @@ final class GateController {
             let window = GateWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-            window.title = "ClassGuard"
+            window.title = "ClassHawk"
             let view = GateView(frame: NSRect(origin: .zero, size: screen.frame.size), text: text)
             view.onTurnOn = { [weak self] in self?.start($0) }
             view.onCode = { [weak self] in self?.enter($0) }

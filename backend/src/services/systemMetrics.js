@@ -594,7 +594,7 @@ const NOT_MONITORED = {
   my_filters: "part of a teacher's own setup", school_filters: 'setup only', lessons: 'lesson content', ready_slides: 'lesson content', ready_slides_all: 'lesson content', gradebook: 'about people', classpulse: 'settings only',
   phone_directory: 'a list to read', phones: 'a list to read, the phones are not run by ClassGuard',
   screen_time: 'about people', mac_app_use: 'about people', account_types: 'setup only', turn_on_accounts: 'access only', impersonate_users: 'access only',
-  passive_classes: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
+  passive_classes: 'setup only', lockdown_apps: 'setup only', picture_exceptions: 'setup only, requests count as unblock requests', filter_groups: 'setup only', groups: 'setup only', category_import: 'run by hand', chat_audit: 'about people',
   device_view_audit: 'an audit trail', ai_classifier: 'settings only', ai_chat_settings: 'settings only',
   infoseciq: 'another service', dns_records: 'setup only', radius_secrets: 'access only', network_tools: 'run by hand',
   lost_mode: 'an action', mac_location_mode: 'a setting', bell_schedule: 'setup only', api_tokens: 'setup only',

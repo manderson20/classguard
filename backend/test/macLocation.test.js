@@ -169,7 +169,7 @@ test('the page says when the Mac profile has to be downloaded again', options, a
     await pool.query(`UPDATE mac_app_config SET server_url = 'https://cg.example.org', profile_number = 0, profile_hash = NULL, gate_location = false`);
     const first = await status();
     assert.equal(first.status, 'never');
-    assert.match(first.file, /^ClassGuard_MDM_Profile_v[\d.]+-1\.mobileconfig$/);
+    assert.match(first.file, /^ClassHawk_MDM_Profile_v[\d.]+-1\.mobileconfig$/);
     for (let i = 0; i < 2; i++) assert.equal((await call('boss', 'GET', '/mac-app/profile')).status, 200);
     assert.deepEqual({ ...await status(), downloaded_at: null }, { status: 'current', downloaded_at: null, file: first.file });
 

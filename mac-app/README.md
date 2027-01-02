@@ -1,6 +1,6 @@
-# ClassGuard for Mac
+# ClassHawk for Mac
 
-The Mac part of ClassGuard. It ships inside the server: admins download it from **Device Fleet > Mac App**, and every Mac gets its settings from there. It is not a separate product to host or configure.
+The Mac part of ClassHawk. It ships inside the server: admins download it from **Device Fleet > Mac App**, and every Mac gets its settings from there. It is not a separate product to host or configure.
 
 What it does today:
 
@@ -40,13 +40,13 @@ A Mac that starts up without reaching the server uses the values that were in th
 `ClassGuardUpdater` runs as root at startup and every minute, so students don't need to be administrators. It asks the server which version it ships and installs a newer one, at most once an hour. Admins can switch this off in Device Fleet > Mac App.
 
 - **Update now** in the list of Macs makes the server send a `request` along. Each new one is done within a minute, also when updates are switched off or that version failed before. The app plays no part in it, so a student can't hold it up.
-- **Only ClassGuard restarts.** An update never closes another app or restarts the Mac.
-- **It keeps the app running.** A student can't quit ClassGuard for long: launchd restarts it, and every minute the updater loads the app again if someone unloaded it with `launchctl`, and resumes it if it was paused. An administrator of the Mac can still stop all of it.
+- **Only ClassHawk restarts.** An update never closes another app or restarts the Mac.
+- **It keeps the app running.** A student can't quit ClassHawk for long: launchd restarts it, and every minute the updater loads the app again if someone unloaded it with `launchctl`, and resumes it if it was paused. An administrator of the Mac can still stop all of it.
 - The new schedule of an updater from before 0.5.0 starts after the Mac's next restart. Until then it looks once an hour.
 
 - **It only trusts its own developer.** macOS has to confirm the package's signature, and the signer has to be the team that signed the updater. The server can't change that. An expired certificate is refused too, so sign a new release before yours runs out.
 - **It never goes back.** The version is read from inside the signed package and has to be newer than the installed one.
-- **It keeps a way back.** The installed copy is backed up first. If the new one isn't intact or doesn't start, the old one is restored, the reason is shown in ClassGuard, and that version is left alone for a day. A backup left by a Mac that was switched off mid-update is dealt with on the next run.
+- **It keeps a way back.** The installed copy is backed up first. If the new one isn't intact or doesn't start, the old one is restored, the reason is shown in ClassHawk, and that version is left alone for a day. A backup left by a Mac that was switched off mid-update is dealt with on the next run.
 - It lives in `/Library/ClassGuard`, not in the app, because administrators can change `/Applications` without a password.
 
 Changing to a different developer team needs a new install by MDM or by hand.
@@ -58,7 +58,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - No profile can grant Location silently. The pop-up can wait for it, on its own line. It shows macOS's own question first, and System Settings if that was refused. If Location Services is off for the whole Mac, the pop-up stays away, because a student may not be able to turn it on.
 - macOS 27 can suggest "Allow" through the `com.apple.configuration.app.settings` declaration. This app doesn't use that yet.
 - `packaging/ClassGuard.entitlements` holds the location entitlement, which macOS requires with the hardened runtime.
-- The ClassGuard menu says when the school can see where the Mac is.
+- The ClassHawk menu says when the school can see where the Mac is.
 
 ## How it counts app use
 
@@ -72,7 +72,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - For "School hours only", the server sends the hours and the Mac compares them with its own clock.
 - If that clock is more than 2 minutes off, the Mac uses the server's time instead.
 - When the server says not to record, unsent totals are thrown away.
-- The ClassGuard menu says when the school can see which apps are open and used, and when.
+- The ClassHawk menu says when the school can see which apps are open and used, and when.
 
 ## How teachers control a Mac
 
@@ -81,6 +81,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - **Locks** use the pop-up's windows. A blocked app is asked to quit, and forced to after 15 seconds. An app that is opened while blocked is closed at once. Apps are matched by bundle ID and by the ID they were signed with.
 - **The screen** is captured only when someone is looking, sent once and never saved. The server ignores pictures it didn't ask for. The menu bar icon turns into an eye.
 - **Chrome only** closes every app that says it opens web pages, except Chrome, and does nothing on a Mac without Chrome.
+- **Lockdown tests** close every app except Chrome and the school's list (Policies & Safety > Lockdown Tests). The student gets 10 seconds to save, then apps are asked to quit. After 15 more seconds the ones that are still open are hidden until the test ends. macOS only asks an app to hide, and one that shows a question or is stuck does not, so its windows are covered instead. Apps opened during the test are closed at once.
 - None of this applies to administrators of the Mac (unless the server sends `gate_administrators`), and locks stay away during Safe Exam Browser.
 - **Teacher Override** is the only button on a locked Mac. Each staff member has their own code, which ends that lock on any student's Mac. The lock screen names who locked it. A code ends only the lock that shows (each has an `id`), so a new one covers the Mac again. After 5 wrong codes there is a wait of a minute.
 - The Mac checks codes by itself (`StaffCode.swift`), so they work offline too. With each check-in it gets a fingerprint of every code, made with PBKDF2 and its own serial number, and keeps those in memory only. Every code that is typed is reported (`POST /mac-app/override`), right or wrong, and waits in a file while the Mac is offline. The report is signed with the PBKDF2 hash, so a student who reads the fingerprints can't blame a teacher or unlock Chrome. The server then unlocks the student in Chrome and on the class page, unless the Mac was locked again since (`backend/src/services/staffCodes.js`).
@@ -94,7 +95,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 - Encrypted Client Hello hides the name. Apple gives a filter no way around that.
 - The profile allows the extension and turns the filter on (`com.apple.system-extension-policy` and `com.apple.webcontent-filter`). The app still has to ask macOS to load it (`SiteFilterInstaller.swift`). Installed by hand, macOS asks an administrator.
 - **Updates.** The filter has its own version in `packaging/Filter-Info.plist`, raised only when the filter itself changes. With the same version, macOS leaves the running filter alone, so an ordinary app update doesn't touch it. `build.sh` stops if the filter changed and its version didn't (`packaging/filter-version.sh`).
-- A new filter replaces the old one only outside school hours and when nobody is using the Mac: just after it started, while the screen is locked, or after 5 minutes without a touch (`FilterUpdate.swift`). The server says when that is, and **Update now** does it right away. Until then the old one goes on working. On a MacBook with macOS 27.3, macOS replaced it without a restart and no connection failed. If macOS still wants a restart, the ClassGuard menu and the list of Macs say so, and nothing covers the screen for it.
+- A new filter replaces the old one only outside school hours and when nobody is using the Mac: just after it started, while the screen is locked, or after 5 minutes without a touch (`FilterUpdate.swift`). The server says when that is, and **Update now** does it right away. Until then the old one goes on working. On a MacBook with macOS 27.3, macOS replaced it without a restart and no connection failed. If macOS still wants a restart, the ClassHawk menu and the list of Macs say so, and nothing covers the screen for it.
 - To see what it does: `log stream --predicate 'subsystem == "org.classguard.mac.filter"'`, and `systemextensionsctl list`.
 - `uninstall.sh` unloads the filter too. Run it before removing the profile, because macOS asks an administrator otherwise.
 - `packaging/test-setup.sh` tries the setup screen with a person: turning on the real permissions, turning one off again, and a teacher's lock with Teacher Override. It uses a signed build, and works like `test-filter.sh` below. The test profile needs `GateEnabled` and `GateLocation` on.
@@ -117,7 +118,7 @@ Changing to a different developer team needs a new install by MDM or by hand.
 
 ## Build a release
 
-Apple only lets a Mac that holds the signing certificates do this, so a server can't build its own copy. Whoever makes a ClassGuard release does it once, on a Mac with Xcode 16 or later. Raise the version in `packaging/Info.plist`, then:
+Apple only lets a Mac that holds the signing certificates do this, so a server can't build its own copy. Whoever makes a ClassHawk release does it once, on a Mac with Xcode 16 or later. Raise the version in `packaging/Info.plist`, then:
 
 ```bash
 cd mac-app
@@ -151,25 +152,25 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | --- | --- | --- |
 | 1 | Log in as the student | The pop-up covers every display |
 | 2 | Try Command-Tab, Mission Control, Spotlight and a second Space | No other app is usable |
-| 3 | Click **Open Settings** next to Screen Recording | The Screen Recording page opens above the pop-up, with ClassGuard listed |
+| 3 | Click **Open Settings** next to Screen Recording | The Screen Recording page opens above the pop-up, with ClassHawk listed |
 | 4 | Click a different app | The pop-up covers the screen again |
 | 5 | Turn the switch on | No administrator password is needed; a green check mark shows, then "You're all set", then the pop-up goes away |
-| 6 | Open the student's **Live View** in ClassGuard, with Notes in front on the Mac | The picture shows Notes, and the shield in the menu bar turns into an eye |
+| 6 | Open the student's **Live View** in ClassHawk, with Notes in front on the Mac | The picture shows Notes, and the hawk in the menu bar turns into an eye |
 | 7 | **Block Apps** on the live class page, choose an app, then reopen it on the Mac | It quits, and quits again when reopened |
 | 8 | Restart and log in | No pop-up, and the menu shows a green check mark for Screen Recording |
 | 9 | Turn the switch off | The pop-up returns |
-| 10 | Force-quit ClassGuard | It comes back by itself |
+| 10 | Force-quit ClassHawk | It comes back by itself |
 | 11 | With Wi-Fi off, press Control-Option-Command-U on the setup screen and type an override code with **Pause Mac setup** | The pop-up goes away for an hour, and the use is listed under **Staff Override Codes** once the Mac is online. The screen has no button for it |
 | 12 | Start Safe Exam Browser while the pop-up is up | The pop-up gets out of the way |
 | 13 | Use the pop-up with VoiceOver on | Every step and button is read aloud |
-| 14 | Open **Device Fleet > Mac App** in ClassGuard | The Mac is listed, with the right user and permission |
-| 15 | Turn the permission off, then switch the pop-up off in ClassGuard | The pop-up goes away within about a minute |
+| 14 | Open **Device Fleet > Mac App** in ClassHawk | The Mac is listed, with the right user and permission |
+| 15 | Turn the permission off, then switch the pop-up off in ClassHawk | The pop-up goes away within about a minute |
 | 16 | Repeat on a network outside the school | The Mac still shows as online |
 | 17 | Turn on **Cover the screen until Location is on**, then click **Turn On** next to Location and **Allow** as a **standard** user | macOS's question shows above the pop-up, and the pop-up goes away within a few seconds |
 | 18 | Repeat on another Mac, but click **Don't Allow**, then follow the new steps | The Location page opens. Write down whether it asks for an administrator |
 | 19 | Mark the Mac lost in **Lost Mode > Macs** | A place shows within a few minutes, and the Mac's menu says it is marked lost |
 | 20 | Mark it found | The menu line goes away within about a minute, and no new places arrive |
-| 21 | After a later ClassGuard update with a new Mac app, leave the Mac on for an hour | The page shows the new version, and the pop-up doesn't come back |
+| 21 | After a later ClassHawk update with a new Mac app, leave the Mac on for an hour | The page shows the new version, and the pop-up doesn't come back |
 | 22 | Use Notes for a few minutes, then open **Device Fleet > Mac App Use** | Notes is listed for the assigned student as **In use**, with about the right time. Other open apps are listed as **Background**. Click the student, then the day, to see the times |
 | 23 | Leave the Mac untouched for 10 minutes with an app open, then lock it | Set the time without a touch to 5 minutes first. At most 5 of those minutes are added. Repeat with a full-screen video playing: all 10 are added. Close the lid instead: nothing more is added |
 | 24 | Restart the Mac | **Uptime** starts again from zero |
@@ -181,8 +182,9 @@ For the first test, use one supervised Mac with a **standard** (not administrato
 | 30 | Turn on **Filter websites in every app**, push the new profile, then open a blocked site in Safari and in Firefox | macOS asks nothing, the list says **Site filter: On**, and the site doesn't open. Write it down if macOS does ask |
 | 31 | Open an allowed site, make a video call, and use Mail, the App Store and a printer | Everything works as before |
 | 32 | Start Focus for the class, then open a site that isn't on its list in Safari | It doesn't open within about 20 seconds, and a message says why |
-| 33 | Stop the ClassGuard server, wait a minute and open a new site | It opens, with at most a few seconds' delay |
+| 33 | Stop the ClassHawk server, wait a minute and open a new site | It opens, with at most a few seconds' delay |
 | 34 | Restart the Mac with the filter on | The internet works right after signing in |
+| 35 | Start a lockdown test for the student with unsaved work in TextEdit and another app open | A message gives 10 seconds to save. The other app closes, TextEdit asks to save and is hidden or covered 15 seconds later. Safari closes at once when it is opened. When the test ends, TextEdit is back with the work |
 
 Write down the macOS version with the results, because Apple changes this area often.
 

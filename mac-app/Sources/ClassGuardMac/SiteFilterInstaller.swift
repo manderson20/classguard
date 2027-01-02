@@ -84,7 +84,7 @@ final class SiteFilterInstaller: NSObject {
                 configuration.filterPackets = false
                 configuration.filterDataProviderBundleIdentifier = Self.filterID
                 manager.providerConfiguration = configuration
-                manager.localizedDescription = "ClassGuard"
+                manager.localizedDescription = "ClassHawk"
                 manager.isEnabled = true
                 try await manager.saveToPreferences()
             } catch { failed(error) }

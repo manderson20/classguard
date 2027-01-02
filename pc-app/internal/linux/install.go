@@ -20,7 +20,7 @@ const (
 	programPath = "/opt/classguard/classguard"
 	unitPath    = "/etc/systemd/system/classguard.service"
 	unit        = `[Unit]
-Description=ClassGuard
+Description=ClassHawk
 Documentation=https://github.com/manderson20/classguard
 After=network-online.target systemd-logind.service
 Wants=network-online.target
@@ -51,12 +51,12 @@ func Install(config service.Config) (string, error) {
 		return "", err
 	}
 	if _, err := exec.LookPath("systemctl"); err != nil {
-		return "", fmt.Errorf("this Linux doesn't use systemd, which ClassGuard needs")
+		return "", fmt.Errorf("this Linux doesn't use systemd, which ClassHawk needs")
 	}
 	before, _ := service.LoadConfig(DataFolder)
 	if out, err := exec.Command(programPath, "version").Output(); err == nil && before == config &&
 		strings.TrimSpace(string(out)) == internal.Version && systemctl("is-active", "--quiet", "classguard") == nil {
-		return "ClassGuard " + internal.Version + " is already installed.", nil
+		return "ClassHawk " + internal.Version + " is already installed.", nil
 	}
 	own, err := os.Executable()
 	if err != nil {
@@ -97,7 +97,7 @@ func Install(config service.Config) (string, error) {
 	if err := systemctl("is-active", "classguard"); err != nil {
 		return "", fmt.Errorf("it was installed but didn't start. Look at: journalctl -u classguard")
 	}
-	return "ClassGuard " + internal.Version + " is installed.", nil
+	return "ClassHawk " + internal.Version + " is installed.", nil
 }
 
 func Uninstall() error {

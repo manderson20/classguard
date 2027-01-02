@@ -19,7 +19,7 @@ if [ "$(id -u)" -ne 0 ]; then
   cp -R "$here/dist" "$here/packaging" "$copy/" && chmod -R a+rX "$copy" || exit 1
   osascript - "$copy/packaging/test-filter.sh" "$copy/log" <<'APPLESCRIPT'
 on run {script_file, log_file}
-  do shell script "bash " & quoted form of script_file & " > " & quoted form of log_file & " 2>&1" with prompt "ClassGuard wants to test its site filter on this Mac." with administrator privileges
+  do shell script "bash " & quoted form of script_file & " > " & quoted form of log_file & " 2>&1" with prompt "ClassHawk wants to test its site filter on this Mac." with administrator privileges
 end run
 APPLESCRIPT
   status=$?
@@ -158,9 +158,9 @@ echo
 if [ -n "$with_profile" ]; then
   echo "The profile from the MDM allows the filter, so nobody has to."
 else
-  echo ">> macOS asks to allow the filter. Click Open System Settings and turn on ClassGuard,"
+  echo ">> macOS asks to allow the filter. Click Open System Settings and turn on ClassHawk,"
   echo ">> or go to General > Login Items & Extensions > Network Extensions. Then click Allow"
-  echo ">> when it asks if ClassGuard may filter network content. An account that is no administrator needs"
+  echo ">> when it asks if ClassHawk may filter network content. An account that is no administrator needs"
   echo ">> an administrator's name and password for this."
 fi
 settled() { [ -s "$work/log" ] || [ -e "$work/refused" ]; }

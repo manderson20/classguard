@@ -7,12 +7,12 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleIdentifier</key><string>org.classguard.mac.filter</string>
-  <key>CFBundleName</key><string>ClassGuard Filter</string>
-  <key>CFBundleDisplayName</key><string>ClassGuard Filter</string>
+  <key>CFBundleName</key><string>ClassHawk Filter</string>
+  <key>CFBundleDisplayName</key><string>ClassHawk Filter</string>
   <key>CFBundleExecutable</key><string>ClassGuardFilter</string>
   <key>CFBundlePackageType</key><string>SYSX</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>1.1</string>
+  <key>CFBundleVersion</key><string>2</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSSystemExtensionUsageDescription</key><string>Your school uses this to choose which websites can open on this Mac.</string>
   <!-- Only for a test server on this Mac itself. Config.swift allows no other. -->

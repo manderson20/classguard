@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  ClassGuard for Mac. Each server fills in its own address and settings.
+  ClassHawk for Mac. Each server fills in its own address and settings.
   Download a fresh copy from Fleet > Mac App instead of editing this one.
 -->
 <plist version="1.0">
 <dict>
-  <key>PayloadDisplayName</key><string>ClassGuard for Mac</string>
+  <key>PayloadDisplayName</key><string>ClassHawk for Mac</string>
   <key>PayloadIdentifier</key><string>org.classguard.mac.profile</string>
   <key>PayloadUUID</key><string>1B6396AB-112A-46FE-B348-629CDDB06DC9</string>
   <key>PayloadType</key><string>Configuration</string>
@@ -15,7 +15,7 @@
   <key>PayloadRemovalDisallowed</key><true/>
   <key>PayloadContent</key>
   <array>
-    <!-- Lets a standard user turn on Screen Recording for ClassGuard. No
+    <!-- Lets a standard user turn on Screen Recording for ClassHawk. No
          profile can turn it on for them. -->
     <dict>
       <key>PayloadType</key><string>com.apple.TCC.configuration-profile-policy</string>
@@ -44,7 +44,7 @@
       <key>PayloadVersion</key><integer>1</integer>
       <key>forceBypassScreenCaptureAlert</key><true/>
     </dict>
-    <!-- Keeps students from switching ClassGuard or its updater off under
+    <!-- Keeps students from switching ClassHawk or its updater off under
          Login Items. -->
     <dict>
       <key>PayloadType</key><string>com.apple.servicemanagement</string>
@@ -90,7 +90,7 @@
       <key>PayloadUUID</key><string>E2A6F6B3-0D52-4E0B-8E5C-6D0A7F1C9B25</string>
       <key>PayloadVersion</key><integer>1</integer>
       <key>FilterType</key><string>Plugin</string>
-      <key>UserDefinedName</key><string>ClassGuard</string>
+      <key>UserDefinedName</key><string>ClassHawk</string>
       <key>PluginBundleID</key><string>org.classguard.mac</string>
       <key>FilterSockets</key><true/>
       <key>FilterPackets</key><false/>

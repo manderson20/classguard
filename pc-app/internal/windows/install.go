@@ -65,7 +65,7 @@ func Ask(text string, question, problem bool) bool {
 	if problem {
 		flags = windows.MB_OK | windows.MB_ICONERROR
 	}
-	answer, _ := windows.MessageBox(0, windows.StringToUTF16Ptr(text), windows.StringToUTF16Ptr("ClassGuard"), flags|windows.MB_SETFOREGROUND)
+	answer, _ := windows.MessageBox(0, windows.StringToUTF16Ptr(text), windows.StringToUTF16Ptr("ClassHawk"), flags|windows.MB_SETFOREGROUND)
 	return answer == 1
 }
 
@@ -136,7 +136,7 @@ func Install(config service.Config, program []byte) (string, error) {
 	if known {
 		defer s.Close()
 		if status, err := s.Query(); err == nil && status.State == svc.Running && before == config && installed == internal.Version {
-			return "ClassGuard " + installed + " is already installed.", nil
+			return "ClassHawk " + installed + " is already installed.", nil
 		}
 		if err := stop(s); err != nil {
 			return "", err
@@ -163,7 +163,7 @@ func Install(config service.Config, program []byte) (string, error) {
 	}
 	if !known {
 		s, err = manager.CreateService(serviceName, path, mgr.Config{
-			DisplayName: "ClassGuard", Description: "Lets teachers see and lock this PC's screen during class, and counts app use for the school.",
+			DisplayName: "ClassHawk", Description: "Lets teachers see and lock this PC's screen during class, and counts app use for the school.",
 			StartType: mgr.StartAutomatic, ErrorControl: mgr.ErrorNormal,
 		}, "service")
 		if err != nil {
@@ -189,7 +189,7 @@ func Install(config service.Config, program []byte) (string, error) {
 	if status, err := s.Query(); err != nil || status.State != svc.Running {
 		return "", fmt.Errorf("it was installed but didn't start. %s says why", filepath.Join(data, "classguard.log"))
 	}
-	return "ClassGuard " + internal.Version + " is installed.", nil
+	return "ClassHawk " + internal.Version + " is installed.", nil
 }
 
 func stop(s *mgr.Service) error {
@@ -204,7 +204,7 @@ func stop(s *mgr.Service) error {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	return errors.New("the ClassGuard service doesn't stop")
+	return errors.New("the ClassHawk service doesn't stop")
 }
 
 // register lists ClassGuard with the installed apps of Windows.
@@ -215,7 +215,7 @@ func register(path string) error {
 	}
 	defer key.Close()
 	for name, value := range map[string]string{
-		"DisplayName": "ClassGuard", "DisplayIcon": path, "Publisher": "ClassGuard",
+		"DisplayName": "ClassHawk", "DisplayIcon": path, "Publisher": "ClassHawk",
 		"UninstallString": `"` + path + `" uninstall`, "QuietUninstallString": `"` + path + `" uninstall /quiet`,
 	} {
 		if err := key.SetStringValue(name, value); err != nil {
