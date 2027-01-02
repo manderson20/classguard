@@ -4,6 +4,7 @@ const { authenticate } = require('../middleware/auth');
 const { requirePermission, ownClassesOnly } = require('../middleware/permissions');
 const { generateUniqueJoinCode, calcPulseScore, aggregateResponses, buildSessionReport } = require('../services/classpulse');
 const { KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, readAnswer, parseDrawing, addInk } = require('../services/classpulseAnswers');
+const cards = require('../services/classpulseCards');
 const pulseClass = require('../services/classpulseClass');
 const { snapshot } = require('../services/liveClass');
 const { answerError } = require('../services/teacherFilters');
@@ -84,7 +85,7 @@ router.get('/join/:code', async (req, res) => {
   const { code } = req.params;
   const { rows: [session] } = await query(
     `SELECT s.id, s.mode, s.status, s.join_code, s.current_page_id,
-            l.title AS lesson_title,
+            l.title AS lesson_title, l.kind,
             u.full_name AS teacher_name,
             c.name AS class_name
      FROM classpulse_sessions s
@@ -140,6 +141,36 @@ router.post('/join/:code', authenticate, async (req, res) => {
   }
 
   res.json({ session_id: session.id, current_page_id: session.current_page_id });
+});
+
+// Flashcards: a student who joined sees the cards, marks them, and writes examples.
+const joinedCards = async (req, res, next) => {
+  const { rows: [session] } = await query(
+    `SELECT s.id, s.status, s.lesson_id, s.cards_step FROM classpulse_sessions s
+     JOIN classpulse_lessons l ON l.id = s.lesson_id AND l.kind = 'cards'
+     JOIN classpulse_session_students ss ON ss.session_id = s.id AND ss.student_id = $2
+     WHERE s.id::text = $1`, [req.params.id, req.user.userId]);
+  if (!session) return res.status(404).json({ error: 'Flashcards not found' });
+  if (session.status !== 'active') return req.method === 'GET' ? res.json({ ended: true }) : res.status(409).json({ error: 'The lesson is over' });
+  req.cardSession = session;
+  next();
+};
+
+router.get('/sessions/:id/cards', authenticate, joinedCards, async (req, res) => {
+  res.json({ ...await cards.forStudent(req.cardSession, req.user.userId), drawing_allowed: await drawingAllowed() });
+});
+
+router.post('/sessions/:id/cards/:cardId', authenticate, joinedCards, async (req, res) => {
+  const ok = await cards.mark(req.cardSession, req.params.cardId, req.user.userId, req.body.known === true);
+  if (!ok) return res.status(404).json({ error: 'Card not found' });
+  res.status(204).end();
+});
+
+router.put('/sessions/:id/cards/:cardId/example', authenticate, joinedCards, async (req, res) => {
+  if (req.body.drawing && !await drawingAllowed()) return res.status(403).json({ error: 'Your school has turned off drawing' });
+  const { error } = await cards.writeExample(req.cardSession, req.params.cardId, req.user.userId, req.body);
+  if (error) return res.status(400).json({ error });
+  res.status(204).end();
 });
 
 // GET /classpulse/sessions/:id/current — current page for a joined student
@@ -356,6 +387,7 @@ async function getLessonDetail(lessonId) {
 
   return {
     ...lesson,
+    ...(lesson.kind === 'cards' && { cards: await cards.cardsOf(lessonId), last_time: await cards.lastTime(lessonId) }),
     drawing_allowed: await drawingAllowed(),
     pages: pages.map(p => ({ ...p, questions: qsByPage[p.id] || [] })),
   };
@@ -378,6 +410,7 @@ router.get('/lessons', async (req, res) => {
     `SELECT l.*,
             u.full_name AS teacher_name,
             COUNT(DISTINCT p.id)::int AS page_count,
+            (SELECT COUNT(*)::int FROM classpulse_cards c WHERE c.lesson_id = l.id) AS card_count,
             COUNT(DISTINCT q.id)::int AS question_count,
             (l.teacher_id != $1 AND NOT $7 AND EXISTS (
               SELECT 1 FROM classpulse_lesson_shares s
@@ -418,11 +451,11 @@ router.post('/lessons', async (req, res) => {
 
   const { rows: [lesson] } = await query(
     `INSERT INTO classpulse_lessons
-       (teacher_id, title, description, subject, grade_level, class_id, estimated_minutes, tags, folder)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       (teacher_id, title, description, subject, grade_level, class_id, estimated_minutes, tags, folder, kind)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING *`,
     [userId, title.trim(), description || null, subject || null, grade_level || null,
-     class_id || null, estimated_minutes || null, tags || [], folder || null]
+     class_id || null, estimated_minutes || null, tags || [], folder || null, req.body.kind === 'cards' ? 'cards' : 'slides']
   );
   res.status(201).json(lesson);
 });
@@ -521,11 +554,14 @@ router.put('/lessons/:lessonId', async (req, res) => {
        estimated_minutes = COALESCE($7, estimated_minutes),
        tags              = COALESCE($8, tags),
        folder            = CASE WHEN $9::text IS NULL THEN folder WHEN $9 = '' THEN NULL ELSE $9 END,
-       status            = COALESCE($10, status)
+       status            = COALESCE($10, status),
+       term_language     = COALESCE($11, term_language),
+       meaning_language  = COALESCE($12, meaning_language)
      WHERE id = $1
      RETURNING *`,
     [lessonId, title || null, description || null, subject || null, grade_level || null,
-     class_id || null, estimated_minutes || null, tags || null, folder || null, status || null]
+     class_id || null, estimated_minutes || null, tags || null, folder || null, status || null,
+     cards.language(req.body.term_language), cards.language(req.body.meaning_language)]
   );
   res.json(lesson);
 });
@@ -592,13 +628,16 @@ router.post('/lessons/:lessonId/duplicate', async (req, res) => {
   const newLesson = await withTransaction(async client => {
     const { rows: [lesson] } = await client.query(
       `INSERT INTO classpulse_lessons
-         (teacher_id, title, description, subject, grade_level, class_id, estimated_minutes, tags, folder, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft')
+         (teacher_id, title, description, subject, grade_level, class_id, estimated_minutes, tags, folder, kind, term_language, meaning_language, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'draft')
        RETURNING *`,
       [userId, `${original.title} (copy)`, original.description, original.subject,
        original.grade_level, original.class_id, original.estimated_minutes,
-       original.tags, original.folder]
+       original.tags, original.folder, original.kind, original.term_language, original.meaning_language]
     );
+    await client.query(
+      `INSERT INTO classpulse_cards (lesson_id, position, term, meaning)
+       SELECT $2, position, term, meaning FROM classpulse_cards WHERE lesson_id = $1`, [lessonId, lesson.id]);
 
     for (const page of original.pages) {
       const { rows: [newPage] } = await client.query(
@@ -633,6 +672,52 @@ router.post('/lessons/:lessonId/duplicate', async (req, res) => {
   });
 
   res.status(201).json(await getLessonDetail(newLesson.id));
+});
+
+// ---------------------------------------------------------------------------
+// Flashcards
+// ---------------------------------------------------------------------------
+
+// Every card of the set at once, in its order.
+router.put('/lessons/:lessonId/cards', async (req, res) => {
+  const { lessonId } = req.params;
+  if (!await ownsLesson(lessonId, req.user.userId, !ownClassesOnly(req))) return res.status(403).json({ error: 'Forbidden' });
+  const { rows: [set] } = await query("SELECT 1 FROM classpulse_lessons WHERE id = $1 AND kind = 'cards'", [lessonId]);
+  if (!set) return res.status(404).json({ error: 'Flashcards not found' });
+  res.json(await cards.saveCards(lessonId, req.body.cards));
+});
+
+// A new lesson with a multiple choice question for each card.
+router.post('/lessons/:lessonId/quiz', async (req, res) => {
+  const { lessonId } = req.params;
+  if (!await mayOpenLesson(lessonId, req)) return res.status(403).json({ error: 'Forbidden' });
+  const { rows: [lesson] } = await query("SELECT * FROM classpulse_lessons WHERE id = $1 AND kind = 'cards'", [lessonId]);
+  if (!lesson) return res.status(404).json({ error: 'Flashcards not found' });
+  const id = await cards.makeQuiz(lesson, req.user.userId);
+  if (!id) return res.status(400).json({ error: 'A quiz needs at least two cards with different meanings.' });
+  res.status(201).json({ id });
+});
+
+// Write examples, or practice the cards.
+router.post('/sessions/:id/cards-step', async (req, res) => {
+  const step = req.body.step === 'examples' ? 'examples' : 'practice';
+  const { rows: [session] } = await query(
+    `UPDATE classpulse_sessions s SET cards_step = $4 WHERE s.id = $1 AND s.status = 'active' AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2)) RETURNING s.id`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req), step]);
+  if (!session) return res.status(404).json({ error: 'Session not found' });
+  events.emit('classpulse:cards_step', { sessionId: session.id, step });
+  res.json({ step });
+});
+
+// Put a student's example on the card for everyone, without the name, or take it off.
+router.post('/sessions/:id/examples/:exampleId', async (req, res) => {
+  const { rows: [example] } = await query(
+    `UPDATE classpulse_card_examples e SET shown = $4 FROM classpulse_sessions s
+     WHERE e.id::text = $5 AND s.id = $1 AND e.session_id = s.id AND (s.teacher_id = $2 OR $3 OR s.class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2)) RETURNING e.session_id`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req), req.body.shown === true, req.params.exampleId]);
+  if (!example) return res.status(404).json({ error: 'Example not found' });
+  events.emit('classpulse:cards_step', { sessionId: req.params.id });
+  res.json({ shown: req.body.shown === true });
 });
 
 // ---------------------------------------------------------------------------
@@ -1140,10 +1225,10 @@ router.post('/sessions/start', async (req, res) => {
 // The next made-up student of a practice run answers the open slide.
 router.post('/sessions/:id/practice-answer', async (req, res) => {
   const { rows: [session] } = await query(
-    "SELECT id, current_page_id FROM classpulse_sessions WHERE id = $1 AND teacher_id = $2 AND is_practice AND status = 'active'",
+    "SELECT s.id, s.current_page_id, s.cards_step, s.lesson_id, l.kind FROM classpulse_sessions s JOIN classpulse_lessons l ON l.id = s.lesson_id WHERE s.id = $1 AND s.teacher_id = $2 AND s.is_practice AND s.status = 'active'",
     [req.params.id, req.user.userId]);
   if (!session) return res.status(404).json({ error: 'Practice run not found' });
-  res.json({ left: await pulseClass.practiceAnswer(session) });
+  res.json({ left: await (session.kind === 'cards' ? cards.practiceStep(session) : pulseClass.practiceAnswer(session)) });
 });
 
 // Websites on the slides that would be blocked for the teacher's students.
@@ -1190,11 +1275,12 @@ router.get('/sessions', async (req, res) => {
 
   const { rows } = await query(
     `SELECT s.id, s.join_code, s.mode, s.status, s.started_at, s.ended_at, s.class_id,
-            l.title AS lesson_title, c.name AS class_name,
+            l.title AS lesson_title, l.kind, c.name AS class_name,
             (SELECT COUNT(*)::int FROM classpulse_session_students
              WHERE session_id = s.id) AS student_count,
             (SELECT COUNT(*)::int FROM classpulse_responses
-             WHERE session_id = s.id) AS response_count
+             WHERE session_id = s.id)
+            + (SELECT COUNT(*)::int FROM classpulse_card_progress WHERE session_id = s.id) AS response_count
      FROM classpulse_sessions s
      LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
      LEFT JOIN classes c ON c.id = s.class_id
@@ -1232,7 +1318,7 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
   const { id: sessionId } = req.params;
 
   const { rows: [session] } = await query(
-    `SELECT s.*, l.title AS lesson_title, c.name AS class_name
+    `SELECT s.*, l.title AS lesson_title, l.kind, c.name AS class_name
      FROM classpulse_sessions s
      LEFT JOIN classpulse_lessons l ON l.id = s.lesson_id
      LEFT JOIN classes c ON c.id = s.class_id
@@ -1290,6 +1376,7 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
     ...(session.class_id && session.status === 'active' ? await pulseClass.whereabouts(session) : { absent: [], elsewhere: {} }),
     pages,
     ink: session.current_page_id ? await inkOn(sessionId, session.current_page_id) : null,
+    ...(session.kind === 'cards' && { cards: await cards.forTeacher(session) }),
     questionAggregates,
     pulseScore,
   });

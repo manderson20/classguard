@@ -786,8 +786,8 @@ function startScheduler() {
       await query("DELETE FROM classpulse_sessions WHERE is_practice AND started_at < NOW() - INTERVAL '12 hours'");
       const days = parseInt(rows[0]?.value, 10);
       if (!days || days <= 0) return;
-      await query(
-        `DELETE FROM classpulse_responses
+      for (const table of ['classpulse_responses', 'classpulse_card_progress', 'classpulse_card_examples']) await query(
+        `DELETE FROM ${table}
          WHERE session_id IN (
            SELECT id FROM classpulse_sessions
            WHERE ended_at IS NOT NULL

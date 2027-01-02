@@ -12,6 +12,25 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.83.0] - 2027-01-02
+
+Flashcards in ClassPulse: make a set, practice it with your class, and see who knows which card.
+
+### Added
+
+- **New Flashcards** in the Lesson Library. A set is in the same library as your lessons, and you start it, practice it, share it and copy it the same way. It opens by itself in a class too.
+- **Paste a List** makes a card from each line, from two columns in a Google Sheet or a list such as **Rain: water that falls**.
+- Students turn the cards over and mark **I Know It** or **Still Learning**. Cards they miss come back until they know them.
+- **Write Examples**: students write or draw an example for a card. You choose which ones the class sees on the back of it, without names.
+- **Students Who Know It** for each card, while the class practices, in the results, and in the set the next time.
+- **Make a Quiz** turns a set into a lesson with a multiple choice question for each card. The wrong choices come from the other cards.
+- A speaker button reads a card aloud, in the language you choose for terms and for meanings. It only uses voices that are on the device, so nothing is sent anywhere, and it is hidden when the device has no voice for the language.
+
+### Upgrade notes
+
+- One migration (364), which also adds flashcards to the help article.
+- No new permissions: **ClassPulse lessons** covers flashcards, and the Zabbix template stays the same. What students marked and wrote is deleted after the same number of days as other ClassPulse answers.
+
 ## [0.82.0] - 2027-01-02
 
 A ClassPulse lesson can follow its Google Slides presentation after you change it.

@@ -6,6 +6,7 @@ import { Icon } from '@mdi/react';
 import { mdiCheckCircleOutline, mdiHandBackRightOutline } from '@mdi/js';
 import api from '../../lib/api';
 import useInk from '../../lib/useInk';
+import CardsPlayer from '../../components/classpulse/CardsPlayer';
 import StudentSlide from '../../components/classpulse/StudentSlide';
 
 // ---------------------------------------------------------------------------
@@ -178,6 +179,9 @@ export default function StudentJoin({ code: given, practice }) {
     };
   }, [socket, joined, session, refreshCurrent, rereadPage]);
 
+  const over = useCallback(() => setSessionEnded(true), []);
+  const flashcards = session?.kind === 'cards';
+
   const submitResponse = useCallback(async (payload) => {
     if (!session) return false;
     setSubmitError(null);
@@ -289,7 +293,8 @@ export default function StudentJoin({ code: given, practice }) {
 
       <div className="px-3 sm:px-4 py-4 sm:py-6 space-y-4">
         {/* Waiting state */}
-        {!currentPage && (
+        {flashcards && joined && <CardsPlayer sessionId={session.id} onEnded={over} />}
+        {!currentPage && !flashcards && (
           <div className="card p-8 text-center max-w-xl mx-auto">
                         <h2 className="text-base font-semibold text-slate-700 mb-1">Waiting for teacher…</h2>
             <p className="text-sm text-slate-400">Your teacher will start the first slide shortly.</p>

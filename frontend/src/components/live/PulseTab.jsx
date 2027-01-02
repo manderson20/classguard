@@ -45,7 +45,7 @@ export default function PulseTab({ classId, mayLaunch }) {
         </div>
         <div className="table-card table-stack">
           <table>
-            <thead><tr><th>Lesson</th><th>Slides</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Lesson</th><th>What’s in It</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {!lessons.length && (
                 <EmptyRow loading={isLoading} columns={3}>No published lessons yet. <Link to="/classpulse/lessons/new" className="font-medium text-primary-700 hover:underline">Make your first one</Link></EmptyRow>
@@ -53,7 +53,7 @@ export default function PulseTab({ classId, mayLaunch }) {
               {lessons.map(l => (
                 <tr key={l.id}>
                   <td className="font-medium text-slate-900">{l.title}{l.subject && <span className="block font-normal text-slate-500">{l.subject}</span>}</td>
-                  <td data-label="Slides">{l.page_count ?? '—'}</td>
+                  <td data-label="What’s in It">{l.kind === 'cards' ? `${l.card_count} flashcards` : `${l.page_count ?? 0} slides`}</td>
                   <td className="md:text-right whitespace-nowrap">
                     {mayLaunch && (
                       <span className="inline-flex items-center gap-4">

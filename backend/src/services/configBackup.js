@@ -97,13 +97,13 @@ const TABLES = [
   'passive_test_classes',
   // Lessons without their imported slide pictures, which are files on disk.
   'classpulse_lessons', 'classpulse_lesson_shares', 'classpulse_pages',
-  'classpulse_questions', 'classpulse_question_options',
+  'classpulse_questions', 'classpulse_question_options', 'classpulse_cards',
 ];
 
 const NOT_BACKED_UP = [
   // Activity and audit history
   'ai_chat_turns', 'ai_conversations', 'audit_log', 'browser_history', 'chat_messages', 'chat_thread_members', 'chat_threads',
-  'classpulse_flags', 'classpulse_ink', 'classpulse_responses', 'classpulse_session_students', 'classpulse_sessions',
+  'classpulse_card_examples', 'classpulse_card_progress', 'classpulse_flags', 'classpulse_ink', 'classpulse_responses', 'classpulse_session_students', 'classpulse_sessions',
   'device_view_audit', 'dns_logs', 'filter_bypass_alerts', 'fleet_sync_log', 'generated_reports',
   'category_imports', 'category_import_items', 'site_reviews',
   'impersonation_audit', 'internet_health_checks', 'ipam_audit', 'ipam_scan_log', 'lockdown_events', 'app_use', 'mac_screen_locks', 'mac_app_blocks', 'staff_override_log', 'screen_lock_history', 'passive_results',

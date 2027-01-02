@@ -524,6 +524,15 @@ const setupSockets = (io) => {
     io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:page_changed', { page });
   });
 
+  // Flashcards: a student marked a card or sent an example, or the teacher changed
+  // what the class does with them
+  events.on('classpulse:cards_changed', ({ sessionId }) => {
+    io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:cards_changed', {});
+  });
+  events.on('classpulse:cards_step', ({ sessionId }) => {
+    io.to([`classpulse:session:${sessionId}`, `classpulse:dashboard:${sessionId}`]).emit('classpulse:cards_step', {});
+  });
+
   // The teacher wrote on the slide
   events.on('classpulse:ink', ({ sessionId, ...ink }) => {
     io.to([`classpulse:session:${sessionId}`, `classpulse:dashboard:${sessionId}`]).emit('classpulse:ink', ink);
