@@ -22,7 +22,7 @@ final class GuideCard {
             panel.backgroundColor = .clear
             panel.hasShadow = true
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-            panel.title = "ClassGuard"
+            panel.title = "ClassHawk"
             panel.contentView = view
             self.panel = panel
             shown = row

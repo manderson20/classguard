@@ -38,7 +38,7 @@ final class GateView: NSView {
         let title = label(text.title, size: 34, weight: .bold)
         let why = label(text.why, size: text.isLock ? 24 : 17, color: NSColor(white: 0.85, alpha: 1))
 
-        let logo = NSImage(named: "logo").map { plate($0, height: text.isLock ? 96 : 52) } ?? NSView()
+        let logo = NSImage(named: "logo").map { logoView($0, height: text.isLock ? 112 : 64) } ?? NSView()
 
         let checklist = NSStackView(views: text.rows.map(row))
         checklist.orientation = .vertical
@@ -86,26 +86,17 @@ final class GateView: NSView {
         for extra in pictures + [logo] where stack.fittingSize.height > bounds.height - 48 { extra.isHidden = true }
     }
 
-    /// The logo is made for a light background.
-    private func plate(_ logo: NSImage, height: CGFloat) -> NSView {
+    /// This one has the colors for a dark background.
+    private func logoView(_ logo: NSImage, height: CGFloat) -> NSView {
         let picture = NSImageView(image: logo)
         picture.imageScaling = .scaleProportionallyUpOrDown
         picture.setAccessibilityElement(false)
         picture.translatesAutoresizingMaskIntoConstraints = false
-        let plate = NSView()
-        plate.wantsLayer = true
-        plate.layer?.backgroundColor = NSColor.white.cgColor
-        plate.layer?.cornerRadius = 12
-        plate.addSubview(picture)
         NSLayoutConstraint.activate([
             picture.heightAnchor.constraint(equalToConstant: height),
             picture.widthAnchor.constraint(equalToConstant: height * logo.size.width / logo.size.height),
-            picture.centerXAnchor.constraint(equalTo: plate.centerXAnchor),
-            picture.centerYAnchor.constraint(equalTo: plate.centerYAnchor),
-            plate.widthAnchor.constraint(equalTo: picture.widthAnchor, constant: 20),
-            plate.heightAnchor.constraint(equalTo: picture.heightAnchor, constant: 16),
         ])
-        return plate
+        return picture
     }
 
     /// A green check mark when it's on, or a button that opens the setting.
@@ -260,16 +251,16 @@ struct CoverText: Equatable {
             case .screenRecording:
                 row.showsSwitch = true
                 row.steps = ["Click Open Settings. A list called Screen & System Audio Recording opens.",
-                             "Find ClassGuard in the list. It has a blue shield.",
+                             "Find ClassHawk in the list. It has a white hawk on blue.",
                              "Click the switch next to it to turn it on.",
                              "If the Mac asks, click Quit & Reopen. This screen comes back by itself."]
             case .turnOnLocation:
                 row.showsSwitch = true
                 row.steps = ["Click Open Settings. A list called Location Services opens.",
-                             "Find ClassGuard in the list. It has a blue shield.",
+                             "Find ClassHawk in the list. It has a white hawk on blue.",
                              "Click the switch next to it to turn it on."]
             case .askLocation:
-                row.steps = ["Click Turn On.", "The Mac asks if ClassGuard may use your location. Click Allow.",
+                row.steps = ["Click Turn On.", "The Mac asks if ClassHawk may use your location. Click Allow.",
                              "If the Mac doesn't ask, click Turn On again."]
             case .allowFilter:
                 row.steps = ["Your school's tech staff can allow this. You can use this Mac without it."]
@@ -312,13 +303,13 @@ final class SwitchPicture: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: width, height: 56) }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .image }
-    override func accessibilityLabel() -> String? { "Picture of the ClassGuard switch turned on in System Settings" }
+    override func accessibilityLabel() -> String? { "Picture of the ClassHawk switch turned on in System Settings" }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor(white: 0.22, alpha: 1).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
         NSImage(named: "AppIcon")?.draw(in: NSRect(x: 12, y: 10, width: 36, height: 36))
-        ("ClassGuard" as NSString).draw(at: NSPoint(x: 58, y: 18), withAttributes: [
+        ("ClassHawk" as NSString).draw(at: NSPoint(x: 58, y: 18), withAttributes: [
             .font: NSFont.systemFont(ofSize: 15, weight: .medium), .foregroundColor: NSColor.white,
         ])
         // The color this Mac's own switches have.

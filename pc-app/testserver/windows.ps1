@@ -121,7 +121,7 @@ query session | Write-Host
 $server = Start-Process "$Build\testserver.exe" -ArgumentList ('k' * 32), $Pictures -PassThru -WindowStyle Hidden
 Start-Sleep 2
 
-$installer = (Get-ChildItem "$Build\ClassGuard_Windows_App_*.exe").FullName
+$installer = (Get-ChildItem "$Build\ClassHawk_Windows_App_*.exe").FullName
 $p = Start-Process $installer -ArgumentList '/quiet' -PassThru -Wait
 if ($p.ExitCode) { Write-Host "the installer ended with $($p.ExitCode)"; exit 1 }
 WaitFor 30 'the installer starts the service, and the PC checks in' { (State).check_in.system -eq 'windows' }

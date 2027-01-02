@@ -28,12 +28,12 @@ func run(command string, args []string) {
 			fail(quiet, windows.Elevate(append([]string{"uninstall"}, args...)))
 			return
 		}
-		if !quiet && !windows.Ask("Remove ClassGuard from this PC? Teachers won't be able to see or lock it any more.", true, false) {
+		if !quiet && !windows.Ask("Remove ClassHawk from this PC? Teachers won't be able to see or lock it any more.", true, false) {
 			return
 		}
 		fail(quiet, windows.Uninstall())
 		if !quiet {
-			windows.Ask("ClassGuard was removed.", false, false)
+			windows.Ask("ClassHawk was removed.", false, false)
 		}
 	default:
 		// The file from the school's server, by double-click or with /quiet.
@@ -52,12 +52,12 @@ func install(args []string) {
 		if quiet {
 			log.Fatal("this file has no school settings in it")
 		}
-		windows.Ask("This file doesn't know your school's server. Download the installer from your ClassGuard server, under Device Fleet > Windows & Linux App.", false, true)
+		windows.Ask("This file doesn't know your school's server. Download the installer from your ClassHawk server, under Device Fleet > Windows & Linux App.", false, true)
 		os.Exit(1)
 	}
 	server, _ := url.Parse(config.ServerURL)
 	if !slices.Contains(args, "--confirmed") {
-		if !quiet && !windows.Ask("Install ClassGuard on this PC?\n\nIt connects to "+server.Hostname()+".", true, false) {
+		if !quiet && !windows.Ask("Install ClassHawk on this PC?\n\nIt connects to "+server.Hostname()+".", true, false) {
 			os.Exit(1)
 		}
 		args = append(args, "--confirmed")

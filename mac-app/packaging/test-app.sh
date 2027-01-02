@@ -81,7 +81,7 @@ let owner = { (w: [String: Any]) in w[kCGWindowOwnerName as String] as? String ?
 if CommandLine.arguments.count == 3 {
     // From front to back.
     let open = windows.indices.contains { i in
-        owner(windows[i]) == CommandLine.arguments[2] && !windows[..<i].contains { owner($0).hasPrefix("ClassGuard") && bounds($0).contains(bounds(windows[i])) }
+        owner(windows[i]) == CommandLine.arguments[2] && !windows[..<i].contains { owner($0).hasPrefix("ClassHawk") && bounds($0).contains(bounds(windows[i])) }
     }
     print(open ? "no" : "yes")
     exit(0)
@@ -92,7 +92,7 @@ case "covering":
     CGGetActiveDisplayList(0, nil, &count)
     var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
     CGGetActiveDisplayList(count, &displays, &count)
-    let covers = windows.filter { ($0[kCGWindowOwnerName as String] as? String)?.hasPrefix("ClassGuard") == true
+    let covers = windows.filter { ($0[kCGWindowOwnerName as String] as? String)?.hasPrefix("ClassHawk") == true
         && ($0[kCGWindowLayer as String] as? Int ?? 0) >= NSWindow.Level.screenSaver.rawValue }.map(bounds)
     print(!displays.isEmpty && displays.allSatisfy { covers.contains(CGDisplayBounds($0)) } ? "yes" : "no")
 case "front": print(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "")
@@ -171,6 +171,8 @@ bundle=/Applications/ClassGuard.app
 [ -x "$bundle/Contents/Library/SystemExtensions/org.classguard.mac.filter.systemextension/Contents/MacOS/ClassGuardFilter" ] ||
   fail "the site filter is missing from the app"
 grep -Eqx '[0-9a-f]{64}' /Library/ClassGuard/device-key || fail "this Mac has no key of its own"
+shown=$(osascript -l JavaScript -e 'ObjC.import("Foundation"); $.NSFileManager.defaultManager.displayNameAtPath("/Applications/ClassGuard.app").js')
+[ "${shown%.app}" = ClassHawk ] || fail "macOS shows the app as $shown"
 until_ok 30 "the Mac checks in by itself" received check-in.json
 python3 - "$work/check-in.json" <<'PY'
 import json, sys

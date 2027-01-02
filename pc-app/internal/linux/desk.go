@@ -356,7 +356,7 @@ func (x *display11) window(parent xproto.Window, box image.Rectangle, events uin
 	err = xproto.CreateWindowChecked(x.Conn, xproto.WindowClassCopyFromParent, w, parent, int16(box.Min.X), int16(box.Min.Y), uint16(box.Dx()), uint16(box.Dy()), 0,
 		xproto.WindowClassInputOutput, x.info.RootVisual, xproto.CwBackPixel|xproto.CwOverrideRedirect|xproto.CwEventMask, []uint32{0x0f1a2e, 1, events}).Check()
 	if err == nil {
-		xproto.ChangeProperty(x.Conn, xproto.PropModeReplace, w, xproto.AtomWmName, xproto.AtomString, 8, 10, []byte("ClassGuard"))
+		xproto.ChangeProperty(x.Conn, xproto.PropModeReplace, w, xproto.AtomWmName, xproto.AtomString, 8, 9, []byte("ClassHawk"))
 	}
 	return w, err
 }

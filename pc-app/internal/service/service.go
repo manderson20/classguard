@@ -256,7 +256,7 @@ func (s *Service) tellAgent() {
 }
 
 func (s *Service) about() string {
-	about := "ClassGuard is on. During class, teachers can see this screen and lock it."
+	about := "ClassHawk is on. During class, teachers can see this screen and lock it."
 	if l := s.logs[s.session.User]; l != nil && l.Rule.Record {
 		about += " Your school can also see which apps are used, and when."
 	}

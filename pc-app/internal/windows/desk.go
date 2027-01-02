@@ -605,7 +605,7 @@ func (l *lockDesktop) cover() {
 	var all []*window
 	var first uintptr
 	for _, d := range l.shown {
-		w := newWindow("ClassGuard", wsExTopmost|wsExToolWindow, d.box, l.on(d.main))
+		w := newWindow("ClassHawk", wsExTopmost|wsExToolWindow, d.box, l.on(d.main))
 		if w == nil {
 			continue
 		}

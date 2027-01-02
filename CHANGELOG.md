@@ -24,6 +24,7 @@ During a lockdown test, Macs and Windows and Linux computers close every app exc
 
 ### Changed
 
+- ClassGuard is becoming **ClassHawk**. The Mac, Windows and Linux apps have the new name and logo: the app's name and icon, the lock and setup screens, messages, the menu bar or tray, and the names of the downloads and the Mac profile. Installed apps update as before. Folders, services and IDs keep their old names. The website filter for Macs is version 1.1, only for its name.
 - On Linux, ClassGuard now also finds the apps whose windows don't say which program they belong to. Before, blocking those apps didn't work.
 - The Mac app's setup screen says **Website Filter** in Title Case.
 

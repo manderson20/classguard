@@ -94,7 +94,7 @@ func SignedText(version, platform, sha256 string) []byte {
 func CheckDownload(file []byte, o Offer, platform, releaseKey string) error {
 	key, err := base64.StdEncoding.DecodeString(releaseKey)
 	if err != nil || len(key) != ed25519.PublicKeySize {
-		return fmt.Errorf("this copy of ClassGuard can't check updates, because it was built without a release key")
+		return fmt.Errorf("this copy of ClassHawk can't check updates, because it was built without a release key")
 	}
 	sum := sha256.Sum256(file)
 	signature, err := base64.StdEncoding.DecodeString(o.Signature)

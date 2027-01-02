@@ -123,7 +123,7 @@ func pictures(args []string) error {
 		"lock-small-display": draw(small, image.Pt(1366, 768), 1),
 		"notice-blocked-app": screen.Notice("Roblox is blocked by your teacher right now.", 2),
 		"notice-chrome-only": screen.Notice("Your school allows only Google Chrome, so Mozilla Firefox was closed.", 2),
-		"notice-about":       screen.Notice("ClassGuard is on. During class, teachers can see this screen and lock it. Your school can also see which apps are used, and when.", 2),
+		"notice-about":       screen.Notice("ClassHawk is on. During class, teachers can see this screen and lock it. Your school can also see which apps are used, and when.", 2),
 		"icon":               screen.Icon(256, false), "icon-watched": screen.Icon(256, true),
 	} {
 		file, err := os.Create(filepath.Join(args[0], name+".png"))

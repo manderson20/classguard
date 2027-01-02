@@ -60,7 +60,7 @@ function InstallCard({ info, mayEdit }) {
     setError(null);
     downloadFile(`/pc-app/installer/${system}`, name).catch(err => setError(err.message));
   };
-  const windowsFile = `ClassGuard_Windows_App_v${info.version}.exe`;
+  const windowsFile = `ClassHawk_Windows_App_v${info.version}.exe`;
 
   if (!info.version || !info.server_url) {
     return (

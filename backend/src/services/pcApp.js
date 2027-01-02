@@ -59,12 +59,12 @@ function windowsInstaller(config) {
 // Every value in here is a URL origin or hex, so none can contain a quote.
 function linuxInstaller(config) {
   return `#!/bin/sh
-# Installs or updates ClassGuard for Linux from your ClassGuard server.
+# Installs or updates ClassHawk for Linux from your ClassHawk server.
 # Run it with: sudo sh install-classguard.sh
 # Keep this file private. It contains your enrollment key.
 set -eu
 [ "$(id -u)" -eq 0 ] || { echo "Run this with sudo."; exit 1; }
-[ "$(uname -m)" = x86_64 ] || { echo "ClassGuard needs a computer with an Intel or AMD processor (64-bit)."; exit 1; }
+[ "$(uname -m)" = x86_64 ] || { echo "ClassHawk needs a computer with an Intel or AMD processor (64-bit)."; exit 1; }
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -81,7 +81,7 @@ CLASSGUARD_SERVER='${config.server_url}' CLASSGUARD_KEY='${config.enrollment_key
 }
 
 const installers = {
-  windows: (config) => ({ content: windowsInstaller(config), name: `ClassGuard_Windows_App_v${release.version}.exe`, type: 'application/vnd.microsoft.portable-executable' }),
+  windows: (config) => ({ content: windowsInstaller(config), name: `ClassHawk_Windows_App_v${release.version}.exe`, type: 'application/vnd.microsoft.portable-executable' }),
   linux:   (config) => ({ content: linuxInstaller(config), name: 'install-classguard.sh', type: 'text/x-shellscript' }),
 };
 
