@@ -106,7 +106,6 @@ say(JSON.stringify(await windows()));
 await openWindow(OTHER);
 await sleep(1);
 say(JSON.stringify(await windows().catch(err => err.message)));
-if (process.env.LOOK) execFileSync('bash', ['-c', process.env.LOOK], { stdio: 'inherit' });
 await start();
 await check('the test opens by itself, and everything else closes', onTest());
 await check('pictures in questions load', () => page(FORM).evaluate(() => document.querySelector('#picture').naturalWidth > 0));
@@ -117,7 +116,8 @@ await check('a new tab closes', async () => told('new_tab')() && onTest()());
 await openWindow(OTHER);
 await check('a new window closes', async () => told('new_window')() && onTest()());
 await act(() => self.chrome.windows.getAll().then(([w]) => self.chrome.windows.update(w.id, { state: 'minimized' })));
-await check('a minimized window comes back', async () => told('focus_loss')() && onTest()());
+// A Mac can't minimize a full-screen window: it only leaves full screen.
+await check('a minimized window comes back', async () => (told('focus_loss')() || (process.platform === 'darwin' && told('fullscreen_exit')())) && onTest()());
 await sleep(3.5);
 server.events.length = 0;
 await act(() => self.chrome.windows.getAll().then(([w]) => self.chrome.windows.update(w.id, { state: 'normal' })));
