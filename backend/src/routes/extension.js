@@ -61,6 +61,11 @@ fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 const router     = Router();
 
+// The extension can be installed for staff too, and older ones send everything they
+// see. What a page shows, its address and pictures of it are only kept of students.
+// Anyone else gets this answer, and nothing is saved or passed on.
+const ofStudents = (answer) => (req, res, next) => (req.user.role === 'student' ? next() : res.json(answer));
+
 // ---------------------------------------------------------------------------
 // POST /api/v1/extension/auth
 // Exchange a Google OAuth access token (from chrome.identity.getAuthToken) for
@@ -218,7 +223,7 @@ router.post('/heartbeat', authenticate, async (req, res) => {
   deviceProtection.sawChromebook({ deviceId: req.body.device_id, version: req.body.extension_version, userId: studentId })
     .catch(err => console.error('[device-protection]', err.message));
 
-  if (idleState) {
+  if (idleState && req.user.role === 'student') {
     recordScreenTimeHeartbeat(studentId, deviceId, idleState).catch(
       err => console.error('[screen-time]', err.message)
     );
@@ -403,7 +408,7 @@ router.post('/lockdown/:sessionId/event', authenticate, async (req, res) => {
 // uses, so it's passed through directly instead of re-derived here.
 // ---------------------------------------------------------------------------
 const BLOCK_PAGE_REASONS = { lesson: 'lesson_mode', penalty: 'penalty_box', lockdown: 'lockdown', 'google-lens': 'google_lens' };
-router.post('/tab-event', authenticate, async (req, res) => {
+router.post('/tab-event', authenticate, ofStudents({ ok: true, requestScreenshot: false, inActiveLesson: false }), async (req, res) => {
   const { url, title = '', event = 'navigation', is_direct_ip = false, blocked = false, block_reason: chromeReason } = req.body;
   if (!url) return res.status(400).json({ error: 'url required' });
 
@@ -471,15 +476,13 @@ router.post('/tab-event', authenticate, async (req, res) => {
   if (event === 'navigation' && !is_direct_ip && action !== 'blocked' && hostname) {
     try {
       const category = await getCategoryForDomain(hostname);
-      if (req.user.role === 'student') {
-        // Chrome asked before the page opened (may-open), unless the server
-        // couldn't be reached then or the extension is an older one.
-        const may = await passiveMode.mayOpen(studentId, url, ip);
-        site = may.blocked ? { block: { host: hostname, byTeacher: may.byTeacher } } : await siteReview.onVisit({ studentId, hostname, category, ip });
-      }
+      // Chrome asked before the page opened (may-open), unless the server
+      // couldn't be reached then or the extension is an older one.
+      const may = await passiveMode.mayOpen(studentId, url, ip);
+      site = may.blocked ? { block: { host: hostname, byTeacher: may.byTeacher } } : await siteReview.onVisit({ studentId, hostname, category, ip });
       // The site check decides which unknown sites need a picture. Without it,
       // every one gets one.
-      if (category ? HIGH_RISK_CATEGORIES.has(category) && !site.block : site.off || req.user.role !== 'student') {
+      if (category ? HIGH_RISK_CATEGORIES.has(category) && !site.block : site.off) {
         const { rows: recent } = await query(
           `SELECT 1 FROM screenshots WHERE student_id = $1 AND url = $2
            AND created_at > NOW() - INTERVAL '${PROACTIVE_SAME_URL_THROTTLE_MS / 1000} seconds' LIMIT 1`,
@@ -494,7 +497,7 @@ router.post('/tab-event', authenticate, async (req, res) => {
   }
 
   // Passive mode: this page opened, but would ClassGuard have blocked it?
-  const would = event === 'navigation' && !is_direct_ip && blocked !== true && req.user.role === 'student' && await isOn(studentId)
+  const would = event === 'navigation' && !is_direct_ip && blocked !== true && await isOn(studentId)
     ? await passiveMode.checkVisit(studentId, url, ip).catch(() => null) : null;
 
   // Write to Redis stream — drained to browser_history by
@@ -780,7 +783,7 @@ router.get('/build-config', authenticate, requirePermission('integrations.view')
 // Returns the active keyword list for in-extension content scanning.
 // Returned as a compact array — extension does local matching, never sends text.
 // ---------------------------------------------------------------------------
-router.get('/keywords', authenticate, async (req, res) => {
+router.get('/keywords', authenticate, ofStudents([]), async (req, res) => {
   const { rows } = await query(
     `SELECT keyword, category FROM content_keywords WHERE is_active = true ORDER BY keyword`
   );
@@ -849,7 +852,7 @@ router.delete('/keywords/:id', authenticate, requirePermission('safety_alerts'),
 // About what a page with flagged words on every visit causes in a busy hour.
 const pictures = new Allowance({ burst: 40, perSecond: 0.05 });
 
-router.post('/screenshot', authenticate, async (req, res) => {
+router.post('/screenshot', authenticate, ofStudents({ ok: true, id: null, kept: false }), async (req, res) => {
   const { data_url, url, title, trigger = 'manual', trigger_detail, site_review, alert_id } = req.body;
   const noPicture = data_url === null && !site_review && !alert_id && ['content_violation', 'risky_category'].includes(trigger);
 
@@ -1319,7 +1322,7 @@ function sanitizeTabs(tabs) {
     }));
 }
 
-router.post('/liveview-frame', authenticate, async (req, res) => {
+router.post('/liveview-frame', authenticate, ofStudents({ ok: true }), async (req, res) => {
   const { data_url, url, title, size, tabs } = req.body;
   if (!data_url || !/^data:image\/(png|jpeg|webp);base64,/.test(data_url)) {
     return res.status(400).json({ error: 'invalid data_url format' });
