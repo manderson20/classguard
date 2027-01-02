@@ -74,6 +74,9 @@ as_student xterm & sleep 3
 wait_for 2 'it opens again when the block is over' pgrep -u "$student" -x xterm
 
 # What a lockdown test turns on, besides the lock in Chrome.
+# GitHub's machines let everyone write in /opt, and then ClassGuard doesn't trust
+# that this is Chrome.
+stat -c '%A %U %n' /opt/google/chrome/chrome; chmod 755 /opt/google/chrome/chrome
 as_student firefox >/dev/null 2>&1 &
 wait_for 40 'another browser opens' pgrep -u "$student" -x 'firefox|firefox-bin'
 tell '{"control":{"chrome_only":true}}'
