@@ -14,6 +14,7 @@ const { ACCOUNT_TYPES, can, getAccess, invalidateAccess } = require('../services
 const signIns = require('../services/signIns');
 const { hashPassword } = require('../services/passwordHash');
 const places = require('../services/places');
+const staffFilter = require('../services/staffFilter');
 const { schoolsForUsers, setManualSchools, recompute } = require('../services/schools');
 
 const router = Router();
@@ -47,8 +48,10 @@ async function setExtraRoles(client, userId, roleIds) {
 // GET /api/v1/users/me/effective-policy
 // Shorthand used by the Chrome extension (avoids needing to know own user ID)
 router.get('/me/effective-policy', authenticate, async (req, res) => {
+  // Staff only have the filter for away from school. school_device: the computer is
+  // the school's, which only Chrome can tell.
   if (req.user.role !== 'student') {
-    return res.status(400).json({ error: 'Effective policy only applies to students' });
+    return res.json(await staffFilter.policyFor(req.user.userId, { ip: req.ip, schoolDevice: req.query.school_device === '1' }));
   }
   // From the device's address, never from what the device says.
   const policy = await resolvePolicy(req.user.userId, await locationOf(req.ip));

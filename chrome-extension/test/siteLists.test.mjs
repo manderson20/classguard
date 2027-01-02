@@ -20,7 +20,9 @@ globalThis.chrome = {
 };
 globalThis.__BACKEND_URL__ = 'https://classguard.example';
 let now = '', answers = {}, asked = [];
+let sent = '';
 globalThis.fetch = async (_, { body }) => {
+  sent = JSON.parse(body).url;
   const host = new URL(JSON.parse(body).url).hostname;
   asked.push(host);
   if (answers[host] === 'busy') return new Response('{}', { status: 429 });
@@ -101,4 +103,15 @@ test('policies that inherit: a part the district closes of a site it allows is a
   const result = [];
   for (const host of ['sub.hole.example', 'deep.sub.hole.example', 'hole.example', 'open.sub.hole.example']) result.push(await open(host, policy));
   assert.deepEqual(result, ['policy', 'policy', 'not asked', 'not asked']);
+});
+
+test('staff: the server hears which website, never which page', async () => {
+  reset();
+  now = 'news.example';
+  const page = { tabId: 1, url: 'https://news.example/private/page?q=words' };
+  await checkOpening(page, { mode: 'open', staff: true }, async () => {});
+  await checkOpening(page, { mode: 'standard', staff: true }, async () => {});
+  assert.equal(sent, 'https://news.example/');
+  await checkOpening({ ...page, url: 'https://other.example/a' }, { mode: 'standard' }, async () => {});
+  assert.equal(sent, 'https://other.example/a', 'for students page rules need the whole address');
 });

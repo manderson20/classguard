@@ -5,6 +5,11 @@
       "title": "ClassHawk Server URL",
       "description": "The HTTPS URL of your ClassHawk server (e.g. https://classguard.yourschool.edu). Must not have a trailing slash.",
       "type": "string"
+    },
+    "schoolDevice": {
+      "title": "This computer belongs to the school",
+      "description": "Set to true on the school's own Macs and PCs, for the whole computer and not for an account. The staff filter only works there and on managed Chromebooks.",
+      "type": "boolean"
     }
   }
 }

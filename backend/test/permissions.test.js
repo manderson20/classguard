@@ -46,6 +46,8 @@ const NO_PERMISSION_NEEDED = new Set([
   'POST /extension/site-check',
   'POST /extension/attempt',
   'POST /extension/may-open',
+  'POST /extension/staff-blocked',
+  'POST /extension/staff-request',
   'POST /extension/image-hit',
   'POST /extension/override',
   'POST /extension/raise-hand',

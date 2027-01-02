@@ -12,6 +12,7 @@ const siteAccess = require('../services/siteAccess');
 const places = require('../services/places');
 const { Allowance } = require('../services/fairUse');
 const unblockNotices = require('../services/unblockNotices');
+const staffFilter = require('../services/staffFilter');
 
 // Authenticated admin middleware
 const adminAuth = [authenticate, requirePermission('unblock_requests')];
@@ -223,7 +224,7 @@ router.get('/pending-count', ...inPlaces, async (req, res) => {
 
 // Answers Chrome has shown to the person signed in.
 router.post('/answers/seen', authenticate, async (req, res) => {
-  await unblockNotices.markSeen(req.user.userId, req.body.ids);
+  await (req.user.role === 'student' ? unblockNotices : staffFilter).markSeen(req.user.userId, req.body.ids);
   res.json({ ok: true });
 });
 

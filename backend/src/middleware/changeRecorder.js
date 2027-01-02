@@ -29,6 +29,7 @@ const NAMES = [
   [/^\/dhcp\/reservations\//, 'dhcp_reservations', 'hostname'], [/^\/network\/controllers\//, 'network_controllers', 'name'],
   [/^\/radius\/nas\//, 'radius_nas', 'name'], [/^\/unblock-requests\//, 'unblock_requests', 'domain'], [/^\/school-filters\//, 'teacher_scenes', 'name'],
   [/^\/dns\/zones\//, 'dns_zones', 'name'], [/^\/dns\/records\//, 'dns_zone_records', 'name'], [/^\/site-reviews\//, 'site_reviews', 'host'],
+  [/^\/staff-filter\/sites\//, 'staff_filter_sites', 'host'], // not a request: which site somebody asked for stays on its page
   [/^\/bell-schedule\/schedules\//, 'bell_schedules', 'name'], [/^\/roster\/oneroster\/sources\//, 'oneroster_sources', 'name'],
 ];
 const ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i;
@@ -93,6 +94,8 @@ const SAID = {
   'POST backup/screenshots/restore': 'Restored screenshots', 'POST backup/scheduled/run': 'Ran the planned backup', 'DELETE backup/scheduled/:name': 'Deleted a backup',
   'POST backup/restore-points/:id/restore': 'Went back to a restore point', 'POST security/scan/run': 'Ran a security scan', 'POST reports/filtering/send': 'Sent the filtering report',
   'PUT reports/filtering': 'Changed who gets the filtering report', 'POST lost-mode/:key/action': 'Changed Lost Mode', 'POST filter-bypass/:id/resolve': 'Resolved a filter bypass alert', 'POST filter-bypass/run': 'Checked for filter bypass',
+  'POST staff-filter/turn-on': 'Turned on the Staff Filter', 'POST staff-filter/turn-off': 'Turned off the Staff Filter', 'PUT staff-filter/categories': 'Changed the categories of the Staff Filter', 'POST staff-filter/sites': 'Added a site to the Staff Filter', 'DELETE staff-filter/sites/:id': 'Removed a site from the Staff Filter',
+  'DELETE staff-filter/requests/:id/open': 'Closed a site that was open for a staff member', 'PUT staff-filter/notices': 'Changed who is emailed about staff requests',
   'PUT lockdown/apps': 'Changed which apps stay open during a lockdown test',
   'POST api-tokens/:id/regenerate': 'Replaced an API token', 'POST mac-app/devices/update': 'Updated Macs', 'POST pc-app/devices/update': 'Updated PCs',
   'POST mac-app/devices/:serial/reset-key': 'Reset the key of a Mac', 'POST pc-app/devices/:serial/reset-key': 'Reset the key of a PC',

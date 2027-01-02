@@ -191,6 +191,13 @@ async function chromeBlocks(studentId, address, ip, { school = true, place = nul
   return { byTeacher: false, reason: school ? await chromeReason(href, host, schoolRules(policy), allowed, LOOKUP) : null };
 }
 
+// The same for a policy that isn't a student's (staffFilter.js).
+async function reasonUnder(policy, address) {
+  const { href, hostname } = new URL(address);
+  const { allowed } = await sharedRules();
+  return chromeReason(href, hostname.toLowerCase().replace(/\.$/, ''), policy, allowed, LOOKUP);
+}
+
 // Which rule made Chrome stop a page, for the history. null if the policy
 // changed since.
 const whyChromeBlocked = async (...args) => (await chromeBlocks(...args)).reason;
@@ -420,4 +427,4 @@ async function setTestClass(classId, testing, userId) {
 const clear = () => query('DELETE FROM passive_results');
 const prune = () => query('DELETE FROM passive_results WHERE day < CURRENT_DATE - $1::int', [KEEP_DAYS]);
 
-module.exports = { chromeReason, networkReason, matchesFilter, wouldBlock, checkVisit, whyChromeBlocked, mayOpen, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };
+module.exports = { chromeReason, reasonUnder, networkReason, matchesFilter, wouldBlock, checkVisit, whyChromeBlocked, mayOpen, recordVisits, recordLookups, list, csv, policies, compare, testClasses, findClasses, setTestClass, clear, prune };

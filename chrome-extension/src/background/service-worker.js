@@ -16,6 +16,7 @@ import { checkOpening, forgetBlocked, forgetIfChanged, rememberBlocked } from '.
 import { connectSocket, disconnectSocket, isConnected } from '../lib/socket.js';
 import { followIdleSetting, recordScreenTime, screenTimeSent, screenTimeToSend } from '../lib/screenTime.js';
 import { deviceId } from '../lib/deviceId.js';
+import { isSchoolDevice } from '../lib/schoolDevice.js';
 import { showUnblockAnswers } from '../lib/unblockAnswers.js';
 import { limitTabs, openClassPages, openTab as createTab, showTab } from '../lib/classTools.js';
 import { flushAlerts, sendAlert } from '../lib/alertQueue.js';
@@ -192,7 +193,7 @@ async function syncPolicy(jwtOverride) {
   }
 
   try {
-    const policy = await followTest(await apiFetch('/users/me/effective-policy', { jwt }));
+    const policy = await followTest(await apiFetch(`/users/me/effective-policy${await isSchoolDevice() ? '?school_device=1' : ''}`, { jwt }));
     await forgetIfChanged(await getCachedPolicy(), policy);
     await chrome.storage.local.set({
       [POLICY_CACHE_KEY]:   policy,
@@ -539,6 +540,7 @@ async function onBeforeNavigate(details) {
   if (!jwt) return;
 
   const policy  = await getCachedPolicy();
+  if (policy?.staff) return;
   const blocked = policy?.block_direct_ip === true;
 
   apiFetch('/extension/tab-event', {
@@ -559,12 +561,16 @@ async function checkSearchUrl({ tabId, frameId, url }) {
   }).catch(() => {}); // tab already closed
 }
 
+// Anyone who isn't a student. The server wouldn't save what they open either.
+const isStaff = async () => (await getCachedPolicy())?.staff === true;
+
 async function onTabUpdated(tabId, changeInfo, tab) {
   if (changeInfo.status !== 'complete') return;
   if (!tab.url || !tab.url.startsWith('http')) return;
 
   const jwt = await getStoredJWT();
   if (!jwt) return;
+  if (await isStaff()) return; // what staff open isn't reported
 
   // The backend may ask for a screenshot right here — a proactive
   // ("risky_category") check on the domain itself, independent of the
@@ -789,14 +795,11 @@ async function sendHeartbeat() {
   if (!jwt) return;
 
   try {
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     const screenTime = await screenTimeToSend();
     const reply = await apiFetch('/extension/heartbeat', {
       method: 'POST',
       jwt,
       body: {
-        url:    tab?.url   || null,
-        title:  tab?.title || null,
         socket: isConnected(),
         screen_time: screenTime,
         device_id:   await deviceId(),
@@ -833,10 +836,13 @@ async function setAiChatRecording(on) {
 // The block page reports a try. If the server no longer blocks a site that was
 // only remembered here, such as after someone allowed it, the page opens after all.
 async function blockedVisit({ url, reason }, tab) {
-  const reply = await apiFetch('/extension/tab-event', {
-    method: 'POST',
-    body: { url: String(url).slice(0, 2000), blocked: true, block_reason: reason },
-  });
+  // For staff only the website, which is counted and not saved.
+  const reply = await (await isStaff()
+    ? apiFetch('/extension/staff-blocked', { method: 'POST', body: { url: `${new URL(url).origin}/` } })
+    : apiFetch('/extension/tab-event', {
+      method: 'POST',
+      body: { url: String(url).slice(0, 2000), blocked: true, block_reason: reason },
+    }));
   if (reply?.stillBlocked === false && await forgetBlocked(new URL(url).hostname)) {
     await syncPolicy();
     await chrome.tabs.update(tab.id, { url });
@@ -999,7 +1005,7 @@ async function handleMessage(msg, sender) {
       const serverUrl = await getServerUrl();
       if (!serverUrl) return { error: 'Server not configured' };
       try {
-        const res = await fetch(`${serverUrl}/api/v1/unblock-requests`, {
+        const res = await fetch(`${serverUrl}/api/v1/${await isStaff() ? 'extension/staff-request' : 'unblock-requests'}`, {
           method:  'POST',
           headers: {
             'Content-Type': 'application/json',

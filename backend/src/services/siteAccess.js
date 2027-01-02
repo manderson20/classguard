@@ -257,7 +257,7 @@ async function close(id, { mayWide = false, within = null } = {}) {
 const prune = () => query(`DELETE FROM site_access WHERE expires_at < NOW()`);
 
 module.exports = {
-  CLOSEST_POLICY,
+  CLOSEST_POLICY, endOf,
   mustStayBlocked, openFor, openForPolicy, stillOpen, approve, openWithCode, list, close, prune,
   policiesFor, reach, isWide, WIDE_NEEDS,
 };

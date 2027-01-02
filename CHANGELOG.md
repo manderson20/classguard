@@ -12,6 +12,30 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.100.0] - 2027-01-02
+
+**Staff Filter**: block sites for staff in Chrome when a school computer is away from school. It is off until you turn it on.
+
+### Added
+
+- **Policies & Safety > Staff Filter** blocks the adult category. Add more categories, block a site for all staff, or keep one open. Everything else stays open, and student policies never apply to staff.
+- It only works away from school, and only on the school's own computers. Managed Chromebooks are recognized. For Macs and Windows PCs, the **School Computers** tab has a file to send with your device management. Other computers are skipped.
+- It never locks anything: no lock screens, Penalty Box, lessons, tests or Live View for staff.
+- Blocked pages are only counted per day, without names or sites.
+- Staff can ask for a blocked site from the block page. Someone with permission opens it for that person for an hour, four hours, the rest of the day or 7 days, and can close it sooner. Emails about new requests don't say who asked or for which site.
+- Permissions **Staff Filter** (View, Edit) and **Staff Filter: Requests** (View, Edit). The built-in Admin role gets the first one with the update, but not the second, because it shows which staff member asked for which site. Extra roles get neither.
+
+### Changed
+
+- Chrome extension 0.0.55 no longer sends the pages that staff open, and no longer sends the address and title of the open page with its regular sign of life, for anyone. ClassHawk didn't use those.
+
+### Upgrade notes
+
+- Two migrations (441 and 442): the staff filter and its help article.
+- Tell your staff before you turn it on. The extension has to be installed for their accounts in Google Admin.
+- Not tried yet on a real Chromebook, Mac or Windows PC.
+- It works in Chrome only. No setting here replaces advice from your school's attorney.
+
 ## [0.99.1] - 2027-01-02
 
 What the Chrome extension sees is **only saved for students**, also when the extension is installed for staff.
