@@ -4,7 +4,14 @@ const OPENED_KEY = 'cg_class_opened'; // { id, urls } for the class going on
 
 // Called after every policy sync. Each website opens once per class, so closing
 // it is fine and a student who arrives late still gets it.
-export async function openClassPages(policy) {
+export function openClassPages(policy) {
+  // One after the other: a ClassPulse lock looks for the lesson's tab after this
+  last = last.then(() => openMissing(policy)).catch(() => {});
+  return last;
+}
+let last = Promise.resolve();
+
+async function openMissing(policy) {
   const urls = policy?.mode === 'lockdown' || policy?.mode === 'penalty_box' ? [] : policy?.lessonOpenUrls || [];
   const id = policy?.lessonSessionId;
   if (!id || !urls.length) return;
@@ -17,6 +24,15 @@ export async function openClassPages(policy) {
   // A lock that came with a ClassPulse lesson may have opened it already.
   const open = (await chrome.tabs.query({})).map(t => t.pendingUrl || t.url || '');
   for (const url of next.filter(u => !open.includes(u))) await openTab({ url, active: url === next[0] });
+}
+
+// Shows the tab that has this address, and opens one only if there is none.
+export async function showTab(url) {
+  const at = t => t.pendingUrl || t.url || '';
+  const open = (await chrome.tabs.query({})).find(t => at(t).startsWith(url));
+  if (!open) return openTab({ url });
+  await chrome.tabs.update(open.id, { active: true }).catch(() => {});
+  if (open.windowId !== undefined) await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
 }
 
 // Opens a tab for the teacher, which the limit below lets through.

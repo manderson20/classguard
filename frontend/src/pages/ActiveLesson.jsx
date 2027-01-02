@@ -142,7 +142,6 @@ export default function ActiveLesson() {
   const closeTab = useMutation(act(ids => api.post('/extension/close-tab-request', { student_ids: ids, class_id: classId })));
   const chat = useMutation(act(id => api.post('/chat/threads', { student_ids: [id], type: 'direct', class_id: classId }), thread => setOpen({ kind: 'chat', id: thread.id })));
   const endTest = useMutation(act(id => api.delete(`/lockdown/${id}`), () => qc.invalidateQueries({ queryKey: ['lockdown-active', classId] })));
-  const launch = useMutation(act(id => api.post('/classpulse/sessions/start', { lesson_id: id, class_id: classId, mode: 'teacher_paced' }), s => navigate(`/classpulse/sessions/${s.id}/teach`)));
 
   const tabs = [['screens', may.screens ? 'Screens' : 'Students'], may.activity && ['timelines', 'Timelines'], may.shots && ['screenshots', 'Screenshots'], may.chat && ['chat', 'Chat'], may.lessons && ['classpulse', 'ClassPulse']].filter(Boolean);
   const tab = tabs.find(([id]) => id === params.get('tab'))?.[0] || 'screens';
@@ -314,7 +313,7 @@ export default function ActiveLesson() {
       {tab === 'timelines' && <TimelinesTab classId={classId} members={members} onHistory={student => setOpen({ kind: 'history', student })} />}
       {tab === 'screenshots' && <ScreenshotsTab classId={classId} lesson={lesson} />}
       {tab === 'chat' && <ChatTab classId={classId} chatOn={cls.student_chat} socket={socket} selfId={user?.id} />}
-      {tab === 'classpulse' && <PulseTab classId={classId} launching={launch.isPending} mayLaunch={pulseIn(user, cls, 'lessons.edit')} onLaunch={id => launch.mutate(id)} />}
+      {tab === 'classpulse' && <PulseTab classId={classId} mayLaunch={pulseIn(user, cls, 'lessons.edit')} />}
 
       {open?.kind === 'time' && <ChangeTimeModal cls={cls} classId={classId} lesson={lesson} onClose={close} onDone={() => { close(); refresh(); }} />}
       {open?.kind === 'end' && <ConfirmModal title="End This Class?" text="Students go back to the school’s filtering, and locked screens open again." label="End Class" run={end} onClose={close} />}

@@ -13,6 +13,7 @@ const { teacherOwnsStudent } = require('../services/teacherRoster');
 const places = require('../services/places');
 const { includesNeverLocked } = require('../services/neverLocked');
 const { recordScreenLock, wasUnlocked } = require('../services/screenLock');
+const { missedLock, onLesson } = require('../services/classpulseClass');
 const lockHistory = require('../services/lockHistory');
 const { maySeeClass, seesInClass } = require('../services/classReach'); // the same as routes/classes.js
 const { Allowance } = require('../services/fairUse');
@@ -94,7 +95,12 @@ const setupSockets = (io) => {
       socket.join(`account:${socket.user.impersonatedBy?.id || userId}`);
     } else {
       // In case the screen was unlocked while this device was offline.
-      wasUnlocked(userId).then(yes => { if (yes) socket.emit('lock:release'); }).catch(() => {});
+      wasUnlocked(userId).then(async (yes) => {
+        if (yes) return socket.emit('lock:release');
+        // Or locked to a ClassPulse lesson that is still going on.
+        const lock = await missedLock(userId);
+        if (lock) socket.emit('lock:engage', lock);
+      }).catch(() => {});
     }
 
     socket.join(noticeRooms(socket.user));
@@ -322,9 +328,13 @@ const setupSockets = (io) => {
           if (!sessionId) continue;
 
           const offtaskKey = `classpulse:session:${sessionId}:offtask`;
-          const onPulsePage = typeof url === 'string' && url.includes('/pulse/');
+          const onPulsePage = onLesson(url);
+          if (event !== 'closed') io.to(`classpulse:dashboard:${sessionId}`).emit('classpulse:where', { studentId, page: onPulsePage ? null : { title, url } });
 
-          if (onPulsePage) {
+          // Students who may use other tabs are only off task on a page that
+          // counts as that in the class too
+          const { rows: [session] } = await query('SELECT classroom_lock_enabled AS locked FROM classpulse_sessions WHERE id = $1', [sessionId]);
+          if (onPulsePage || (!session?.locked && !offTaskSince)) {
             await redis.hdel(offtaskKey, studentId);
           } else {
             await redis.hset(offtaskKey, studentId, String(Date.now()));

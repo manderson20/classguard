@@ -5,6 +5,7 @@ import { useSocket } from '../../contexts/SocketContext';
 import api from '../../lib/api';
 import useInk from '../../lib/useInk';
 import { DrawingGrid, MarkersOnSlide, NumberBars } from '../../components/classpulse/AnswerViews';
+import JoinCode from '../../components/classpulse/JoinCode';
 import SlideBox, { Drawing, useSlidePicture } from '../../components/classpulse/SlideBox';
 
 // Classroom display screen view ("Show to Class") — a clean, anonymous, full-screen results
@@ -89,6 +90,7 @@ function BigBars({ options, total }) {
 export default function PresentSession() {
   const { id: sessionId } = useParams();
   const { socket } = useSocket();
+  const [showCode, setShowCode] = useState(false);
   const [liveResponses, setLiveResponses] = useState({}); // { questionId: [payload] }
 
   const { data: dashboard, refetch, dataUpdatedAt } = useQuery({
@@ -151,7 +153,6 @@ export default function PresentSession() {
   const [ink] = useInk(sessionId, currentPage?.id, dashboard?.ink, refetch);
   const onBoard = id => session?.board_question_ids?.includes(id);
   const answersOnSlide = questionAggregates?.some(a => (a?.question.type === 'drag' && a.responses.length) || (a?.question.type === 'draw' && onBoard(a.question.id)));
-  const joinCode = session?.join_code?.toUpperCase() ?? '';
   const joinedCount = students?.length ?? 0;
 
   if (dashboard && session?.status === 'ended') {
@@ -164,18 +165,20 @@ export default function PresentSession() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Header — the join code is the star; students need to read it from
-          the back row */}
+      {/* A lesson in a class opens by itself. Without one, students read the code
+          from the back row. */}
       <header className="bg-primary-600 text-white px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 flex-shrink-0">
         <div className="min-w-0">
           <p className="text-primary-200 text-sm">{session?.class_name || 'ClassPulse'}</p>
           <h1 className="text-xl font-bold truncate">{session?.lesson_title || 'Live Session'}</h1>
         </div>
         <div className="flex items-center gap-6 flex-shrink-0">
-          <div className="sm:text-right">
-            <p className="text-primary-200 text-xs tracking-wide">Join at {window.location.host}/pulse</p>
-            <p className="font-mono font-black text-4xl tracking-[0.3em]">{joinCode}</p>
-          </div>
+          {session && (!session.class_id || showCode) && <div className="sm:text-right"><JoinCode dark code={session.join_code} /></div>}
+          {session?.class_id && (
+            <button type="button" onClick={() => setShowCode(s => !s)} className="text-sm font-medium text-white underline underline-offset-2 pointer-coarse:min-h-11">
+              {showCode ? 'Hide the Code' : 'Let Someone Else Join'}
+            </button>
+          )}
           <div className="text-center bg-primary-500/60 rounded-xl px-4 py-2">
             <p className="text-3xl font-bold leading-none">{joinedCount}</p>
             <p className="text-[10px] text-primary-200 uppercase tracking-wide mt-1">joined</p>

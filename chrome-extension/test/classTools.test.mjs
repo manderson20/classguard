@@ -7,11 +7,12 @@ globalThis.chrome = {
   storage: { local: { get: async k => ({ [k]: stored[k] }), set: async (v) => { Object.assign(stored, v); } } },
   tabs: {
     create: async (t) => { tabs.push({ id: tabs.length + 1, ...t }); },
+    update: async (id, change) => { Object.assign(tabs.find(t => t.id === id), change); },
     remove: async (id) => { tabs = tabs.filter(t => t.id !== id); },
     query: async ({ active } = {}) => (active ? tabs.slice(0, 1) : tabs),
   },
 };
-const { openClassPages, limitTabs, openTab } = await import('../src/lib/classTools.js');
+const { openClassPages, limitTabs, openTab, showTab } = await import('../src/lib/classTools.js');
 const policy = { mode: 'standard', lessonSessionId: 'one', lessonOpenUrls: ['https://a.example/', 'https://b.example/'], lessonMaxTabs: 3 };
 const urls = () => tabs.map(t => t.url);
 
@@ -48,4 +49,21 @@ test('only a new tab over the limit closes, and the student is told', async () =
   await openTab({ url: 'teacher' });
   await limitTabs(tabs.at(-1), policy, assert.fail);
   assert.equal(tabs.length, 5);
+});
+
+test('a lesson that is open already is shown, also while it still loads', async () => {
+  tabs = [{ id: 1, url: 'https://a.example/' }, { id: 2, url: '', pendingUrl: 'https://school.example/pulse/ABC123' }];
+  await showTab('https://school.example/pulse/ABC123');
+  assert.deepEqual([tabs.length, tabs[1].active], [2, true]);
+  await showTab('https://school.example/pulse/XYZ789');
+  assert.equal(urls().at(-1), 'https://school.example/pulse/XYZ789');
+});
+
+test('two policies that arrive together open a lesson once, and both wait for it', async () => {
+  tabs = [];
+  const lesson = { mode: 'standard', lessonSessionId: 'four', lessonOpenUrls: ['https://school.example/pulse/ABC123'] };
+  openClassPages(lesson);
+  await openClassPages(lesson);
+  await showTab(lesson.lessonOpenUrls[0]);
+  assert.equal(tabs.length, 1);
 });

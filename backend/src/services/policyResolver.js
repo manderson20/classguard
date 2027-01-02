@@ -249,7 +249,10 @@ async function workOutPolicy(studentId, location, isCurrent) {
   // session covering this student tags their activity.
   const lessonSessionId = lessonRows[0]?.id || null;
   // Applied at the end, on top of what the school allows and blocks.
-  const lesson = !mode && lessonRows[0] && lessonRows[0].restriction_mode !== 'monitor' ? lessonRows[0] : null;
+  let lesson = !mode && lessonRows[0] && lessonRows[0].restriction_mode !== 'monitor' ? lessonRows[0] : null;
+  const pulse = !mode && lessonSessionId ? await pulseIn(lessonSessionId).catch(() => null) : null;
+  // "Lesson and These Websites" takes the place of the class's filter until the lesson is over.
+  if (pulse?.websites) lesson = { ...lessonRows[0], restriction_mode: 'focus', ...pulse.websites };
 
   // 3. The school's policies. When they inherit, every level counts
   // (policyLevels.js). Otherwise only the closest one does.
@@ -284,7 +287,7 @@ async function workOutPolicy(studentId, location, isCurrent) {
   if (lesson) await applyLesson(result, lesson);
   if (lessonSessionId) {
     result.lessonSessionId = lessonSessionId;
-    if (!mode) await applyPulse(result, lessonSessionId).catch(() => {});
+    if (pulse) applyPulse(result, pulse);
   }
   if (policy?.limit_google_accounts) {
     const { rows } = await query('SELECT email FROM users WHERE id = $1', [studentId]);
@@ -341,9 +344,7 @@ async function blockedBySchool(hosts, policy) {
 
 // A ClassPulse lesson that runs in this class opens first, and ClassGuard's own
 // pages get through whatever the class allows or blocks.
-async function applyPulse(policy, lessonSessionId) {
-  const open = await pulseIn(lessonSessionId);
-  if (!open) return;
+function applyPulse(policy, open) {
   policy.lessonOpenUrls = [open.url, ...(policy.lessonOpenUrls || [])];
   const list = policy.mode === 'lesson' ? 'resolvedAllowDomains' : 'lessonAllowDomains';
   policy[list] = [...new Set([...(policy[list] || []), open.host])];

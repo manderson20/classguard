@@ -10,19 +10,20 @@ const events = require('../events');
 const { publicUrl } = require('./publicUrl');
 const { lockerName } = require('./screenLock');
 const { KINDS } = require('./classpulseAnswers');
+const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
 
 const classKey = classId => `classpulse:class:${classId}:session`;
 
 // The lesson that is open in a class session, as students' devices need it.
 async function openIn(lessonSessionId) {
   const { rows: [session] } = await query(
-    `SELECT join_code FROM classpulse_sessions WHERE lesson_session_id = $1 AND status = 'active' AND NOT is_practice
+    `SELECT join_code, websites FROM classpulse_sessions WHERE lesson_session_id = $1 AND status = 'active' AND NOT is_practice
      ORDER BY started_at DESC LIMIT 1`, [lessonSessionId]);
   if (!session) return null;
   const { url } = await publicUrl();
   const base = url.replace(/\/+$/, '');
   if (!URL.canParse(base)) return null;
-  return { url: `${base}/pulse/${session.join_code}`, host: new URL(base).hostname };
+  return { url: `${base}/pulse/${session.join_code}`, host: new URL(base).hostname, websites: session.websites };
 }
 
 async function runningClass(classId) {
@@ -49,8 +50,10 @@ async function studentsOf(session) {
   return rows.map(r => r.student_id);
 }
 
-// Students of the class who didn't open the lesson, and what is known about why.
-async function notThere(session) {
+// Where the students of the class are: { absent, elsewhere }. Absent are those who didn't
+// open the lesson, and what is known about why. Elsewhere is the page that a student in
+// Chrome looks at instead of the lesson: { studentId: { title, url } }.
+async function whereabouts(session) {
   const { snapshot } = require('./liveClass');
   const [{ rows }, { students }] = await Promise.all([
     query(
@@ -62,7 +65,47 @@ async function notThere(session) {
        ORDER BY u.full_name`, [session.class_id, session.id]),
     snapshot(session.class_id),
   ]);
-  return rows.map(s => ({ ...s, online: !!students[s.id]?.online }));
+  return {
+    absent: rows.map(s => ({ ...s, online: !!students[s.id]?.online })),
+    elsewhere: Object.fromEntries(Object.entries(students).filter(([, s]) => s.online && s.page?.url && !onLesson(s.page.url))
+      .map(([id, { page }]) => [id, { title: page.title, url: page.url }])),
+  };
+}
+const onLesson = url => typeof url === 'string' && url.includes('/pulse/');
+
+// --- What students can do besides the lesson ------------------------------------------
+// access: 'lesson' (nothing else), 'websites' (also the ones the teacher picks) or 'tab'
+// (everything the class allows). Returns what classpulse_sessions keeps of it.
+async function readAccess(userId, { access = 'tab', filter_id: filterId, websites } = {}, inClass) {
+  if (!['lesson', 'websites', 'tab'].includes(access)) throw fail(400, "access must be 'lesson', 'websites' or 'tab'");
+  if (access !== 'websites') return { locked: access === 'lesson', websites: null };
+  if (!inClass) throw fail(409, 'Websites can only be chosen for a class that is in session');
+  const { lessonFields } = require('./teacherFilters'); // it needs policyResolver.js, which needs openIn()
+  const fields = await lessonFields(userId, filterId ? { filter_id: filterId } : { restriction_mode: 'focus', allowed_domains: websites });
+  if (fields.restriction_mode !== 'focus') throw fail(400, 'Choose a filter that allows only its websites');
+  if (!fields.allowed_domains.length) throw fail(400, 'Add at least one website');
+  const { filter_id = null, filter_name = null, allowed_domains, open_urls } = fields;
+  return { locked: false, websites: { filter_id, filter_name, allowed_domains, open_urls } };
+}
+
+// What this teacher chose the last time.
+async function lastAccess(userId) {
+  const { rows: [last] } = await query(
+    `SELECT classroom_lock_enabled AS locked, websites FROM classpulse_sessions WHERE teacher_id = $1 AND NOT is_practice
+     ORDER BY started_at DESC LIMIT 1`, [userId]);
+  return { access: last?.locked ? 'lesson' : last?.websites ? 'websites' : 'tab', websites: last?.websites || null };
+}
+
+async function setAccess(session, { locked, websites }, who) {
+  const kept = websites && JSON.stringify(websites);
+  const { rows: [now] } = await query(
+    `UPDATE classpulse_sessions SET classroom_lock_enabled = $2, websites = $3 WHERE id = $1 AND status = 'active' RETURNING *`, [session.id, locked, kept]);
+  if (!now) throw fail(409, 'This lesson is over');
+  if (now.lesson_session_id && JSON.stringify(session.websites) !== JSON.stringify(now.websites)) await tellClass(now.class_id);
+  // Also when it was locked already: it reaches students who came since
+  if (locked) await lock(now, who);
+  else if (session.classroom_lock_enabled) await releaseLock(now, who);
+  events.emit('classpulse:lock_changed', { sessionId: now.id, locked, joinCode: now.join_code });
 }
 
 // Students with a lock that a teacher set for another reason. A lesson leaves it alone.
@@ -71,24 +114,40 @@ async function lockedByOthers(students) {
   return new Set(rows.map(r => r.student_id));
 }
 
+const lockFor = (session, lockedBy) => ({
+  // allowPulse tells the extension to open the lesson and keep it free of the
+  // lock, or the lock would cover the page that students answer on
+  lockedBy, message: 'You’re in a ClassPulse lesson. Go back to the tab with the lesson.',
+  targetPath: `/pulse/${session.join_code}`, allowPulse: true,
+});
+
+// A lock that this student's device missed, because it was off or asleep. Not one
+// that a staff member ended for this student.
+async function missedLock(studentId) {
+  const { rows: [session] } = await query(
+    `SELECT s.*, h.staff_id FROM screen_lock_history h
+     JOIN classpulse_sessions s ON s.class_id = h.class_id AND s.status = 'active' AND s.classroom_lock_enabled AND NOT s.is_practice
+     WHERE h.student_id = $1 AND h.ended_at IS NULL AND h.classpulse ORDER BY s.started_at DESC LIMIT 1`, [studentId]);
+  if (!session || !await isFree(session, studentId)) return null;
+  return { ...lockFor(session, await lockerName(session.staff_id)), again: true };
+}
+
+async function isFree(session, studentId) {
+  const { mode, lessonSessionId } = await require('./policyResolver').resolvePolicy(studentId);
+  return !['lockdown', 'penalty_box'].includes(mode) && (!lessonSessionId || lessonSessionId === session.lesson_session_id);
+}
+
 // Keeps students on the lesson. Not those in a locked test, in the Penalty Box or in
 // another class that is going on, or locked by a teacher already: that comes first.
 // only: these students.
 async function lock(session, who, only) {
-  const { resolvePolicy } = require('./policyResolver');
   const lockedBy = await lockerName(who.staffId);
   const students = only || await studentsOf(session);
   const others = await lockedByOthers(students);
   let count = 0;
   for (const studentId of students.filter(id => !others.has(id))) {
-    const { mode, lessonSessionId } = await resolvePolicy(studentId);
-    if (['lockdown', 'penalty_box'].includes(mode) || (lessonSessionId && lessonSessionId !== session.lesson_session_id)) continue;
-    // allowPulse tells the extension to open the lesson and keep it free of the
-    // lock, or the lock would cover the page that students answer on
-    events.emit('teacher:lock_request', {
-      studentId, lockedBy, ...who, classId: session.class_id, message: `ClassPulse session in progress — code: ${session.join_code}`,
-      targetPath: `/pulse/${session.join_code}`, allowPulse: true,
-    });
+    if (!await isFree(session, studentId)) continue;
+    events.emit('teacher:lock_request', { studentId, ...who, classId: session.class_id, ...lockFor(session, lockedBy) });
     count += 1;
   }
   return count;
@@ -228,4 +287,4 @@ async function blockedSites(lessonId, teacherId) {
   return hosts.filter(h => counts[h]).map(h => ({ host: h, students: counts[h], of: students.length }));
 }
 
-module.exports = { classKey, openIn, runningClass, adopt, tellClass, studentsOf, notThere, lock, releaseLock, afterEnd, endForClass, startPractice, practiceAnswer, madeUpAnswer, blockedSites, PEOPLE };
+module.exports = { classKey, openIn, runningClass, adopt, tellClass, studentsOf, whereabouts, onLesson, readAccess, lastAccess, setAccess, missedLock, lock, releaseLock, afterEnd, endForClass, startPractice, practiceAnswer, madeUpAnswer, blockedSites, PEOPLE };

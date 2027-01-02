@@ -10,7 +10,7 @@ export default function JoinWithCode() {
       <form className="card p-8 max-w-sm w-full text-center" onSubmit={e => { e.preventDefault(); navigate(`/pulse/${code}`); }}>
         <h1 className="text-xl font-bold text-slate-900 mb-4">Join a Lesson</h1>
         <label>
-          <span className="text-sm text-slate-600">Type the code from the class screen</span>
+          <span className="text-sm text-slate-600">Type the code from your teacher</span>
           <input value={code} onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
             autoFocus autoComplete="off" autoCapitalize="characters" spellCheck={false}
             className="input mt-3 text-center font-mono text-2xl! tracking-[0.3em]" />

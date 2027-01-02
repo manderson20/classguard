@@ -1,12 +1,15 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import api from '../../lib/api';
+import StartPulseSessionModal from '../StartPulseSessionModal';
 import EmptyRow from '../page/EmptyRow';
 import SessionTable from '../classpulse/SessionTable';
 
 // Start a ClassPulse lesson in this class. It opens on the students' devices by
 // itself, and ends with the class.
-export default function PulseTab({ onLaunch, launching, classId, mayLaunch }) {
+export default function PulseTab({ classId, mayLaunch }) {
+  const [starting, setStarting] = useState(null);
   const { data: lessons = [], isLoading } = useQuery({
     queryKey: ['classpulse-lessons-published'],
     queryFn:  () => api.get('/classpulse/lessons?status=published'),
@@ -22,6 +25,7 @@ export default function PulseTab({ onLaunch, launching, classId, mayLaunch }) {
 
   return (
     <div className="space-y-6">
+      {starting && <StartPulseSessionModal lesson={starting} inClass={classId} onClose={() => setStarting(null)} />}
       {live && (
         <div className="rounded-xl border border-green-200 bg-green-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 text-sm text-green-900">
@@ -54,7 +58,7 @@ export default function PulseTab({ onLaunch, launching, classId, mayLaunch }) {
                     {mayLaunch && (
                       <span className="inline-flex items-center gap-4">
                         <Link to={`/classpulse/lessons/${l.id}/practice`} className="font-medium text-primary-700 hover:underline">Practice</Link>
-                        <button type="button" onClick={() => onLaunch(l.id)} disabled={launching} className="btn-primary">{launching ? 'Starting…' : 'Start'}</button>
+                        <button type="button" onClick={() => setStarting(l)} className="btn-primary">Start</button>
                       </span>
                     )}
                   </td>

@@ -75,7 +75,7 @@ export default function ClassPulseHub() {
             <div>
               <p className="text-green-900"><strong>{s.lesson_title || 'Live session'}</strong> is live now</p>
               <p className="text-green-800">
-                {s.class_name ? `${s.class_name} · ` : ''}Join code <strong>{s.join_code?.toUpperCase()}</strong> · {s.student_count} joined
+                {s.class_name || <>Code <strong>{s.join_code?.toUpperCase()}</strong></>} · {s.student_count} joined
               </p>
             </div>
           </div>

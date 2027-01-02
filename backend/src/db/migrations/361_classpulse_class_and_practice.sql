@@ -5,6 +5,10 @@
 ALTER TABLE classpulse_sessions ADD COLUMN IF NOT EXISTS lesson_session_id uuid REFERENCES lesson_sessions(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_classpulse_sessions_class ON classpulse_sessions (lesson_session_id) WHERE status = 'active';
 
+-- "Lesson and These Websites": { filter_id, filter_name, allowed_domains, open_urls }.
+-- classroom_lock_enabled is "Lesson Only". Without either, the lesson is just a tab.
+ALTER TABLE classpulse_sessions ADD COLUMN IF NOT EXISTS websites jsonb;
+
 -- A practice run is a session that only its teacher is in, together with a few
 -- made-up students. It is deleted when it ends.
 ALTER TABLE classpulse_sessions ADD COLUMN IF NOT EXISTS is_practice boolean NOT NULL DEFAULT false;

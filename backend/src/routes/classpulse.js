@@ -6,6 +6,7 @@ const { generateUniqueJoinCode, calcPulseScore, aggregateResponses, buildSession
 const { KINDS, WITH_OPTIONS, cleanSettings, cleanPoints, forStudents, readAnswer, parseDrawing, addInk } = require('../services/classpulseAnswers');
 const pulseClass = require('../services/classpulseClass');
 const { snapshot } = require('../services/liveClass');
+const { answerError } = require('../services/teacherFilters');
 const { resolvePolicy } = require('../services/policyResolver');
 const events = require('../events');
 const fs = require('fs');
@@ -17,6 +18,8 @@ const pageImageUpload = multer({ storage: multer.memoryStorage(), limits: { file
 const PNG_SIG  = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const JPEG_SIG = Buffer.from([0xff, 0xd8, 0xff]);
 const redis  = require('../redis');
+
+const by = req => ({ staffId: req.user.userId, adminId: req.user.impersonatedBy?.id });
 
 // Hard cap on options per question — prevents loop-bound injection from
 // unbounded user-supplied arrays and keeps the DB sane.
@@ -1065,7 +1068,7 @@ router.get('/admin/lessons', requirePermission('classpulse'), async (req, res) =
 router.post('/sessions/start', async (req, res) => {
   const { userId } = req.user;
   const anyClass = !ownClassesOnly(req);
-  const { lesson_id, mode = 'teacher_paced', classroom_lock_enabled = false } = req.body;
+  const { lesson_id, mode = 'teacher_paced' } = req.body;
   const practice = req.body.practice === true;
   const class_id = practice ? null : req.body.class_id || null;
 
@@ -1091,17 +1094,19 @@ router.post('/sessions/start', async (req, res) => {
     [lesson_id]
   );
 
+  const running = class_id ? await pulseClass.runningClass(class_id) : null;
+  const access = await pulseClass.readAccess(userId, practice ? {} : req.body, !!running);
   const joinCode = await generateUniqueJoinCode();
   // One lesson at a time in a class
-  if (class_id) await pulseClass.endForClass(class_id, { staffId: userId, adminId: req.user.impersonatedBy?.id });
+  if (class_id) await pulseClass.endForClass(class_id, by(req));
 
   const { rows: [session] } = await query(
     `INSERT INTO classpulse_sessions
-       (lesson_id, teacher_id, class_id, join_code, mode, classroom_lock_enabled, current_page_id, lesson_session_id, is_practice)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       (lesson_id, teacher_id, class_id, join_code, mode, classroom_lock_enabled, current_page_id, lesson_session_id, is_practice, websites)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
      RETURNING *`,
-    [lesson_id, userId, class_id, joinCode, mode, classroom_lock_enabled && !practice, firstPage?.id || null,
-      class_id ? await pulseClass.runningClass(class_id) : null, practice]
+    [lesson_id, userId, class_id, joinCode, mode, access.locked, firstPage?.id || null, running, practice,
+      access.websites && JSON.stringify(access.websites)]
   );
 
   if (practice) await pulseClass.startPractice(session.id, userId);
@@ -1110,6 +1115,8 @@ router.post('/sessions/start', async (req, res) => {
     await redis.set(pulseClass.classKey(session.class_id), session.id, 'EX', 28800);
     if (session.lesson_session_id) await pulseClass.tellClass(session.class_id);
   }
+  // Students who come later are locked when they join
+  if (access.locked) await pulseClass.lock(session, by(req));
 
   res.status(201).json(session);
 });
@@ -1129,7 +1136,8 @@ router.get('/lessons/:id/blocked-sites', async (req, res) => {
   res.json(await pulseClass.blockedSites(req.params.id, req.user.userId));
 });
 
-// Opens the lesson again on the devices of students who aren't there.
+// Opens the lesson again on the devices of students who aren't there. { student_id }
+// does it for one, also when they have it open behind another tab.
 router.post('/sessions/:id/open-again', async (req, res) => {
   const { rows: [session] } = await query(
     `SELECT s.id, s.class_id, s.lesson_session_id FROM classpulse_sessions s
@@ -1141,7 +1149,8 @@ router.post('/sessions/:id/open-again', async (req, res) => {
     "SELECT student_id FROM classpulse_session_students WHERE session_id = $1 AND last_seen_at > now() - INTERVAL '90 seconds'", [session.id]);
   const { students: live } = await snapshot(session.class_id);
   let students = 0;
-  for (const id of Object.keys(live).filter(i => live[i].online && !there.some(t => t.student_id === i))) {
+  const one = req.body?.student_id;
+  for (const id of Object.keys(live).filter(i => live[i].online && (one ? i === one : !there.some(t => t.student_id === i)))) {
     // Not in the Penalty Box, in a locked test or in another class
     if (!(await resolvePolicy(id)).lessonOpenUrls?.includes(open.url)) continue;
     events.emit('teacher:open_tab_request', { studentId: id, url: open.url });
@@ -1262,7 +1271,7 @@ router.get('/sessions/:id/dashboard', async (req, res) => {
   res.json({
     session,
     students,
-    absent: session.class_id && session.status === 'active' ? await pulseClass.notThere(session) : [],
+    ...(session.class_id && session.status === 'active' ? await pulseClass.whereabouts(session) : { absent: [], elsewhere: {} }),
     pages,
     ink: session.current_page_id ? await inkOn(sessionId, session.current_page_id) : null,
     questionAggregates,
@@ -1391,7 +1400,7 @@ router.post('/sessions/:id/end', async (req, res) => {
   );
   if (!session) return res.status(404).json({ error: 'Active session not found' });
 
-  await pulseClass.afterEnd(session, { staffId: userId, adminId: req.user.impersonatedBy?.id });
+  await pulseClass.afterEnd(session, by(req));
   res.json(session);
 });
 
@@ -1415,49 +1424,17 @@ router.get('/sessions/:id/report', async (req, res) => {
 // Sessions — Classroom Lock Integration
 // ---------------------------------------------------------------------------
 
-// Engage ClassPulse focus lock — redirects all joined students to the join page
-// and keeps them there. Uses the existing lock:engage socket event mechanism
-// rather than creating lockdown_sessions records (lighter-weight focus mode).
-router.post('/sessions/:id/lock', async (req, res) => {
-  const { userId } = req.user;
-  const anyClass = !ownClassesOnly(req);
-  const { id: sessionId } = req.params;
-
+// What students can do besides the lesson: { access, filter_id? or websites? }.
+router.put('/sessions/:id/access', async (req, res) => {
   const { rows: [session] } = await query(
-    `UPDATE classpulse_sessions SET classroom_lock_enabled = true
-     WHERE id = $1 AND status = 'active' AND NOT is_practice AND (teacher_id = $2 OR $3 OR class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))
-     RETURNING id, join_code, class_id, lesson_session_id`,
-    [sessionId, userId, anyClass]
-  );
+    `SELECT * FROM classpulse_sessions
+     WHERE id = $1 AND status = 'active' AND NOT is_practice AND (teacher_id = $2 OR $3 OR class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))`,
+    [req.params.id, req.user.userId, !ownClassesOnly(req)]);
   if (!session) return res.status(404).json({ error: 'Active session not found' });
-
-  // The whole class when the session belongs to one, so that the lock reaches
-  // students who haven't opened the page yet.
-  const locked = await pulseClass.lock(session, { staffId: userId, adminId: req.user.impersonatedBy?.id });
-
-  events.emit('classpulse:lock_changed', { sessionId, locked: true, joinCode: session.join_code });
-  res.json({ ok: true, locked_count: locked });
-});
-
-// Release ClassPulse focus lock
-router.post('/sessions/:id/unlock', async (req, res) => {
-  const { userId } = req.user;
-  const anyClass = !ownClassesOnly(req);
-  const { id: sessionId } = req.params;
-
-  const { rows: [session] } = await query(
-    `UPDATE classpulse_sessions SET classroom_lock_enabled = false
-     WHERE id = $1 AND status = 'active' AND (teacher_id = $2 OR $3 OR class_id IN (SELECT class_id FROM class_staff WHERE user_id = $2))
-     RETURNING id, class_id`,
-    [sessionId, userId, anyClass]
-  );
-  if (!session) return res.status(404).json({ error: 'Active session not found' });
-
-  await pulseClass.releaseLock(session, { staffId: userId, adminId: req.user.impersonatedBy?.id });
-
-  events.emit('classpulse:lock_changed', { sessionId, locked: false });
+  await pulseClass.setAccess(session, await pulseClass.readAccess(req.user.userId, req.body || {}, !!session.lesson_session_id), by(req));
   res.json({ ok: true });
 });
+router.get('/last-access', async (req, res) => res.json(await pulseClass.lastAccess(req.user.userId)));
 
 // The teacher writes on the slide. Students and the class screen see it right away.
 router.put('/sessions/:id/ink', async (req, res) => {
@@ -1574,5 +1551,7 @@ router.post('/responses/:responseId/hide', async (req, res) => {
   events.emit('classpulse:answers_changed', { sessionId: resp.session_id });
   res.json({ is_hidden: !resp.is_hidden });
 });
+
+router.use(answerError);
 
 module.exports = router;

@@ -318,12 +318,12 @@ export default function StudentJoin({ code: given, practice }) {
           </div>
         )}
 
-        {/* Join code display */}
-        <div className="text-center pb-4">
+        {/* In a class it opens by itself. Without one, a student beside them may need it. */}
+        {!session.class_name && <div className="text-center pb-4">
           <p className="text-sm text-slate-600">
             Code: <span className="font-mono tracking-widest">{code?.toUpperCase()}</span>
           </p>
-        </div>
+        </div>}
       </div>
     </div>
   );

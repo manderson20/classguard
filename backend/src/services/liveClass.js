@@ -126,7 +126,13 @@ async function addSite(lesson, host, { studentId = null } = {}) {
        SELECT ls.id, cm.student_id, ${COLUMNS.map(c => `ls.${c}`).join(', ')} FROM lesson_sessions ls
        JOIN class_members cm ON cm.class_id = ls.class_id WHERE ls.id = $1 AND cm.student_id = $2
        ON CONFLICT DO NOTHING`, [lesson.id, studentId]);
-  } else await add('lesson_sessions', 'id = $1 AND $2::uuid IS NULL', lesson);
+  } else {
+    await add('lesson_sessions', 'id = $1 AND $2::uuid IS NULL', lesson);
+    // A ClassPulse lesson with its own list of websites
+    await query(
+      `UPDATE classpulse_sessions SET websites = jsonb_set(websites, '{allowed_domains}', websites->'allowed_domains' || to_jsonb($2::text))
+       WHERE lesson_session_id = $1 AND status = 'active' AND websites IS NOT NULL AND NOT websites->'allowed_domains' ? $2`, [lesson.id, host]);
+  }
   const { rows } = await query('SELECT * FROM lesson_student_filters WHERE lesson_id = $1 AND ($2::uuid IS NULL OR student_id = $2)', [lesson.id, studentId]);
   for (const row of rows) await add('lesson_student_filters', 'lesson_id = $1 AND student_id = $2', row);
 }
