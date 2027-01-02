@@ -28,6 +28,7 @@ const radiusLdap = require('./radiusLdap');
 const screenshotCopies = require('./screenshotCopies');
 const deviceProtection = require('./deviceProtection');
 const usage = require('./usage');
+const historyRetention = require('./historyRetention');
 const changeLog = require('./changeLog');
 const { WAITING } = require('./concernFollowUp');
 
@@ -433,15 +434,22 @@ const SECTIONS = [
     metrics: {
       database_bytes:    { name: 'Database size', units: 'B' },
       dns_logs_bytes:    { name: 'DNS log size', units: 'B' },
+      browser_history_bytes: { name: 'Browsing history size', units: 'B' },
       screenshots_bytes: { name: 'Screenshot storage', units: 'B' },
-      dns_logs_oldest_age: { name: 'Oldest DNS log entry', units: 's', description: 'Should stay near the retention time you set.' },
+      dns_logs_oldest_age: { name: 'Oldest DNS log entry', units: 's', description: 'To the day. Should stay near the time you chose under Settings > Screen Time & Retention.' },
+      history_keep_days: { name: 'Days browsing history is kept', description: '0 is forever.' },
+      history_overdue: {
+        name: 'Old browsing history not deleted', states: ['No', 'Yes'],
+        trigger: { expression: 'last({item})=1', name: 'Browsing history is older than the school chose to keep', priority: PAGE.warning },
+      },
     },
     async collect() {
       const r = await one(
-        `SELECT pg_database_size(current_database()) AS db, hypertable_size('dns_logs') AS dns,
-                (SELECT COALESCE(SUM(file_size), 0) FROM screenshots) AS shots,
-                (SELECT MIN(queried_at) FROM dns_logs) AS oldest`);
-      return { database_bytes: Number(r.db), dns_logs_bytes: Number(r.dns), screenshots_bytes: Number(r.shots), dns_logs_oldest_age: ageSeconds(r.oldest) };
+        `SELECT pg_database_size(current_database()) AS db, hypertable_size('dns_logs') AS dns, hypertable_size('browser_history') AS pages,
+                (SELECT COALESCE(SUM(file_size), 0) FROM screenshots) AS shots`);
+      const [oldest, kept, overdue] = await Promise.all([historyRetention.oldestDay(), historyRetention.get(), historyRetention.overdue()]);
+      return { database_bytes: Number(r.db), dns_logs_bytes: Number(r.dns), browser_history_bytes: Number(r.pages), screenshots_bytes: Number(r.shots),
+        dns_logs_oldest_age: ageSeconds(oldest), history_keep_days: kept.keep_days, history_overdue: flag(overdue) };
     },
   },
   {

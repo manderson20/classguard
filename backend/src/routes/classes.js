@@ -394,10 +394,7 @@ router.get('/:id/lessons', readClass, async (req, res) => {
 
   const [{ rows: lessons }, { rows: countRow }] = await Promise.all([
     query(
-      `SELECT ls.*,
-              (SELECT COUNT(DISTINCT user_id) FROM browser_history WHERE lesson_session_id = ls.id) AS participant_count,
-              (SELECT COUNT(*) FROM browser_history WHERE lesson_session_id = ls.id) AS activity_count,
-              (SELECT COUNT(*) FROM browser_history WHERE lesson_session_id = ls.id AND action = 'blocked') AS blocked_count
+      `SELECT ls.*
        FROM lesson_sessions ls
        WHERE ls.class_id = $1
        ORDER BY ls.started_at DESC
@@ -406,12 +403,22 @@ router.get('/:id/lessons', readClass, async (req, res) => {
     ),
     query('SELECT COUNT(*) AS total FROM lesson_sessions WHERE class_id = $1', [classId]),
   ]);
+  // Only the days of these lessons, because reading years of history takes seconds.
+  const { rows: counts } = lessons.length ? await query(
+    `SELECT lesson_session_id AS id, COUNT(DISTINCT user_id) AS participant_count, COUNT(*) AS activity_count,
+            COUNT(*) FILTER (WHERE action = 'blocked') AS blocked_count
+       FROM browser_history
+      WHERE lesson_session_id = ANY($1) AND visited_at > $2 AND visited_at < $3
+      GROUP BY 1`,
+    [lessons.map(l => l.id), new Date(Math.min(...lessons.map(l => l.started_at)) - 3600_000),
+      new Date(Math.max(...lessons.map(l => l.ended_at || Date.now())) + 3600_000)]) : { rows: [] };
+  const byId = new Map(counts.map(c => [c.id, c]));
 
   res.json({
     total:   parseInt(countRow[0].total, 10),
     page,
     limit,
-    results: lessons,
+    results: lessons.map(l => ({ participant_count: '0', activity_count: '0', blocked_count: '0', ...l, ...byId.get(l.id) })),
   });
 });
 

@@ -12,6 +12,29 @@ Version numbers follow `MAJOR.MINOR.PATCH`:
 
 ---
 
+## [0.98.0] - 2027-01-02
+
+You can now choose **how long browsing history is kept**, from 90 days to forever, and see how much disk space that takes.
+
+### Added
+
+- **Settings > Screen Time & Retention > Browsing History**: one time for the pages opened in Chrome and the website lookups. The page shows the space used now, an estimate for each choice from your own busiest days, the room left on each server, and a warning when a choice may not fit.
+- The change is recorded in the Change Log.
+- Zabbix: size of the browsing history, how many days it is kept, and a warning when old history wasn't deleted.
+
+### Changed
+
+- The database no longer deletes history by itself after 90 days. ClassHawk does it each night, with the time you chose. If someone changed the time with commands on the server, that time is kept, rounded up to the next choice.
+- The hourly totals of website lookups, which were kept forever, are now deleted together with the history they came from.
+- The list of past lessons and the server numbers stay quick with years of history.
+
+### Upgrade notes
+
+- Two migrations (430 and 431). History is still kept for 90 days until you choose another time, and nothing is deleted in the first 7 days after the update.
+- The monthly filtering reports for E-Rate are still kept for 10 years.
+- Going back to a version before this one brings back the fixed 90 days.
+- Import the Zabbix template again to get the new items.
+
 ## [0.97.1] - 2027-01-02
 
 The code on GitHub has a new address: [manderson20/classhawk](https://github.com/manderson20/classhawk).

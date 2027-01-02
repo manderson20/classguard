@@ -34,6 +34,7 @@ const OWN = {
   sync_record_problem: ['users', '{problem}'],
   password_sign_in: ['settings', 'Changed who can sign in with a password'],
   usage_retention: ['settings', 'Changed how long screen time is kept'],
+  history_retention: ['settings', 'Changed how long browsing history is kept'],
   evidence_retention: ['settings', 'Changed how long screenshots are kept'],
   screen_time_idle: ['settings', 'Changed when screen time pauses'],
   update_channel: ['servers', 'Changed the update choice to {channel}'],
